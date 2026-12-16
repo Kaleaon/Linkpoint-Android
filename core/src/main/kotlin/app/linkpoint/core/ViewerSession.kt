@@ -6090,6 +6090,7 @@ class ViewerSession(
                     }
                     RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, m.waterHeight, t, m.simOwner, m.isEstateManager, m.regionId ?: it?.regionId)
                 }
+                refreshSwimmingState()
                 seedCurrentRegionMapBlock()
             }
 
@@ -6100,6 +6101,7 @@ class ViewerSession(
                 if (m.position.size >= 3) {
                     _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
                 }
+                refreshSwimmingState()
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
                 seedCurrentRegionMapBlock()
@@ -6240,6 +6242,7 @@ class ViewerSession(
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
                 resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
+                refreshSwimmingState()
                 syncSimulatorAlwaysRun()
                 sendAgentUpdate()
                 if (_teleportSession.value != null) {
@@ -12554,8 +12557,18 @@ class ViewerSession(
             setStandUpLatchUntilMs(monotonicLatchDeadline(STAND_UP_LATCH_MS))
             _isSeated.value = false
             _isGroundSitting.value = false
-            if (_locomotion.value.isSeated || _locomotion.value.isGroundSitting) {
-                _locomotion.update { it.copy(isSeated = false, isGroundSitting = false) }
+            val nextSwimming = computeIsSwimming(
+                agentZ = _agentPosition.value?.z,
+                waterHeight = _region.value?.waterHeight,
+                seated = false,
+                groundSitting = false,
+            )
+            _locomotion.update { cur ->
+                if (!cur.isSeated && !cur.isGroundSitting && cur.isSwimming == nextSwimming) {
+                    cur
+                } else {
+                    cur.copy(isSeated = false, isGroundSitting = false, isSwimming = nextSwimming)
+                }
             }
         }
         sendAgentUpdate()
@@ -29786,6 +29799,25 @@ class ViewerSession(
         }
     }
 
+    private fun computeIsSwimming(
+        agentZ: Float?,
+        waterHeight: Float?,
+        seated: Boolean,
+        groundSitting: Boolean,
+    ): Boolean = !seated && !groundSitting && agentZ != null && waterHeight != null && agentZ < waterHeight
+
+    private fun refreshSwimmingState(agentZ: Float? = _agentPosition.value?.z) {
+        val nextSwimming = computeIsSwimming(
+            agentZ = agentZ,
+            waterHeight = _region.value?.waterHeight,
+            seated = _isSeated.value,
+            groundSitting = _isGroundSitting.value,
+        )
+        _locomotion.update { cur ->
+            if (cur.isSwimming == nextSwimming) cur else cur.copy(isSwimming = nextSwimming)
+        }
+    }
+
     private fun reconcileOwnAvatarAnimations(animations: List<UUID>) {
         val simFlying = AvatarAnimations.inferFlightState(animations)
         if (simFlying != null) {
@@ -29802,7 +29834,19 @@ class ViewerSession(
             }
         }
 
-        val posture = AvatarAnimations.inferPostureState(animations) ?: return
+        val nextSwimming = computeIsSwimming(
+            agentZ = _agentPosition.value?.z,
+            waterHeight = _region.value?.waterHeight,
+            seated = _isSeated.value,
+            groundSitting = _isGroundSitting.value,
+        )
+        val posture = AvatarAnimations.inferPostureState(animations)
+        if (posture == null) {
+            _locomotion.update { cur ->
+                if (cur.isSwimming == nextSwimming) cur else cur.copy(isSwimming = nextSwimming)
+            }
+            return
+        }
         val suppressPosture = _isFlying.value || _isSeated.value || _isGroundSitting.value
         val nextFalling = !suppressPosture && posture.isFalling
         val nextPreJumping = !suppressPosture && posture.isPreJumping
@@ -29813,9 +29857,6 @@ class ViewerSession(
         val nextCrouching = !suppressPosture && posture.isCrouching
         val nextCrouchWalking = !suppressPosture && posture.isCrouchWalking
         val nextTyping = posture.isTyping
-        val waterHeight = _region.value?.waterHeight
-        val agentZ = _agentPosition.value?.z
-        val nextSwimming = !_isSeated.value && !_isGroundSitting.value && waterHeight != null && agentZ != null && agentZ < waterHeight
         _locomotion.update { cur ->
             if (cur.isFalling == nextFalling &&
                 cur.isPreJumping == nextPreJumping &&
@@ -30129,6 +30170,22 @@ class ViewerSession(
         val seated = _isSeated.value
         val groundSitting = _isGroundSitting.value
         val clearPosture = seated || groundSitting
+        val worldPos = me?.let { scene.worldTransform(it)?.first }
+        if (worldPos != null) {
+            val p = _agentPosition.value
+            val x = worldPos.x
+            val y = worldPos.y
+            val z = worldPos.z
+            if (p == null || kotlin.math.abs(p.x - x) >= 0.01f || kotlin.math.abs(p.y - y) >= 0.01f || kotlin.math.abs(p.z - z) >= 0.01f) {
+                _agentPosition.value = Vec3(x, y, z)
+            }
+        }
+        val nextSwimming = computeIsSwimming(
+            agentZ = worldPos?.z ?: _agentPosition.value?.z,
+            waterHeight = _region.value?.waterHeight,
+            seated = seated,
+            groundSitting = groundSitting,
+        )
         _locomotion.update { cur ->
             val nextFalling = if (clearPosture) false else cur.isFalling
             val nextPreJumping = if (clearPosture) false else cur.isPreJumping
@@ -30138,7 +30195,6 @@ class ViewerSession(
             val nextFlyingSlow = if (clearPosture) false else cur.isFlyingSlow
             val nextCrouching = if (clearPosture) false else cur.isCrouching
             val nextCrouchWalking = if (clearPosture) false else cur.isCrouchWalking
-            val nextSwimming = if (clearPosture) false else cur.isSwimming
             if (cur.isSeated == seated &&
                 cur.isGroundSitting == groundSitting &&
                 cur.isFalling == nextFalling &&
@@ -30168,14 +30224,6 @@ class ViewerSession(
                 )
             }
         }
-        if (me == null) return
-        val worldPos = scene.worldTransform(me)?.first ?: return
-        val p = _agentPosition.value
-        val x = worldPos.x
-        val y = worldPos.y
-        val z = worldPos.z
-        if (p != null && kotlin.math.abs(p.x - x) < 0.01f && kotlin.math.abs(p.y - y) < 0.01f && kotlin.math.abs(p.z - z) < 0.01f) return
-        _agentPosition.value = Vec3(x, y, z)
     }
 
     companion object {
