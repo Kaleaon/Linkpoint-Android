@@ -978,36 +978,79 @@ internal class MaterialVariantWarmupCoordinator {
     }
 
     companion object {
-        /** Active non-skinned scene variant mask (directional + dynamic lighting, shadow receiver, fog). */
+        /** Active non-skinned lit scene variant mask (directional + dynamic lighting, shadow receiver, fog). */
         val SCENE_VARIANT_MASK: Int =
             Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
                 Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
                 Material.UserVariantFilterBit.SHADOW_RECEIVER or
                 Material.UserVariantFilterBit.FOG
 
-        /** Active GPU-skinned scene variant mask (adds `SKINNING` to [SCENE_VARIANT_MASK]). */
+        /** Active GPU-skinned lit scene variant mask (adds `SKINNING` to [SCENE_VARIANT_MASK]). */
         val SKINNED_SCENE_VARIANT_MASK: Int =
             SCENE_VARIANT_MASK or Material.UserVariantFilterBit.SKINNING
+
+        /** Unlit sky-dome / self-scattering material variant mask (base variant only: no lighting, shadow, or fog). */
+        const val UNLIT_BASE_VARIANT_MASK: Int = 0
+
+        /** Unlit non-skinned world material variant mask (opt-in Filament fog only). */
+        val UNLIT_FOG_VARIANT_MASK: Int = Material.UserVariantFilterBit.FOG
+
+        /** Unlit GPU-skinned prim variant mask (opt-in Filament fog + GPU skinning). */
+        val UNLIT_SKINNED_VARIANT_MASK: Int =
+            Material.UserVariantFilterBit.FOG or Material.UserVariantFilterBit.SKINNING
 
         /** Core materials warmed immediately after `Materials` builds their `.filamat` payloads. */
         val CORE_WARMUP_MATERIAL_NAMES: List<String> = listOf(
             "prim_lit",
             "prim_lit_mask",
             "prim_lit_blend",
-            "terrain",
-            "sky",
-        )
-
-        /** Return the targeted Filament variant mask for [name], avoiding unused variants. */
-        fun variantMaskFor(name: String): Int = when (name) {
-            "prim_lit",
-            "prim_lit_mask",
-            "prim_lit_blend",
             "prim",
             "prim_blend",
-            -> SKINNED_SCENE_VARIANT_MASK
+            "terrain",
+            "sky",
+            "water",
+            "clouds",
+            "prim_mirror",
+        )
 
-            else -> SCENE_VARIANT_MASK
+        /**
+         * Return the targeted Filament variant mask for [name], matching its `shadingModel`,
+         * skinning support, fog participation, and active [ssrEnabled] setting.
+         */
+        fun variantMaskFor(name: String, ssrEnabled: Boolean = false): Int {
+            val ssrBit = if (ssrEnabled) Material.UserVariantFilterBit.SSR else 0
+            return when (name) {
+                "prim_lit",
+                "prim_lit_mask",
+                "prim_lit_blend",
+                -> SKINNED_SCENE_VARIANT_MASK or ssrBit
+
+                "terrain",
+                "prim_mirror",
+                -> SCENE_VARIANT_MASK or ssrBit
+
+                "prim",
+                "prim_blend",
+                -> UNLIT_SKINNED_VARIANT_MASK
+
+                "sky",
+                "clouds",
+                "stars",
+                "aurora_sky",
+                "god_rays",
+                "water",
+                "underwater",
+                -> UNLIT_BASE_VARIANT_MASK
+
+                "weather_precip",
+                "beacon",
+                "particle",
+                "particle_add",
+                "flat",
+                -> UNLIT_FOG_VARIANT_MASK
+
+                else -> SCENE_VARIANT_MASK or ssrBit
+            }
         }
     }
 }
@@ -1143,26 +1186,33 @@ class Materials(
 
     /**
      * Pre-compile the most common core Filament shader variants (`primLit`, `primLitMask`,
-     * `primLitBlend`, `terrain`, and `sky`) in the background with [Material.CompilerPriorityQueue.HIGH]
-     * using the active scene variant mask so Vulkan PSOs are ready before the first draw call.
+     * `primLitBlend`, `prim`, `primBlend`, `terrain`, `sky`, `water`, `clouds`, and `primMirror`
+     * when loaded) in the background with [Material.CompilerPriorityQueue.HIGH] using each
+     * material's active variant mask so Vulkan PSOs are ready before the first draw call.
      *
      * Returns the number of materials scheduled for background variant compilation.
      */
     fun warmCoreVariants(
         handler: Handler? = null,
+        ssrEnabled: Boolean = false,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
     ): Int {
         if (destroyed) return 0
-        val coreTargets = listOf(
-            "prim_lit" to primLit,
-            "prim_lit_mask" to primLitMask,
-            "prim_lit_blend" to primLitBlend,
-            "terrain" to terrain,
-            "sky" to sky,
-        )
+        val coreTargets = buildList {
+            add("prim_lit" to primLit)
+            add("prim_lit_mask" to primLitMask)
+            add("prim_lit_blend" to primLitBlend)
+            add("prim" to prim)
+            add("prim_blend" to primBlend)
+            add("terrain" to terrain)
+            add("sky" to sky)
+            add("water" to water)
+            add("clouds" to clouds)
+            primMirror?.let { add("prim_mirror" to it) }
+        }
         var scheduled = 0
         for ((name, material) in coreTargets) {
-            if (scheduleMaterialWarmup(name, material, handler, onVariantWarmed)) {
+            if (scheduleMaterialWarmup(name, material, ssrEnabled, handler, onVariantWarmed)) {
                 scheduled++
             }
         }
@@ -1176,6 +1226,7 @@ class Materials(
     fun warmOptionalVariant(
         name: String,
         handler: Handler? = null,
+        ssrEnabled: Boolean = false,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
     ): Boolean {
         if (destroyed) return false
@@ -1186,7 +1237,7 @@ class Materials(
             "weather_precip" -> weatherPrecip
             else -> null
         } ?: return false
-        return scheduleMaterialWarmup(name, material, handler, onVariantWarmed)
+        return scheduleMaterialWarmup(name, material, ssrEnabled, handler, onVariantWarmed)
     }
 
     /** Cancel any pending background variant warmup callbacks (safe to call repeatedly). */
@@ -1197,11 +1248,12 @@ class Materials(
     private fun scheduleMaterialWarmup(
         name: String,
         material: Material,
+        ssrEnabled: Boolean,
         handler: Handler?,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)?,
     ): Boolean {
         if (destroyed) return false
-        val variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(name)
+        val variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(name, ssrEnabled = ssrEnabled)
         return warmupCoordinator.schedule(
             name = name,
             variantMask = variantMask,

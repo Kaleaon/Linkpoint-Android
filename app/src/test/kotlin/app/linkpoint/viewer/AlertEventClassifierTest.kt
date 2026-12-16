@@ -5,6 +5,7 @@ import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
+import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationCategory
@@ -480,5 +481,53 @@ class AlertEventClassifierTest {
         assertEquals(UiSoundCooldownBucket.ALERT, classified.cooldownBucket)
         assertNull(classified.senderId)
         assertTrue(classified.respectDoNotDisturb)
+    }
+
+    @Test
+    fun `experience permissions classify as high-priority ALERT on WORLD_ALERTS and skip presented notification audio`() {
+        val experienceId = UUID.randomUUID()
+        val objectId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+
+        val withObject = AlertEventClassifier.classifyExperiencePermission(
+            ExperiencePermissionPrompt(
+                experienceId = experienceId,
+                objectId = objectId,
+                objectName = "Portal Arch",
+                ownerId = ownerId,
+                receivedAt = 1_000L,
+            ),
+        )
+        assertEquals(UiSoundEffect.ALERT, withObject.soundEffect)
+        assertEquals(UiSoundCategory.WORLD_EVENTS, withObject.soundCategory)
+        assertEquals(AlertBackgroundChannel.WORLD_ALERTS, withObject.backgroundChannel)
+        assertEquals(AlertPriority.HIGH, withObject.priority)
+        assertEquals(UiSoundCooldownBucket.ALERT, withObject.cooldownBucket)
+        assertEquals(objectId, withObject.senderId)
+        assertTrue(withObject.respectDoNotDisturb)
+
+        val ownerFallback = AlertEventClassifier.classifyExperiencePermission(
+            ExperiencePermissionPrompt(
+                experienceId = experienceId,
+                objectId = null,
+                ownerId = ownerId,
+                receivedAt = 2_000L,
+            ),
+        )
+        assertEquals(ownerId, ownerFallback.senderId)
+
+        val presentedRecord = NotificationRecord(
+            id = "exp1",
+            category = NotificationCategory.ACTIONABLE,
+            kind = NotificationKind.EXPERIENCE_PERMISSION,
+            title = "Portal Hub",
+            body = "Requesting experience permissions",
+            timestampMs = 3_000L,
+            status = NotificationStatus.UNREAD,
+        )
+        assertNull(
+            "EXPERIENCE_PERMISSION must return null in classifyPresentedNotification to prevent duplicate chimes",
+            AlertEventClassifier.classifyPresentedNotification(presentedRecord),
+        )
     }
 }
