@@ -613,13 +613,9 @@ open class ViewerService : Service() {
         }
         syncWifiLock()
 
-        val wasIncomingCallRinging = incomingCallRinging
-        if (wasIncomingCallRinging && !voiceActive) {
+        if (incomingCallRinging) {
             publishCurrentPresenceSnapshot()
             return
-        }
-        if (wasIncomingCallRinging && voiceActive) {
-            incomingCallRinging = false
         }
 
         val notification = buildNotification(
@@ -653,13 +649,8 @@ open class ViewerService : Service() {
                     requestedFgsType = demotedType,
                     baseFgsType = baseType,
                 )
-            } else if (wasIncomingCallRinging) {
-                val _ = restoreSessionForegroundNotification(notification)
             } else {
                 postNotificationInPlace(notification)
-            }
-            if (wasIncomingCallRinging) {
-                cancelIncomingCallNotification()
             }
             return
         }
@@ -669,9 +660,6 @@ open class ViewerService : Service() {
             requestedFgsType = desiredType,
             baseFgsType = baseType,
         )
-        if (wasIncomingCallRinging) {
-            cancelIncomingCallNotification()
-        }
         publishCurrentPresenceSnapshot()
     }
 
@@ -857,14 +845,10 @@ open class ViewerService : Service() {
             lastPresenceStatus = h.session.presenceConfig.value.status
         }
 
-        val wasIncomingCallRinging = incomingCallRinging
-        if (isRunning && wasIncomingCallRinging && !voiceActive) {
+        if (isRunning && incomingCallRinging) {
             syncWifiLock()
             publishCurrentPresenceSnapshot(forceImmediate = true)
             return START_NOT_STICKY
-        }
-        if (wasIncomingCallRinging && voiceActive) {
-            incomingCallRinging = false
         }
 
         val notification = buildNotification(
@@ -890,9 +874,6 @@ open class ViewerService : Service() {
             requestedFgsType = fgsType,
             baseFgsType = baseType,
         )
-        if (wasIncomingCallRinging) {
-            cancelIncomingCallNotification()
-        }
         if (promoted || isRunning) {
             isRunning = true
             activeInstance = this
@@ -1419,13 +1400,9 @@ open class ViewerService : Service() {
                 instance.lastMediaActive = resolvedMedia
                 instance.lastNowPlaying = resolvedNowPlaying
                 instance.lastMasterMuted = resolvedMasterMuted
-                if (instance.incomingCallRinging && !resolvedVoice) {
+                if (instance.incomingCallRinging) {
                     instance.publishCurrentPresenceSnapshot()
                     return true
-                }
-                val wasIncomingCallRinging = instance.incomingCallRinging
-                if (wasIncomingCallRinging && resolvedVoice) {
-                    instance.incomingCallRinging = false
                 }
                 val notification = instance.buildNotification(
                     context = instance,
@@ -1434,12 +1411,7 @@ open class ViewerService : Service() {
                     mediaActive = resolvedMedia,
                     nowPlaying = resolvedNowPlaying,
                 )
-                if (wasIncomingCallRinging) {
-                    val _ = instance.restoreSessionForegroundNotification(notification)
-                    instance.cancelIncomingCallNotification()
-                } else {
-                    instance.postNotificationInPlace(notification)
-                }
+                instance.postNotificationInPlace(notification)
                 instance.publishCurrentPresenceSnapshot()
                 return true
             }
