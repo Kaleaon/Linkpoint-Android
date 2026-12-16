@@ -820,7 +820,7 @@ class ViewerHost(
         onOverviewChanged = { overview -> cacheOverview.value = overview },
     )
     val backgroundCacheTelemetry = backgroundCache.telemetry
-    val savedPasswordCount = MutableStateFlow(prefs.savedPasswordCount())
+    val savedPasswordCount = MutableStateFlow(0)
     val biometricPaymentConfirmEnabled = MutableStateFlow(prefs.biometricPaymentConfirmEnabled)
     val biometricPaymentThresholdLinden = MutableStateFlow(prefs.biometricPaymentThresholdLinden)
     val biometricSavedAccountUnlockEnabled = MutableStateFlow(prefs.biometricSavedAccountUnlockEnabled)
@@ -2300,8 +2300,9 @@ class ViewerHost(
     val mcpPublicEndpointUrl = MutableStateFlow(prefs.mcpPublicEndpointUrl)
     val mcpRelayUrl = MutableStateFlow(prefs.mcpRelayUrl)
     val mcpPort = MutableStateFlow(prefs.mcpPort)
-    val mcpBearerToken = MutableStateFlow(prefs.mcpBearerToken)
-    val mcpRelayToken = MutableStateFlow(prefs.mcpRelayToken)
+    internal val mcpTokensMutex = Mutex()
+    val mcpBearerToken = MutableStateFlow("")
+    val mcpRelayToken = MutableStateFlow("")
 
     /** Live UI navigation & overlay telemetry + remote automation triggers for MCP App Control. */
     val activeAppTab = MutableStateFlow("CHAT")
@@ -2336,6 +2337,12 @@ class ViewerHost(
         }
         systemAudioPolicyGate.startObserving()
         systemAudioPolicyGate.warmUpAsync()
+        val _ = scope.launch(Dispatchers.IO) {
+            savedPasswordCount.value = prefs.savedPasswordCount()
+        }
+        if (prefs.mcpEnabled) {
+            ensureMcpTokensLoadedAsync()
+        }
         val _ = scope.launch(Dispatchers.IO) {
             val activeStagedPath = (pendingInboundUpload.value as? PendingInboundUpload.StagedImage)?.filePath
             val _ = InboundShareStager.cleanupStaleFiles(app.cacheDir, keepFilePath = activeStagedPath)
@@ -5766,6 +5773,27 @@ class ViewerHost(
     }
 
     // ---- Local & Internet MCP Server Control & Safety (delegated to ViewerHostMcpController) ----
+    suspend fun ensureMcpTokensLoaded() {
+        if (mcpBearerToken.value.isNotEmpty() && mcpRelayToken.value.isNotEmpty()) return
+        withContext(Dispatchers.IO) {
+            mcpTokensMutex.withLock {
+                if (mcpBearerToken.value.isEmpty()) {
+                    mcpBearerToken.value = prefs.mcpBearerToken
+                }
+                if (mcpRelayToken.value.isEmpty()) {
+                    mcpRelayToken.value = prefs.mcpRelayToken
+                }
+            }
+        }
+    }
+
+    fun ensureMcpTokensLoadedAsync() {
+        if (mcpBearerToken.value.isNotEmpty() && mcpRelayToken.value.isNotEmpty()) return
+        val _ = scope.launch(Dispatchers.IO) {
+            ensureMcpTokensLoaded()
+        }
+    }
+
     fun setMcpServerEnabled(enabled: Boolean) = mcpController.setMcpServerEnabled(enabled)
 
     fun setMcpAccessScope(scopeMode: McpAccessScope) = mcpController.setMcpAccessScope(scopeMode)

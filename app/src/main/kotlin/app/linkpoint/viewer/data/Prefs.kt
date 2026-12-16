@@ -37,6 +37,7 @@ class Prefs(
         DeviceHardwareTier.STANDARD
     },
     private val defaultKeepWorldSceneInBackground: Boolean = deviceTierDefaults.keepWorldSceneInBackground,
+    internal val secrets: SecretStore = SecretStore(sp),
 ) {
     constructor(
         sp: SharedPreferences,
@@ -436,7 +437,6 @@ class Prefs(
     val deviceId: String
         get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { sp.edit { putString("device", it) } }
 
-    internal val secrets = SecretStore(sp)
     fun mfaHash(grid: String, name: String): String = secrets.get(AccountKey.mfaStorageKey(grid, name))
     fun saveMfaHash(grid: String, name: String, hash: String) = secrets.put(AccountKey.mfaStorageKey(grid, name), hash)
     fun clearMfaHash(grid: String, name: String) {
