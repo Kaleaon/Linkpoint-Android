@@ -1914,7 +1914,7 @@ class ViewerSession(
      */
     val mapItems: StateFlow<Map<Long, Map<Int, List<MapItemInfo>>>> = _mapItems
     private val mapBlockScheduler = MapBlockChunkScheduler(clockMs = { monotonicClock() })
-    private val mapItemLastRequestedMs = ConcurrentHashMap<Long, Long>()
+    private val mapItemLastRequestedMs = ConcurrentHashMap<Pair<Long, Int>, Long>()
     private val landmarkResolutionInFlight = ConcurrentHashMap.newKeySet<UUID>()
     private val gestureFetchInFlight = ConcurrentHashMap.newKeySet<UUID>()
     private val mapLandmarkResolutionJobs = ConcurrentHashMap.newKeySet<Job>()
@@ -2049,7 +2049,7 @@ class ViewerSession(
                 }
                 if (itemsChanged) {
                     _mapItems.value = mapItemsBacking.toMap()
-                    val _ = mapItemLastRequestedMs.keys.removeIf { handle ->
+                    val _ = mapItemLastRequestedMs.keys.removeIf { (handle, _) ->
                         activeRegionHandle == null || handle != activeRegionHandle
                     }
                 }
@@ -9838,28 +9838,30 @@ class ViewerSession(
     // ---- Inventory Folder & Item Management ----------------------------------------------------
 
     private val udpInventoryPacketSender = object : UdpInventoryPacketSender {
+        private fun requireActiveCircuit(): Circuit = circuit ?: throw IllegalStateException("Not connected to simulator circuit")
+
         override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {
-            circuit?.send(Messages.createInventoryFolder(agentId, sessionId, folderId, parentId, name, folderType))
+            requireActiveCircuit().send(Messages.createInventoryFolder(agentId, sessionId, folderId, parentId, name, folderType))
         }
 
         override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {
-            circuit?.send(Messages.updateInventoryFolder(agentId, sessionId, folderId, parentId, name, folderType))
+            requireActiveCircuit().send(Messages.updateInventoryFolder(agentId, sessionId, folderId, parentId, name, folderType))
         }
 
         override fun moveFolder(folderId: UUID, targetFolderId: UUID) {
-            circuit?.send(Messages.moveInventoryFolder(agentId, sessionId, folderId, targetFolderId))
+            requireActiveCircuit().send(Messages.moveInventoryFolder(agentId, sessionId, folderId, targetFolderId))
         }
 
         override fun removeFolder(folderId: UUID) {
-            circuit?.send(Messages.removeInventoryFolder(agentId, sessionId, folderId))
+            requireActiveCircuit().send(Messages.removeInventoryFolder(agentId, sessionId, folderId))
         }
 
         override fun purgeFolder(folderId: UUID) {
-            circuit?.send(Messages.purgeInventoryDescendents(agentId, sessionId, folderId))
+            requireActiveCircuit().send(Messages.purgeInventoryDescendents(agentId, sessionId, folderId))
         }
 
         override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) {
-            circuit?.send(Messages.moveInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
+            requireActiveCircuit().send(Messages.moveInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
         }
 
         override suspend fun copyItem(
@@ -9901,11 +9903,11 @@ class ViewerSession(
         }
 
         override fun updateItem(item: InventoryItem) {
-            circuit?.send(Messages.updateInventoryItem(agentId, sessionId, item))
+            requireActiveCircuit().send(Messages.updateInventoryItem(agentId, sessionId, item))
         }
 
         override fun removeItem(itemId: UUID) {
-            circuit?.send(Messages.removeInventoryItem(agentId, sessionId, itemId))
+            requireActiveCircuit().send(Messages.removeInventoryItem(agentId, sessionId, itemId))
         }
 
         override suspend fun linkItem(
@@ -9916,7 +9918,7 @@ class ViewerSession(
             name: String,
             description: String,
         ): String? {
-            val activeCircuit = circuit ?: throw IllegalStateException("Not connected to simulator circuit")
+            val activeCircuit = requireActiveCircuit()
             val callbackId = nextInventoryLinkCallbackId()
             val transactionId = UUID.randomUUID()
             val deferred = CompletableDeferred<UUID?>()
@@ -15128,8 +15130,9 @@ class ViewerSession(
     fun takeOffWearableItem(itemId: UUID): Boolean = takeOffWearableItemResult(itemId).isSuccess
 
     /**
-     * Reorder a stacked wearable layer identified by [itemId] within its [WearableType] slot by [delta]
-     * (negative moves toward skin/base, positive moves toward outer/top), returning a typed [OutfitActionResult].
+     * Reorder a stacked wearable layer identified by [itemId] (or its COF link ID) within its
+     * [WearableType] slot by [delta] (negative moves toward skin/base, positive moves toward
+     * outer/top), returning a typed [OutfitActionResult].
      */
     fun moveWearableLayerResult(itemId: UUID, delta: Int): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
@@ -15139,12 +15142,79 @@ class ViewerSession(
         if (delta == 0) {
             return OutfitActionResult.Failed("Layer order is unchanged.")
         }
+        val inv = _inventory.value
+        val unwrappedId = inv.findItem(itemId)?.let { inv.linkTargetId(it) }
         val current = _wornWearables.value
-        val matched = current.entries.firstNotNullOfOrNull { (slot, layers) ->
-            val idx = layers.indexOfFirst { it.itemId == itemId }
-            if (idx >= 0) Triple(slot, layers, idx) else null
+        val cofId = currentOutfitFolderId()
+        val cofItems = cofId?.let { inv.items[it] }.orEmpty()
+
+        val liveMatch = current.entries.firstNotNullOfOrNull { (slot, layers) ->
+            layers.firstOrNull { it.itemId == itemId }?.let { slot to it.itemId }
+        } ?: unwrappedId?.let { target ->
+            current.entries.firstNotNullOfOrNull { (slot, layers) ->
+                layers.firstOrNull { it.itemId == target }?.let { slot to it.itemId }
+            }
+        }
+        val matched = liveMatch ?: cofItems.firstNotNullOfOrNull { entry ->
+            if (entry.assetType != AT_LINK || entry.assetId == null || entry.id == entry.assetId) {
+                return@firstNotNullOfOrNull null
+            }
+            if (!isWearableItem(entry, inv)) return@firstNotNullOfOrNull null
+            val entrySlot = resolveWearableSlot(entry, inv) ?: return@firstNotNullOfOrNull null
+            val entryTargetId = inv.linkTargetId(entry)
+            if (entry.id == itemId || entry.assetId == itemId || entryTargetId == itemId ||
+                (unwrappedId != null && (entry.assetId == unwrappedId || entryTargetId == unwrappedId))
+            ) {
+                entrySlot to entryTargetId
+            } else {
+                null
+            }
         } ?: return OutfitActionResult.NotWorn("Wearable layer is not currently worn.")
-        val (slot, layers, index) = matched
+
+        val (slot, targetItemId) = matched
+        val layers = ArrayList<WornWearable>(current[slot].orEmpty())
+        val knownItemIds = HashSet<UUID>(layers.size + cofItems.size)
+        for (slotLayers in current.values) {
+            for (worn in slotLayers) {
+                val _ = knownItemIds.add(worn.itemId)
+            }
+        }
+        if (cofItems.isNotEmpty()) {
+            val cofSlotEntries = ArrayList<InventoryItem>()
+            for (entry in cofItems) {
+                if (entry.assetType != AT_LINK || entry.assetId == null || entry.id == entry.assetId) continue
+                if (!isWearableItem(entry, inv)) continue
+                if (resolveWearableSlot(entry, inv) != slot) continue
+                val entryTargetId = inv.linkTargetId(entry)
+                if (entryTargetId in knownItemIds || entry.id in knownItemIds) continue
+                val _ = cofSlotEntries.add(entry)
+            }
+            val orderedCofEntries = WearableLayerOrderCodec.sortBySlotOrder(
+                entries = cofSlotEntries,
+                slotOf = { slot },
+                descriptionOf = { it.description },
+            )
+            for (entry in orderedCofEntries) {
+                val entryTargetId = inv.linkTargetId(entry)
+                if (entryTargetId in knownItemIds || entry.id in knownItemIds) continue
+                val resolved = inv.resolveItem(entry)
+                val resolvedName = resolved.name.ifBlank { entry.name }.ifBlank { slot.label }
+                val wearableAssetId = if (resolved.isLink) Messages.NULL_UUID else (resolved.assetId ?: Messages.NULL_UUID)
+                val _ = knownItemIds.add(entryTargetId)
+                val _ = layers.add(
+                    WornWearable(
+                        wearableType = slot,
+                        itemId = entryTargetId,
+                        assetId = wearableAssetId,
+                        name = resolvedName,
+                    ),
+                )
+            }
+        }
+        val index = layers.indexOfFirst { it.itemId == targetItemId }
+        if (index < 0) {
+            return OutfitActionResult.NotWorn("Wearable layer is not currently worn.")
+        }
         if (!slot.allowsMultipleLayers || layers.size < 2) {
             return OutfitActionResult.Failed("${slot.label} cannot be reordered without multiple worn layers.")
         }
@@ -15168,8 +15238,10 @@ class ViewerSession(
             stackableOrderBySlot = stackableOrderBySlot,
             triggerSync = true,
             mutateLocalState = {
-                _wornWearables.value = updated
-                transmitWornWearables(updated)
+                if (wearablesSyncedFromServer) {
+                    _wornWearables.value = updated
+                    transmitWornWearables(updated)
+                }
             },
             cofMutation = { true },
         )
@@ -23791,25 +23863,28 @@ class ViewerSession(
     }
 
     /**
-     * Request detailed map items (agent dots, telehubs, infohubs, events, popular places,
-     * classifieds) for a simulator identified by [regionHandle] via `MapItemRequest` (Low 410).
-     * Deduplicated per region with a 15-second cooldown unless [forceRefresh] is true.
+     * Request detailed map items (agent dots, telehubs, infohubs, land for sale, events, popular
+     * places, classifieds) for a simulator identified by [regionHandle] via `MapItemRequest`
+     * (Low 410). Deduplicated per `(regionHandle, itemType)` pair with a 15-second cooldown unless
+     * [forceRefresh] is true, so toggling on a new layer fetches only the newly enabled item types
+     * immediately.
      */
     fun requestRegionMapItems(
         regionHandle: Long,
         itemTypes: List<Int> = MapItemType.DEFAULT_SIM_INFO_TYPES,
         forceRefresh: Boolean = false,
     ): Int {
-        if (_state.value != ConnectionState.CONNECTED || regionHandle <= 0L) return 0
-        val now = monotonicClock()
-        val last = mapItemLastRequestedMs[regionHandle]
-        if (!forceRefresh && last != null && (now - last) < MAP_ITEM_REFRESH_COOLDOWN_MS) {
-            return 0
-        }
-        mapItemLastRequestedMs[regionHandle] = now
+        if (_state.value != ConnectionState.CONNECTED || regionHandle <= 0L || itemTypes.isEmpty()) return 0
         val activeCircuit = circuit ?: return 0
+        val now = monotonicClock()
         var sent = 0
-        for (itemType in itemTypes) {
+        for (itemType in itemTypes.distinct()) {
+            val key = regionHandle to itemType
+            val last = mapItemLastRequestedMs[key]
+            if (!forceRefresh && last != null && (now - last) < MAP_ITEM_REFRESH_COOLDOWN_MS) {
+                continue
+            }
+            mapItemLastRequestedMs[key] = now
             activeCircuit.send(
                 Messages.mapItemRequest(
                     agentId = agentId,
@@ -30121,8 +30196,10 @@ class ViewerSession(
     /**
      * Walk the avatar. [forward] and [strafe] are -1, 0 or 1 (strafe positive = left), [up] is 1 to
      * rise or -1 to descend when flying, [turn] is 1 to turn left or -1 to turn right, [yaw] is the
-     * heading in radians (0 faces +X, east), and [primaryFire] triggers edge-detected `LBUTTON` /
-     * `ML_LBUTTON` down and up flags for scripted weapons and attachments.
+     * heading in radians (0 faces +X, east), [primaryFire] triggers edge-detected `LBUTTON` /
+     * `ML_LBUTTON` down and up flags for scripted weapons and attachments, and [cameraHeadingOnly]
+     * syncs passive camera heading (`bodyYaw` + `AgentUpdate`) without emitting turn/yaw control
+     * flags or cancelling Auto-Pilot / pending sits.
      */
     fun setMovement(
         forward: Int,
@@ -30135,7 +30212,25 @@ class ViewerSession(
         mouselook: Boolean = false,
         fromAutoPilot: Boolean = false,
         primaryFire: Boolean = false,
+        cameraHeadingOnly: Boolean = false,
     ) {
+        if (cameraHeadingOnly) {
+            val yawFlagsMask = AgentControl.YAW_POS or
+                AgentControl.YAW_NEG or
+                AgentControl.TURN_LEFT or
+                AgentControl.TURN_RIGHT
+            val baseFlags = controlFlags and yawFlagsMask.inv()
+            controlFlags = if (mouselook) {
+                baseFlags or AgentControl.MOUSELOOK
+            } else {
+                baseFlags and AgentControl.MOUSELOOK.inv()
+            }
+            bodyYaw = yaw
+            if (_state.value == ConnectionState.CONNECTED) {
+                sendAgentUpdate()
+            }
+            return
+        }
         if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0 || primaryFire)) {
             recordUserActivity()
         }
