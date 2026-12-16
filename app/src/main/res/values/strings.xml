@@ -439,6 +439,7 @@
     <string name="inventory_multi_select_done">Exit selection mode</string>
     <string name="inventory_multi_select_select_all">Select All</string>
     <string name="inventory_multi_select_toggle">Select items</string>
+    <string name="inventory_picker_root_my_inventory">My Inventory</string>
     <string name="inventory_properties_acquired">Acquired</string>
     <string name="inventory_properties_asset_uuid">Asset UUID</string>
     <string name="inventory_properties_copied_uuid">Copied %1$s to clipboard.</string>

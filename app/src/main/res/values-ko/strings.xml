@@ -413,6 +413,7 @@
     <string name="inventory_multi_select_done">출구 선택 형태</string>
     <string name="inventory_multi_select_select_all">모든 제품</string>
     <string name="inventory_multi_select_toggle">제품 선택</string>
+    <string name="inventory_picker_root_my_inventory">내 인벤토리</string>
     <string name="inventory_properties_acquired">인증 및 인증</string>
     <string name="inventory_properties_asset_uuid">에셋 UUID</string>
     <string name="inventory_properties_copied_uuid">%1$s을(를) 클립보드에 복사했습니다.</string>

@@ -445,6 +445,7 @@
     <string name="inventory_multi_select_done">Esci dalla selezione</string>
     <string name="inventory_multi_select_select_all">Seleziona tutto</string>
     <string name="inventory_multi_select_toggle">Seleziona elementi</string>
+    <string name="inventory_picker_root_my_inventory">Il mio inventario</string>
     <string name="inventory_properties_acquired">Acquisito</string>
     <string name="inventory_properties_asset_uuid">UUID risorsa</string>
     <string name="inventory_properties_copied_uuid">%1$s copiato negli appunti.</string>

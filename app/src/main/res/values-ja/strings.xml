@@ -413,6 +413,7 @@
     <string name="inventory_multi_select_done">出口の選択モード</string>
     <string name="inventory_multi_select_select_all">全て選択</string>
     <string name="inventory_multi_select_toggle">アイテムを選択</string>
+    <string name="inventory_picker_root_my_inventory">マイインベントリ</string>
     <string name="inventory_properties_acquired">買収について</string>
     <string name="inventory_properties_asset_uuid">アセットUUID</string>
     <string name="inventory_properties_copied_uuid">%1$sをクリップボードにコピーしました。</string>
