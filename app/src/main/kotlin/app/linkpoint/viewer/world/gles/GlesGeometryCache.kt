@@ -81,73 +81,8 @@ internal object GlesGeometryBuilder {
         val n = face.vertexCount
         if (n <= 0 || face.indices.isEmpty()) return null
         val data = ByteBuffer.allocateDirect(n * RIGGED_STRIDE).order(ByteOrder.nativeOrder())
-        val joints = face.skinJoints
-        val weights = face.skinWeights
-        val clampMax = maxBoneIndex.coerceAtLeast(0)
-
-        var minX = Float.MAX_VALUE
-        var minY = Float.MAX_VALUE
-        var minZ = Float.MAX_VALUE
-        var maxX = -Float.MAX_VALUE
-        var maxY = -Float.MAX_VALUE
-        var maxZ = -Float.MAX_VALUE
-
-        for (i in 0 until n) {
-            val px = face.positions[i * 3]
-            val py = face.positions[i * 3 + 1]
-            val pz = face.positions[i * 3 + 2]
-            val nx = face.normals.getOrElse(i * 3) { 0f }
-            val ny = face.normals.getOrElse(i * 3 + 1) { 0f }
-            val nz = face.normals.getOrElse(i * 3 + 2) { 1f }
-            val u = face.uvs.getOrElse(i * 2) { 0f }
-            val v = face.uvs.getOrElse(i * 2 + 1) { 0f }
-
-            val base = i * 4
-            val j0 = (joints?.getOrNull(base) ?: 0).coerceIn(0, clampMax).toFloat()
-            val j1 = (joints?.getOrNull(base + 1) ?: 0).coerceIn(0, clampMax).toFloat()
-            val j2 = (joints?.getOrNull(base + 2) ?: 0).coerceIn(0, clampMax).toFloat()
-            val j3 = (joints?.getOrNull(base + 3) ?: 0).coerceIn(0, clampMax).toFloat()
-
-            var w0 = (weights?.getOrNull(base) ?: 0f).coerceAtLeast(0f)
-            var w1 = (weights?.getOrNull(base + 1) ?: 0f).coerceAtLeast(0f)
-            var w2 = (weights?.getOrNull(base + 2) ?: 0f).coerceAtLeast(0f)
-            var w3 = (weights?.getOrNull(base + 3) ?: 0f).coerceAtLeast(0f)
-            val sum = w0 + w1 + w2 + w3
-            if (sum > 1e-5f) {
-                val inv = 1f / sum
-                w0 *= inv
-                w1 *= inv
-                w2 *= inv
-                w3 *= inv
-            } else {
-                w0 = 1f
-                w1 = 0f
-                w2 = 0f
-                w3 = 0f
-            }
-
-            data.putFloat(px).putFloat(py).putFloat(pz)
-            data.putFloat(nx).putFloat(ny).putFloat(nz)
-            data.putFloat(u).putFloat(v)
-            data.putFloat(j0).putFloat(j1).putFloat(j2).putFloat(j3)
-            data.putFloat(w0).putFloat(w1).putFloat(w2).putFloat(w3)
-
-            if (px < minX) minX = px
-            if (py < minY) minY = py
-            if (pz < minZ) minZ = pz
-            if (px > maxX) maxX = px
-            if (py > maxY) maxY = py
-            if (pz > maxZ) maxZ = pz
-        }
-        data.flip()
-
+        val (center, half) = fillRiggedVertices(face, maxBoneIndex, data)
         val (idxBuf, useUint) = packIndexBuffer(face, isEs3)
-        val center = Vec3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f)
-        val half = Vec3(
-            ((maxX - minX) * 0.5f + 0.5f).coerceAtLeast(1.0f),
-            ((maxY - minY) * 0.5f + 0.5f).coerceAtLeast(1.0f),
-            ((maxZ - minZ) * 0.5f + 1.2f).coerceAtLeast(1.2f),
-        )
         return PackedGlesMeshFace(
             faceIndex = face.faceIndex,
             vertexCount = n,
@@ -434,8 +369,9 @@ internal object GlesGeometryBuilder {
         return Triple(data, center, half)
     }
 
-    private fun fillRiggedVertices(face: MeshFace, maxBoneIndex: Int, data: ByteBuffer): Pair<Vec3, Vec3> {
+    internal fun fillRiggedVertices(face: MeshFace, maxBoneIndex: Int, data: ByteBuffer): Pair<Vec3, Vec3> {
         val n = face.vertexCount
+        data.clear()
         val joints = face.skinJoints
         val weights = face.skinWeights
         val clampMax = maxBoneIndex.coerceAtLeast(0)
