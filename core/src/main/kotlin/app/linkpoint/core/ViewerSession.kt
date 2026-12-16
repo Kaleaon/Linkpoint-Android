@@ -1167,6 +1167,10 @@ class ViewerSession(
 
     /** Pending LSL llRequestPermissions prompts (ScriptQuestion Low 188). */
     val scriptPermissions: StateFlow<List<ScriptPermissionPrompt>> = _scriptPermissions
+    private val _experiencePermissions = MutableStateFlow<List<ExperiencePermissionPrompt>>(emptyList())
+
+    /** Pending Second Life Experience permission requests (`ExperiencePermissionRequest` via `EventQueueGet`). */
+    val experiencePermissions: StateFlow<List<ExperiencePermissionPrompt>> = _experiencePermissions
     private val scriptControlsLock = Any()
     private val scriptControlTracker = ScriptControlTracker()
     private val _scriptControls = MutableStateFlow(ScriptControlState.NONE)
@@ -5280,6 +5284,27 @@ class ViewerSession(
                 }
                 if (msg.isNotBlank()) {
                     onAlertMessage(message = msg, modal = modal)
+                }
+            }
+
+            "ExperiencePermissionRequest" -> {
+                val parsed = ExperienceProtocol.parseExperiencePermissionRequest(e.body, clock())
+                if (parsed != null) {
+                    onExperiencePermissionRequest(parsed)
+                }
+            }
+
+            "ExperienceMessage" -> {
+                val notice = ExperienceProtocol.parseExperienceMessage(e.body)
+                if (notice != null) {
+                    val senderLabel = notice.experienceName.ifBlank { notice.objectName }
+                    onAlertMessage(
+                        message = notice.message,
+                        modal = notice.modal,
+                        senderName = senderLabel,
+                        senderId = notice.objectId ?: notice.experienceId,
+                        senderIsObject = notice.objectId != null,
+                    )
                 }
             }
 
@@ -18294,6 +18319,174 @@ class ViewerSession(
     }
 
     /**
+     * Answer an incoming Second Life Experience permission prompt (`ALLOW`, `IGNORE`, or `BLOCK`).
+     *
+     * - [ExperiencePermissionDecision.IGNORE] dismisses the prompt locally without a server write.
+     * - [ExperiencePermissionDecision.ALLOW] and [ExperiencePermissionDecision.BLOCK] POST the
+     *   Experience UUID to `UpdateAgentExperiences` in the `allowed` or `blocked` LLSD array,
+     *   obeying [endpointPolicy] and [Caps.MAX_CAPABILITY_RESPONSE_BYTES]. If the session is not
+     *   connected or the capability call fails, the prompt remains actionable in [experiencePermissions]
+     *   and a [Result.failure] is returned so the UI can display an inline error notice.
+     */
+    suspend fun answerExperiencePermission(
+        prompt: ExperiencePermissionPrompt,
+        decision: ExperiencePermissionDecision,
+    ): Result<Unit> {
+        val expTitle = prompt.displayTitle
+        val objLabel = prompt.displayObjectName
+        val ownerLabel = prompt.displayOwner
+        val refId = experiencePermissionRefId(prompt)
+
+        if (decision == ExperiencePermissionDecision.IGNORE) {
+            _experiencePermissions.update { list -> list.filterNot { it.experienceId == prompt.experienceId } }
+            val objectSuffix = if (objLabel.isNotBlank()) " (Object: $objLabel)" else ""
+            system("[Experience Permissions] Ignored $expTitle$objectSuffix")
+            resolveNotificationsByReference(
+                referenceId = refId,
+                status = NotificationStatus.DISMISSED,
+                resolutionSummary = "Ignored",
+            )
+            return Result.success(Unit)
+        }
+
+        if (_state.value != ConnectionState.CONNECTED) {
+            return Result.failure(IllegalStateException("Session is reconnecting. Try again once connected."))
+        }
+        val capUrl = _capabilities.value["UpdateAgentExperiences"]?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("This grid does not advertise UpdateAgentExperiences."))
+        val payload = ExperienceProtocol.encodeUpdateAgentExperiencesPayload(prompt.experienceId, decision)
+            ?: return Result.success(Unit)
+
+        val response = try {
+            endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            withContext(Dispatchers.IO) {
+                http.post(
+                    url = capUrl,
+                    body = payload,
+                    contentType = "application/llsd+xml",
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to update Experience permissions."
+            return Result.failure(IllegalStateException(msg, e))
+        }
+
+        if (!response.ok) {
+            return Result.failure(
+                HttpStatusException(
+                    response.status,
+                    "Experience permission update failed (HTTP ${response.status}).",
+                ),
+            )
+        }
+
+        _experiencePermissions.update { list -> list.filterNot { it.experienceId == prompt.experienceId } }
+        val action = when (decision) {
+            ExperiencePermissionDecision.ALLOW -> "Allowed"
+            ExperiencePermissionDecision.BLOCK -> "Blocked"
+            ExperiencePermissionDecision.IGNORE -> "Ignored"
+        }
+        val details = buildList {
+            if (objLabel.isNotBlank()) add("Object: $objLabel")
+            if (ownerLabel != "—") add("Owner: $ownerLabel")
+        }.joinToString(", ")
+        val detailSuffix = if (details.isNotEmpty()) " ($details)" else ""
+        system("[Experience Permissions] $action $expTitle$detailSuffix")
+        resolveNotificationsByReference(
+            referenceId = refId,
+            status = NotificationStatus.RESOLVED,
+            resolutionSummary = action,
+        )
+        return Result.success(Unit)
+    }
+
+    private fun onExperiencePermissionRequest(rawPrompt: ExperiencePermissionPrompt) {
+        if (isMuted(rawPrompt.objectId, rawPrompt.objectName) || isMuted(rawPrompt.ownerId, rawPrompt.ownerName)) {
+            return
+        }
+        val resolvedOwnerName = rawPrompt.ownerName.ifBlank {
+            rawPrompt.ownerId?.let { names[it] }.orEmpty()
+        }
+        val prompt = if (resolvedOwnerName != rawPrompt.ownerName) {
+            rawPrompt.copy(ownerName = resolvedOwnerName)
+        } else {
+            rawPrompt
+        }
+        if (prompt.ownerId != null && prompt.ownerName.isBlank()) {
+            requestNames(listOf(prompt.ownerId))
+        }
+        _experiencePermissions.update { queue ->
+            val existing = queue.firstOrNull { it.experienceId == prompt.experienceId }
+            val merged = if (existing?.summary != null && prompt.summary == null) {
+                prompt.copy(summary = existing.summary)
+            } else {
+                prompt
+            }
+            (queue.filterNot { it.experienceId == prompt.experienceId } + merged).takeLast(16)
+        }
+        recordExperiencePermissionNotification(prompt)
+        enrichExperiencePermissionPrompt(prompt)
+    }
+
+    private fun enrichExperiencePermissionPrompt(prompt: ExperiencePermissionPrompt) {
+        val capUrl = _capabilities.value["GetExperienceInfo"]?.takeIf { it.isNotBlank() } ?: return
+        scope.launch(Dispatchers.IO) {
+            try {
+                val requestUrl = ExperienceProtocol.buildGetExperienceInfoUrl(capUrl, prompt.experienceId)
+                endpointPolicy.validateUrl(requestUrl, allowUnresolvedHost = true)
+                val resp = http.get(
+                    url = requestUrl,
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+                if (!resp.ok) return@launch
+                val parsed = Llsd.parseXml(resp.body)
+                val summary = ExperienceProtocol.parseExperienceSummary(parsed, prompt.experienceId) ?: return@launch
+                val resolvedOwnerName = summary.ownerName.ifBlank {
+                    summary.ownerId?.let { names[it] }.orEmpty()
+                }
+                val enrichedSummary = if (resolvedOwnerName != summary.ownerName) {
+                    summary.copy(ownerName = resolvedOwnerName)
+                } else {
+                    summary
+                }
+                if (enrichedSummary.ownerId != null && enrichedSummary.ownerName.isBlank()) {
+                    requestNames(listOf(enrichedSummary.ownerId))
+                }
+                var updatedPrompt: ExperiencePermissionPrompt? = null
+                _experiencePermissions.update { queue ->
+                    queue.map { existing ->
+                        if (existing.experienceId == prompt.experienceId) {
+                            val next = existing.copy(
+                                summary = enrichedSummary,
+                                experienceName = enrichedSummary.name.ifBlank { existing.experienceName },
+                                description = enrichedSummary.description.ifBlank { existing.description },
+                                ownerId = enrichedSummary.ownerId ?: existing.ownerId,
+                                ownerName = enrichedSummary.ownerName.ifBlank { existing.ownerName },
+                            )
+                            updatedPrompt = next
+                            next
+                        } else {
+                            existing
+                        }
+                    }
+                }
+                updatedPrompt?.let(::updateExperiencePermissionNotification)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort metadata lookup: fall back to raw object name and Experience UUID.
+            }
+        }
+    }
+
+    /**
      * Force-release all script-captured avatar controls (`ForceScriptControlRelease`, Low 192),
      * clear local capture state immediately, and emit a nearby-chat audit entry.
      */
@@ -18420,6 +18613,8 @@ class ViewerSession(
     }
 
     fun scriptPermissionRefId(prompt: ScriptPermissionPrompt): String = "perm:${prompt.taskId}:${prompt.itemId}:${prompt.questions}"
+
+    fun experiencePermissionRefId(prompt: ExperiencePermissionPrompt): String = "exp_perm:${prompt.experienceId}"
 
     fun scriptDialogRefId(dialog: ScriptDialog): String = "dlg:${dialog.objectId}:${dialog.channel}:${dialog.receivedAt}"
 
@@ -18626,6 +18821,70 @@ class ViewerSession(
                 sessionBound = true,
             ),
         )
+    }
+
+    private fun recordExperiencePermissionNotification(prompt: ExperiencePermissionPrompt) {
+        val refId = experiencePermissionRefId(prompt)
+        val title = prompt.displayTitle
+        val subtitle = buildExperienceNotificationSubtitle(prompt)
+        val body = prompt.displayDescription.ifBlank {
+            "This Experience is requesting permission to animate, attach temporary objects, control your camera, and teleport you."
+        }
+        val existingActive = _notifications.value.any { it.referenceId == refId && it.isActive }
+        if (existingActive) {
+            updateExperiencePermissionNotification(prompt)
+            return
+        }
+        addNotification(
+            NotificationRecord(
+                id = "notif_exp:${nextId()}:${clock()}",
+                category = NotificationCategory.ACTIONABLE,
+                kind = NotificationKind.EXPERIENCE_PERMISSION,
+                title = title,
+                subtitle = subtitle,
+                body = body,
+                timestampMs = prompt.receivedAt.takeIf { it > 0L } ?: clock(),
+                status = NotificationStatus.UNREAD,
+                requiresCaution = false,
+                senderId = (prompt.objectId ?: prompt.experienceId).toString(),
+                senderName = prompt.displayObjectName.ifBlank { title },
+                senderIsObject = prompt.objectId != null,
+                referenceId = refId,
+                sessionBound = true,
+            ),
+        )
+    }
+
+    private fun updateExperiencePermissionNotification(prompt: ExperiencePermissionPrompt) {
+        val refId = experiencePermissionRefId(prompt)
+        val title = prompt.displayTitle
+        val subtitle = buildExperienceNotificationSubtitle(prompt)
+        val body = prompt.displayDescription.ifBlank {
+            "This Experience is requesting permission to animate, attach temporary objects, control your camera, and teleport you."
+        }
+        mutateNotifications { list ->
+            list.map { item ->
+                if (item.referenceId == refId && item.isActive) {
+                    item.copy(
+                        title = title,
+                        subtitle = subtitle,
+                        body = body,
+                    )
+                } else {
+                    item
+                }
+            }
+        }
+    }
+
+    private fun buildExperienceNotificationSubtitle(prompt: ExperiencePermissionPrompt): String {
+        val parts = buildList {
+            add("Owner: ${prompt.displayOwner}")
+            if (prompt.displayObjectName.isNotBlank() && prompt.displayObjectName != prompt.displayTitle) {
+                add(prompt.displayObjectName)
+            }
+        }
+        return parts.joinToString(" · ")
     }
 
     private fun recordScriptDialogNotification(dialog: ScriptDialog) {
@@ -19235,6 +19494,9 @@ class ViewerSession(
         }
         _scriptPermissions.update { list ->
             list.filterNot { p -> isMuted(p.taskId, p.objectName) || isMuted(null, p.objectOwner) }
+        }
+        _experiencePermissions.update { list ->
+            list.filterNot { p -> isMuted(p.objectId, p.objectName) || isMuted(p.ownerId, p.ownerName) }
         }
     }
 
@@ -26754,6 +27016,7 @@ class ViewerSession(
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _dialogs.value = emptyList()
         _scriptPermissions.value = emptyList()
+        _experiencePermissions.value = emptyList()
         clearScriptControlState()
         clearFollowCamState()
         avatarHealthCoordinator.clearSessionState()
