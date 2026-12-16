@@ -98,6 +98,14 @@
     <string name="filament_api_opengl_es_subtitle">强制 Filament 使用 OpenGL ES 3.0+后端</string>
     <string name="filament_api_section_title">Filament 图形 API</string>
     <string name="filament_api_vulkan_subtitle">如果初始化失败, 带有自动 OpenGL ES 后端的清晰 Vulkan 后端</string>
+    <string name="outfits_open_docked_switcher">3D 切换器</string>
+    <string name="outfits_open_docked_switcher_cd">在 3D 视口上方打开停靠式装扮图鉴</string>
+    <string name="outfits_save_thumbnail_preview_cd">装扮缩略图预览</string>
+    <string name="outfits_save_thumbnail_toggle">保存视口缩略图</string>
+    <string name="outfits_save_thumbnail_unavailable">没有可用的视口快照</string>
+    <string name="outfits_view_mode_grid">网格</string>
+    <string name="outfits_view_mode_list">列表</string>
+    <string name="outfits_view_mode_toggle_cd">切换装扮网格或列表视图</string>
     <string name="render_engine_filament_subtitle">物理基底为PBR材料,天相为IBL,相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相接相相接相接相接相接相接相相接相相相接相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相相</string>
     <string name="render_engine_gles_subtitle">轻量级 GLES 3.0 (带有ES 2.0回落) 阴影和绘图列表引擎以Lumiya为模型</string>
     <string name="settings_abandon_land_confirm">放弃土地</string>

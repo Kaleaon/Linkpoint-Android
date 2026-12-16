@@ -110,6 +110,14 @@
     <string name="filament_api_opengl_es_subtitle">Принудительно использует бэкенд OpenGL ES 3.0+ для Filament</string>
     <string name="filament_api_section_title">Графический API Filament</string>
     <string name="filament_api_vulkan_subtitle">Явный бэкенд Vulkan с автоматическим откатом на OpenGL ES при сбое инициализации</string>
+    <string name="outfits_open_docked_switcher">3D-переключатель</string>
+    <string name="outfits_open_docked_switcher_cd">Открыть закреплённый каталог нарядов поверх 3D-сцены</string>
+    <string name="outfits_save_thumbnail_preview_cd">Предпросмотр миниатюры наряда</string>
+    <string name="outfits_save_thumbnail_toggle">Сохранить миниатюру сцены</string>
+    <string name="outfits_save_thumbnail_unavailable">Снимок сцены недоступен</string>
+    <string name="outfits_view_mode_grid">Сетка</string>
+    <string name="outfits_view_mode_list">Список</string>
+    <string name="outfits_view_mode_toggle_cd">Переключить отображение нарядов: сетка или список</string>
     <string name="render_engine_filament_subtitle">Физически корректные PBR-материалы, небесный IBL, каскадные солнечные тени и bloom</string>
     <string name="render_engine_gles_subtitle">Лёгкий движок GLES 3.0 (с откатом на ES 2.0) со списком отрисовки в стиле Lumiya</string>
     <string name="settings_abandon_land_confirm">Отказаться от земли</string>
