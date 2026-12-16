@@ -390,11 +390,11 @@ class TerrainPbrSliceAndArrayUploadTest {
                     updateNormalScales = {},
                     updateOcclusionStrengths = {},
                     updateBaseTransform = { _, _ -> },
-                    updateBaseRotations = {},
+                    updateBaseOffsets = {},
                     updateNormalTransform = { _, _ -> },
-                    updateNormalRotations = {},
+                    updateNormalOffsets = {},
                     updateMrTransform = { _, _ -> },
-                    updateMrRotations = {},
+                    updateMrOffsets = {},
                 )
                 uploader.flushDirtyMipmaps()
             }
