@@ -835,12 +835,12 @@ class Prefs(
         get() = sp.getInt("vram_budget_mb", deviceTierDefaults.vramBudgetMb).coerceIn(64, 1024)
         set(v) = sp.edit { putInt("vram_budget_mb", v.coerceIn(64, 1024)) }
 
-    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, tier-aware default). */
     var maxTextureDimension: Int
         get() = app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(
             sp.getInt(
                 "max_texture_dimension",
-                app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
+                deviceTierDefaults.maxTextureDimension,
             ),
         )
         set(v) = sp.edit {
