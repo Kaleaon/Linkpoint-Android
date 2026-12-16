@@ -23,6 +23,8 @@ enum class GlesShaderProgramId(
     POST_BLOOM("gles_post_bloom"),
     SHADOW_DEPTH("gles_shadow_depth"),
     SHADOW_RIGGED("gles_shadow_rigged"),
+    SHADOW_DEPTH_MASKED("gles_shadow_depth_masked"),
+    SHADOW_RIGGED_MASKED("gles_shadow_rigged_masked"),
     WEATHER_PRECIP("gles_weather_precip"),
 }
 
@@ -268,6 +270,8 @@ object GlesShaderCatalog {
         GlesShaderProgramId.POST_BLOOM -> postBloomShader(useEs3)
         GlesShaderProgramId.SHADOW_DEPTH -> shadowDepthShader(useEs3)
         GlesShaderProgramId.SHADOW_RIGGED -> shadowRiggedShader(useEs3)
+        GlesShaderProgramId.SHADOW_DEPTH_MASKED -> shadowDepthMaskedShader(useEs3)
+        GlesShaderProgramId.SHADOW_RIGGED_MASKED -> shadowRiggedMaskedShader(useEs3)
         GlesShaderProgramId.WEATHER_PRECIP -> weatherPrecipShader(useEs3)
     }
 
@@ -460,6 +464,33 @@ object GlesShaderCatalog {
             listOf("uLightViewProj", "uModel", "uBones")
         }
 
+        GlesShaderProgramId.SHADOW_DEPTH_MASKED -> {
+            listOf(
+                "uLightViewProj",
+                "uModel",
+                "uUvTransform",
+                "uUvRot",
+                "uTex",
+                "uColor",
+                "uTexFlipY",
+                "uAlphaCutoff",
+            )
+        }
+
+        GlesShaderProgramId.SHADOW_RIGGED_MASKED -> {
+            listOf(
+                "uLightViewProj",
+                "uModel",
+                "uBones",
+                "uUvTransform",
+                "uUvRot",
+                "uTex",
+                "uColor",
+                "uTexFlipY",
+                "uAlphaCutoff",
+            )
+        }
+
         GlesShaderProgramId.WEATHER_PRECIP -> {
             listOf(
                 "uViewProj",
@@ -511,6 +542,10 @@ object GlesShaderCatalog {
             )
         }
 
+        GlesShaderProgramId.SHADOW_DEPTH_MASKED, GlesShaderProgramId.SHADOW_RIGGED_MASKED -> {
+            listOf("uKhrBaseXform", "uKhrBaseRot")
+        }
+
         else -> {
             emptyList()
         }
@@ -551,6 +586,14 @@ object GlesShaderCatalog {
 
         GlesShaderProgramId.SHADOW_RIGGED -> {
             listOf("aPosition", "aJoints", "aWeights")
+        }
+
+        GlesShaderProgramId.SHADOW_DEPTH_MASKED -> {
+            listOf("aPosition", "aUv")
+        }
+
+        GlesShaderProgramId.SHADOW_RIGGED_MASKED -> {
+            listOf("aPosition", "aUv", "aJoints", "aWeights")
         }
 
         GlesShaderProgramId.WEATHER_PRECIP -> {
@@ -1230,6 +1273,106 @@ object GlesShaderCatalog {
                     ${d.outAssign} = vec4(1.0);
                 }
             """.trimIndent(),
+        )
+    }
+
+    private fun shadowMaskedFragmentShader(
+        d: GlslDialect,
+        isEs3: Boolean,
+    ): String {
+        val khrDeclsAndHelper =
+            if (isEs3) {
+                indentBlock(
+                    """
+                    uniform vec4 uKhrBaseXform;
+                    uniform vec2 uKhrBaseRot;
+                    vec2 khrUv(vec2 uv, vec4 xform, vec2 rot) {
+                        vec2 kuv = uv * xform.zw;
+                        return vec2(kuv.x * rot.x + kuv.y * rot.y, -kuv.x * rot.y + kuv.y * rot.x) + xform.xy;
+                    }
+                    """,
+                    "            ",
+                )
+            } else {
+                ""
+            }
+        val baseUvExpr = if (isEs3) "khrUv(vUv, uKhrBaseXform, uKhrBaseRot)" else "vUv"
+        return """
+            ${d.header}
+            precision mediump float;
+            ${d.vIn} vec2 vUv;
+            uniform sampler2D uTex;
+            uniform vec4 uColor;
+            uniform float uTexFlipY;
+            uniform float uAlphaCutoff;
+            $khrDeclsAndHelper
+            ${d.outDecl}
+            void main() {
+                vec2 baseUv = $baseUvExpr;
+                vec2 sampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
+                vec4 tex = ${d.texFn}(uTex, sampleUv);
+                if (tex.a * uColor.a < uAlphaCutoff) discard;
+                ${d.outAssign} = vec4(1.0);
+            }
+        """.trimIndent()
+    }
+
+    private fun shadowDepthMaskedShader(isEs3: Boolean): GlesShaderPair {
+        val d = GlslDialect(isEs3)
+        return GlesShaderPair(
+            glslVersionLabel = d.label,
+            vertexSource =
+            """
+                ${d.header}
+                precision highp float;
+                ${d.attr} vec3 aPosition;
+                ${d.attr} vec2 aUv;
+                uniform mat4 uLightViewProj;
+                uniform mat4 uModel;
+                uniform vec4 uUvTransform;
+                uniform vec2 uUvRot;
+                ${d.vOut} vec2 vUv;
+                void main() {
+                    ${uvTransformSnippet("                    ")}
+                    gl_Position = uLightViewProj * (uModel * vec4(aPosition, 1.0));
+                }
+            """.trimIndent(),
+            fragmentSource = shadowMaskedFragmentShader(d, isEs3),
+        )
+    }
+
+    private fun shadowRiggedMaskedShader(isEs3: Boolean): GlesShaderPair {
+        val d = GlslDialect(isEs3)
+        val maxBones = if (isEs3) MAX_GPU_BONES_ES3 else MAX_GPU_BONES_ES2
+        val boneDecl =
+            if (isEs3) {
+                "layout(std140) uniform BoneUniforms { highp mat4 uBones[$maxBones]; };"
+            } else {
+                "uniform mat4 uBones[$maxBones];"
+            }
+        return GlesShaderPair(
+            glslVersionLabel = d.label,
+            vertexSource =
+            """
+                ${d.header}
+                precision highp float;
+                ${d.attr} vec3 aPosition;
+                ${d.attr} vec2 aUv;
+                ${d.attr} vec4 aJoints;
+                ${d.attr} vec4 aWeights;
+                $boneDecl
+                uniform mat4 uLightViewProj;
+                uniform mat4 uModel;
+                uniform vec4 uUvTransform;
+                uniform vec2 uUvRot;
+                ${d.vOut} vec2 vUv;
+                void main() {
+                    ${skinningSnippet(maxBones, "                    ")}
+                    ${uvTransformSnippet("                    ")}
+                    gl_Position = uLightViewProj * (uModel * vec4(skinnedPos, 1.0));
+                }
+            """.trimIndent(),
+            fragmentSource = shadowMaskedFragmentShader(d, isEs3),
         )
     }
 
@@ -2336,6 +2479,8 @@ internal class GlesShaderLibrary(
                 GlesShaderProgramId.PARTICLE,
                 GlesShaderProgramId.SHADOW_DEPTH,
                 GlesShaderProgramId.SHADOW_RIGGED,
+                GlesShaderProgramId.SHADOW_DEPTH_MASKED,
+                GlesShaderProgramId.SHADOW_RIGGED_MASKED,
                 GlesShaderProgramId.POST_BLOOM,
                 GlesShaderProgramId.GOD_RAYS,
                 GlesShaderProgramId.WEATHER_PRECIP,
