@@ -409,17 +409,19 @@ class SystemDialogAndCsubTest {
         assertEquals(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, resolveSubViewKey(NavDestination.TRANSACTIONS, null, null))
         assertEquals(ScreenSubViewRegistry.SCREEN_MUTE_LIST, resolveSubViewKey(NavDestination.MUTE_LIST, null, null))
 
-        // World tool routing
-        assertEquals(ScreenSubViewRegistry.SCREEN_WORLD, resolveSubViewKey(NavDestination.WORLD, null, null))
-        assertEquals(ScreenSubViewRegistry.SCREEN_BUILD, resolveSubViewKey(NavDestination.WORLD, null, "BUILD_STUDIO"))
+        // Self-managed 3D overlays (WORLD, BUILD) are explicitly excluded from shell sub-view resolution
+        assertNull(resolveSubViewKey(NavDestination.WORLD, null, null))
+        assertNull(resolveSubViewKey(NavDestination.WORLD, null, "BUILD_STUDIO"))
 
         // People hub active tab routing
         assertEquals(ScreenSubViewRegistry.SCREEN_PEOPLE, resolveSubViewKey(NavDestination.FRIENDS, null, null, null))
         assertEquals(ScreenSubViewRegistry.SCREEN_PEOPLE, resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.FRIENDS.name))
         assertEquals(ScreenSubViewRegistry.SCREEN_RADAR, resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.NEARBY.name))
         assertEquals(ScreenSubViewRegistry.SCREEN_GROUPS, resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.GROUPS.name))
+        assertNull(resolveSubViewKey(NavDestination.FRIENDS, null, null, PeopleHubTab.CONTACTS.name))
 
         // More subscreen routing
+        assertEquals(ScreenSubViewRegistry.SCREEN_GROUPS, resolveSubViewKey(NavDestination.MORE, "GROUPS", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_OFFLINE_GRID, resolveSubViewKey(NavDestination.MORE, "OFFLINE_GRID", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, resolveSubViewKey(NavDestination.MORE, "GRID_CONSOLE", null))
         assertEquals(ScreenSubViewRegistry.SCREEN_OUTFITS, resolveSubViewKey(NavDestination.MORE, "OUTFITS", null))
@@ -728,7 +730,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_MUTE_LIST]?.map { it.id },
         )
         assertEquals(
-            listOf("general", "permissions", "objects", "access", "terraform", "estate"),
+            listOf("general", "media", "permissions", "objects", "access", "terraform", "estate"),
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_PARCEL]?.map { it.id },
         )
         assertEquals(
@@ -745,11 +747,15 @@ class SystemDialogAndCsubTest {
             "OUTFITS",
             "GRID_SEARCH",
             "AREA_SEARCH",
+            "GROUPS",
             "PARCEL",
             "TRANSACTIONS",
             "TELEPORT",
             "BLOCKED",
             "SETTINGS",
+            "CACHE",
+            "NOTICES",
+            "PROFILE",
             "DIAGNOSTICS",
             "OFFLINE_GRID",
             "GRID_CONSOLE",
@@ -766,15 +772,16 @@ class SystemDialogAndCsubTest {
                 resolveSubViewKey(NavDestination.MORE, sub, null, null)?.let(::add)
             }
         }
-        assertEquals(19, mappedKeys.size)
+        assertEquals(20, mappedKeys.size)
+        assertEquals(ScreenSubViewRegistry.LIVE_SHELL_SCREENS, mappedKeys)
 
         val consumerFilesByKey = mapOf(
-            ScreenSubViewRegistry.SCREEN_WORLD to "app/linkpoint/viewer/ui/WorldScreen.kt",
-            ScreenSubViewRegistry.SCREEN_BUILD to "app/linkpoint/viewer/ui/BuildStudioSheet.kt",
             ScreenSubViewRegistry.SCREEN_CHAT to "app/linkpoint/viewer/ui/ChatScreen.kt",
             ScreenSubViewRegistry.SCREEN_PEOPLE to "app/linkpoint/viewer/ui/PeopleScreens.kt",
             ScreenSubViewRegistry.SCREEN_RADAR to "app/linkpoint/viewer/ui/PeopleScreens.kt",
+            ScreenSubViewRegistry.SCREEN_PROFILE to "app/linkpoint/viewer/ui/ProfileScreen.kt",
             ScreenSubViewRegistry.SCREEN_GROUPS to "app/linkpoint/viewer/ui/InfoScreens.kt",
+            ScreenSubViewRegistry.SCREEN_NOTICES to "app/linkpoint/viewer/ui/NotificationCenterUi.kt",
             ScreenSubViewRegistry.SCREEN_MAP to "app/linkpoint/viewer/ui/MapScreen.kt",
             ScreenSubViewRegistry.SCREEN_INVENTORY to "app/linkpoint/viewer/ui/InfoScreens.kt",
             ScreenSubViewRegistry.SCREEN_OUTFITS to "app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
@@ -785,6 +792,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_SEARCH to "app/linkpoint/viewer/ui/GridSearchScreen.kt",
             ScreenSubViewRegistry.SCREEN_TELEPORT to "app/linkpoint/viewer/ui/DestinationScreens.kt",
             ScreenSubViewRegistry.SCREEN_SETTINGS to "app/linkpoint/viewer/ui/SettingsScreen.kt",
+            ScreenSubViewRegistry.SCREEN_CACHE to "app/linkpoint/viewer/ui/MoreScreens.kt",
             ScreenSubViewRegistry.SCREEN_DIAGNOSTICS to "app/linkpoint/viewer/ui/MoreScreens.kt",
             ScreenSubViewRegistry.SCREEN_OFFLINE_GRID to "app/linkpoint/viewer/ui/DestinationScreens.kt",
             ScreenSubViewRegistry.SCREEN_GRID_CONSOLE to "app/linkpoint/viewer/ui/DestinationScreens.kt",
@@ -876,7 +884,9 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_CHAT,
             ScreenSubViewRegistry.SCREEN_PEOPLE,
             ScreenSubViewRegistry.SCREEN_RADAR,
+            ScreenSubViewRegistry.SCREEN_PROFILE,
             ScreenSubViewRegistry.SCREEN_GROUPS,
+            ScreenSubViewRegistry.SCREEN_NOTICES,
             ScreenSubViewRegistry.SCREEN_MAP,
             ScreenSubViewRegistry.SCREEN_INVENTORY,
             ScreenSubViewRegistry.SCREEN_OUTFITS,
@@ -887,6 +897,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_SEARCH,
             ScreenSubViewRegistry.SCREEN_TELEPORT,
             ScreenSubViewRegistry.SCREEN_SETTINGS,
+            ScreenSubViewRegistry.SCREEN_CACHE,
             ScreenSubViewRegistry.SCREEN_DIAGNOSTICS,
             ScreenSubViewRegistry.SCREEN_OFFLINE_GRID,
             ScreenSubViewRegistry.SCREEN_GRID_CONSOLE,
@@ -905,9 +916,6 @@ class SystemDialogAndCsubTest {
         val excludedKeys = listOf(
             ScreenSubViewRegistry.SCREEN_WORLD,
             ScreenSubViewRegistry.SCREEN_BUILD,
-            ScreenSubViewRegistry.SCREEN_PROFILE,
-            ScreenSubViewRegistry.SCREEN_NOTICES,
-            ScreenSubViewRegistry.SCREEN_CACHE,
         )
         for (excludedKey in excludedKeys) {
             assertFalse(

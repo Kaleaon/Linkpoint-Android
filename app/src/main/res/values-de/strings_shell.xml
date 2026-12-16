@@ -133,6 +133,8 @@
     <string name="more_grid_search_label">Gittersuche</string>
     <string name="more_grid_search_short">Gittersuche</string>
     <string name="more_grid_search_subtitle">Orte, Menschen &amp; Veranstaltungen</string>
+    <string name="more_groups_label">Gruppen</string>
+    <string name="more_groups_subtitle">Gruppenmitgliedschaften, Rollen &amp; Mitteilungen</string>
     <string name="more_help_grid_status_label">Hilfe &amp; Grid-Status</string>
     <string name="more_help_grid_status_subtitle">Live-Grid-Status, Support-Links &amp; Systeminfos</string>
     <string name="more_inventory_label">Inventar</string>
@@ -581,6 +583,9 @@
     <string name="shell_slurl_webview_default_cd">Eingebettete Grid-Webseite</string>
     <string name="shell_slurl_webview_loading">Seite wird geladen…</string>
     <string name="shell_slurl_webview_loading_progress">Seite wird geladen (%1$d%%)…</string>
+    <string name="shell_split_cockpit_pane_search">Suche</string>
+    <string name="shell_split_cockpit_pane_sound">Ton</string>
+    <string name="shell_split_cockpit_pane_voice">Sprache</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d ungelesen</item>
         <item quantity="other">%1$d ungelesen</item>

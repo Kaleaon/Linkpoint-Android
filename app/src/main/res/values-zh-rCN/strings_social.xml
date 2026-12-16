@@ -311,6 +311,10 @@
     <string name="social_info_wear_replace_desc">替换默认点上的现有附件</string>
     <string name="social_info_you_will_forfeit_your_group">除非再次邀请,否则你将失去你的团体角色和头衔。</string>
     <string name="social_outfit_attach_item_title">随附 %1$s</string>
+    <string name="social_people_hub_tab_contacts">联系人</string>
+    <string name="social_people_hub_tab_friends">好友</string>
+    <string name="social_people_hub_tab_groups">群组</string>
+    <string name="social_people_hub_tab_nearby">附近</string>
     <string name="social_people_locate_on_map">位于地图上</string>
     <string name="social_people_look_at">看着</string>
     <string name="social_people_map_location">地图位置</string>

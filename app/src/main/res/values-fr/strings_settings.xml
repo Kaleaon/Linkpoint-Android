@@ -622,6 +622,7 @@
     <string name="settings_parcel_admin_confirm_return_selected_message">Renvoie tous les objets sur cette parcelle appartenant aux résidents ou groupes sélectionnés (sélectionnés : %1$d) dans leurs inventaires. Cette action est irréversible.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Renvoyer les objets des propriétaires sélectionnés ?</string>
     <string name="settings_parcel_admin_description">Désignation des marchandises</string>
+    <string name="settings_parcel_admin_details_section_title">Détails de la parcelle</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Cacher l\'entrée UUID avancée</string>
     <string name="settings_parcel_admin_landing_anywhere">N\'importe où</string>
     <string name="settings_parcel_admin_landing_apply">Appliquer l\'arrivée</string>
@@ -638,6 +639,7 @@
     <string name="settings_parcel_admin_not_authorized">Vous n\'avez pas la permission de modifier ce colis.</string>
     <string name="settings_parcel_admin_object_owners_title">Propriétaires d\'objets</string>
     <string name="settings_parcel_admin_objects_section_title">Objets de parcelle et retour automatique</string>
+    <string name="settings_parcel_admin_open_shared_media">Ouvrir les médias partagés</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">Groupe · Prims : %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prims : %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">Propriétaire: %1$s</string>

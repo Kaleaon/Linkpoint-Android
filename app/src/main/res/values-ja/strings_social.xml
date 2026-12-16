@@ -311,6 +311,10 @@
     <string name="social_info_wear_replace_desc">デフォルトポイントに既存の添付ファイルを置き換える</string>
     <string name="social_info_you_will_forfeit_your_group">グループの役割とタイトルをリ招待しない限り、あなたのグループの役割を認めます。</string>
     <string name="social_outfit_attach_item_title">添付ファイル %1$s</string>
+    <string name="social_people_hub_tab_contacts">連絡先</string>
+    <string name="social_people_hub_tab_friends">フレンド</string>
+    <string name="social_people_hub_tab_groups">グループ</string>
+    <string name="social_people_hub_tab_nearby">付近</string>
     <string name="social_people_locate_on_map">地図で見る</string>
     <string name="social_people_look_at">お問い合わせ</string>
     <string name="social_people_map_location">地図の場所</string>
