@@ -68,6 +68,7 @@ import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
@@ -394,6 +395,7 @@ internal fun BubbleChatPanel(
     deepLink: NotificationDeepLink?,
     onOpenInFullApp: () -> Unit,
     modifier: Modifier = Modifier,
+    onActiveConversationChanged: ((String?) -> Unit)? = null,
 ) {
     val chat by host.session.chat.collectAsState()
     val connectionState by host.session.state.collectAsState()
@@ -462,6 +464,7 @@ internal fun BubbleChatPanel(
                     groupTarget = targetPair,
                     isConnected = isConnected,
                     clearNotificationOnOpen = false,
+                    onActiveConversationChanged = onActiveConversationChanged,
                 )
             } else {
                 val imLines = remember(chat) { chat.filter { it.kind == ChatKind.IM } }
@@ -471,6 +474,7 @@ internal fun BubbleChatPanel(
                     target = targetPair,
                     isConnected = isConnected,
                     clearNotificationOnOpen = false,
+                    onActiveConversationChanged = onActiveConversationChanged,
                 )
             }
         }
@@ -780,6 +784,7 @@ private fun Messages(
     conferenceTarget: Pair<UUID, String>? = null,
     clearNotificationOnOpen: Boolean = true,
     onOpenFullLog: (() -> Unit)? = null,
+    onActiveConversationChanged: ((String?) -> Unit)? = null,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -792,8 +797,8 @@ private fun Messages(
     val chatUnread by host.session.chatUnreadState.collectAsState()
     val unreadIms = chatUnread.imCounts
     val unreadConferences = chatUnread.conferenceCounts
-    var openId by remember { mutableStateOf<UUID?>(null) }
-    var openName by remember { mutableStateOf("") }
+    var openId by remember { mutableStateOf(target?.first) }
+    var openName by remember { mutableStateOf(target?.second.orEmpty()) }
     var openConferenceId by remember { mutableStateOf<UUID?>(null) }
     val conferenceInvites = remember(offers) {
         offers.filterIsInstance<PendingOffer.ConferenceInvitation>()
@@ -822,6 +827,10 @@ private fun Messages(
         if (clearNotificationOnOpen) {
             openId?.let { host.backgroundNotifications.clearPrivateIm(it) }
         }
+    }
+    LaunchedEffect(openId, openConferenceId, onActiveConversationChanged) {
+        val activeKey = openId?.let { BackgroundNotificationManager.privateImKey(it) }
+        onActiveConversationChanged?.invoke(activeKey)
     }
     LaunchedEffect(openConferenceId, clearNotificationOnOpen) {
         openConferenceId?.let { confId ->
@@ -1777,6 +1786,7 @@ private fun GroupsChat(
     isConnected: Boolean,
     clearNotificationOnOpen: Boolean = true,
     onOpenFullLog: (() -> Unit)? = null,
+    onActiveConversationChanged: ((String?) -> Unit)? = null,
 ) {
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val groups by host.session.groups.collectAsState()
@@ -1819,8 +1829,8 @@ private fun GroupsChat(
         }
     }
 
-    var openGroupId by remember { mutableStateOf<UUID?>(null) }
-    var openGroupName by remember { mutableStateOf("") }
+    var openGroupId by remember { mutableStateOf(groupTarget?.first) }
+    var openGroupName by remember { mutableStateOf(groupTarget?.second.orEmpty()) }
 
     LaunchedEffect(groupTarget) {
         groupTarget?.let { (gid, gname) ->
@@ -1833,6 +1843,10 @@ private fun GroupsChat(
         if (clearNotificationOnOpen) {
             openGroupId?.let { host.backgroundNotifications.clearGroupChat(it) }
         }
+    }
+    LaunchedEffect(openGroupId, onActiveConversationChanged) {
+        val activeKey = openGroupId?.let { BackgroundNotificationManager.groupChatKey(it) }
+        onActiveConversationChanged?.invoke(activeKey)
     }
 
     val allGroups = remember(groups, groupChat, activeSessions, groupNotices) {

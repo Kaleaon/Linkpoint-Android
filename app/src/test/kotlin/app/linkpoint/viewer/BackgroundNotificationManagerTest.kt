@@ -49,10 +49,13 @@ class BackgroundNotificationManagerTest {
         val conversationPostRecords = ArrayList<PostedConversation>()
         var latestSummary: UnreadSummarySnapshot? = null
         val cancelledIds = ArrayList<Int>()
+        var activeBubbleIds: Set<Int> = emptySet()
 
         override fun ensureChannelsRegistered() {
             channelsRegisteredCount++
         }
+
+        override fun activeBubbleNotificationIds(): Set<Int> = activeBubbleIds
 
         override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
             postedConversations[snapshot.notificationId] = snapshot
@@ -2120,5 +2123,266 @@ class BackgroundNotificationManagerTest {
         session.setDoNotDisturb(false)
         assertEquals(app.linkpoint.core.tools.PresenceStatus.ONLINE, session.presenceConfig.value.status)
         assertFalse(session.doNotDisturb.value)
+    }
+
+    @Test
+    fun `open bubble suppresses alerts and shade chrome past cooldown while non-open threads still alert`() {
+        var nowMs = 1_700_000_000_000L
+        val (manager, poster, _) = createTestFixture(
+            clock = { nowMs },
+            alertCooldownMs = BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS,
+            keywordMatcherProvider = { KeywordAlertMatcher.compile(KeywordAlertConfig(enabled = true, rawKeywords = "urgent")) },
+        )
+        val openPeer = UUID.randomUUID()
+        val otherPeer = UUID.randomUUID()
+        val openGroup = UUID.randomUUID()
+        val imToken = Any()
+        val groupToken = Any()
+
+        // Open bubbles for openPeer IM and openGroup Group Chat.
+        manager.registerOpenBubbleConversation(imToken, BackgroundNotificationManager.privateImKey(openPeer))
+        manager.registerOpenBubbleConversation(groupToken, BackgroundNotificationManager.groupChatKey(openGroup))
+
+        // First IM to open bubble -> silent, unread count 0, BubbleMetadata suppression enabled.
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, openPeer, "Alice", "Hey in bubble", sessionId = openPeer, timestampMs = nowMs),
+        )
+        // Advance well past DEFAULT_ALERT_COOLDOWN_MS (5_000L) and include a keyword match -> still silent!
+        nowMs += BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS + 10_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, openPeer, "Alice", "urgent follow-up", sessionId = openPeer, timestampMs = nowMs),
+        )
+
+        // Incoming group message to open group bubble past cooldown -> also silent with unread count 0.
+        nowMs += BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS + 10_000L
+        manager.onIncomingGroupMessage(
+            groupId = openGroup,
+            groupName = "Builders",
+            entry = GroupChatEntry(3L, openGroup, UUID.randomUUID(), "Carol", "Status update", false, nowMs),
+        )
+
+        // Incoming IM for a different, non-open thread -> alerts normally with unread count 1 and no suppression.
+        manager.onIncomingChatEntry(
+            ChatEntry(4L, ChatKind.IM, otherPeer, "Bob", "Ping from Bob", sessionId = otherPeer, timestampMs = nowMs),
+        )
+
+        assertEquals(4, poster.conversationPostRecords.size)
+        val openImFirst = poster.conversationPostRecords[0]
+        val openImSecond = poster.conversationPostRecords[1]
+        val openGroupRecord = poster.conversationPostRecords[2]
+        val otherImRecord = poster.conversationPostRecords[3]
+
+        assertTrue("First open-bubble IM must use onlyAlertOnce=true", openImFirst.onlyAlertOnce)
+        assertTrue("First open-bubble IM must suppress shade chrome", openImFirst.snapshot.suppressBubbleNotification)
+        assertEquals(0, openImFirst.snapshot.totalUnreadCount)
+
+        assertTrue("Open-bubble IM past cooldown must still use onlyAlertOnce=true", openImSecond.onlyAlertOnce)
+        assertTrue("Open-bubble IM past cooldown must still suppress shade chrome", openImSecond.snapshot.suppressBubbleNotification)
+        assertEquals(0, openImSecond.snapshot.totalUnreadCount)
+
+        assertTrue("Open-bubble group chat must use onlyAlertOnce=true", openGroupRecord.onlyAlertOnce)
+        assertTrue("Open-bubble group chat must suppress shade chrome", openGroupRecord.snapshot.suppressBubbleNotification)
+        assertEquals(0, openGroupRecord.snapshot.totalUnreadCount)
+
+        assertFalse("Non-open IM must alert normally", otherImRecord.onlyAlertOnce)
+        assertFalse("Non-open IM must not suppress shade chrome", otherImRecord.snapshot.suppressBubbleNotification)
+        assertEquals(1, otherImRecord.snapshot.totalUnreadCount)
+
+        // Summary reflects only the non-open unread thread.
+        assertNotNull(poster.latestSummary)
+        assertEquals(1, poster.latestSummary!!.conversationCount)
+        assertEquals(1, poster.latestSummary!!.totalUnreadCount)
+    }
+
+    @Test
+    fun `multi-bubble tokens isolate independent windows and clean up cleanly on switch or close`() {
+        var nowMs = 1_700_000_000_000L
+        val (manager, poster, _) = createTestFixture(clock = { nowMs })
+        val peerA = UUID.randomUUID()
+        val peerB = UUID.randomUUID()
+        val groupC = UUID.randomUUID()
+        val keyA = BackgroundNotificationManager.privateImKey(peerA)
+        val keyB = BackgroundNotificationManager.privateImKey(peerB)
+        val keyC = BackgroundNotificationManager.groupChatKey(groupC)
+        val token1 = Any()
+        val token2 = Any()
+
+        // Verify deep-link to conversation-key mapping.
+        assertEquals(
+            keyA,
+            BackgroundNotificationManager.conversationKeyFor(
+                NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerA, "Alice"),
+            ),
+        )
+        assertEquals(
+            keyC,
+            BackgroundNotificationManager.conversationKeyFor(
+                NotificationDeepLink(NotificationDestination.GROUP_CHAT, groupC, "Builders"),
+            ),
+        )
+        assertNull(
+            BackgroundNotificationManager.conversationKeyFor(
+                NotificationDeepLink(NotificationDestination.LOCAL_CHAT, null, "Local"),
+            ),
+        )
+
+        // Two bubble windows open on different conversations do not overwrite each other.
+        manager.registerOpenBubbleConversation(token1, keyA)
+        manager.registerOpenBubbleConversation(token2, keyB)
+        assertTrue(manager.isConversationOpenInBubble(keyA))
+        assertTrue(manager.isConversationOpenInBubble(keyB))
+
+        // Switching token1 to keyB means keyA is no longer open, while two tokens now hold keyB.
+        manager.registerOpenBubbleConversation(token1, keyB)
+        assertFalse(manager.isConversationOpenInBubble(keyA))
+        assertTrue(manager.isConversationOpenInBubble(keyB))
+
+        // Closing token1 leaves token2 holding keyB open.
+        manager.unregisterOpenBubbleConversation(token1)
+        assertTrue(manager.isConversationOpenInBubble(keyB))
+
+        // Closing token2 finally clears keyB so incoming messages alert again.
+        manager.unregisterOpenBubbleConversation(token2)
+        assertFalse(manager.isConversationOpenInBubble(keyB))
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, peerB, "Bob", "Now alerts after close", sessionId = peerB, timestampMs = nowMs),
+        )
+        val record = poster.conversationPostRecords.single()
+        assertFalse(record.onlyAlertOnce)
+        assertFalse(record.snapshot.suppressBubbleNotification)
+        assertEquals(1, record.snapshot.totalUnreadCount)
+    }
+
+    @Test
+    fun `onAppForegrounded preserves expanded and collapsed bubbles while cancelling non-bubble notifications`() {
+        val foreground = MutableStateFlow(false)
+        val (manager, poster, _) = createTestFixture(
+            appInForeground = foreground,
+            notifyLocalChat = MutableStateFlow(true),
+        )
+        val expandedPeer = UUID.randomUUID()
+        val collapsedPeer = UUID.randomUUID()
+        val nonBubblePeer = UUID.randomUUID()
+        val expandedToken = Any()
+
+        // Post notifications for three IM threads plus Local Chat.
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, expandedPeer, "Alice", "Expanded bubble msg", sessionId = expandedPeer, timestampMs = 1_000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, collapsedPeer, "Bob", "Collapsed bubble msg", sessionId = collapsedPeer, timestampMs = 2_000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(3L, ChatKind.IM, nonBubblePeer, "Carol", "Normal shade msg", sessionId = nonBubblePeer, timestampMs = 3_000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(4L, ChatKind.LOCAL, UUID.randomUUID(), "Dave", "Local chat msg", timestampMs = 4_000L),
+        )
+
+        val expandedId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(expandedPeer))!!.notificationId
+        val collapsedId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(collapsedPeer))!!.notificationId
+        val nonBubbleId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(nonBubblePeer))!!.notificationId
+
+        // Alice is expanded in BubbleChatActivity; Bob is collapsed with FLAG_BUBBLE still active in Android NotificationManager.
+        manager.registerOpenBubbleConversation(expandedToken, BackgroundNotificationManager.privateImKey(expandedPeer))
+        poster.activeBubbleIds = setOf(expandedId, collapsedId)
+
+        // Returning to MainActivity preserves both expanded and collapsed bubbles and cancels non-bubble cards.
+        foreground.value = true
+        manager.onAppForegrounded()
+
+        assertTrue("Expanded bubble must remain posted", expandedId in poster.postedConversations)
+        assertTrue("Collapsed bubble must remain posted", collapsedId in poster.postedConversations)
+        assertFalse("Non-bubble IM must be cancelled", nonBubbleId in poster.postedConversations)
+        assertFalse(
+            "Local chat must be cancelled",
+            NotificationIdAllocator.LOCAL_CHAT_NOTIFICATION_ID in poster.postedConversations,
+        )
+        assertFalse("Expanded bubble ID must not be cancelled", expandedId in poster.cancelledIds)
+        assertFalse("Collapsed bubble ID must not be cancelled", collapsedId in poster.cancelledIds)
+        assertTrue("Non-bubble IM ID must be cancelled", nonBubbleId in poster.cancelledIds)
+        assertFalse(
+            "Foreground service ID 1 must never be cancelled",
+            NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID in poster.cancelledIds,
+        )
+        // Summary stays synced for the collapsed unread bubble (Alice's expanded bubble was marked read).
+        assertNotNull(poster.latestSummary)
+        assertEquals(1, poster.latestSummary!!.conversationCount)
+        assertEquals(1, poster.latestSummary!!.totalUnreadCount)
+
+        // Dismissing Bob's collapsed bubble removes FLAG_BUBBLE -> next foreground sync clears Bob cleanly.
+        poster.activeBubbleIds = setOf(expandedId)
+        manager.onAppForegrounded()
+        assertTrue("Expanded bubble must still remain posted", expandedId in poster.postedConversations)
+        assertFalse("Dismissed collapsed bubble must be cleared", collapsedId in poster.postedConversations)
+        assertTrue("Dismissed collapsed bubble ID must be cancelled", collapsedId in poster.cancelledIds)
+        assertNull("Summary must cancel when no unread conversations remain", poster.latestSummary)
+    }
+
+    @Test
+    fun `onAppForegrounded preserves registered open bubbles when activeBubbleNotificationIds falls back to empty set`() {
+        val foreground = MutableStateFlow(false)
+        val (manager, poster, _) = createTestFixture(appInForeground = foreground)
+        val openPeer = UUID.randomUUID()
+        val nonBubblePeer = UUID.randomUUID()
+        val token = Any()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, openPeer, "Alice", "Open bubble msg", sessionId = openPeer, timestampMs = 1_000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, nonBubblePeer, "Bob", "Shade msg", sessionId = nonBubblePeer, timestampMs = 2_000L),
+        )
+
+        val openId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(openPeer))!!.notificationId
+        val nonBubbleId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(nonBubblePeer))!!.notificationId
+
+        // Simulate OEM getActiveNotifications() failure returning emptySet() while BubbleChatActivity is open.
+        poster.activeBubbleIds = emptySet()
+        manager.registerOpenBubbleConversation(token, BackgroundNotificationManager.privateImKey(openPeer))
+
+        foreground.value = true
+        manager.onAppForegrounded()
+
+        assertTrue("Open bubble must be preserved even on OEM empty fallback", openId in poster.postedConversations)
+        assertFalse("Open bubble ID must not be cancelled on OEM fallback", openId in poster.cancelledIds)
+        assertFalse("Non-bubble IM must still be cancelled", nonBubbleId in poster.postedConversations)
+        assertTrue("Non-bubble IM ID must still be cancelled", nonBubbleId in poster.cancelledIds)
+    }
+
+    @Test
+    fun `cancelAllBackgroundNotifications cancels active bubbles on logout while never cancelling service ID 1`() {
+        val (manager, poster, _) = createTestFixture()
+        val expandedPeer = UUID.randomUUID()
+        val collapsedGroup = UUID.randomUUID()
+        val token = Any()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, expandedPeer, "Alice", "Expanded IM", sessionId = expandedPeer, timestampMs = 1_000L),
+        )
+        manager.onIncomingGroupMessage(
+            groupId = collapsedGroup,
+            groupName = "Builders",
+            entry = GroupChatEntry(2L, collapsedGroup, UUID.randomUUID(), "Bob", "Collapsed group", false, 2_000L),
+        )
+
+        val expandedId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(expandedPeer))!!.notificationId
+        val collapsedId = manager.store.snapshotFor(BackgroundNotificationManager.groupChatKey(collapsedGroup))!!.notificationId
+        manager.registerOpenBubbleConversation(token, BackgroundNotificationManager.privateImKey(expandedPeer))
+        poster.activeBubbleIds = setOf(expandedId, collapsedId)
+
+        // Logout / disconnect / account switch cancels all notifications including active bubbles, except service ID 1.
+        manager.cancelAllBackgroundNotifications(clearPendingReplies = true)
+
+        assertTrue(poster.postedConversations.isEmpty())
+        assertNull(poster.latestSummary)
+        assertTrue(manager.store.activeConversations().isEmpty())
+        assertTrue(expandedId in poster.cancelledIds)
+        assertTrue(collapsedId in poster.cancelledIds)
+        assertFalse(
+            "ViewerService foreground notification ID 1 must never be cancelled",
+            NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID in poster.cancelledIds,
+        )
     }
 }
