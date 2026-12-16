@@ -113,6 +113,10 @@
     <string name="settings_abandon_land_sent">已发送放弃 \"%1$s\" 的请求。</string>
     <string name="settings_abandon_land_title">放弃土地？</string>
     <string name="settings_advanced_rlva_panel_title">高级与 RLVa</string>
+    <plurals name="settings_advanced_subtitle_rlva_active">
+        <item quantity="other">RLVa 已启用 (%1$d 项限制)</item>
+    </plurals>
+    <string name="settings_advanced_subtitle_rlva_disabled">RLVa 已禁用</string>
     <string name="settings_appearance_colour_presets_title">配色预设 (%1$d)</string>
     <string name="settings_appearance_crt_summary">在 Pip-Boy 界面上叠加细腻复古 CRT 质感</string>
     <string name="settings_appearance_crt_title">CRT 扫描线与荧光暗角</string>
@@ -183,6 +187,22 @@
     <string name="settings_cache_shared_storage_title">共享应用存储</string>
     <string name="settings_cache_shared_translation_models_label">离线翻译语言包 (ML Kit)</string>
     <string name="settings_cache_shared_webview_overhead_label">共享 WebView 开销</string>
+    <string name="settings_cellular_data_saver_badge_active">已启用</string>
+    <string name="settings_cellular_data_saver_badge_standby">待命</string>
+    <string name="settings_cellular_data_saver_budget_mb">%1$d MB</string>
+    <string name="settings_cellular_data_saver_budget_off">关闭</string>
+    <string name="settings_cellular_data_saver_budget_title">会话流量预警上限</string>
+    <string name="settings_cellular_data_saver_budget_warning">本次会话移动流量（%1$s MB）已达到您设置的 %2$d MB 预警上限。</string>
+    <string name="settings_cellular_data_saver_mode_always">始终开启</string>
+    <string name="settings_cellular_data_saver_mode_auto">移动网络自动</string>
+    <string name="settings_cellular_data_saver_mode_off">关闭</string>
+    <string name="settings_cellular_data_saver_preset_balanced">均衡 (512 px)</string>
+    <string name="settings_cellular_data_saver_preset_strict">严格 (256 px)</string>
+    <string name="settings_cellular_data_saver_preset_title">移动网络纹理预设</string>
+    <string name="settings_cellular_data_saver_summary">在按流量计费的移动网络上限制纹理分辨率、暂停预测预加载并暂缓地块音频，不更改已保存的 Wi-Fi 设置</string>
+    <string name="settings_cellular_data_saver_title">移动数据节省</string>
+    <string name="settings_cellular_data_saver_usage_label">本次会话计费流量：%1$s MB</string>
+    <string name="settings_cellular_data_saver_usage_reset">重置</string>
     <string name="settings_chat_translation_downloaded_packs_header">已下载的离线语言包</string>
     <string name="settings_chat_translation_local_auto_summary">在设备端自动内联翻译收到的外语附近聊天消息</string>
     <string name="settings_chat_translation_local_auto_title">自动翻译本地聊天</string>
@@ -254,6 +274,12 @@
     <string name="settings_developer_settings_tip_while_in_the_3d">提示: 在3D World视图中, 您可以直接关闭其标题中的“ 性能监视器重叠” , 或者在此任何时间重新启用它 。</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-同步:%1$s → Draw:%2$sm / %3$s objs → VRAM 上限:%4$sMB</string>
     <string name="settings_diagnostics_panel_title">开发者设置、诊断与错误报告</string>
+    <plurals name="settings_diagnostics_subtitle_auto_capture_off">
+        <item quantity="other">已记录 %1$d 份报告 · 自动捕获已关闭</item>
+    </plurals>
+    <plurals name="settings_diagnostics_subtitle_auto_capture_on">
+        <item quantity="other">已记录 %1$d 份报告 · 自动捕获已开启</item>
+    </plurals>
     <string name="settings_estate_tools_abandon_land">放弃土地</string>
     <string name="settings_estate_tools_broadcast">广播</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">广播区域通知信件</string>
@@ -323,6 +349,11 @@
     <string name="settings_graphics_dynamic_res_summary_constrained">在入门或低内存设备上已锁定开启（%1$d%%–%2$d%% 渲染缩放）以维持流畅帧率</string>
     <string name="settings_graphics_dynamic_res_summary_off">关闭 — 始终以原生视口分辨率渲染</string>
     <string name="settings_graphics_dynamic_res_summary_on">在复杂场景下自动调节 GPU 渲染缩放以保持流畅帧率</string>
+    <string name="settings_graphics_game_mode_badge">游戏模式：%1$s</string>
+    <string name="settings_graphics_game_mode_battery">省电</string>
+    <string name="settings_graphics_game_mode_custom">自定义</string>
+    <string name="settings_graphics_game_mode_performance">性能</string>
+    <string name="settings_graphics_game_mode_standard">标准</string>
     <string name="settings_graphics_glow_summary_battery_saver">省电模式开启时已暂停以延长续航</string>
     <string name="settings_graphics_glow_summary_constrained">受限设备已禁用以控制 GPU 填充率开销</string>
     <string name="settings_graphics_glow_summary_off">关闭 — 禁用泛光后处理通道</string>
@@ -334,6 +365,13 @@
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">省电模式已开启 — 关闭省电模式前，光束、极光与泛光调节已暂停。</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">当前处于受限设备档位 — 为保障帧率，光束、极光与泛光调节已禁用。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">当前处于受限设备档位 — TAA、4x MSAA、SSAO 与 SSR 已禁用；Filament 下仍可选择无和 FXAA。</string>
+    <string name="settings_graphics_preset_high">高</string>
+    <string name="settings_graphics_preset_high_ultra">超高</string>
+    <string name="settings_graphics_preset_low">低</string>
+    <string name="settings_graphics_preset_low_mid">中低</string>
+    <string name="settings_graphics_preset_mid">中</string>
+    <string name="settings_graphics_preset_mid_high">中高</string>
+    <string name="settings_graphics_preset_ultra">极致</string>
     <string name="settings_graphics_settings_detected_tier">检测到的设备等级：%1$s · 推荐：%2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. 活靶:%2$s(%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">预设名称( 如 Clubbbing, Photo)</string>
@@ -359,6 +397,8 @@
     <string name="settings_graphics_ssr_summary_off">关闭 – 只使用天空 IBL 反射( 在移动 GPU 上更快)</string>
     <string name="settings_graphics_ssr_summary_on">活性——在光滑的PBR地上和地上反映附近的地表</string>
     <string name="settings_graphics_ssr_title">屏幕-空间反射(SSR)</string>
+    <string name="settings_graphics_subtitle_custom">自定义 (~%1$s)</string>
+    <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS 省电</string>
     <string name="settings_graphics_tier_budget">入门级</string>
     <string name="settings_graphics_tier_high_end">高端</string>
     <string name="settings_graphics_tier_low_ram">低内存</string>
@@ -733,6 +773,24 @@
     <string name="settings_search_clear_cd">清除搜索</string>
     <string name="settings_search_empty_message">没有与“%1$s”匹配的设置面板。</string>
     <string name="settings_search_empty_title">没有匹配的设置</string>
+    <string name="settings_search_keywords_advanced">高级 限制 所有者 命令</string>
+    <string name="settings_search_keywords_appearance">外观 主题 布局 调色板 颜色 深色 浅色 样式</string>
+    <string name="settings_search_keywords_backup_restore_reset">备份 恢复 重置 导出 导入 默认设置</string>
+    <string name="settings_search_keywords_brand_header">概览 版本 频道 调色板 布局 应用信息</string>
+    <string name="settings_search_keywords_chat_translation">聊天 翻译 离线 语言包</string>
+    <string name="settings_search_keywords_connection">连接 重新连接 无线网络 电池 后台 网络</string>
+    <string name="settings_search_keywords_controls">控制 输入 手柄 控制器 键盘 触觉 震动 减少动态效果 大字体 语音听写</string>
+    <string name="settings_search_keywords_diagnostics">开发者 诊断 错误 报告 日志 崩溃 性能 监视器</string>
+    <string name="settings_search_keywords_display_name">显示名称 用户名 旧名称 虚拟化身 格式</string>
+    <string name="settings_search_keywords_graphics">图形 画质 帧率 绘制距离 阴影 细节 省电 电池 显存 抗锯齿</string>
+    <string name="settings_search_keywords_hud_overlay_layout">叠加层 布局 缩放 边距 安全区域</string>
+    <string name="settings_search_keywords_keyword_alerts">关键词 提醒 聊天 高亮 提及 提示音 监控</string>
+    <string name="settings_search_keywords_language">语言 区域设置 翻译 地区 中文</string>
+    <string name="settings_search_keywords_local_region">本地 区域 沙盒 模拟器 主机 网格</string>
+    <string name="settings_search_keywords_lovense">触觉 玩具 蓝牙 强度 脉冲 局域网</string>
+    <string name="settings_search_keywords_maturity">分级 成熟度 普通 适度 成人 账号 传送 年龄</string>
+    <string name="settings_search_keywords_notifications">通知 提醒 私信 群组 语音 气泡 声音 雷达 频道</string>
+    <string name="settings_search_keywords_security">安全 生物识别 指纹 支付 解锁 账号</string>
     <string name="settings_search_placeholder">搜索设置（例如：分级、通知、RLVa）</string>
     <string name="settings_search_reset_action">重置搜索</string>
     <string name="settings_security_biometric_account_summary_off">已关闭 — 已保存账号无需生物识别确认即可自动填充和切换</string>
@@ -777,6 +835,8 @@
     <string name="settings_sell_land_uuid_invalid">请输入有效的居民 UUID。</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint是一个开源第三方取景器,它不是由林登实验室制作,附属于林登实验室,也不是林登实验室的认可. Second Life是林登实验室的商标.</string>
     <string name="settings_settings_theme_style_v">- %1$s - v%2$s 维基月球在线解说-维基月球在线解说-维基百科中的相关条目: 维基百科</string>
+    <string name="sound_metered_audio_paused_notice">移动数据节省已暂停地块音频以保护您的流量套餐。</string>
+    <string name="sound_metered_audio_play_anyway">仍然播放</string>
     <string name="sound_notif_channel_group_chat_desc">群组聊天与群组公告</string>
     <string name="sound_notif_channel_group_chat_title">群组聊天与公告</string>
     <string name="sound_notif_channel_inventory_offers_desc">物品与地标赠送</string>
@@ -785,6 +845,8 @@
     <string name="sound_notif_channel_keyword_alerts_title">关键词提醒</string>
     <string name="sound_notif_channel_local_chat_desc">附近聊天</string>
     <string name="sound_notif_channel_local_chat_title">本地聊天</string>
+    <string name="sound_notif_channel_mcp_approvals_desc">待处理的 MCP 代理审批请求</string>
+    <string name="sound_notif_channel_mcp_approvals_title">MCP 审批</string>
     <string name="sound_notif_channel_private_im_desc">直接 IM 与物体 IM</string>
     <string name="sound_notif_channel_private_im_title">私聊 IM</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · 提示音：%2$s</string>

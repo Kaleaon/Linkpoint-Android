@@ -5,13 +5,18 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.viewer.world.gles.handleGlesTerrainDetailTextureDestroy
 import app.linkpoint.viewer.world.gles.reconcileGlesTerrainDetailSlots
+import app.linkpoint.viewer.world.gles.resolveGlesTerrainDetailTextureIds
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
@@ -484,5 +489,213 @@ class TerrainDetailLifecycleTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun filamentPbrLayersReconcileMaterialsTrackActiveTexturesAndHandleEviction() {
+        assertEquals(TextureColorSpace.LINEAR, TERRAIN_PBR_DATA_COLOR_SPACE)
+
+        val white = FakeTex("white")
+        val pbrBase0 = FakeTex("pbr_base_0")
+        val pbrBase0Full = FakeTex("pbr_base_0_full")
+        val legacy1 = FakeTex("legacy_1")
+        val legacy3 = FakeTex("legacy_3")
+
+        val mat0Id = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000001")
+        val mat1Id = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000002")
+        val mat2Id = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000003")
+        val mat0UpdatedId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000004")
+
+        val baseTex0Id = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000001")
+        val normalTex0Id = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000002")
+        val mrTex0Id = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000003")
+        val normalSlice0 = ByteArray(16) { 0x7F }
+        val mrSlice0 = ByteArray(16) { 0x40 }
+
+        val mat0 = GltfMaterial(
+            baseColor = floatArrayOf(0.8f, 0.7f, 0.6f, 1f),
+            metallicFactor = 0.25f,
+            roughnessFactor = 0.55f,
+            normalScale = 1.3f,
+            occlusionStrength = 0.8f,
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to baseTex0Id,
+                TextureSlot.NORMAL to normalTex0Id,
+                TextureSlot.METALLIC_ROUGHNESS to mrTex0Id,
+            ),
+            transforms = mapOf(
+                TextureSlot.BASE_COLOR to TextureTransform(0.1f, 0.2f, 2f, 2f, 0.5f),
+                TextureSlot.NORMAL to TextureTransform(0f, 0f, 3f, 3f, 0f),
+            ),
+        )
+        // Solid-color PBR material without a BASE_COLOR texture.
+        val mat2 = GltfMaterial(
+            baseColor = floatArrayOf(0.2f, 0.4f, 0.6f, 1f),
+            metallicFactor = 0.9f,
+            roughnessFactor = 0.15f,
+        )
+
+        val materials = mutableMapOf<UUID, GltfMaterial>(
+            mat0Id to mat0,
+            mat2Id to mat2,
+        )
+        val requestedMaterials = mutableListOf<UUID>()
+        val gpuBaseCache = mutableMapOf<UUID, Pair<FakeTex, Boolean>>(
+            baseTex0Id to (pbrBase0 to true),
+            uuidB to (legacy1 to false),
+            uuidD to (legacy3 to false),
+        )
+        val normalSlices = mutableMapOf<UUID, ByteArray>(normalTex0Id to normalSlice0)
+        val mrSlices = mutableMapOf<UUID, ByteArray>(mrTex0Id to mrSlice0)
+
+        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
+        val boundDetails = Array(4) { white }
+        val uploadedNormals = mutableListOf<Int>()
+        val uploadedMrs = mutableListOf<Int>()
+        val lastRoughness = FloatArray(4) { TERRAIN_LEGACY_ROUGHNESS }
+        val lastMetallic = FloatArray(4) { TERRAIN_LEGACY_METALLIC }
+        val lastNormalScale = FloatArray(4) { 1f }
+        val lastOcclusion = FloatArray(4) { 0f }
+        val lastFallbacks = Array(4) { FloatArray(3) }
+        val lastBaseFactors = Array(4) { floatArrayOf(1f, 1f, 1f) }
+        val lastBaseXforms = Array(4) { TextureTransform() }
+        val unboundIds = mutableListOf<UUID>()
+
+        fun tick(info: TerrainInfo) {
+            reconcileTerrainPbrLayers(
+                info = info,
+                state = state,
+                fallbackTexture = white,
+                requestMaterial = { requestedMaterials += it },
+                peekMaterial = { materials[it] },
+                resolveBaseColorTexture = { gpuBaseCache[it] },
+                resolveNormalSlice = { normalSlices[it] },
+                resolveMrSlice = { mrSlices[it] },
+                bindDetailSlot = { slot, tex -> boundDetails[slot] = tex },
+                uploadNormalSlice = { slot, _ -> uploadedNormals += slot },
+                uploadMrSlice = { slot, _ -> uploadedMrs += slot },
+                updateDetailUse = {},
+                updateNormalUse = {},
+                updateMrUse = {},
+                updateFallbackColor = { slot, r, g, b -> lastFallbacks[slot] = floatArrayOf(r, g, b) },
+                updateBaseColorFactor = { slot, r, g, b -> lastBaseFactors[slot] = floatArrayOf(r, g, b) },
+                updateRoughnessFactors = { it.copyInto(lastRoughness) },
+                updateMetallicFactors = { it.copyInto(lastMetallic) },
+                updateNormalScales = { it.copyInto(lastNormalScale) },
+                updateOcclusionStrengths = { it.copyInto(lastOcclusion) },
+                updateBaseTransform = { slot, xf -> lastBaseXforms[slot] = xf },
+                updateBaseRotations = {},
+                updateNormalTransform = { _, _ -> },
+                updateNormalRotations = {},
+                updateMrTransform = { _, _ -> },
+                updateMrRotations = {},
+                onUnbindTexture = { unboundIds += it },
+            )
+        }
+
+        val info = TerrainInfo(
+            detailTextureIds = listOf(uuidA, uuidB, uuidC, uuidD),
+            startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+            heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+            materialIds = listOf(mat0Id, mat1Id, mat2Id, null),
+            materialTransforms = listOf(
+                TextureTransform(0f, 0f, 2f, 2f, 0f),
+                TextureTransform(),
+                TextureTransform(),
+                TextureTransform(),
+            ),
+        )
+
+        tick(info)
+
+        // Material requests issued for all non-null PBR material slots.
+        assertEquals(listOf(mat0Id, mat1Id, mat2Id), requestedMaterials)
+
+        // Layer 0: full PBR active.
+        assertSame(pbrBase0, boundDetails[0])
+        assertTrue(state.normalApplied[0])
+        assertTrue(state.mrApplied[0])
+        assertEquals(listOf(0), uploadedNormals)
+        assertEquals(listOf(0), uploadedMrs)
+        assertEquals(0.55f, lastRoughness[0], 1e-6f)
+        assertEquals(0.25f, lastMetallic[0], 1e-6f)
+        assertEquals(1.3f, lastNormalScale[0], 1e-6f)
+        assertEquals(0.8f, lastOcclusion[0], 1e-6f)
+        assertArrayEquals(floatArrayOf(0.8f, 0.7f, 0.6f), lastBaseFactors[0], 1e-6f)
+        assertEquals(4f, lastBaseXforms[0].scaleU, 1e-6f)
+
+        // Layer 1: mat1Id still pending -> falls back to legacy detail texture uuidB and matte defaults.
+        assertSame(legacy1, boundDetails[1])
+        assertFalse(state.normalApplied[1])
+        assertFalse(state.mrApplied[1])
+        assertEquals(TERRAIN_LEGACY_ROUGHNESS, lastRoughness[1], 1e-6f)
+        assertEquals(TERRAIN_LEGACY_METALLIC, lastMetallic[1], 1e-6f)
+
+        // Layer 2: solid PBR material (no baseColorTexture) -> fallback color holds linear baseColor.
+        assertFalse(state.detailApplied[2])
+        assertArrayEquals(floatArrayOf(0.2f, 0.4f, 0.6f), lastFallbacks[2], 1e-6f)
+        assertEquals(0.15f, lastRoughness[2], 1e-6f)
+        assertEquals(0.9f, lastMetallic[2], 1e-6f)
+
+        // Layer 3: legacy layer -> preserves legacy detail texture and matte defaults.
+        assertSame(legacy3, boundDetails[3])
+        assertEquals(TERRAIN_LEGACY_ROUGHNESS, lastRoughness[3], 1e-6f)
+        assertEquals(TERRAIN_LEGACY_METALLIC, lastMetallic[3], 1e-6f)
+
+        // Active texture collector includes ALL bound PBR channels (baseColor, normal, MR) + legacy slots.
+        val active = LinkedHashSet<UUID>()
+        state.collectActiveTextures(active)
+        assertEquals(setOf(baseTex0Id, normalTex0Id, mrTex0Id, uuidB, uuidD), active)
+
+        // Texture destruction promotes preview pbrBase0 -> pbrBase0Full cleanly.
+        handleTerrainDetailTextureDestroy(
+            oldTexture = pbrBase0,
+            replacement = pbrBase0Full,
+            detailApplied = state.detailApplied,
+            detailTex = state.detailTex,
+            detailIds = state.detailIds,
+            detailIsPreview = state.detailIsPreview,
+            fallbackTexture = white,
+            bindSlot = { slot, tex -> boundDetails[slot] = tex },
+            updateDetailUse = {},
+        )
+        assertSame(pbrBase0Full, boundDetails[0])
+        assertSame(pbrBase0Full, state.detailTex[0])
+        assertFalse(state.detailIsPreview[0])
+
+        // Estate manager updates layer 0 to a new pending material -> touches old normal/MR/base textures cleanly.
+        val updatedInfo = TerrainInfo(
+            detailTextureIds = info.detailTextureIds,
+            startHeights = info.startHeights,
+            heightRanges = info.heightRanges,
+            materialIds = listOf(mat0UpdatedId, mat1Id, mat2Id, null),
+        )
+        tick(updatedInfo)
+        assertTrue(mat0UpdatedId in requestedMaterials)
+        assertFalse(state.normalApplied[0])
+        assertFalse(state.mrApplied[0])
+        assertTrue(normalTex0Id in unboundIds)
+        assertTrue(mrTex0Id in unboundIds)
+        assertTrue(baseTex0Id in unboundIds)
+    }
+
+    @Test
+    fun glesTerrainDetailResolutionPrefersPbrBaseColorAndFallsBackToLegacy() {
+        val mat0Id = UUID.fromString("cccccccc-0000-0000-0000-000000000001")
+        val mat1Id = UUID.fromString("cccccccc-0000-0000-0000-000000000002")
+        val pbrBase0 = UUID.fromString("dddddddd-0000-0000-0000-000000000001")
+        val info = TerrainInfo(
+            detailTextureIds = listOf(uuidA, uuidB, uuidC, uuidD),
+            startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+            heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+            materialIds = listOf(mat0Id, mat1Id, null, null),
+        )
+        val resolved = MutableList(4) { FaceAppearance.NULL_ID }
+        resolveGlesTerrainDetailTextureIds(
+            info = info,
+            out = resolved,
+            resolveMaterialBaseColor = { id -> if (id == mat0Id) pbrBase0 else null },
+        )
+        assertEquals(listOf(pbrBase0, uuidB, uuidC, uuidD), resolved)
     }
 }

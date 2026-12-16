@@ -124,6 +124,7 @@ object TextureEviction {
     /**
      * Exact GPU bytes of a full mipmap pyramid from [width] x [height] down to 1x1 in [format]:
      * - [TexturePixelFormat.RGBA8]: 4.0 B/px
+     * - [TexturePixelFormat.RG8]: 2.0 B/px
      * - [TexturePixelFormat.ASTC_4X4]: 1.0 B/px (16 bytes per 4x4 block)
      * - [TexturePixelFormat.ETC2_EAC_RGBA8]: 1.0 B/px (16 bytes per 4x4 block)
      * - [TexturePixelFormat.ETC2_RGB8]: 0.5 B/px (8 bytes per 4x4 block)

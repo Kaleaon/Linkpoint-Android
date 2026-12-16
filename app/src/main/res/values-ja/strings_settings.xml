@@ -113,6 +113,10 @@
     <string name="settings_abandon_land_sent">\"%1$s\" の放棄リクエストを送信しました。</string>
     <string name="settings_abandon_land_title">土地を放棄しますか？</string>
     <string name="settings_advanced_rlva_panel_title">詳細設定とRLVa</string>
+    <plurals name="settings_advanced_subtitle_rlva_active">
+        <item quantity="other">RLVa 有効 (%1$d 件の制限)</item>
+    </plurals>
+    <string name="settings_advanced_subtitle_rlva_disabled">RLVa 無効</string>
     <string name="settings_appearance_colour_presets_title">カラープリセット (%1$d)</string>
     <string name="settings_appearance_crt_summary">Pip-Boy 外観に繊細なレトロ CRT 質感を重ねます</string>
     <string name="settings_appearance_crt_title">CRT スキャンラインと蛍光ビネット</string>
@@ -183,6 +187,22 @@
     <string name="settings_cache_shared_storage_title">共有アプリストレージ</string>
     <string name="settings_cache_shared_translation_models_label">オフライン翻訳言語パック (ML Kit)</string>
     <string name="settings_cache_shared_webview_overhead_label">共有 WebView オーバーヘッド</string>
+    <string name="settings_cellular_data_saver_badge_active">有効</string>
+    <string name="settings_cellular_data_saver_badge_standby">待機中</string>
+    <string name="settings_cellular_data_saver_budget_mb">%1$d MB</string>
+    <string name="settings_cellular_data_saver_budget_off">オフ</string>
+    <string name="settings_cellular_data_saver_budget_title">セッションMB警告上限</string>
+    <string name="settings_cellular_data_saver_budget_warning">セッションのモバイル使用量 (%1$s MB) が警告上限 %2$d MB に達しました。</string>
+    <string name="settings_cellular_data_saver_mode_always">常にオン</string>
+    <string name="settings_cellular_data_saver_mode_auto">モバイル回線で自動</string>
+    <string name="settings_cellular_data_saver_mode_off">オフ</string>
+    <string name="settings_cellular_data_saver_preset_balanced">バランス (512 px)</string>
+    <string name="settings_cellular_data_saver_preset_strict">節約優先 (256 px)</string>
+    <string name="settings_cellular_data_saver_preset_title">モバイル用テクスチャプリセット</string>
+    <string name="settings_cellular_data_saver_summary">従量制モバイル回線では保存済みWi-Fi設定を変えずにテクスチャ解像度を制限し、予測プリロードと区画オーディオを一時停止します</string>
+    <string name="settings_cellular_data_saver_title">モバイルデータ節約</string>
+    <string name="settings_cellular_data_saver_usage_label">セッション従量使用量: %1$s MB</string>
+    <string name="settings_cellular_data_saver_usage_reset">リセット</string>
     <string name="settings_chat_translation_downloaded_packs_header">ダウンロード済みのオフラインパック</string>
     <string name="settings_chat_translation_local_auto_summary">受信した外国語のローカルチャットを端末内で自動的にインライン翻訳します</string>
     <string name="settings_chat_translation_local_auto_title">ローカルチャットを自動翻訳</string>
@@ -254,6 +274,12 @@
     <string name="settings_developer_settings_tip_while_in_the_3d">ヒント: 3D Worldビューでは、パフォーマンスモニターのオーバーレイをヘッダーから直接クローズしたり、いつでも再エンザブルすることができます。</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s・描画: %2$sm/%3$s objs・VRAMキャップ: %4$sMB</string>
     <string name="settings_diagnostics_panel_title">開発者設定・診断・バグ報告</string>
+    <plurals name="settings_diagnostics_subtitle_auto_capture_off">
+        <item quantity="other">%1$d 件記録済み · 自動キャプチャ無効</item>
+    </plurals>
+    <plurals name="settings_diagnostics_subtitle_auto_capture_on">
+        <item quantity="other">%1$d 件記録済み · 自動キャプチャ有効</item>
+    </plurals>
     <string name="settings_estate_tools_abandon_land">土地を放棄</string>
     <string name="settings_estate_tools_broadcast">ブロードキャスト</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">放送局の通知メッセージ</string>
@@ -323,6 +349,11 @@
     <string name="settings_graphics_dynamic_res_summary_constrained">低容量・低価格端末では滑らかなフレームレート維持のため常時オン（%1$d%%–%2$d%% スケール）に固定されます</string>
     <string name="settings_graphics_dynamic_res_summary_off">オフ — 常にネイティブ解像度で描画します</string>
     <string name="settings_graphics_dynamic_res_summary_on">負荷の高いシーンで GPU 描画スケールを自動調整し滑らかな FPS を維持します</string>
+    <string name="settings_graphics_game_mode_badge">ゲームモード: %1$s</string>
+    <string name="settings_graphics_game_mode_battery">バッテリー</string>
+    <string name="settings_graphics_game_mode_custom">カスタム</string>
+    <string name="settings_graphics_game_mode_performance">パフォーマンス</string>
+    <string name="settings_graphics_game_mode_standard">標準</string>
     <string name="settings_graphics_glow_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_glow_summary_constrained">GPU フィルレートを予算内に収めるため制約端末では無効です</string>
     <string name="settings_graphics_glow_summary_off">オフ — ブルームのポストプロセスを無効にします</string>
@@ -334,6 +365,13 @@
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">バッテリーセーバーが有効です — 無効にするまでゴッドレイ、オーロラ、ブルーム操作は一時停止します。</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">制約端末ティアが有効です — フレームレート保護のためゴッドレイ、オーロラ、ブルーム操作は無効です。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">制約端末ティアが有効です — TAA、4x MSAA、SSAO、SSR は無効ですが、Filament ではなしと FXAA を選択できます。</string>
+    <string name="settings_graphics_preset_high">高</string>
+    <string name="settings_graphics_preset_high_ultra">高〜最高</string>
+    <string name="settings_graphics_preset_low">低</string>
+    <string name="settings_graphics_preset_low_mid">低〜中</string>
+    <string name="settings_graphics_preset_mid">中</string>
+    <string name="settings_graphics_preset_mid_high">中〜高</string>
+    <string name="settings_graphics_preset_ultra">最高</string>
     <string name="settings_graphics_settings_detected_tier">検出されたデバイス層: %1$s · 推奨: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. ライブターゲット: %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">プリセット名(例:クラブ、写真)</string>
@@ -359,6 +397,8 @@
     <string name="settings_graphics_ssr_summary_off">オフ — 空の IBL 反射のみを使用する (モバイル GPU の高速化)</string>
     <string name="settings_graphics_ssr_summary_on">アクティブ — 近くの表面を光沢のある PBR の床と水の上に反映します。</string>
     <string name="settings_graphics_ssr_title">スクリーンスペースの反射(SSR)</string>
+    <string name="settings_graphics_subtitle_custom">カスタム (~%1$s)</string>
+    <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS 省電力</string>
     <string name="settings_graphics_tier_budget">エントリー</string>
     <string name="settings_graphics_tier_high_end">ハイエンド</string>
     <string name="settings_graphics_tier_low_ram">低RAM</string>
@@ -733,6 +773,24 @@
     <string name="settings_search_clear_cd">検索をクリア</string>
     <string name="settings_search_empty_message">「%1$s」に一致する設定パネルはありません。</string>
     <string name="settings_search_empty_title">一致する設定がありません</string>
+    <string name="settings_search_keywords_advanced">詳細 制限 オーナー コマンド</string>
+    <string name="settings_search_keywords_appearance">外観 テーマ レイアウト パレット 色 カラー ダーク ライト スタイル</string>
+    <string name="settings_search_keywords_backup_restore_reset">バックアップ 復元 リセット 初期化 エクスポート インポート 既定</string>
+    <string name="settings_search_keywords_brand_header">概要 バージョン チャネル パレット レイアウト アプリ情報</string>
+    <string name="settings_search_keywords_chat_translation">チャット 翻訳 オフライン 言語パック</string>
+    <string name="settings_search_keywords_connection">接続 再接続 バッテリー バックグラウンド ネットワーク 無線</string>
+    <string name="settings_search_keywords_controls">操作 入力 ゲームパッド コントローラー キーボード 触覚 振動 視差効果 大きな文字 音声入力</string>
+    <string name="settings_search_keywords_diagnostics">開発者 診断 バグ 不具合 レポート ログ クラッシュ パフォーマンス モニター</string>
+    <string name="settings_search_keywords_display_name">表示名 ユーザー名 レガシー アバター 形式</string>
+    <string name="settings_search_keywords_graphics">グラフィック 品質 描画距離 影 シャドウ 省電力 バッテリー メモリ アンチエイリアス</string>
+    <string name="settings_search_keywords_hud_overlay_layout">オーバーレイ レイアウト 倍率 余白 セーフエリア</string>
+    <string name="settings_search_keywords_keyword_alerts">キーワード 通知 チャット 強調 メンション 音 監視</string>
+    <string name="settings_search_keywords_language">言語 ロケール 翻訳 地域 日本語</string>
+    <string name="settings_search_keywords_local_region">ローカル リージョン サンドボックス シミュレーター ホスト グリッド</string>
+    <string name="settings_search_keywords_lovense">触覚 トイ ブルートゥース 強度 パルス ローカルネットワーク</string>
+    <string name="settings_search_keywords_maturity">レーティング 一般 モデレート アダルト アカウント テレポート 年齢</string>
+    <string name="settings_search_keywords_notifications">通知 アラート メッセージ グループ 音声 バブル サウンド レーダー チャンネル</string>
+    <string name="settings_search_keywords_security">セキュリティ 生体認証 指紋 支払い ロック解除 アカウント</string>
     <string name="settings_search_placeholder">設定を検索（例: レーティング、通知、RLVa）</string>
     <string name="settings_search_reset_action">検索をリセット</string>
     <string name="settings_security_biometric_account_summary_off">オフ — 保存済みアカウントは生体認証なしで自動入力・切替されます</string>
@@ -777,6 +835,8 @@
     <string name="settings_sell_land_uuid_invalid">有効な住人 UUID を入力してください。</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint はオープンソースのサードパーティビューアです。 リンデン・ラボの提携、または承認されていません。 Second Life は、リンデン・ラボの商標です。</string>
     <string name="settings_settings_theme_style_v">%1$s・v%2$s</string>
+    <string name="sound_metered_audio_paused_notice">モバイルデータ節約のため区画オーディオが一時停止されています。</string>
+    <string name="sound_metered_audio_play_anyway">このまま再生</string>
     <string name="sound_notif_channel_group_chat_desc">グループチャットとグループ通知</string>
     <string name="sound_notif_channel_group_chat_title">グループチャットと通知</string>
     <string name="sound_notif_channel_inventory_offers_desc">アイテムやランドマークの提供</string>
@@ -785,6 +845,8 @@
     <string name="sound_notif_channel_keyword_alerts_title">キーワード通知</string>
     <string name="sound_notif_channel_local_chat_desc">周辺のチャット</string>
     <string name="sound_notif_channel_local_chat_title">ローカルチャット</string>
+    <string name="sound_notif_channel_mcp_approvals_desc">保留中のMCPエージェント承認リクエスト</string>
+    <string name="sound_notif_channel_mcp_approvals_title">MCP承認</string>
     <string name="sound_notif_channel_private_im_desc">ダイレクトIMとオブジェクトIM</string>
     <string name="sound_notif_channel_private_im_title">プライベートIM</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · 通知音: %2$s</string>
