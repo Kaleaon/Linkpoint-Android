@@ -582,6 +582,8 @@ object GlesShaderCatalog {
                 "uPbrParams",
                 "uPbrMapFlags",
                 "uPbrMapFlipY",
+                "uNormalScale",
+                "uOcclusionStrength",
                 "uKhrBaseXform",
                 "uKhrBaseRot",
                 "uKhrNormalXform",
@@ -1967,6 +1969,8 @@ object GlesShaderCatalog {
             uniform vec4 uPbrParams;
             uniform vec4 uPbrMapFlags;
             uniform vec4 uPbrMapFlipY;
+            uniform float uNormalScale;
+            uniform float uOcclusionStrength;
             uniform vec3 uEmissiveFactor;
             uniform float uEmissiveMask;
             uniform float uLegacyNormalUv;
@@ -2059,6 +2063,7 @@ object GlesShaderCatalog {
                     normalAlpha = normalSample.a;
                     vec2 mapXY = normalSample.xy * 2.0 - 1.0;
                     vec3 mapN = vec3(mapXY, sqrt(max(0.0, 1.0 - dot(mapXY, mapXY))));
+                    mapN.xy *= uNormalScale;
                     mat3 tbn = cotangentFrame(geomN, vWorldPos, normUv);
                     n = normalize(tbn * mapN);
                 }
@@ -2108,7 +2113,7 @@ object GlesShaderCatalog {
                         vec2 mrUv = khrUv(vUv, uKhrMrXform, uKhrMrRot);
                         vec2 mrSampleUv = vec2(mrUv.x, mix(mrUv.y, 1.0 - mrUv.y, uPbrMapFlipY.y));
                         vec3 mr = ${d.texFn}(uMetallicRoughnessMap, mrSampleUv).rgb;
-                        ao = mr.r;
+                        ao = mix(1.0, mr.r, uOcclusionStrength);
                         roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
                         metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
                         F0 = mix(vec3(0.04), albedoLin, metallic);
@@ -2175,6 +2180,10 @@ internal class GlesProgram(
     var uPbrMapFlagsLoc: Int = -1
         private set
     var uPbrMapFlipYLoc: Int = -1
+        private set
+    var uNormalScaleLoc: Int = -1
+        private set
+    var uOcclusionStrengthLoc: Int = -1
         private set
     var uKhrBaseXformLoc: Int = -1
         private set
@@ -2247,6 +2256,8 @@ internal class GlesProgram(
         uPbrParamsLoc = uniformLookup("uPbrParams")
         uPbrMapFlagsLoc = uniformLookup("uPbrMapFlags")
         uPbrMapFlipYLoc = uniformLookup("uPbrMapFlipY")
+        uNormalScaleLoc = uniformLookup("uNormalScale")
+        uOcclusionStrengthLoc = uniformLookup("uOcclusionStrength")
         uKhrBaseXformLoc = uniformLookup("uKhrBaseXform")
         uKhrBaseRotLoc = uniformLookup("uKhrBaseRot")
         uKhrNormalXformLoc = uniformLookup("uKhrNormalXform")
@@ -2297,6 +2308,8 @@ internal class GlesProgram(
         uPbrParamsLoc = -1
         uPbrMapFlagsLoc = -1
         uPbrMapFlipYLoc = -1
+        uNormalScaleLoc = -1
+        uOcclusionStrengthLoc = -1
         uKhrBaseXformLoc = -1
         uKhrBaseRotLoc = -1
         uKhrNormalXformLoc = -1

@@ -187,6 +187,7 @@ import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
+import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
@@ -295,6 +296,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -1573,6 +1575,7 @@ class ViewerHost(
     val movementControlStyle = MutableStateFlow(prefs.movementControlStyle)
     val joystickHorizontalMode = MutableStateFlow(prefs.joystickHorizontalMode)
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
+    val doubleTapLandAction = MutableStateFlow(prefs.doubleTapLandAction)
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
     val chatTranslationTargetLanguage = MutableStateFlow(prefs.chatTranslationTargetLanguage)
@@ -2214,6 +2217,7 @@ class ViewerHost(
     private fun syncVoiceAndMediaForegroundService(
         snapshot: VoiceServiceSyncSnapshot = currentVoiceServiceSyncSnapshot(),
         foregroundEligible: Boolean = appInForeground.value,
+        startIfNotRunning: Boolean = true,
     ) {
         reconcileForegroundServiceOnForegroundReturn(
             connectionState = session.state.value,
@@ -2221,7 +2225,7 @@ class ViewerHost(
             loginInProgress = loginUi.value is LoginUi.Working,
             autoReconnectState = autoReconnectState.value,
             autoReconnectActive = isAutoReconnectActive(),
-            onStartService = if (foregroundEligible) {
+            onStartService = if (startIfNotRunning && foregroundEligible) {
                 { statusText ->
                     syncForegroundService(
                         statusOverride = statusText,
@@ -2353,7 +2357,12 @@ class ViewerHost(
     // Retained for auto-relogin only (Lumiya keeps authParams in memory for the
     // process lifetime). Cleared on explicit logout / alt switch; never persisted
     // beyond the existing opt-in saved-password store.
-    @Volatile private var userWantsConnected = false
+    private val _userWantsConnected = MutableStateFlow(false)
+    private var userWantsConnected: Boolean
+        get() = _userWantsConnected.value
+        set(value) {
+            _userWantsConnected.value = value
+        }
 
     @Volatile private var retainedGrid: Grid? = null
 
@@ -2533,7 +2542,7 @@ class ViewerHost(
             )
         },
         doNotDisturbProvider = { session.doNotDisturb.value },
-        activeGamepadIdProvider = { worldInput.activeGamepadDeviceId.value },
+        activeGamepadIdProvider = { worldInput.activeGamepadIdForHaptics() },
         isAppInForeground = { appInForeground.value },
     )
 
@@ -2709,7 +2718,21 @@ class ViewerHost(
     val customPosePresets = MutableStateFlow(AvatarPoser.parsePresets(prefs.savedPosePresetsJson))
 
     /** Floating 3D Mini-Map HUD & active waypoint state. */
-    val miniMapState = MutableStateFlow(MiniMapState(visible = prefs.miniMapVisible))
+    val miniMapState = MutableStateFlow(
+        MiniMapState(
+            visible = prefs.miniMapVisible,
+            autoCenter = prefs.miniMapAutoCenter,
+            showChatRings = prefs.miniMapShowChatRings,
+            showWhisperRing = prefs.miniMapShowWhisperRing,
+            showChatRing = prefs.miniMapShowChatRing,
+            showShoutRing = prefs.miniMapShowShoutRing,
+            showObjects = prefs.miniMapShowObjects,
+            showPropertyLines = prefs.miniMapShowPropertyLines,
+            showParcelsForSale = prefs.miniMapShowParcelsForSale,
+        ),
+    )
+
+    private var miniMapTrackingBeaconOwned: Boolean = false
 
     /** One-shot camera preset request triggered by MCP agents (`requestId to presetKey`). */
     val pendingCameraPreset = MutableStateFlow<Pair<Long, String>?>(null)
@@ -3118,6 +3141,18 @@ class ViewerHost(
         }
         scope.launch {
             var reconnectWakeLockHeld = false
+            combine(session.state, networkMonitor.isOnline) { state, isOnline ->
+                state to isOnline
+            }.distinctUntilChanged().collect { (state, isOnline) ->
+                reconnectWakeLockHeld = syncReconnectWakeLockForState(
+                    state = state,
+                    isOnline = isOnline,
+                    currentlyHeld = reconnectWakeLockHeld,
+                    locks = powerAndWifiLocks,
+                )
+            }
+        }
+        scope.launch {
             var seenNonDisconnectedState = false
             session.state.collect { st ->
                 if (st != ConnectionState.DISCONNECTED) {
@@ -3127,11 +3162,6 @@ class ViewerHost(
                 if (st != ConnectionState.DISCONNECTED) {
                     syncPowerWifiLock(state = st)
                 }
-                reconnectWakeLockHeld = syncReconnectWakeLockForState(
-                    state = st,
-                    currentlyHeld = reconnectWakeLockHeld,
-                    locks = powerAndWifiLocks,
-                )
                 if (st == ConnectionState.CONNECTING) {
                     connectivityObserver.start()
                     syncForegroundService()
@@ -3278,6 +3308,13 @@ class ViewerHost(
                     notificationDrawerOpen.value = false
                     placesDrawerOpen.value = false
                     pendingMapRegionQuery.value = null
+                    if (seenNonDisconnectedState) {
+                        mcpPolicy.resetSessionState(
+                            reason = if (willAutoReconnect) "disconnect_reconnecting" else "disconnect",
+                            clearAuditLog = !willAutoReconnect,
+                        )
+                        mcpApprovalNotifications.cancelForSessionReset()
+                    }
                     if (!willAutoReconnect) {
                         chatTranslationController.resetSessionState()
                         if (wasUserInitiatedLogout) {
@@ -3294,7 +3331,18 @@ class ViewerHost(
                     VoiceCallNotifications.dismissIncomingCall(app)
                     subViews.reset()
                     boxUnpackCoordinator.reset()
-                    miniMapState.update { it.copy(activeWaypoint = null) }
+                    miniMapState.update {
+                        it.copy(
+                            activeWaypoint = null,
+                            panOffsetX = 0f,
+                            panOffsetY = 0f,
+                            trackedAvatarId = null,
+                        )
+                    }
+                    if (miniMapTrackingBeaconOwned) {
+                        miniMapTrackingBeaconOwned = false
+                        activeBeacon.value = null
+                    }
                     clearAccountScopedState()
                     if (seenNonDisconnectedState) {
                         sharedRenderPool.clear()
@@ -3841,28 +3889,11 @@ class ViewerHost(
                     notificationTonePreview.stop()
                     inventorySoundPreview.stop()
                 }
-                val state = session.state.value
-                if (state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING) {
-                    val voiceActive = snap.voiceState == VoiceSessionState.CONNECTED ||
-                        snap.voiceState == VoiceSessionState.CONNECTING ||
-                        snap.voiceContinuityActive
-                    val statusText = if (state == ConnectionState.RECONNECTING) "Reconnecting…" else "Connected"
-                    withContext(Dispatchers.Main) {
-                        ViewerService.syncMediaAndVoice(
-                            context = app,
-                            statusText = statusText,
-                            voiceActive = voiceActive,
-                            voiceConnecting = snap.voiceState == VoiceSessionState.CONNECTING,
-                            voiceMuted = snap.microphoneMuted,
-                            voiceSpeakerOn = snap.voiceSpeakerOn,
-                            voiceCallLabel = snap.activeCallLabel,
-                            mediaActive = snap.mediaActive,
-                            nowPlaying = snap.nowPlayingBanner,
-                            foregroundEligible = appInForeground.value,
-                            masterMuted = snap.masterMuted,
-                        )
-                    }
-                }
+                syncVoiceAndMediaForegroundService(
+                    snapshot = snap,
+                    foregroundEligible = appInForeground.value,
+                    startIfNotRunning = false,
+                )
             }
         }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
@@ -4620,6 +4651,8 @@ class ViewerHost(
             clearAccountScopedState()
         }
         chatTranslationController.resetSessionState()
+        mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
+        mcpApprovalNotifications.cancelForSessionReset()
         withContext(Dispatchers.Main) {
             parcelAudio.release()
             webViewStorage.onGridSwitched(targetKey)
@@ -5067,9 +5100,9 @@ class ViewerHost(
                         isAutoReconnect = true,
                     )
                     awaitReconnectAttempt(
-                        isUserWantingConnected = { userWantsConnected },
-                        connectionState = { session.state.value },
-                        loginUiState = { loginUi.value },
+                        userWantsConnected = _userWantsConnected,
+                        connectionState = session.state,
+                        loginUiState = loginUi,
                         onNeedsMfa = {
                             val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
                             stopViewerService()
@@ -5287,6 +5320,11 @@ class ViewerHost(
             pendingInboundTextShare.value = null
         }
         quickRoutineRunner.stop("Session ended")
+        mcpPolicy.resetSessionState(
+            reason = if (userInitiated) "session_logout_or_switch" else "session_reset",
+            clearAuditLog = true,
+        )
+        mcpApprovalNotifications.cancelForSessionReset()
         outboundChatQueue.clear()
         activeBeacon.value = null
         focusCameraTarget.value = null
@@ -7146,6 +7184,103 @@ class ViewerHost(
         miniMapState.update { it.copy(rotateWithCamera = !it.rotateWithCamera) }
     }
 
+    fun panMiniMap(panOffsetX: Float, panOffsetY: Float) {
+        if (!panOffsetX.isFinite() || !panOffsetY.isFinite()) return
+        miniMapState.update { it.copy(panOffsetX = panOffsetX, panOffsetY = panOffsetY) }
+    }
+
+    fun recenterMiniMap() {
+        miniMapState.update { it.copy(panOffsetX = 0f, panOffsetY = 0f) }
+    }
+
+    fun setMiniMapAutoCenter(enabled: Boolean) {
+        prefs.miniMapAutoCenter = enabled
+        miniMapState.update {
+            if (enabled) {
+                it.copy(autoCenter = true, panOffsetX = 0f, panOffsetY = 0f)
+            } else {
+                it.copy(autoCenter = false)
+            }
+        }
+    }
+
+    fun setMiniMapShowChatRings(enabled: Boolean) {
+        prefs.miniMapShowChatRings = enabled
+        miniMapState.update { it.copy(showChatRings = enabled) }
+    }
+
+    fun setMiniMapShowWhisperRing(enabled: Boolean) {
+        prefs.miniMapShowWhisperRing = enabled
+        miniMapState.update { it.copy(showWhisperRing = enabled) }
+    }
+
+    fun setMiniMapShowChatRing(enabled: Boolean) {
+        prefs.miniMapShowChatRing = enabled
+        miniMapState.update { it.copy(showChatRing = enabled) }
+    }
+
+    fun setMiniMapShowShoutRing(enabled: Boolean) {
+        prefs.miniMapShowShoutRing = enabled
+        miniMapState.update { it.copy(showShoutRing = enabled) }
+    }
+
+    fun setMiniMapShowObjects(enabled: Boolean) {
+        prefs.miniMapShowObjects = enabled
+        miniMapState.update { it.copy(showObjects = enabled) }
+    }
+
+    fun setMiniMapShowPropertyLines(enabled: Boolean) {
+        prefs.miniMapShowPropertyLines = enabled
+        miniMapState.update { it.copy(showPropertyLines = enabled) }
+    }
+
+    fun setMiniMapShowParcelsForSale(enabled: Boolean) {
+        prefs.miniMapShowParcelsForSale = enabled
+        miniMapState.update { it.copy(showParcelsForSale = enabled) }
+    }
+
+    fun startTrackingMiniMapAvatar(
+        avatarId: UUID,
+        displayLabel: String,
+        position: Vec3,
+    ) {
+        miniMapState.update { it.copy(trackedAvatarId = avatarId) }
+        val sceneObj = session.scene.findByFullId(avatarId)
+        miniMapTrackingBeaconOwned = true
+        setActiveBeacon(
+            WorldBeacon(
+                label = displayLabel.ifBlank { "Resident" },
+                position = position,
+                localId = sceneObj?.localId,
+            ),
+        )
+    }
+
+    fun syncTrackedMiniMapAvatarBeacon(
+        avatarId: UUID,
+        displayLabel: String,
+        position: Vec3,
+    ) {
+        if (miniMapState.value.trackedAvatarId != avatarId) return
+        val sceneObj = session.scene.findByFullId(avatarId)
+        miniMapTrackingBeaconOwned = true
+        setActiveBeacon(
+            WorldBeacon(
+                label = displayLabel.ifBlank { "Resident" },
+                position = position,
+                localId = sceneObj?.localId,
+            ),
+        )
+    }
+
+    fun stopTrackingMiniMapAvatar() {
+        miniMapState.update { it.copy(trackedAvatarId = null) }
+        if (miniMapTrackingBeaconOwned) {
+            miniMapTrackingBeaconOwned = false
+            setActiveBeacon(null)
+        }
+    }
+
     fun startWalkToWaypoint(x: Float, y: Float, z: Float? = null, label: String? = null): Boolean {
         val cx = x.coerceIn(1f, 255f)
         val cy = y.coerceIn(1f, 255f)
@@ -8332,6 +8467,11 @@ class ViewerHost(
     fun setThumbstickPlacement(placement: ThumbstickPlacement) {
         prefs.thumbstickPlacement = placement
         thumbstickPlacement.value = placement
+    }
+
+    fun setDoubleTapLandAction(action: DoubleTapLandAction) {
+        prefs.doubleTapLandAction = action
+        doubleTapLandAction.value = action
     }
 
     fun updateHudOverlayLayoutSettings(
@@ -9537,41 +9677,93 @@ internal fun shouldRecordCriticalMessageSeen(
     failureCode: String?,
 ): Boolean = !isAutoReconnect && failureCode == "critical_message"
 
+private sealed class ReconnectAttemptOutcome {
+    data object Connected : ReconnectAttemptOutcome()
+    data object NeedsMfa : ReconnectAttemptOutcome()
+    data class PermanentFailure(val code: String?) : ReconnectAttemptOutcome()
+    data object Retry : ReconnectAttemptOutcome()
+    data object UserAborted : ReconnectAttemptOutcome()
+}
+
 internal suspend fun awaitReconnectAttempt(
-    isUserWantingConnected: () -> Boolean,
-    connectionState: () -> ConnectionState,
-    loginUiState: () -> LoginUi,
+    userWantsConnected: StateFlow<Boolean>,
+    connectionState: StateFlow<ConnectionState>,
+    loginUiState: StateFlow<LoginUi>,
     onNeedsMfa: () -> Unit,
     onPermanentFailure: (code: String?) -> Unit = { _ -> onNeedsMfa() },
     onTimeoutCleanup: suspend () -> Unit,
     timeoutMs: Long = 45_000L,
-    pollIntervalMs: Long = 500L,
 ): ReconnectAttemptResult {
-    var waitedMs = 0L
-    while (waitedMs < timeoutMs && isUserWantingConnected()) {
-        if (connectionState() == ConnectionState.CONNECTED) {
-            return ReconnectAttemptResult.CONNECTED
-        }
-        val ui = loginUiState()
-        if (ui is LoginUi.NeedsMfa) {
-            onNeedsMfa()
-            return ReconnectAttemptResult.ABORT
-        }
-        if (ui is LoginUi.Failed && connectionState() == ConnectionState.DISCONNECTED) {
-            if (LoginRetryClassifier.classify(ui.code) == ReconnectAttemptResult.ABORT) {
-                onPermanentFailure(ui.code)
-                return ReconnectAttemptResult.ABORT
+    var seenAttemptActivity = false
+    val outcome = withTimeoutOrNull(timeoutMs) {
+        combine(
+            userWantsConnected,
+            connectionState,
+            loginUiState,
+        ) { wantsConnected, state, ui ->
+            Triple(wantsConnected, state, ui)
+        }.mapNotNull { (wantsConnected, state, ui) ->
+            when {
+                !wantsConnected -> ReconnectAttemptOutcome.UserAborted
+
+                state == ConnectionState.CONNECTED -> ReconnectAttemptOutcome.Connected
+
+                ui is LoginUi.NeedsMfa -> ReconnectAttemptOutcome.NeedsMfa
+
+                ui is LoginUi.Failed && state == ConnectionState.DISCONNECTED -> {
+                    if (LoginRetryClassifier.classify(ui.code) == ReconnectAttemptResult.ABORT) {
+                        ReconnectAttemptOutcome.PermanentFailure(ui.code)
+                    } else {
+                        ReconnectAttemptOutcome.Retry
+                    }
+                }
+
+                state == ConnectionState.CONNECTING || ui is LoginUi.Working -> {
+                    seenAttemptActivity = true
+                    null
+                }
+
+                seenAttemptActivity && state == ConnectionState.DISCONNECTED && ui is LoginUi.Idle -> {
+                    ReconnectAttemptOutcome.Retry
+                }
+
+                else -> null
             }
-            return ReconnectAttemptResult.RETRY
+        }.first()
+    }
+
+    return when (outcome) {
+        ReconnectAttemptOutcome.Connected -> ReconnectAttemptResult.CONNECTED
+
+        ReconnectAttemptOutcome.NeedsMfa -> {
+            onNeedsMfa()
+            ReconnectAttemptResult.ABORT
         }
-        delay(pollIntervalMs)
-        waitedMs += pollIntervalMs
+
+        is ReconnectAttemptOutcome.PermanentFailure -> {
+            onPermanentFailure(outcome.code)
+            ReconnectAttemptResult.ABORT
+        }
+
+        ReconnectAttemptOutcome.Retry -> ReconnectAttemptResult.RETRY
+
+        ReconnectAttemptOutcome.UserAborted -> {
+            onTimeoutCleanup()
+            ReconnectAttemptResult.ABORT
+        }
+
+        null -> {
+            if (!userWantsConnected.value) {
+                onTimeoutCleanup()
+                ReconnectAttemptResult.ABORT
+            } else if (connectionState.value == ConnectionState.CONNECTED) {
+                ReconnectAttemptResult.CONNECTED
+            } else {
+                onTimeoutCleanup()
+                ReconnectAttemptResult.RETRY
+            }
+        }
     }
-    if (connectionState() == ConnectionState.CONNECTED) {
-        return ReconnectAttemptResult.CONNECTED
-    }
-    onTimeoutCleanup()
-    return ReconnectAttemptResult.RETRY
 }
 
 internal enum class IncomingCallAlertMode {

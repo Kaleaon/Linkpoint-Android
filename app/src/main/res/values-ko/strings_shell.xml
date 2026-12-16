@@ -90,6 +90,8 @@
     <string name="event_reminder_countdown_in_progress">진행 중</string>
     <string name="event_reminder_countdown_minutes">%1$d분 후</string>
     <string name="event_reminder_countdown_starting_soon">곧 시작</string>
+    <string name="event_reminder_exact_alarm_denied_notice">Android 설정에서 정확한 알람이 비활성화되어 있습니다. 기기가 대기 상태일 때 알림이 늦게 도착할 수 있습니다.</string>
+    <string name="event_reminder_exact_alarm_settings_action">정확한 알람 허용</string>
     <string name="event_reminder_existing_lead_time">현재 알림: 시작 %1$d분 전</string>
     <string name="event_reminder_lead_15_min">15분 전</string>
     <string name="event_reminder_lead_1_hour">1시간 전</string>
@@ -97,6 +99,7 @@
     <string name="event_reminder_notification_body">%1$s 시작 · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Android 설정에서 알림이 비활성화되어 있습니다. 알림은 저장되었지만 권한을 허용해야 표시됩니다.</string>
     <string name="event_reminder_picker_title">텔레포트 알림 예약</string>
+    <string name="event_reminder_scheduled_approximate_feedback">텔레포트 알림이 대략적인 시간으로 저장되었습니다. 정확한 알림을 받으려면 Android 설정에서 알람 및 리마인더를 허용하세요.</string>
     <string name="event_reminder_scheduled_feedback">텔레포트 알림이 예약되었습니다.</string>
     <string name="event_reminder_starts_at">시작: %1$s</string>
     <string name="event_reminder_unknown_region">가상 세계</string>

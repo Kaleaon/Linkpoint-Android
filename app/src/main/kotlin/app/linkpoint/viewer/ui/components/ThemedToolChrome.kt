@@ -1333,6 +1333,7 @@ fun ThemedHudChip(
             if (playInteractionSound) {
                 when {
                     checked != null -> LinkpointUiAudio.performToggle(performUiAudio, !checked)
+                    role == Role.Tab -> if (!isActive) performUiAudio(UiInteractionSound.TAB_SWITCH)
                     isStateful -> performUiAudio(UiInteractionSound.SELECTION_TICK)
                     else -> performUiAudio(UiInteractionSound.BUTTON_TAP)
                 }

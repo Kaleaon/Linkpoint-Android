@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 
 /**
  * Semantic drag-handle geometry per [LayoutPack] so bottom sheets replace the stock Material 3
@@ -129,7 +130,13 @@ internal fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = w
         else -> SheetDragHandleStyle.ROUNDED_PILL
     }
 
-    CardStyle.RULE, CardStyle.QUIET, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL ->
+    CardStyle.RULE, CardStyle.QUIET -> if (pack.isSharpCorners) {
+        SheetDragHandleStyle.SHARP_BAR
+    } else {
+        SheetDragHandleStyle.ROUNDED_PILL
+    }
+
+    CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL ->
         SheetDragHandleStyle.ROUNDED_PILL
 }
 
@@ -378,6 +385,7 @@ fun ThemedBottomSheet(
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss),
         modifier = modifier,
     ) {
+        SyncDialogWindowSystemBars()
         NonModalPanelFocusEffect(
             panelFocusRequester = headerFocusRequester,
             restoreFocusRequester = restoreFocusRequester,

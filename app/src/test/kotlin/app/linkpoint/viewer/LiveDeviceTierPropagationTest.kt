@@ -237,6 +237,8 @@ class LiveDeviceTierPropagationTest {
         override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
         override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
         override var onWorldPick: ((PickHit) -> Unit)? = null
+        override var onHudMediaPick: ((PickHit) -> Unit)? = null
+        override var onHudClickAction: ((PickHit, Int) -> Unit)? = null
         override var diagnosticPickMode: Boolean = false
         override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
         override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
@@ -249,7 +251,6 @@ class LiveDeviceTierPropagationTest {
         override val visibleHudIds: List<Long> = emptyList()
         override val displayedHudId: Long? = null
         override var hudEditLayoutMode: Boolean = false
-        override var onHudMediaPick: ((PickHit) -> Unit)? = null
         override val hudScaleFactor: Float = 1f
         override val hudOffsetX: Float = 0f
         override val hudOffsetY: Float = 0f
