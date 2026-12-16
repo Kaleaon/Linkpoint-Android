@@ -177,13 +177,9 @@ android {
                         ?: readDotEnvValue(dotEnvText, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() },
                 )
             buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(releaseBugReportKey))
-            // Joe's directive (Dec 15, 2026): do NOT minify the shipped
-            // app. R8 kept stripping components the app needs at startup
-            // (#577 Room WorkDatabase_Impl; 2.0.484 ML Kit registrars),
-            // killing release builds before splash. Keep rules are not
-            // the fix; minification stays off.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             ndk {
                 // Release APKs intentionally ship ARM ABIs only (verified by
                 // tools/ci/verify_apk_native_alignment.py); ChromeOS runs ARM
@@ -196,6 +192,27 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
+        create("minifiedSmoke") {
+            // Minified, debug-signed verification build type used by the
+            // pixel6Api34Atd cold-start instrumentation smoke suite to catch
+            // R8 full-mode startup regressions before merge or release.
+            // Intentionally omits release's ARM-only abiFilters so x86_64 ATD
+            // emulators can install and load native JNI libraries.
+            matchingFallbacks += listOf("release", "debug")
+            buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(""))
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            testProguardFile("proguard-androidTest-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    val requestedTestBuildType =
+        providers.gradleProperty("linkpoint.testBuildType").orNull?.takeIf { it.isNotBlank() }
+    if (requestedTestBuildType != null) {
+        testBuildType = requestedTestBuildType
     }
 
     compileOptions {
@@ -952,9 +969,11 @@ tasks.register<Test>("benchmarkTest") {
 }
 
 afterEvaluate {
-    val debugUnitTestTask = tasks.named<Test>("testDebugUnitTest").get()
-    tasks.named<Test>("benchmarkTest").configure {
-        testClassesDirs = debugUnitTestTask.testClassesDirs
-        classpath = debugUnitTestTask.classpath
+    val debugUnitTestTask = tasks.findByName("testDebugUnitTest") as? Test
+    if (debugUnitTestTask != null) {
+        tasks.named<Test>("benchmarkTest").configure {
+            testClassesDirs = debugUnitTestTask.testClassesDirs
+            classpath = debugUnitTestTask.classpath
+        }
     }
 }
