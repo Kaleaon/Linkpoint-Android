@@ -1500,6 +1500,21 @@ private fun NotificationCard(
                                     }
                                 }
                             }
+                            val allowDescription = stringResource(
+                                R.string.system_dialog_experience_allow_cd,
+                                liveExperiencePermission.displayTitle,
+                                liveExperiencePermission.displayOwner,
+                            )
+                            val ignoreDescription = stringResource(
+                                R.string.system_dialog_experience_ignore_cd,
+                                liveExperiencePermission.displayTitle,
+                                liveExperiencePermission.displayOwner,
+                            )
+                            val blockDescription = stringResource(
+                                R.string.system_dialog_experience_block_cd,
+                                liveExperiencePermission.displayTitle,
+                                liveExperiencePermission.displayOwner,
+                            )
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1511,7 +1526,7 @@ private fun NotificationCard(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .semantics {
-                                            contentDescription = "Allow Experience ${liveExperiencePermission.displayTitle}"
+                                            contentDescription = allowDescription
                                         }
                                         .testTag("notif_experience_allow_${item.id}"),
                                 ) {
@@ -1524,7 +1539,7 @@ private fun NotificationCard(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .semantics {
-                                            contentDescription = "Ignore Experience ${liveExperiencePermission.displayTitle}"
+                                            contentDescription = ignoreDescription
                                         }
                                         .testTag("notif_experience_ignore_${item.id}"),
                                 ) {
@@ -1537,7 +1552,7 @@ private fun NotificationCard(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .semantics {
-                                            contentDescription = "Block Experience ${liveExperiencePermission.displayTitle}"
+                                            contentDescription = blockDescription
                                         }
                                         .testTag("notif_experience_block_${item.id}"),
                                 ) {

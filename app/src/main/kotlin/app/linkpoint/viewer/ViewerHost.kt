@@ -1370,6 +1370,7 @@ class ViewerHost(
         isGroupMuted = { isGroupMuted(it) },
         mcpPendingApprovals = mcpPolicy.pendingApprovals,
         isMcpApprovalsEnabled = { notifyMcpApprovals.value },
+        experiencePermissions = session.experiencePermissions,
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */

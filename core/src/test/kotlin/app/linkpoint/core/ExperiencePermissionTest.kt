@@ -195,6 +195,210 @@ class ExperiencePermissionTest {
     }
 
     @Test
+    fun parseExperienceSummaryRejectsMismatchedUuidAndSupportsExperienceIdKey() {
+        val requestedId = UUID.fromString("33333333-4444-5555-6666-777777778888")
+        val otherId = UUID.fromString("99999999-8888-7777-6666-555555554444")
+
+        // List reply with only a different Experience UUID must return null instead of falling back to the first entry.
+        val mismatchedList = ExperienceProtocol.parseExperienceSummary(
+            raw = mapOf(
+                "experience_keys" to listOf(
+                    mapOf(
+                        "public_id" to otherId,
+                        "name" to "Wrong Experience",
+                        "description" to "Should never be returned for requestedId.",
+                        "owner_name" to "Wrong Owner",
+                    ),
+                ),
+            ),
+            requestedExperienceId = requestedId,
+        )
+        assertNull("Mismatched experience_keys list must return null", mismatchedList)
+
+        // Empty experience_keys list must also return null.
+        val emptyList = ExperienceProtocol.parseExperienceSummary(
+            raw = mapOf("experience_keys" to emptyList<Any>()),
+            requestedExperienceId = requestedId,
+        )
+        assertNull("Empty experience_keys list must return null", emptyList)
+
+        // List reply with ExperienceID key matching requestedExperienceId must select the matching entry.
+        val matchedViaExperienceIdKey = ExperienceProtocol.parseExperienceSummary(
+            raw = mapOf(
+                "experience_keys" to listOf(
+                    mapOf(
+                        "public_id" to otherId,
+                        "name" to "Wrong Experience",
+                    ),
+                    mapOf(
+                        "ExperienceID" to requestedId.toString(),
+                        "name" to "Correct Experience",
+                        "description" to "Matched via ExperienceID.",
+                    ),
+                ),
+            ),
+            requestedExperienceId = requestedId,
+        )
+        assertNotNull(matchedViaExperienceIdKey)
+        assertEquals(requestedId, matchedViaExperienceIdKey!!.experienceId)
+        assertEquals("Correct Experience", matchedViaExperienceIdKey.name)
+
+        // Flat map reply with a differing UUID must return null.
+        val mismatchedFlat = ExperienceProtocol.parseExperienceSummary(
+            raw = mapOf(
+                "public_id" to otherId,
+                "name" to "Wrong Flat Experience",
+                "description" to "Mismatched flat map.",
+            ),
+            requestedExperienceId = requestedId,
+        )
+        assertNull("Flat map with mismatched UUID must return null", mismatchedFlat)
+
+        // Flat map reply with matching ExperienceID succeeds.
+        val matchedFlat = ExperienceProtocol.parseExperienceSummary(
+            raw = mapOf(
+                "ExperienceID" to requestedId,
+                "name" to "Flat Experience",
+            ),
+            requestedExperienceId = requestedId,
+        )
+        assertNotNull(matchedFlat)
+        assertEquals(requestedId, matchedFlat!!.experienceId)
+        assertEquals("Flat Experience", matchedFlat.name)
+    }
+
+    @Test
+    fun sessionKeepsRawPromptOnMismatchedExperienceInfoAndBackfillsOwnerNames() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = testScope()
+            val eq = ScriptedEventQueue()
+            val expMismatch = UUID.fromString("10000000-0000-0000-0000-000000000010")
+            val expWrong = UUID.fromString("10000000-0000-0000-0000-000000000099")
+            val expBackfill = UUID.fromString("10000000-0000-0000-0000-000000000011")
+            val ownerId = UUID.fromString("20000000-0000-0000-0000-000000000011")
+
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "EventQueueGet" to "http://caps.test/eq",
+                                "GetExperienceInfo" to "http://caps.test/exp-info",
+                                "UpdateAgentExperiences" to "http://caps.test/exp-update",
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    url.endsWith("/eq") -> eq.pollResponse()
+
+                    url.startsWith("http://caps.test/exp-info") && url.contains(expMismatch.toString()) -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "experience_keys" to listOf(
+                                    mapOf(
+                                        "public_id" to expWrong,
+                                        "name" to "Spoofed Experience",
+                                        "description" to "Wrong metadata",
+                                        "owner_name" to "Spoof Owner",
+                                    ),
+                                ),
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    url.startsWith("http://caps.test/exp-info") && url.contains(expBackfill.toString()) -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "experience_keys" to listOf(
+                                    mapOf(
+                                        "public_id" to expBackfill,
+                                        "name" to "Skyrail Transit",
+                                        "description" to "Automated skyrail experience.",
+                                        "agent_id" to ownerId,
+                                    ),
+                                ),
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val s = createTestViewerSession(http = http, scope = sc)
+            try {
+                s.connect(testLogin(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+
+                // 1. Mismatched GetExperienceInfo reply keeps raw prompt with original UUID and object name.
+                eq.enqueue(
+                    mapOf(
+                        "message" to "ExperiencePermissionRequest",
+                        "body" to mapOf(
+                            "experience_id" to expMismatch,
+                            "object_name" to "Raw Portal Prim",
+                        ),
+                    ),
+                )
+                val rawPrompt = s.experiencePermissions.awaitStateValue(what = "raw experience prompt") { queue ->
+                    queue.firstOrNull { it.experienceId == expMismatch }
+                }
+
+                // 2. Prompt enriched with ownerId but blank ownerName starts with dash placeholder, then backfills.
+                eq.enqueue(
+                    mapOf(
+                        "message" to "ExperiencePermissionRequest",
+                        "body" to mapOf(
+                            "experience_id" to expBackfill,
+                            "object_name" to "Skyrail Gate",
+                        ),
+                    ),
+                )
+                val enrichedBeforeName = s.experiencePermissions.awaitStateValue(what = "enriched experience prompt") { queue ->
+                    queue.firstOrNull { it.experienceId == expBackfill && it.summary != null }
+                }
+                assertEquals("Skyrail Transit", enrichedBeforeName.displayTitle)
+                assertEquals(ownerId, enrichedBeforeName.ownerId)
+
+                // Verify mismatched prompt still has null summary and original object name.
+                val mismatchAfter = s.experiencePermissions.value.first { it.experienceId == expMismatch }
+                assertNull("Mismatched GetExperienceInfo must not attach wrong summary", mismatchAfter.summary)
+                assertEquals("Raw Portal Prim", mismatchAfter.displayTitle)
+                assertEquals(expMismatch, rawPrompt.experienceId)
+
+                val notifBeforeName = s.notifications.awaitStateValue(what = "experience notification created") { list ->
+                    list.firstOrNull {
+                        it.kind == NotificationKind.EXPERIENCE_PERMISSION &&
+                            it.referenceId == s.experiencePermissionRefId(enrichedBeforeName) &&
+                            it.title == "Skyrail Transit"
+                    }
+                }
+
+                // FakeSim replies asynchronously to requestNames(listOf(ownerId)) with UUIDNameReply ("Pal Friendly"),
+                // which triggers applyAvatarNameUpdates to backfill both the prompt and the Notification Center card.
+                val backfilledPrompt = s.experiencePermissions.awaitStateValue(what = "backfilled experience prompt") { queue ->
+                    queue.firstOrNull { it.experienceId == expBackfill && it.displayOwner != "—" }
+                }
+                assertEquals("Pal Friendly", backfilledPrompt.ownerName)
+                assertEquals("Pal Friendly", backfilledPrompt.summary?.ownerName)
+                assertEquals("Pal Friendly", backfilledPrompt.displayOwner)
+
+                val backfilledNotif = s.notifications.awaitStateValue(what = "backfilled experience notification") { list ->
+                    list.firstOrNull {
+                        it.id == notifBeforeName.id && it.subtitle.contains("Owner: Pal Friendly")
+                    }
+                }
+                assertFalse("Dash placeholder must be replaced", backfilledNotif.subtitle.contains("Owner: —"))
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
     fun sessionEnrichesExperiencePromptAndHandlesAllowBlockIgnoreErrorAndExperienceMessage() = runBlocking {
         FakeSim().use { sim ->
             val sc = testScope()

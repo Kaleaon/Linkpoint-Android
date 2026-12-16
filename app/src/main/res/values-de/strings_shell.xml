@@ -709,10 +709,14 @@
     <string name="shell_update_skip_version">Skip diese Version</string>
     <string name="shell_update_up_to_date">Sie sind auf der neuesten Version - v%1$s</string>
     <string name="system_dialog_experience_allow">Zulassen</string>
+    <string name="system_dialog_experience_allow_cd">Erlebnis %1$s zulassen (Eigentümer: %2$s)</string>
     <string name="system_dialog_experience_block">Blockieren</string>
+    <string name="system_dialog_experience_block_cd">Erlebnis %1$s blockieren (Eigentümer: %2$s)</string>
     <string name="system_dialog_experience_id_label">Erlebnis-ID: %1$s</string>
     <string name="system_dialog_experience_ignore">Ignorieren</string>
+    <string name="system_dialog_experience_ignore_cd">Erlebnis %1$s ignorieren (Eigentümer: %2$s)</string>
     <string name="system_dialog_experience_object_label">Objekt: %1$s</string>
+    <string name="system_dialog_experience_permission_announcement">Erlebnis-Berechtigungsanfrage für %1$s, Eigentümer %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Wenn Sie dieses Erlebnis zulassen, können dessen Skripte Ihren Avatar animieren, temporäre Objekte anlegen, Ihre Kamera steuern und Sie ohne erneute Nachfrage teleportieren.</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_friends">Freunde</string>

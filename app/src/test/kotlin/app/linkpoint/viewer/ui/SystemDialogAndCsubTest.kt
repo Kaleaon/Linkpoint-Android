@@ -4,6 +4,7 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.ProviderInfo
+import android.content.res.Configuration
 import android.database.Cursor
 import android.net.Uri
 import android.os.Environment
@@ -22,6 +23,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.net.TelemetryEntry
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.diagnostics.BugReportExporter
@@ -40,6 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -1087,5 +1090,80 @@ class SystemDialogAndCsubTest {
         assertEquals("appearance", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
         registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
         assertEquals("outfits", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
+    }
+
+    @Test
+    fun `experience permission TalkBack accessibility strings resolve and localize across locales`() {
+        val baseContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val title = "Welcome Hub"
+        val owner = "Governor Linden"
+
+        fun localizedContext(locale: Locale): Context {
+            val config = Configuration(baseContext.resources.configuration)
+            config.setLocale(locale)
+            return baseContext.createConfigurationContext(config)
+        }
+
+        val enContext = localizedContext(Locale.US)
+        val enExplanation = enContext.getString(R.string.system_dialog_experience_permission_explanation)
+        val enAnnouncement = enContext.getString(
+            R.string.system_dialog_experience_permission_announcement,
+            title,
+            owner,
+            enExplanation,
+        )
+        val enAllow = enContext.getString(R.string.system_dialog_experience_allow_cd, title, owner)
+        val enIgnore = enContext.getString(R.string.system_dialog_experience_ignore_cd, title, owner)
+        val enBlock = enContext.getString(R.string.system_dialog_experience_block_cd, title, owner)
+
+        assertTrue(title in enAnnouncement)
+        assertTrue(owner in enAnnouncement)
+        assertTrue(enExplanation in enAnnouncement)
+        assertEquals("Allow Experience $title (Owner: $owner)", enAllow)
+        assertEquals("Ignore Experience $title (Owner: $owner)", enIgnore)
+        assertEquals("Block Experience $title (Owner: $owner)", enBlock)
+
+        val localizedLocales = listOf(
+            Locale.forLanguageTag("ar"),
+            Locale.GERMAN,
+            Locale.forLanguageTag("es"),
+            Locale.FRENCH,
+            Locale.ITALIAN,
+            Locale.JAPANESE,
+            Locale.KOREAN,
+            Locale.forLanguageTag("pt-BR"),
+            Locale.forLanguageTag("ru"),
+            Locale.SIMPLIFIED_CHINESE,
+        )
+        for (locale in localizedLocales) {
+            val ctx = localizedContext(locale)
+            val explanation = ctx.getString(R.string.system_dialog_experience_permission_explanation)
+            val announcement = ctx.getString(
+                R.string.system_dialog_experience_permission_announcement,
+                title,
+                owner,
+                explanation,
+            )
+            val allow = ctx.getString(R.string.system_dialog_experience_allow_cd, title, owner)
+            val ignore = ctx.getString(R.string.system_dialog_experience_ignore_cd, title, owner)
+            val block = ctx.getString(R.string.system_dialog_experience_block_cd, title, owner)
+
+            assertTrue("Announcement in $locale must contain title", title in announcement)
+            assertTrue("Announcement in $locale must contain owner", owner in announcement)
+            assertTrue("Announcement in $locale must contain explanation", explanation in announcement)
+            assertFalse("Announcement in $locale must be localized", announcement == enAnnouncement)
+
+            assertTrue("Allow CD in $locale must contain title", title in allow)
+            assertTrue("Allow CD in $locale must contain owner", owner in allow)
+            assertFalse("Allow CD in $locale must be localized", allow == enAllow)
+
+            assertTrue("Ignore CD in $locale must contain title", title in ignore)
+            assertTrue("Ignore CD in $locale must contain owner", owner in ignore)
+            assertFalse("Ignore CD in $locale must be localized", ignore == enIgnore)
+
+            assertTrue("Block CD in $locale must contain title", title in block)
+            assertTrue("Block CD in $locale must contain owner", owner in block)
+            assertFalse("Block CD in $locale must be localized", block == enBlock)
+        }
     }
 }
