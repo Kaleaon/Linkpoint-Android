@@ -94,6 +94,8 @@
     <string name="event_reminder_countdown_in_progress">Läuft gerade</string>
     <string name="event_reminder_countdown_minutes">In %1$d Min.</string>
     <string name="event_reminder_countdown_starting_soon">Beginnt gleich</string>
+    <string name="event_reminder_exact_alarm_denied_notice">Genaue Alarme sind in den Android-Einstellungen deaktiviert. Erinnerungen können im Ruhezustand verspätet eintreffen.</string>
+    <string name="event_reminder_exact_alarm_settings_action">Genaue Alarme erlauben</string>
     <string name="event_reminder_existing_lead_time">Aktuelle Erinnerung: %1$d Min. vorher</string>
     <string name="event_reminder_lead_15_min">15 Min. vorher</string>
     <string name="event_reminder_lead_1_hour">1 Std. vorher</string>
@@ -101,6 +103,7 @@
     <string name="event_reminder_notification_body">Beginnt um %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Benachrichtigungen sind in den Android-Einstellungen deaktiviert. Erinnerung gespeichert, aber Hinweise erscheinen erst nach Freigabe.</string>
     <string name="event_reminder_picker_title">Teleport-Erinnerung planen</string>
+    <string name="event_reminder_scheduled_approximate_feedback">Teleport-Erinnerung mit ungefährem Zeitpunkt gespeichert. Erlaube Alarme &amp; Erinnerungen in den Android-Einstellungen für genaue Hinweise.</string>
     <string name="event_reminder_scheduled_feedback">Teleport-Erinnerung geplant.</string>
     <string name="event_reminder_starts_at">Beginn: %1$s</string>
     <string name="event_reminder_unknown_region">Virtuelle Welt</string>
