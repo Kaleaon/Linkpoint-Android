@@ -1071,6 +1071,11 @@ class WorldRenderer(
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
     @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
 
+    @Volatile override var onWorldSecondaryPick: ((PickHit) -> Unit)? = null
+
+    private val _hoveredWorldTarget = MutableStateFlow<ViewportHoverTarget?>(null)
+    override val hoveredWorldTarget: StateFlow<ViewportHoverTarget?> = _hoveredWorldTarget.asStateFlow()
+
     /** Callback invoked on the main thread when the user activates a worn HUD Shared Media face. */
     @Volatile override var onHudMediaPick: ((PickHit) -> Unit)? = null
 
@@ -1465,6 +1470,7 @@ class WorldRenderer(
         assetBlacklistProvider = { assetBlacklist },
         buildDiagnosticRayTargets = ::buildDiagnosticRayTargetsOnMainThread,
         onWorldPickProvider = { onWorldPick },
+        onWorldSecondaryPickProvider = { onWorldSecondaryPick },
         onDiagnosticPickProvider = { onDiagnosticPick },
     )
 
@@ -1922,10 +1928,62 @@ class WorldRenderer(
         sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
         sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
         sv.virtualNodeClickHandler = { node, width, height -> handleVirtualNodeClick(node, width, height) }
-        sv.setOnTouchListener(createTouchController())
+        val touchController = createTouchController()
+        sv.isPointerGestureActiveProvider = { touchController.isPointerGestureActive }
+        sv.onMouseHover = { x, y, width, height -> dispatchViewportHover(sv, x, y, width, height) }
+        sv.onMouseHoverExit = { clearViewportHover() }
+        sv.setOnTouchListener(touchController)
     }
 
     private fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportTap(hostView, tapX, tapY)
+
+    private fun dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
+        viewportPicker.dispatchViewportHover(
+            hoverX = hoverX,
+            hoverY = hoverY,
+            viewWidth = viewWidth,
+            viewHeight = viewHeight,
+            resolveHudLabel = { localId, hudRootId -> resolveHoverHudLabel(localId, hudRootId) },
+            resolveWorldLabel = { hit -> resolveHoverWorldLabel(hit) },
+            postToMainThread = { action -> sv.post(action) },
+            onHoverTarget = { target ->
+                _hoveredWorldTarget.value = target
+                if (attachedSurface === sv) {
+                    sv.applyHoverPointerIcon(target?.isInteractive == true)
+                }
+            },
+        )
+    }
+
+    private fun clearViewportHover() {
+        viewportPicker.clearHover()
+        _hoveredWorldTarget.value = null
+    }
+
+    private fun resolveHoverHudLabel(localId: Long, hudRootId: Long): String {
+        val prim = session.scene.get(localId)
+        val root = session.scene.get(hudRootId)
+        val primProps = session.objectPropertiesFor(localId, prim?.fullId)
+        val rootProps = session.objectPropertiesFor(hudRootId, root?.fullId)
+        return primProps?.name?.takeIf { it.isNotBlank() }
+            ?: prim?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+            ?: rootProps?.name?.takeIf { it.isNotBlank() }
+            ?: root?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+            ?: "HUD #$localId"
+    }
+
+    private fun resolveHoverWorldLabel(hit: PickHit): String {
+        val targetId = hit.fullId ?: hit.obj.fullId
+        return if (hit.isAvatar) {
+            targetId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+                ?: "Resident"
+        } else {
+            val props = session.objectPropertiesFor(hit.obj.localId, targetId)
+            props?.name?.takeIf { it.isNotBlank() }
+                ?: targetId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+                ?: "Object #${hit.obj.localId}"
+        }
+    }
 
     override fun start() {
         if (!started) {
@@ -7518,6 +7576,12 @@ class WorldRenderer(
         onHudGrabCancel = hudControls::onHudGrabCancel,
         isHapticsEnabled = { hapticsEnabled },
         onFallbackTap = { view, x, y -> dispatchViewportTap(view, x, y) },
+        onSecondaryClick = { view, x, y ->
+            val _ = viewportPicker.dispatchSecondaryPick(view, x, y)
+        },
+        onAltPrimaryFocusDown = { view, x, y ->
+            viewportPicker.dispatchAltFocusPick(view, x, y)
+        },
     )
 
     // ---- 3D render diagnostics & tap-to-inspect ------------------------------------------------

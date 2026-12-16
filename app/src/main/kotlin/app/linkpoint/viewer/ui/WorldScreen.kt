@@ -240,6 +240,7 @@ import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
+import app.linkpoint.viewer.world.PointerCapturePolicy
 import app.linkpoint.viewer.world.PreparedMaterialPayload
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -1245,6 +1246,27 @@ fun WorldScreen(
     LaunchedEffect(isActive, anyOverlayOpen) {
         host.worldInput.overlayOpen = if (isActive) anyOverlayOpen else false
     }
+    val windowHasFocus by host.worldInput.windowHasFocus.collectAsState()
+    val pointerCaptured by host.worldInput.pointerCaptured.collectAsState()
+    LaunchedEffect(
+        surfaceViewRef,
+        camMode,
+        isActive,
+        windowHasFocus,
+        anyOverlayOpen,
+        imeVisible,
+        isInPip,
+    ) {
+        val shouldCapture = PointerCapturePolicy.shouldCapture(
+            isMouselook = camMode == CameraMode.MOUSELOOK,
+            worldActive = isActive,
+            windowHasFocus = windowHasFocus,
+            overlayOpen = anyOverlayOpen,
+            textInputFocused = host.worldInput.textInputFocused || imeVisible,
+            isInPip = isInPip,
+        )
+        surfaceViewRef?.syncPointerCapture(shouldCapture)
+    }
     LaunchedEffect(isActive, anyOverlayOpen, surfaceViewRef, hudTouchRestoreNonce) {
         if (shouldRestoreViewportFocusAfterOverlayClose(
                 isActive = isActive,
@@ -1279,6 +1301,20 @@ fun WorldScreen(
     }
 
     LaunchedEffect(renderer) {
+        renderer.onWorldSecondaryPick = { hit ->
+            val targetId = hit.fullId ?: hit.obj.fullId
+            if (!hit.isAvatar) {
+                host.session.requestObjectProperties(hit.obj.localId, targetId)
+            } else if (targetId != null) {
+                host.session.requestAgentName(targetId)
+            }
+            LinkpointHaptics.perform(
+                view = surfaceViewRef ?: hostWindowView,
+                effect = HapticEffect.VIEWPORT_PICK,
+                enabled = host.hapticFeedbackEnabled.value,
+            )
+            openPick(hit, preferRadial = true)
+        }
         renderer.onWorldPick = { hit ->
             val targetId = hit.fullId ?: hit.obj.fullId
             if (!hit.isAvatar) {
@@ -1800,6 +1836,7 @@ fun WorldScreen(
             renderer.diagnosticPickMode = false
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
+            renderer.onWorldSecondaryPick = null
             renderer.onHudMediaPick = null
             renderer.destroy()
             if (engineHolder[0] === renderer) {
@@ -1918,6 +1955,14 @@ fun WorldScreen(
                 WorldAction.CROUCH_FLY_DOWN -> pulseVerticalStep(-1, durationMs = KEY_TAP_PULSE_MS)
                 else -> Unit
             }
+        }
+    }
+
+    // Mouse scroll-wheel camera zoom gated on lifecycle resume.
+    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
+        if (!isWorldResumed) return@LaunchedEffect
+        host.worldInput.mouseScrollZoom.collect { deltaMeters ->
+            renderer.cameraRig.zoom(deltaMeters)
         }
     }
 
@@ -2481,6 +2526,41 @@ fun WorldScreen(
                             sv.onViewportTouchDown = {
                                 requestViewportFocus(clearComposeFocus = true)
                             }
+                            sv.onCapturedPointerDelta = { dx, dy ->
+                                val cfg = host.worldInput.config.value
+                                val sens = cfg.lookSensitivity
+                                val signedDy = if (cfg.invertLookY) -dy else dy
+                                renderer.cameraRig.handleTouchDrag(dx * sens, signedDy * sens)
+                            }
+                            sv.onCapturedPointerPrimaryAction = { pressed ->
+                                if (pressed) {
+                                    val scriptControls = host.session.scriptControls.value
+                                    if (scriptControls.hasButtonCapture) {
+                                        touchFirePressed = true
+                                    } else if (diagnosticPickMode) {
+                                        val _ = renderer.pickDiagnosticCenter()
+                                    } else if (!renderer.activateFocusedHudPrim()) {
+                                        val hit = renderer.pickCenter()
+                                        if (hit != null) {
+                                            val targetId = hit.fullId ?: hit.obj.fullId
+                                            if (!hit.isAvatar) {
+                                                host.session.requestObjectProperties(hit.obj.localId, targetId)
+                                            }
+                                            openPick(hit)
+                                        } else {
+                                            touchFirePressed = true
+                                        }
+                                    }
+                                } else {
+                                    touchFirePressed = false
+                                }
+                            }
+                            sv.onCapturedPointerScroll = { vscroll ->
+                                val _ = host.worldInput.dispatchMouseScrollDirect(vscroll)
+                            }
+                            sv.onPointerCaptureStateChanged = { hasCapture ->
+                                host.worldInput.setPointerCaptured(hasCapture)
+                            }
                             renderer.attach(sv)
                             if (isActive && !anyOverlayOpen) {
                                 sv.post {
@@ -2511,6 +2591,7 @@ fun WorldScreen(
                         }
                     },
                     onRelease = { sv ->
+                        sv.syncPointerCapture(false)
                         if (surfaceViewRef === sv) {
                             surfaceViewRef = null
                         }
@@ -2529,6 +2610,11 @@ fun WorldScreen(
                 labelsFlow = renderer.projectedWorldLabels,
                 visible = !zenMode && !capturing360 && (showHoverText || (showAvatarNameplates && allowAvatarNames)),
                 allowAvatarNames = allowAvatarNames,
+            )
+
+            ViewportHoverTooltipOverlay(
+                hoveredTargetFlow = renderer.hoveredWorldTarget,
+                visible = !zenMode && !capturing360 && !anyOverlayOpen && !pointerCaptured,
             )
 
             // RLVa @setsphere vision-sphere vignette drawn over the 3D viewport and strictly beneath HUD / emergency controls.
