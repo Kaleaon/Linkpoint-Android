@@ -83,7 +83,11 @@ internal class AppearanceDraftController(
         }
     }
 
-    fun onSliderChanged(spec: ShapeSliderSpec, normalized: Float): BodyShapeEditorState = updateAndReturnLocked { it.onSliderChanged(spec, normalized) }
+    fun onSliderChanged(
+        spec: ShapeSliderSpec,
+        normalized: Float,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState = updateAndReturnLocked { it.onSliderChanged(spec, normalized, itemId) }
 
     fun onRevert(): BodyShapeEditorState = updateAndReturnLocked { it.onRevert() }
 
@@ -99,8 +103,11 @@ internal class AppearanceDraftController(
         updateLocked { it.copy(syncPending = false) }
     }
 
-    fun onSyncStateChanged(syncState: AppearanceSyncState) {
-        updateLocked { it.onSyncStateChanged(syncState) }
+    fun onSyncStateChanged(
+        syncState: AppearanceSyncState,
+        shapeItemId: UUID? = null,
+    ) {
+        updateLocked { it.onSyncStateChanged(syncState, shapeItemId) }
     }
 
     fun onWearableLoading(slot: WearableType, itemId: UUID? = null) {
