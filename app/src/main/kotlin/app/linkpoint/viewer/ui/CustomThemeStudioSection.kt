@@ -38,17 +38,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.EditableThemeToken
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.ThemeContrastWarning
+import app.linkpoint.viewer.theme.ThemeValidationError
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -76,6 +79,43 @@ private val QUICK_PICKER_SWATCHES = listOf(
     "#DFE3E1",
     "#0A0F0E",
 )
+
+@Composable
+internal fun ThemeValidationError.formatLocalized(): String = when (this) {
+    ThemeValidationError.EmptyInput ->
+        stringResource(R.string.theme_studio_error_empty_input)
+
+    is ThemeValidationError.FileTooLarge ->
+        stringResource(R.string.theme_studio_error_file_too_large, sizeKb, maxKb)
+
+    is ThemeValidationError.InvalidJsonSyntax ->
+        stringResource(
+            R.string.theme_studio_error_invalid_json,
+            detail?.takeIf { it.isNotBlank() } ?: stringResource(R.string.theme_studio_error_malformed_json),
+        )
+
+    is ThemeValidationError.NonObjectRoot ->
+        stringResource(R.string.theme_studio_error_non_object_root, actualType)
+
+    is ThemeValidationError.UnsupportedVersion ->
+        stringResource(R.string.theme_studio_error_unsupported_version, version, supportedVersion)
+
+    ThemeValidationError.MissingColorsObject ->
+        stringResource(R.string.theme_studio_error_missing_colors)
+
+    is ThemeValidationError.MissingRequiredToken ->
+        stringResource(
+            R.string.theme_studio_error_missing_required_token,
+            tokenKey,
+            stringResource(labelRes),
+        )
+
+    is ThemeValidationError.NonStringToken ->
+        stringResource(R.string.theme_studio_error_non_string_token, tokenKey, actualType)
+
+    is ThemeValidationError.InvalidHexColor ->
+        stringResource(R.string.theme_studio_error_invalid_hex, tokenKey, rawValue)
+}
 
 /**
  * Scrollable body of the Customize tab inside [AppearanceBottomSheet].
@@ -139,7 +179,7 @@ internal fun CustomThemeStudioTabContent(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Dismiss error",
+                            contentDescription = stringResource(R.string.theme_studio_dismiss_error),
                             tint = cs.onErrorContainer,
                         )
                     }
@@ -208,15 +248,16 @@ internal fun CustomThemeStudioTabContent(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "Low contrast",
+                            text = stringResource(R.string.theme_studio_low_contrast_title),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = lp.warn,
                         )
+                        val warningSummary = contrastWarnings.map { warning ->
+                            "${stringResource(warning.labelRes)}: ${LocaleFormatters.formatDecimal(warning.ratio, decimals = 1)}:1"
+                        }.joinToString(" · ")
                         Text(
-                            text = contrastWarnings.joinToString(" · ") { warning ->
-                                "${warning.label}: ${LocaleFormatters.formatDecimal(warning.ratio, decimals = 1)}:1"
-                            },
+                            text = warningSummary,
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                             color = cs.onSurfaceVariant,
                         )
@@ -232,7 +273,7 @@ internal fun CustomThemeStudioTabContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Theme name",
+                    text = stringResource(R.string.theme_studio_name_label),
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                 )
@@ -249,7 +290,7 @@ internal fun CustomThemeStudioTabContent(
                     onRenameTheme(updated.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH))
                 },
                 singleLine = true,
-                placeholder = { Text(CustomThemeCodec.DEFAULT_THEME_NAME) },
+                placeholder = { Text(stringResource(R.string.theme_studio_name_placeholder)) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -332,7 +373,7 @@ private fun TokenSwatchTile(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = token.label,
+                    text = stringResource(token.labelRes),
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurface,
                     maxLines = 1,
@@ -396,7 +437,7 @@ internal fun CustomThemeStudioFooter(
                         .testTag("theme_studio_save"),
                 ) {
                     Text(
-                        text = "Save to device",
+                        text = stringResource(R.string.theme_studio_action_save),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -407,7 +448,7 @@ internal fun CustomThemeStudioFooter(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     StudioSecondaryFooterButton(
-                        label = "Share link",
+                        label = stringResource(R.string.theme_studio_action_share_link),
                         tag = "theme_studio_share",
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
@@ -416,7 +457,7 @@ internal fun CustomThemeStudioFooter(
                         modifier = Modifier.weight(1f),
                     )
                     StudioSecondaryFooterButton(
-                        label = "Export JSON",
+                        label = stringResource(R.string.theme_studio_action_export_json),
                         tag = "theme_studio_export",
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
@@ -425,7 +466,7 @@ internal fun CustomThemeStudioFooter(
                         modifier = Modifier.weight(1f),
                     )
                     StudioSecondaryFooterButton(
-                        label = "Import",
+                        label = stringResource(R.string.theme_studio_action_import),
                         tag = "theme_studio_import",
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
@@ -434,7 +475,7 @@ internal fun CustomThemeStudioFooter(
                         modifier = Modifier.weight(1f),
                     )
                     StudioSecondaryFooterButton(
-                        label = "Reset",
+                        label = stringResource(R.string.theme_studio_action_reset),
                         tag = "theme_studio_reset",
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
@@ -508,7 +549,7 @@ internal fun TokenColorPickerDialog(
     var saturation by remember(token.key) { mutableFloatStateOf(initialHsv[1]) }
     var value by remember(token.key) { mutableFloatStateOf(initialHsv[2]) }
     var hexText by remember(token.key) { mutableStateOf(CustomThemeCodec.normalizeHexColor(initialHex)) }
-    var hexError by remember(token.key) { mutableStateOf<String?>(null) }
+    var hexInvalid by remember(token.key) { mutableStateOf(false) }
 
     val currentColor = hsvToColor(hue, saturation, value)
 
@@ -518,7 +559,7 @@ internal fun TokenColorPickerDialog(
         value = nextV
         val nextHex = CustomThemeCodec.colorToHex(hsvToColor(nextH, nextS, nextV))
         hexText = nextHex
-        hexError = null
+        hexInvalid = false
         onColorChange(nextHex)
     }
 
@@ -538,7 +579,7 @@ internal fun TokenColorPickerDialog(
                 )
                 Column {
                     Text(
-                        text = token.label,
+                        text = stringResource(token.labelRes),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
@@ -564,17 +605,17 @@ internal fun TokenColorPickerDialog(
                                 hue = hsv[0]
                                 saturation = hsv[1]
                                 value = hsv[2]
-                                hexError = null
+                                hexInvalid = false
                                 onColorChange(normalized)
                             }
                         } else {
-                            hexError = "Use #RGB or #RRGGBB"
+                            hexInvalid = true
                         }
                     },
-                    label = { Text("Hex color") },
+                    label = { Text(stringResource(R.string.theme_studio_color_picker_hex_label)) },
                     singleLine = true,
-                    isError = hexError != null,
-                    errorMessage = hexError,
+                    isError = hexInvalid,
+                    errorMessage = if (hexInvalid) stringResource(R.string.theme_studio_color_picker_hex_error) else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -582,21 +623,21 @@ internal fun TokenColorPickerDialog(
                 )
 
                 ColorChannelSlider(
-                    label = "Hue",
+                    label = stringResource(R.string.theme_studio_color_picker_hue),
                     valueText = "${hue.roundToInt()}°",
                     value = hue,
                     valueRange = 0f..360f,
                     onValueChange = { applyHsv(it, saturation, value) },
                 )
                 ColorChannelSlider(
-                    label = "Saturation",
+                    label = stringResource(R.string.theme_studio_color_picker_saturation),
                     valueText = "${(saturation * 100f).roundToInt()}%",
                     value = saturation,
                     valueRange = 0f..1f,
                     onValueChange = { applyHsv(hue, it, value) },
                 )
                 ColorChannelSlider(
-                    label = "Brightness",
+                    label = stringResource(R.string.theme_studio_color_picker_brightness),
                     valueText = "${(value * 100f).roundToInt()}%",
                     value = value,
                     valueRange = 0f..1f,
@@ -637,7 +678,7 @@ internal fun TokenColorPickerDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("color_picker_done"),
             ) {
-                Text("Done")
+                Text(stringResource(R.string.theme_studio_color_picker_done))
             }
         },
     )
