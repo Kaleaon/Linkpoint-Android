@@ -65,7 +65,7 @@ class SharedTextureStreamer internal constructor(
     private val readyEntryBytes = HashMap<UUID, Long>()
     private var _readyForGpuBytes: Long = 0L
 
-    @Volatile var maxReadyForGpuBytes: Long = DEFAULT_MAX_READY_FOR_GPU_BYTES
+    @Volatile var maxReadyForGpuBytes: Long = capForTexturePoolBytes(pool.maxTexturePoolBytes)
     private val tracks = ConcurrentHashMap<UUID, StreamTrack>()
     private val activeIds = ConcurrentHashMap.newKeySet<UUID>()
 
@@ -408,6 +408,44 @@ class SharedTextureStreamer internal constructor(
         }
     }
 
+    /**
+     * Synchronize ready-queue accounting when [SharedRenderResourcePool] evicts [id] to stay
+     * within its texture pool budget. Must be invoked outside `SharedRenderResourcePool.textureLock`
+     * and never calls back into `pool.evictUnpinnedTexture`.
+     */
+    internal fun onTextureEvictedFromPool(id: UUID) {
+        val _ = readyForGpuQueue.remove(id)
+        untrackReadyBytes(id)
+        if (!activeIds.contains(id)) {
+            val _ = tracks.remove(id)
+        }
+    }
+
+    /**
+     * Resize [maxReadyForGpuBytes] when [SharedRenderResourcePool]'s texture pool budget changes
+     * and immediately evict lowest-priority excess queued entries. Must be invoked outside
+     * `SharedRenderResourcePool.textureLock`.
+     */
+    internal fun updateMaxReadyForGpuBytes(newCapBytes: Long) {
+        val clamped = newCapBytes.coerceAtLeast(SharedRenderResourcePool.MIN_POOL_BYTES)
+        maxReadyForGpuBytes = clamped
+        val evictedIds = ArrayList<UUID>()
+        synchronized(readyBytesLock) {
+            while (_readyForGpuBytes > clamped) {
+                val victim = readyForGpuQueue.pollLowestPriority() ?: break
+                val victimBytes = readyEntryBytes.remove(victim.id) ?: 0L
+                _readyForGpuBytes = (_readyForGpuBytes - victimBytes).coerceAtLeast(0L)
+                evictedIds += victim.id
+            }
+        }
+        for (victimId in evictedIds) {
+            val _ = pool.evictUnpinnedTexture(victimId)
+            if (!activeIds.contains(victimId)) {
+                val _ = tracks.remove(victimId)
+            }
+        }
+    }
+
     internal fun onTexturePurged(id: UUID) {
         val _ = pendingQueue.remove(id)
         val _ = readyForGpuQueue.remove(id)
@@ -561,6 +599,11 @@ class SharedTextureStreamer internal constructor(
         const val DEFAULT_MAX_DISPATCHES = 16
         const val DEFAULT_MAX_CONCURRENT_PREFETCH_ACTIVE = 6
         const val DEFAULT_MAX_READY_FOR_GPU_BYTES = 32L * 1024L * 1024L
+
+        internal fun capForTexturePoolBytes(maxTexturePoolBytes: Long): Long = minOf(
+            DEFAULT_MAX_READY_FOR_GPU_BYTES,
+            (maxTexturePoolBytes / 2L).coerceAtLeast(SharedRenderResourcePool.MIN_POOL_BYTES),
+        )
 
         /**
          * Borrow a direct native-order staging slab from [stagingPool] and populate it with
