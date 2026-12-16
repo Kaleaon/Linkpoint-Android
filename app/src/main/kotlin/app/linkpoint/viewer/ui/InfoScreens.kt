@@ -6104,7 +6104,7 @@ internal fun GroupChatSilencePreferenceRow(
             onDismissRequest = { menuExpanded = false },
         ) {
             if (activeRule != null) {
-                DropdownMenuItem(
+                ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.group_mute_option_unmute)) },
                     onClick = {
                         menuExpanded = false
@@ -6115,7 +6115,7 @@ internal fun GroupChatSilencePreferenceRow(
                         .testTag("group_pref_mute_option_unmute"),
                 )
             }
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_15m)) },
                 onClick = {
                     menuExpanded = false
@@ -6125,7 +6125,7 @@ internal fun GroupChatSilencePreferenceRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_pref_mute_option_15m"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_1h)) },
                 onClick = {
                     menuExpanded = false
@@ -6135,7 +6135,7 @@ internal fun GroupChatSilencePreferenceRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_pref_mute_option_1h"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
                 onClick = {
                     menuExpanded = false
@@ -6145,7 +6145,7 @@ internal fun GroupChatSilencePreferenceRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_pref_mute_option_until_relog"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
                 onClick = {
                     menuExpanded = false
