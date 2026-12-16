@@ -735,18 +735,26 @@ object WorldRenderOptimization {
         val taaUpscalingEnabled: Boolean = false,
         val taaUpscalingFactor: Float = DISABLED_TAA_UPSCALING_FACTOR,
         val guardBandEnabled: Boolean = false,
+        val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.MEDIUM,
+        val ssaoUpsampling: FilamentQualityLevel = FilamentQualityLevel.LOW,
+        val ssaoBentNormals: Boolean = false,
+        val ssaoSsctEnabled: Boolean = false,
     )
 
     /**
-     * Resolve safe Filament 1.81.1 AA, TAA upscaling, SSAO, SSR, and guard-band options for the
-     * active graphics settings and power/thermal envelope.
+     * Resolve safe Filament 1.81.1 AA, TAA upscaling, HDR color buffer precision, SSAO, SSR, and
+     * guard-band options for the active graphics settings and power/thermal envelope.
      *
      * - Automatically disables SSAO, TAA, TAA upscaling, MSAA, SSR, and the screen-space guard
-     *   band when [batterySaverEnabled] or [thermalThrottling] is active to protect mobile frame
-     *   pacing.
+     *   band, and steps HDR color buffer precision down to `MEDIUM` (`R11F_G11F_B10F`), when
+     *   [batterySaverEnabled], [gpuOverloaded], or [thermalThrottling] is active or on
+     *   `DeviceTier.CONSTRAINED` to protect mobile frame pacing and memory bandwidth.
      * - Enables SSR only when [dynamicSkyIbl] is also active so reflection rays have an IBL fallback.
      * - Enables TAA upscaling ([DEFAULT_TAA_UPSCALING_FACTOR]) when both TAA and
      *   [dynamicResolutionActive] are active.
+     * - Enables bilateral SSAO upsampling (`HIGH`) whenever SSAO runs at `0.5f` resolution, enables
+     *   bent normals on unthrottled `SsaoQuality.HIGH` presets (`4..6`), and enables SSCT contact
+     *   shadows on unthrottled `HIGH_ULTRA` and `ULTRA` presets (`5..6`) on non-constrained tiers.
      * - Enables the screen-space guard band whenever Bloom, SSAO, or SSR is active (and not
      *   throttled) to prevent dark SSAO edge halos, clipped SSR reflections, and bloom edge falloff.
      * - Sets [QualityPostOptionsProfile.requiresPostProcessing] whenever TAA or SSR is enabled so
@@ -766,11 +774,32 @@ object WorldRenderOptimization {
         dynamicResolutionActive: Boolean = false,
         bloomEnabled: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        gpuOverloaded: Boolean = false,
+        presetLevel: Int = when (ssaoQuality) {
+            SsaoQuality.OFF -> GraphicsPreset.LOW.level
+            SsaoQuality.LOW -> GraphicsPreset.LOW_MID.level
+            SsaoQuality.MEDIUM -> GraphicsPreset.MID.level
+            SsaoQuality.HIGH -> GraphicsPreset.HIGH.level
+        },
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val throttled = batterySaverEnabled || thermalThrottling || !tierPolicy.allowHeavyPostAndAa
+        val throttled = batterySaverEnabled ||
+            gpuOverloaded ||
+            thermalThrottling ||
+            !tierPolicy.allowHeavyPostAndAa
+        val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
         val effectiveSsao = if (throttled) SsaoQuality.OFF else ssaoQuality
         val effectiveSsr = !throttled && ssrEnabled && dynamicSkyIbl
+
+        val hdrColorBufferQuality = if (
+            !throttled &&
+            clampedPresetLevel >= GraphicsPreset.HIGH.level &&
+            tierPolicy.hdrColorBufferQuality >= FilamentQualityLevel.HIGH
+        ) {
+            FilamentQualityLevel.HIGH
+        } else {
+            FilamentQualityLevel.MEDIUM
+        }
 
         val wantTaa = !throttled && antiAliasingMode == AntiAliasingMode.TAA
         val requiresPost = wantTaa || effectiveSsr
@@ -799,6 +828,18 @@ object WorldRenderOptimization {
             SsaoQuality.HIGH -> 1.0f
             SsaoQuality.OFF, SsaoQuality.LOW, SsaoQuality.MEDIUM -> 0.5f
         }
+        val ssaoUpsampling = if (ssaoEnabled && ssaoResolution < 1.0f) {
+            FilamentQualityLevel.HIGH
+        } else {
+            FilamentQualityLevel.LOW
+        }
+        val ssaoBentNormals = !throttled &&
+            effectiveSsao == SsaoQuality.HIGH &&
+            clampedPresetLevel >= GraphicsPreset.HIGH.level
+        val ssaoSsctEnabled = !throttled &&
+            effectiveSsao == SsaoQuality.HIGH &&
+            clampedPresetLevel >= GraphicsPreset.HIGH_ULTRA.level &&
+            deviceTier != DeviceTier.CONSTRAINED
         val ssaoRadius = when (effectiveSsao) {
             SsaoQuality.OFF, SsaoQuality.LOW -> 0.30f
             SsaoQuality.MEDIUM -> 0.35f
@@ -835,6 +876,10 @@ object WorldRenderOptimization {
             taaUpscalingEnabled = taaUpscalingEnabled,
             taaUpscalingFactor = taaUpscalingFactor,
             guardBandEnabled = guardBandEnabled,
+            hdrColorBufferQuality = hdrColorBufferQuality,
+            ssaoUpsampling = ssaoUpsampling,
+            ssaoBentNormals = ssaoBentNormals,
+            ssaoSsctEnabled = ssaoSsctEnabled,
         )
     }
 
