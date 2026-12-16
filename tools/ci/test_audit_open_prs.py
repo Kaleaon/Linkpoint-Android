@@ -3,11 +3,14 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import audit_open_prs as audit
 
@@ -933,6 +936,160 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                 audit.parse_merge_tree_conflicts(proc.returncode, proc.stdout),
                 ("shared.txt",),
             )
+
+    def test_detect_conflicting_files_git_unshallows_depth_1_clone(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            bare_origin = tmp / "origin.git"
+            work = tmp / "work"
+            shallow = tmp / "shallow"
+
+            def git(cwd: Path, *args: str) -> str:
+                proc = subprocess.run(
+                    ["git", *args],
+                    cwd=cwd,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                return proc.stdout.strip()
+
+            git(tmp, "init", "--bare", "-b", "main", str(bare_origin))
+            git(tmp, "init", "-b", "main", str(work))
+            git(work, "config", "user.email", "ci@example.com")
+            git(work, "config", "user.name", "CI Test")
+            git(work, "remote", "add", "origin", str(bare_origin))
+
+            (work / "shared.txt").write_text("base\n", encoding="utf-8")
+            git(work, "add", "shared.txt")
+            git(work, "commit", "-m", "base")
+
+            # Branch PR #42 off the base commit and introduce a conflicting edit.
+            git(work, "checkout", "-b", "pr-42")
+            (work / "shared.txt").write_text("pr 42 change\n", encoding="utf-8")
+            git(work, "commit", "-am", "pr 42 change")
+            pr_head_sha = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "HEAD:refs/pull/42/head")
+
+            # Advance main by two commits so refs/pull/42/head is branched two commits behind main.
+            git(work, "checkout", "main")
+            (work / "unrelated.txt").write_text("intermediate commit\n", encoding="utf-8")
+            git(work, "add", "unrelated.txt")
+            git(work, "commit", "-m", "intermediate main commit")
+            (work / "shared.txt").write_text("main conflicting change\n", encoding="utf-8")
+            git(work, "commit", "-am", "main conflicting change")
+            main_sha = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "main")
+
+            # Clone with --depth=1 using file:// URI so git creates a true shallow clone.
+            git(tmp, "clone", "--depth=1", bare_origin.as_uri(), str(shallow))
+            self.assertEqual(git(shallow, "rev-parse", "--is-shallow-repository"), "true")
+
+            conflicts = audit.detect_conflicting_files_git(
+                repo_root=str(shallow),
+                base_sha=main_sha,
+                pr_number=42,
+                head_sha=pr_head_sha,
+            )
+            self.assertEqual(conflicts, ("shared.txt",))
+            self.assertEqual(git(shallow, "rev-parse", "--is-shallow-repository"), "false")
+
+    def test_detect_conflicting_files_git_logs_unexpected_merge_tree_exit(self) -> None:
+        calls: list[list[str]] = []
+
+        def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            calls.append(cmd)
+            if cmd[:3] == ["git", "rev-parse", "--is-shallow-repository"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="false\n", stderr="")
+            if cmd[:3] == ["git", "cat-file", "-e"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            if cmd[:2] == ["git", "fetch"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            if cmd[:2] == ["git", "merge-tree"]:
+                return subprocess.CompletedProcess(
+                    cmd,
+                    128,
+                    stdout="",
+                    stderr="fatal: refusing to merge unrelated histories\n",
+                )
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        stderr_buf = io.StringIO()
+        with (
+            mock.patch.object(audit.subprocess, "run", side_effect=fake_run),
+            contextlib.redirect_stderr(stderr_buf),
+        ):
+            conflicts = audit.detect_conflicting_files_git(
+                repo_root="/tmp/fake-repo",
+                base_sha="a" * 40,
+                pr_number=42,
+                head_sha="b" * 40,
+            )
+
+        self.assertEqual(conflicts, ())
+        stderr_output = stderr_buf.getvalue()
+        self.assertIn("42", stderr_output)
+        self.assertIn("128", stderr_output)
+        self.assertIn("fatal: refusing to merge unrelated histories", stderr_output)
+        # Ensure already-unshallowed repo did not invoke --unshallow.
+        self.assertFalse(any("--unshallow" in cmd for cmd in calls))
+
+    def test_detect_conflicting_files_git_handles_unshallow_failure_gracefully(self) -> None:
+        with self.subTest("timeout"):
+            def fake_run_timeout(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+                if cmd[:3] == ["git", "rev-parse", "--is-shallow-repository"]:
+                    return subprocess.CompletedProcess(cmd, 0, stdout="true\n", stderr="")
+                if cmd[:3] == ["git", "fetch", "--unshallow"]:
+                    raise subprocess.TimeoutExpired(cmd=cmd, timeout=60)
+                raise AssertionError(f"Unexpected command: {cmd}")
+
+            stderr_buf = io.StringIO()
+            with (
+                mock.patch.object(audit.subprocess, "run", side_effect=fake_run_timeout),
+                contextlib.redirect_stderr(stderr_buf),
+            ):
+                conflicts = audit.detect_conflicting_files_git(
+                    repo_root="/tmp/fake-repo",
+                    base_sha="a" * 40,
+                    pr_number=99,
+                    head_sha="b" * 40,
+                )
+
+            self.assertEqual(conflicts, ())
+            stderr_output = stderr_buf.getvalue()
+            self.assertIn("99", stderr_output)
+            self.assertIn("timed out", stderr_output)
+
+        with self.subTest("non_zero_exit"):
+            def fake_run_error(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+                if cmd[:3] == ["git", "rev-parse", "--is-shallow-repository"]:
+                    return subprocess.CompletedProcess(cmd, 0, stdout="true\n", stderr="")
+                if cmd[:3] == ["git", "fetch", "--unshallow"]:
+                    return subprocess.CompletedProcess(
+                        cmd,
+                        128,
+                        stdout="",
+                        stderr="fatal: unable to access origin: offline\n",
+                    )
+                raise AssertionError(f"Unexpected command: {cmd}")
+
+            stderr_buf = io.StringIO()
+            with (
+                mock.patch.object(audit.subprocess, "run", side_effect=fake_run_error),
+                contextlib.redirect_stderr(stderr_buf),
+            ):
+                conflicts = audit.detect_conflicting_files_git(
+                    repo_root="/tmp/fake-repo",
+                    base_sha="a" * 40,
+                    pr_number=100,
+                    head_sha="b" * 40,
+                )
+
+            self.assertEqual(conflicts, ())
+            stderr_output = stderr_buf.getvalue()
+            self.assertIn("100", stderr_output)
+            self.assertIn("128", stderr_output)
+            self.assertIn("fatal: unable to access origin: offline", stderr_output)
 
 
 if __name__ == "__main__":
