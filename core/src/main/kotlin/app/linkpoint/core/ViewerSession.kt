@@ -14831,8 +14831,9 @@ class ViewerSession(
     fun takeOffWearableItem(itemId: UUID): Boolean = takeOffWearableItemResult(itemId).isSuccess
 
     /**
-     * Reorder a stacked wearable layer identified by [itemId] within its [WearableType] slot by [delta]
-     * (negative moves toward skin/base, positive moves toward outer/top), returning a typed [OutfitActionResult].
+     * Reorder a stacked wearable layer identified by [itemId] (or its COF link ID) within its
+     * [WearableType] slot by [delta] (negative moves toward skin/base, positive moves toward
+     * outer/top), returning a typed [OutfitActionResult].
      */
     fun moveWearableLayerResult(itemId: UUID, delta: Int): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
@@ -14842,12 +14843,79 @@ class ViewerSession(
         if (delta == 0) {
             return OutfitActionResult.Failed("Layer order is unchanged.")
         }
+        val inv = _inventory.value
+        val unwrappedId = inv.findItem(itemId)?.let { inv.linkTargetId(it) }
         val current = _wornWearables.value
-        val matched = current.entries.firstNotNullOfOrNull { (slot, layers) ->
-            val idx = layers.indexOfFirst { it.itemId == itemId }
-            if (idx >= 0) Triple(slot, layers, idx) else null
+        val cofId = currentOutfitFolderId()
+        val cofItems = cofId?.let { inv.items[it] }.orEmpty()
+
+        val liveMatch = current.entries.firstNotNullOfOrNull { (slot, layers) ->
+            layers.firstOrNull { it.itemId == itemId }?.let { slot to it.itemId }
+        } ?: unwrappedId?.let { target ->
+            current.entries.firstNotNullOfOrNull { (slot, layers) ->
+                layers.firstOrNull { it.itemId == target }?.let { slot to it.itemId }
+            }
+        }
+        val matched = liveMatch ?: cofItems.firstNotNullOfOrNull { entry ->
+            if (entry.assetType != AT_LINK || entry.assetId == null || entry.id == entry.assetId) {
+                return@firstNotNullOfOrNull null
+            }
+            if (!isWearableItem(entry, inv)) return@firstNotNullOfOrNull null
+            val entrySlot = resolveWearableSlot(entry, inv) ?: return@firstNotNullOfOrNull null
+            val entryTargetId = inv.linkTargetId(entry)
+            if (entry.id == itemId || entry.assetId == itemId || entryTargetId == itemId ||
+                (unwrappedId != null && (entry.assetId == unwrappedId || entryTargetId == unwrappedId))
+            ) {
+                entrySlot to entryTargetId
+            } else {
+                null
+            }
         } ?: return OutfitActionResult.NotWorn("Wearable layer is not currently worn.")
-        val (slot, layers, index) = matched
+
+        val (slot, targetItemId) = matched
+        val layers = ArrayList<WornWearable>(current[slot].orEmpty())
+        val knownItemIds = HashSet<UUID>(layers.size + cofItems.size)
+        for (slotLayers in current.values) {
+            for (worn in slotLayers) {
+                val _ = knownItemIds.add(worn.itemId)
+            }
+        }
+        if (cofItems.isNotEmpty()) {
+            val cofSlotEntries = ArrayList<InventoryItem>()
+            for (entry in cofItems) {
+                if (entry.assetType != AT_LINK || entry.assetId == null || entry.id == entry.assetId) continue
+                if (!isWearableItem(entry, inv)) continue
+                if (resolveWearableSlot(entry, inv) != slot) continue
+                val entryTargetId = inv.linkTargetId(entry)
+                if (entryTargetId in knownItemIds || entry.id in knownItemIds) continue
+                val _ = cofSlotEntries.add(entry)
+            }
+            val orderedCofEntries = WearableLayerOrderCodec.sortBySlotOrder(
+                entries = cofSlotEntries,
+                slotOf = { slot },
+                descriptionOf = { it.description },
+            )
+            for (entry in orderedCofEntries) {
+                val entryTargetId = inv.linkTargetId(entry)
+                if (entryTargetId in knownItemIds || entry.id in knownItemIds) continue
+                val resolved = inv.resolveItem(entry)
+                val resolvedName = resolved.name.ifBlank { entry.name }.ifBlank { slot.label }
+                val wearableAssetId = if (resolved.isLink) Messages.NULL_UUID else (resolved.assetId ?: Messages.NULL_UUID)
+                val _ = knownItemIds.add(entryTargetId)
+                val _ = layers.add(
+                    WornWearable(
+                        wearableType = slot,
+                        itemId = entryTargetId,
+                        assetId = wearableAssetId,
+                        name = resolvedName,
+                    ),
+                )
+            }
+        }
+        val index = layers.indexOfFirst { it.itemId == targetItemId }
+        if (index < 0) {
+            return OutfitActionResult.NotWorn("Wearable layer is not currently worn.")
+        }
         if (!slot.allowsMultipleLayers || layers.size < 2) {
             return OutfitActionResult.Failed("${slot.label} cannot be reordered without multiple worn layers.")
         }
@@ -14864,14 +14932,16 @@ class ViewerSession(
         val reordered = layers.toMutableList()
         val moved = reordered.removeAt(index)
         reordered.add(targetIndex, moved)
-        val updated = LinkedHashMap(current)
-        updated[slot] = reordered
         val mutationToken = Any()
         pendingLayerOrderMutations.add(mutationToken)
         var handedOffToCofSync = false
         try {
-            _wornWearables.value = updated
-            transmitWornWearables(updated)
+            if (wearablesSyncedFromServer) {
+                val updated = LinkedHashMap(current)
+                updated[slot] = reordered
+                _wornWearables.value = updated
+                transmitWornWearables(updated)
+            }
             val orderedTargetIds = reordered.map { it.itemId }
             appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
                 try {
