@@ -331,7 +331,7 @@
     <string name="shell_grid_splash_start_destination_selected">开始选中的目的地</string>
     <string name="shell_grid_splash_status">现况:%1$s</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">点击下面的任何目的地或 SLurl 链接来设置您的登录区域 。</string>
-    <string name="shell_grid_splash_tap_visit_this_location_or">Tap \"Visit this location\" 或任何二生肖:///hop://链接从登录开始.</string>
+    <string name="shell_grid_splash_tap_visit_this_location_or">轻触 \"访问此位置\" 或任意 secondlife:// / hop:// 链接即可在登录时直接前往。</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">此网格不发布网页溅出页。 请检查网格信息标签中的活网格端点 。</string>
     <string name="shell_grid_splash_web_dialog_subtitle">点按任意 SLurl 链接以选择您的起始位置</string>
     <string name="shell_grid_splash_webview_cd">%1$s 欢迎页面</string>
@@ -359,7 +359,7 @@
     <string name="shell_login_add_grid_failed_error">无法添加自定义网格</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass —— 网格访问</string>
     <string name="shell_login_agree_tos_checkbox">我同意所登录网格的服务条款</string>
-    <string name="shell_login_ahern_128_128_30_or">Ahern/128/30 或 二生肖活生肖://.</string>
+    <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 或 secondlife://…</string>
     <string name="shell_login_avatar_name">神通名称</string>
     <string name="shell_login_back_cd">返回</string>
     <string name="shell_login_before_logging_in_read_the">在登录之前,请阅读%1$s在其网站上公布的《服务条款》。</string>

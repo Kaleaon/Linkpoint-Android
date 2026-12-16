@@ -390,17 +390,34 @@ exit 2
             encoding="utf-8"
         )
         self.assertIn("schedule:", drift_text)
+        self.assertIn("cron: '0 */6 * * *'", drift_text)
         self.assertIn("push:", drift_text)
         self.assertIn("- main", drift_text)
         self.assertIn("workflow_dispatch:", drift_text)
+        self.assertEqual(
+            drift_text.count("./tools/ci/apply_main_ruleset.sh --dry-run"),
+            1,
+            "ruleset-drift-check.yml must run --dry-run exactly once",
+        )
         self.assertIn(
             'apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --verify-effective',
             drift_text,
         )
+        self.assertIn(
+            'apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --verify',
+            drift_text,
+        )
+        self.assertIn("RULESET_AUDIT_TOKEN: ${{ secrets.RULESET_AUDIT_TOKEN }}", drift_text)
+        self.assertNotIn("secrets.RULESET_AUDIT_TOKEN || github.token", drift_text)
+        self.assertNotIn("secrets.RULESET_AUDIT_TOKEN || secrets.GITHUB_TOKEN", drift_text)
+        self.assertIn("bypass_actors", drift_text)
+        self.assertIn("delete_branch_on_merge", drift_text)
         self.assertIn("contents: read", drift_text)
         self.assertNotIn("contents: write", drift_text)
 
         for wf_path in sorted((REPO_ROOT / ".github/workflows").glob("*.yml")):
+            if wf_path.name == "ruleset-drift-check.yml":
+                continue
             wf_text = wf_path.read_text(encoding="utf-8")
             self.assertNotIn(
                 "RULESET_AUDIT_TOKEN",
@@ -423,6 +440,95 @@ exit 2
         self.assertIn("check_repo_guardrails.sh", push_guard_text)
         self.assertIn("python3 -m unittest discover -s tools/ci", push_guard_text)
         self.assertIn("if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}", push_guard_text)
+
+    def test_drift_workflow_optional_admin_step_behavior(self) -> None:
+        wf_path = REPO_ROOT / ".github/workflows/ruleset-drift-check.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+                    'step = wf.dig("jobs", "verify-main-ruleset", "steps").find { |s| s["name"].to_s.include?("optional admin check") }; '
+                    'puts JSON.generate(step || {})'
+                ),
+                str(wf_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        step = json.loads(ruby_extract.stdout)
+        self.assertIn("run", step, "Optional admin verification step must exist in ruleset-drift-check.yml")
+        self.assertEqual(
+            step.get("env", {}).get("RULESET_AUDIT_TOKEN"),
+            "${{ secrets.RULESET_AUDIT_TOKEN }}",
+        )
+        script = step["run"]
+
+        # Case 1: RULESET_AUDIT_TOKEN unset -> skips cleanly and writes notice to GITHUB_STEP_SUMMARY
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        summary_file = tmpdir / "summary_unset.md"
+        runner_temp = tmpdir / "runner_temp"
+        runner_temp.mkdir()
+        fake_repo = tmpdir / "repo"
+        fake_ci = fake_repo / "tools/ci"
+        fake_ci.mkdir(parents=True)
+        invocations_log = tmpdir / "invocations.log"
+        fake_apply = fake_ci / "apply_main_ruleset.sh"
+        fake_apply.write_text(
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            f'printf "ARGS=%s|GH_TOKEN=%s|GITHUB_TOKEN=%s\\n" "$*" "${{GH_TOKEN:-}}" "${{GITHUB_TOKEN:-}}" >> "{invocations_log}"\n',
+            encoding="utf-8",
+        )
+        fake_apply.chmod(fake_apply.stat().st_mode | stat.S_IXUSR)
+
+        env_unset = os.environ.copy()
+        env_unset.pop("RULESET_AUDIT_TOKEN", None)
+        env_unset["GITHUB_TOKEN"] = "read-only-default-token"
+        env_unset["GITHUB_REPOSITORY"] = "Kaleaon/Linkpoint-Android"
+        env_unset["GITHUB_STEP_SUMMARY"] = str(summary_file)
+        env_unset["RUNNER_TEMP"] = str(runner_temp)
+
+        res_unset = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_unset,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_unset.returncode, 0, msg=f"stdout:\n{res_unset.stdout}\nstderr:\n{res_unset.stderr}")
+        self.assertFalse(invocations_log.exists(), "--verify must not run when RULESET_AUDIT_TOKEN is unset")
+        summary_text = summary_file.read_text(encoding="utf-8")
+        self.assertIn("RULESET_AUDIT_TOKEN", summary_text)
+        self.assertIn("bypass_actors", summary_text)
+        self.assertIn("delete_branch_on_merge", summary_text)
+
+        # Case 2: RULESET_AUDIT_TOKEN set -> runs --verify with GH_TOKEN=admin-token and GITHUB_TOKEN unset
+        summary_set = tmpdir / "summary_set.md"
+        env_set = env_unset.copy()
+        env_set["RULESET_AUDIT_TOKEN"] = "admin-audit-secret"
+        env_set["GITHUB_STEP_SUMMARY"] = str(summary_set)
+
+        res_set = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_set,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_set.returncode, 0, msg=f"stdout:\n{res_set.stdout}\nstderr:\n{res_set.stderr}")
+        self.assertTrue(invocations_log.exists(), "--verify must run when RULESET_AUDIT_TOKEN is set")
+        logged = invocations_log.read_text(encoding="utf-8")
+        self.assertIn("ARGS=--repo Kaleaon/Linkpoint-Android --verify", logged)
+        self.assertIn("GH_TOKEN=admin-audit-secret", logged)
+        self.assertIn("GITHUB_TOKEN=\n", logged)
+        self.assertIn("Full Admin Ruleset Verification Passed", summary_set.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

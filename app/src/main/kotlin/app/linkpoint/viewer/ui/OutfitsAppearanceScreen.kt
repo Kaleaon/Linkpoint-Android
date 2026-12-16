@@ -519,6 +519,32 @@ internal suspend fun executeOutfitWearAction(
 }
 
 /**
+ * Runs an outfit folder removal coroutine action at the UI boundary so recoverable inventory or
+ * network failures surface a clean status message without crashing the main thread.
+ */
+internal suspend fun executeOutfitRemoveAction(
+    folderName: String,
+    fallbackSuccess: String = "Removed $folderName",
+    fallbackError: String = "Could not remove $folderName",
+    action: suspend () -> OutfitActionResult,
+): OutfitStatusMessage = try {
+    val res = action()
+    OutfitStatusMessage(
+        text = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+            ok.detail?.takeIf { it.isNotBlank() } ?: fallbackSuccess
+        },
+        isError = res !is OutfitActionResult.Success && res !is OutfitActionResult.NotWorn,
+    )
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    OutfitStatusMessage(
+        text = e.message?.takeIf { it.isNotBlank() } ?: fallbackError,
+        isError = true,
+    )
+}
+
+/**
  * Runs an inventory folder fetch at the UI boundary, rethrowing [CancellationException] and
  * returning a user-facing error message on failure (or `null` on success).
  */
@@ -1222,6 +1248,24 @@ private fun OutfitsAndWornTab(
                                     }
                                 }
                             },
+                            onRemove = {
+                                if (busyOutfitId != null) return@SavedOutfitLookbookCard
+                                busyOutfitId = folder.id
+                                scope.launch {
+                                    try {
+                                        status =
+                                            executeOutfitRemoveAction(
+                                                folderName = folder.name,
+                                                fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
+                                                fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
+                                            ) {
+                                                host.session.removeOutfitFolderResult(folder.id)
+                                            }
+                                    } finally {
+                                        busyOutfitId = null
+                                    }
+                                }
+                            },
                             onRename = { renameTarget = folder },
                             onDelete = { deleteTarget = folder },
                             modifier = Modifier.weight(1f),
@@ -1309,6 +1353,24 @@ private fun OutfitsAndWornTab(
                                 status =
                                     executeOutfitWearAction(folder.name, replace = false) {
                                         host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                    }
+                            } finally {
+                                busyOutfitId = null
+                            }
+                        }
+                    },
+                    onRemove = {
+                        if (busyOutfitId != null) return@SavedOutfitLookbookCard
+                        busyOutfitId = folder.id
+                        scope.launch {
+                            try {
+                                status =
+                                    executeOutfitRemoveAction(
+                                        folderName = folder.name,
+                                        fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
+                                        fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
+                                    ) {
+                                        host.session.removeOutfitFolderResult(folder.id)
                                     }
                             } finally {
                                 busyOutfitId = null
@@ -1687,7 +1749,7 @@ private fun OutfitsAndWornTab(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SavedOutfitLookbookCard(
+internal fun SavedOutfitLookbookCard(
     host: ViewerHost,
     inv: app.linkpoint.core.model.InventoryState,
     folder: app.linkpoint.core.model.InventoryFolder,
@@ -1701,6 +1763,7 @@ private fun SavedOutfitLookbookCard(
     onRefreshThumbnail: () -> Unit,
     onWear: () -> Unit,
     onAdd: () -> Unit,
+    onRemove: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1860,6 +1923,17 @@ private fun SavedOutfitLookbookCard(
                         ),
                         onClick = onAdd,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_add_${folder.id}"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_outfit_lookbook_remove),
+                        icon = Icons.Filled.RemoveCircleOutline,
+                        enabled = !isOutfitSwapBusy,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            stringResource(R.string.world_outfit_lookbook_remove),
+                            folder.name,
+                        ),
+                        onClick = onRemove,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_remove_${folder.id}"),
                     )
                     if (isThisOutfitBusy) {
                         CrystalLoader(

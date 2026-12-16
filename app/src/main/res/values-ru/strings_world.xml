@@ -97,6 +97,8 @@
     <string name="offline_grid_cached_grids_title">Кэшированные гриды</string>
     <string name="outfits_avatar_health_card_subtitle">Остановить зависшие анимации, отозвать права скриптов или сбросить деформированный скелет</string>
     <string name="outfits_avatar_health_open_button">Открыть</string>
+    <string name="outfits_remove_folder_failed_fallback">Не удалось снять %1$s</string>
+    <string name="outfits_remove_folder_success_fallback">Снято: %1$s</string>
     <string name="planet_action_backward_cd">Идти назад</string>
     <string name="planet_action_fly">Полёт</string>
     <string name="planet_action_fly_active">Полёт ✓</string>
@@ -641,6 +643,7 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">Закрепить наряд</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">Обновить миниатюру</string>
+    <string name="world_outfit_lookbook_remove">Снять</string>
     <string name="world_outfit_lookbook_search_cd">Поиск нарядов</string>
     <string name="world_outfit_lookbook_thumb_unavailable">Нет снимка сцены для создания миниатюры.</string>
     <string name="world_outfit_lookbook_thumb_updated">Миниатюра обновлена для "%1$s"</string>

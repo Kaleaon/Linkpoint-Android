@@ -1522,6 +1522,7 @@ fun ThemedSwitchRow(
     enabled: Boolean = true,
     leadingContent: (@Composable () -> Unit)? = null,
     titleAccessory: (@Composable () -> Unit)? = null,
+    invertAudioCue: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
@@ -1541,7 +1542,7 @@ fun ThemedSwitchRow(
                     onValueChange = { next ->
                         LinkpointHaptics.performToggle(view, next, hapticsEnabled)
                         onCheckedChange(next)
-                        LinkpointUiAudio.performToggle(performUiAudio, next)
+                        LinkpointUiAudio.performToggle(performUiAudio, if (invertAudioCue) !next else next)
                     },
                 )
                 .padding(vertical = 6.dp),

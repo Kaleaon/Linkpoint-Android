@@ -97,6 +97,8 @@
     <string name="offline_grid_cached_grids_title">Zwischengespeicherte Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Hängende Animationen stoppen, Skriptrechte widerrufen oder verformtes Skelett zurücksetzen</string>
     <string name="outfits_avatar_health_open_button">Öffnen</string>
+    <string name="outfits_remove_folder_failed_fallback">%1$s konnte nicht entfernt werden</string>
+    <string name="outfits_remove_folder_success_fallback">%1$s entfernt</string>
     <string name="planet_action_backward_cd">Rückwärts bewegen</string>
     <string name="planet_action_fly">Fliegen</string>
     <string name="planet_action_fly_active">Fliegen ✓</string>
@@ -621,6 +623,7 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">Outfit anheften</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">Vorschaubild aktualisieren</string>
+    <string name="world_outfit_lookbook_remove">Entfernen</string>
     <string name="world_outfit_lookbook_search_cd">Outfits durchsuchen</string>
     <string name="world_outfit_lookbook_thumb_unavailable">Kein Ansichtsfenster-Schnappschuss für ein Vorschaubild verfügbar.</string>
     <string name="world_outfit_lookbook_thumb_updated">Vorschaubild für "%1$s" aktualisiert</string>
