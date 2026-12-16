@@ -2179,6 +2179,9 @@ class ViewerHost(
         sculpts.updateCacheLimits(memoryBudgetProfile.sculptCacheBytes)
     }
 
+    /** Registry of active 3D render engines; initialized before `init` so async GPU reclassification can dispatch cache invalidation safely. */
+    internal val activeRenderEngineRegistry = ActiveRenderEngineRegistry()
+
     /** Live predictive mipmap preloading telemetry for Settings and diagnostics. */
     val predictivePreloadTelemetry: StateFlow<PredictivePreloadTelemetry> get() = predictivePreloader.telemetry
 
@@ -2801,8 +2804,10 @@ class ViewerHost(
                         val drained = if (userInitiatedLogout) {
                             outboundChatQueue.clear()
                             emptyList()
-                        } else {
+                        } else if (seenNonDisconnectedState) {
                             outboundChatQueue.drainAll().map { it.clientId }
+                        } else {
+                            emptyList()
                         }
                         stopViewerService()
                         drained
@@ -7253,8 +7258,6 @@ class ViewerHost(
             snapshot = fallbackSnap,
         )
     }
-
-    internal val activeRenderEngineRegistry = ActiveRenderEngineRegistry()
 
     fun registerActiveRenderEngine(engine: WorldRenderEngine) {
         activeRenderEngineRegistry.register(engine)

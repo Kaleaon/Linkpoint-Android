@@ -177,13 +177,18 @@ class BuildManifestIntegrityTest {
         for (script in gradleScripts(root)) {
             val text = script.readText()
             // packaging { resources.excludes } drops META-INF licence files
-            // from the APK; it is not a source exclusion and stays allowed.
-            val withoutPackaging = text.replace(Regex("""resources\.excludes[^\n]*"""), "")
+            // from the APK, and test.exclude("**/*BenchmarkTest.class") filters
+            // opt-in microbenchmarks out of default unit tests without excluding
+            // any source files from compilation.
+            val withoutNonSourceExcludes =
+                text
+                    .replace(Regex("""resources\.excludes[^\n]*"""), "")
+                    .replace(Regex("""test\.exclude\([^\n]*\)"""), "")
             assertTrue(
                 "${script.name} must not exclude sources",
-                !withoutPackaging.contains(".exclude") &&
-                    !withoutPackaging.contains("exclude(") &&
-                    !withoutPackaging.contains("setExcludes"),
+                !withoutNonSourceExcludes.contains(".exclude") &&
+                    !withoutNonSourceExcludes.contains("exclude(") &&
+                    !withoutNonSourceExcludes.contains("setExcludes"),
             )
         }
         val skipDirs = setOf(".git", "build", ".gradle")
@@ -196,7 +201,7 @@ class BuildManifestIntegrityTest {
             .forEach { file ->
                 val rel = file.relativeTo(root).path.replace(File.separatorChar, '/')
                 val inSourceSet =
-                    Regex("""^[\w-]+/src/(main|test|testFixtures|androidTest)/(kotlin|java)/""")
+                    Regex("""^[\w-]+/src/(main|test|testFixtures|androidTest|benchmarkTest)/(kotlin|java)/""")
                         .containsMatchIn(rel) ||
                         Regex("""^core/src/liveTest/(kotlin|java)/""")
                             .containsMatchIn(rel)

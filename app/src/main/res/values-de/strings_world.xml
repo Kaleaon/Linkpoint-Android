@@ -306,6 +306,7 @@
     <string name="world_build_studio_features_section_physics">Physik</string>
     <string name="world_build_studio_features_section_projector">Lichtprojektor</string>
     <string name="world_build_studio_hide_uuid">Verstecken UUID</string>
+    <string name="world_build_studio_inspect">Inspizieren</string>
     <string name="world_build_studio_invalid_uuid_error">Geben Sie einen gültigen 36-stelligen UUID ein oder wählen Sie aus dem Inventar.</string>
     <string name="world_build_studio_link">Verknüpfen</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Objektinhalte aus dem Simulator laden…</string>
@@ -491,7 +492,11 @@
     <string name="world_lsl_script_editor_load_error_title">Konnte die Skriptquelle nicht laden</string>
     <string name="world_lsl_script_editor_loading">Scriptquelle laden…</string>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
+    <string name="world_lsl_script_editor_missing_asset_error">Die Skript-Asset-ID ist vom Simulator nicht verfügbar</string>
     <string name="world_lsl_script_editor_mono">Monomono</string>
+    <string name="world_lsl_script_editor_read_only_badge">Schreibgeschützt</string>
+    <string name="world_lsl_script_editor_read_only_body">Dieses Skript gewährt keine Änderungsberechtigung. Der Quellcode kann nicht bearbeitet oder überschrieben werden, aber du kannst ihn weiterhin prüfen oder den Ausführungsstatus umschalten.</string>
+    <string name="world_lsl_script_editor_read_only_title">Skript ist schreibgeschützt (kein Ändern)</string>
     <string name="world_lsl_script_editor_reset">Zurücksetzen</string>
     <string name="world_lsl_script_editor_retry">Erneut versuchen</string>
     <string name="world_lsl_script_editor_running">Laufen</string>

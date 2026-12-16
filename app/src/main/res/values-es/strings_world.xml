@@ -311,6 +311,7 @@
     <string name="world_build_studio_features_section_physics">Física</string>
     <string name="world_build_studio_features_section_projector">Proyector de luz</string>
     <string name="world_build_studio_hide_uuid">Ocultar UUID</string>
+    <string name="world_build_studio_inspect">Inspeccionar</string>
     <string name="world_build_studio_invalid_uuid_error">Ingrese un UUID válido de 36 caracteres o elija el Inventario.</string>
     <string name="world_build_studio_link">Enlace</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Cargando contenido de objetos del simulador…</string>
@@ -498,7 +499,11 @@
     <string name="world_lsl_script_editor_load_error_title">No podía cargar la fuente del script</string>
     <string name="world_lsl_script_editor_loading">Cargando fuente de script…</string>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
+    <string name="world_lsl_script_editor_missing_asset_error">El ID de recurso del script no está disponible desde el simulador</string>
     <string name="world_lsl_script_editor_mono">Mono</string>
+    <string name="world_lsl_script_editor_read_only_badge">Solo lectura</string>
+    <string name="world_lsl_script_editor_read_only_body">Este script no concede permiso de modificación. Su código fuente no se puede editar ni sobrescribir, pero aún puedes inspeccionarlo o alternar su estado de ejecución.</string>
+    <string name="world_lsl_script_editor_read_only_title">El script es de solo lectura (sin modificación)</string>
     <string name="world_lsl_script_editor_reset">Reiniciar</string>
     <string name="world_lsl_script_editor_retry">Reintentar</string>
     <string name="world_lsl_script_editor_running">Corriendo</string>

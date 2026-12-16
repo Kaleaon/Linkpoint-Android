@@ -43,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -626,7 +628,9 @@ private fun AutomationRuleCard(
                     checked = rule.enabled,
                     onCheckedChange = onToggle,
                     enabled = enabled,
-                    modifier = Modifier.testTag("automation_rule_toggle_${rule.id}"),
+                    modifier = Modifier
+                        .testTag("automation_rule_toggle_${rule.id}")
+                        .semantics { contentDescription = rule.name },
                 )
             }
             Text(
@@ -1424,18 +1428,20 @@ private fun AutomationRuleEditorSheet(
                 }
             }
 
+            val enabledLabel = stringResource(R.string.automation_rule_enabled_label)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = stringResource(R.string.automation_rule_enabled_label),
+                    text = enabledLabel,
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 ThemedSwitch(
                     checked = enabled,
                     onCheckedChange = { enabled = it },
+                    modifier = Modifier.semantics { contentDescription = enabledLabel },
                 )
             }
 

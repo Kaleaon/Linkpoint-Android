@@ -483,14 +483,21 @@ object Geometry {
     }
 
     /**
-     * Pack dynamic (CPU-skinned or flex) vertex positions, pure-Kotlin tangent-frame quaternions,
-     * and UVs directly into [out] without JNI `SurfaceOrientation` or direct buffer allocations.
+     * Allocation-free dynamic vertex packer that reads positions/normals/UVs from raw [FloatArray]
+     * scratch buffers and writes the packed AABB `[minX, minY, minZ, maxX, maxY, maxZ]` into
+     * [outBoundsMinMax] (length >= 6) without allocating `FloatArray(3)`, `Pair`, or `Box`.
      */
     internal fun packDynamicVerticesInto(
-        f: MeshFace,
+        vertexCount: Int,
+        positions: FloatArray,
+        normals: FloatArray,
+        uvs: FloatArray,
         out: ByteBuffer,
-    ): Pair<FloatArray, FloatArray> {
-        val n = f.vertexCount
+        outBoundsMinMax: FloatArray,
+    ) {
+        require(outBoundsMinMax.size >= 6) {
+            "outBoundsMinMax too small: ${outBoundsMinMax.size} < 6"
+        }
         out.clear()
         var minX = Float.MAX_VALUE
         var minY = Float.MAX_VALUE
@@ -498,18 +505,15 @@ object Geometry {
         var maxX = -Float.MAX_VALUE
         var maxY = -Float.MAX_VALUE
         var maxZ = -Float.MAX_VALUE
-        val pos = f.positions
-        val nrm = f.normals
-        val uvs = f.uvs
-        for (i in 0 until n) {
+        for (i in 0 until vertexCount) {
             val p3 = i * 3
-            val x = pos[p3]
-            val y = pos[p3 + 1]
-            val z = pos[p3 + 2]
+            val x = positions[p3]
+            val y = positions[p3 + 1]
+            val z = positions[p3 + 2]
             out.putFloat(x).putFloat(y).putFloat(z)
-            val nx = if (p3 + 2 < nrm.size) nrm[p3] else 0f
-            val ny = if (p3 + 2 < nrm.size) nrm[p3 + 1] else 0f
-            val nz = if (p3 + 2 < nrm.size) nrm[p3 + 2] else 1f
+            val nx = if (p3 + 2 < normals.size) normals[p3] else 0f
+            val ny = if (p3 + 2 < normals.size) normals[p3 + 1] else 0f
+            val nz = if (p3 + 2 < normals.size) normals[p3 + 2] else 1f
             packNormalToTangentQuatShort4(nx, ny, nz, out)
             val u2 = i * 2
             val u = if (u2 + 1 < uvs.size) uvs[u2] else 0f
@@ -523,6 +527,30 @@ object Geometry {
             if (z > maxZ) maxZ = z
         }
         out.flip()
+        outBoundsMinMax[0] = minX
+        outBoundsMinMax[1] = minY
+        outBoundsMinMax[2] = minZ
+        outBoundsMinMax[3] = maxX
+        outBoundsMinMax[4] = maxY
+        outBoundsMinMax[5] = maxZ
+    }
+
+    /**
+     * Pack dynamic (CPU-skinned or flex) vertex positions, pure-Kotlin tangent-frame quaternions,
+     * and UVs directly into [out] without JNI `SurfaceOrientation` or direct buffer allocations.
+     */
+    internal fun packDynamicVerticesInto(
+        f: MeshFace,
+        out: ByteBuffer,
+    ): Pair<FloatArray, FloatArray> {
+        val bounds = FloatArray(6)
+        packDynamicVerticesInto(f.vertexCount, f.positions, f.normals, f.uvs, out, bounds)
+        val minX = bounds[0]
+        val minY = bounds[1]
+        val minZ = bounds[2]
+        val maxX = bounds[3]
+        val maxY = bounds[4]
+        val maxZ = bounds[5]
         val c = floatArrayOf((minX + maxX) / 2f, (minY + maxY) / 2f, (minZ + maxZ) / 2f)
         val h = floatArrayOf(
             ((maxX - minX) / 2f).coerceAtLeast(1e-4f),
@@ -530,6 +558,27 @@ object Geometry {
             ((maxZ - minZ) / 2f).coerceAtLeast(1e-4f),
         )
         return c to h
+    }
+
+    /**
+     * Re-upload skinned or flex vertex arrays directly into an existing [GpuFace] and write
+     * `[minX, minY, minZ, maxX, maxY, maxZ]` into [outBoundsMinMax] without allocating `MeshFace`,
+     * `FloatArray(3)`, `Pair`, or `Box`.
+     */
+    fun updateVertices(
+        engine: Engine,
+        gpuFace: GpuFace,
+        vertexCount: Int,
+        positions: FloatArray,
+        normals: FloatArray,
+        uvs: FloatArray,
+        outBoundsMinMax: FloatArray,
+    ): Boolean {
+        if (vertexCount != gpuFace.vertexCount || vertexCount <= 0) return false
+        val data = gpuFace.nextDynamicVertexBuffer(vertexCount * STRIDE)
+        packDynamicVerticesInto(vertexCount, positions, normals, uvs, data, outBoundsMinMax)
+        gpuFace.vb.setBufferAt(engine, 0, data.duplicate().order(ByteOrder.nativeOrder()))
+        return true
     }
 
     /** Re-upload skinned or flex vertex positions and normals into an existing [GpuFace] with zero steady-state allocations or JNI tangent builds. */
