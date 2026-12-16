@@ -809,6 +809,7 @@ def classify_pr(
 
     should_enable_auto_merge = (
         classification == "queue-eligible"
+        and merge_state != "CLEAN"
         and not pr.auto_merge_enabled
         and not pr.in_merge_queue
     )
@@ -895,6 +896,10 @@ def render_triage_comment(decision: AuditDecision, pr: PullRequestSnapshot) -> s
             lines.append(
                 "All required checks passed with zero unresolved review threads and no blocking reviews; auto-merge is enabled for Merge Queue."
             )
+        elif pr.merge_state_status.upper() == "CLEAN":
+            lines.append(
+                "All required checks passed with zero unresolved review threads and no blocking reviews; this PR is already in `CLEAN` status and ready for direct merge without auto-merge enrollment."
+            )
 
     return "\n".join(lines) + "\n"
 
@@ -949,6 +954,23 @@ def plan_actions(
     )
 
 
+class GitHubGraphQLError(RuntimeError):
+    """Raised when the GitHub GraphQL API returns an ``errors`` payload."""
+
+    def __init__(self, errors: Sequence[Any]) -> None:
+        errors_list = list(errors) if isinstance(errors, (list, tuple)) else [errors]
+        self.errors: tuple[Any, ...] = tuple(errors_list)
+        self.error_types: frozenset[str] = frozenset(
+            str(err.get("type") or "").upper()
+            for err in self.errors
+            if isinstance(err, dict) and err.get("type")
+        )
+        super().__init__(f"GitHub GraphQL error: {errors_list}")
+
+    def has_error_type(self, error_type: str) -> bool:
+        return error_type.upper() in self.error_types
+
+
 class GitHubClient:
     """Minimal standard-library GitHub GraphQL + REST API client."""
 
@@ -994,7 +1016,7 @@ class GitHubClient:
             {"query": query, "variables": variables},
         )
         if isinstance(result, dict) and result.get("errors"):
-            raise RuntimeError(f"GitHub GraphQL error: {result['errors']}")
+            raise GitHubGraphQLError(result["errors"])
         return result.get("data") or {}
 
     def _paginate_pr_connection(
@@ -1311,8 +1333,24 @@ def apply_actions(
 
     if plan.enable_auto_merge:
         if not dry_run:
-            client.enable_auto_merge(pr.node_id, merge_method)
-        executed.append(f"{prefix}enable auto-merge ({merge_method})")
+            try:
+                client.enable_auto_merge(pr.node_id, merge_method)
+            except GitHubGraphQLError as exc:
+                if exc.error_types == frozenset({"UNPROCESSABLE"}):
+                    print(
+                        f"[audit_open_prs] warning: skipping auto-merge for PR #{pr.number} "
+                        f"(GraphQL UNPROCESSABLE): {exc}",
+                        file=sys.stderr,
+                    )
+                    executed.append(
+                        f"{prefix}skip auto-merge ({merge_method}): GraphQL UNPROCESSABLE"
+                    )
+                else:
+                    raise
+            else:
+                executed.append(f"{prefix}enable auto-merge ({merge_method})")
+        else:
+            executed.append(f"{prefix}enable auto-merge ({merge_method})")
 
     return executed
 
@@ -1383,7 +1421,12 @@ def audit_pull_requests(
             merge_method=merge_method,
             dry_run=dry_run,
         )
-        if plan.enable_auto_merge:
+        auto_merge_skipped = any(
+            action.startswith("skip auto-merge") for action in actions
+        )
+        if auto_merge_skipped:
+            auto_merge_action = "skip"
+        elif plan.enable_auto_merge:
             auto_merge_action = "enable"
         elif plan.disable_auto_merge:
             auto_merge_action = "disable"
@@ -1406,7 +1449,7 @@ def audit_pull_requests(
                 "changes_requested_by": list(decision.changes_requested_by),
                 "waiting_reasons": list(decision.waiting_reasons),
                 "auto_merge_action": auto_merge_action,
-                "enable_auto_merge": plan.enable_auto_merge,
+                "enable_auto_merge": plan.enable_auto_merge and not auto_merge_skipped,
                 "disable_auto_merge": plan.disable_auto_merge,
                 "actions": actions,
             }
@@ -1436,7 +1479,11 @@ def format_step_summary(results: Sequence[dict[str, Any]], dry_run: bool) -> str
     for item in results:
         behind = "—" if item["behind_by"] is None else str(item["behind_by"])
         auto_merge_raw = item.get("auto_merge_action", "none")
-        auto_merge = f"`{auto_merge_raw}`" if auto_merge_raw in ("enable", "disable") else "—"
+        auto_merge = (
+            f"`{auto_merge_raw}`"
+            if auto_merge_raw in ("enable", "disable", "skip")
+            else "—"
+        )
         labels = ", ".join(f"`{lbl}`" for lbl in item["desired_labels"]) or "—"
         actions = "; ".join(item["actions"]) or "no changes"
         lines.append(
