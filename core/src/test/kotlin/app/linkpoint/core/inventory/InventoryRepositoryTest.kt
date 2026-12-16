@@ -1,9 +1,17 @@
 package app.linkpoint.core.inventory
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryRepositoryTest {
 
@@ -1462,5 +1470,60 @@ class InventoryRepositoryTest {
         assertTrue(udpDataSource.operationLog[2].contains("targetId=target-5"))
         assertTrue(udpDataSource.operationLog[3].contains("targetId=target-6"))
         assertEquals(List(4) { "cof-1" }, mutatedFolders)
+    }
+
+    @Test
+    fun testDeleteItemsPropagatesCancellationAndDoesNotStartQueuedItems(): Unit = runBlocking {
+        val itemCount = 18
+        val maxConcurrency = 6
+        val itemIds = List(itemCount) { idx -> "item-${idx + 1}" }
+        val startedCount = AtomicInteger(0)
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val reachedConcurrency = CompletableDeferred<Unit>()
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean {
+                val _ = startedCount.incrementAndGet()
+                val cur = inFlight.incrementAndGet()
+                val _ = peakInFlight.accumulateAndGet(cur, ::maxOf)
+                if (cur >= maxConcurrency) {
+                    val _ = reachedConcurrency.complete(Unit)
+                }
+                return try {
+                    delay(5_000)
+                    true
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                }
+            }
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+
+        val repository = InventoryRepository(ais, udpDataSource)
+        val cancelledObserved = AtomicBoolean(false)
+        val job = launch(Dispatchers.Default) {
+            try {
+                val _ = repository.deleteItems(itemIds = itemIds, maxConcurrency = maxConcurrency)
+            } catch (e: CancellationException) {
+                cancelledObserved.set(true)
+                throw e
+            }
+        }
+
+        reachedConcurrency.await()
+        job.cancelAndJoin()
+
+        assertTrue("Expected CancellationException to propagate", cancelledObserved.get())
+        assertEquals(maxConcurrency, peakInFlight.get())
+        assertEquals(
+            "Expected no queued deletes to start after cancellation",
+            maxConcurrency,
+            startedCount.get(),
+        )
+        assertTrue("Expected no UDP fallback after cancellation", udpDataSource.operationLog.isEmpty())
     }
 }
