@@ -54,6 +54,11 @@ class AdaptiveFrameGovernor(
         val weatherShelterCheckIntervalScale: Float = 1.0f,
         val allowOptionalPostFx: Boolean = tier != BudgetTier.CONSERVE,
         val allowDynamicIblRebuilds: Boolean = tier != BudgetTier.CONSERVE,
+        val flexiStepDivisor: Int = when (tier) {
+            BudgetTier.FULL -> SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR
+            BudgetTier.BALANCED -> SharedFlexiblePrimPolicy.BALANCED_STEP_DIVISOR
+            BudgetTier.CONSERVE -> SharedFlexiblePrimPolicy.CONSERVE_STEP_DIVISOR
+        },
     ) {
         /**
          * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,
@@ -200,6 +205,7 @@ class AdaptiveFrameGovernor(
             weatherShelterCheckIntervalScale = 1.0f,
             allowOptionalPostFx = true,
             allowDynamicIblRebuilds = true,
+            flexiStepDivisor = SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR,
         )
 
         BudgetTier.BALANCED -> BudgetSnapshot(
@@ -229,6 +235,7 @@ class AdaptiveFrameGovernor(
             weatherShelterCheckIntervalScale = 2.0f,
             allowOptionalPostFx = true,
             allowDynamicIblRebuilds = true,
+            flexiStepDivisor = SharedFlexiblePrimPolicy.BALANCED_STEP_DIVISOR,
         )
 
         BudgetTier.CONSERVE -> BudgetSnapshot(
@@ -258,6 +265,7 @@ class AdaptiveFrameGovernor(
             weatherShelterCheckIntervalScale = 4.0f,
             allowOptionalPostFx = false,
             allowDynamicIblRebuilds = false,
+            flexiStepDivisor = SharedFlexiblePrimPolicy.CONSERVE_STEP_DIVISOR,
         )
     }
 
