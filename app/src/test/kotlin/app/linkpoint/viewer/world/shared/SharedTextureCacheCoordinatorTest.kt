@@ -2455,4 +2455,82 @@ class SharedTextureCacheCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `pruneMediaTextures preserves active paused media past MAX_INACTIVE_MS and honors forceAll`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            var nowMs = 1_000L
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val activeIds = HashSet<UUID>()
+            var collectActiveCalls = 0
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = null,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockMs = { nowMs },
+                    collectActiveTextureIds = {
+                        collectActiveCalls++
+                        activeIds.toSet()
+                    },
+                )
+
+            val mediaId = UUID.randomUUID()
+            activeIds += mediaId
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(8, 8), 0xFF112233.toInt(), clearFirst = false))
+            val handle = coordinator.peekResident(mediaId)
+            assertNotNull(handle)
+
+            // Before MAX_INACTIVE_MS elapses, pruneMediaTextures must not invoke collectActiveTextureIds.
+            coordinator.pruneMediaTextures(nowMs + 10_000L)
+            assertEquals("Active texture query must be skipped when no media entries are stale", 0, collectActiveCalls)
+            assertSame(handle, coordinator.peekResident(mediaId))
+
+            // Past MAX_INACTIVE_MS while still active: query once, refresh lastUsed, and keep resident.
+            val staleNowMs = nowMs + ObjectMediaPlayback.MAX_INACTIVE_MS + 1L
+            coordinator.pruneMediaTextures(staleNowMs)
+            assertEquals("Active texture query should run lazily once a media entry becomes stale", 1, collectActiveCalls)
+            assertSame(handle, coordinator.peekResident(mediaId))
+            assertTrue(coordinator.isResidentFull(mediaId))
+            assertEquals(8L * 8L * 4L, coordinator.mediaTextureBytesUsed)
+            assertTrue(backend.destroyEvents.isEmpty())
+
+            // Subsequent frame after refresh must not re-query collectActiveTextureIds.
+            coordinator.pruneMediaTextures(staleNowMs + 16L)
+            assertEquals("Refreshed active media must not re-query active IDs on the next frame", 1, collectActiveCalls)
+            assertSame(handle, coordinator.peekResident(mediaId))
+
+            // Once deactivated and idle past MAX_INACTIVE_MS again, the media texture is pruned.
+            val _ = activeIds.remove(mediaId)
+            val afterDeactivationMs = staleNowMs + ObjectMediaPlayback.MAX_INACTIVE_MS + 1L
+            coordinator.pruneMediaTextures(afterDeactivationMs)
+            assertEquals(2, collectActiveCalls)
+            assertNull(coordinator.peekResident(mediaId))
+            assertFalse(coordinator.isResidentFull(mediaId))
+            assertEquals(0L, coordinator.mediaTextureBytesUsed)
+            assertEquals(1, backend.destroyEvents.size)
+            assertEquals("pruned_media", backend.destroyEvents[0].kind)
+            assertSame(handle, backend.destroyEvents[0].oldHandle)
+
+            // Re-upload and mark active, then forceAll = true must still release it without querying active IDs.
+            nowMs = afterDeactivationMs
+            activeIds += mediaId
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(8, 8), 0xFF112233.toInt(), clearFirst = false))
+            val forcedHandle = coordinator.peekResident(mediaId)
+            assertNotNull(forcedHandle)
+            coordinator.pruneMediaTextures(nowMs, forceAll = true)
+            assertEquals("forceAll must bypass collectActiveTextureIds", 2, collectActiveCalls)
+            assertNull(coordinator.peekResident(mediaId))
+            assertFalse(coordinator.isResidentFull(mediaId))
+            assertEquals(0L, coordinator.mediaTextureBytesUsed)
+            assertEquals(2, backend.destroyEvents.size)
+            assertEquals("pruned_media", backend.destroyEvents[1].kind)
+            assertSame(forcedHandle, backend.destroyEvents[1].oldHandle)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

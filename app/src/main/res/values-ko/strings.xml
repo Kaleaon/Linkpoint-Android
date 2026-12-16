@@ -663,6 +663,13 @@
     <string name="phototools_status_saved_2d">저장 %1$s 사진 / Linkpoint</string>
     <string name="phototools_status_snapshot_failed">스냅 샷 실패</string>
     <string name="phototools_status_upload_failed">업로드 실패: %1$s</string>
+    <string name="phototools_video_block_battery_saver">배터리 절약 모드가 활성화된 동안 동영상 녹화가 비활성화됩니다</string>
+    <string name="phototools_video_block_conserve_budget">렌더러가 절전 모드인 동안 동영상 녹화가 비활성화됩니다</string>
+    <string name="phototools_video_block_constrained_device">리소스가 제한된 기기에서는 동영상 녹화가 비활성화됩니다</string>
+    <string name="phototools_video_block_gpu_overloaded">GPU가 과부하 상태인 동안 동영상 녹화가 비활성화됩니다</string>
+    <string name="phototools_video_block_insufficient_storage">동영상 녹화를 시작하기에 여유 캐시 저장 공간이 부족합니다</string>
+    <string name="phototools_video_block_low_graphics_preset">낮음 그래픽 프리셋에서는 동영상 녹화가 비활성화됩니다</string>
+    <string name="phototools_video_block_thermal_throttling">기기가 발열 제한 상태인 동안 동영상 녹화가 비활성화됩니다</string>
     <string name="phototools_video_fps_note">HUD 없는 H.264 MP4 · 최대 30 fps</string>
     <string name="phototools_video_record">클립 녹화</string>
     <string name="phototools_video_share_chooser">동영상 클립 공유</string>
@@ -706,6 +713,10 @@
     <string name="qs_tile_away_label">Linkpoint 고속도로</string>
     <string name="qs_tile_busy_label">Linkpoint 다른 용무 중</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_privacy_shield_label">개인정보 보호 실드</string>
+    <string name="qs_tile_privacy_shield_off">꺼짐</string>
+    <string name="qs_tile_privacy_shield_on">보호 중</string>
+    <string name="qs_tile_privacy_shield_recording">자동(녹화 중)</string>
     <string name="qs_tile_voice_mic_live">마이크 활성</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 음성</string>
     <string name="qs_tile_voice_off">음성 꺼짐</string>

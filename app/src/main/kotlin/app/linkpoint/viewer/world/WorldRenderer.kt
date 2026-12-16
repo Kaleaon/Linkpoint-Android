@@ -559,6 +559,7 @@ class WorldRenderer(
             _videoRecordingState.value = _videoRecordingState.value.copy(
                 state = VideoRecordingState.ERROR,
                 lastStopReason = stopReason,
+                lastBlockReason = blockReason,
                 errorMessage = message,
             )
             return false
@@ -2616,6 +2617,8 @@ class WorldRenderer(
                     availableStorageBytes = sampledFreeBytes,
                     isSevereThermal = powerState.isSevereThermal,
                     lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
+                    activeResolution = activeRecorder.activeResolution.toPolicyCap(),
+                    activeBitrateBps = activeRecorder.activeBitrateBps,
                 )
                 if (stopTrigger != null) {
                     activeRecorder.stop(stopTrigger.toVideoStopReason())
@@ -5115,6 +5118,22 @@ class WorldRenderer(
                     normalMapIsRg8 = normalMapIsRg8,
                     isolationKey = isolationKey,
                 ) to "prim_lit_blend"
+
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ->
+                materials.face(
+                    app,
+                    tex?.texture,
+                    blend = false,
+                    lighting,
+                    doubleSided = doubleSided,
+                    isolationKey = isolationKey,
+                    outputLinear = !hud,
+                    hud = hud,
+                    pbr = effectivePbr,
+                    khr = khr,
+                    masked = true,
+                    cutoff = resolvedAlpha.alphaCutoff,
+                ) to "prim_mask"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND ->
                 materials.face(
@@ -8041,6 +8060,7 @@ class WorldRenderer(
 
             WorldRenderOptimization.FilamentFaceShader.HIDDEN,
             WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
             WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
             -> TextureColorSpace.LINEAR
         }

@@ -18,6 +18,8 @@ internal sealed interface MaterialCacheKey {
 
 internal data class UnlitMaterialKey(
     val blend: Boolean,
+    val masked: Boolean = false,
+    val cutoff: Float = 0f,
     val colorR: Float,
     val colorG: Float,
     val colorB: Float,
@@ -51,8 +53,12 @@ internal data class UnlitMaterialKey(
             isolationKey: Long = 0L,
             pbr: ResolvedPbr? = null,
             khrBase: TextureTransform = TextureTransform(),
+            masked: Boolean = false,
+            cutoff: Float = 0f,
         ): UnlitMaterialKey = UnlitMaterialKey(
-            blend = blend,
+            blend = blend && !masked,
+            masked = masked,
+            cutoff = if (masked) cutoff else 0f,
             colorR = app.color.getOrElse(0) { 1f },
             colorG = app.color.getOrElse(1) { 1f },
             colorB = app.color.getOrElse(2) { 1f },

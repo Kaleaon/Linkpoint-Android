@@ -143,11 +143,14 @@ import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.LovenseApiResult
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.SlurlDestination
@@ -231,6 +234,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
+import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.PaymentTarget
@@ -715,6 +719,13 @@ data class PhototoolsSkyState(
     val sunAzimuthDeg: Float = 45f,
     val sunElevationDeg: Float = 55f,
     val activeAssetId: UUID? = null,
+)
+
+/** Session-scoped clipboard for Build Studio transform copy/paste across prim selections. */
+data class BuildTransformClipboard(
+    val position: Vec3? = null,
+    val size: Vec3? = null,
+    val rotationDegrees: Vec3? = null,
 )
 
 /**
@@ -1343,6 +1354,15 @@ class ViewerHost(
         applyPersistedPermissions(prefs.loadMcpToolPermissions())
     }
 
+    /** Centralized unified Privacy Shield state (manual toggle + automatic recording protection). */
+    private val privacyShieldController = PrivacyShieldController(
+        initialManualEnabled = prefs.privacyShieldManualEnabled,
+        persistManualEnabled = { enabled -> prefs.privacyShieldManualEnabled = enabled },
+        onStateChanged = { requestQuickSettingsTilesRefresh(app) },
+    )
+
+    val privacyShieldState: StateFlow<PrivacyShieldState> = privacyShieldController.state
+
     /** Centralized pure-Kotlin foreground sound router for live session flows and presented alerts. */
     val foregroundAlertRouter = ForegroundAlertRouter(
         scope = scope,
@@ -1378,6 +1398,7 @@ class ViewerHost(
         isGroupMuted = { isGroupMuted(it) },
         mcpPendingApprovals = mcpPolicy.pendingApprovals,
         isMcpApprovalsEnabled = { notifyMcpApprovals.value },
+        isPrivacyShieldActive = { privacyShieldState.value.isActive },
         experiencePermissions = session.experiencePermissions,
     )
 
@@ -1387,6 +1408,15 @@ class ViewerHost(
         isDoNotDisturb = { session.doNotDisturb.value },
         onPlayAlertSound = { record -> foregroundAlertRouter.onNotificationPresented(record) },
         onMarkNotificationRead = { session.markNotificationRead(it) },
+        isPrivacyShieldActive = { privacyShieldState.value.isActive },
+        redactToast = { record ->
+            val localized = LocalizedContextProvider.wrap(app)
+            PrivacyShieldPolicy.redactNotificationToast(
+                record = record,
+                redactedTitle = localized.getString(R.string.privacy_shield_redacted_notification_title),
+                redactedBody = localized.getString(R.string.privacy_shield_redacted_notification_body),
+            )
+        },
     )
 
     /** Active floating non-modal simulator alert toasts (capped at 2). */
@@ -1579,6 +1609,8 @@ class ViewerHost(
         prefs = prefs,
     )
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
+    val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
+    private var batchTeleportJob: Job? = null
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
     private val aoController = ClientAoController()
@@ -1595,6 +1627,7 @@ class ViewerHost(
             override fun taskInventories(): Map<UUID, List<TaskInventoryItem>> = session.taskInventories.value
             override val inventoryDeliveries get() = session.inventoryDeliveries
             override fun folderItemIds(folderId: UUID): Set<UUID> = session.inventory.value.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
+            override fun resolveInventoryItem(item: InventoryItem): InventoryItem = session.inventory.value.resolveItem(item)
             override fun isWritableUnpackParent(item: InventoryItem): Boolean = isWritableUnpackParentFolder(session.inventory.value, item)
             override fun receivedItemsOrObjectsFolderId(): UUID = resolvePersonalUnpackFallbackFolderId(
                 session.inventory.value,
@@ -2716,6 +2749,7 @@ class ViewerHost(
         chatScreenVisible.value = next > 0
     }
     val subViews = ScreenSubViewRegistry()
+    val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
@@ -3096,6 +3130,7 @@ class ViewerHost(
                     dismissedImThreads.bindAccount(accountKey)
                     lindenLedger.bindAccount(accountKey)
                     pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
+                    contactSetState.value = prefs.loadContactSets(accountKey)
                     aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                     assetBlacklistStore.loadPermanent(
                         entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
@@ -3347,11 +3382,18 @@ class ViewerHost(
                     return@collect
                 }
                 val muted = session.mutedIds.value
+                val activeContactSets = contactSetState.value
                 val newlyOnline = friends.filter { f ->
-                    f.online == true && prevOnline[f.id] != true && f.id !in muted
+                    f.online == true &&
+                        prevOnline[f.id] != true &&
+                        f.id !in muted &&
+                        ContactSets.shouldNotifyPresence(activeContactSets, f.id)
                 }
                 val newlyOffline = friends.filter { f ->
-                    f.online == false && prevOnline[f.id] == true && f.id !in muted
+                    f.online == false &&
+                        prevOnline[f.id] == true &&
+                        f.id !in muted &&
+                        ContactSets.shouldNotifyPresence(activeContactSets, f.id)
                 }
                 prevOnline = friends.associate { it.id to it.online }
                 if (newlyOnline.isEmpty() && newlyOffline.isEmpty()) return@collect
@@ -3361,7 +3403,9 @@ class ViewerHost(
                 val offlineBody = app.getString(R.string.friend_presence_offline)
                 val fallbackName = app.getString(R.string.notif_fallback_resident)
                 fun emitPresenceToast(friend: app.linkpoint.core.model.Friend, online: Boolean) {
-                    val displayName = friend.name?.trim()?.takeIf { it.isNotEmpty() }
+                    val alias = ContactSets.aliasFor(activeContactSets, friend.id)
+                    val displayName = alias
+                        ?: friend.name?.trim()?.takeIf { it.isNotEmpty() }
                         ?: session.knownName(friend.id)?.trim()?.takeIf { it.isNotEmpty() }
                         ?: fallbackName
                     val statusTag = if (online) {
@@ -3615,6 +3659,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            chatTranslationController.resetSessionState()
                         }
                         if (!userInitiatedLogout) {
                             lastDisconnectNotice.value = DisconnectNotice(
@@ -4357,6 +4402,7 @@ class ViewerHost(
         outboundChatQueue.clear()
         clearSessionNotifications()
         session.clearReconnectSnapshot()
+        chatTranslationController.resetSessionState()
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
             userInitiatedLogout = true
             scope.launch {
@@ -4495,6 +4541,9 @@ class ViewerHost(
 
     private fun clearAccountScopedState() {
         pinnedOutfitIds.value = emptySet()
+        contactSetState.value = ContactSetState.EMPTY
+        batchTeleportJob?.cancel()
+        batchTeleportJob = null
         aoProfile.value = AoProfile()
         aoController.reset()
         aoRuntime.value = AoRuntimeState()
@@ -4958,6 +5007,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            chatTranslationController.resetSessionState()
                         },
                         onPermanentFailure = {
                             val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
@@ -4966,6 +5016,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            chatTranslationController.resetSessionState()
                         },
                         onTimeoutCleanup = {
                             loginJob?.cancel()
@@ -4986,6 +5037,7 @@ class ViewerHost(
                     clearSessionNotifications()
                 }
                 session.clearReconnectSnapshot()
+                chatTranslationController.resetSessionState()
             },
         )
     }
@@ -5190,11 +5242,13 @@ class ViewerHost(
         clearUntilRelogGroupSnoozes()
         pendingMapRegionQuery.value = null
         clearSessionNotifications()
+        privacyShieldController.resetTransientNotices()
         chatTranslationController.resetSessionState()
         silencedIncomingCallId.value = null
         incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
         subViews.reset()
+        buildTransformClipboard.value = BuildTransformClipboard()
         appearanceDraft.reset(selfId = null, appearance = null)
     }
 
@@ -6198,6 +6252,28 @@ class ViewerHost(
         showAvatarNameplates.value = enabled
     }
 
+    fun setPrivacyShieldManualEnabled(enabled: Boolean) {
+        privacyShieldController.setManualEnabled(enabled)
+    }
+
+    fun togglePrivacyShieldManual(): Boolean = privacyShieldController.toggleManualEnabled()
+
+    fun onScreenRecordingStateChanged(recordingVisible: Boolean) {
+        privacyShieldController.onScreenRecordingStateChanged(recordingVisible)
+    }
+
+    fun onScreenCaptured() {
+        privacyShieldController.onScreenCaptured()
+    }
+
+    fun dismissPrivacyShieldScreenshotNotice() {
+        privacyShieldController.dismissScreenshotNotice()
+    }
+
+    internal fun syncPrivacyShieldFromPrefs() {
+        privacyShieldController.syncFromPersistedManualEnabled(prefs.privacyShieldManualEnabled)
+    }
+
     fun setAntiAliasingMode(mode: AntiAliasingMode) {
         prefs.antiAliasingMode = mode
         antiAliasingMode.value = mode
@@ -6563,6 +6639,7 @@ class ViewerHost(
         if (!on) {
             autoReconnectController.cancel()
             if (session.state.value == ConnectionState.DISCONNECTED) {
+                chatTranslationController.resetSessionState()
                 stopSessionForegroundService()
             }
         }
@@ -8241,6 +8318,137 @@ class ViewerHost(
     fun deleteOutfitLookbookEntry(folderId: UUID) {
         pinnedOutfitIds.value = outfitLookbookStore.deleteOutfit(activeAccountKey(), folderId)
         outfitThumbnailRevision.value += 1L
+    }
+
+    fun reloadContactSets() {
+        contactSetState.value = prefs.loadContactSets(activeAccountKey())
+    }
+
+    /** Shared cross-surface resolver for Contact Set colors, badges, aliases, and presence alert rules. */
+    fun resolveContactSet(
+        residentId: UUID?,
+        isBlocked: Boolean = false,
+    ): ResolvedContactSetInfo = ContactSets.resolve(
+        state = contactSetState.value,
+        residentId = residentId,
+        isBlocked = isBlocked,
+    )
+
+    private fun updateContactSetsState(transform: (ContactSetState) -> ContactSetState) {
+        val current = contactSetState.value
+        val updated = transform(current)
+        if (updated == current) return
+        contactSetState.value = updated
+        prefs.saveContactSets(activeAccountKey(), updated)
+    }
+
+    fun createContactSet(
+        name: String,
+        colorArgb: Long = ContactSets.DEFAULT_COLOR_ARGB,
+        notifyPresence: Boolean = true,
+        sortByOnline: Boolean = true,
+        memberIds: Collection<UUID> = emptyList(),
+    ) {
+        updateContactSetsState { state ->
+            ContactSets.createSet(
+                state = state,
+                name = name,
+                colorArgb = colorArgb,
+                notifyPresence = notifyPresence,
+                sortByOnline = sortByOnline,
+                memberIds = memberIds,
+            )
+        }
+    }
+
+    fun updateContactSet(
+        setId: String,
+        name: String,
+        colorArgb: Long,
+        notifyPresence: Boolean,
+        sortByOnline: Boolean,
+    ) {
+        updateContactSetsState { state ->
+            ContactSets.updateSet(
+                state = state,
+                setId = setId,
+                name = name,
+                colorArgb = colorArgb,
+                notifyPresence = notifyPresence,
+                sortByOnline = sortByOnline,
+            )
+        }
+    }
+
+    fun deleteContactSet(setId: String) {
+        updateContactSetsState { state -> ContactSets.deleteSet(state, setId) }
+    }
+
+    fun setContactSetMembership(
+        setId: String,
+        residentId: UUID,
+        isMember: Boolean,
+    ) {
+        updateContactSetsState { state ->
+            ContactSets.setMembership(state, setId, residentId, isMember)
+        }
+    }
+
+    fun setContactSetMembers(
+        setId: String,
+        memberIds: Collection<UUID>,
+    ) {
+        updateContactSetsState { state ->
+            ContactSets.setMembers(state, setId, memberIds)
+        }
+    }
+
+    fun setContactAlias(
+        residentId: UUID,
+        alias: String?,
+    ) {
+        updateContactSetsState { state ->
+            ContactSets.setAlias(state, residentId, alias)
+        }
+    }
+
+    /**
+     * Rate-limited batch teleport offer sender for Contact Sets.
+     * Enforces connection checks, self/null filtering, a recipient cap, and a safe inter-offer delay
+     * to prevent accidental grid spam.
+     */
+    fun offerBatchTeleport(
+        recipientIds: Collection<UUID>,
+        message: String = "Join me",
+        onComplete: ((sentCount: Int) -> Unit)? = null,
+    ) {
+        val selfId = session.selfId
+        val targets = recipientIds
+            .asSequence()
+            .filter { it != Messages.NULL_UUID && it != selfId }
+            .distinct()
+            .take(ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS)
+            .toList()
+        if (targets.isEmpty() || session.state.value != ConnectionState.CONNECTED) {
+            onComplete?.invoke(0)
+            return
+        }
+        val cleanMessage = message.trim().ifEmpty { "Join me" }
+        batchTeleportJob?.cancel()
+        batchTeleportJob = scope.launch {
+            var sent = 0
+            for ((index, targetId) in targets.withIndex()) {
+                if (session.state.value != ConnectionState.CONNECTED) break
+                val ok = runCatching {
+                    session.offerTeleport(targetId, cleanMessage)
+                }.isSuccess
+                if (ok) sent++
+                if (index + 1 < targets.size) {
+                    delay(ContactSets.BATCH_TELEPORT_INTERVAL_MS)
+                }
+            }
+            onComplete?.invoke(sent)
+        }
     }
 
     /**

@@ -842,12 +842,26 @@ class SharedTextureCacheCoordinator<T : Any>(
         nowMs: Long,
         forceAll: Boolean = false,
     ) {
-        val staleIds = if (forceAll) {
+        val stale: Collection<UUID> = if (forceAll) {
+            if (mediaTextures.isEmpty()) return
             mediaTextures.keys.mapTo(LinkedHashSet()) { it.id }
         } else {
-            mediaLastUsed.filter { nowMs - it.value > ObjectMediaPlayback.MAX_INACTIVE_MS }.keys.toList()
+            if (mediaLastUsed.isEmpty()) return
+            var candidates: MutableList<UUID>? = null
+            for ((id, lastUsedMs) in mediaLastUsed) {
+                if (nowMs - lastUsedMs > ObjectMediaPlayback.MAX_INACTIVE_MS) {
+                    if (candidates == null) candidates = ArrayList()
+                    candidates += id
+                }
+            }
+            candidates ?: return
         }
-        for (id in staleIds) {
+        val activeIds = if (!forceAll) collectActiveTextureIds?.invoke() else null
+        for (id in stale) {
+            if (activeIds != null && id in activeIds) {
+                mediaLastUsed[id] = nowMs
+                continue
+            }
             for (cs in TextureColorSpace.entries) {
                 val key = MediaTextureKey(id, cs)
                 mediaTextures.remove(key)?.let { backend.destroyPrunedMedia(id, it) }

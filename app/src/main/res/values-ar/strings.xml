@@ -763,6 +763,13 @@
     <string name="phototools_status_saved_2d">قُدِّمت %1$s إلى الصور/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">فشل طلق ناري</string>
     <string name="phototools_status_upload_failed">تم تفريغها: %1$s</string>
+    <string name="phototools_video_block_battery_saver">تم تعطيل تسجيل الفيديو أثناء تفعيل وضع توفير البطارية</string>
+    <string name="phototools_video_block_conserve_budget">تم تعطيل تسجيل الفيديو أثناء عمل محرك العرض في وضع التوفير</string>
+    <string name="phototools_video_block_constrained_device">تم تعطيل تسجيل الفيديو على الأجهزة محدودة الموارد</string>
+    <string name="phototools_video_block_gpu_overloaded">تم تعطيل تسجيل الفيديو أثناء زيادة الحمل على معالج الرسوميات</string>
+    <string name="phototools_video_block_insufficient_storage">لا توجد مساحة تخزين مؤقت كافية لبدء تسجيل الفيديو</string>
+    <string name="phototools_video_block_low_graphics_preset">تم تعطيل تسجيل الفيديو مع إعداد الرسوميات المنخفض</string>
+    <string name="phototools_video_block_thermal_throttling">تم تعطيل تسجيل الفيديو أثناء تقييد الأداء بسبب ارتفاع حرارة الجهاز</string>
     <string name="phototools_video_fps_note">فيديو H.264 MP4 بدون HUD · حد أقصى 30 إطار/ث</string>
     <string name="phototools_video_record">تسجيل مقطع</string>
     <string name="phototools_video_share_chooser">مشاركة مقطع الفيديو</string>
@@ -811,6 +818,10 @@
     <string name="qs_tile_away_label">بعيد في Linkpoint</string>
     <string name="qs_tile_busy_label">Linkpoint مشغول</string>
     <string name="qs_tile_content_description">%1$s، %2$s</string>
+    <string name="qs_tile_privacy_shield_label">درع الخصوصية</string>
+    <string name="qs_tile_privacy_shield_off">متوقف</string>
+    <string name="qs_tile_privacy_shield_on">محمي</string>
+    <string name="qs_tile_privacy_shield_recording">تلقائي (تسجيل)</string>
     <string name="qs_tile_voice_mic_live">الميكروفون نشط</string>
     <string name="qs_tile_voice_mute_label">صوت Linkpoint</string>
     <string name="qs_tile_voice_off">الصوت متوقف</string>

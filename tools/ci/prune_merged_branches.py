@@ -49,6 +49,8 @@ BASE_PROTECTED_BRANCHES: frozenset[str] = frozenset(
         "master",
         "HEAD",
         "stitch/pr-assets",
+        "import-build",
+        "tests-only",
     }
 )
 

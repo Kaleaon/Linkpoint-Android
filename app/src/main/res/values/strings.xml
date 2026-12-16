@@ -693,6 +693,13 @@
     <string name="phototools_status_saved_2d">Saved %1$s to Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Snapshot failed</string>
     <string name="phototools_status_upload_failed">Upload failed: %1$s</string>
+    <string name="phototools_video_block_battery_saver">Video recording is disabled while Battery Saver is active</string>
+    <string name="phototools_video_block_conserve_budget">Video recording is disabled while the renderer is in Conserve mode</string>
+    <string name="phototools_video_block_constrained_device">Video recording is disabled on constrained devices</string>
+    <string name="phototools_video_block_gpu_overloaded">Video recording is disabled while the GPU is overloaded</string>
+    <string name="phototools_video_block_insufficient_storage">Not enough free cache storage to start video recording</string>
+    <string name="phototools_video_block_low_graphics_preset">Video recording is disabled on the Low graphics preset</string>
+    <string name="phototools_video_block_thermal_throttling">Video recording is disabled while the device is thermally throttling</string>
     <string name="phototools_video_fps_note">HUD-free H.264 MP4 · 30 fps max</string>
     <string name="phototools_video_record">Record Clip</string>
     <string name="phototools_video_share_chooser">Share Video Clip</string>
@@ -737,6 +744,10 @@
     <string name="qs_tile_away_label">Linkpoint Away</string>
     <string name="qs_tile_busy_label">Linkpoint Busy</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_privacy_shield_label">Privacy Shield</string>
+    <string name="qs_tile_privacy_shield_off">Off</string>
+    <string name="qs_tile_privacy_shield_on">Protected</string>
+    <string name="qs_tile_privacy_shield_recording">Auto (Recording)</string>
     <string name="qs_tile_voice_mic_live">Mic live</string>
     <string name="qs_tile_voice_mute_label">Linkpoint Voice</string>
     <string name="qs_tile_voice_off">Voice off</string>

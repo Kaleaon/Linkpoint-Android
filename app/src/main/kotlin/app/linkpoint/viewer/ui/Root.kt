@@ -490,9 +490,12 @@ private fun Main(
 
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val privacyShield by host.privacyShieldState.collectAsState()
     val hideLocation =
-        remember(rlvaEnabled, rlvaRestrictions) {
-            rlvaEnabled && !session.rlva.canShowLocation()
+        remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
+            privacyShield.effectiveHideLocation(
+                rlvaHidesLocation = rlvaEnabled && !session.rlva.canShowLocation(),
+            )
         }
     val regionTitle =
         if (hideLocation) {
@@ -506,7 +509,11 @@ private fun Main(
         }
     val formattedTitle = if (layout.uppercaseHeaders) regionTitle.uppercase() else regionTitle
     val residentSubtitle = session.selfName.orEmpty()
-    val balanceText = balance?.let { "L$ $it" } ?: "L$ —"
+    val maskedBalanceLabel = stringResource(R.string.privacy_shield_masked_balance)
+    val balanceText =
+        remember(balance, privacyShield.isActive, maskedBalanceLabel) {
+            privacyShield.formatBalance(balance, maskedBalanceLabel)
+        }
 
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
     val appInForeground by host.appInForeground.collectAsState()
@@ -1169,6 +1176,13 @@ private fun Main(
                     host = host,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
+                if (privacyShield.screenshotNoticeVisible && !privacyShield.isActive) {
+                    PrivacyShieldScreenshotBanner(
+                        onEnablePrivacyShield = { host.setPrivacyShieldManualEnabled(true) },
+                        onDismiss = host::dismissPrivacyShieldScreenshotNotice,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                }
             }
         }
 

@@ -56,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.scene.CameraBookmark
@@ -1764,46 +1765,17 @@ internal fun buildPhototoolsSky(
     blueDensity: DoubleArray = base.blueDensity,
     hazeHorizon: Double = base.hazeHorizon,
     starBrightness: Double = base.starBrightness,
-): Sky {
-    val sunQ = Env.convertAzimuthAltitudeToQuat(Math.toRadians(azimuthDeg), Math.toRadians(elevationDeg))
-    val moonQ = Env.convertAzimuthAltitudeToQuat(Math.toRadians(azimuthDeg + 180.0), Math.toRadians(-elevationDeg))
-    return Sky(
-        sunlightColor = sunlight,
-        ambient = ambient,
-        blueHorizon = blueHorizon,
-        blueDensity = blueDensity,
-        hazeHorizon = hazeHorizon,
-        hazeDensity = base.hazeDensity,
-        densityMultiplier = base.densityMultiplier,
-        distanceMultiplier = base.distanceMultiplier,
-        maxY = base.maxY,
-        glow = base.glow,
-        cloudShadow = base.cloudShadow,
-        gamma = base.gamma,
-        sunRotation = sunQ,
-        moonRotation = moonQ,
-        moonBrightness = base.moonBrightness,
-        starBrightness = starBrightness,
-        sunScale = base.sunScale,
-        moonScale = base.moonScale,
-        cloudColor = base.cloudColor,
-        cloudPosDensity1 = base.cloudPosDensity1,
-        cloudPosDensity2 = base.cloudPosDensity2,
-        cloudScale = base.cloudScale,
-        cloudScrollRate = base.cloudScrollRate,
-        cloudVariance = base.cloudVariance,
-        cloudId = base.cloudId,
-        bloomId = base.bloomId,
-        sunId = base.sunId,
-        moonId = base.moonId,
-        moistureLevel = base.moistureLevel,
-        dropletRadius = base.dropletRadius,
-        iceLevel = base.iceLevel,
-        rainbowId = base.rainbowId,
-        haloId = base.haloId,
-        reflectionProbeAmbiance = base.reflectionProbeAmbiance,
-    )
-}
+): Sky = EnvironmentSerializer.withSunAngles(
+    base = base,
+    azimuthDeg = azimuthDeg,
+    elevationDeg = elevationDeg,
+    sunlight = sunlight,
+    ambient = ambient,
+    blueHorizon = blueHorizon,
+    starBrightness = starBrightness,
+    blueDensity = blueDensity,
+    hazeHorizon = hazeHorizon,
+)
 
 private fun middaySky(): Sky = buildPhototoolsSky(
     base = Env.DEFAULT_SKY,

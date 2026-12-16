@@ -703,6 +703,13 @@
     <string name="phototools_status_saved_2d">Guardado %1$s en Imágenes/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Snapshot falló</string>
     <string name="phototools_status_upload_failed">Descarga fallada: %1$s</string>
+    <string name="phototools_video_block_battery_saver">La grabación de video está desactivada mientras el ahorro de batería está activo</string>
+    <string name="phototools_video_block_conserve_budget">La grabación de video está desactivada mientras el renderizador está en modo de ahorro</string>
+    <string name="phototools_video_block_constrained_device">La grabación de video está desactivada en dispositivos con recursos limitados</string>
+    <string name="phototools_video_block_gpu_overloaded">La grabación de video está desactivada mientras la GPU está sobrecargada</string>
+    <string name="phototools_video_block_insufficient_storage">No hay suficiente espacio libre en caché para iniciar la grabación de video</string>
+    <string name="phototools_video_block_low_graphics_preset">La grabación de video está desactivada con el perfil gráfico Bajo</string>
+    <string name="phototools_video_block_thermal_throttling">La grabación de video está desactivada mientras el dispositivo reduce el rendimiento por calor</string>
     <string name="phototools_video_fps_note">MP4 H.264 sin HUD · 30 fps máx.</string>
     <string name="phototools_video_record">Grabar clip</string>
     <string name="phototools_video_share_chooser">Compartir clip de video</string>
@@ -748,6 +755,10 @@
     <string name="qs_tile_away_label">Ausente en Linkpoint</string>
     <string name="qs_tile_busy_label">Linkpoint Ocupado</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_privacy_shield_label">Escudo de privacidad</string>
+    <string name="qs_tile_privacy_shield_off">Desactivado</string>
+    <string name="qs_tile_privacy_shield_on">Protegido</string>
+    <string name="qs_tile_privacy_shield_recording">Auto (Grabando)</string>
     <string name="qs_tile_voice_mic_live">Micrófono activo</string>
     <string name="qs_tile_voice_mute_label">Voz Linkpoint</string>
     <string name="qs_tile_voice_off">Voz desactivada</string>

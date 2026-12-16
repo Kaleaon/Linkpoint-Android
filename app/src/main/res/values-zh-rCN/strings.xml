@@ -663,6 +663,13 @@
     <string name="phototools_status_saved_2d">保存到图片/链接点的 %1$s</string>
     <string name="phototools_status_snapshot_failed">抓图失败</string>
     <string name="phototools_status_upload_failed">上传失败: %1$s</string>
+    <string name="phototools_video_block_battery_saver">开启省电模式时已禁用视频录制</string>
+    <string name="phototools_video_block_conserve_budget">渲染器处于节能模式时已禁用视频录制</string>
+    <string name="phototools_video_block_constrained_device">受限设备上已禁用视频录制</string>
+    <string name="phototools_video_block_gpu_overloaded">GPU 过载时已禁用视频录制</string>
+    <string name="phototools_video_block_insufficient_storage">可用缓存存储空间不足，无法开始视频录制</string>
+    <string name="phototools_video_block_low_graphics_preset">低画质预设下已禁用视频录制</string>
+    <string name="phototools_video_block_thermal_throttling">设备处于过热降频状态时已禁用视频录制</string>
     <string name="phototools_video_fps_note">无 HUD H.264 MP4 · 最高 30 fps</string>
     <string name="phototools_video_record">录制片段</string>
     <string name="phototools_video_share_chooser">分享视频片段</string>
@@ -706,6 +713,10 @@
     <string name="qs_tile_away_label">Linkpoint 远去</string>
     <string name="qs_tile_busy_label">Linkpoint 忙碌</string>
     <string name="qs_tile_content_description">%1$s，%2$s</string>
+    <string name="qs_tile_privacy_shield_label">隐私护盾</string>
+    <string name="qs_tile_privacy_shield_off">已关闭</string>
+    <string name="qs_tile_privacy_shield_on">已保护</string>
+    <string name="qs_tile_privacy_shield_recording">自动（录屏中）</string>
     <string name="qs_tile_voice_mic_live">麦克风开启</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 语音</string>
     <string name="qs_tile_voice_off">语音关闭</string>
