@@ -38,6 +38,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Unit tests for UUID-tracked terrain detail texture lifecycle across both Filament ([TerrainRenderer])
@@ -560,7 +567,7 @@ class TerrainDetailLifecycleTest {
         val lastOcclusion = FloatArray(4) { 0f }
         val lastFallbacks = Array(4) { FloatArray(3) }
         val lastBaseFactors = Array(4) { floatArrayOf(1f, 1f, 1f) }
-        val lastBaseXforms = Array(4) { TextureTransform() }
+        val lastBaseXforms = Array(4) { TerrainAffineTransform.IDENTITY }
         val unboundIds = mutableListOf<UUID>()
 
         fun tick(info: TerrainInfo) {
@@ -586,11 +593,11 @@ class TerrainDetailLifecycleTest {
                 updateNormalScales = { it.copyInto(lastNormalScale) },
                 updateOcclusionStrengths = { it.copyInto(lastOcclusion) },
                 updateBaseTransform = { slot, xf -> lastBaseXforms[slot] = xf },
-                updateBaseRotations = {},
+                updateBaseOffsets = {},
                 updateNormalTransform = { _, _ -> },
-                updateNormalRotations = {},
+                updateNormalOffsets = {},
                 updateMrTransform = { _, _ -> },
-                updateMrRotations = {},
+                updateMrOffsets = {},
                 onUnbindTexture = { unboundIds += it },
             )
         }
@@ -624,7 +631,12 @@ class TerrainDetailLifecycleTest {
         assertEquals(1.3f, lastNormalScale[0], 1e-6f)
         assertEquals(0.8f, lastOcclusion[0], 1e-6f)
         assertArrayEquals(floatArrayOf(0.8f, 0.7f, 0.6f), lastBaseFactors[0], 1e-6f)
-        assertEquals(4f, lastBaseXforms[0].scaleU, 1e-6f)
+        assertEquals(4f * cos(0.5).toFloat(), lastBaseXforms[0].m00, 1e-5f)
+        assertEquals(4f * sin(0.5).toFloat(), lastBaseXforms[0].m01, 1e-5f)
+        assertEquals(-4f * sin(0.5).toFloat(), lastBaseXforms[0].m10, 1e-5f)
+        assertEquals(4f * cos(0.5).toFloat(), lastBaseXforms[0].m11, 1e-5f)
+        assertEquals(0.1f, lastBaseXforms[0].offsetU, 1e-6f)
+        assertEquals(0.2f, lastBaseXforms[0].offsetV, 1e-6f)
 
         // Layer 1: mat1Id still pending -> falls back to legacy detail texture uuidB and matte defaults.
         assertSame(legacy1, boundDetails[1])
@@ -864,11 +876,11 @@ class TerrainDetailLifecycleTest {
                 updateNormalScales = {},
                 updateOcclusionStrengths = {},
                 updateBaseTransform = { _, _ -> },
-                updateBaseRotations = {},
+                updateBaseOffsets = {},
                 updateNormalTransform = { _, _ -> },
-                updateNormalRotations = {},
+                updateNormalOffsets = {},
                 updateMrTransform = { _, _ -> },
-                updateMrRotations = {},
+                updateMrOffsets = {},
             )
             if (normalDirty) normalMipGens++
             if (mrDirty) mrMipGens++
@@ -937,5 +949,230 @@ class TerrainDetailLifecycleTest {
         // Deferred flush destroys only the retired old arrays.
         assertEquals(2, deferredQueue.flushAll())
         assertEquals(listOf(oldNormal, oldMr), destroyed)
+    }
+
+    @Test
+    fun reconcileTerrainPbrLayersRetriesUnresolvedMaterialUntilCapabilityReady() {
+        val white = FakeTex("white")
+        val pbrBase = FakeTex("pbr_base")
+        val matId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000001")
+        val baseTexId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000002")
+        val mat = GltfMaterial(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            roughnessFactor = 0.35f,
+            metallicFactor = 0.6f,
+            textures = mapOf(TextureSlot.BASE_COLOR to baseTexId),
+        )
+
+        var capabilityReady = false
+        val cache = mutableMapOf<UUID, GltfMaterial>()
+        var requestCount = 0
+        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
+        val boundDetails = Array(4) { white }
+        val lastRoughness = FloatArray(4) { TERRAIN_LEGACY_ROUGHNESS }
+
+        val info = TerrainInfo(
+            detailTextureIds = listOf(uuidA, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID),
+            startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+            heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+            materialIds = listOf(matId, null, null, null),
+        )
+
+        fun tick() {
+            reconcileTerrainPbrLayers(
+                info = info,
+                state = state,
+                fallbackTexture = white,
+                requestMaterial = { id ->
+                    requestCount++
+                    if (capabilityReady && id == matId) {
+                        cache[id] = mat
+                    }
+                },
+                peekMaterial = { cache[it] },
+                resolveBaseColorTexture = { id -> if (id == baseTexId) pbrBase to false else null },
+                resolveNormalSlice = { null },
+                resolveMrSlice = { null },
+                bindDetailSlot = { slot, tex -> boundDetails[slot] = tex },
+                uploadNormalSlice = { _, _ -> },
+                uploadMrSlice = { _, _ -> },
+                updateDetailUse = {},
+                updateNormalUse = {},
+                updateMrUse = {},
+                updateFallbackColor = { _, _, _, _ -> },
+                updateBaseColorFactor = { _, _, _, _ -> },
+                updateRoughnessFactors = { it.copyInto(lastRoughness) },
+                updateMetallicFactors = {},
+                updateNormalScales = {},
+                updateOcclusionStrengths = {},
+                updateBaseTransform = { _, _ -> },
+                updateBaseOffsets = {},
+                updateNormalTransform = { _, _ -> },
+                updateNormalOffsets = {},
+                updateMrTransform = { _, _ -> },
+                updateMrOffsets = {},
+            )
+        }
+
+        // While ViewerAsset capability is unavailable, every reconcile pass must keep requesting matId.
+        tick()
+        tick()
+        assertEquals(2, requestCount)
+        assertNull(state.resolvedMaterials[0])
+        assertEquals(TERRAIN_LEGACY_ROUGHNESS, lastRoughness[0], 1e-6f)
+
+        // Once capability becomes ready, the next reconcile pass requests and resolves matId.
+        capabilityReady = true
+        tick()
+        assertEquals(3, requestCount)
+        assertSame(mat, state.resolvedMaterials[0])
+        assertSame(pbrBase, boundDetails[0])
+        assertEquals(0.35f, lastRoughness[0], 1e-6f)
+
+        // Once resolved, subsequent frames must not keep re-requesting the cached material.
+        tick()
+        tick()
+        assertEquals(3, requestCount)
+    }
+
+    @Test
+    fun sliceCacheBacksOffTransientFailuresAndRetriesAfterCooldownOrCapabilityReset() {
+        val nowNanos = AtomicLong(10_000_000_000L)
+        val attempts = AtomicInteger(0)
+        var shouldSucceed = false
+        var attemptDone = CountDownLatch(1)
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val dummyHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val fetcher = TextureFetcher(dummyHttp, scope, { null })
+        val validSliceData = TextureData(
+            width = 2,
+            height = 2,
+            hasAlpha = false,
+            levels = listOf(ByteArray(2 * 2 * 4) { 0x7A }),
+            isFullyTransparent = false,
+            isPreviewMip = false,
+        )
+        val cache = TerrainPbrSliceCache(
+            dim = 2,
+            maxEntries = 4,
+            clockNanos = { nowNanos.get() },
+            initialBackoffNanos = 1_000_000_000L,
+            maxBackoffNanos = 4_000_000_000L,
+            fetchTexture = { _, _ ->
+                val count = attempts.incrementAndGet()
+                if (shouldSucceed) {
+                    validSliceData
+                } else if (count == 2) {
+                    throw IllegalStateException("transient decode failure")
+                } else {
+                    null
+                }
+            },
+            onJobSettled = { attemptDone.countDown() },
+        )
+        try {
+            // Attempt 1 fails with null -> 1s backoff (retry at 11.0s).
+            assertNull(cache.requestOrGet(uuidA, fetcher))
+            assertTrue(attemptDone.await(5, TimeUnit.SECONDS))
+            nowNanos.set(10_500_000_000L) // +0.5s: still inside 1s cooldown
+            assertNull(cache.requestOrGet(uuidA, fetcher))
+            assertEquals("Must not retry while inside initial 1s backoff", 1, attempts.get())
+
+            // Advance past 1s backoff -> attempt 2 runs and throws -> 2s backoff (retry at 13.0s).
+            attemptDone = CountDownLatch(1)
+            nowNanos.set(11_000_000_000L)
+            assertNull(cache.requestOrGet(uuidA, fetcher))
+            assertTrue(attemptDone.await(5, TimeUnit.SECONDS))
+            nowNanos.set(12_500_000_000L) // +1.5s after attempt 2: still inside 2s backoff
+            assertNull(cache.requestOrGet(uuidA, fetcher))
+            assertEquals("Second failure must double backoff to 2s", 2, attempts.get())
+
+            // Advance past 2s backoff -> attempt 3 fails -> 4s backoff (clamped to maxBackoffNanos, retry at 17.0s).
+            attemptDone = CountDownLatch(1)
+            nowNanos.set(13_000_000_000L)
+            assertNull(cache.requestOrGet(uuidA, fetcher))
+            assertTrue(attemptDone.await(5, TimeUnit.SECONDS))
+            nowNanos.set(16_500_000_000L) // +3.5s after attempt 3: still inside 4s max backoff
+            assertNull(cache.requestOrGet(uuidA, fetcher))
+            assertEquals("Third failure must back off to 4s cap", 3, attempts.get())
+
+            // Capability change resets retry backoffs immediately without waiting for cooldown.
+            shouldSucceed = true
+            attemptDone = CountDownLatch(1)
+            cache.clearRetryBackoffs()
+            assertNull(cache.requestOrGet(uuidA, fetcher))
+            assertTrue(attemptDone.await(5, TimeUnit.SECONDS))
+
+            val slice = cache.requestOrGet(uuidA, fetcher)
+            assertNotNull("Slice must load once retry succeeds after capability reset", slice)
+            assertEquals(2 * 2 * 4, slice!!.size)
+            assertEquals(0x7A.toByte(), slice[0])
+            assertEquals(4, attempts.get())
+        } finally {
+            cache.clear()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun composeTerrainTransformPreservesNonCommutativeRotationWithUnequalScales() {
+        fun applySingle(t: TextureTransform, u: Float, v: Float): Pair<Float, Float> {
+            val su = u * t.scaleU
+            val sv = v * t.scaleV
+            val cs = cos(t.rotation.toDouble()).toFloat()
+            val sn = sin(t.rotation.toDouble()).toFloat()
+            return (su * cs + sv * sn + t.offsetU) to (-su * sn + sv * cs + t.offsetV)
+        }
+
+        // Exact Greptile counterexample: region rotation pi/2 followed by material scale (2, 1).
+        val halfPi = (PI / 2.0).toFloat()
+        val regionRot = TextureTransform(offsetU = 0f, offsetV = 0f, scaleU = 1f, scaleV = 1f, rotation = halfPi)
+        val slotAniso = TextureTransform(offsetU = 0f, offsetV = 0f, scaleU = 2f, scaleV = 1f, rotation = 0f)
+        val composedCounterexample = composeTerrainTransform(regionRot, slotAniso)
+        val (u1, v1) = composedCounterexample.applyUv(1f, 0f)
+        assertEquals(0f, u1, 1e-5f)
+        assertEquals(-1f, v1, 1e-5f)
+        val (u2, v2) = composedCounterexample.applyUv(0f, 1f)
+        assertEquals(2f, u2, 1e-5f)
+        assertEquals(0f, v2, 1e-5f)
+
+        // General non-commutative composition with anisotropic scales, rotations, and offsets on both stages.
+        val regionGeneral = TextureTransform(offsetU = 0.25f, offsetV = -0.4f, scaleU = 3f, scaleV = 1.5f, rotation = 0.7f)
+        val slotGeneral = TextureTransform(offsetU = -0.15f, offsetV = 0.6f, scaleU = 0.5f, scaleV = 2.25f, rotation = -1.1f)
+        val composed = composeTerrainTransform(regionGeneral, slotGeneral)
+
+        for ((u, v) in listOf(0f to 0f, 1f to 0f, 0f to 1f, 0.37f to -1.82f, -2.5f to 4.1f)) {
+            val (midU, midV) = applySingle(regionGeneral, u, v)
+            val (expectedU, expectedV) = applySingle(slotGeneral, midU, midV)
+            val (actualU, actualV) = composed.applyUv(u, v)
+            assertEquals("U mismatch for ($u, $v)", expectedU, actualU, 1e-5f)
+            assertEquals("V mismatch for ($u, $v)", expectedV, actualV, 1e-5f)
+        }
+
+        // Screen-space derivative Jacobian must match finite difference of composed UV transform.
+        val du = 0.01f
+        val dv = -0.02f
+        val (baseU, baseV) = composed.applyUv(1.2f, -0.7f)
+        val (shiftedU, shiftedV) = composed.applyUv(1.2f + du, -0.7f + dv)
+        val (gradU, gradV) = composed.applyGrad(du, dv)
+        assertEquals(shiftedU - baseU, gradU, 1e-5f)
+        assertEquals(shiftedV - baseV, gradV, 1e-5f)
     }
 }
