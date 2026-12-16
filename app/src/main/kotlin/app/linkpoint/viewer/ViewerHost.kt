@@ -894,6 +894,7 @@ class ViewerHost(
         scope = scope,
         maxPendingWriteBytes = memoryBudgetProfile.backgroundPendingWriteBytes,
         onOverviewChanged = { overview -> cacheOverview.value = overview },
+        sweepMutex = gridCacheMutex,
     ).also { backgroundCacheRef = it }
     val backgroundCacheTelemetry = backgroundCache.telemetry
     val savedPasswordCount = MutableStateFlow(0)
@@ -4125,6 +4126,9 @@ class ViewerHost(
         }
     }
 
+    /** Runs [action] while holding [gridCacheMutex] to serialize cache configuration and transitions. */
+    internal suspend fun <T> withGridCacheLock(action: suspend () -> T): T = gridCacheMutex.withLock { action() }
+
     /** Suspends until any in-flight serialized grid cache operation releases [gridCacheMutex]. */
     internal suspend fun awaitGridCacheIdle() {
         gridCacheMutex.withLock {}
@@ -4467,13 +4471,15 @@ class ViewerHost(
         prefs.cacheAutoPurgeEnabled = enabled
         cacheAutoPurgeEnabled.value = enabled
         scope.launch(Dispatchers.IO) {
-            caches.setDiskSpacePolicy(
-                caches.diskSpacePolicy().copy(autoPurgeEnabled = enabled),
-            )
-            if (enabled) {
-                backgroundCache.runMaintenanceNow(forceSweep = false)
-            } else {
-                cacheOverview.value = caches.overview()
+            gridCacheMutex.withLock {
+                caches.setDiskSpacePolicy(
+                    caches.diskSpacePolicy().copy(autoPurgeEnabled = enabled),
+                )
+                if (enabled) {
+                    val _ = backgroundCache.runMaintenanceNowLocked(forceSweep = false)
+                } else {
+                    cacheOverview.value = caches.overview()
+                }
             }
         }
     }
@@ -4483,12 +4489,14 @@ class ViewerHost(
         val applied = prefs.cacheMinFreeDiskMb
         cacheMinFreeDiskMb.value = applied
         scope.launch(Dispatchers.IO) {
-            caches.setDiskSpacePolicy(
-                caches.diskSpacePolicy().copy(
-                    minFreeDiskBytes = applied.toLong() * AssetCacheManager.BYTES_PER_MIB,
-                ),
-            )
-            backgroundCache.runMaintenanceNow(forceSweep = false)
+            gridCacheMutex.withLock {
+                caches.setDiskSpacePolicy(
+                    caches.diskSpacePolicy().copy(
+                        minFreeDiskBytes = applied.toLong() * AssetCacheManager.BYTES_PER_MIB,
+                    ),
+                )
+                val _ = backgroundCache.runMaintenanceNowLocked(forceSweep = false)
+            }
         }
     }
 
@@ -4497,15 +4505,17 @@ class ViewerHost(
             runningLabel = "Purging older cached assets...",
             failureFallback = "Could not purge older cached assets.",
         ) {
-            try {
-                val summary = backgroundCache.runMaintenanceNow(forceSweep = true)
-                if (summary.filesRemoved > 0) {
-                    "Purged ${summary.filesRemoved} older cached file(s) (${AssetCacheManager.formatBytes(summary.bytesFreed)})."
-                } else {
-                    "Cache maintenance complete."
+            gridCacheMutex.withLock {
+                try {
+                    val summary = backgroundCache.runMaintenanceNowLocked(forceSweep = true)
+                    if (summary.filesRemoved > 0) {
+                        "Purged ${summary.filesRemoved} older cached file(s) (${AssetCacheManager.formatBytes(summary.bytesFreed)})."
+                    } else {
+                        "Cache maintenance complete."
+                    }
+                } finally {
+                    val _ = runCatching { cacheOverview.value = caches.overview() }
                 }
-            } finally {
-                val _ = runCatching { cacheOverview.value = caches.overview() }
             }
         }
     }
