@@ -2490,8 +2490,36 @@ class ViewerSession(
     private val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
 
     @Volatile private var circuit: Circuit? = null
-    private var jobs = mutableListOf<Job>()
-    private var circuitJobs = mutableListOf<Job>()
+    private val jobsLock = Any()
+    private val jobs = mutableListOf<Job>()
+    private val circuitJobs = mutableListOf<Job>()
+
+    private fun addSessionJob(job: Job) {
+        synchronized(jobsLock) {
+            jobs += job
+        }
+    }
+
+    private fun drainSessionJobs(): List<Job> = synchronized(jobsLock) {
+        jobs.toList().also { jobs.clear() }
+    }
+
+    private fun addCircuitJob(job: Job) {
+        synchronized(jobsLock) {
+            circuitJobs += job
+        }
+    }
+
+    private fun drainCircuitJobs(): List<Job> = synchronized(jobsLock) {
+        circuitJobs.toList().also { circuitJobs.clear() }
+    }
+
+    private fun replaceCircuitJobs(newJobs: List<Job>): List<Job> = synchronized(jobsLock) {
+        val previous = circuitJobs.toList()
+        circuitJobs.clear()
+        circuitJobs.addAll(newJobs)
+        previous
+    }
     private val names = SynchronizedLruMap<UUID, String>(MAX_KNOWN_NAMES_ENTRIES)
     private val requestedNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_NAMES_ENTRIES)
     private val groupNames = SynchronizedLruMap<UUID, String>(MAX_GROUP_NAMES_ENTRIES)
@@ -2711,7 +2739,7 @@ class ViewerSession(
             resetAgentPauseState(rescheduleIfBackgrounded = true)
             val rlvCh = Channel<RlvaEffect>(Channel.UNLIMITED)
             rlvaSharedEffectsChannel = rlvCh
-            jobs += scope.launch { processRlvaSharedEffectsLoop(rlvCh) }
+            addSessionJob(scope.launch { processRlvaSharedEffectsLoop(rlvCh) })
             requestMuteListFromServer()
             val (sendWearablesRequest, triggerDeferredWearablesSync) = synchronized(wearablesSyncLock) {
                 when {
@@ -2730,8 +2758,8 @@ class ViewerSession(
             } else if (triggerDeferredWearablesSync) {
                 appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
             }
-            jobs += scope.launch { agentUpdateLoop() }
-            jobs += scope.launch { watchdog() }
+            addSessionJob(scope.launch { agentUpdateLoop() })
+            addSessionJob(scope.launch { watchdog() })
             requestNames(_friends.value.map { it.id })
             circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
             replayPresenceAnimationsIfNeeded()
@@ -3257,10 +3285,9 @@ class ViewerSession(
         val code = circuitCode
         endpointPolicy.resolveAndValidate(ip)
         val previous = circuit
-        val previousJobs = circuitJobs
         // Stop listening to the old simulator and forget its region *before* the new circuit starts: the new
         // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
-        previousJobs.forEach { it.cancel() }
+        drainCircuitJobs().forEach { it.cancel() }
         appearanceBakeCoordinator.onRegionChanging()
         clearLocalHoverHeightOverride()
         _authoritativeSelfHoverHeight.value = null
@@ -3330,7 +3357,7 @@ class ViewerSession(
         val fresh = promoted?.circuit ?: createCircuit(scope, ip, port)
         val done = CompletableDeferred<Unit>()
         movementDone = done
-        circuitJobs = mutableListOf()
+        drainCircuitJobs().forEach { it.cancel() }
         val previousLastSentAlwaysRun = lastSentAlwaysRun
         val previousCircuitCode = currentCircuitCode
         val previousSeedCapabilityConsumed = seedCapabilityConsumed
@@ -3341,41 +3368,47 @@ class ViewerSession(
         lastSentAlwaysRun = false
         if (promoted == null) fresh.start()
         // UNDISPATCHED: the flows do not replay, so we must be subscribed before the first packet can arrive.
-        circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            fresh.messages.collect { rx ->
-                if (_state.value == ConnectionState.RECONNECTING) {
-                    _state.value = ConnectionState.CONNECTED
-                    errorRecoveryManager?.clearActiveError()
-                    syncAgentPauseOnConnected()
-                    syncSimulatorAlwaysRun()
+        addCircuitJob(
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                fresh.messages.collect { rx ->
+                    if (_state.value == ConnectionState.RECONNECTING) {
+                        _state.value = ConnectionState.CONNECTED
+                        errorRecoveryManager?.clearActiveError()
+                        syncAgentPauseOnConnected()
+                        syncSimulatorAlwaysRun()
+                    }
+                    onMessage(rx)
                 }
-                onMessage(rx)
-            }
-        }
-        circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            fresh.lost.collect {
-                if (
-                    it == Msg.UseCircuitCode &&
-                    !(lastTeleportRequest != null && teleportRetriesLeft > 0) &&
-                    _state.value != ConnectionState.RECONNECTING &&
-                    lastRebindStartedAt == 0L
-                ) {
-                    _notices.tryEmit(ViewerNotice.Error("The simulator did not answer the circuit request"))
+            },
+        )
+        addCircuitJob(
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                fresh.lost.collect {
+                    if (
+                        it == Msg.UseCircuitCode &&
+                        !(lastTeleportRequest != null && teleportRetriesLeft > 0) &&
+                        _state.value != ConnectionState.RECONNECTING &&
+                        lastRebindStartedAt == 0L
+                    ) {
+                        _notices.tryEmit(ViewerNotice.Error("The simulator did not answer the circuit request"))
+                    }
                 }
-            }
-        }
-        circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            fresh.pingTimeout.collect { missed ->
-                if (done.isCompleted && _state.value == ConnectionState.CONNECTED && circuit === fresh) {
-                    errorRecoveryManager?.logTelemetry(
-                        "session",
-                        "PING_TIMEOUT",
-                        "Simulator did not answer $missed consecutive keepalive pings",
-                    )
-                    circuitTimeoutSignal.trySend(fresh)
+            },
+        )
+        addCircuitJob(
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                fresh.pingTimeout.collect { missed ->
+                    if (done.isCompleted && _state.value == ConnectionState.CONNECTED && circuit === fresh) {
+                        errorRecoveryManager?.logTelemetry(
+                            "session",
+                            "PING_TIMEOUT",
+                            "Simulator did not answer $missed consecutive keepalive pings",
+                        )
+                        circuitTimeoutSignal.trySend(fresh)
+                    }
                 }
-            }
-        }
+            },
+        )
         // The region handshake may already have arrived while this simulator was only a neighbour: process it now.
         promoted?.handshake?.let { onMessage(it, allowMovementRetry = false) }
         // Snapshot and encode the initial AgentUpdate before sending CompleteAgentMovement so a
@@ -3410,7 +3443,7 @@ class ViewerSession(
             withTimeout(timeoutMs) { done.await() }
         } catch (e: TimeoutCancellationException) {
             fresh.close()
-            circuitJobs.forEach { it.cancel() }
+            drainCircuitJobs().forEach { it.cancel() }
             if (movementDone === done) movementDone = null
             // Go back to listening to the old simulator, if there was one.
             restorePreviousCircuit(
@@ -3422,8 +3455,7 @@ class ViewerSession(
             throw java.io.IOException("The simulator did not complete the handshake in ${timeoutMs / 1000.0} seconds".replace(".0 ", " "))
         } catch (ce: CancellationException) {
             withContext(NonCancellable) {
-                circuitJobs.forEach { it.cancel() }
-                circuitJobs.clear()
+                drainCircuitJobs().forEach { it.cancel() }
                 fresh.close()
                 if (movementDone === done) movementDone = null
                 val shouldRestorePrevious = restorePreviousOnCancel &&
@@ -3479,8 +3511,9 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return@withLock null
         val root = circuit ?: return@withLock null
         if (expectedCircuit != null && root !== expectedCircuit) return@withLock null
+        val rebindStartedAt = monotonicClock()
         if (!root.rebind()) return@withLock null
-        lastRebindStartedAt = monotonicClock()
+        lastRebindStartedAt = rebindStartedAt
         val shouldSendResume = synchronized(pauseLock) {
             if (_inForeground.value) {
                 pauseTimerJob?.cancel()
@@ -3555,8 +3588,8 @@ class ViewerSession(
         lastSentAlwaysRun = previousLastSentAlwaysRun
         currentCircuitCode = previousCircuitCode
         seedCapabilityConsumed = previousSeedCapabilityConsumed
-        circuitJobs = if (previous != null) {
-            mutableListOf(
+        val restoredJobs = if (previous != null) {
+            listOf(
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     previous.messages.collect { rx ->
                         if (_state.value == ConnectionState.RECONNECTING) {
@@ -3585,8 +3618,9 @@ class ViewerSession(
                 },
             )
         } else {
-            mutableListOf()
+            emptyList()
         }
+        replaceCircuitJobs(restoredJobs).forEach { it.cancel() }
     }
 
     /**
@@ -3683,7 +3717,7 @@ class ViewerSession(
                             return TransportRecoveryCycleResult.RECOVERED
                         }
                     } else {
-                        val deadline = monotonicClock() + reconnectProbeMs
+                        val deadline = lastRebindStartedAt + reconnectProbeMs
                         while (
                             !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
                             monotonicClock() < deadline &&
@@ -3764,7 +3798,7 @@ class ViewerSession(
         // HANDOVER or MANUAL trigger: rebind once, probe on the current socket, and if silent
         // enter RECONNECTING for one follow-up probe before escalating to a clean disconnect.
         val probed = rebindActiveTransportCircuit() ?: return TransportRecoveryCycleResult.DISCONNECTED
-        val deadline = monotonicClock() + reconnectProbeMs
+        val deadline = lastRebindStartedAt + reconnectProbeMs
         while (
             !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
             monotonicClock() < deadline &&
@@ -3808,7 +3842,7 @@ class ViewerSession(
         _state.value = ConnectionState.RECONNECTING
         val retryProbed = rebindActiveTransportCircuit()
         if (retryProbed != null) {
-            val retryDeadline = monotonicClock() + reconnectProbeMs
+            val retryDeadline = lastRebindStartedAt + reconnectProbeMs
             while (
                 !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
                 monotonicClock() < retryDeadline &&
@@ -5412,6 +5446,7 @@ class ViewerSession(
             }
 
             is Incoming.KickUser -> {
+                clearReconnectSnapshot()
                 val reason = m.reason.ifBlank { "You were disconnected by the simulator" }
                 _notices.tryEmit(
                     ViewerNotice.Disconnected(
@@ -5457,15 +5492,22 @@ class ViewerSession(
                 if (isSelf && m.cofVersion < lastAppliedSelfCofVersion.get()) {
                     // Drop stale out-of-order AvatarAppearance packet so local textures never roll back.
                 } else {
-                    val pendingOverride = if (isSelf) localHoverHeightOverride else null
-                    val effectiveHover = if (pendingOverride != null) {
-                        val confirmed = kotlin.math.abs(m.hoverHeight.z - pendingOverride) <= HOVER_CONFIRM_EPSILON
-                        val expired = (hoverClockMs() - localHoverHeightOverrideSetAtMs) >= HOVER_OVERRIDE_GRACE_MS
-                        if (confirmed || expired) {
-                            clearLocalHoverHeightOverride()
-                            m.hoverHeight
-                        } else {
-                            app.linkpoint.core.scene.Vec3(m.hoverHeight.x, m.hoverHeight.y, pendingOverride)
+                    val effectiveHover = if (isSelf) {
+                        synchronized(hoverOverrideLock) {
+                            val pendingOverride = localHoverHeightOverride
+                            if (pendingOverride != null) {
+                                val confirmed = kotlin.math.abs(m.hoverHeight.z - pendingOverride) <= HOVER_CONFIRM_EPSILON
+                                val expired = (hoverClockMs() - localHoverHeightOverrideSetAtMs) >= HOVER_OVERRIDE_GRACE_MS
+                                if (confirmed || expired) {
+                                    localHoverHeightOverride = null
+                                    localHoverHeightOverrideSetAtMs = 0L
+                                    m.hoverHeight
+                                } else {
+                                    app.linkpoint.core.scene.Vec3(m.hoverHeight.x, m.hoverHeight.y, pendingOverride)
+                                }
+                            } else {
+                                m.hoverHeight
+                            }
                         }
                     } else {
                         m.hoverHeight
@@ -13492,6 +13534,8 @@ class ViewerSession(
      */
     suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean = true): Boolean = wearOutfitFolderResult(folderId, replace).isSuccess
 
+    private val hoverOverrideLock = Any()
+
     @Volatile private var localHoverHeightOverride: Float? = null
 
     @Volatile private var localHoverHeightOverrideSetAtMs: Long = 0L
@@ -13507,11 +13551,13 @@ class ViewerSession(
 
     /** True while a local hover-height adjustment is awaiting simulator confirmation or grace expiry. */
     val hasPendingHoverHeightOverride: Boolean
-        get() = localHoverHeightOverride != null
+        get() = synchronized(hoverOverrideLock) { localHoverHeightOverride != null }
 
     private fun clearLocalHoverHeightOverride() {
-        localHoverHeightOverride = null
-        localHoverHeightOverrideSetAtMs = 0L
+        synchronized(hoverOverrideLock) {
+            localHoverHeightOverride = null
+            localHoverHeightOverrideSetAtMs = 0L
+        }
     }
 
     private fun activeAvatarHoverZ(
@@ -14735,8 +14781,10 @@ class ViewerSession(
      */
     fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) {
         val clamped = if (zMeters.isFinite()) zMeters.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT) else 0f
-        localHoverHeightOverride = clamped
-        localHoverHeightOverrideSetAtMs = hoverClockMs()
+        synchronized(hoverOverrideLock) {
+            localHoverHeightOverride = clamped
+            localHoverHeightOverrideSetAtMs = hoverClockMs()
+        }
         val myId = selfId ?: return
         scene.setAvatarHoverHeight(myId, clamped)
         if (!syncToGrid || _state.value != ConnectionState.CONNECTED) return
@@ -23534,6 +23582,7 @@ class ViewerSession(
             clearReconnectSnapshot()
             return
         }
+        clearReconnectSnapshot()
         _state.value = ConnectionState.LOGGING_OUT
         val done = CompletableDeferred<Unit>().also { logoutDone = it }
         circuit?.send(Messages.logoutRequest(agentId, sessionId))
@@ -23618,11 +23667,9 @@ class ViewerSession(
         settingsAssets.clear()
         rlvaSharedEffectsChannel?.close()
         rlvaSharedEffectsChannel = null
-        jobs.forEach { it.cancel() }
-        jobs.clear()
+        drainSessionJobs().forEach { it.cancel() }
         cancelActiveCapsJob()
-        circuitJobs.forEach { it.cancel() }
-        circuitJobs.clear()
+        drainCircuitJobs().forEach { it.cancel() }
         circuit?.close()
         circuit = null
         closeChildren()

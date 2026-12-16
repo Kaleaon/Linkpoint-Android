@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
 import kotlinx.coroutines.CoroutineScope
@@ -197,16 +198,24 @@ class SessionAlwaysRunSyncTest {
                 assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
 
                 // Phase 1: Toggle Always Run ON while RECONNECTING -> flushes SetAlwaysRun(true) on CONNECTED.
-                sim.ignoreFirstClients = 1
+                val clientsBeforeFirst = sim.distinctClients
+                sim.silent = true
                 val handoverOnJob = scope.launch { session.probeOrReconnectAfterHandover() }
-                val _ = sim.awaitState(what = "2 distinct clients") { it.distinctClients.takeIf { c -> c >= 2 } }
+                val _ = sim.awaitState(what = "first handover probe client") {
+                    it.distinctClients.takeIf { c -> c >= clientsBeforeFirst + 1 }
+                }
                 fakeMono.addAndGet(250L)
                 val _ = session.state.awaitState(what = "RECONNECTING (enable)") { it == ConnectionState.RECONNECTING }
+                val _ = sim.awaitState(what = "first handover retry client") {
+                    it.distinctClients.takeIf { c -> c >= clientsBeforeFirst + 2 }
+                }
 
                 session.setAlwaysRun(true)
                 assertTrue(session.alwaysRun.value)
                 assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
 
+                sim.silent = false
+                sim.inject(Messages.completePingCheck(0))
                 handoverOnJob.join()
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
                 val enabledFlags = sim.awaitState(what = "SetAlwaysRun(true) after recovery") {
@@ -217,18 +226,23 @@ class SessionAlwaysRunSyncTest {
                 // Phase 2: Toggle Always Run OFF while RECONNECTING -> flushes SetAlwaysRun(false) on CONNECTED.
                 sim.packets.clear()
                 val clientsBeforeSecond = sim.distinctClients
-                sim.ignoreFirstClients = 2
+                sim.silent = true
                 val handoverOffJob = scope.launch { session.probeOrReconnectAfterHandover() }
-                val _ = sim.awaitState(what = "rebound client for second handover") {
+                val _ = sim.awaitState(what = "second handover probe client") {
                     it.distinctClients.takeIf { c -> c >= clientsBeforeSecond + 1 }
                 }
                 fakeMono.addAndGet(250L)
                 val _ = session.state.awaitState(what = "RECONNECTING (disable)") { it == ConnectionState.RECONNECTING }
+                val _ = sim.awaitState(what = "second handover retry client") {
+                    it.distinctClients.takeIf { c -> c >= clientsBeforeSecond + 2 }
+                }
 
                 session.setAlwaysRun(false)
                 assertFalse(session.alwaysRun.value)
                 assertEquals(emptyList<Boolean>(), alwaysRunFlags(sim))
 
+                sim.silent = false
+                sim.inject(Messages.completePingCheck(0))
                 handoverOffJob.join()
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
                 val disabledFlags = sim.awaitState(what = "SetAlwaysRun(false) after recovery") {
