@@ -2799,8 +2799,10 @@ class ViewerHost(
                         val drained = if (userInitiatedLogout) {
                             outboundChatQueue.clear()
                             emptyList()
-                        } else {
+                        } else if (seenNonDisconnectedState) {
                             outboundChatQueue.drainAll().map { it.clientId }
+                        } else {
+                            emptyList()
                         }
                         stopViewerService()
                         drained
