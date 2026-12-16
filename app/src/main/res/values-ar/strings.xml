@@ -21,6 +21,8 @@
     <string name="camera_snap_reset_default">التخلف عن السداد</string>
     <string name="camera_snap_set_angle">تعيين الزاوية</string>
     <string name="capture_status_dismiss_cd">إغلاق حالة الالتقاط</string>
+    <string name="chat_group_switcher_more_cd">المزيد من المجموعات (%1$d)</string>
+    <string name="chat_im_switcher_more_cd">المزيد من المحادثات (%1$d)</string>
     <string name="chat_keyword_alert_badge">تنبيه كلمة مفتاحية</string>
     <string name="chat_keyword_alert_state_a11y">تمت مطابقة كلمة مفتاحية</string>
     <string name="chat_link_clipboard_link_label">رابط</string>
@@ -29,6 +31,7 @@
     <string name="chat_link_copy_message">رسالة</string>
     <string name="chat_link_copy_specific_link">وصلة نسخ: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">خيارات النسخ المفتوحة</string>
+    <string name="chat_logs_channels_more_cd">المزيد من قنوات السجل (%1$d)</string>
     <string name="diagnostics_copy_system_info">نسخ معلومات النظام</string>
     <string name="diagnostics_copy_telemetry">نسخ لقطة القياس</string>
     <string name="diagnostics_live_telemetry_title">قياس المحاكي المباشر</string>
@@ -597,6 +600,8 @@
     <string name="login_disconnect_chat_empty_groups">لا توجد رسائل دردشة جماعية من هذه الجلسة.</string>
     <string name="login_disconnect_chat_empty_im">لا توجد رسائل فورية من هذه الجلسة.</string>
     <string name="login_disconnect_chat_empty_local">لا توجد رسائل دردشة محلية من هذه الجلسة.</string>
+    <string name="login_disconnect_chat_group_threads_more_cd">المزيد من محادثات المجموعات (%1$d)</string>
+    <string name="login_disconnect_chat_im_threads_more_cd">المزيد من محادثات الرسائل الفورية (%1$d)</string>
     <string name="login_disconnect_chat_sheet_banner">تم قطع اتصال الجلسة · %1$s</string>
     <string name="login_disconnect_chat_sheet_close_cd">إغلاق دردشة الجلسة الأخيرة</string>
     <string name="login_disconnect_chat_sheet_title">دردشة الجلسة الأخيرة</string>

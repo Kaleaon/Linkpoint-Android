@@ -149,6 +149,8 @@ class AreaSearchPanelBehaviorTest {
 
         // Filter to 256 m: excludes Midair Platform (370 m) and High Skybox (2471 m)
         val expectedWithin256 = if (selfId != null) 3 else 2
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag(AreaSearchRange.RANGE_256M.testTag))
         val chip256 = composeRule.onNodeWithTag(AreaSearchRange.RANGE_256M.testTag)
         val _ = chip256.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -165,6 +167,8 @@ class AreaSearchPanelBehaviorTest {
 
         // Filter to 512 m: includes Midair Platform, excludes High Skybox
         val expectedWithin512 = if (selfId != null) 4 else 3
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag(AreaSearchRange.RANGE_512M.testTag))
         val chip512 = composeRule.onNodeWithTag(AreaSearchRange.RANGE_512M.testTag)
         val _ = chip512.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -178,6 +182,8 @@ class AreaSearchPanelBehaviorTest {
         composeRule.onNodeWithTag("area_search_row_103").assertDoesNotExist()
 
         // Restore Region range: skybox returns
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag(AreaSearchRange.REGION.testTag))
         val chipRegion = composeRule.onNodeWithTag(AreaSearchRange.REGION.testTag)
         val _ = chipRegion.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -194,6 +200,8 @@ class AreaSearchPanelBehaviorTest {
             .performScrollToNode(hasTestTag("area_search_row_101"))
         val _ = composeRule.onNodeWithTag("area_search_teleport_101").performClick()
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_teleport_status"))
         val _ = composeRule.onNodeWithTag("area_search_teleport_status").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Connect to a region before teleporting").assertIsDisplayed()
     }

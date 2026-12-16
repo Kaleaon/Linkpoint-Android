@@ -21,6 +21,8 @@
     <string name="camera_snap_reset_default">По умолчанию</string>
     <string name="camera_snap_set_angle">Задать ракурс</string>
     <string name="capture_status_dismiss_cd">Закрыть статус съёмки</string>
+    <string name="chat_group_switcher_more_cd">Другие группы (%1$d)</string>
+    <string name="chat_im_switcher_more_cd">Другие беседы (%1$d)</string>
     <string name="chat_keyword_alert_badge">Оповещение по слову</string>
     <string name="chat_keyword_alert_state_a11y">Найдено ключевое слово</string>
     <string name="chat_link_clipboard_link_label">Ссылка</string>
@@ -29,6 +31,7 @@
     <string name="chat_link_copy_message">Копировать сообщение</string>
     <string name="chat_link_copy_specific_link">Копировать ссылку: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">Открыть параметры копирования</string>
+    <string name="chat_logs_channels_more_cd">Другие каналы журнала (%1$d)</string>
     <string name="diagnostics_copy_system_info">Копировать сведения о системе</string>
     <string name="diagnostics_copy_telemetry">Копировать снимок телеметрии</string>
     <string name="diagnostics_live_telemetry_title">Живая телеметрия симулятора</string>
@@ -565,6 +568,8 @@
     <string name="login_disconnect_chat_empty_groups">В этом сеансе нет сообщений группового чата.</string>
     <string name="login_disconnect_chat_empty_im">В этом сеансе нет личных сообщений.</string>
     <string name="login_disconnect_chat_empty_local">В этом сеансе нет сообщений локального чата.</string>
+    <string name="login_disconnect_chat_group_threads_more_cd">Другие групповые ветки (%1$d)</string>
+    <string name="login_disconnect_chat_im_threads_more_cd">Другие ветки ЛС (%1$d)</string>
     <string name="login_disconnect_chat_sheet_banner">Сеанс прерван · %1$s</string>
     <string name="login_disconnect_chat_sheet_close_cd">Закрыть чат последнего сеанса</string>
     <string name="login_disconnect_chat_sheet_title">Чат последнего сеанса</string>

@@ -21,6 +21,8 @@
     <string name="camera_snap_reset_default">重置默认值</string>
     <string name="camera_snap_set_angle">设置角度</string>
     <string name="capture_status_dismiss_cd">关闭捕获状态</string>
+    <string name="chat_group_switcher_more_cd">更多群组 (%1$d)</string>
+    <string name="chat_im_switcher_more_cd">更多会话 (%1$d)</string>
     <string name="chat_keyword_alert_badge">关键词提醒</string>
     <string name="chat_keyword_alert_state_a11y">已匹配关键词提醒</string>
     <string name="chat_link_clipboard_link_label">链接</string>
@@ -29,6 +31,7 @@
     <string name="chat_link_copy_message">复制信件</string>
     <string name="chat_link_copy_specific_link">复制链接: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">打开复制选项</string>
+    <string name="chat_logs_channels_more_cd">更多日志频道 (%1$d)</string>
     <string name="diagnostics_copy_system_info">复制系统信息</string>
     <string name="diagnostics_copy_telemetry">复制遥测快照</string>
     <string name="diagnostics_live_telemetry_title">实时模拟器遥测</string>
@@ -517,6 +520,8 @@
     <string name="login_disconnect_chat_empty_groups">此会话暂无群组聊天消息。</string>
     <string name="login_disconnect_chat_empty_im">此会话暂无私聊消息。</string>
     <string name="login_disconnect_chat_empty_local">此会话暂无本地聊天消息。</string>
+    <string name="login_disconnect_chat_group_threads_more_cd">更多群组话题 (%1$d)</string>
+    <string name="login_disconnect_chat_im_threads_more_cd">更多私聊话题 (%1$d)</string>
     <string name="login_disconnect_chat_sheet_banner">会话已断开 · %1$s</string>
     <string name="login_disconnect_chat_sheet_close_cd">关闭最近会话聊天</string>
     <string name="login_disconnect_chat_sheet_title">最近会话聊天</string>

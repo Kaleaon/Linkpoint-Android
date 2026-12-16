@@ -55,10 +55,12 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.DisconnectNotice
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -309,13 +311,19 @@ internal fun PostDisconnectChatSheet(
                 PostDisconnectChatTab.LOCAL -> Unit
 
                 PostDisconnectChatTab.IM -> if (imThreads.size > 1) {
+                    val activeImIndex = imThreads.indexOfFirst { it.key == selectedImThreadKey }.takeIf { it >= 0 }
+                    val partitionedIm = partitionImSwitcherIndices(
+                        totalCount = imThreads.size,
+                        activeIndex = activeImIndex,
+                    )
                     ThemedFlowActionRow(
                         modifier = Modifier
                             .selectableGroup()
                             .testTag("post_disconnect_chat_im_threads"),
                         horizontalSpacing = 6.dp,
                     ) {
-                        for (thread in imThreads) {
+                        for (threadIndex in partitionedIm.inline) {
+                            val thread = imThreads[threadIndex]
                             ThemedHudChip(
                                 label = thread.title,
                                 icon = Icons.Filled.Person,
@@ -325,17 +333,43 @@ internal fun PostDisconnectChatSheet(
                                 modifier = Modifier.testTag("post_disconnect_chat_thread_${thread.key}"),
                             )
                         }
+                        if (partitionedIm.overflow.isNotEmpty()) {
+                            val overflowActions = partitionedIm.overflow.map { threadIndex ->
+                                val thread = imThreads[threadIndex]
+                                OverflowMenuAction(
+                                    label = thread.title,
+                                    icon = Icons.Filled.Person,
+                                    testTag = "post_disconnect_chat_thread_overflow_${thread.key}",
+                                    onClick = { selectedImThreadKey = thread.key },
+                                )
+                            }
+                            ThemedOverflowActionMenu(
+                                actions = overflowActions,
+                                contentDescription = stringResource(
+                                    R.string.login_disconnect_chat_im_threads_more_cd,
+                                    overflowActions.size,
+                                ),
+                                triggerTestTag = "post_disconnect_chat_im_threads_overflow_button",
+                                menuTestTag = "post_disconnect_chat_im_threads_overflow_menu",
+                            )
+                        }
                     }
                 }
 
                 PostDisconnectChatTab.GROUPS -> if (groupThreads.size > 1) {
+                    val activeGroupIndex = groupThreads.indexOfFirst { it.key == selectedGroupThreadKey }.takeIf { it >= 0 }
+                    val partitionedGroups = partitionImSwitcherIndices(
+                        totalCount = groupThreads.size,
+                        activeIndex = activeGroupIndex,
+                    )
                     ThemedFlowActionRow(
                         modifier = Modifier
                             .selectableGroup()
                             .testTag("post_disconnect_chat_group_threads"),
                         horizontalSpacing = 6.dp,
                     ) {
-                        for (thread in groupThreads) {
+                        for (threadIndex in partitionedGroups.inline) {
+                            val thread = groupThreads[threadIndex]
                             ThemedHudChip(
                                 label = thread.title,
                                 icon = Icons.Filled.Groups,
@@ -343,6 +377,26 @@ internal fun PostDisconnectChatSheet(
                                 role = Role.Tab,
                                 onClick = { selectedGroupThreadKey = thread.key },
                                 modifier = Modifier.testTag("post_disconnect_chat_thread_${thread.key}"),
+                            )
+                        }
+                        if (partitionedGroups.overflow.isNotEmpty()) {
+                            val overflowActions = partitionedGroups.overflow.map { threadIndex ->
+                                val thread = groupThreads[threadIndex]
+                                OverflowMenuAction(
+                                    label = thread.title,
+                                    icon = Icons.Filled.Groups,
+                                    testTag = "post_disconnect_chat_thread_overflow_${thread.key}",
+                                    onClick = { selectedGroupThreadKey = thread.key },
+                                )
+                            }
+                            ThemedOverflowActionMenu(
+                                actions = overflowActions,
+                                contentDescription = stringResource(
+                                    R.string.login_disconnect_chat_group_threads_more_cd,
+                                    overflowActions.size,
+                                ),
+                                triggerTestTag = "post_disconnect_chat_group_threads_overflow_button",
+                                menuTestTag = "post_disconnect_chat_group_threads_overflow_menu",
                             )
                         }
                     }

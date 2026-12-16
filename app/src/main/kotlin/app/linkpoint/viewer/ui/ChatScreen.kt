@@ -1119,7 +1119,10 @@ private fun Messages(
                         }
                         ThemedOverflowActionMenu(
                             actions = overflowActions,
-                            contentDescription = "More conversations (${overflowActions.size})",
+                            contentDescription = stringResource(
+                                R.string.chat_im_switcher_more_cd,
+                                overflowActions.size,
+                            ),
                             triggerTestTag = "im_thread_switcher_overflow_button",
                             menuTestTag = "im_thread_switcher_overflow_menu",
                         )
@@ -2446,22 +2449,53 @@ private fun GroupsChat(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val activeGroupIndex = openGroupId?.let { activeId ->
+                    displayedGroups.indexOfFirst { it.id == activeId }.takeIf { it >= 0 }
+                }
+                val partitionedGroups = partitionImSwitcherIndices(
+                    totalCount = displayedGroups.size,
+                    activeIndex = activeGroupIndex,
+                )
                 ThemedFlowActionRow(
                     modifier = Modifier
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                         .testTag("group_thread_switcher_strip"),
                 ) {
-                    for (g in displayedGroups) {
+                    for (groupIndex in partitionedGroups.inline) {
+                        val g = displayedGroups[groupIndex]
                         ThemedHudChip(
                             label = g.name.ifBlank { "—" },
                             icon = if (g.id in activeSessions) Icons.Filled.Groups else null,
-                            selected = false,
+                            selected = g.id == openGroupId,
                             role = Role.Tab,
                             onClick = {
                                 openGroupId = g.id
                                 openGroupName = g.name
                             },
                             modifier = Modifier.testTag("group_thread_chip_${g.id}"),
+                        )
+                    }
+                    if (partitionedGroups.overflow.isNotEmpty()) {
+                        val overflowActions = partitionedGroups.overflow.map { groupIndex ->
+                            val g = displayedGroups[groupIndex]
+                            OverflowMenuAction(
+                                label = g.name.ifBlank { "—" },
+                                icon = if (g.id in activeSessions) Icons.Filled.Groups else null,
+                                testTag = "group_thread_overflow_${g.id}",
+                                onClick = {
+                                    openGroupId = g.id
+                                    openGroupName = g.name
+                                },
+                            )
+                        }
+                        ThemedOverflowActionMenu(
+                            actions = overflowActions,
+                            contentDescription = stringResource(
+                                R.string.chat_group_switcher_more_cd,
+                                overflowActions.size,
+                            ),
+                            triggerTestTag = "group_thread_switcher_overflow_button",
+                            menuTestTag = "group_thread_switcher_overflow_menu",
                         )
                     }
                 }

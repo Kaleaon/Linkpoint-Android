@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -515,151 +514,165 @@ fun AreaSearchPanel(
                 }
             }
         } else {
-            ThemedTextField(
-                value = queryText,
-                onValueChange = { queryText = it },
-                label = { Text(stringResource(R.string.world_area_search_search_nearby_objects_avatars)) },
-                placeholder = { Text(stringResource(R.string.world_area_search_search_name_hover_text_owner)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (queryText.isNotEmpty()) {
-                        ThemedIconButton(onClick = { queryText = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                singleLine = true,
+            LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("area_search_input"),
-            )
-
-            ThemedFlowActionRow(
-                horizontalSpacing = 6.dp,
+                    .weight(1f, fill = false)
+                    .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus }
+                    .testTag("area_search_results_list"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ThemedChip(
-                    selected = includeObjects,
-                    onClick = { includeObjects = !includeObjects },
-                    label = { Text(stringResource(R.string.world_area_search_objects)) },
-                    modifier = Modifier.testTag("area_filter_objects"),
-                )
-                ThemedChip(
-                    selected = includeAvatars,
-                    onClick = { includeAvatars = !includeAvatars },
-                    label = { Text(stringResource(R.string.world_area_search_avatars)) },
-                    modifier = Modifier.testTag("area_filter_avatars"),
-                )
-                ThemedChip(
-                    selected = onlyScripted,
-                    onClick = { onlyScripted = !onlyScripted },
-                    label = { Text(stringResource(R.string.world_area_search_scripted)) },
-                    modifier = Modifier.testTag("area_filter_scripted"),
-                )
-                ThemedChip(
-                    selected = onlyHoverText,
-                    onClick = { onlyHoverText = !onlyHoverText },
-                    label = { Text(stringResource(R.string.world_area_search_hover_text)) },
-                    modifier = Modifier.testTag("area_filter_hover"),
-                )
-                ThemedChip(
-                    selected = onlyLights,
-                    onClick = { onlyLights = !onlyLights },
-                    label = { Text(stringResource(R.string.world_area_search_lights)) },
-                    modifier = Modifier.testTag("area_filter_lights"),
-                )
-                ThemedChip(
-                    selected = freezeOrder,
-                    onClick = { freezeOrder = !freezeOrder },
-                    label = { Text(stringResource(R.string.world_area_search_freeze_order)) },
-                    modifier = Modifier.testTag("area_filter_freeze_order"),
-                )
-                ThemedChip(
-                    selected = selectedRange == AreaSearchRange.REGION,
-                    onClick = { selectedRange = AreaSearchRange.REGION },
-                    label = { Text(stringResource(R.string.world_area_search_range_region)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(AreaSearchRange.REGION.testTag),
-                )
-                ThemedChip(
-                    selected = selectedRange == AreaSearchRange.RANGE_256M,
-                    onClick = { selectedRange = AreaSearchRange.RANGE_256M },
-                    label = { Text(stringResource(R.string.world_area_search_range_256m)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(AreaSearchRange.RANGE_256M.testTag),
-                )
-                ThemedChip(
-                    selected = selectedRange == AreaSearchRange.RANGE_512M,
-                    onClick = { selectedRange = AreaSearchRange.RANGE_512M },
-                    label = { Text(stringResource(R.string.world_area_search_range_512m)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(AreaSearchRange.RANGE_512M.testTag),
-                )
-            }
+                item(key = "area_search_query") {
+                    ThemedTextField(
+                        value = queryText,
+                        onValueChange = { queryText = it },
+                        label = { Text(stringResource(R.string.world_area_search_search_nearby_objects_avatars)) },
+                        placeholder = { Text(stringResource(R.string.world_area_search_search_name_hover_text_owner)) },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (queryText.isNotEmpty()) {
+                                ThemedIconButton(onClick = { queryText = "" }) {
+                                    Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("area_search_input"),
+                    )
+                }
 
-            if (activeBeacon != null) {
-                ThemedHudChip(
-                    label = "Clear Active Beacon (${activeBeacon!!.label})",
-                    icon = Icons.Filled.Clear,
-                    active = true,
-                    accent = cs.tertiary,
-                    onClick = { host.setActiveBeacon(null) },
-                    modifier = Modifier.fillMaxWidth().testTag("area_search_clear_beacon"),
-                )
-            }
+                item(key = "area_search_filters") {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                    ) {
+                        ThemedChip(
+                            selected = includeObjects,
+                            onClick = { includeObjects = !includeObjects },
+                            label = { Text(stringResource(R.string.world_area_search_objects)) },
+                            modifier = Modifier.testTag("area_filter_objects"),
+                        )
+                        ThemedChip(
+                            selected = includeAvatars,
+                            onClick = { includeAvatars = !includeAvatars },
+                            label = { Text(stringResource(R.string.world_area_search_avatars)) },
+                            modifier = Modifier.testTag("area_filter_avatars"),
+                        )
+                        ThemedChip(
+                            selected = onlyScripted,
+                            onClick = { onlyScripted = !onlyScripted },
+                            label = { Text(stringResource(R.string.world_area_search_scripted)) },
+                            modifier = Modifier.testTag("area_filter_scripted"),
+                        )
+                        ThemedChip(
+                            selected = onlyHoverText,
+                            onClick = { onlyHoverText = !onlyHoverText },
+                            label = { Text(stringResource(R.string.world_area_search_hover_text)) },
+                            modifier = Modifier.testTag("area_filter_hover"),
+                        )
+                        ThemedChip(
+                            selected = onlyLights,
+                            onClick = { onlyLights = !onlyLights },
+                            label = { Text(stringResource(R.string.world_area_search_lights)) },
+                            modifier = Modifier.testTag("area_filter_lights"),
+                        )
+                        ThemedChip(
+                            selected = freezeOrder,
+                            onClick = { freezeOrder = !freezeOrder },
+                            label = { Text(stringResource(R.string.world_area_search_freeze_order)) },
+                            modifier = Modifier.testTag("area_filter_freeze_order"),
+                        )
+                        ThemedChip(
+                            selected = selectedRange == AreaSearchRange.REGION,
+                            onClick = { selectedRange = AreaSearchRange.REGION },
+                            label = { Text(stringResource(R.string.world_area_search_range_region)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag(AreaSearchRange.REGION.testTag),
+                        )
+                        ThemedChip(
+                            selected = selectedRange == AreaSearchRange.RANGE_256M,
+                            onClick = { selectedRange = AreaSearchRange.RANGE_256M },
+                            label = { Text(stringResource(R.string.world_area_search_range_256m)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag(AreaSearchRange.RANGE_256M.testTag),
+                        )
+                        ThemedChip(
+                            selected = selectedRange == AreaSearchRange.RANGE_512M,
+                            onClick = { selectedRange = AreaSearchRange.RANGE_512M },
+                            label = { Text(stringResource(R.string.world_area_search_range_512m)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag(AreaSearchRange.RANGE_512M.testTag),
+                        )
+                    }
+                }
 
-            // Resolving object names status while region name replies arrive
-            if (resolvingCount > 0) {
-                Text(
-                    text = pluralStringResource(R.plurals.shell_area_search_resolving_names, resolvingCount, resolvingCount),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            }
+                if (activeBeacon != null) {
+                    item(key = "area_search_beacon_banner") {
+                        ThemedHudChip(
+                            label = "Clear Active Beacon (${activeBeacon!!.label})",
+                            icon = Icons.Filled.Clear,
+                            active = true,
+                            accent = cs.tertiary,
+                            onClick = { host.setActiveBeacon(null) },
+                            modifier = Modifier.fillMaxWidth().testTag("area_search_clear_beacon"),
+                        )
+                    }
+                }
 
-            sitStandStatus?.let { status ->
-                Text(
-                    text = status,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            }
+                // Resolving object names status while region name replies arrive
+                if (resolvingCount > 0) {
+                    item(key = "area_search_resolving_banner") {
+                        Text(
+                            text = pluralStringResource(R.plurals.shell_area_search_resolving_names, resolvingCount, resolvingCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                    }
+                }
 
-            teleportStatus?.let { status ->
-                Text(
-                    text = status,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("area_search_teleport_status"),
-                )
-            }
+                sitStandStatus?.let { status ->
+                    item(key = "area_search_sit_stand_banner") {
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                    }
+                }
 
-            if (displayedResults.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.world_area_search_no_matching_objects_or_residents),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(vertical = 8.dp)
-                        .linkpointPoliteStatus(),
-                )
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp)
-                        .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus }
-                        .testTag("area_search_results_list"),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+                teleportStatus?.let { status ->
+                    item(key = "area_search_teleport_banner") {
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.error,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("area_search_teleport_status"),
+                        )
+                    }
+                }
+
+                if (displayedResults.isEmpty()) {
+                    item(key = "area_search_empty") {
+                        Text(
+                            text = stringResource(R.string.world_area_search_no_matching_objects_or_residents),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier
+                                .padding(vertical = 8.dp)
+                                .linkpointPoliteStatus(),
+                        )
+                    }
+                } else {
                     items(displayedResults.take(150), key = { it.localId }) { item ->
                         val isSelfAvatar = item.isAvatar && item.fullId == session.selfId
                         val canPay = item.fullId != null && !isSelfAvatar
