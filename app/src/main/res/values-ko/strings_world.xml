@@ -305,6 +305,7 @@
     <string name="world_build_studio_features_section_physics">물리</string>
     <string name="world_build_studio_features_section_projector">라이트 프로젝터</string>
     <string name="world_build_studio_hide_uuid">UUID를 숨기기</string>
+    <string name="world_build_studio_inspect">검사</string>
     <string name="world_build_studio_invalid_uuid_error">유효한 36-character UUID를 입력하거나 Inventory에서 선택하십시오.</string>
     <string name="world_build_studio_link">팟캐스트</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">simulator에서 객체 내용을 로딩 …</string>
@@ -489,7 +490,11 @@
     <string name="world_lsl_script_editor_load_error_title">스크립트 소스를로드 할 수 없습니다</string>
     <string name="world_lsl_script_editor_loading">로딩 스크립트 소스 …</string>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
+    <string name="world_lsl_script_editor_missing_asset_error">시뮬레이터에서 스크립트 에셋 ID를 가져올 수 없습니다</string>
     <string name="world_lsl_script_editor_mono">모노모노</string>
+    <string name="world_lsl_script_editor_read_only_badge">읽기 전용</string>
+    <string name="world_lsl_script_editor_read_only_body">이 스크립트에는 수정 권한이 없습니다. 소스 코드를 편집하거나 덮어쓸 수 없지만 내용을 확인하거나 실행 상태를 전환할 수 있습니다.</string>
+    <string name="world_lsl_script_editor_read_only_title">스크립트가 읽기 전용입니다(수정 불가)</string>
     <string name="world_lsl_script_editor_reset">을 읽다</string>
     <string name="world_lsl_script_editor_retry">다시 시도</string>
     <string name="world_lsl_script_editor_running">런닝타임</string>

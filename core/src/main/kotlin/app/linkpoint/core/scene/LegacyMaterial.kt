@@ -8,6 +8,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -478,7 +482,7 @@ class LegacyMaterialFetcher(
     private val maxConcurrent = maxConcurrent.coerceAtLeast(1)
     private val lock = Any()
     private val generation = java.util.concurrent.atomic.AtomicLong(0L)
-    private val completionCounter = java.util.concurrent.atomic.AtomicLong(0L)
+    private val _completionVersion = MutableStateFlow(0L)
     private val lru = LinkedHashMap<UUID, CacheSlot>(128, 0.75f, true)
     private val inFlight = HashSet<UUID>()
     private val pendingQueue = LinkedHashSet<UUID>()
@@ -498,9 +502,12 @@ class LegacyMaterialFetcher(
         return synchronized(lock) { id in inFlight }
     }
 
+    /** Reactive stream of [completionVersion] for event-driven observers and tests. */
+    val completionVersionFlow: StateFlow<Long> = _completionVersion.asStateFlow()
+
     /** Monotonic version incremented whenever a material batch completes or the cache is cleared. */
     val completionVersion: Long
-        get() = completionCounter.get()
+        get() = _completionVersion.value
 
     /** Number of legacy material fetches currently queued or in flight. */
     val pending: Int
@@ -622,7 +629,7 @@ class LegacyMaterialFetcher(
                 }
             }
             if (batch.isNotEmpty()) {
-                completionCounter.incrementAndGet()
+                _completionVersion.update { it + 1L }
             }
         }
     }
@@ -652,7 +659,7 @@ class LegacyMaterialFetcher(
             inFlight.clear()
             pendingQueue.clear()
             flushScheduled = false
-            completionCounter.incrementAndGet()
+            _completionVersion.update { it + 1L }
         }
         jobToCancel?.cancel()
     }

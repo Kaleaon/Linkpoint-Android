@@ -333,7 +333,7 @@ class LiveUpdateNotificationRobolectricTest {
         assertEquals(LiveUpdateNotificationSupport.SHORT_TEXT_VOICE_MUTED, shortText)
         assertTrue(shortText!!.length <= LiveUpdateNotificationSupport.MAX_SHORT_CRITICAL_TEXT_LENGTH)
         assertEquals(NotificationCompat.CATEGORY_CALL, notification.category)
-        assertEquals(2, notification.actions?.size ?: 0)
+        assertEquals(3, notification.actions?.size ?: 0)
     }
 
     @Test

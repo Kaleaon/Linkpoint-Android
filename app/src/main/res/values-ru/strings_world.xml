@@ -320,6 +320,7 @@
     <string name="world_build_studio_features_section_physics">Физика</string>
     <string name="world_build_studio_features_section_projector">Проектор света</string>
     <string name="world_build_studio_hide_uuid">Скрыть UUID</string>
+    <string name="world_build_studio_inspect">Осмотреть</string>
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
     <string name="world_build_studio_link">Связать</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Загрузка содержимого объекта с симулятора…</string>
@@ -510,7 +511,11 @@
     <string name="world_lsl_script_editor_load_error_title">Не удалось загрузить исходный код скрипта</string>
     <string name="world_lsl_script_editor_loading">Загрузка исходного кода скрипта…</string>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
+    <string name="world_lsl_script_editor_missing_asset_error">Идентификатор ресурса скрипта недоступен от симулятора</string>
     <string name="world_lsl_script_editor_mono">Mono</string>
+    <string name="world_lsl_script_editor_read_only_badge">Только чтение</string>
+    <string name="world_lsl_script_editor_read_only_body">Этот скрипт не даёт права на изменение. Его исходный код нельзя редактировать или перезаписывать, но вы по-прежнему можете просматривать его или переключать состояние выполнения.</string>
+    <string name="world_lsl_script_editor_read_only_title">Скрипт только для чтения (без изменения)</string>
     <string name="world_lsl_script_editor_reset">Сбросить</string>
     <string name="world_lsl_script_editor_retry">Повторить</string>
     <string name="world_lsl_script_editor_running">Работает</string>
