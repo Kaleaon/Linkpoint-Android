@@ -902,6 +902,7 @@ fun WorldChatBar(
 
     val toastQueue = remember(host.session) { NearbyChatToastQueue() }
     var activeToasts by remember(host.session) { mutableStateOf<List<NearbyChatToastItem>>(emptyList()) }
+    val privacyShield by host.privacyShieldState.collectAsState()
 
     fun openMiniFeed() {
         setShowFeed(true)
@@ -1153,6 +1154,7 @@ fun WorldChatBar(
             NearbyChatOverlayStrip(
                 toasts = activeToasts,
                 translationStates = translationStates,
+                privacyShieldActive = privacyShield.isActive,
                 shape = feedShape,
                 onTapToast = {
                     performHaptic(HapticEffect.CHIP_TAP)
@@ -1605,10 +1607,25 @@ fun WorldChatBar(
     }
 }
 
+internal fun formatNearbyChatToastPreview(
+    entry: ChatEntry,
+    translatedBody: String?,
+    privacyShieldActive: Boolean,
+    redactedSender: String,
+    redactedBody: String,
+): Pair<String, String> = if (privacyShieldActive) {
+    redactedSender to redactedBody
+} else {
+    val sender = AccessibleControlsDefaults.formatChatSenderHeader(entry)
+    val body = translatedBody ?: AccessibleControlsDefaults.formatChatBodyText(entry)
+    sender to body
+}
+
 @Composable
 private fun NearbyChatOverlayStrip(
     toasts: List<NearbyChatToastItem>,
     translationStates: Map<Long, MessageTranslationState>,
+    privacyShieldActive: Boolean,
     shape: Shape,
     onTapToast: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1617,6 +1634,8 @@ private fun NearbyChatOverlayStrip(
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val openHistoryActionLabel = stringResource(R.string.world_chat_toast_open_history_action)
+    val redactedSender = stringResource(R.string.privacy_shield_redacted_chat_sender)
+    val redactedBody = stringResource(R.string.privacy_shield_redacted_chat_body)
 
     Column(
         modifier = modifier
@@ -1638,16 +1657,22 @@ private fun NearbyChatOverlayStrip(
                 1 -> 0.45f
                 else -> 0.35f
             }
-            val sender = AccessibleControlsDefaults.formatChatSenderHeader(toast.entry)
             val translationState = translationStates[toast.entry.id]
-            val body = if (
+            val translatedBody = if (
                 translationState is MessageTranslationState.Translated &&
                 !translationState.showingOriginal
             ) {
                 translationState.translatedText
             } else {
-                AccessibleControlsDefaults.formatChatBodyText(toast.entry)
+                null
             }
+            val (sender, body) = formatNearbyChatToastPreview(
+                entry = toast.entry,
+                translatedBody = translatedBody,
+                privacyShieldActive = privacyShieldActive,
+                redactedSender = redactedSender,
+                redactedBody = redactedBody,
+            )
             val pillBorder: BorderStroke = if (
                 pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
             ) {

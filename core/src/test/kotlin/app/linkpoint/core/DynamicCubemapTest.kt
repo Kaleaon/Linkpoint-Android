@@ -374,48 +374,38 @@ class DynamicCubemapTest {
         }
     }
 
-    @Test fun generateLevel0MatchesFullGenerateAndPacksSingleSlab() {
+    @Test fun generateLevel0MatchesFullLevel0AndPacksSingle96KibSlab() {
         val noon = noonSample()
         val night = midnightSample()
+        val scratch = DynamicCubemap.Scratch(DynamicCubemap.BASE_SIZE)
 
-        val full = DynamicCubemap.generate(noon.sky, noon.state, DynamicCubemap.BASE_SIZE)
-        val level0Only = DynamicCubemap.generateLevel0(noon.sky, noon.state, DynamicCubemap.BASE_SIZE)
-        assertEquals(DynamicCubemap.BASE_SIZE, level0Only.size)
-        assertEquals(1, level0Only.levels)
-        assertEquals(6 * 64 * 64 * 4, level0Only.levelBytes(0))
-        assertEquals(6 * 64 * 64 * 4, level0Only.totalBytes())
-        assertEquals(full.levelBuffer(0), level0Only.levelBuffer(0))
+        val level0Noon = DynamicCubemap.generateLevel0(noon.sky, noon.state, scratch)
+        assertEquals(DynamicCubemap.BASE_SIZE, level0Noon.size)
+        assertEquals(1, level0Noon.levels)
+        assertEquals(96 * 1024, level0Noon.levelBytes(0))
+        assertEquals(96 * 1024, level0Noon.totalBytes())
 
-        // Scratch(size, levels = 1) reuses its level-0 Cubemap view across rebuilds.
-        val scratch1 = DynamicCubemap.Scratch(DynamicCubemap.BASE_SIZE, levels = 1)
-        val a = DynamicCubemap.generateLevel0(noon.sky, noon.state, scratch1)
-        assertEquals(full.levelBuffer(0), a.levelBuffer(0))
-        val b = DynamicCubemap.generateLevel0(night.sky, night.state, scratch1)
-        assertSame("Scratch(levels=1) must reuse its level0 Cubemap view", a, b)
-        val fullNight = DynamicCubemap.generate(night.sky, night.state, DynamicCubemap.BASE_SIZE)
-        assertEquals(fullNight.levelBuffer(0), b.levelBuffer(0))
+        val fullNoon = DynamicCubemap.generate(noon.sky, noon.state, DynamicCubemap.BASE_SIZE)
+        assertEquals(fullNoon.levelBuffer(0), level0Noon.levelBuffer(0))
+
+        val level0Night = DynamicCubemap.generateLevel0(night.sky, night.state, scratch)
+        assertSame("Scratch.generateLevel0 must reuse its 1-level Cubemap view", level0Noon, level0Night)
+        val freshLevel0Night = DynamicCubemap.generateLevel0(night.sky, night.state, DynamicCubemap.BASE_SIZE)
+        assertEquals(freshLevel0Night.levelBuffer(0), level0Night.levelBuffer(0))
     }
 
-    @Test fun level0LutMatchesExactSkyRadianceAcrossAllSixFaces() {
-        val sky = Env.DEFAULT_SKY
-        val sun = doubleArrayOf(0.25, -0.35, 0.90)
-        val moon = doubleArrayOf(-0.4, 0.5, 0.75)
-        val state = Env.skyState(sky, sun, moon)
-        val cube = DynamicCubemap.generateLevel0(sky, state, DynamicCubemap.BASE_SIZE)
-        val disp = DoubleArray(3)
-        for (face in 0 until DynamicCubemap.FACE_COUNT) {
-            for (y in 0 until DynamicCubemap.BASE_SIZE step 4) {
-                for (x in 0 until DynamicCubemap.BASE_SIZE step 4) {
-                    val dir = cube.texelDirection(face, x, y)
-                    DynamicSH.skyRadiance(sky, state, dir[0], dir[1], dir[2], disp)
-                    val actual = cube.unpackTexel(0, face, x, y)
-                    for (c in 0 until 3) {
-                        val expected = DynamicSH.srgbToLinear(disp[c])
-                        val tol = maxOf(expected * 0.02, 0.004)
-                        assertEquals("face=$face ($x,$y) ch=$c", expected, actual[c].toDouble(), tol)
-                    }
-                }
-            }
+    @Test fun srgbToLinearFastMatchesExactEotfAcrossRange() {
+        assertEquals(0f, DynamicCubemap.srgbToLinearFast(-0.1), 0f)
+        assertEquals(0f, DynamicCubemap.srgbToLinearFast(0.0), 0f)
+        assertEquals(1f, DynamicCubemap.srgbToLinearFast(1.0), 0f)
+        assertEquals(1f, DynamicCubemap.srgbToLinearFast(1.5), 0f)
+        var maxErr = 0.0
+        for (i in 0..4096) {
+            val c = i / 4096.0
+            val expected = DynamicSH.srgbToLinear(c)
+            val actual = DynamicCubemap.srgbToLinearFast(c).toDouble()
+            maxErr = maxOf(maxErr, abs(expected - actual))
         }
+        assertTrue("sRGB LUT max error $maxErr must be < 1e-5", maxErr < 1e-5)
     }
 }

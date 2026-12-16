@@ -19,21 +19,22 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Shared Filament GPU GGX cubemap prefilter pass used by both [LocalProbeCapturePass] and
- * [ReflectionsManager].
+ * Shared Filament GPU GGX cubemap roughness prefilter pass backed by `materials/probe_ggx_prefilter.mat`.
  *
- * Reuses [Materials.probeGgxPrefilter] (`materials/probe_ggx_prefilter.mat`) to render mip 0
- * (direct copy) and mips 1..(levels-1) (filtered Hammersley GGX importance sampling matching
- * [DynamicCubemap]'s perceptual-roughness mapping) from a box-mipped source cubemap into a
- * destination cubemap (`COLOR_ATTACHMENT | SAMPLEABLE`).
+ * Renders mip levels `0 until levels` across all 6 cubemap faces from a box-mipped source cubemap
+ * into a freshly allocated destination cubemap using [DynamicCubemap]'s perceptual-roughness
+ * mapping (`roughness = level / (levels - 1)`) and Hammersley sample counts.
  *
- * All [prefilter] calls MUST run strictly on the Filament render thread between
- * `Renderer.beginFrame` and `Renderer.endFrame`.
+ * Shared by both [LocalProbeCapturePass] (local reflection probes) and [ReflectionsManager]
+ * (dynamic sky IBL cubemaps) so they reuse one fullscreen-triangle scene/view/buffer setup.
+ *
+ * All methods MUST run strictly on the Filament render thread, and [prefilter] MUST be called
+ * between `Renderer.beginFrame` and `Renderer.endFrame`.
  */
-internal class CubemapGgxPrefilter(
+internal class CubemapGgxPrefilterPass(
     private val engine: Engine,
+    private val materialProvider: () -> Material?,
     private val textureDestroyer: FilamentTextureDestroyer? = null,
-    private val materialProvider: () -> Material? = { null },
 ) {
     private class PrefilterResources(
         val scene: Scene,
@@ -48,8 +49,8 @@ internal class CubemapGgxPrefilter(
     private var resources: PrefilterResources? = null
     private var initFailed: Boolean = false
 
-    /** True when the prefilter material is loaded and offscreen resources have not failed init. */
-    val isMaterialAvailable: Boolean
+    /** True when the prefilter material is loaded and fullscreen-pass initialization has not failed. */
+    val isAvailable: Boolean
         get() = !initFailed && materialProvider() != null
 
     private fun retireTexture(texture: Texture) {
@@ -66,24 +67,6 @@ internal class CubemapGgxPrefilter(
         } else {
             engine.destroyTexture(texture)
         }
-    }
-
-    private fun allocateOutputCubemap(
-        size: Int,
-        levels: Int,
-        format: Texture.InternalFormat,
-        usage: Int,
-    ): Texture? = try {
-        Texture.Builder()
-            .width(size)
-            .height(size)
-            .levels(levels)
-            .sampler(Texture.Sampler.SAMPLER_CUBEMAP)
-            .format(format)
-            .usage(usage)
-            .build(engine)
-    } catch (_: Exception) {
-        null
     }
 
     private fun ensureResources(material: Material): PrefilterResources? {
@@ -122,8 +105,10 @@ internal class CubemapGgxPrefilter(
                 .build(engine)
                 .also { createdVb = it }
             val vd = ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder()).apply {
-                for (v in verts) putFloat(v)
-                flip()
+                for (v in verts) {
+                    val _ = putFloat(v)
+                }
+                val _ = flip()
             }
             vb.setBufferAt(engine, 0, vd)
 
@@ -133,10 +118,10 @@ internal class CubemapGgxPrefilter(
                 .build(engine)
                 .also { createdIb = it }
             val id = ByteBuffer.allocateDirect(3 * 2).order(ByteOrder.nativeOrder()).apply {
-                putShort(0)
-                putShort(1)
-                putShort(2)
-                flip()
+                val _ = putShort(0)
+                val _ = putShort(1)
+                val _ = putShort(2)
+                val _ = flip()
             }
             ib.setBuffer(engine, id)
 
@@ -187,22 +172,39 @@ internal class CubemapGgxPrefilter(
     /**
      * Render a GGX roughness-prefiltered cubemap from [sourceCubemap] (whose box mip chain has
      * already been generated via [Texture.generateMipmaps]). Populates mip 0 (direct copy) and
-     * mips 1..([levels]-1) using [DynamicCubemap]'s GGX roughness mapping. Returns `null` if the
-     * prefilter material is unavailable or any GPU step fails, cleaning up the destination target
-     * safely via [LocalProbeTextureLifecycle.cleanupFailedPrefilterTarget].
+     * mips `1 until levels` using [DynamicCubemap]'s GGX roughness mapping.
+     *
+     * Returns `null` if the prefilter material is unavailable or any GPU step fails; any failed
+     * destination cubemap is cleaned up via [LocalProbeTextureLifecycle.cleanupFailedPrefilterTarget].
      */
     fun prefilter(
         renderer: Renderer,
         sourceCubemap: Texture,
         size: Int,
         levels: Int,
-        format: Texture.InternalFormat = Texture.InternalFormat.R11F_G11F_B10F,
-        usage: Int = OUTPUT_USAGE,
-        allocateDestination: () -> Texture? = { allocateOutputCubemap(size, levels, format, usage) },
+        format: Texture.InternalFormat,
+        usage: Int = OUTPUT_CUBEMAP_USAGE,
+        allocateDestination: (() -> Texture?)? = null,
     ): Texture? {
         val material = materialProvider() ?: return null
         val res = ensureResources(material) ?: return null
-        val destCubemap = allocateDestination() ?: return null
+        val destCubemap = if (allocateDestination != null) {
+            allocateDestination()
+        } else {
+            try {
+                Texture.Builder()
+                    .width(size)
+                    .height(size)
+                    .levels(levels)
+                    .sampler(Texture.Sampler.SAMPLER_CUBEMAP)
+                    .format(format)
+                    .usage(usage)
+                    .build(engine)
+            } catch (_: Exception) {
+                null
+            }
+        } ?: return null
+
         val rm = engine.renderableManager
         val renderableInstance = rm.getInstance(res.quadEntity)
         if (renderableInstance == 0) {
@@ -234,7 +236,7 @@ internal class CubemapGgxPrefilter(
                 mi.setParameter("uMipLevel", level.toFloat())
                 res.view.viewport = Viewport(0, 0, levelSize, levelSize)
 
-                for (faceIndex in 0 until CUBEMAP_FACES.size) {
+                for (faceIndex in CUBEMAP_FACES.indices) {
                     val face = CUBEMAP_FACES[faceIndex]
                     mi.setParameter("uFaceIndex", faceIndex.toFloat())
                     val target = RenderTarget.Builder()
@@ -269,6 +271,7 @@ internal class CubemapGgxPrefilter(
         }
     }
 
+    /** Destroy the shared fullscreen-triangle resources. Call on the Filament render thread during teardown. */
     fun destroy() {
         val res = resources ?: return
         resources = null
@@ -286,10 +289,10 @@ internal class CubemapGgxPrefilter(
 
     companion object {
         /**
-         * Filament `Texture.Usage` flags for GPU-prefiltered cubemap outputs: rendered into via
-         * `RenderTarget` color attachments and sampled by `IndirectLight`, `Skybox`, and water.
+         * Usage flags for GPU GGX prefilter output cubemaps: rendered per-mip via color attachment
+         * and sampled by `IndirectLight`, `Skybox`, and water shaders (no CPU `setImage` upload).
          */
-        internal const val OUTPUT_USAGE: Int =
+        internal const val OUTPUT_CUBEMAP_USAGE: Int =
             Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.SAMPLEABLE
 
         private val CUBEMAP_FACES: Array<Texture.CubemapFace> = arrayOf(

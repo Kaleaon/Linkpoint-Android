@@ -115,20 +115,21 @@ internal class LocalProbeCapturePass(
     private val engine: Engine,
     scene: Scene,
     private val textureDestroyer: FilamentTextureDestroyer? = null,
-    prefilterMaterialProvider: () -> Material? = { null },
-    sharedPrefilter: CubemapGgxPrefilter? = null,
+    private val prefilterMaterialProvider: () -> Material? = { null },
+    sharedPrefilterPass: CubemapGgxPrefilterPass? = null,
 ) {
+    private val ownsPrefilterPass: Boolean = sharedPrefilterPass == null
+    private val prefilterPass: CubemapGgxPrefilterPass = sharedPrefilterPass ?: CubemapGgxPrefilterPass(
+        engine = engine,
+        materialProvider = prefilterMaterialProvider,
+        textureDestroyer = textureDestroyer,
+    )
+
     private val cameraEntity: Int = EntityManager.get().create()
     private val camera: Camera = engine.createCamera(cameraEntity)
     private val view: View = engine.createView()
     private val scheduler = LocalProbeCaptureScheduler<Texture>(
         maxCachedStaticProbes = MAX_CACHED_PROBES,
-    )
-    private val ownsPrefilter: Boolean = sharedPrefilter == null
-    private val prefilter: CubemapGgxPrefilter = sharedPrefilter ?: CubemapGgxPrefilter(
-        engine = engine,
-        textureDestroyer = textureDestroyer,
-        materialProvider = prefilterMaterialProvider,
     )
 
     private var depthTexture: Texture? = null
@@ -188,15 +189,7 @@ internal class LocalProbeCapturePass(
 
     private fun selectColorFormat(): Texture.InternalFormat {
         resolvedColorFormat?.let { return it }
-        val hdrMipmappable = runCatching {
-            Texture.isTextureFormatSupported(engine, Texture.InternalFormat.R11F_G11F_B10F) &&
-                Texture.isTextureFormatMipmappable(engine, Texture.InternalFormat.R11F_G11F_B10F)
-        }.getOrDefault(false)
-        val format = if (hdrMipmappable) {
-            Texture.InternalFormat.R11F_G11F_B10F
-        } else {
-            Texture.InternalFormat.RGBA8
-        }
+        val format = selectOffscreenHdrColorFormat(engine)
         resolvedColorFormat = format
         return format
     }
@@ -218,11 +211,11 @@ internal class LocalProbeCapturePass(
         }
     }
 
-    private fun allocateCubemap(): Texture? {
+    private fun allocateCubemap(usage: Int = CUBEMAP_USAGE): Texture? {
         val initialFormat = selectColorFormat()
-        return tryCreateCubemap(initialFormat) ?: if (initialFormat != Texture.InternalFormat.RGBA8) {
+        return tryCreateCubemap(initialFormat, usage) ?: if (initialFormat != Texture.InternalFormat.RGBA8) {
             resolvedColorFormat = Texture.InternalFormat.RGBA8
-            tryCreateCubemap(Texture.InternalFormat.RGBA8)
+            tryCreateCubemap(Texture.InternalFormat.RGBA8, usage)
         } else {
             null
         }
@@ -244,28 +237,25 @@ internal class LocalProbeCapturePass(
         null
     }
 
+    /**
+     * Render a GGX roughness-prefiltered cubemap from [sourceCubemap] (whose box mip chain has
+     * already been generated via [Texture.generateMipmaps]). Populates mip 0 (direct copy) and
+     * mips 1..6 (32x32 down to 1x1, 8,190 texels across 6 faces) using [CubemapGgxPrefilterPass].
+     * Returns `null` if the prefilter material is unavailable or any GPU step fails so callers
+     * fall back cleanly to the hardware-mipped [sourceCubemap].
+     */
     private fun prefilterCubemap(
         renderer: Renderer,
         sourceCubemap: Texture,
-    ): Texture? = prefilter.prefilter(
+    ): Texture? = prefilterPass.prefilter(
         renderer = renderer,
         sourceCubemap = sourceCubemap,
         size = CUBEMAP_SIZE,
         levels = CUBEMAP_LEVELS,
         format = selectColorFormat(),
-        usage = CubemapGgxPrefilter.OUTPUT_USAGE,
-        allocateDestination = ::allocatePrefilterOutputCubemap,
+        usage = CubemapGgxPrefilterPass.OUTPUT_CUBEMAP_USAGE,
+        allocateDestination = { allocateCubemap(CubemapGgxPrefilterPass.OUTPUT_CUBEMAP_USAGE) },
     )
-
-    private fun allocatePrefilterOutputCubemap(): Texture? {
-        val initialFormat = selectColorFormat()
-        return tryCreateCubemap(initialFormat, CubemapGgxPrefilter.OUTPUT_USAGE) ?: if (initialFormat != Texture.InternalFormat.RGBA8) {
-            resolvedColorFormat = Texture.InternalFormat.RGBA8
-            tryCreateCubemap(Texture.InternalFormat.RGBA8, CubemapGgxPrefilter.OUTPUT_USAGE)
-        } else {
-            null
-        }
-    }
 
     private fun destroyFaceRenderTarget() {
         view.renderTarget = null
@@ -450,8 +440,8 @@ internal class LocalProbeCapturePass(
             cached = scheduler.clearAll(),
             destroyImmediately = ::destroyTextureImmediately,
         )
-        if (ownsPrefilter) {
-            prefilter.destroy()
+        if (ownsPrefilterPass) {
+            prefilterPass.destroy()
         }
         engine.destroyView(view)
         engine.destroyCameraComponent(cameraEntity)

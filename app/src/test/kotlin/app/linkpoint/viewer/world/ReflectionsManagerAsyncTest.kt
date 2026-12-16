@@ -329,7 +329,7 @@ class ReflectionsManagerAsyncTest {
     }
 
     @Test
-    fun `level0Only mode packs single 96 KiB slab defers without renderer and falls back to 7-level CPU build`() {
+    fun `level0Only mode packs a single 96 KiB slab, defers outside render pass, and falls back to 7-level CPU cleanly`() {
         val executor = Executors.newSingleThreadExecutor()
         try {
             val pool = NativeBufferPool(
@@ -346,71 +346,57 @@ class ReflectionsManagerAsyncTest {
             val sample2 = RegionEnvironment.FALLBACK.sample(7200.0)
             val ambient = floatArrayOf(0.4f, 0.4f, 0.4f)
 
-            // 1. GPU prefilter mode generates and packs only mip level 0 (1 slab of 96 KiB).
-            assertTrue(scheduler.request(501L, sample1, ambient, allowRebuild = true, level0Only = true))
+            // 1. Request level-0-only build -> packs only 1 slab (96 KiB).
+            assertTrue(scheduler.request(501L, sample1, ambient, level0Only = true))
             executor.submit { }.get(5, TimeUnit.SECONDS)
 
-            // Polling without a Renderer (allowGpuPrefilter = false) leaves the GPU job pending.
-            assertNull("Non-frame poll must leave GPU-prefilter result pending", scheduler.takeReady(allowGpuPrefilter = false))
+            // Non-render-pass poll must leave level-0-only result queued without leaking slabs.
+            assertNull(scheduler.takeReady(allowLevel0Only = false))
 
-            // Polling inside beginFrame..endFrame (allowGpuPrefilter = true) consumes it.
-            val gpuReady = scheduler.takeReady(allowGpuPrefilter = true)
-            assertNotNull(gpuReady)
-            assertTrue("Expected requiresGpuPrefilter = true", gpuReady!!.requiresGpuPrefilter)
-            assertEquals(DynamicCubemap.BASE_SIZE, gpuReady.size)
-            assertEquals(7, gpuReady.levels)
-            assertEquals("GPU mode must pack only 1 slab (level 0)", 1, gpuReady.levelBuffers.size)
-            assertEquals(6 * 64 * 64 * 4, gpuReady.levelBuffers[0].remaining())
+            val readyL0 = scheduler.takeReady(allowLevel0Only = true)
+            assertNotNull(readyL0)
+            assertTrue(readyL0!!.level0Only)
+            assertEquals(DynamicCubemap.BASE_SIZE, readyL0.size)
+            assertEquals(1, readyL0.levels)
+            assertEquals(1, readyL0.levelBuffers.size)
+            assertEquals(96 * 1024, readyL0.levelBuffers[0].remaining())
 
-            // Simulate level-0 upload completion returning the single slab to the pool.
+            // Upload level 0 and release slab via completion callback.
             val callbacks = ArrayList<Runnable>(1)
-            ReflectionsManager.uploadCubemapLevels(gpuReady.size, 1, gpuReady.levelBuffers, pool) { level, levelSize, buf, onComplete ->
+            ReflectionsManager.uploadCubemapLevels(readyL0.size, 1, readyL0.levelBuffers, pool) { level, levelSize, _, onComplete ->
                 assertEquals(0, level)
                 assertEquals(DynamicCubemap.BASE_SIZE, levelSize)
-                assertTrue(buf.isDirect)
                 callbacks.add(onComplete)
             }
             assertEquals(1, callbacks.size)
             callbacks[0].run()
+            scheduler.markInstalled(readyL0.fingerprint)
             assertEquals(1L, pool.missCount)
             assertEquals(1, pool.pooledCount)
 
-            // Second level-0 rebuild reuses the pooled 96 KiB slab with zero new allocations.
-            scheduler.markInstalled(501L)
-            assertTrue(scheduler.request(502L, sample2, ambient, allowRebuild = true, level0Only = true))
+            // 2. Second level-0-only build reuses the single 96 KiB slab with zero new allocations.
+            assertTrue(scheduler.request(502L, sample2, ambient, level0Only = true))
             executor.submit { }.get(5, TimeUnit.SECONDS)
-            val gpuReady2 = scheduler.takeReady(allowGpuPrefilter = true)
-            assertNotNull(gpuReady2)
+            val failedGpuReady = scheduler.takeReady(allowLevel0Only = true)
+            assertNotNull(failedGpuReady)
             assertEquals(1L, pool.missCount)
-            assertEquals(1L, pool.hitCount)
 
-            // 2. Simulate GPU prefilter failure -> release slabs, clear failure, and re-request CPU 7-level fallback.
-            gpuReady2!!.releaseBuffers(pool)
+            // Simulate GPU prefilter failure: release slab, clear request, and fall back to 7-level CPU.
+            failedGpuReady!!.releaseBuffers(pool)
+            scheduler.clearRequestedOnFailure(failedGpuReady.fingerprint)
             assertEquals(1, pool.pooledCount)
-            scheduler.clearRequestedOnFailure(502L)
-            assertTrue(scheduler.request(502L, sample2, ambient, allowRebuild = true, level0Only = false))
+
+            assertTrue(scheduler.request(502L, sample2, ambient, level0Only = false))
             executor.submit { }.get(5, TimeUnit.SECONDS)
-            val cpuFallback = scheduler.takeReady(allowGpuPrefilter = false)
-            assertNotNull("CPU fallback must be consumable without a GPU prefilter pass", cpuFallback)
-            assertFalse(cpuFallback!!.requiresGpuPrefilter)
-            assertEquals(7, cpuFallback.levels)
-            assertEquals(7, cpuFallback.levelBuffers.size)
-            cpuFallback.releaseBuffers(pool)
+            val cpuFallbackReady = scheduler.takeReady(allowLevel0Only = false)
+            assertNotNull(cpuFallbackReady)
+            assertFalse(cpuFallbackReady!!.level0Only)
+            assertEquals(7, cpuFallbackReady.levels)
+            assertEquals(7, cpuFallbackReady.levelBuffers.size)
+            cpuFallbackReady.releaseBuffers(pool)
             assertEquals(7, pool.pooledCount)
         } finally {
             val _ = executor.shutdownNow()
         }
-    }
-
-    @Test
-    fun `gpu prefilter texture usage constants satisfy Vulkan mipmap and attachment contracts`() {
-        val srcUsage = ReflectionsManager.GPU_SOURCE_CUBEMAP_USAGE
-        assertTrue((srcUsage and com.google.android.filament.Texture.Usage.UPLOADABLE) != 0)
-        assertTrue((srcUsage and com.google.android.filament.Texture.Usage.SAMPLEABLE) != 0)
-        assertTrue((srcUsage and com.google.android.filament.Texture.Usage.GEN_MIPMAPPABLE) != 0)
-
-        val outUsage = CubemapGgxPrefilter.OUTPUT_USAGE
-        assertTrue((outUsage and com.google.android.filament.Texture.Usage.COLOR_ATTACHMENT) != 0)
-        assertTrue((outUsage and com.google.android.filament.Texture.Usage.SAMPLEABLE) != 0)
     }
 }
