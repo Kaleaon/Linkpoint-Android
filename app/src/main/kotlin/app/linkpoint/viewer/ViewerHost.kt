@@ -2283,6 +2283,9 @@ class ViewerHost(
     /** Inbound shared image/text or Upload Texture shortcut queued for AssetUploadScreen. */
     val pendingInboundUpload = MutableStateFlow<PendingInboundUpload?>(null)
 
+    /** Inbound shared plain text awaiting in-app destination selection or Direct Share routing. */
+    val pendingInboundTextShare = MutableStateFlow<PendingInboundTextShare?>(null)
+
     /** Disconnected launcher shortcut action (Teleport Home / Favorite Landmark) queued until login. */
     val pendingShortcutAction = MutableStateFlow<PendingShortcutAction?>(null)
 
@@ -2425,8 +2428,14 @@ class ViewerHost(
             ensureMcpTokensLoadedAsync()
         }
         val _ = scope.launch(Dispatchers.IO) {
-            val activeStagedPath = (pendingInboundUpload.value as? PendingInboundUpload.StagedImage)?.filePath
-            val _ = InboundShareStager.cleanupStaleFiles(app.cacheDir, keepFilePath = activeStagedPath)
+            val activeUpload = pendingInboundUpload.value
+            val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
+            val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+            val _ = InboundShareStager.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
+                keepFilePath = activeStagedPath,
+                keepDirPath = activeBatchDir,
+            )
         }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
@@ -4571,6 +4580,7 @@ class ViewerHost(
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
             chatDrafts.clearAll()
+            pendingInboundTextShare.value = null
         }
         quickRoutineRunner.stop("Session ended")
         outboundChatQueue.clear()
@@ -4901,6 +4911,20 @@ class ViewerHost(
      */
     fun handleExternalSlurl(rawUri: String): Boolean = uriRouter.route(rawUri, sourceLabel = null)
 
+    private fun cleanupStagedPendingUpload(upload: PendingInboundUpload?) {
+        when (upload) {
+            is PendingInboundUpload.StagedImage -> {
+                val _ = runCatching { java.io.File(upload.filePath).delete() }
+            }
+
+            is PendingInboundUpload.StagedImageBatch -> {
+                val _ = InboundShareStager.deleteBatchDirectory(upload.batchDirPath)
+            }
+
+            else -> Unit
+        }
+    }
+
     /** Routes a staged inbound `ACTION_SEND` image to `AssetUploadScreen` (or queues until login). */
     fun handleInboundSharedImage(
         filePath: String,
@@ -4908,6 +4932,7 @@ class ViewerHost(
         sourceAppLabel: String? = null,
     ) {
         bugReporter.recordBreadcrumb("share", "Inbound shared image queued: $displayName")
+        cleanupStagedPendingUpload(pendingInboundUpload.value)
         pendingInboundUpload.value =
             PendingInboundUpload.StagedImage(
                 filePath = filePath,
@@ -4919,22 +4944,141 @@ class ViewerHost(
         }
     }
 
-    /** Routes non-SLURL inbound `ACTION_SEND` text into `AssetUploadScreen` in Notecard mode. */
-    fun handleInboundSharedText(
-        text: String,
-        subject: String? = null,
+    /** Routes a staged inbound `ACTION_SEND_MULTIPLE` image batch to `AssetUploadScreen` (or queues until login). */
+    fun handleInboundSharedImageBatch(
+        batchDirPath: String,
+        items: List<PendingInboundUpload.StagedImageItem>,
+        sourceAppLabel: String? = null,
     ) {
-        val clean = text.trim()
-        if (clean.isEmpty()) return
-        bugReporter.recordBreadcrumb("share", "Inbound shared text queued for Notecard upload")
+        if (items.isEmpty()) return
+        bugReporter.recordBreadcrumb("share", "Inbound shared image batch queued: ${items.size} items")
+        cleanupStagedPendingUpload(pendingInboundUpload.value)
         pendingInboundUpload.value =
-            PendingInboundUpload.SharedText(
-                text = clean,
-                subject = subject,
+            PendingInboundUpload.StagedImageBatch(
+                batchDirPath = batchDirPath,
+                items = items,
+                sourceAppLabel = sourceAppLabel,
             )
         if (session.state.value == ConnectionState.CONNECTED) {
             requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
         }
+    }
+
+    /**
+     * Queues non-SLURL inbound `ACTION_SEND` plain text for the in-app destination sheet
+     * (or holds it until sign-in when disconnected).
+     */
+    fun handleInboundSharedText(
+        text: String,
+        subject: String? = null,
+        sourceAppLabel: String? = null,
+    ) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        bugReporter.recordBreadcrumb("share", "Inbound shared text queued for destination sheet")
+        pendingInboundTextShare.value =
+            PendingInboundTextShare(
+                text = clean,
+                subject = subject,
+                sourceAppLabel = sourceAppLabel,
+                directShareTarget = null,
+            )
+    }
+
+    /**
+     * Routes Direct Share plain text directly into the target IM or Group Chat composer via
+     * [ChatDraftStore] (pre-filling without auto-sending), or queues until sign-in.
+     */
+    fun handleDirectShareText(
+        target: DirectShareTarget,
+        text: String,
+        subject: String? = null,
+        sourceAppLabel: String? = null,
+    ) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        bugReporter.recordBreadcrumb("share", "Direct Share text routed to $target")
+        if (session.state.value == ConnectionState.CONNECTED) {
+            applyDirectShareText(target = target, text = clean)
+        } else {
+            pendingInboundTextShare.value =
+                PendingInboundTextShare(
+                    text = clean,
+                    subject = subject,
+                    sourceAppLabel = sourceAppLabel,
+                    directShareTarget = target,
+                )
+        }
+    }
+
+    private fun applyDirectShareText(
+        target: DirectShareTarget,
+        text: String,
+    ) {
+        when (target) {
+            is DirectShareTarget.PrivateIm -> {
+                val label = session.knownName(target.peerId)?.takeIf { it.isNotBlank() } ?: "Resident"
+                chatDrafts.setDraft(ChatDraftKey.Im(target.peerId), text)
+                imTarget.value = target.peerId to label
+                requestAppNavigation(tab = "CHAT")
+            }
+
+            is DirectShareTarget.GroupChat -> {
+                val label = session.groups.value.firstOrNull { it.id == target.groupId }?.name?.takeIf { it.isNotBlank() }
+                    ?: "Group"
+                chatDrafts.setDraft(ChatDraftKey.Group(target.groupId), text)
+                groupTarget.value = target.groupId to label
+                requestAppNavigation(tab = "CHAT")
+            }
+        }
+    }
+
+    fun routePendingShareToLocalChat() {
+        val share = pendingInboundTextShare.value ?: return
+        pendingInboundTextShare.value = null
+        chatDrafts.setDraft(ChatDraftKey.Local, share.text)
+        chatTabTarget.value = (++chatNavSeq) to 0
+        requestAppNavigation(tab = "CHAT")
+    }
+
+    fun routePendingShareToIm(
+        peerId: UUID,
+        displayName: String,
+    ) {
+        val share = pendingInboundTextShare.value ?: return
+        pendingInboundTextShare.value = null
+        chatDrafts.setDraft(ChatDraftKey.Im(peerId), share.text)
+        imTarget.value = peerId to displayName
+        requestAppNavigation(tab = "CHAT")
+    }
+
+    fun routePendingShareToGroup(
+        groupId: UUID,
+        groupName: String,
+    ) {
+        val share = pendingInboundTextShare.value ?: return
+        pendingInboundTextShare.value = null
+        chatDrafts.setDraft(ChatDraftKey.Group(groupId), share.text)
+        groupTarget.value = groupId to groupName
+        requestAppNavigation(tab = "CHAT")
+    }
+
+    fun routePendingShareToNotecard() {
+        val share = pendingInboundTextShare.value ?: return
+        pendingInboundTextShare.value = null
+        cleanupStagedPendingUpload(pendingInboundUpload.value)
+        pendingInboundUpload.value =
+            PendingInboundUpload.SharedText(
+                text = share.text,
+                subject = share.subject,
+            )
+        if (session.state.value == ConnectionState.CONNECTED) {
+            requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        }
+    }
+
+    fun dismissPendingInboundTextShare() {
+        pendingInboundTextShare.value = null
     }
 
     /** Handles static and dynamic Android launcher shortcut intents with safe disconnected queuing. */
@@ -4996,15 +5140,19 @@ class ViewerHost(
     }
 
     fun dismissPendingInboundActions() {
-        val currentUpload = pendingInboundUpload.value
-        if (currentUpload is PendingInboundUpload.StagedImage) {
-            val _ = runCatching { java.io.File(currentUpload.filePath).delete() }
-        }
+        cleanupStagedPendingUpload(pendingInboundUpload.value)
         pendingInboundUpload.value = null
+        pendingInboundTextShare.value = null
         pendingShortcutAction.value = null
     }
 
     private fun flushPendingInboundActionsOnConnect() {
+        val pendingText = pendingInboundTextShare.value
+        val directTarget = pendingText?.directShareTarget
+        if (pendingText != null && directTarget != null) {
+            pendingInboundTextShare.value = null
+            applyDirectShareText(target = directTarget, text = pendingText.text)
+        }
         if (pendingInboundUpload.value != null) {
             requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
         }
