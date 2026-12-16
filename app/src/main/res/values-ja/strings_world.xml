@@ -617,6 +617,7 @@
     <string name="world_phototools_atmosphere_aurora">大気とオーロラ</string>
     <string name="world_phototools_aurora_dynamic_weather">オーロラの動的天気</string>
     <string name="world_phototools_bloom_strength">ブルーム強度</string>
+    <string name="world_phototools_camera_preset_name">カメラプリセット名</string>
     <string name="world_phototools_camera_roll">カメラロール</string>
     <string name="world_phototools_cinematic_look_studio">シネマティックルック&amp;スタジオ</string>
     <string name="world_phototools_delete_look">ルックを削除</string>
@@ -629,6 +630,7 @@
     <string name="world_phototools_lightning_activity">避雷活動</string>
     <string name="world_phototools_look_name">ルック名</string>
     <string name="world_phototools_midtones">ミッドトーン</string>
+    <string name="world_phototools_overwrite_preset">プリセットを上書き</string>
     <string name="world_phototools_precipitation_intensity">妊娠の強度</string>
     <string name="world_phototools_quality_aa_label">アンチエイリアシング</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO、TAA、SSRは、バッテリーセーバーがアクティブにしている間、乱用しています。</string>

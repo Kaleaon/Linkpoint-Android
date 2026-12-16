@@ -667,6 +667,7 @@
     <string name="world_phototools_atmosphere_aurora">الغلاف الجوي والشفق القطبي</string>
     <string name="world_phototools_aurora_dynamic_weather">الطقس الديناميكي للشفق</string>
     <string name="world_phototools_bloom_strength">قوة التوهج</string>
+    <string name="world_phototools_camera_preset_name">اسم إعداد الكاميرا المسبق</string>
     <string name="world_phototools_camera_roll">آلة تصوير</string>
     <string name="world_phototools_cinematic_look_studio">المظهر السينمائي والاستوديو</string>
     <string name="world_phototools_delete_look">حذف المظهر</string>
@@ -679,6 +680,7 @@
     <string name="world_phototools_lightning_activity">نشاط البرق</string>
     <string name="world_phototools_look_name">اسم المظهر</string>
     <string name="world_phototools_midtones">الدرجات المتوسطة</string>
+    <string name="world_phototools_overwrite_preset">استبدال الإعداد المسبق</string>
     <string name="world_phototools_precipitation_intensity">كثافة التهطال</string>
     <string name="world_phototools_quality_aa_label">تنعيم الحواف</string>
     <string name="world_phototools_quality_battery_saver_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل موفر البطارية.</string>
