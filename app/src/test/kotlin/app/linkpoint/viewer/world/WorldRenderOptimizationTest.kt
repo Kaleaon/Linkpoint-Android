@@ -1708,9 +1708,8 @@ class WorldRenderOptimizationTest {
             rendererSrc.contains(".gamutMapping(!colorGradingProfile.wideColorGamutEnabled)"),
         )
         assertTrue(
-            "WorldRenderer must sync planarMirrorPass exposure, invalidate cached mirror targets when exposure changes, and keep localProbeCapturePass at fixed baseline exposure",
-            "planarMirrorPass.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)" in rendererSrc &&
-                "planarMirrorTargetValid = false" in rendererSrc &&
+            "WorldRenderer must keep planarMirrorPass and localProbeCapturePass at fixed baseline exposure",
+            "planarMirrorPass.setExposure(" !in rendererSrc &&
                 "localProbeCapturePass.setExposure(" !in rendererSrc,
         )
 
@@ -1722,13 +1721,12 @@ class WorldRenderOptimizationTest {
 
         val planarMirrorSrc = readWorldSource("PlanarMirrorPass.kt")
         assertTrue(
-            "PlanarMirrorPass must initialize camera.setExposure with FilamentRenderPolicy 1.0 baseline constants, expose setExposure, apply oblique clipping via setCustomProjection with setProjection fallback, and keep offscreen view flags",
+            "PlanarMirrorPass must keep camera.setExposure fixed at FilamentRenderPolicy 1.0 baseline constants without setExposure, apply oblique clipping via setCustomProjection with setProjection fallback, and keep offscreen view flags",
             "camera.setExposure(" in planarMirrorSrc &&
                 "FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP" in planarMirrorSrc &&
                 "FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS" in planarMirrorSrc &&
                 "FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO" in planarMirrorSrc &&
-                "fun setExposure(aperture: Float, shutterSpeed: Float, sensitivity: Float)" in planarMirrorSrc &&
-                "fun setExposure(plan: FilamentCameraExposurePlan)" in planarMirrorSrc &&
+                "fun setExposure(" !in planarMirrorSrc &&
                 "PlanarMirrorMath.buildPerspectiveProjectionMatrix(" in planarMirrorSrc &&
                 "PlanarMirrorMath.buildObliqueProjectionMatrix(" in planarMirrorSrc &&
                 "camera.setCustomProjection(" in planarMirrorSrc &&
