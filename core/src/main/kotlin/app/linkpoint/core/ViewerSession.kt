@@ -10102,7 +10102,11 @@ class ViewerSession(
             allowTrash = allowTrash,
         )
         if (existing.parentId == newParentId) return
-        inventoryRepository().moveCategory(folderId.toString(), newParentId.toString())
+        inventoryRepository().moveCategory(
+            folderId = folderId.toString(),
+            targetFolderId = newParentId.toString(),
+            sourceParentFolderId = existing.parentId.toString(),
+        )
         updateInventoryState { st, _ ->
             val latest = st.folders[folderId] ?: existing
             st.copy(folders = st.folders + (folderId to latest.copy(parentId = newParentId)))
@@ -10130,8 +10134,11 @@ class ViewerSession(
 
     suspend fun removeInventoryFolderAsync(folderId: UUID) {
         requireConnected()
-        requireMutableFolder(folderId)
-        inventoryRepository().deleteFolder(folderId.toString())
+        val existing = requireMutableFolder(folderId)
+        inventoryRepository().deleteFolder(
+            folderId = folderId.toString(),
+            parentFolderId = existing.parentId.toString(),
+        )
         updateInventoryState { st, index ->
             val removedIds = st.subtreeFolderIds(folderId)
             for (fid in removedIds) {
@@ -10433,9 +10440,10 @@ class ViewerSession(
         allowTrash: Boolean,
     ) {
         requireConnected()
-        _inventory.value.findItem(itemId)?.let { source ->
+        val source = _inventory.value.findItem(itemId)
+        source?.let {
             requireNotLibraryItem(
-                source,
+                it,
                 if (allowTrash) {
                     "Library items are read-only and cannot be moved to Trash."
                 } else {
@@ -10443,7 +10451,7 @@ class ViewerSession(
                 },
             )
             requireItemNotInCurrentOutfit(
-                source,
+                it,
                 if (allowTrash) {
                     "Items in Current Outfit cannot be moved to Trash directly. Take off or detach the worn item instead."
                 } else {
@@ -10456,7 +10464,12 @@ class ViewerSession(
             allowTrash = allowTrash,
         )
         val cleanName = newName.trim().take(63)
-        inventoryRepository().moveItem(itemId.toString(), newFolderId.toString(), cleanName)
+        inventoryRepository().moveItem(
+            itemId = itemId.toString(),
+            targetFolderId = newFolderId.toString(),
+            newName = cleanName,
+            sourceParentFolderId = source?.parentId?.toString(),
+        )
         updateInventoryState { st, index ->
             var moved: InventoryItem? = null
             val stripped = st.items.mapValues { (_, list) ->
@@ -10720,17 +10733,21 @@ class ViewerSession(
 
     suspend fun removeInventoryItemAsync(itemId: UUID) {
         requireConnected()
-        _inventory.value.findItem(itemId)?.let { source ->
+        val source = _inventory.value.findItem(itemId)
+        source?.let {
             requireNotLibraryItem(
-                source,
+                it,
                 "Library items are read-only and cannot be deleted.",
             )
             requireItemNotInCurrentOutfit(
-                source,
+                it,
                 "Items in Current Outfit cannot be deleted directly. Take off or detach the worn item instead.",
             )
         }
-        inventoryRepository().deleteItem(itemId.toString())
+        inventoryRepository().deleteItem(
+            itemId = itemId.toString(),
+            parentFolderId = source?.parentId?.toString(),
+        )
         updateInventoryState { st, index ->
             index.remove(itemId)
             st.copy(items = st.items.mapValues { (_, list) -> list.filterNot { it.id == itemId } })
