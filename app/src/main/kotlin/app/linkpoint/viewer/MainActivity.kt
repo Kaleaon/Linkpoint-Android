@@ -349,6 +349,7 @@ class MainActivity :
                 worldInput = host.worldInput,
                 worldHaptics = host.worldHaptics,
                 releasePointerCapture = ::releaseWindowPointerCapture,
+                haltMovement = host.session::haltMovement,
             )
         }
     }
@@ -669,12 +670,14 @@ internal fun handleWindowFocusChanged(
     worldInput: app.linkpoint.viewer.input.WorldInputController,
     worldHaptics: app.linkpoint.viewer.ui.components.WorldHapticEngine? = null,
     releasePointerCapture: () -> Unit = {},
+    haltMovement: () -> Unit = {},
 ) {
     worldInput.setWindowHasFocus(hasFocus)
     if (!hasFocus) {
         releasePointerCapture()
         worldInput.clearHeld()
         worldHaptics?.cancelAll()
+        haltMovement()
     }
 }
 

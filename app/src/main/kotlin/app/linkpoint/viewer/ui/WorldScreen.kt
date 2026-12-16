@@ -153,6 +153,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -1907,11 +1908,16 @@ fun WorldScreen(
     }
 
     val owner = LocalLifecycleOwner.current
+    val windowInfo = LocalWindowInfo.current
     val latestIsInPip by rememberUpdatedState(isInPip)
     var isLifecycleResumed by remember(owner) {
         mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
     val isWorldResumed = isActive && isLifecycleResumed
+    val isWorldInputActive = shouldDispatchWorldInput(
+        isWorldResumed = isWorldResumed,
+        isWindowFocused = windowInfo.isWindowFocused,
+    )
     val gyroViewfinder = remember(ctx, hostWindowView) {
         HandheldGyroViewfinderController(
             context = ctx,
@@ -2327,8 +2333,8 @@ fun WorldScreen(
     }
 
     // Smooth ~60 Hz (or 30 Hz when power/adaptive capped) look/turn/zoom + immediate-edge & 10 Hz simulator AgentUpdate movement dispatch.
-    LaunchedEffect(isWorldResumed, renderer) {
-        if (!isWorldResumed) {
+    LaunchedEffect(isWorldInputActive, renderer) {
+        if (!isWorldInputActive) {
             haltWorldInputs()
             return@LaunchedEffect
         }
@@ -6796,6 +6802,11 @@ internal fun remapHardwareMovementPulseForCameraMode(
 } else {
     action
 }
+
+internal fun shouldDispatchWorldInput(
+    isWorldResumed: Boolean,
+    isWindowFocused: Boolean,
+): Boolean = isWorldResumed && isWindowFocused
 
 internal fun shouldShowReleaseKeysChip(scriptControls: ScriptControlState): Boolean = scriptControls.hasCapturedControls
 
