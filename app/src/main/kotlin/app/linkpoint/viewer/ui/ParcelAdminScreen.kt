@@ -1814,7 +1814,9 @@ internal fun ParcelBoundsSelectorSection(
 
         // Interaction mode & zoom/reset controls (all >= 48dp touch targets)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1825,6 +1827,8 @@ internal fun ParcelBoundsSelectorSection(
                 } else {
                     ThemedButtonVariant.OUTLINED
                 },
+                selected = dragMode == ParcelGridDragMode.SELECT,
+                semanticsRole = Role.RadioButton,
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -1839,6 +1843,8 @@ internal fun ParcelBoundsSelectorSection(
                 } else {
                     ThemedButtonVariant.OUTLINED
                 },
+                selected = dragMode == ParcelGridDragMode.PAN,
+                semanticsRole = Role.RadioButton,
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
