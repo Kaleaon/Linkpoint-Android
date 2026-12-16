@@ -4,7 +4,6 @@ import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.FlexibleParams
-import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
@@ -767,12 +766,6 @@ class GlesDynamicPoseCacheTest {
             tracker.stateFor(av.localId)!!.poseRevision += 1L
         }
 
-        val fakeDecoded = LlMesh.Decoded(
-            lod = "high_lod",
-            faces = AvatarBodyMesh.FACES,
-            hasSkin = true,
-            skin = AvatarBodyMesh.SKIN,
-        )
         fun makeRiggedAttachDrawn(
             localId: Long,
             ownerId: Long,
@@ -787,7 +780,8 @@ class GlesDynamicPoseCacheTest {
             isBodyAttachment = true,
             isRiggedAttachment = true,
             isGpuSkinned = isGpuSkinned,
-            riggedDecoded = fakeDecoded,
+            riggedSkin = AvatarBodyMesh.SKIN,
+            cpuSkinningFaces = if (isGpuSkinned) null else AvatarBodyMesh.FACES,
         )
 
         val dCpuNear = makeRiggedAttachDrawn(101L, nearAvatar.localId, isGpuSkinned = false)

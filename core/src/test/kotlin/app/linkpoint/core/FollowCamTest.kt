@@ -178,6 +178,94 @@ class FollowCamTest {
         assertNull(stack.applyProperties(hudId, listOf(Incoming.FollowCamProperty(FollowCamParam.ACTIVE, 0f))))
     }
 
+    @Test
+    fun sourceStackRetainObjectsPreservesOrderAndFallsBackWhenTopPruned() {
+        val stack = FollowCamSourceStack()
+        val hudId = UUID.randomUUID()
+        val vehicleId = UUID.randomUUID()
+        val stationaryId = UUID.randomUUID()
+
+        val _ = stack.applyProperties(
+            hudId,
+            listOf(
+                Incoming.FollowCamProperty(FollowCamParam.ACTIVE, 1f),
+                Incoming.FollowCamProperty(FollowCamParam.DISTANCE, 6f),
+            ),
+        )
+        val _ = stack.applyProperties(
+            vehicleId,
+            listOf(
+                Incoming.FollowCamProperty(FollowCamParam.ACTIVE, 1f),
+                Incoming.FollowCamProperty(FollowCamParam.DISTANCE, 12f),
+            ),
+        )
+        val topBefore = stack.applyProperties(
+            stationaryId,
+            listOf(
+                Incoming.FollowCamProperty(FollowCamParam.ACTIVE, 1f),
+                Incoming.FollowCamProperty(FollowCamParam.DISTANCE, 20f),
+            ),
+        )
+        assertEquals(stationaryId, topBefore!!.sourceObjectId)
+        assertEquals(3, stack.size)
+
+        // Prune stationary old-region source while keeping HUD and vehicle -> falls back to vehicle (most recent survivor).
+        val afterPrune = stack.retainObjects(setOf(hudId, vehicleId))
+        assertNotNull(afterPrune)
+        assertEquals(vehicleId, afterPrune!!.sourceObjectId)
+        assertEquals(12f, afterPrune.distance, 1e-5f)
+        assertEquals(setOf(hudId, vehicleId), stack.objectIds())
+
+        // Clearing vehicle falls back to HUD, confirming stack order was preserved.
+        val afterClearVehicle = stack.clearObject(vehicleId)
+        assertNotNull(afterClearVehicle)
+        assertEquals(hudId, afterClearVehicle!!.sourceObjectId)
+        assertEquals(6f, afterClearVehicle.distance, 1e-5f)
+    }
+
+    @Test
+    fun sourceStackRetainObjectsEmptySetClearsAllAndHandlesInactiveSurvivors() {
+        val stack = FollowCamSourceStack()
+        val inactiveHudId = UUID.randomUUID()
+        val activeStationaryId = UUID.randomUUID()
+
+        assertNull(
+            stack.applyProperties(
+                inactiveHudId,
+                listOf(
+                    Incoming.FollowCamProperty(FollowCamParam.ACTIVE, 0f),
+                    Incoming.FollowCamProperty(FollowCamParam.DISTANCE, 8f),
+                ),
+            ),
+        )
+        val activeTop = stack.applyProperties(
+            activeStationaryId,
+            listOf(
+                Incoming.FollowCamProperty(FollowCamParam.ACTIVE, 1f),
+                Incoming.FollowCamProperty(FollowCamParam.DISTANCE, 15f),
+            ),
+        )
+        assertEquals(activeStationaryId, activeTop!!.sourceObjectId)
+
+        // Retaining only the inactive HUD removes the active stationary entry and yields null active snapshot.
+        assertNull(stack.retainObjects(setOf(inactiveHudId)))
+        assertEquals(setOf(inactiveHudId), stack.objectIds())
+        assertEquals(1, stack.size)
+
+        // Re-activating the surviving HUD preserves its previously configured distance.
+        val reactivated = stack.applyProperties(
+            inactiveHudId,
+            listOf(Incoming.FollowCamProperty(FollowCamParam.ACTIVE, 1f)),
+        )
+        assertNotNull(reactivated)
+        assertEquals(8f, reactivated!!.distance, 1e-5f)
+
+        // Retaining an empty set clears the entire stack.
+        assertNull(stack.retainObjects(emptySet()))
+        assertEquals(0, stack.size)
+        assertTrue(stack.objectIds().isEmpty())
+    }
+
     // ---- FollowCamController math & CameraRig integration ---------------------------------------
 
     @Test
