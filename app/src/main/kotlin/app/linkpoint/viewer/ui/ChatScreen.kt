@@ -2131,6 +2131,31 @@ private fun GroupsChat(
         byId.values.toList()
     }
 
+    var groupSearchQuery by remember { mutableStateOf("") }
+    var groupSortMode by remember { mutableStateOf(GroupListSortMode.RECENT_ACTIVITY) }
+
+    val displayedGroups = remember(
+        allGroups,
+        groupSearchQuery,
+        groupSortMode,
+        activeSessions,
+        groupChat,
+        groupNotices,
+        unreadGroups,
+        unreadGroupNotices,
+    ) {
+        GroupListSortFilter.filterAndSort(
+            groups = allGroups,
+            query = groupSearchQuery,
+            sortMode = groupSortMode,
+            activeSessions = activeSessions,
+            groupChat = groupChat,
+            groupNotices = groupNotices,
+            unreadChatCounts = unreadGroups,
+            unreadNoticeCounts = unreadGroupNotices,
+        )
+    }
+
     val gid = openGroupId
     val look = LocalLinkpointLook.current
 
@@ -2143,7 +2168,7 @@ private fun GroupsChat(
                     .testTag("group_chat_live_region"),
             )
         }
-        if (look.look.chips && allGroups.isNotEmpty()) {
+        if (look.look.chips && displayedGroups.isNotEmpty()) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
@@ -2157,7 +2182,7 @@ private fun GroupsChat(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    for (g in allGroups) {
+                    for (g in displayedGroups) {
                         val isActive = gid == g.id
                         ThemedHudChip(
                             label = g.name.ifBlank { "—" },
@@ -2187,6 +2212,30 @@ private fun GroupsChat(
                 return
             }
 
+            GroupSearchAndSortControls(
+                query = groupSearchQuery,
+                onQueryChange = { groupSearchQuery = it },
+                sortMode = groupSortMode,
+                onSortModeChange = { groupSortMode = it },
+                worldInput = host.worldInput,
+                testTagPrefix = "group_chat",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+
+            if (displayedGroups.isEmpty()) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GroupEmptyFilterState(
+                        query = groupSearchQuery,
+                        onReset = { groupSearchQuery = "" },
+                        testTagPrefix = "group_chat",
+                    )
+                }
+                return
+            }
+
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.TopCenter,
@@ -2199,7 +2248,7 @@ private fun GroupsChat(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
-                    items(allGroups, key = { it.id }) { g ->
+                    items(displayedGroups, key = { it.id }) { g ->
                         val messages = groupChat[g.id].orEmpty()
                         val last = messages.lastOrNull()
                         val isActive = g.id in activeSessions
