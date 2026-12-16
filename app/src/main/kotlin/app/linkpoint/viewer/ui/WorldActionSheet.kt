@@ -84,6 +84,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -544,7 +545,7 @@ fun WorldActionSheet(
                 if (mediaFace != null) {
                     val activeMediaUrl = SharedMediaLogic.activeUrlFor(mediaFace.entry, mediaImpl)
                     val stateLabel = SharedMediaLogic.formatPlaybackState(mediaImpl?.state)
-                    Surface(
+                    ThemedClickableSurface(
                         onClick = { onOpenSharedMedia(hit, mediaFace.faceIndex) },
                         color = cs.surfaceContainerHigh,
                         shape = MaterialTheme.shapes.small,

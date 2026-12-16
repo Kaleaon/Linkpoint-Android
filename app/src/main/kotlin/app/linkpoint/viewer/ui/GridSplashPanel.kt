@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -174,7 +175,7 @@ fun GridSplashPanel(
         subtitle = liveInfo?.statusDescription ?: if (infoError != null) "Live status unavailable" else "Live Grid Splash & Destinations",
         modifier = modifier.testTag("grid_splash_panel"),
         headerActions = {
-            IconButton(
+            ThemedIconButton(
                 onClick = liveState.onRefresh,
                 modifier = Modifier.testTag("grid_splash_refresh").minimumInteractiveComponentSize(),
             ) {
@@ -376,7 +377,7 @@ fun GridSplashPanel(
                 headerFocusRequester = headerFocusRequester,
                 fillHeight = true,
                 headerActions = {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { webController.goBack() },
                         enabled = webController.canGoBack,
                         modifier = Modifier

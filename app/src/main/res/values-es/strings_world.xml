@@ -314,8 +314,10 @@
     <string name="world_build_studio_features_section_light">Luz puntual</string>
     <string name="world_build_studio_features_section_physics">Física</string>
     <string name="world_build_studio_features_section_projector">Proyector de luz</string>
+    <string name="world_build_studio_fix_invalid_numbers_status">Corrige los campos numéricos no válidos antes de aplicar</string>
     <string name="world_build_studio_hide_uuid">Ocultar UUID</string>
     <string name="world_build_studio_inspect">Inspeccionar</string>
+    <string name="world_build_studio_invalid_number_error">Número no válido</string>
     <string name="world_build_studio_invalid_uuid_error">Ingrese un UUID válido de 36 caracteres o elija el Inventario.</string>
     <string name="world_build_studio_link">Enlace</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Cargando contenido de objetos del simulador…</string>
@@ -558,6 +560,7 @@
     <string name="world_map_go">Vamos.</string>
     <string name="world_map_ground_default_hint">Suelo predeterminado (%1$d m)</string>
     <string name="world_map_hud_coords">Red %1$d, %2$d · z%3$d</string>
+    <string name="world_map_invalid_coordinate_error">Número no válido</string>
     <string name="world_map_jump_dialog_title">Ir a coordenadas del grid</string>
     <string name="world_map_jump_go">Ir</string>
     <string name="world_map_jump_grid_x">Red X (0–65535)</string>
