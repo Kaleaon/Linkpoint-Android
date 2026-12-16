@@ -47,24 +47,21 @@ object SharedSceneCuller {
     /** Re-entry hysteresis multiplier (15%): cull below `minPx`, re-enter only above `minPx * 1.15f`. */
     const val SIZE_CULL_HYSTERESIS_FACTOR = 1.15f
 
-    /** Conservative minimum bounding radius for mesh/animesh attachments whose `SimObject.scale` may be normalized. */
-    const val MESH_ATTACHMENT_MIN_RADIUS = 0.25f
-
     const val DEFAULT_FOV_Y_DEGREES = 60f
 
     private fun worldObjectRadius(o: SimObject): Float = (0.5f * o.scale.length()).coerceAtLeast(1f)
 
     internal fun rawBoundingRadius(o: SimObject): Float = 0.5f * o.scale.length()
 
-    internal fun attachmentSizeCullRadius(o: SimObject, attachRoot: SimObject): Float {
-        val base = maxOf(rawBoundingRadius(o), rawBoundingRadius(attachRoot))
-        val isMeshOrAnimesh =
-            o.sculpt?.kind == SculptKind.MESH ||
-                o.isAnimesh ||
-                attachRoot.sculpt?.kind == SculptKind.MESH ||
-                attachRoot.isAnimesh
-        return if (isMeshOrAnimesh) maxOf(base, MESH_ATTACHMENT_MIN_RADIUS) else base
-    }
+    internal fun attachmentSizeCullRadius(o: SimObject, attachRoot: SimObject): Float = maxOf(rawBoundingRadius(o), rawBoundingRadius(attachRoot))
+
+    internal fun isSizeCullExemptAttachment(o: SimObject, attachRoot: SimObject, scene: SceneStore): Boolean = o.sculpt?.kind == SculptKind.MESH ||
+        attachRoot.sculpt?.kind == SculptKind.MESH ||
+        o.isAnimesh ||
+        attachRoot.isAnimesh ||
+        scene.animeshRoot(o) != null
+
+    internal fun isSizeCullExemptWorldAnimesh(o: SimObject, scene: SceneStore): Boolean = o.isAnimesh || scene.animeshRoot(o) != null
 
     internal fun isSizeCullExemptFunctional(o: SimObject): Boolean = o.isLight ||
         o.isReflectionProbe ||
@@ -250,7 +247,9 @@ object SharedSceneCuller {
                 ) {
                     continue
                 }
-                if (sizeCull.shouldCull(
+                if (sizeCull.enabled &&
+                    !isSizeCullExemptAttachment(o, attachRoot, scene) &&
+                    sizeCull.shouldCull(
                         obj = o,
                         radius = attachmentSizeCullRadius(o, attachRoot),
                         d2 = d2,
@@ -309,7 +308,9 @@ object SharedSceneCuller {
             ) {
                 continue
             }
-            if (sizeCull.shouldCull(
+            if (sizeCull.enabled &&
+                !isSizeCullExemptWorldAnimesh(o, scene) &&
+                sizeCull.shouldCull(
                     obj = o,
                     radius = rawBoundingRadius(o),
                     d2 = d2,
@@ -469,7 +470,9 @@ object SharedSceneCuller {
                 ) {
                     continue
                 }
-                if (sizeCull.shouldCull(
+                if (sizeCull.enabled &&
+                    !isSizeCullExemptAttachment(attObj, attachRoot, scene) &&
+                    sizeCull.shouldCull(
                         obj = attObj,
                         radius = attachmentSizeCullRadius(attObj, attachRoot),
                         d2 = d2,
@@ -541,7 +544,9 @@ object SharedSceneCuller {
             ) {
                 continue
             }
-            if (sizeCull.shouldCull(
+            if (sizeCull.enabled &&
+                !isSizeCullExemptWorldAnimesh(o, scene) &&
+                sizeCull.shouldCull(
                     obj = o,
                     radius = rawBoundingRadius(o),
                     d2 = d2,
