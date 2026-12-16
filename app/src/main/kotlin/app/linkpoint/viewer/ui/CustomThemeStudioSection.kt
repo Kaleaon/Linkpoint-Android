@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +46,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -301,6 +304,7 @@ internal fun CustomThemeStudioTabContent(
                 },
                 singleLine = true,
                 placeholder = { Text(stringResource(R.string.theme_studio_name_placeholder)) },
+                accessibilityLabel = stringResource(R.string.theme_studio_name_label),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -679,6 +683,8 @@ internal fun TokenColorPickerDialog(
                     onValueChange = { applyHsv(hue, saturation, it) },
                 )
 
+                val normalizedCurrentHex = CustomThemeCodec.colorToHex(currentColor)
+                val swatchShape = MaterialTheme.shapes.extraSmall
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -690,22 +696,21 @@ internal fun TokenColorPickerDialog(
                         ) {
                             for (swatch in rowSwatches) {
                                 val presetColor = CustomThemeCodec.parseHexToColor(swatch.hex) ?: cs.surface
-                                val swatchShape = MaterialTheme.shapes.extraSmall
                                 val swatchDescription = stringResource(
                                     R.string.theme_studio_swatch_cd,
                                     stringResource(swatch.nameRes),
                                     swatch.hex,
                                 )
+                                val isSelected = normalizedCurrentHex.equals(swatch.hex, ignoreCase = true)
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .height(48.dp)
+                                        .widthIn(min = 48.dp)
+                                        .heightIn(min = 48.dp)
                                         .clip(swatchShape)
-                                        .background(presetColor)
-                                        .border(1.dp, cs.outlineVariant, swatchShape)
                                         .semantics {
                                             contentDescription = swatchDescription
+                                            selected = isSelected
                                         }
                                         .clickable(role = Role.Button) {
                                             performUiAudio(UiInteractionSound.SELECTION_TICK)
@@ -713,7 +718,21 @@ internal fun TokenColorPickerDialog(
                                             applyHsv(hsv[0], hsv[1], hsv[2])
                                         }
                                         .testTag("color_picker_swatch_${swatch.hex.removePrefix("#").lowercase(Locale.ROOT)}"),
-                                )
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(32.dp)
+                                            .clip(swatchShape)
+                                            .background(presetColor)
+                                            .border(
+                                                width = if (isSelected) 2.dp else 1.dp,
+                                                color = if (isSelected) cs.primary else cs.outlineVariant,
+                                                shape = swatchShape,
+                                            ),
+                                    )
+                                }
                             }
                         }
                     }

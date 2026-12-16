@@ -707,6 +707,10 @@
     <string name="qs_tile_away_label">Linkpoint 远去</string>
     <string name="qs_tile_busy_label">Linkpoint 忙碌</string>
     <string name="qs_tile_content_description">%1$s，%2$s</string>
+    <string name="qs_tile_privacy_shield_label">隐私护盾</string>
+    <string name="qs_tile_privacy_shield_off">已关闭</string>
+    <string name="qs_tile_privacy_shield_on">已保护</string>
+    <string name="qs_tile_privacy_shield_recording">自动（录屏中）</string>
     <string name="qs_tile_voice_mic_live">麦克风开启</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 语音</string>
     <string name="qs_tile_voice_off">语音关闭</string>

@@ -749,6 +749,10 @@
     <string name="qs_tile_away_label">Ausente en Linkpoint</string>
     <string name="qs_tile_busy_label">Linkpoint Ocupado</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_privacy_shield_label">Escudo de privacidad</string>
+    <string name="qs_tile_privacy_shield_off">Desactivado</string>
+    <string name="qs_tile_privacy_shield_on">Protegido</string>
+    <string name="qs_tile_privacy_shield_recording">Auto (Grabando)</string>
     <string name="qs_tile_voice_mic_live">Micrófono activo</string>
     <string name="qs_tile_voice_mute_label">Voz Linkpoint</string>
     <string name="qs_tile_voice_off">Voz desactivada</string>
