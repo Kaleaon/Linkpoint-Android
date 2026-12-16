@@ -46,6 +46,8 @@
 #      files, and audit_r8_outputs.py / minifiedDebug references in .github/workflows/*.yml.
 #  15. Rejects bare apt-get invocations in .github/workflows/*.yml so Linux package
 #      installation uses retried noninteractive helper scripts.
+#  16. Enforces the minimal import-build file budget (<= 999 files, warning >= 900)
+#      via tools/ci/check_import_build_budget.py.
 
 set -euo pipefail
 
@@ -65,6 +67,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_main_merge_commit.sh"
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
+    "tools/ci/check_import_build_budget.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
@@ -243,6 +246,7 @@ fi
 
 ./tools/ci/check_pinned_actions.sh
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
+./tools/ci/check_import_build_budget.py --repo-root "$REPO_ROOT"
 
 python3 ./tools/ci/sort_string_catalogs.py --check
 

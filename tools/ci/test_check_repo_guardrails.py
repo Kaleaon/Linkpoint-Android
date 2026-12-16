@@ -1569,6 +1569,79 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             msg=f"Expected exit code 0 when apt-get appears only in a shell comment.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
 
+    def test_fails_when_import_build_budget_script_is_not_executable(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        script_path = fixture / "tools/ci/check_import_build_budget.py"
+        script_path.chmod(script_path.stat().st_mode & ~(stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("'tools/ci/check_import_build_budget.py' is not executable on disk", result.stderr)
+
+    def test_import_build_budget_below_threshold_passes_without_warning(self) -> None:
+        fixture = self._create_repo_fixture()
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("[check_import_build_budget] OK: import-build file count is", result.stdout)
+        self.assertIn("/ 999", result.stdout)
+        self.assertNotIn("::warning title=Import-build file budget warning::", result.stdout)
+
+    def test_import_build_budget_warns_at_900_files_and_exits_zero(self) -> None:
+        fixture = self._create_repo_fixture()
+        # Fixture already contains a handful of import-build files; add enough Kotlin files to land at 900.
+        baseline = self._run_guardrails(fixture)
+        self.assertEqual(baseline.returncode, 0)
+        kt_dir = fixture / "app/src/main/kotlin"
+        kt_dir.mkdir(parents=True, exist_ok=True)
+        # Count existing import-build files in the fixture via the script helper.
+        import sys
+        tools_ci = str(REPO_ROOT / "tools/ci")
+        if tools_ci not in sys.path:
+            sys.path.insert(0, tools_ci)
+        import check_import_build_budget as budget
+
+        existing = len(budget.enumerate_import_build_files(fixture))
+        needed = 900 - existing
+        self.assertGreater(needed, 0)
+        for i in range(needed):
+            (kt_dir / f"BudgetWarn{i:04d}.kt").write_text("", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0 at 900 files.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("::warning title=Import-build file budget warning::", result.stdout)
+        self.assertIn("[check_import_build_budget] WARNING: import-build file count is 900 / 999", result.stdout)
+        self.assertIn("99 files of headroom remaining", result.stdout)
+
+    def test_import_build_budget_fails_above_999_files(self) -> None:
+        fixture = self._create_repo_fixture()
+        kt_dir = fixture / "app/src/main/kotlin"
+        kt_dir.mkdir(parents=True, exist_ok=True)
+        import sys
+        tools_ci = str(REPO_ROOT / "tools/ci")
+        if tools_ci not in sys.path:
+            sys.path.insert(0, tools_ci)
+        import check_import_build_budget as budget
+
+        existing = len(budget.enumerate_import_build_files(fixture))
+        needed = 1000 - existing
+        self.assertGreater(needed, 0)
+        for i in range(needed):
+            (kt_dir / f"BudgetFail{i:04d}.kt").write_text("", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("::error title=Import-build file budget exceeded::", result.stderr)
+        self.assertIn("import-build file count is 1000 / 999", result.stderr)
+        self.assertIn("exceeded by 1 file", result.stderr)
+
 
 class _SynchronizedTestResult:
     """Thread-safe proxy around a unittest.TestResult."""
