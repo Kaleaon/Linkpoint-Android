@@ -114,7 +114,6 @@
     <string name="hud_layout_reset_button">Сбросить макет HUD</string>
     <string name="hud_layout_section_title">Наложения HUD и отступы</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Активный</string>
-    <string name="offline_grid_cached_grids_cleared_notice">Кэш для %1$s очищен.</string>
     <string name="offline_grid_cached_grids_title">Кэшированные гриды</string>
     <string name="outfits_avatar_health_card_subtitle">Остановить зависшие анимации, отозвать права скриптов или сбросить деформированный скелет</string>
     <string name="outfits_avatar_health_open_button">Открыть</string>
@@ -265,6 +264,8 @@
         <item quantity="other">Перехваченных элементов управления</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Закрыть «Здоровье аватара»</string>
+    <string name="world_avatar_health_experiences_subtitle">Просмотрите или отзовите разрешённые впечатления, анимирующие или телепортирующие ваш аватар</string>
+    <string name="world_avatar_health_experiences_title">Управление впечатлениями</string>
     <string name="world_avatar_health_force_appearance_subtitle">Перезапечь слои Bakes on Mesh и классическую одежду</string>
     <string name="world_avatar_health_force_appearance_title">Принудительно обновить внешность</string>
     <string name="world_avatar_health_full_reset_button">Полный сброс аватара</string>
@@ -739,11 +740,25 @@
     <string name="world_map_teleport_home">Телепорт домой</string>
     <string name="world_map_teleport_to">Телепорт в %1$s</string>
     <string name="world_map_teleport_to_region_or_slurl">Телепорт в регион или по SLurl</string>
+    <string name="world_minimap_about_land">О земле</string>
     <string name="world_minimap_altitude_above">Выше (+%1$dм)</string>
     <string name="world_minimap_altitude_below">Ниже (-%1$dм)</string>
     <string name="world_minimap_altitude_level">На уровне</string>
+    <string name="world_minimap_auto_center">Автоцентрирование</string>
     <string name="world_minimap_callout_dismiss_cd">Закрыть карточку жителя</string>
     <string name="world_minimap_callout_walk">Идти</string>
+    <string name="world_minimap_chat_rings">Кольца дальности чата</string>
+    <string name="world_minimap_menu_cd">Параметры миникарты</string>
+    <string name="world_minimap_recenter">В центр</string>
+    <string name="world_minimap_ring_chat">Кольцо чата</string>
+    <string name="world_minimap_ring_shout">Кольцо крика</string>
+    <string name="world_minimap_ring_whisper">Кольцо шёпота</string>
+    <string name="world_minimap_show_objects">Показать объекты</string>
+    <string name="world_minimap_show_parcels_for_sale">Показать участки на продажу</string>
+    <string name="world_minimap_show_property_lines">Показать границы участков</string>
+    <string name="world_minimap_stop_tracking">Остановить отслеживание</string>
+    <string name="world_minimap_track">Отслеживать</string>
+    <string name="world_minimap_world_map">Карта мира</string>
     <string name="world_movement_hide_cd">Скрыть джойстик движения</string>
     <string name="world_movement_reveal_cd">Показать джойстик движения</string>
     <string name="world_outfit_lookbook_add">Добавить</string>

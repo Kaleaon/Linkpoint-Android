@@ -63,6 +63,9 @@ object Msg {
 
     /** AvatarSitResponse: High 21, Trusted, Zerocoded (message_template.msg). Simulator approval/rejection and camera offsets for AgentRequestSit. */
     val AvatarSitResponse = high(21)
+
+    /** CameraConstraint: High 22, Trusted, Zerocoded (message_template.msg). Simulator camera collide plane `(nx, ny, nz, d)`. */
+    val CameraConstraint = high(22)
     val ParcelProperties = high(23)
 
     /** ParcelOverlay: High 24, Trusted, Zerocoded (message_template.msg). 4-quadrant 64x64 parcel ownership and boundary overlay grid. */
@@ -684,6 +687,18 @@ class WireWriter {
         f64(z)
     }
 
+    fun vec4(
+        x: Float,
+        y: Float,
+        z: Float,
+        w: Float,
+    ) = apply {
+        f32(x)
+        f32(y)
+        f32(z)
+        f32(w)
+    }
+
     /** A packed quaternion: x, y, z only; w is implied. */
     fun quat(
         x: Float,
@@ -795,6 +810,8 @@ class WireReader(
     fun vec3(): FloatArray = floatArrayOf(f32(), f32(), f32())
 
     fun vec3d(): DoubleArray = doubleArrayOf(f64(), f64(), f64())
+
+    fun vec4(): FloatArray = floatArrayOf(f32(), f32(), f32(), f32())
 
     fun bytes(n: Int): ByteArray = guard(n) { ByteArray(n).also { buf.get(it) } }
 
