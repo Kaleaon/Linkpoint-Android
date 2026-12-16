@@ -467,6 +467,28 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn("origin/tests-only", remaining_stale)
         self.assertNotIn("origin/misc/stale-unprotected", remaining_stale)
 
+    def test_import_build_and_tests_only_branches_are_always_protected(self) -> None:
+        self.assertTrue(prune_merged_branches.is_protected_branch("import-build", "main"))
+        self.assertTrue(prune_merged_branches.is_protected_branch("tests-only", "main"))
+
+        raw_branches = "\n".join(
+            [
+                "  origin/HEAD -> origin/main",
+                "  origin/main",
+                "  origin/import-build",
+                "  origin/tests-only",
+                "  origin/stitch/pr-assets",
+                "  origin/stitch/cleanup-me",
+            ]
+        )
+        parsed = prune_merged_branches.parse_remote_branches(
+            raw_branches,
+            remote="origin",
+            base_branch="main",
+            prefixes=("",),
+        )
+        self.assertEqual(parsed, ["stitch/cleanup-me"])
+
 
 if __name__ == "__main__":
     unittest.main()
