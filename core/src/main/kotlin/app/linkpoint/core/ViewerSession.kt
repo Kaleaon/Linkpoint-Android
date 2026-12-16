@@ -21378,19 +21378,19 @@ class ViewerSession(
     }
 
     /**
-     * Fetch the UTF-8 text of a task-inventory asset (such as a modifiable LSL script whose asset
-     * UUID is masked to `UUID(0, 0)` by the simulator) via UDP `TransferRequest`
-     * (`LLTST_SIM_INV_ITEM = 3`).
+     * Fetch the raw bytes of a task-inventory asset (such as a modifiable LSL script or prim
+     * notecard whose asset UUID is masked to `UUID(0, 0)` by the simulator) via UDP
+     * `TransferRequest` (`LLTST_SIM_INV_ITEM = 3`).
      *
      * Throws [java.io.IOException] if the simulator denies access, reports an error, or times out.
      */
-    suspend fun fetchTaskAssetText(
+    suspend fun fetchTaskAssetBytes(
         taskId: UUID,
         itemId: UUID,
         assetType: Int = 10,
         ownerId: UUID? = null,
         assetId: UUID? = null,
-    ): String {
+    ): ByteArray {
         requireConnected()
         val c = circuit ?: throw java.io.IOException("Not connected to simulator")
         val transferId = UUID.randomUUID()
@@ -21416,27 +21416,32 @@ class ViewerSession(
             val bytes = withTimeoutOrNull(udpTransferTimeoutMs) { pending.completion.await() }
             completed = pending.completion.isCompleted
             if (bytes != null) {
-                return String(bytes, Charsets.UTF_8)
+                return bytes
+            }
+            val (noun, capitalizedNoun) = when (assetType) {
+                10 -> "script" to "Script"
+                7 -> "notecard" to "Notecard"
+                else -> "asset" to "Asset"
             }
             val status = pending.failureStatus
             val message = when (status) {
                 Messages.TRANSFER_STATUS_INSUFFICIENT_PERMISSIONS ->
-                    "Simulator denied access to this script (insufficient permissions)"
+                    "Simulator denied access to this $noun (insufficient permissions)"
 
                 Messages.TRANSFER_STATUS_UNKNOWN_SOURCE ->
-                    "Script source was not found on the simulator"
+                    "$capitalizedNoun source was not found on the simulator"
 
                 Messages.TRANSFER_STATUS_ABORT ->
-                    "Simulator aborted the script transfer"
+                    "Simulator aborted the $noun transfer"
 
                 Messages.TRANSFER_STATUS_ERROR ->
-                    "Simulator reported an error while transferring the script"
+                    "Simulator reported an error while transferring the $noun"
 
                 null ->
-                    "Timed out waiting for script transfer from simulator"
+                    "Timed out waiting for $noun transfer from simulator"
 
                 else ->
-                    "Script transfer failed (status $status)"
+                    "$capitalizedNoun transfer failed (status $status)"
             }
             throw java.io.IOException(message)
         } finally {
@@ -21445,6 +21450,58 @@ class ViewerSession(
                 circuit?.send(Messages.transferAbort(transferId))
             }
         }
+    }
+
+    /**
+     * Fetch the UTF-8 text of a task-inventory asset (such as a modifiable LSL script whose asset
+     * UUID is masked to `UUID(0, 0)` by the simulator) via UDP `TransferRequest`
+     * (`LLTST_SIM_INV_ITEM = 3`).
+     *
+     * Throws [java.io.IOException] if the simulator denies access, reports an error, or times out.
+     */
+    suspend fun fetchTaskAssetText(
+        taskId: UUID,
+        itemId: UUID,
+        assetType: Int = 10,
+        ownerId: UUID? = null,
+        assetId: UUID? = null,
+    ): String = String(
+        fetchTaskAssetBytes(
+            taskId = taskId,
+            itemId = itemId,
+            assetType = assetType,
+            ownerId = ownerId,
+            assetId = assetId,
+        ),
+        Charsets.UTF_8,
+    )
+
+    /**
+     * Fetch and parse a task-inventory notecard (`AT_NOTECARD = 7`), preserving any
+     * `LLEmbeddedItems` block via [NotecardParser.parse].
+     *
+     * When [assetId] is present and non-null, fetches via the region's `ViewerAsset` capability
+     * ([fetchNotecardByAssetId]). When [assetId] is null or masked (`NULL_UUID`), falls back to
+     * UDP `TransferRequest` (`LLTST_SIM_INV_ITEM = 3`) via [fetchTaskAssetBytes].
+     */
+    suspend fun fetchTaskNotecard(
+        taskId: UUID,
+        itemId: UUID,
+        ownerId: UUID? = null,
+        assetId: UUID? = null,
+    ): ParsedNotecard {
+        val readableAssetId = assetId?.takeIf { it != Messages.NULL_UUID }
+        if (readableAssetId != null) {
+            return fetchNotecardByAssetId(readableAssetId)
+        }
+        val bytes = fetchTaskAssetBytes(
+            taskId = taskId,
+            itemId = itemId,
+            assetType = 7,
+            ownerId = ownerId,
+            assetId = null,
+        )
+        return NotecardParser.parse(bytes)
     }
 
     /**
