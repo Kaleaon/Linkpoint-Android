@@ -114,7 +114,6 @@
     <string name="hud_layout_reset_button">Restablecer diseño HUD</string>
     <string name="hud_layout_section_title">Superposiciones HUD y relleno</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Activo</string>
-    <string name="offline_grid_cached_grids_cleared_notice">Se borró la caché de %1$s.</string>
     <string name="offline_grid_cached_grids_title">Grids en caché</string>
     <string name="outfits_avatar_health_card_subtitle">Detén animaciones bloqueadas, revoca permisos de scripts o restablece un esqueleto deformado</string>
     <string name="outfits_avatar_health_open_button">Abrir</string>
@@ -260,6 +259,8 @@
         <item quantity="other">Controles capturados</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Cerrar Salud del avatar</string>
+    <string name="world_avatar_health_experiences_subtitle">Revisa o revoca Experiencias permitidas que animan o teletransportan a tu avatar</string>
+    <string name="world_avatar_health_experiences_title">Administrar Experiencias</string>
     <string name="world_avatar_health_force_appearance_subtitle">Rehornea capas Bakes on Mesh y prendas clásicas</string>
     <string name="world_avatar_health_force_appearance_title">Forzar actualización de apariencia</string>
     <string name="world_avatar_health_full_reset_button">Restablecimiento completo del avatar</string>
@@ -725,11 +726,25 @@
     <string name="world_map_teleport_home">Teletransportar a casa</string>
     <string name="world_map_teleport_to">Teleport a %1$s</string>
     <string name="world_map_teleport_to_region_or_slurl">Telepuerto a región o SLurl</string>
+    <string name="world_minimap_about_land">Acerca del terreno</string>
     <string name="world_minimap_altitude_above">Arriba (+%1$dm)</string>
     <string name="world_minimap_altitude_below">Abajo (-%1$dm)</string>
     <string name="world_minimap_altitude_level">Mismo nivel</string>
+    <string name="world_minimap_auto_center">Centrado automático</string>
     <string name="world_minimap_callout_dismiss_cd">Cerrar tarjeta del residente</string>
     <string name="world_minimap_callout_walk">Caminar</string>
+    <string name="world_minimap_chat_rings">Anillos de distancia de chat</string>
+    <string name="world_minimap_menu_cd">Opciones del minimapa</string>
+    <string name="world_minimap_recenter">Volver a centrar</string>
+    <string name="world_minimap_ring_chat">Anillo de chat</string>
+    <string name="world_minimap_ring_shout">Anillo de grito</string>
+    <string name="world_minimap_ring_whisper">Anillo de susurro</string>
+    <string name="world_minimap_show_objects">Mostrar objetos</string>
+    <string name="world_minimap_show_parcels_for_sale">Mostrar parcelas en venta</string>
+    <string name="world_minimap_show_property_lines">Mostrar líneas de propiedad</string>
+    <string name="world_minimap_stop_tracking">Dejar de rastrear</string>
+    <string name="world_minimap_track">Rastrear</string>
+    <string name="world_minimap_world_map">Mapa del mundo</string>
     <string name="world_movement_hide_cd">Ocultar la almohadilla de movimiento</string>
     <string name="world_movement_reveal_cd">Mostrar almohadilla de movimiento</string>
     <string name="world_outfit_lookbook_add">Añadir</string>

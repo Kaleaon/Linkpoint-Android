@@ -418,6 +418,11 @@ class CameraRig {
     val followCamParams: FollowCamParams?
         get() = followCam.activeParams
 
+    /** Active normalized simulator camera collide plane `(nx, ny, nz, d)`, or null when unconstrained. */
+    @Volatile
+    var cameraConstraintPlane: Vec4? = null
+        private set
+
     /** True while active scripted cameras (FollowCam or sit offsets) are temporarily suspended by manual user input. */
     var scriptedCameraSuspended: Boolean = false
         private set
@@ -578,6 +583,25 @@ class CameraRig {
         followCam.clear()
     }
 
+    /** Apply a simulator camera collide plane `(nx, ny, nz, d)`, normalizing by `normalLength()`, or clear when null/degenerate. */
+    fun applyCameraConstraint(plane: Vec4?) {
+        if (plane == null ||
+            !plane.x.isFinite() ||
+            !plane.y.isFinite() ||
+            !plane.z.isFinite() ||
+            !plane.w.isFinite()
+        ) {
+            cameraConstraintPlane = null
+            return
+        }
+        val len = plane.normalLength()
+        cameraConstraintPlane = if (len.isFinite() && len > 1e-6f) {
+            Vec4(plane.x / len, plane.y / len, plane.z / len, plane.w / len)
+        } else {
+            null
+        }
+    }
+
     /**
      * Step the scripted follow-camera integrator for one rendered frame.
      * Called by renderers before [resolveMono] and [resolveStereoEyes].
@@ -671,6 +695,7 @@ class CameraRig {
         sitFrameOrigin = other.sitFrameOrigin
         sitFrameRotation = other.sitFrameRotation
         followCam.copyFrom(other.followCam)
+        cameraConstraintPlane = other.cameraConstraintPlane
         scriptedCameraSuspended = other.scriptedCameraSuspended
         gyroViewfinderActive = other.gyroViewfinderActive
         gyroAnchorYaw = other.gyroAnchorYaw
@@ -1030,6 +1055,19 @@ class CameraRig {
      */
     fun avatarHeadingForMovement(currentAvatarYaw: Float): Float = if (mode.couplesAvatarHeading) wrapAngle(yaw - lockedYawOffset) else wrapAngle(currentAvatarYaw)
 
+    /**
+     * Synchronize camera yaw to an externally forced avatar heading (such as RLVa `@setrot`).
+     * In coupled modes ([CameraMode.ORBIT], [CameraMode.MOUSELOOK]), preserves [lockedYawOffset]
+     * so shoulder/offset camera presets stay aligned and subsequent [resolveMovementStep] ticks
+     * do not snap the avatar back to its prior heading. In decoupled modes ([CameraMode.FOCUS],
+     * [CameraMode.FREE_PAN]), leaves camera [yaw] untouched.
+     */
+    fun applyForcedAvatarYaw(avatarYaw: Float) {
+        if (mode.couplesAvatarHeading) {
+            yaw = wrapAngle(avatarYaw + lockedYawOffset)
+        }
+    }
+
     fun resetToDefault(avatarYaw: Float? = null) {
         mouselookZoomOutAccum = 0f
         scriptedCameraSuspended = false
@@ -1137,7 +1175,30 @@ class CameraRig {
                 }
             }
         }
-        return pose.withRoll(rollDegrees)
+        return clampPoseToConstraint(pose).withRoll(rollDegrees)
+    }
+
+    /**
+     * Project [pose.eye] onto the permitted half-space `n · p + d >= 0` of [cameraConstraintPlane].
+     * Preserves the original unit forward look vector when clamping moves the eye within `1e-4f` meters
+     * of [pose.center] so renderer `lookAt` matrices never become degenerate.
+     */
+    private fun clampPoseToConstraint(pose: CameraPose): CameraPose {
+        val plane = cameraConstraintPlane ?: return pose
+        val dist = plane.x * pose.eye.x + plane.y * pose.eye.y + plane.z * pose.eye.z + plane.w
+        if (!dist.isFinite() || dist >= 0f) return pose
+        val origFwd = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        val clampedEye = Vec3(
+            pose.eye.x - dist * plane.x,
+            pose.eye.y - dist * plane.y,
+            pose.eye.z - dist * plane.z,
+        )
+        val newCenter = if ((pose.center - clampedEye).length() < 1e-4f) {
+            clampedEye + origFwd
+        } else {
+            pose.center
+        }
+        return pose.copy(eye = clampedEye, center = newCenter)
     }
 
     /** Rotate the pose up vector around its forward axis by [roll] degrees. */
@@ -1224,8 +1285,8 @@ class CameraRig {
         val convergence = if (mode == CameraMode.MOUSELOOK) 10f else distance.coerceAtLeast(2f)
         val leftCenter = leftEye + rotatedFwd * convergence
         val rightCenter = rightEye + rotatedFwd * convergence
-        return CameraPose(leftEye, leftCenter, rotatedUp, mono.fovYDegrees) to
-            CameraPose(rightEye, rightCenter, rotatedUp, mono.fovYDegrees)
+        return clampPoseToConstraint(CameraPose(leftEye, leftCenter, rotatedUp, mono.fovYDegrees)) to
+            clampPoseToConstraint(CameraPose(rightEye, rightCenter, rotatedUp, mono.fovYDegrees))
     }
 
     /**

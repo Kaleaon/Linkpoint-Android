@@ -57,6 +57,7 @@ import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
+import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
@@ -487,10 +488,12 @@ class WorldRenderer(
     private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
         requestedApi = requestedFilamentApi,
         createEngine = { api ->
-            when (api) {
-                FilamentBackendApi.VULKAN -> Engine.create(Engine.Backend.VULKAN)
-                FilamentBackendApi.OPENGL_ES -> Engine.create(Engine.Backend.OPENGL)
-            }
+            FilamentEngineConfigFactory.createEngine(
+                api = api,
+                deviceTier = deviceTier,
+                memoryBudgetProfile = memoryBudgetProfile,
+                workload = FilamentEngineWorkload.WORLD,
+            )
         },
         onVulkanInitFailed = { t ->
             android.util.Log.w("WorldRenderer", "Filament Vulkan init failed; falling back to OpenGL ES", t)
@@ -833,11 +836,17 @@ class WorldRenderer(
      */
     private val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     private val projectorShadowPass = ProjectorShadowPass(engine, scene, textureDestroyer = textureDestroyer)
+    private val cubemapGgxPrefilterPass = CubemapGgxPrefilterPass(
+        engine = engine,
+        materialProvider = { materials.probeGgxPrefilter },
+        textureDestroyer = textureDestroyer,
+    )
     private val localProbeCapturePass = LocalProbeCapturePass(
         engine = engine,
         scene = scene,
         textureDestroyer = textureDestroyer,
         prefilterMaterialProvider = { materials.probeGgxPrefilter },
+        sharedPrefilterPass = cubemapGgxPrefilterPass,
     )
     private val planarMirrorPass = PlanarMirrorPass(engine, scene, textureDestroyer = textureDestroyer)
     private var enclosingLocalProbeObj: SimObject? = null
@@ -964,12 +973,17 @@ class WorldRenderer(
 
     /** LocalIds whose faces are hidden because the prim is drawn as water (see [syncWaterPrims]). */
     private var waterHiddenLocalIds: Set<Long> = emptySet()
+    private val waterPrimSyncCache = SharedWaterPrimSyncCache(
+        includeDisplacers = true,
+        computeUnderwater = true,
+    )
     private val avatarRenderer = AvatarRenderer(engine, animFetcher, sharedPool)
     private val ibl = IndirectLightManager()
     private val reflections = ReflectionsManager(
         Skybox.Builder().color(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f).build(engine),
         stagingPool = sharedPool.textureStagingPool,
         textureDestroyer = textureDestroyer,
+        gpuPrefilterPass = cubemapGgxPrefilterPass,
     )
 
     /**
@@ -1085,6 +1099,14 @@ class WorldRenderer(
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
     @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
 
+    /** When true, viewport touch controller defers single-tap confirmation to detect double-taps. */
+    @Volatile override var doubleTapLandEnabled: Boolean = false
+
+    /** Callback invoked on the main thread when a 3D viewport double-tap resolves to a world position. */
+    @Volatile override var onWorldDoubleTap: ((Vec3) -> Unit)? = null
+
+    private var activeTouchController: ViewportTouchController? = null
+
     @Volatile override var onWorldSecondaryPick: ((PickHit) -> Unit)? = null
 
     private val _hoveredWorldTarget = MutableStateFlow<ViewportHoverTarget?>(null)
@@ -1092,6 +1114,9 @@ class WorldRenderer(
 
     /** Callback invoked on the main thread when the user activates a worn HUD Shared Media face. */
     @Volatile override var onHudMediaPick: ((PickHit) -> Unit)? = null
+
+    /** Callback invoked on the main thread when the user activates a worn HUD prim with a non-touch ClickAction. */
+    @Volatile override var onHudClickAction: ((PickHit, Int) -> Unit)? = null
 
     /** Non-destructive live render visibility filter controlled by the Developer Mode 3D Inspector. */
     @Volatile override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
@@ -1217,6 +1242,7 @@ class WorldRenderer(
     private val categoryBeaconAssignedCategory = ArrayList<BeaconCategory?>()
     private val categoryBeaconMaterials = java.util.EnumMap<BeaconCategory, MaterialInstance>(BeaconCategory::class.java)
     private val categoryBeaconCustomFilamat = java.util.EnumMap<BeaconCategory, Boolean>(BeaconCategory::class.java)
+    private val categoryBeaconCollector = CategoryBeaconCollector()
 
     /** Optional listener notified of camera eye/center each frame for Ears-at-Camera 3D audio. */
     @Volatile override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
@@ -1485,6 +1511,7 @@ class WorldRenderer(
         onTap = hudRenderer::onTap,
         activateVirtualPrim = hudRenderer::activateVirtualPrim,
         onHudMediaPickProvider = { onHudMediaPick },
+        onHudClickActionProvider = { onHudClickAction },
     )
     private val viewportPicker = SharedViewportPickCoordinator(
         threadName = "linkpoint-world-picker",
@@ -1507,6 +1534,7 @@ class WorldRenderer(
         onWorldPickProvider = { onWorldPick },
         onWorldSecondaryPickProvider = { onWorldSecondaryPick },
         onDiagnosticPickProvider = { onDiagnosticPick },
+        onWorldDoubleTapProvider = { onWorldDoubleTap },
     )
 
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
@@ -1963,9 +1991,12 @@ class WorldRenderer(
         vsyncDirty = true
         sv.holder.addCallback(this)
         sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
+        sv.onSurfaceDoubleTap = { x, y -> dispatchViewportDoubleTap(sv, x, y) }
         sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
         sv.virtualNodeClickHandler = { node, width, height -> handleVirtualNodeClick(node, width, height) }
+        activeTouchController?.cancelPendingSingleTap()
         val touchController = createTouchController()
+        activeTouchController = touchController
         sv.isPointerGestureActiveProvider = { touchController.isPointerGestureActive }
         sv.onMouseHover = { x, y, width, height -> dispatchViewportHover(sv, x, y, width, height) }
         sv.onMouseHoverExit = { clearViewportHover() }
@@ -1973,6 +2004,8 @@ class WorldRenderer(
     }
 
     private fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportTap(hostView, tapX, tapY)
+
+    private fun dispatchViewportDoubleTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportDoubleTap(hostView, tapX, tapY)
 
     private fun dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
         viewportPicker.dispatchViewportHover(
@@ -2038,6 +2071,7 @@ class WorldRenderer(
         if (recorder != null && (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)) {
             recorder.stop(VideoStopReason.BACKGROUNDED)
         }
+        activeTouchController?.cancelPendingSingleTap()
         hudControls.cancelActiveHudGrab()
         started = false
         lastFrame = 0L
@@ -2192,6 +2226,9 @@ class WorldRenderer(
             lastFrame = frameTimeNanos
             try {
                 update(dt, frameTimeNanos)
+                // Run GPU GGX prefiltering for any ready level-0 sky cubemap strictly inside the
+                // active beginFrame / endFrame window before offscreen passes and main rendering.
+                applyReadyReflections(renderer)
                 val boundProjector = activeBoundProjector
                 if (projectorShadowEnabledThisFrame && boundProjector != null) {
                     val structuralVer = session.scene.structuralVersion
@@ -2869,6 +2906,7 @@ class WorldRenderer(
         val materialChanged = materialVer != lastMaterialCompletionVersion ||
             legacyMaterialVer != lastLegacyMaterialCompletionVersion
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
+        waterPrimSyncCache.noteMotionDirty(motionBatch.localIds, motionBatch.overflowed)
         if (motionBatch.overflowed) {
             projectorShadowSceneMotionDirty = true
             forceSync = true
@@ -2904,7 +2942,7 @@ class WorldRenderer(
         }
         updateAvatarsEveryFrame(dt, now, posesAlreadyUpdated = posesUpdatedThisFrame)
         stepDynamicEffects()
-        syncBeacon()
+        syncBeacon(now)
         hudRenderer.sync(
             structuralVersion = structuralVer,
             motionBatch = motionBatch,
@@ -3203,7 +3241,7 @@ class WorldRenderer(
         val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
         lastSyncedMouselook = isMouselook
         updateWornHuds()
-        syncWaterPrims()
+        syncWaterPrims(now / 1_000_000L)
 
         val camVec = Vec3(camPos[0], camPos[1], camPos[2])
         val cullingPose = if (stereoPreviewEnabled && viewportWidth >= 2) {
@@ -3854,61 +3892,54 @@ class WorldRenderer(
      * the same supply (their cut is bounds-based, so the triangulated mesh
      * works for them too).
      */
-    private fun syncWaterPrims() {
+    private fun syncWaterPrims(nowMs: Long) {
         val sample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
         val eye = Vec3(camPos[0], camPos[1], camPos[2])
         if (!renderDebugFilter.showWater || renderDebugFilter.isolatedLocalId != null) {
+            waterPrimSyncCache.clear()
             waterHiddenLocalIds = emptySet()
             environmentRenderer.setRegionWaterDisplacers(emptyList())
             val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
             waterPrimRenderer.sync(emptyList(), emptyList(), sample, camPos, elapsedSeconds, pixelAngle, lighting)
             return
         }
-        val entries = ArrayList<WaterPrimRenderer.Entry>()
-        val displacers = ArrayList<WaterPrimRender.DisplacerCutGeometry>()
-        val hidden = HashSet<Long>()
-        for ((id, settings) in session.waterPrims.value) {
-            val o = session.scene.findByFullId(id) ?: continue
-            if (o.isAvatar) continue
-            if (session.scene.attachmentRoot(o) != null) continue
-            val wt = session.scene.worldTransform(o) ?: continue
-            val mesh = if (o.sculpt != null) {
-                // Mesh/sculpt supply: the fetched asset's faces, triangulated
-                // so the plan's per-face surface test works per triangle.
-                // While the asset is still downloading cpuFacesForPick
-                // returns null and the prim is planned on a later sync (the
-                // fetchers request each asset once).
-                val faces = cpuFacesForPick(o, (wt.first - eye).length()) ?: continue
-                PrimMesh(faces).triangulated()
-            } else {
-                PrimVolume.build(o.params)
-            }
-            when (val plan = WaterPrimRender.planFor(o, settings, mesh, sample.water, wt.first, wt.second)) {
-                is WaterPrimRender.Plan.Displacer -> {
-                    WaterPrimRender.displacerCut(o, settings, mesh, wt.first, wt.second, o.scale)?.let { displacers += it }
-                }
+        val result = waterPrimSyncCache.reconcile(
+            nowMs = nowMs,
+            waterPrims = session.waterPrims.value,
+            scene = session.scene,
+            structuralVersion = session.scene.structuralVersion,
+            meshDecodeVersion = meshes.decodeCompletionVersion,
+            sculptDecodeVersion = sculpts.completionVersion,
+            eepWater = sample.water,
+            eye = eye,
+            drawDistanceMeters = effectiveDrawDistanceMeters(),
+            frustumCuller = frustumCuller,
+            lodFactor = lodFactor,
+            deviceTier = deviceTier,
+            budgetTier = currentBudget.tier,
+            batterySaver = effectiveBatterySaver,
+            resolveAssetFaces = ::cpuFacesForPick,
+        )
+        when (result) {
+            SharedWaterPrimSyncCache.ReconcileResult.Throttled -> return
 
-                is WaterPrimRender.Plan.Water -> {
-                    val geometry = WaterPrimRender.surfaceFootprint(plan, mesh, wt.first, wt.second, o.scale)
-                    val walls = WaterPrimRender.wallGeometry(plan, mesh, wt.first, wt.second, o.scale)
-                    // "Camera inside" (spec §4, best-effort): the eye is in
-                    // this prim's water when it is inside the closed mesh
-                    // (ray parity) and below the water level — decided here
-                    // at plan time, while the mesh is in hand; the renderer
-                    // swaps this prim's surface to the underwater variant
-                    // while it holds.
-                    val underwater = WaterPrimRender.isEyeInsideVolume(mesh, eye, plan.waterLevel, wt.first, wt.second, o.scale)
-                    entries += WaterPrimRenderer.Entry(plan, geometry, wt.second, walls, underwater)
-                    hidden += o.localId
+            is SharedWaterPrimSyncCache.ReconcileResult.Updated -> {
+                val entries = ArrayList<WaterPrimRenderer.Entry>(result.waterEntries.size)
+                for (planned in result.waterEntries) {
+                    entries += WaterPrimRenderer.Entry(
+                        plan = planned.plan,
+                        geometry = planned.geometry,
+                        rotation = planned.rotation,
+                        walls = planned.walls,
+                        underwater = planned.underwater,
+                    )
                 }
-
-                WaterPrimRender.Plan.NotWater -> {}
+                waterHiddenLocalIds = result.hiddenLocalIds
+                environmentRenderer.setRegionWaterDisplacers(result.displacers)
+                val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
+                waterPrimRenderer.sync(entries, result.displacers, sample, camPos, elapsedSeconds, pixelAngle, lighting)
             }
         }
-        waterHiddenLocalIds = hidden
-        environmentRenderer.setRegionWaterDisplacers(displacers)
-        val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
-        waterPrimRenderer.sync(entries, displacers, sample, camPos, elapsedSeconds, pixelAngle, lighting)
     }
 
     /**
@@ -4501,7 +4532,7 @@ class WorldRenderer(
     }
 
     /** Keep the 3D Area Search sky-column beacon and pooled category beacons synced. */
-    private fun syncBeacon() {
+    private fun syncBeacon(now: Long) {
         val b = activeBeacon
         if (b == null) {
             if (beaconAddedToScene && beaconEntity != 0) {
@@ -4562,25 +4593,76 @@ class WorldRenderer(
             }
         }
 
-        syncCategoryBeacons(renderDebugFilter)
+        syncCategoryBeacons(renderDebugFilter, now)
     }
 
-    private fun syncCategoryBeacons(filter: RenderDebugFilter) {
+    private fun destroyCategoryBeaconResources() {
+        for (i in categoryBeaconEntities.indices) {
+            val ent = categoryBeaconEntities[i]
+            if (categoryBeaconInScene[i]) scene.remove(ent)
+            engine.destroyEntity(ent)
+            EntityManager.get().destroy(ent)
+        }
+        categoryBeaconEntities.clear()
+        categoryBeaconInScene.clear()
+        categoryBeaconAssignedCategory.clear()
+        for ((cat, mi) in categoryBeaconMaterials) {
+            if (categoryBeaconCustomFilamat[cat] == true) {
+                engine.destroyMaterialInstance(mi)
+            }
+        }
+        categoryBeaconMaterials.clear()
+        categoryBeaconCustomFilamat.clear()
+        categoryBeaconCollector.clear()
+    }
+
+    private fun trimCategoryBeaconEntities(maxEntities: Int) {
+        val targetSize = maxEntities.coerceAtLeast(0)
+        while (categoryBeaconEntities.size > targetSize) {
+            val lastIdx = categoryBeaconEntities.lastIndex
+            val ent = categoryBeaconEntities.removeAt(lastIdx)
+            val inScene = categoryBeaconInScene.removeAt(lastIdx)
+            categoryBeaconAssignedCategory.removeAt(lastIdx)
+            if (inScene) scene.remove(ent)
+            engine.destroyEntity(ent)
+            EntityManager.get().destroy(ent)
+        }
+    }
+
+    private fun syncCategoryBeacons(filter: RenderDebugFilter, now: Long) {
         if (!filter.hasActiveCategoryBeacons) {
-            for (i in categoryBeaconEntities.indices) {
-                if (categoryBeaconInScene[i]) {
-                    scene.remove(categoryBeaconEntities[i])
-                    categoryBeaconInScene[i] = false
-                }
+            if (categoryBeaconEntities.isNotEmpty() || categoryBeaconMaterials.isNotEmpty()) {
+                destroyCategoryBeaconResources()
+            } else {
+                categoryBeaconCollector.clear()
             }
             return
         }
-        val beacons = BeaconClassifier.collectCategoryBeacons(
+        val effectsBudget = resolveEffectsBudget()
+        val maxBeacons = effectsBudget.maxCategoryBeacons
+        trimCategoryBeaconEntities(maxBeacons)
+        val effectiveRangeMeters = minOf(filter.beaconRangeMeters, effectiveDrawDistanceMeters()).coerceAtLeast(0f)
+        val baseWidth = filter.beaconWidthMeters.coerceIn(
+            RenderDebugFilter.MIN_BEACON_WIDTH_METERS,
+            RenderDebugFilter.MAX_BEACON_WIDTH_METERS,
+        )
+        val lookAt = lastCameraPose.center
+        val beacons = categoryBeaconCollector.collect(
             scene = session.scene,
-            cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
-            enabledCategories = filter.enabledBeaconCategories,
-            maxRangeMeters = filter.beaconRangeMeters,
-            maxBeacons = BeaconClassifier.DEFAULT_MAX_BEACONS,
+            cameraPosX = camPos[0],
+            cameraPosY = camPos[1],
+            cameraPosZ = camPos[2],
+            cameraLookAtX = lookAt.x,
+            cameraLookAtY = lookAt.y,
+            cameraLookAtZ = lookAt.z,
+            enabledCategoryMask = filter.enabledBeaconCategoryMask,
+            maxRangeMeters = effectiveRangeMeters,
+            maxBeacons = maxBeacons,
+            refreshIntervalNs = effectsBudget.categoryBeaconRefreshIntervalNs,
+            nowNanos = now,
+            frustumCuller = frustumCuller,
+            columnHeightMeters = BeaconClassifier.DEFAULT_COLUMN_HEIGHT_METERS,
+            columnHalfWidthMeters = baseWidth,
         )
         if (beacons.isEmpty()) {
             for (i in categoryBeaconEntities.indices) {
@@ -4592,10 +4674,6 @@ class WorldRenderer(
             return
         }
         val face = ensureBeaconFace() ?: return
-        val baseWidth = filter.beaconWidthMeters.coerceIn(
-            RenderDebugFilter.MIN_BEACON_WIDTH_METERS,
-            RenderDebugFilter.MAX_BEACON_WIDTH_METERS,
-        )
         val pulseScale = baseWidth * (1f + 0.12f * sin(elapsedSeconds * 3.5f))
         for ((cat, mi) in categoryBeaconMaterials) {
             if (categoryBeaconCustomFilamat[cat] == true) {
@@ -4611,9 +4689,9 @@ class WorldRenderer(
                 RenderableManager.Builder(1)
                     .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, 0, face.indexCount)
                     .material(0, mi)
-                    .boundingBox(Box(0f, 0f, 0f, 1f, 1f, 40f))
+                    .boundingBox(face.bounds)
                     .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
-                    .culling(false)
+                    .culling(true)
                     .castShadows(false)
                     .receiveShadows(false)
                     .layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
@@ -4633,9 +4711,16 @@ class WorldRenderer(
                 categoryBeaconInScene[i] = true
             }
             Geometry.transform(
-                cb.position.x, cb.position.y, cb.position.z + 24f,
-                0f, 0f, 0f, 1f,
-                pulseScale, pulseScale, 48f,
+                cb.position.x,
+                cb.position.y,
+                cb.position.z + BeaconClassifier.DEFAULT_COLUMN_HEIGHT_METERS * 0.5f,
+                0f,
+                0f,
+                0f,
+                1f,
+                pulseScale,
+                pulseScale,
+                BeaconClassifier.DEFAULT_COLUMN_HEIGHT_METERS,
                 out = scratchTx,
             )
             tm.setTransform(tm.getInstance(ent), scratchTx)
@@ -6787,11 +6872,16 @@ class WorldRenderer(
     }
 
     private fun applyReadyReflections() {
+        applyReadyReflections(renderer = null)
+    }
+
+    private fun applyReadyReflections(renderer: Renderer?) {
         if (!dynamicSkyIbl || !currentPowerLoadPolicy().allowDynamicIblRebuilds) return
         val installed = reflections.pollAndInstall(
             engine,
             scene,
             attachToScene = !appliedStudioBackdrop.overridesWorldSky,
+            renderer = renderer,
         ) ?: return
         bindWaterEnvironmentMap(reflections.reflections)
         val bounceSh = DynamicSH.injectBounceTint(
@@ -7628,26 +7718,35 @@ class WorldRenderer(
 
     // ---- input ---------------------------------------------------------------------------------
 
-    private fun createTouchController(): ViewportTouchController = ViewportTouchController(
-        cameraRig = cameraRig,
-        touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(16f),
-        tapMaxDurationMs = TAP_MAX_MS,
-        isHudEditActive = hudControls::isHudEditActive,
-        onHudPinch = hudControls::onHudPinch,
-        onHudPan = hudControls::onHudPan,
-        onHudGrabDown = hudControls::onHudGrabDown,
-        onHudGrabMove = hudControls::onHudGrabMove,
-        onHudGrabUp = hudControls::onHudGrabUp,
-        onHudGrabCancel = hudControls::onHudGrabCancel,
-        isHapticsEnabled = { hapticsEnabled },
-        onFallbackTap = { view, x, y -> dispatchViewportTap(view, x, y) },
-        onSecondaryClick = { view, x, y ->
-            val _ = viewportPicker.dispatchSecondaryPick(view, x, y)
-        },
-        onAltPrimaryFocusDown = { view, x, y ->
-            viewportPicker.dispatchAltFocusPick(view, x, y)
-        },
-    )
+    private fun createTouchController(): ViewportTouchController {
+        val viewConfig = ViewConfiguration.get(context)
+        val touchSlop = viewConfig.scaledTouchSlop.toFloat().coerceAtLeast(16f)
+        val doubleTapSlop = viewConfig.scaledDoubleTapSlop.toFloat().coerceAtLeast(touchSlop * 2f)
+        return ViewportTouchController(
+            cameraRig = cameraRig,
+            touchSlopPx = touchSlop,
+            tapMaxDurationMs = TAP_MAX_MS,
+            doubleTapTimeoutMs = ViewConfiguration.getDoubleTapTimeout().toLong().coerceAtLeast(150L),
+            doubleTapSlopPx = doubleTapSlop,
+            isHudEditActive = hudControls::isHudEditActive,
+            onHudPinch = hudControls::onHudPinch,
+            onHudPan = hudControls::onHudPan,
+            onHudGrabDown = hudControls::onHudGrabDown,
+            onHudGrabMove = hudControls::onHudGrabMove,
+            onHudGrabUp = hudControls::onHudGrabUp,
+            onHudGrabCancel = hudControls::onHudGrabCancel,
+            isHapticsEnabled = { hapticsEnabled },
+            isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode },
+            onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },
+            onFallbackDoubleTap = { view, x, y -> val _ = dispatchViewportDoubleTap(view, x, y) },
+            onSecondaryClick = { view, x, y ->
+                val _ = viewportPicker.dispatchSecondaryPick(view, x, y)
+            },
+            onAltPrimaryFocusDown = { view, x, y ->
+                viewportPicker.dispatchAltFocusPick(view, x, y)
+            },
+        )
+    }
 
     // ---- 3D render diagnostics & tap-to-inspect ------------------------------------------------
 
@@ -7674,6 +7773,7 @@ class WorldRenderer(
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
         val aggressive = tier.isAggressive
+        destroyCategoryBeaconResources()
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
         terrain.trimMemory(tier)
         materials.trimCaches(aggressive)
@@ -8258,22 +8358,7 @@ class WorldRenderer(
             EntityManager.get().destroy(beaconEntity)
             beaconEntity = 0
         }
-        for (i in categoryBeaconEntities.indices) {
-            val ent = categoryBeaconEntities[i]
-            if (categoryBeaconInScene[i]) scene.remove(ent)
-            engine.destroyEntity(ent)
-            EntityManager.get().destroy(ent)
-        }
-        categoryBeaconEntities.clear()
-        categoryBeaconInScene.clear()
-        categoryBeaconAssignedCategory.clear()
-        for ((cat, mi) in categoryBeaconMaterials) {
-            if (categoryBeaconCustomFilamat[cat] == true) {
-                engine.destroyMaterialInstance(mi)
-            }
-        }
-        categoryBeaconMaterials.clear()
-        categoryBeaconCustomFilamat.clear()
+        destroyCategoryBeaconResources()
         beaconFace?.destroy(engine)
         beaconFace = null
         if (beaconUsesCustomFilamat) {
@@ -8316,6 +8401,7 @@ class WorldRenderer(
         appliedColorGrading = null
         engine.destroyColorGrading(neutralFallbackColorGrading)
         waterPrimRenderer.destroy()
+        waterPrimSyncCache.clear()
         refractionPass.destroy()
         refractionPassLeft?.destroy()
         refractionPassLeft = null
@@ -8325,6 +8411,7 @@ class WorldRenderer(
         activeLocalProbeTexture = null
         localProbeCapturePass.destroy()
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
+        cubemapGgxPrefilterPass.destroy()
         scene.remove(sunEntity)
         engine.destroyEntity(sunEntity)
         EntityManager.get().destroy(sunEntity)

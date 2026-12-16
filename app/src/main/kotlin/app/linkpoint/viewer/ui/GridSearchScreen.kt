@@ -130,6 +130,7 @@ fun GridSearchScreen(host: ViewerHost) {
     var teleportingItemId by remember { mutableStateOf<String?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(true) }
+    var showExactAlarmSettingsAction by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val timedOutMsg = stringResource(R.string.grid_search_timed_out)
     val searchFailedMsg = stringResource(R.string.grid_search_failed)
@@ -741,12 +742,30 @@ fun GridSearchScreen(host: ViewerHost) {
             }
 
             statusMessage?.let { msg ->
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("grid_search_status_message"),
+                    )
+                    if (showExactAlarmSettingsAction) {
+                        ThemedButton(
+                            onClick = { val _ = EventReminderScheduler.openExactAlarmSettings(ctx) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_exact_alarm_settings_button"),
+                        ) {
+                            Text(stringResource(R.string.event_reminder_exact_alarm_settings_action))
+                        }
+                    }
+                }
             }
 
             val emptyClearAction: @Composable () -> Unit = {
@@ -1561,6 +1580,7 @@ fun GridSearchScreen(host: ViewerHost) {
     eventReminderDraft?.let { draft ->
         val existing = savedReminders.firstOrNull { it.id == draft.id }
         val scheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
+        val approximateMsg = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
         val canceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
         val permDeniedMsg = stringResource(R.string.event_reminder_permission_denied_notice)
         EventReminderPickerDialog(
@@ -1568,16 +1588,24 @@ fun GridSearchScreen(host: ViewerHost) {
             existingReminder = existing,
             onSelectLeadTime = { lead ->
                 val reminder = ScheduledEventReminder.fromDraft(draft, lead)
-                val _ = EventReminderScheduler.scheduleReminder(ctx, reminder)
-                val hasPermission = EventReminderScheduler.hasNotificationPermission(ctx)
-                statusIsError = !hasPermission
-                statusMessage = if (hasPermission) scheduledMsg else permDeniedMsg
+                val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                val feedback = resolveReminderScheduleFeedback(
+                    usedExactAlarm = usedExact,
+                    hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
+                    exactScheduledMessage = scheduledMsg,
+                    approximateScheduledMessage = approximateMsg,
+                    permissionDeniedMessage = permDeniedMsg,
+                )
+                statusIsError = feedback.isError
+                statusMessage = feedback.message
+                showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
                 eventReminderDraft = null
             },
             onCancelReminder = {
                 EventReminderScheduler.cancelReminder(ctx, draft.id)
                 statusIsError = false
                 statusMessage = canceledMsg
+                showExactAlarmSettingsAction = false
                 eventReminderDraft = null
             },
             onDismiss = { eventReminderDraft = null },

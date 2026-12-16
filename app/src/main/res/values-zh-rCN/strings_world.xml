@@ -114,7 +114,6 @@
     <string name="hud_layout_reset_button">重置 HUD 布局</string>
     <string name="hud_layout_section_title">HUD 叠加层与边距</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · 当前</string>
-    <string name="offline_grid_cached_grids_cleared_notice">已清除 %1$s 的缓存。</string>
     <string name="offline_grid_cached_grids_title">已缓存的网格</string>
     <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
     <string name="outfits_avatar_health_open_button">打开</string>
@@ -250,6 +249,8 @@
         <item quantity="other">已接管控制</item>
     </plurals>
     <string name="world_avatar_health_close_cd">关闭化身状态</string>
+    <string name="world_avatar_health_experiences_subtitle">查看或撤销正在驱动或传送您化身的已允许体验</string>
+    <string name="world_avatar_health_experiences_title">管理体验</string>
     <string name="world_avatar_health_force_appearance_subtitle">重新烘焙 Bakes on Mesh 图层和经典穿戴物</string>
     <string name="world_avatar_health_force_appearance_title">强制更新外观</string>
     <string name="world_avatar_health_full_reset_button">完全重置化身</string>
@@ -697,11 +698,25 @@
     <string name="world_map_teleport_home">远程端口主机</string>
     <string name="world_map_teleport_to">传送到 %1$s</string>
     <string name="world_map_teleport_to_region_or_slurl">传送到区域或SLurl</string>
+    <string name="world_minimap_about_land">关于土地</string>
     <string name="world_minimap_altitude_above">上方 (+%1$dm)</string>
     <string name="world_minimap_altitude_below">下方 (-%1$dm)</string>
     <string name="world_minimap_altitude_level">同高度</string>
+    <string name="world_minimap_auto_center">自动居中</string>
     <string name="world_minimap_callout_dismiss_cd">关闭居民卡片</string>
     <string name="world_minimap_callout_walk">行走</string>
+    <string name="world_minimap_chat_rings">聊天距离圈</string>
+    <string name="world_minimap_menu_cd">小地图选项</string>
+    <string name="world_minimap_recenter">重新居中</string>
+    <string name="world_minimap_ring_chat">聊天圈</string>
+    <string name="world_minimap_ring_shout">喊话圈</string>
+    <string name="world_minimap_ring_whisper">低语圈</string>
+    <string name="world_minimap_show_objects">显示物体</string>
+    <string name="world_minimap_show_parcels_for_sale">显示待售地块</string>
+    <string name="world_minimap_show_property_lines">显示地块边界线</string>
+    <string name="world_minimap_stop_tracking">停止追踪</string>
+    <string name="world_minimap_track">追踪</string>
+    <string name="world_minimap_world_map">世界地图</string>
     <string name="world_movement_hide_cd">隐藏移动垫</string>
     <string name="world_movement_reveal_cd">显示移动垫</string>
     <string name="world_outfit_lookbook_add">添加</string>

@@ -929,9 +929,16 @@
     <string name="theme_studio_contrast_ink2_bg">배경 위의 흐린 텍스트</string>
     <string name="theme_studio_contrast_ink2_surf">표면 위의 흐린 텍스트</string>
     <string name="theme_studio_contrast_ink2_surf2">강조 표면 위의 흐린 텍스트</string>
+    <string name="theme_studio_contrast_ink2_surface_container">표면 컨테이너 위의 흐린 텍스트</string>
+    <string name="theme_studio_contrast_ink2_surface_container_high">높은 표면 컨테이너 위의 흐린 텍스트</string>
+    <string name="theme_studio_contrast_ink2_surface_container_low">낮은 표면 컨테이너 위의 흐린 텍스트</string>
     <string name="theme_studio_contrast_ink_bg">배경 위의 텍스트</string>
+    <string name="theme_studio_contrast_ink_pric">기본 컨테이너 위의 텍스트</string>
     <string name="theme_studio_contrast_ink_surf">표면 위의 텍스트</string>
     <string name="theme_studio_contrast_ink_surf2">강조 표면 위의 텍스트</string>
+    <string name="theme_studio_contrast_ink_surface_container">표면 컨테이너 위의 텍스트</string>
+    <string name="theme_studio_contrast_ink_surface_container_high">높은 표면 컨테이너 위의 텍스트</string>
+    <string name="theme_studio_contrast_ink_surface_container_low">낮은 표면 컨테이너 위의 텍스트</string>
     <string name="theme_studio_contrast_muted_bg">배경 위의 타임스탬프 텍스트</string>
     <string name="theme_studio_contrast_muted_surf">표면 위의 타임스탬프 텍스트</string>
     <string name="theme_studio_contrast_muted_surf2">강조 표면 위의 타임스탬프 텍스트</string>

@@ -218,7 +218,7 @@ jobs:
         run: |
           GRADLE_ARGS=()
           if [ "${RUN_CORE}" = "true" ]; then
-            GRADLE_ARGS+=(:core:test)
+            GRADLE_ARGS+=(:core:test :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
           fi
           OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
           if [ "${RUN_MOCKGRID}" = "true" ]; then
@@ -543,7 +543,7 @@ jobs:
   verify-gate:
     name: Verify Gate
     needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

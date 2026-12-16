@@ -114,7 +114,6 @@
     <string name="hud_layout_reset_button">HUD 레이아웃 초기화</string>
     <string name="hud_layout_section_title">HUD 오버레이 및 여백</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · 활성</string>
-    <string name="offline_grid_cached_grids_cleared_notice">%1$s의 캐시를 지웠습니다.</string>
     <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
     <string name="outfits_avatar_health_card_subtitle">멈춘 애니메이션 중지, 스크립트 권한 철회 또는 변형된 스켈레톤 초기화</string>
     <string name="outfits_avatar_health_open_button">열기</string>
@@ -250,6 +249,8 @@
         <item quantity="other">제어 중인 입력</item>
     </plurals>
     <string name="world_avatar_health_close_cd">아바타 상태 닫기</string>
+    <string name="world_avatar_health_experiences_subtitle">아바타를 애니메이션하거나 텔레포트하는 허용된 익스피리언스를 확인하거나 취소합니다</string>
+    <string name="world_avatar_health_experiences_title">익스피리언스 관리</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes on Mesh 레이어와 클래식 웨어러블 다시 베이크</string>
     <string name="world_avatar_health_force_appearance_title">외형 강제 업데이트</string>
     <string name="world_avatar_health_full_reset_button">아바타 전체 초기화</string>
@@ -697,11 +698,25 @@
     <string name="world_map_teleport_home">텔레포트 홈</string>
     <string name="world_map_teleport_to">%1$s에 텔레포트</string>
     <string name="world_map_teleport_to_region_or_slurl">지역 또는 SLurl에 텔레포트</string>
+    <string name="world_minimap_about_land">토지 정보</string>
     <string name="world_minimap_altitude_above">위 (+%1$dm)</string>
     <string name="world_minimap_altitude_below">아래 (-%1$dm)</string>
     <string name="world_minimap_altitude_level">같은 높이</string>
+    <string name="world_minimap_auto_center">자동 중앙 정렬</string>
     <string name="world_minimap_callout_dismiss_cd">주민 카드 닫기</string>
     <string name="world_minimap_callout_walk">걷기</string>
+    <string name="world_minimap_chat_rings">채팅 거리 링</string>
+    <string name="world_minimap_menu_cd">미니맵 옵션</string>
+    <string name="world_minimap_recenter">중앙으로 이동</string>
+    <string name="world_minimap_ring_chat">채팅 링</string>
+    <string name="world_minimap_ring_shout">외치기 링</string>
+    <string name="world_minimap_ring_whisper">귓속말 링</string>
+    <string name="world_minimap_show_objects">오브젝트 표시</string>
+    <string name="world_minimap_show_parcels_for_sale">판매 중인 구획 표시</string>
+    <string name="world_minimap_show_property_lines">토지 경계선 표시</string>
+    <string name="world_minimap_stop_tracking">추적 중지</string>
+    <string name="world_minimap_track">추적</string>
+    <string name="world_minimap_world_map">월드맵</string>
     <string name="world_movement_hide_cd">숨기기 운동 패드</string>
     <string name="world_movement_reveal_cd">쇼 운동 패드</string>
     <string name="world_outfit_lookbook_add">추가</string>
