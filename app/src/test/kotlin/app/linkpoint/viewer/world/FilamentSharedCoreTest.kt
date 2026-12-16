@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.llsd.Llsd
@@ -40,7 +41,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -1394,15 +1394,8 @@ class FilamentSharedCoreTest {
             withTimeout(5_000L) { batchStarted.await() }
 
             // Completing the batch advances completionVersion and immediately forces a Filament sync.
-            releaseBatch.complete(Unit)
-            withTimeout(5_000L) {
-                repeat(200) {
-                    if (resolveLegacyMaterialCompletionVersion(fetcher) != lastLegacyVersion && !hasPendingLegacyMaterials(fetcher)) {
-                        return@repeat
-                    }
-                    delay(5L)
-                }
-            }
+            val _ = releaseBatch.complete(Unit)
+            scope.awaitIdle(timeoutMs = 5_000L, what = "legacy material batch completion")
             val currentLegacyVersion = resolveLegacyMaterialCompletionVersion(fetcher)
             assertNotEquals(lastLegacyVersion, currentLegacyVersion)
             assertFalse(hasPendingLegacyMaterials(fetcher))

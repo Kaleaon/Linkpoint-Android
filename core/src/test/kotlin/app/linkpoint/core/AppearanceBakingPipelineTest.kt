@@ -422,6 +422,13 @@ class AppearanceBakingPipelineTest {
         }
     }
 
+    private suspend fun awaitInitialLegacyAppearancePacket(sim: BakingFakeSim, session: ViewerSession) {
+        awaitInitialWearablesSynced(sim, session)
+        sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial AgentSetAppearance") {
+            sim.appearancePackets.isNotEmpty()
+        }
+    }
+
     @Test
     fun capsWantedIncludesUpdateAvatarAppearanceAndUploadBakedTexture() {
         assertTrue("Caps.WANTED must request UpdateAvatarAppearance", "UpdateAvatarAppearance" in Caps.WANTED)
@@ -1204,7 +1211,7 @@ class AppearanceBakingPipelineTest {
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId, secureSessionId = secureSessionId))
-                awaitInitialWearablesSynced(sim, session)
+                awaitInitialLegacyAppearancePacket(sim, session)
                 injectCaps(
                     session,
                     mapOf(
@@ -1223,12 +1230,13 @@ class AppearanceBakingPipelineTest {
 
                 val skin = InventoryItem(UUID.randomUUID(), rootId, "Base Skin", 13, 18, "", skinAssetId, flags = WearableType.SKIN.code)
                 val shirt = InventoryItem(UUID.randomUUID(), rootId, "Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
+                val beforeWearCachedQueries = sim.cachedTextureQueries.size
                 val beforeWearAppearanceCount = sim.appearancePackets.size
                 assertTrue(session.wearItem(skin))
                 assertTrue(session.wearItem(shirt))
 
                 sim.activitySignal.awaitCondition(what = "AgentCachedTexture query") {
-                    sim.cachedTextureQueries.isNotEmpty()
+                    sim.cachedTextureQueries.size > beforeWearCachedQueries
                 }
                 val _ = session.appearanceSyncState.awaitState(what = "AppearanceSyncState.Failed") {
                     it is app.linkpoint.core.model.AppearanceSyncState.Failed
@@ -1970,7 +1978,7 @@ class AppearanceBakingPipelineTest {
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
-                awaitInitialWearablesSynced(sim, session)
+                awaitInitialLegacyAppearancePacket(sim, session)
                 injectCaps(
                     session,
                     mapOf(
@@ -3874,6 +3882,7 @@ class AppearanceBakingPipelineTest {
                     universalAssetId,
                     flags = WearableType.UNIVERSAL.code,
                 )
+                val packetsBeforeWear = sim.appearancePackets.size
                 assertTrue(session.wearItem(universalItem))
 
                 sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "AgentCachedTexture query for unset BoM universal") {
@@ -3882,9 +3891,13 @@ class AppearanceBakingPipelineTest {
                 val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "Succeeded for unset BoM universal") {
                     it is app.linkpoint.core.model.AppearanceSyncState.Succeeded
                 }
+                val expectedInvisibleIndices = BakedTextureLayer.entries
+                    .filter { it == BakedTextureLayer.SKIRT || it.isBomOnly }
+                    .map { it.bakeIndex }
+                    .toSet()
                 sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "AgentSetAppearance for unset BoM universal") {
-                    val last = sim.appearancePackets.lastOrNull() ?: return@awaitCondition false
-                    last.wearableData.size == 6
+                    sim.appearancePackets.size > packetsBeforeWear &&
+                        sim.appearancePackets.last().wearableData.map { it.first }.toSet() == expectedInvisibleIndices
                 }
 
                 assertEquals("Legitimately unset BoM channels must require zero uploads", 0, uploadCount.get())

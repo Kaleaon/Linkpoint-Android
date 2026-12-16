@@ -242,6 +242,31 @@ internal object GlesGeometryBuilder {
         }
     }
 
+    /**
+     * Allocation-free variant of [updateStaticVertices] that packs deformed vertex arrays directly
+     * into a pooled staging slab and writes `[minX, minY, minZ, maxX, maxY, maxZ]` into
+     * [outBoundsMinMax] without allocating `MeshFace` or `Pair`.
+     */
+    fun updateStaticVertices(
+        buffer: GlesMeshBuffer,
+        vertexCount: Int,
+        positions: FloatArray,
+        normals: FloatArray,
+        uvs: FloatArray,
+        outBoundsMinMax: FloatArray,
+        scratchPool: NativeBufferPool? = defaultScratchPool,
+    ): Boolean {
+        if (buffer.isRigged || vertexCount != buffer.vertexCount || vertexCount <= 0) return false
+        val pool = scratchPool ?: defaultScratchPool
+        return pool.withScratch(vertexCount * STATIC_STRIDE) { vertBuf ->
+            packStaticVerticesInto(vertexCount, positions, normals, uvs, vertBuf, outBoundsMinMax)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
+            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, vertBuf.remaining(), vertBuf)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            true
+        }
+    }
+
     /** Bind [buffer]'s VAO (ES 3.0) or VBO/IBO (ES 2.0 fallback) and issue `glDrawElements`. */
     fun drawMesh(program: GlesProgram, buffer: GlesMeshBuffer) {
         if (buffer.vao != 0) {
@@ -324,8 +349,17 @@ internal object GlesGeometryBuilder {
         return vao
     }
 
-    internal fun packStaticVerticesInto(face: MeshFace, out: ByteBuffer): Pair<Vec3, Vec3> {
-        val n = face.vertexCount
+    internal fun packStaticVerticesInto(
+        vertexCount: Int,
+        positions: FloatArray,
+        normals: FloatArray,
+        uvs: FloatArray,
+        out: ByteBuffer,
+        outBoundsMinMax: FloatArray,
+    ) {
+        require(outBoundsMinMax.size >= 6) {
+            "outBoundsMinMax too small: ${outBoundsMinMax.size} < 6"
+        }
         out.clear()
         var minX = Float.MAX_VALUE
         var minY = Float.MAX_VALUE
@@ -333,15 +367,19 @@ internal object GlesGeometryBuilder {
         var maxX = -Float.MAX_VALUE
         var maxY = -Float.MAX_VALUE
         var maxZ = -Float.MAX_VALUE
-        for (i in 0 until n) {
-            val px = face.positions[i * 3]
-            val py = face.positions[i * 3 + 1]
-            val pz = face.positions[i * 3 + 2]
-            val nx = face.normals.getOrElse(i * 3) { 0f }
-            val ny = face.normals.getOrElse(i * 3 + 1) { 0f }
-            val nz = face.normals.getOrElse(i * 3 + 2) { 1f }
-            val u = face.uvs.getOrElse(i * 2) { 0f }
-            val v = face.uvs.getOrElse(i * 2 + 1) { 0f }
+        val nrmSize = normals.size
+        val uvSize = uvs.size
+        for (i in 0 until vertexCount) {
+            val p3 = i * 3
+            val px = positions[p3]
+            val py = positions[p3 + 1]
+            val pz = positions[p3 + 2]
+            val nx = if (p3 + 2 < nrmSize) normals[p3] else 0f
+            val ny = if (p3 + 2 < nrmSize) normals[p3 + 1] else 0f
+            val nz = if (p3 + 2 < nrmSize) normals[p3 + 2] else 1f
+            val u2 = i * 2
+            val u = if (u2 + 1 < uvSize) uvs[u2] else 0f
+            val v = if (u2 + 1 < uvSize) uvs[u2 + 1] else 0f
             out.putFloat(px).putFloat(py).putFloat(pz)
             out.putFloat(nx).putFloat(ny).putFloat(nz)
             out.putFloat(u).putFloat(v)
@@ -353,6 +391,23 @@ internal object GlesGeometryBuilder {
             if (pz > maxZ) maxZ = pz
         }
         out.flip()
+        outBoundsMinMax[0] = minX
+        outBoundsMinMax[1] = minY
+        outBoundsMinMax[2] = minZ
+        outBoundsMinMax[3] = maxX
+        outBoundsMinMax[4] = maxY
+        outBoundsMinMax[5] = maxZ
+    }
+
+    internal fun packStaticVerticesInto(face: MeshFace, out: ByteBuffer): Pair<Vec3, Vec3> {
+        val bounds = FloatArray(6)
+        packStaticVerticesInto(face.vertexCount, face.positions, face.normals, face.uvs, out, bounds)
+        val minX = bounds[0]
+        val minY = bounds[1]
+        val minZ = bounds[2]
+        val maxX = bounds[3]
+        val maxY = bounds[4]
+        val maxZ = bounds[5]
         val center = Vec3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f)
         val half = Vec3(
             ((maxX - minX) * 0.5f).coerceAtLeast(1e-4f),

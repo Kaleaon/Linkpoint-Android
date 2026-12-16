@@ -294,6 +294,7 @@ class SessionAlwaysRunSyncTest {
                 val controllerId = UUID.randomUUID()
                 injectOwnerSay(controllerId, "@alwaysrun=n")
                 val _ = session.rlvaRestrictions.awaitState(what = "alwaysrun restriction active") { !session.rlva.canAlwaysRun() }
+                val _ = session.locomotion.awaitState(what = "locomotion.isRunning cleared after @alwaysrun=n") { !it.isRunning }
                 assertFalse("Owner-say @alwaysrun=n must clear alwaysRun immediately", session.alwaysRun.value)
                 assertFalse("Owner-say @alwaysrun=n must clear locomotion.isRunning", session.locomotion.value.isRunning)
                 val _ = sim.awaitState(what = "SetAlwaysRun(false) after @alwaysrun=n") {
@@ -319,6 +320,7 @@ class SessionAlwaysRunSyncTest {
                 // @temprun=n immediately clears active transient sprint and emits SetAlwaysRun(false).
                 injectOwnerSay(controllerId, "@temprun=n")
                 val _ = session.rlvaRestrictions.awaitState(what = "temprun restriction active") { !session.rlva.canTempRun() }
+                val _ = session.locomotion.awaitState(what = "locomotion.isRunning cleared after @temprun=n") { !it.isRunning }
                 assertFalse("Owner-say @temprun=n must clear locomotion.isRunning", session.locomotion.value.isRunning)
                 val _ = sim.awaitState(what = "SetAlwaysRun(false) after @temprun=n") {
                     alwaysRunFlags(it).takeIf { f -> f == listOf(true, false, true, false) }

@@ -51,6 +51,11 @@ class DeviceTierPrefsAndProbeTest {
 
     @Before
     fun setUp() {
+        (ApplicationProvider.getApplicationContext<Context>() as? LinkpointApp)?.let { app ->
+            runBlocking {
+                app.host.renderBackendProbeJob?.join()
+            }
+        }
         RenderBackendProbe.resetGpuRendererCacheForTests()
     }
 

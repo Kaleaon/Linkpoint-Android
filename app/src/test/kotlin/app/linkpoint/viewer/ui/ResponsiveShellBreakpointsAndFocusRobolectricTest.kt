@@ -122,10 +122,10 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             // Activating a compact tab updates selection
             val _ = composeRule
-                .onNodeWithTag("nav_tab_${NavDestination.RADAR.testTagKey}")
+                .onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}")
                 .performSemanticsAction(SemanticsActions.OnClick)
             composeRule.waitForIdle()
-            assertEquals("$chrome compact tab activation should select RADAR", NavDestination.RADAR, selected)
+            assertEquals("$chrome compact tab activation should select MAP", NavDestination.MAP, selected)
 
             // Wide (840dp): 12-item side rail shown, compact bottom bar hidden
             composeRule.runOnUiThread {
@@ -313,12 +313,12 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 composeRule.waitForIdle()
                 val _ = chatTab.assertIsFocused()
 
-                val radarTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.RADAR.testTagKey}")
-                val _ = radarTab.performSemanticsAction(SemanticsActions.OnClick)
+                val mapTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}")
+                val _ = mapTab.performSemanticsAction(SemanticsActions.OnClick)
                 composeRule.waitForIdle()
                 assertEquals(
-                    "$chrome (isWide=$wide) activating radar tab should select RADAR",
-                    NavDestination.RADAR,
+                    "$chrome (isWide=$wide) activating map tab should select MAP",
+                    NavDestination.MAP,
                     selected,
                 )
             }

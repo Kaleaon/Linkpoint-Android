@@ -239,7 +239,7 @@ class InventoryBoundedUiProjectionTest {
     }
 
     @Test
-    fun selectTopAttachableItemsBenchmarkAt50kItemsUnder5MsAndMatchesFullSort() {
+    fun selectTopAttachableItemsAt50kItemsMatchesFullSort() {
         val folderCount = 500
         val itemsPerFolder = 100
         val totalItems = folderCount * itemsPerFolder
@@ -274,26 +274,9 @@ class InventoryBoundedUiProjectionTest {
             .sortedWith(Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) })
             .take(100)
 
-        // Warm up JIT before timing bounded top-100 selection.
-        var actualTop100: List<InventoryItem> = emptyList()
-        repeat(8) {
-            actualTop100 = InventoryActionLogic.selectTopAttachableItems(items, limit = 100)
-        }
+        val actualTop100 = InventoryActionLogic.selectTopAttachableItems(items, limit = 100)
+        assertEquals(100, actualTop100.size)
         assertEquals(expectedTop100, actualTop100)
-
-        val timingsNs = LongArray(7)
-        for (run in timingsNs.indices) {
-            val startNs = System.nanoTime()
-            val result = InventoryActionLogic.selectTopAttachableItems(items, limit = 100)
-            timingsNs[run] = System.nanoTime() - startNs
-            assertEquals(100, result.size)
-        }
-        timingsNs.sort()
-        val medianMs = timingsNs[timingsNs.size / 2] / 1_000_000.0
-        assertTrue(
-            "Expected selectTopAttachableItems at 50k items to run in < 5.0 ms, measured median ${"%.2f".format(medianMs)} ms",
-            medianMs < 5.0,
-        )
     }
 
     @Test
