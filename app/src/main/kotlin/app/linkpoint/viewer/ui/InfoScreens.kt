@@ -96,11 +96,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.BulkInventoryResult
+import app.linkpoint.core.model.GroupAccountingState
+import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupBanListState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupMembersState
 import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.model.GroupTitle
@@ -129,6 +132,7 @@ import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
@@ -177,9 +181,10 @@ private val UuidListSaver = listSaver<List<UUID>, String>(
     restore = { saved -> saved.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() } },
 )
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryScreen(host: ViewerHost) {
+    val ctx = LocalContext.current
     val inv by host.session.inventory.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
@@ -1401,19 +1406,23 @@ fun InventoryScreen(host: ViewerHost) {
                 }
                 val outfitFolderId = tabContext.actionFolderId
                 if (wearableCountInFolder > 0 && tabContext.canWearFolderOutfit && outfitFolderId != null) {
-                    Row(
+                    val folderFallbackName = stringResource(R.string.social_info_folder_fallback)
+                    val removeFolderChipLabel = stringResource(R.string.social_info_remove_folder_chip)
+                    val removeFolderActionLabel = stringResource(R.string.social_info_remove_from_current_outfit)
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedHudChip(
                             label = "Replace ($wearableCountInFolder)",
                             icon = Icons.Filled.Checkroom,
                             active = true,
                             onClick = {
-                                val folderName = tabContext.actionFolder?.name ?: "folder"
+                                val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = true)
@@ -1436,7 +1445,7 @@ fun InventoryScreen(host: ViewerHost) {
                             label = "Add ($wearableCountInFolder)",
                             icon = Icons.Filled.Layers,
                             onClick = {
-                                val folderName = tabContext.actionFolder?.name ?: "folder"
+                                val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = false)
@@ -1454,6 +1463,33 @@ fun InventoryScreen(host: ViewerHost) {
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inventory_add_current_folder"),
+                        )
+                        ThemedHudChip(
+                            label = removeFolderChipLabel,
+                            icon = Icons.Filled.RemoveCircleOutline,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                removeFolderActionLabel,
+                                tabContext.actionFolder?.name,
+                                fallbackEntity = folderFallbackName,
+                            ),
+                            onClick = {
+                                val folderName = tabContext.actionFolder?.name ?: folderFallbackName
+                                uiScope.launch {
+                                    outfitNotice = try {
+                                        val result = host.session.removeOutfitFolderResult(outfitFolderId)
+                                        InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                                            ok.detail?.takeIf { it.isNotBlank() }
+                                                ?: ctx.getString(R.string.social_info_remove_folder_success_fallback, ok.itemCount, folderName)
+                                        }
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        e.message?.takeIf { it.isNotBlank() }
+                                            ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, folderName)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inventory_remove_current_folder"),
                         )
                     }
                 }
@@ -1730,6 +1766,23 @@ fun InventoryScreen(host: ViewerHost) {
                                 "No wearable or attachable items found in \"${folder.name}\"."
                             }
                         }
+                    }
+                }
+            },
+            onRemoveFolderOutfit = { folder ->
+                activeSheetTarget = null
+                uiScope.launch {
+                    outfitNotice = try {
+                        val result = host.session.removeOutfitFolderResult(folder.id)
+                        InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                            ok.detail?.takeIf { it.isNotBlank() }
+                                ?: ctx.getString(R.string.social_info_remove_folder_success_fallback, ok.itemCount, folder.name)
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        e.message?.takeIf { it.isNotBlank() }
+                            ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, folder.name)
                     }
                 }
             },
@@ -3101,7 +3154,7 @@ private fun ItemRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InventoryActionBottomSheet(
+internal fun InventoryActionBottomSheet(
     target: InventoryTarget,
     inv: InventoryState,
     host: ViewerHost,
@@ -3113,6 +3166,7 @@ private fun InventoryActionBottomSheet(
     onEditNotecard: (InventoryItem) -> Unit,
     onNewNotecard: (UUID) -> Unit,
     onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
+    onRemoveFolderOutfit: (InventoryFolder) -> Unit = {},
     onOpenAttachmentPicker: (InventoryItem) -> Unit,
     onOutfitNotice: (String) -> Unit,
     onOutfitError: (String) -> Unit,
@@ -3327,6 +3381,22 @@ private fun InventoryActionBottomSheet(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clickable(role = Role.Button) { onWearFolderOutfit(target.folder, false) }
                                 .testTag("inventory_sheet_add_folder"),
+                        )
+                        val removeFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
+                        SafeListItem(
+                            headlineContent = { Text(removeFolderLabel) },
+                            supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
+                            leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        removeFolderLabel,
+                                        target.folder.name,
+                                    )
+                                }
+                                .clickable(role = Role.Button) { onRemoveFolderOutfit(target.folder) }
+                                .testTag("inventory_sheet_remove_folder"),
                         )
                     }
                     if (caps.canCreateSubfolder) {
@@ -3653,6 +3723,22 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
                                         .testTag("inventory_sheet_add_folder"),
+                                )
+                                val removeLinkedFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
+                                SafeListItem(
+                                    headlineContent = { Text(removeLinkedFolderLabel) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
+                                    leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                removeLinkedFolderLabel,
+                                                linkedFolder.name,
+                                            )
+                                        }
+                                        .clickable(role = Role.Button) { onRemoveFolderOutfit(linkedFolder) }
+                                        .testTag("inventory_sheet_remove_folder"),
                                 )
                             }
                         }
@@ -4122,6 +4208,7 @@ private enum class GroupDetailTab {
     MEMBERS,
     ROLES,
     BANS,
+    LAND_AND_MONEY,
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -4137,6 +4224,8 @@ fun GroupsScreen(host: ViewerHost) {
     val roleMembersMap by host.session.groupRoleMembers.collectAsState()
     val membersMap by host.session.groupMembers.collectAsState()
     val banListsMap by host.session.groupBanLists.collectAsState()
+    val parcelsMap by host.session.groupParcels.collectAsState()
+    val accountingMap by host.session.groupAccounting.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val noticesMap by host.session.groupNoticeSummaries.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
@@ -4359,6 +4448,7 @@ fun GroupsScreen(host: ViewerHost) {
         val canInvite = GroupPowers.hasPower(effectivePowers, GroupPowers.MEMBER_INVITE)
         val canEject = GroupPowers.hasPower(effectivePowers, GroupPowers.MEMBER_EJECT)
         val canBanAccess = GroupPowers.hasPower(effectivePowers, GroupPowers.GROUP_BAN_ACCESS)
+        val canViewAccounting = GroupPowers.hasPower(effectivePowers, GroupPowers.GP_ACCOUNTING_ACCOUNTABLE)
         val canChangeIdentity = GroupPowers.hasPower(effectivePowers, GroupPowers.GROUP_CHANGE_IDENTITY)
         val canManageMemberRoles = GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_ASSIGN_MEMBER) ||
             GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_REMOVE_MEMBER)
@@ -4367,6 +4457,15 @@ fun GroupsScreen(host: ViewerHost) {
             groupId = current.id,
             capAvailable = host.session.hasGroupBanListCap(),
         )
+        val parcelsState = parcelsMap[current.id] ?: GroupParcelsState(groupId = current.id)
+        val accountingState = accountingMap[current.id] ?: GroupAccountingState(groupId = current.id)
+        val totalContributedTier = remember(membersState) {
+            if (membersState.complete) membersState.members.sumOf { it.contribution } else null
+        }
+        val teleportFailedMsg = stringResource(R.string.group_land_teleport_failed)
+        var accountingSubView by remember(current.id) { mutableStateOf(GroupAccountingSubView.PLANNING) }
+        var accountingInterval by remember(current.id) { mutableIntStateOf(0) }
+        var landTeleportError by remember(current.id) { mutableStateOf<String?>(null) }
         val unbanFailedMsg = stringResource(R.string.group_unban_failed)
         val activeRoleTitle = groupTitles.firstOrNull { it.selected }?.title?.ifBlank { null }
             ?: profile?.memberTitle?.ifBlank { null }
@@ -4432,6 +4531,42 @@ fun GroupsScreen(host: ViewerHost) {
                     if (canBanAccess) {
                         banActionError = null
                         val _ = host.session.fetchGroupBanList(current.id)
+                    }
+                }
+
+                GroupDetailTab.LAND_AND_MONEY -> {
+                    landTeleportError = null
+                    val _ = runCatching {
+                        val _ = host.session.requestGroupParcels(current.id)
+                        if (membersState.members.isEmpty() && !membersState.loading) {
+                            host.session.requestGroupMembers(current.id)
+                        }
+                        if (canViewAccounting) {
+                            when (accountingSubView) {
+                                GroupAccountingSubView.PLANNING -> {
+                                    val _ = host.session.requestGroupAccountSummary(
+                                        groupId = current.id,
+                                        currentInterval = accountingInterval,
+                                    )
+                                }
+
+                                GroupAccountingSubView.DETAILS -> {
+                                    val _ = host.session.requestGroupAccountDetails(
+                                        groupId = current.id,
+                                        currentInterval = accountingInterval,
+                                    )
+                                }
+
+                                GroupAccountingSubView.SALES -> {
+                                    val _ = host.session.requestGroupAccountTransactions(
+                                        groupId = current.id,
+                                        currentInterval = accountingInterval,
+                                    )
+                                }
+                            }
+                        }
+                    }.onFailure { err ->
+                        if (err is kotlinx.coroutines.CancellationException) throw err
                     }
                 }
 
@@ -4502,6 +4637,7 @@ fun GroupsScreen(host: ViewerHost) {
                         SubViewEntry("members", "Members"),
                         SubViewEntry("roles", "Roles"),
                         SubViewEntry("bans", "Bans"),
+                        SubViewEntry("land_and_money", "Land & L$"),
                     )
                 }
                 ThemedSegmentedSubViewBar(
@@ -4520,7 +4656,8 @@ fun GroupsScreen(host: ViewerHost) {
                             "notices" -> stringResource(R.string.group_tab_notices)
                             "members" -> stringResource(R.string.group_tab_members)
                             "roles" -> stringResource(R.string.group_tab_roles)
-                            else -> stringResource(R.string.group_tab_bans)
+                            "bans" -> stringResource(R.string.group_tab_bans)
+                            else -> stringResource(R.string.group_tab_land_and_money)
                         }
                     },
                     testTagProvider = { entry ->
@@ -4529,7 +4666,8 @@ fun GroupsScreen(host: ViewerHost) {
                             "notices" -> "group_tab_notices"
                             "members" -> "group_tab_members"
                             "roles" -> "group_tab_roles"
-                            else -> "group_tab_bans"
+                            "bans" -> "group_tab_bans"
+                            else -> "group_tab_land_and_money"
                         }
                     },
                 )
@@ -4964,6 +5102,129 @@ fun GroupsScreen(host: ViewerHost) {
                                         if (!ok) banActionError = unbanFailedMsg
                                     }
                                 },
+                            )
+                        }
+
+                        GroupDetailTab.LAND_AND_MONEY -> {
+                            groupLandAndMoneyTabContent(
+                                groupId = current.id,
+                                personalContribution = current.contribution,
+                                totalContributed = totalContributedTier,
+                                parcelsState = parcelsState,
+                                accountingState = accountingState.copy(currentInterval = accountingInterval),
+                                canViewAccounting = canViewAccounting,
+                                activeSubView = accountingSubView,
+                                onSelectSubView = { subView ->
+                                    accountingSubView = subView
+                                    if (canViewAccounting) {
+                                        val _ = runCatching {
+                                            when (subView) {
+                                                GroupAccountingSubView.PLANNING -> {
+                                                    val _ = host.session.requestGroupAccountSummary(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.DETAILS -> {
+                                                    val _ = host.session.requestGroupAccountDetails(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.SALES -> {
+                                                    val _ = host.session.requestGroupAccountTransactions(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                onSelectInterval = { newInterval ->
+                                    val clamped = newInterval.coerceAtLeast(0)
+                                    accountingInterval = clamped
+                                    if (canViewAccounting) {
+                                        val _ = runCatching {
+                                            when (accountingSubView) {
+                                                GroupAccountingSubView.PLANNING -> {
+                                                    val _ = host.session.requestGroupAccountSummary(
+                                                        groupId = current.id,
+                                                        currentInterval = clamped,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.DETAILS -> {
+                                                    val _ = host.session.requestGroupAccountDetails(
+                                                        groupId = current.id,
+                                                        currentInterval = clamped,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.SALES -> {
+                                                    val _ = host.session.requestGroupAccountTransactions(
+                                                        groupId = current.id,
+                                                        currentInterval = clamped,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                onApplyContribution = { amount ->
+                                    runCatching {
+                                        host.session.setGroupContribution(current.id, amount)
+                                    }.getOrElse { false }
+                                },
+                                onTeleportToParcel = { parcel ->
+                                    landTeleportError = null
+                                    val _ = uiScope.launch {
+                                        val ok = try {
+                                            host.session.teleportToParcel(parcel)
+                                        } catch (err: kotlinx.coroutines.CancellationException) {
+                                            throw err
+                                        } catch (_: Exception) {
+                                            false
+                                        }
+                                        if (!ok) landTeleportError = teleportFailedMsg
+                                    }
+                                },
+                                onRefreshParcels = {
+                                    val _ = runCatching {
+                                        val _ = host.session.requestGroupParcels(current.id)
+                                    }
+                                },
+                                onRefreshAccounting = {
+                                    if (canViewAccounting) {
+                                        val _ = runCatching {
+                                            when (accountingSubView) {
+                                                GroupAccountingSubView.PLANNING -> {
+                                                    val _ = host.session.requestGroupAccountSummary(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.DETAILS -> {
+                                                    val _ = host.session.requestGroupAccountDetails(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.SALES -> {
+                                                    val _ = host.session.requestGroupAccountTransactions(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                teleportError = landTeleportError,
                             )
                         }
                     }

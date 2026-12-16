@@ -97,6 +97,8 @@
     <string name="offline_grid_cached_grids_title">Grids en caché</string>
     <string name="outfits_avatar_health_card_subtitle">Detén animaciones bloqueadas, revoca permisos de scripts o restablece un esqueleto deformado</string>
     <string name="outfits_avatar_health_open_button">Abrir</string>
+    <string name="outfits_remove_folder_failed_fallback">No se pudo quitar %1$s</string>
+    <string name="outfits_remove_folder_success_fallback">Se quitó %1$s</string>
     <string name="planet_action_backward_cd">Retroceder</string>
     <string name="planet_action_fly">Volar</string>
     <string name="planet_action_fly_active">Volar ✓</string>
@@ -626,6 +628,7 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">Fijar atuendo</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">Actualizar miniatura</string>
+    <string name="world_outfit_lookbook_remove">Quitar</string>
     <string name="world_outfit_lookbook_search_cd">Buscar atuendos</string>
     <string name="world_outfit_lookbook_thumb_unavailable">No hay captura de vista disponible para generar una miniatura.</string>
     <string name="world_outfit_lookbook_thumb_updated">Miniatura actualizada para "%1$s"</string>

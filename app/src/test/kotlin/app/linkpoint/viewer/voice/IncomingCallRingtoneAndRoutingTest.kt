@@ -2,20 +2,29 @@ package app.linkpoint.viewer.voice
 
 import android.app.NotificationManager
 import android.media.AudioManager
+import android.os.Build
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.IncomingCallAlertMode
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.MediaFocusState
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.incomingCallAlertSnapshots
 import app.linkpoint.viewer.resolveIncomingCallAlertMode
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.Executor
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class IncomingCallRingtoneAndRoutingTest {
 
     private class FakeRingtoneBridge : IncomingCallRingtoneController.RingtonePlayerBridge {
@@ -519,5 +528,400 @@ class IncomingCallRingtoneAndRoutingTest {
         assertEquals(playCallsBeforeSilent, ringtoneBridge.playCalls)
         assertEquals(focusRequestsBeforeSilent, focusBridge.ringtoneRequestCount)
         assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+    }
+
+    @Test
+    fun `alert routing defers foreground handoff while policy cache is cold without delaying cancel or silence`() {
+        val call = sampleCall("call-warmup")
+
+        assertEquals(
+            IncomingCallAlertMode.PENDING_POLICY_WARMUP,
+            resolveIncomingCallAlertMode(
+                incoming = call,
+                doNotDisturb = false,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = true,
+                silencedCallId = null,
+                audioPolicyWarm = false,
+            ),
+        )
+        assertEquals(
+            IncomingCallAlertMode.NONE,
+            resolveIncomingCallAlertMode(
+                incoming = null,
+                doNotDisturb = false,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = true,
+                silencedCallId = null,
+                audioPolicyWarm = false,
+            ),
+        )
+        assertEquals(
+            IncomingCallAlertMode.NONE,
+            resolveIncomingCallAlertMode(
+                incoming = call,
+                doNotDisturb = false,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = true,
+                silencedCallId = call.callId,
+                audioPolicyWarm = false,
+            ),
+        )
+        assertEquals(
+            IncomingCallAlertMode.NONE,
+            resolveIncomingCallAlertMode(
+                incoming = call,
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = true,
+                silencedCallId = null,
+                audioPolicyWarm = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `resuming from background with cold cache keeps notification until warmup completes then rings`() = runTest {
+        val pendingRefreshTasks = ArrayList<Runnable>()
+        val manualExecutor = Executor { runnable ->
+            val _ = pendingRefreshTasks.add(runnable)
+        }
+        val policyBridge = SystemAudioPolicyGate.AndroidPolicyBridge(
+            audioModeProvider = { AudioManager.MODE_NORMAL },
+            ringerModeProvider = { AudioManager.RINGER_MODE_NORMAL },
+            interruptionFilterProvider = { NotificationManager.INTERRUPTION_FILTER_ALL },
+            soundEffectsEnabledProvider = { true },
+            clockMs = { 1_000L },
+            ttlMs = 2_000L,
+            refreshExecutor = manualExecutor,
+            sdkInt = Build.VERSION_CODES.S,
+        )
+        val policyGate = SystemAudioPolicyGate(policyBridge)
+        val focusBridge = FakeFocusBridge()
+        val focusCoordinator = AppAudioFocusCoordinator(focusBridge)
+        val ringtoneBridge = FakeRingtoneBridge()
+        val ringtoneController = IncomingCallRingtoneController(
+            audioFocusCoordinator = focusCoordinator,
+            bridge = ringtoneBridge,
+            policyGate = policyGate,
+        )
+
+        val incomingCall = MutableStateFlow<IncomingVoiceCall?>(sampleCall("call-bg-resume"))
+        val doNotDisturb = MutableStateFlow(false)
+        val notifyIncoming = MutableStateFlow(true)
+        val appInForeground = MutableStateFlow(false)
+        val silencedCallId = MutableStateFlow<String?>(null)
+
+        var notificationVisible = false
+        var dismissCount = 0
+
+        val job = launch {
+            incomingCallAlertSnapshots(
+                incomingCall = incomingCall,
+                doNotDisturb = doNotDisturb,
+                notifyIncomingVoiceCalls = notifyIncoming,
+                appInForeground = appInForeground,
+                silencedIncomingCallId = silencedCallId,
+                audioPolicyState = policyGate.policyState,
+            ).collect { snap ->
+                val mode = resolveIncomingCallAlertMode(
+                    incoming = snap.incoming,
+                    doNotDisturb = snap.doNotDisturb,
+                    notifyIncomingVoiceCalls = snap.notifyIncomingVoiceCalls,
+                    appInForeground = snap.appInForeground,
+                    silencedCallId = snap.silencedCallId,
+                    audioPolicyWarm = snap.audioPolicyState.isCacheWarm,
+                )
+                when (mode) {
+                    IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
+                        notificationVisible = false
+                        dismissCount++
+                        snap.incoming?.let { ringtoneController.start(it.callId) }
+                    }
+
+                    IncomingCallAlertMode.PENDING_POLICY_WARMUP -> {
+                        ringtoneController.stop()
+                    }
+
+                    IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
+                        ringtoneController.stop()
+                        if (snap.incoming != null) {
+                            notificationVisible = true
+                        }
+                    }
+
+                    IncomingCallAlertMode.NONE -> {
+                        ringtoneController.stop()
+                        notificationVisible = false
+                        dismissCount++
+                    }
+                }
+            }
+        }
+
+        // Backgrounded with incoming call -> notification is visible, ringtone is stopped.
+        policyGate.invalidateCachedState()
+        runCurrent()
+        assertTrue(notificationVisible)
+        assertFalse(ringtoneController.isRinging.value)
+        assertEquals(0, ringtoneBridge.playCalls)
+
+        // Resume to foreground while policy cache is cold -> notification stays visible, no premature start.
+        appInForeground.value = true
+        policyGate.warmUpAsync()
+        runCurrent()
+        assertTrue(notificationVisible)
+        assertEquals(0, dismissCount)
+        assertFalse(ringtoneController.isRinging.value)
+        assertEquals(0, ringtoneBridge.playCalls)
+        assertEquals(0, focusBridge.ringtoneRequestCount)
+
+        // Background warmup completes -> notification dismissed and foreground ringtone starts.
+        assertEquals(1, pendingRefreshTasks.size)
+        pendingRefreshTasks.removeAt(0).run()
+        runCurrent()
+        assertFalse(notificationVisible)
+        assertEquals(1, dismissCount)
+        assertTrue(ringtoneController.isRinging.value)
+        assertEquals(1, ringtoneBridge.playCalls)
+        assertEquals(1, focusBridge.ringtoneRequestCount)
+
+        job.cancel()
+        ringtoneController.stop()
+    }
+
+    @Test
+    fun `resuming from background under OS Silent or DND dismisses notification once warm without ringing`() = runTest {
+        var ringerMode = AudioManager.RINGER_MODE_SILENT
+        var interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
+        val pendingRefreshTasks = ArrayList<Runnable>()
+        val manualExecutor = Executor { runnable ->
+            val _ = pendingRefreshTasks.add(runnable)
+        }
+        val policyBridge = SystemAudioPolicyGate.AndroidPolicyBridge(
+            audioModeProvider = { AudioManager.MODE_NORMAL },
+            ringerModeProvider = { ringerMode },
+            interruptionFilterProvider = { interruptionFilter },
+            soundEffectsEnabledProvider = { true },
+            clockMs = { 1_000L },
+            ttlMs = 2_000L,
+            refreshExecutor = manualExecutor,
+            sdkInt = Build.VERSION_CODES.S,
+        )
+        val policyGate = SystemAudioPolicyGate(policyBridge)
+        val focusBridge = FakeFocusBridge()
+        val focusCoordinator = AppAudioFocusCoordinator(focusBridge)
+        val ringtoneBridge = FakeRingtoneBridge()
+        val ringtoneController = IncomingCallRingtoneController(
+            audioFocusCoordinator = focusCoordinator,
+            bridge = ringtoneBridge,
+            policyGate = policyGate,
+        )
+
+        assertEquals(MediaFocusState.GAINED, focusCoordinator.setMediaPlaybackWanted(true))
+
+        val incomingCall = MutableStateFlow<IncomingVoiceCall?>(sampleCall("call-bg-silent"))
+        val doNotDisturb = MutableStateFlow(false)
+        val notifyIncoming = MutableStateFlow(true)
+        val appInForeground = MutableStateFlow(false)
+        val silencedCallId = MutableStateFlow<String?>(null)
+
+        var notificationVisible = false
+
+        val job = launch {
+            incomingCallAlertSnapshots(
+                incomingCall = incomingCall,
+                doNotDisturb = doNotDisturb,
+                notifyIncomingVoiceCalls = notifyIncoming,
+                appInForeground = appInForeground,
+                silencedIncomingCallId = silencedCallId,
+                audioPolicyState = policyGate.policyState,
+            ).collect { snap ->
+                val mode = resolveIncomingCallAlertMode(
+                    incoming = snap.incoming,
+                    doNotDisturb = snap.doNotDisturb,
+                    notifyIncomingVoiceCalls = snap.notifyIncomingVoiceCalls,
+                    appInForeground = snap.appInForeground,
+                    silencedCallId = snap.silencedCallId,
+                    audioPolicyWarm = snap.audioPolicyState.isCacheWarm,
+                )
+                when (mode) {
+                    IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
+                        notificationVisible = false
+                        snap.incoming?.let { ringtoneController.start(it.callId) }
+                    }
+
+                    IncomingCallAlertMode.PENDING_POLICY_WARMUP -> {
+                        ringtoneController.stop()
+                    }
+
+                    IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
+                        ringtoneController.stop()
+                        if (snap.incoming != null) {
+                            notificationVisible = true
+                        }
+                    }
+
+                    IncomingCallAlertMode.NONE -> {
+                        ringtoneController.stop()
+                        notificationVisible = false
+                    }
+                }
+            }
+        }
+
+        policyGate.invalidateCachedState()
+        runCurrent()
+        assertTrue(notificationVisible)
+
+        // Foreground resume under OS Silent -> waits until warm, then dismisses without ringing or focus.
+        appInForeground.value = true
+        policyGate.warmUpAsync()
+        runCurrent()
+        assertTrue(notificationVisible)
+
+        pendingRefreshTasks.removeAt(0).run()
+        runCurrent()
+        assertFalse(notificationVisible)
+        assertFalse(ringtoneController.isRinging.value)
+        assertEquals(0, ringtoneBridge.playCalls)
+        assertEquals(0, focusBridge.ringtoneRequestCount)
+        assertEquals(MediaFocusState.GAINED, focusCoordinator.mediaFocusState.value)
+
+        // Repeat with OS DND blocking alerts on a subsequent background -> foreground cycle.
+        appInForeground.value = false
+        policyGate.invalidateCachedState()
+        runCurrent()
+        assertTrue(notificationVisible)
+
+        ringerMode = AudioManager.RINGER_MODE_NORMAL
+        interruptionFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        appInForeground.value = true
+        policyGate.warmUpAsync()
+        runCurrent()
+        assertTrue(notificationVisible)
+
+        pendingRefreshTasks.removeAt(0).run()
+        runCurrent()
+        assertFalse(notificationVisible)
+        assertFalse(ringtoneController.isRinging.value)
+        assertEquals(0, ringtoneBridge.playCalls)
+        assertEquals(0, focusBridge.ringtoneRequestCount)
+        assertEquals(MediaFocusState.GAINED, focusCoordinator.mediaFocusState.value)
+
+        job.cancel()
+        ringtoneController.stop()
+    }
+
+    @Test
+    fun `policy update to Silent or cellular audio mode stops active foreground ringtone immediately`() = runTest {
+        var ringerMode = AudioManager.RINGER_MODE_NORMAL
+        val pendingRefreshTasks = ArrayList<Runnable>()
+        val manualExecutor = Executor { runnable ->
+            val _ = pendingRefreshTasks.add(runnable)
+        }
+        var onPolicyChangedCallback: (() -> Unit)? = null
+        var onAudioModeChangedCallback: ((Int) -> Unit)? = null
+        val fakeObserverHandle = object : SystemAudioPolicyGate.AndroidPolicyBridge.ObserverHandle {
+            override fun register(
+                onPolicyChanged: () -> Unit,
+                onAudioModeChanged: (Int) -> Unit,
+            ) {
+                onPolicyChangedCallback = onPolicyChanged
+                onAudioModeChangedCallback = onAudioModeChanged
+            }
+
+            override fun unregister() {
+                onPolicyChangedCallback = null
+                onAudioModeChangedCallback = null
+            }
+        }
+        val policyBridge = SystemAudioPolicyGate.AndroidPolicyBridge(
+            audioModeProvider = { AudioManager.MODE_NORMAL },
+            ringerModeProvider = { ringerMode },
+            interruptionFilterProvider = { NotificationManager.INTERRUPTION_FILTER_ALL },
+            soundEffectsEnabledProvider = { true },
+            clockMs = { 1_000L },
+            ttlMs = 2_000L,
+            refreshExecutor = manualExecutor,
+            sdkInt = Build.VERSION_CODES.S,
+            observerHandle = fakeObserverHandle,
+        )
+        val policyGate = SystemAudioPolicyGate(policyBridge)
+        policyGate.startObserving()
+        policyGate.warmUpAsync()
+        pendingRefreshTasks.removeAt(0).run()
+
+        val focusBridge = FakeFocusBridge()
+        val focusCoordinator = AppAudioFocusCoordinator(focusBridge)
+        val ringtoneBridge = FakeRingtoneBridge()
+        val ringtoneController = IncomingCallRingtoneController(
+            audioFocusCoordinator = focusCoordinator,
+            bridge = ringtoneBridge,
+            policyGate = policyGate,
+        )
+
+        val incomingCall = MutableStateFlow<IncomingVoiceCall?>(sampleCall("call-live-mute"))
+        val doNotDisturb = MutableStateFlow(false)
+        val notifyIncoming = MutableStateFlow(true)
+        val appInForeground = MutableStateFlow(true)
+        val silencedCallId = MutableStateFlow<String?>(null)
+
+        val job = launch {
+            incomingCallAlertSnapshots(
+                incomingCall = incomingCall,
+                doNotDisturb = doNotDisturb,
+                notifyIncomingVoiceCalls = notifyIncoming,
+                appInForeground = appInForeground,
+                silencedIncomingCallId = silencedCallId,
+                audioPolicyState = policyGate.policyState,
+            ).collect { snap ->
+                val mode = resolveIncomingCallAlertMode(
+                    incoming = snap.incoming,
+                    doNotDisturb = snap.doNotDisturb,
+                    notifyIncomingVoiceCalls = snap.notifyIncomingVoiceCalls,
+                    appInForeground = snap.appInForeground,
+                    silencedCallId = snap.silencedCallId,
+                    audioPolicyWarm = snap.audioPolicyState.isCacheWarm,
+                )
+                if (mode == IncomingCallAlertMode.FOREGROUND_RINGTONE && snap.incoming != null) {
+                    ringtoneController.start(snap.incoming.callId)
+                } else {
+                    ringtoneController.stop()
+                }
+            }
+        }
+
+        runCurrent()
+        assertTrue(ringtoneController.isRinging.value)
+        assertEquals(1, ringtoneBridge.playCalls)
+
+        // User mutes phone to Silent while ringing -> stops promptly.
+        ringerMode = AudioManager.RINGER_MODE_SILENT
+        onPolicyChangedCallback?.invoke()
+        pendingRefreshTasks.removeAt(0).run()
+        runCurrent()
+        assertFalse(ringtoneController.isRinging.value)
+        assertFalse(focusCoordinator.isRingtoneFocusActive)
+        assertEquals(1, ringtoneBridge.stopCalls)
+
+        // Restoring normal ringer mode resumes ringing.
+        ringerMode = AudioManager.RINGER_MODE_NORMAL
+        onPolicyChangedCallback?.invoke()
+        pendingRefreshTasks.removeAt(0).run()
+        runCurrent()
+        assertTrue(ringtoneController.isRinging.value)
+        assertEquals(2, ringtoneBridge.playCalls)
+
+        // Live API 31+ cellular call audio mode change stops ringing immediately without extra IPC.
+        onAudioModeChangedCallback?.invoke(AudioManager.MODE_IN_COMMUNICATION)
+        runCurrent()
+        assertFalse(ringtoneController.isRinging.value)
+        assertFalse(focusCoordinator.isRingtoneFocusActive)
+        assertEquals(2, ringtoneBridge.stopCalls)
+        assertEquals(0, pendingRefreshTasks.size)
+
+        job.cancel()
+        ringtoneController.stop()
     }
 }

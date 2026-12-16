@@ -227,6 +227,7 @@ jobs:
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
             :app:lintDebug \
+            :app:lintRelease \
             :app:assembleDebug \
             :app:assembleRelease \
             :app:assembleDebugAndroidTest \
@@ -283,6 +284,7 @@ jobs:
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
             :app:lintDebug \
+            :app:lintRelease \
             :app:assembleDebug \
             :app:assembleRelease \
             :app:assembleDebugAndroidTest \

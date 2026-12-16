@@ -637,6 +637,7 @@ fun PlacesDrawer(
                         onClose = dismissOverlay,
                         closeTestTag = "places_drawer_close",
                         closeContentDescription = "Close Places",
+                        playCloseSound = false,
                         headerActions = {
                             val regionName = currentRegion?.name?.takeIf { it.isNotBlank() }
                             if (regionName != null) {

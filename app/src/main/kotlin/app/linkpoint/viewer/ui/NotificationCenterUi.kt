@@ -103,6 +103,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -110,12 +111,14 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import java.util.UUID
 import androidx.compose.material.icons.outlined.Person as OutlinedPerson
 
@@ -144,6 +147,7 @@ fun NotificationBellButton(
     val permissions by host.session.scriptPermissions.collectAsState()
     val hasCaution = permissions.any { it.requiresCaution }
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
 
     val badgeLabel = when {
         unreadCount <= 0 -> null
@@ -192,7 +196,10 @@ fun NotificationBellButton(
 
     if (tonalFloating) {
         ThemedFilledTonalIconButton(
-            onClick = onClick,
+            onClick = {
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                onClick()
+            },
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = if (hasCaution) cs.errorContainer.copy(alpha = 0.9f) else cs.surface.copy(alpha = 0.78f),
                 contentColor = if (hasCaution) cs.onErrorContainer else cs.onSurface,
@@ -205,7 +212,10 @@ fun NotificationBellButton(
         )
     } else {
         ThemedIconButton(
-            onClick = onClick,
+            onClick = {
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                onClick()
+            },
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { contentDescription = accessibilityDesc }
@@ -850,6 +860,7 @@ fun NotificationCenterDrawer(
     onOpenNotificationSettings: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
     val notifications by host.session.notifications.collectAsState()
     val unreadCount by host.session.unreadNotificationCount.collectAsState()
     val doNotDisturb by host.session.doNotDisturb.collectAsState()
@@ -938,7 +949,10 @@ fun NotificationCenterDrawer(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (onOpenNotificationSettings != null) {
                                 ThemedIconButton(
-                                    onClick = onOpenNotificationSettings,
+                                    onClick = {
+                                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                                        onOpenNotificationSettings()
+                                    },
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("notification_drawer_settings"),
@@ -1017,7 +1031,10 @@ fun NotificationCenterDrawer(
                             .toggleable(
                                 value = doNotDisturb,
                                 role = Role.Switch,
-                                onValueChange = host.session::setDoNotDisturb,
+                                onValueChange = { next ->
+                                    host.session.setDoNotDisturb(next)
+                                    LinkpointUiAudio.performToggle(performUiAudio, next)
+                                },
                             )
                             .testTag("notification_dnd_row"),
                     ) {
@@ -1074,7 +1091,12 @@ fun NotificationCenterDrawer(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clip(CircleShape)
-                                    .clickable(role = Role.Tab) { selectedFilter = tab }
+                                    .clickable(role = Role.Tab) {
+                                        if (selectedFilter != tab) {
+                                            selectedFilter = tab
+                                            performUiAudio(UiInteractionSound.SELECTION_TICK)
+                                        }
+                                    }
                                     .testTag("notification_filter_${tab.name.lowercase()}"),
                             ) {
                                 Box(

@@ -1024,6 +1024,167 @@ class UiAudioPolicyCoordinatorTest {
     }
 
     @Test
+    fun inFlightSnapshotPreservesNewerApi31AudioModeWhileApplyingFreshRingerAndDnd() {
+        val now = 1_000L
+        var audioMode = AudioManager.MODE_NORMAL
+        var ringerMode = AudioManager.RINGER_MODE_NORMAL
+        var interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
+        var soundEffects = true
+        val pendingRefreshTasks = ArrayList<Runnable>()
+        val manualExecutor = Executor { runnable ->
+            val _ = pendingRefreshTasks.add(runnable)
+        }
+
+        var onPolicyChangedCallback: (() -> Unit)? = null
+        var onAudioModeChangedCallback: ((Int) -> Unit)? = null
+        val fakeObserverHandle = object : SystemAudioPolicyGate.AndroidPolicyBridge.ObserverHandle {
+            override fun register(
+                onPolicyChanged: () -> Unit,
+                onAudioModeChanged: (Int) -> Unit,
+            ) {
+                onPolicyChangedCallback = onPolicyChanged
+                onAudioModeChangedCallback = onAudioModeChanged
+            }
+
+            override fun unregister() {
+                onPolicyChangedCallback = null
+                onAudioModeChangedCallback = null
+            }
+        }
+
+        var onAudioModeQuery: (() -> Unit)? = null
+        val bridge = SystemAudioPolicyGate.AndroidPolicyBridge(
+            audioModeProvider = {
+                val readMode = audioMode
+                onAudioModeQuery?.invoke()
+                readMode
+            },
+            ringerModeProvider = { ringerMode },
+            interruptionFilterProvider = { interruptionFilter },
+            soundEffectsEnabledProvider = { soundEffects },
+            clockMs = { now },
+            ttlMs = 2_000L,
+            refreshExecutor = manualExecutor,
+            sdkInt = Build.VERSION_CODES.S,
+            observerHandle = fakeObserverHandle,
+        )
+        val policyGate = SystemAudioPolicyGate(bridge)
+        policyGate.startObserving()
+
+        // Warm up cache initially.
+        assertFalse(policyGate.policyState.value.isCacheWarm)
+        policyGate.warmUpAsync()
+        pendingRefreshTasks.removeAt(0).run()
+        assertTrue(policyGate.policyState.value.isCacheWarm)
+        assertEquals(1L, policyGate.policyState.value.revision)
+        assertTrue(policyGate.allowsIncomingRingtone())
+
+        // Trigger a background refresh whose querySnapshot() reads stale MODE_NORMAL while
+        // onAudioModeChanged(MODE_IN_COMMUNICATION) arrives mid-query.
+        ringerMode = AudioManager.RINGER_MODE_SILENT
+        interruptionFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        soundEffects = false
+        var injectedModeChange = false
+        onAudioModeQuery = {
+            if (!injectedModeChange) {
+                injectedModeChange = true
+                onAudioModeChangedCallback?.invoke(AudioManager.MODE_IN_COMMUNICATION)
+            }
+        }
+
+        onPolicyChangedCallback?.invoke()
+        assertEquals(1, pendingRefreshTasks.size)
+        pendingRefreshTasks.removeAt(0).run()
+
+        // Newer MODE_IN_COMMUNICATION must survive, while fresh ringer/DND/soundEffects are applied.
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, policyGate.audioMode())
+        assertFalse(policyGate.isAudioModeNormal())
+        assertFalse(policyGate.isRingerModeAudible())
+        assertFalse(policyGate.isInterruptionFilterAllowed())
+        assertFalse(policyGate.isSoundEffectsEnabled())
+        assertFalse(policyGate.allowsIncomingRingtone())
+        assertTrue(policyGate.policyState.value.isCacheWarm)
+        assertEquals(3L, policyGate.policyState.value.revision)
+
+        // Also verify cold-cache warmup preserves an in-flight onAudioModeChanged(MODE_IN_COMMUNICATION).
+        policyGate.invalidateCachedState()
+        assertFalse(policyGate.policyState.value.isCacheWarm)
+        audioMode = AudioManager.MODE_NORMAL
+        ringerMode = AudioManager.RINGER_MODE_NORMAL
+        interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
+        soundEffects = true
+        injectedModeChange = false
+        onAudioModeQuery = {
+            if (!injectedModeChange) {
+                injectedModeChange = true
+                audioMode = AudioManager.MODE_IN_COMMUNICATION
+                onAudioModeChangedCallback?.invoke(AudioManager.MODE_IN_COMMUNICATION)
+            }
+        }
+
+        policyGate.warmUpAsync()
+        assertEquals(1, pendingRefreshTasks.size)
+        pendingRefreshTasks.removeAt(0).run()
+
+        assertTrue(policyGate.policyState.value.isCacheWarm)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, policyGate.audioMode())
+        assertTrue(policyGate.isRingerModeAudible())
+        assertTrue(policyGate.isInterruptionFilterAllowed())
+        assertFalse(policyGate.allowsIncomingRingtone())
+    }
+
+    @Test
+    fun invalidateCachedStateDuringInFlightSnapshotDiscardsStaleSnapshotAndResetsReadinessToCold() {
+        val now = 1_000L
+        val pendingRefreshTasks = ArrayList<Runnable>()
+        val manualExecutor = Executor { runnable ->
+            val _ = pendingRefreshTasks.add(runnable)
+        }
+
+        var onQuery: (() -> Unit)? = null
+        val bridge = SystemAudioPolicyGate.AndroidPolicyBridge(
+            audioModeProvider = {
+                onQuery?.invoke()
+                AudioManager.MODE_NORMAL
+            },
+            ringerModeProvider = { AudioManager.RINGER_MODE_NORMAL },
+            interruptionFilterProvider = { NotificationManager.INTERRUPTION_FILTER_ALL },
+            soundEffectsEnabledProvider = { true },
+            clockMs = { now },
+            ttlMs = 2_000L,
+            refreshExecutor = manualExecutor,
+            sdkInt = Build.VERSION_CODES.S,
+        )
+        val policyGate = SystemAudioPolicyGate(bridge)
+
+        // Start a warmup and invalidate while querySnapshot() is in flight.
+        var invalidatedDuringQuery = false
+        onQuery = {
+            if (!invalidatedDuringQuery) {
+                invalidatedDuringQuery = true
+                policyGate.invalidateCachedState()
+            }
+        }
+
+        policyGate.warmUpAsync()
+        assertEquals(1, pendingRefreshTasks.size)
+        pendingRefreshTasks.removeAt(0).run()
+
+        // Stale snapshot must be discarded and readiness must remain cold.
+        assertFalse(policyGate.policyState.value.isCacheWarm)
+        assertEquals(0L, policyGate.policyState.value.revision)
+        assertFalse(policyGate.allowsIncomingRingtone())
+        // Cold read triggered a new background refresh; drain it to warm up cleanly.
+        assertEquals(1, pendingRefreshTasks.size)
+        onQuery = null
+        pendingRefreshTasks.removeAt(0).run()
+
+        assertTrue(policyGate.policyState.value.isCacheWarm)
+        assertEquals(1L, policyGate.policyState.value.revision)
+        assertTrue(policyGate.allowsIncomingRingtone())
+    }
+
+    @Test
     fun viewerHostAndSoundScreenWirePolicyCoordinatorContracts() {
         val rootDir = listOf(File("."), File("..")).first {
             File(it, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
