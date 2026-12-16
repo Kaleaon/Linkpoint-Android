@@ -1055,6 +1055,19 @@ class CameraRig {
      */
     fun avatarHeadingForMovement(currentAvatarYaw: Float): Float = if (mode.couplesAvatarHeading) wrapAngle(yaw - lockedYawOffset) else wrapAngle(currentAvatarYaw)
 
+    /**
+     * Synchronize camera yaw to an externally forced avatar heading (such as RLVa `@setrot`).
+     * In coupled modes ([CameraMode.ORBIT], [CameraMode.MOUSELOOK]), preserves [lockedYawOffset]
+     * so shoulder/offset camera presets stay aligned and subsequent [resolveMovementStep] ticks
+     * do not snap the avatar back to its prior heading. In decoupled modes ([CameraMode.FOCUS],
+     * [CameraMode.FREE_PAN]), leaves camera [yaw] untouched.
+     */
+    fun applyForcedAvatarYaw(avatarYaw: Float) {
+        if (mode.couplesAvatarHeading) {
+            yaw = wrapAngle(avatarYaw + lockedYawOffset)
+        }
+    }
+
     fun resetToDefault(avatarYaw: Float? = null) {
         mouselookZoomOutAccum = 0f
         scriptedCameraSuspended = false

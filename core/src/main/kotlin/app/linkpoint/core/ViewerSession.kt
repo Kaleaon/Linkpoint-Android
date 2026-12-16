@@ -835,6 +835,13 @@ class ViewerSession(
 
     /** Decoded `ScriptTeleportRequest` (`Low 195` / `llMapDestination`) map requests after mute filtering. */
     val scriptTeleportRequests: SharedFlow<ScriptTeleportRequestEvent> = _scriptTeleportRequests.asSharedFlow()
+    private val _forcedYawEvents = MutableSharedFlow<Float>(
+        extraBufferCapacity = 16,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /** Emits Second Life yaw radians (East-zero CCW) when an RLVa `@setrot` forces avatar orientation. */
+    val forcedYawEvents: SharedFlow<Float> = _forcedYawEvents.asSharedFlow()
     private val _inventoryCrawlProgress = MutableStateFlow(InventoryCrawlProgress())
 
     /** Live progress of the throttled background inventory folder crawler. */
@@ -11934,15 +11941,16 @@ class ViewerSession(
                 is RlvaEffect.ForceYaw -> {
                     bodyYaw = eff.yawRadians
                     sendAgentUpdate()
+                    val _ = _forcedYawEvents.tryEmit(eff.yawRadians)
                 }
 
                 is RlvaEffect.ForceTeleport -> {
-                    val handle = _region.value?.handle ?: 0L
-                    if (handle != 0L) {
-                        scope.launch {
-                            sendTeleportRequest(Messages.teleportLocationRequest(agentId, sessionId, handle, eff.x, eff.y, eff.z))
-                        }
-                    }
+                    val _ = forceTeleportByRegionHandle(
+                        regionHandle = eff.regionHandle,
+                        localX = eff.localX,
+                        localY = eff.localY,
+                        localZ = eff.localZ,
+                    )
                 }
 
                 is RlvaEffect.QuerySharedFolder,
@@ -28764,6 +28772,56 @@ class ViewerSession(
             return teleportLocal(clampedX, clampedY, clampedZ, recordHistory = recordHistory)
         }
         if (recordHistory) recordDepartureForHistory()
+        startTeleportSession(destinationLabel, TeleportPresentationMode.BANNER_REMOTE)
+        scope.launch {
+            settleChildren()
+            sendTeleportRequest(
+                Messages.teleportLocationRequest(
+                    agentId,
+                    sessionId,
+                    regionHandle,
+                    clampedX,
+                    clampedY,
+                    clampedZ,
+                ),
+            )
+        }
+        return true
+    }
+
+    /**
+     * Script-forced RLVa `@tpto` teleport to [regionHandle] at local ([localX], [localY], [localZ]).
+     * Bypasses user `@tploc` restrictions, uses the fast local path when targeting the current
+     * region, and runs the full remote teleport session + child-circuit settling for other regions.
+     */
+    private fun forceTeleportByRegionHandle(
+        regionHandle: Long,
+        localX: Float,
+        localY: Float,
+        localZ: Float,
+        destinationLabel: String = "RLVa Forced Teleport",
+    ): Boolean {
+        if (_state.value != ConnectionState.CONNECTED) return false
+        if (regionHandle == 0L) return false
+        if (!localX.isFinite() || !localY.isFinite() || !localZ.isFinite()) return false
+        val clampedX = localX.coerceIn(0f, 256f)
+        val clampedY = localY.coerceIn(0f, 256f)
+        val clampedZ = localZ.coerceIn(0f, 4096f)
+        if (_region.value?.handle == regionHandle) {
+            recordDepartureForHistory()
+            sendTeleportRequest(
+                Messages.teleportLocationRequest(
+                    agentId,
+                    sessionId,
+                    regionHandle,
+                    clampedX,
+                    clampedY,
+                    clampedZ,
+                ),
+            )
+            return true
+        }
+        recordDepartureForHistory()
         startTeleportSession(destinationLabel, TeleportPresentationMode.BANNER_REMOTE)
         scope.launch {
             settleChildren()
