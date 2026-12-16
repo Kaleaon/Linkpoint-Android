@@ -177,7 +177,7 @@
     <string name="settings_cache_settings_clear">Очистить</string>
     <string name="settings_cache_settings_clear_all">Очистить всё</string>
     <string name="settings_cache_settings_clear_all_grids">Очистить все сети</string>
-    <string name="settings_cache_settings_clear_all_grids_body">Удаляет кэшированные ресурсы всех сетей (всего %1$s) и старые файлы кэша.</string>
+    <string name="settings_cache_settings_clear_all_grids_body">Будут удалены кэшированные ресурсы, профили WebView для каждого грида и освобождаемый общий кэш всех гридов (всего %1$s), а также устаревшие файлы кэша.</string>
     <string name="settings_cache_settings_clear_all_grids_title">Очистить кэш всех сетей?</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">Удалить все сохранённые пароли (%1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">Очистить кэш сети</string>
@@ -194,6 +194,10 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Удаляет все зашифрованные пароли с этого устройства. При следующем входе потребуется ввести пароль заново.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Сохранённые пароли входа (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Хранить кэш во внешнем приватном хранилище приложения</string>
+    <string name="settings_cache_shared_storage_subtitle">%1$s совместно для всех гридов</string>
+    <string name="settings_cache_shared_storage_title">Общее хранилище приложения</string>
+    <string name="settings_cache_shared_translation_models_label">Офлайн-пакеты языков перевода (ML Kit)</string>
+    <string name="settings_cache_shared_webview_overhead_label">Общие накладные расходы WebView</string>
     <string name="settings_chat_translation_downloaded_packs_header">Загруженные офлайн-пакеты</string>
     <string name="settings_chat_translation_local_auto_summary">Автоматически переводить входящие сообщения локального чата на иностранном языке прямо на устройстве</string>
     <string name="settings_chat_translation_local_auto_title">Автоперевод локального чата</string>

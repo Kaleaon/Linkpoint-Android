@@ -167,7 +167,7 @@
     <string name="settings_cache_settings_clear">klar</string>
     <string name="settings_cache_settings_clear_all">Alles klar</string>
     <string name="settings_cache_settings_clear_all_grids">Löschen Sie alle Gitter</string>
-    <string name="settings_cache_settings_clear_all_grids_body">Dadurch werden zwischengespeicherte Assets in allen Rastern (%1$s insgesamt) gelöscht und alle Legacy-Cache-Dateien entfernt.</string>
+    <string name="settings_cache_settings_clear_all_grids_body">Dadurch werden zwischengespeicherte Assets, WebView-Profile pro Grid und freigebbare gemeinsame Caches über alle Grids (%1$s gesamt) gelöscht sowie ältere Cache-Dateien entfernt.</string>
     <string name="settings_cache_settings_clear_all_grids_title">Klare Caches für alle Gitter?</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">Löschen Sie alle gespeicherten Passwörter (%1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">Grid-Cache leeren</string>
@@ -184,6 +184,10 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Entfernt alle gespeicherten verschlüsselten Passwörter von diesem Gerät. Sie müssen Ihr Passwort das nächste Mal erneut eingeben, wenn Sie sich anmelden.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Gespeicherte Login-Passwörter (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Speichern von Caches im App-Private External Storage</string>
+    <string name="settings_cache_shared_storage_subtitle">%1$s gemeinsam über alle Grids</string>
+    <string name="settings_cache_shared_storage_title">Gemeinsamer App-Speicher</string>
+    <string name="settings_cache_shared_translation_models_label">Offline-Übersetzungssprachpakete (ML Kit)</string>
+    <string name="settings_cache_shared_webview_overhead_label">Gemeinsamer WebView-Overhead</string>
     <string name="settings_chat_translation_downloaded_packs_header">Heruntergeladene Offline-Pakete</string>
     <string name="settings_chat_translation_local_auto_summary">Eingehende fremdsprachige Chatnachrichten in der Nähe automatisch direkt auf dem Gerät übersetzen</string>
     <string name="settings_chat_translation_local_auto_title">Lokalen Chat automatisch übersetzen</string>

@@ -187,7 +187,7 @@
     <string name="settings_cache_settings_clear">مسح</string>
     <string name="settings_cache_settings_clear_all">مسح الكل</string>
     <string name="settings_cache_settings_clear_all_grids">مسح جميع الشبكات</string>
-    <string name="settings_cache_settings_clear_all_grids_body">وهذا يحذف الأصول المخبأة عبر جميع الشبكات (إجمالي %1$s) ويزيل أي ملفات مخبأة قديمة.</string>
+    <string name="settings_cache_settings_clear_all_grids_body">يحذف هذا الأصول المخزنة مؤقتًا وملفات تعريف WebView لكل شبكة وذاكرات التخزين المؤقت المشتركة القابلة للاسترداد عبر جميع الشبكات (الإجمالي %1$s) ويزيل أي ملفات ذاكرة تخزين مؤقت قديمة.</string>
     <string name="settings_cache_settings_clear_all_grids_title">مسح ذاكرة التخزين المؤقت لجميع الشبكات؟</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">مسح جميع كلمات المرور المحفوظة (%1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">مسح ذاكرة التخزين المؤقت للشبكة</string>
@@ -204,6 +204,10 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">تزيل كل كلمة سر مشفّرة من هذا الجهاز، ستحتاج إلى إعادة إدخال كلمة سرك في المرة القادمة التي تُوقع فيها.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">مصاريف لوجين المنقذة (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">مخازن في المخزن الخارجي</string>
+    <string name="settings_cache_shared_storage_subtitle">%1$s مشتركة عبر جميع الشبكات</string>
+    <string name="settings_cache_shared_storage_title">تخزين التطبيق المشترك</string>
+    <string name="settings_cache_shared_translation_models_label">حزم لغات الترجمة دون اتصال (ML Kit)</string>
+    <string name="settings_cache_shared_webview_overhead_label">بيانات WebView المشتركة</string>
     <string name="settings_chat_translation_downloaded_packs_header">الحزم غير المتصلة التي تم تنزيلها</string>
     <string name="settings_chat_translation_local_auto_summary">ترجمة رسائل الدردشة القريبة الواردة بلغات أجنبية تلقائيًا على الجهاز</string>
     <string name="settings_chat_translation_local_auto_title">ترجمة الدردشة المحلية تلقائيًا</string>

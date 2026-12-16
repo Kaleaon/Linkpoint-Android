@@ -172,7 +172,7 @@
     <string name="settings_cache_settings_clear">Afastem-se.</string>
     <string name="settings_cache_settings_clear_all">Tudo limpo.</string>
     <string name="settings_cache_settings_clear_all_grids">Limpar todas as grades</string>
-    <string name="settings_cache_settings_clear_all_grids_body">Isso exclui os ativos em cache de todas as grades (%1$s no total) e remove arquivos de cache antigos.</string>
+    <string name="settings_cache_settings_clear_all_grids_body">Isso exclui recursos em cache, perfis WebView por grid e caches compartilhados recuperáveis de todos os grids (%1$s no total) e remove arquivos de cache antigos.</string>
     <string name="settings_cache_settings_clear_all_grids_title">Limpar esconderijos para todas as grades?</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">Limpar todas as senhas salvas (%1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">Limpar o cache da grade</string>
@@ -189,6 +189,10 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Remove todas as senhas criptografadas salvas deste dispositivo.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Senhas de login salvas (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Armazenar caches no armazenamento externo privado de aplicativos</string>
+    <string name="settings_cache_shared_storage_subtitle">%1$s compartilhados entre todos os grids</string>
+    <string name="settings_cache_shared_storage_title">Armazenamento compartilhado do app</string>
+    <string name="settings_cache_shared_translation_models_label">Pacotes de idiomas de tradução offline (ML Kit)</string>
+    <string name="settings_cache_shared_webview_overhead_label">Sobrecarga compartilhada do WebView</string>
     <string name="settings_chat_translation_downloaded_packs_header">Pacotes offline baixados</string>
     <string name="settings_chat_translation_local_auto_summary">Traduz automaticamente mensagens recebidas de outros idiomas no chat local no dispositivo</string>
     <string name="settings_chat_translation_local_auto_title">Traduzir chat local automaticamente</string>
