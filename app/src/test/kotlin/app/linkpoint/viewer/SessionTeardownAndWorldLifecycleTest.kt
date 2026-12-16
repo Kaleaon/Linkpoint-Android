@@ -81,6 +81,7 @@ class SessionTeardownAndWorldLifecycleTest {
             "pendingMapRegionQuery.value = null",
             "notificationPresentation.reset()",
             "backgroundNotifications.cancelAllBackgroundNotifications()",
+            "chatTranslationController.resetSessionState()",
             "VoiceCallNotifications.dismissIncomingCall(app)",
             "subViews.reset()",
         )) {
@@ -312,6 +313,7 @@ class SessionTeardownAndWorldLifecycleTest {
         )
         for (requiredSync in listOf(
             "backgroundCache.resetPendingWrites()",
+            "chatTranslationController.resetSessionState()",
             "clearInMemoryAssetCaches(clearStagedSoundFiles = false)",
             "caches.switchGrid(targetKey)",
             "soundController.switchCacheDirectory(",

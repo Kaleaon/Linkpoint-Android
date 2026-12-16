@@ -2928,6 +2928,7 @@ class ViewerHost(
                     assetBlacklistStore.clearTemporary()
                     pendingMapRegionQuery.value = null
                     if (!willAutoReconnect) {
+                        chatTranslationController.resetSessionState()
                         if (wasUserInitiatedLogout) {
                             clearSessionNotifications()
                         } else {
@@ -4178,6 +4179,7 @@ class ViewerHost(
         }
         outboundChatQueue.clear()
         clearSessionNotifications()
+        chatTranslationController.resetSessionState()
         withContext(Dispatchers.Main) {
             parcelAudio.releaseActivePlayersForCacheReset()
             webViewStorage.onGridSwitched(targetKey)
@@ -4377,6 +4379,7 @@ class ViewerHost(
             }
             backgroundCache.resetPendingWrites()
             clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+            chatTranslationController.resetSessionState()
             caches.clearAll()
             prefs.clearGridSessionCaches(activeKey)
             recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
@@ -4405,6 +4408,7 @@ class ViewerHost(
                     }
                     backgroundCache.resetPendingWrites()
                     clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                    chatTranslationController.resetSessionState()
                     caches.clearAllGrids()
                     prefs.clearAllGridSessionCaches()
                     val _ = chatTranslationController.clearNonTargetLanguagePacks()
@@ -4830,6 +4834,7 @@ class ViewerHost(
         clearUntilRelogGroupSnoozes()
         pendingMapRegionQuery.value = null
         clearSessionNotifications()
+        chatTranslationController.resetSessionState()
         silencedIncomingCallId.value = null
         incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
