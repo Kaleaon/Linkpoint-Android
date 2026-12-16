@@ -180,6 +180,7 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
@@ -570,10 +571,17 @@ fun MoreScreen(
                             )
                         }
 
+                        PreviewCardChrome.MAC_AQUA_PINSTRIPE -> {
+                            Modifier.macAquaPinstripe()
+                        }
+
                         PreviewCardChrome.SWISS_HAIRLINE,
                         PreviewCardChrome.BRUTALIST_FRAME,
                         PreviewCardChrome.SKEUOMORPH_TACTILE,
                         PreviewCardChrome.CYBERPUNK_CHAMFER,
+                        PreviewCardChrome.LCARS_CAP,
+                        PreviewCardChrome.CRT_TERMINAL,
+                        PreviewCardChrome.METRO_FLAT,
                         PreviewCardChrome.STANDARD,
                         -> {
                             Modifier
@@ -588,11 +596,21 @@ fun MoreScreen(
                     PreviewCardChrome.BRUTALIST_FRAME,
                     PreviewCardChrome.SWISS_HAIRLINE,
                     PreviewCardChrome.CYBERPUNK_CHAMFER,
+                    PreviewCardChrome.CRT_TERMINAL,
                     -> BorderStroke(look.controlBorderWidth, look.controlBorder)
 
-                    PreviewCardChrome.SKEUOMORPH_TACTILE -> BorderStroke(1.dp, cs.outlineVariant)
+                    PreviewCardChrome.LCARS_CAP -> BorderStroke(1.5.dp, look.cardAccentBarColor)
 
-                    else -> null
+                    PreviewCardChrome.SKEUOMORPH_TACTILE,
+                    PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+                    -> BorderStroke(1.dp, cs.outlineVariant)
+
+                    PreviewCardChrome.LIQUID_GLASS,
+                    PreviewCardChrome.BEVEL_3D,
+                    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
+                    PreviewCardChrome.METRO_FLAT,
+                    PreviewCardChrome.STANDARD,
+                    -> null
                 }
                 Surface(
                     shape = profileShape,

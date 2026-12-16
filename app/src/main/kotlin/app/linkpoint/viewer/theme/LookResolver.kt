@@ -26,6 +26,116 @@ enum class SliderTrackStyle {
 }
 
 /**
+ * Semantic switch indicator style driven by [SkinControlProfile.switchStyle].
+ */
+enum class SwitchControlStyle {
+    TERMINAL_BRACKET,
+    METRO_BLOCK,
+    LCARS_PILL,
+    STARGATE_CHAMFER,
+    WINAMP_LED,
+    WIN95_BEVEL,
+    AQUA_GEL,
+    XMB_LINE,
+    SWISS_HAIRLINE,
+    BRUTALIST_BLOCK,
+    SKEUOMORPH_GROOVE,
+    CYBERPUNK_HUD,
+    ART_DECO_DIAMOND,
+    EDITORIAL_RULE,
+    ORBITAL_BEACON,
+    COMPACT_CAPSULE,
+    M3_EXPRESSIVE_PILL,
+    DOCK_PILL,
+}
+
+/**
+ * Semantic checkbox indicator style driven by [SkinControlProfile.checkboxStyle].
+ */
+enum class CheckboxControlStyle {
+    TERMINAL_BOX,
+    METRO_SQUARE,
+    LCARS_PILL,
+    STARGATE_CHAMFER,
+    WIN95_INSET,
+    WINAMP_LED,
+    AQUA_GEL,
+    ART_DECO_DIAMOND,
+    XMB_GLOW,
+    SWISS_HAIRLINE,
+    BRUTALIST_BLOCK,
+    SKEUOMORPH_WELL,
+    CYBERPUNK_HUD,
+    EDITORIAL_RULE,
+    ORBITAL_BEACON,
+    COMPACT_ROUNDED,
+    M3_EXPRESSIVE_BOX,
+    DOCK_ROUNDED,
+}
+
+/**
+ * Semantic radio indicator style driven by [SkinControlProfile.radioStyle].
+ */
+enum class RadioControlStyle {
+    TERMINAL_RING,
+    METRO_RING,
+    LCARS_PILL,
+    STARGATE_CHAMFER,
+    WIN95_INSET,
+    WINAMP_LED,
+    AQUA_GEL,
+    ART_DECO_DIAMOND,
+    XMB_RING,
+    SWISS_SQUARE,
+    BRUTALIST_SQUARE,
+    SKEUOMORPH_WELL,
+    CYBERPUNK_HUD,
+    EDITORIAL_SQUARE,
+    ORBITAL_BEACON,
+    COMPACT_RING,
+    M3_EXPRESSIVE_RING,
+    DOCK_RING,
+}
+
+/**
+ * Semantic slider thumb style driven by [SkinControlProfile.sliderThumbStyle].
+ */
+enum class SliderThumbStyle {
+    TERMINAL_BLOCK,
+    METRO_BAR,
+    LCARS_PILL,
+    STARGATE_CHAMFER,
+    WINAMP_FADER,
+    WIN95_BEVEL,
+    AQUA_ORB,
+    XMB_ORB,
+    ART_DECO_DIAMOND,
+    EDITORIAL_MARKER,
+    M3_EXPRESSIVE_BAR,
+    SWISS_BAR,
+    BRUTALIST_BLOCK,
+    SKEUOMORPH_KNOB,
+    CYBERPUNK_HUD,
+    ORBITAL_BEACON,
+    COMPACT_DOT,
+    DOCK_ORB,
+}
+
+/**
+ * Exhaustive, immutable descriptor of skin-native control treatments for a [LayoutPack].
+ * Resolved centrally by [LookResolver.controlProfileFor] so native controls never fall through
+ * to silent `else` branches.
+ */
+@Immutable
+data class SkinControlProfile(
+    val switchStyle: SwitchControlStyle,
+    val checkboxStyle: CheckboxControlStyle,
+    val radioStyle: RadioControlStyle,
+    val sliderThumbStyle: SliderThumbStyle,
+    val sliderTrackStyle: SliderTrackStyle,
+)
+
+/**
  * Semantic login header chrome treatment driven by [ResolvedLook.loginHeaderStyle].
  */
 enum class LoginHeaderStyle {
@@ -47,6 +157,10 @@ enum class LoginHeaderStyle {
     BRUTALIST_BLOCK,
     SKEUOMORPH_BEZEL,
     CYBERPUNK_HUD,
+    DOCK_PILL,
+    COMPACT_STRIP,
+    ART_DECO_RULE,
+    METRO_PIVOT,
 }
 
 /**
@@ -61,6 +175,10 @@ enum class PreviewCardChrome {
     BRUTALIST_FRAME,
     SKEUOMORPH_TACTILE,
     CYBERPUNK_CHAMFER,
+    LCARS_CAP,
+    MAC_AQUA_PINSTRIPE,
+    CRT_TERMINAL,
+    METRO_FLAT,
 }
 
 /**
@@ -154,6 +272,7 @@ data class ResolvedLook(
     val checkboxShape: Shape,
     val radioShape: Shape,
     val sliderTrackStyle: SliderTrackStyle,
+    val controlProfile: SkinControlProfile,
     // Focus indicator tokens (WCAG 2.2 SC 2.4.7 / SC 1.4.11 / Techniques G195 & C40)
     val focusRingColor: Color,
     val focusRingHaloColor: Color,
@@ -583,44 +702,183 @@ object LookResolver {
         -> CircleShape
     }
 
+    /**
+     * Exhaustively resolves the [SkinControlProfile] for every [NavChrome] layout pack.
+     * Uses an exhaustive `when (layout.navChrome)` with no `else` branch so adding a new
+     * layout pack fails compilation until its native control treatments are explicitly configured.
+     */
+    fun controlProfileFor(layout: LayoutPack): SkinControlProfile {
+        val trackStyle = sliderTrackStyleFor(layout)
+        return when (layout.navChrome) {
+            NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.TERMINAL_BRACKET,
+                checkboxStyle = CheckboxControlStyle.TERMINAL_BOX,
+                radioStyle = RadioControlStyle.TERMINAL_RING,
+                sliderThumbStyle = SliderThumbStyle.TERMINAL_BLOCK,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.TOP_PIVOT -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.METRO_BLOCK,
+                checkboxStyle = CheckboxControlStyle.METRO_SQUARE,
+                radioStyle = RadioControlStyle.METRO_RING,
+                sliderThumbStyle = SliderThumbStyle.METRO_BAR,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.LCARS_SPLIT_FRAME -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.LCARS_PILL,
+                checkboxStyle = CheckboxControlStyle.LCARS_PILL,
+                radioStyle = RadioControlStyle.LCARS_PILL,
+                sliderThumbStyle = SliderThumbStyle.LCARS_PILL,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.STARGATE_COMMAND -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.STARGATE_CHAMFER,
+                checkboxStyle = CheckboxControlStyle.STARGATE_CHAMFER,
+                radioStyle = RadioControlStyle.STARGATE_CHAMFER,
+                sliderThumbStyle = SliderThumbStyle.STARGATE_CHAMFER,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.WINAMP_CLASSIC -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.WINAMP_LED,
+                checkboxStyle = CheckboxControlStyle.WINAMP_LED,
+                radioStyle = RadioControlStyle.WINAMP_LED,
+                sliderThumbStyle = SliderThumbStyle.WINAMP_FADER,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.WIN95_CLASSIC -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.WIN95_BEVEL,
+                checkboxStyle = CheckboxControlStyle.WIN95_INSET,
+                radioStyle = RadioControlStyle.WIN95_INSET,
+                sliderThumbStyle = SliderThumbStyle.WIN95_BEVEL,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.FRUTIGER_AERO, NavChrome.MAC_AQUA, NavChrome.LIQUID_GLASS -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.AQUA_GEL,
+                checkboxStyle = CheckboxControlStyle.AQUA_GEL,
+                radioStyle = RadioControlStyle.AQUA_GEL,
+                sliderThumbStyle = SliderThumbStyle.AQUA_ORB,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.PSP_XMB -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.XMB_LINE,
+                checkboxStyle = CheckboxControlStyle.XMB_GLOW,
+                radioStyle = RadioControlStyle.XMB_RING,
+                sliderThumbStyle = SliderThumbStyle.XMB_ORB,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.SWISS_GRID -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.SWISS_HAIRLINE,
+                checkboxStyle = CheckboxControlStyle.SWISS_HAIRLINE,
+                radioStyle = RadioControlStyle.SWISS_SQUARE,
+                sliderThumbStyle = SliderThumbStyle.SWISS_BAR,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.BRUTALIST -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.BRUTALIST_BLOCK,
+                checkboxStyle = CheckboxControlStyle.BRUTALIST_BLOCK,
+                radioStyle = RadioControlStyle.BRUTALIST_SQUARE,
+                sliderThumbStyle = SliderThumbStyle.BRUTALIST_BLOCK,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.SKEUOMORPH -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.SKEUOMORPH_GROOVE,
+                checkboxStyle = CheckboxControlStyle.SKEUOMORPH_WELL,
+                radioStyle = RadioControlStyle.SKEUOMORPH_WELL,
+                sliderThumbStyle = SliderThumbStyle.SKEUOMORPH_KNOB,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.CYBERPUNK -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.CYBERPUNK_HUD,
+                checkboxStyle = CheckboxControlStyle.CYBERPUNK_HUD,
+                radioStyle = RadioControlStyle.CYBERPUNK_HUD,
+                sliderThumbStyle = SliderThumbStyle.CYBERPUNK_HUD,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.LEFT_RAIL -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.ART_DECO_DIAMOND,
+                checkboxStyle = CheckboxControlStyle.ART_DECO_DIAMOND,
+                radioStyle = RadioControlStyle.ART_DECO_DIAMOND,
+                sliderThumbStyle = SliderThumbStyle.ART_DECO_DIAMOND,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.BOTTOM_EDITORIAL -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.EDITORIAL_RULE,
+                checkboxStyle = CheckboxControlStyle.EDITORIAL_RULE,
+                radioStyle = RadioControlStyle.EDITORIAL_SQUARE,
+                sliderThumbStyle = SliderThumbStyle.EDITORIAL_MARKER,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.ORBITAL_HUD -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.ORBITAL_BEACON,
+                checkboxStyle = CheckboxControlStyle.ORBITAL_BEACON,
+                radioStyle = RadioControlStyle.ORBITAL_BEACON,
+                sliderThumbStyle = SliderThumbStyle.ORBITAL_BEACON,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.COMPACT_DOCK -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.COMPACT_CAPSULE,
+                checkboxStyle = CheckboxControlStyle.COMPACT_ROUNDED,
+                radioStyle = RadioControlStyle.COMPACT_RING,
+                sliderThumbStyle = SliderThumbStyle.COMPACT_DOT,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.M3_EXPRESSIVE -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.M3_EXPRESSIVE_PILL,
+                checkboxStyle = CheckboxControlStyle.M3_EXPRESSIVE_BOX,
+                radioStyle = RadioControlStyle.M3_EXPRESSIVE_RING,
+                sliderThumbStyle = SliderThumbStyle.M3_EXPRESSIVE_BAR,
+                sliderTrackStyle = trackStyle,
+            )
+
+            NavChrome.BOTTOM_DOCK -> SkinControlProfile(
+                switchStyle = SwitchControlStyle.DOCK_PILL,
+                checkboxStyle = CheckboxControlStyle.DOCK_ROUNDED,
+                radioStyle = RadioControlStyle.DOCK_RING,
+                sliderThumbStyle = SliderThumbStyle.DOCK_ORB,
+                sliderTrackStyle = trackStyle,
+            )
+        }
+    }
+
     /** Resolves semantic login header style for a [LayoutPack]. */
     fun loginHeaderStyleFor(layout: LayoutPack): LoginHeaderStyle = when (layout.navChrome) {
         NavChrome.LCARS_SPLIT_FRAME -> LoginHeaderStyle.LCARS_ELBOW
-
         NavChrome.BOTTOM_EDITORIAL -> LoginHeaderStyle.EDITORIAL_RULES
-
         NavChrome.BOTTOM_TERMINAL -> LoginHeaderStyle.TERMINAL_BANNER
-
         NavChrome.ORBITAL_HUD -> LoginHeaderStyle.ORBITAL_BEACON
-
         NavChrome.PIP_BOY -> LoginHeaderStyle.PIP_BOY_CONSOLE
-
         NavChrome.STARGATE_COMMAND -> LoginHeaderStyle.STARGATE_CHEVRONS
-
         NavChrome.LIQUID_GLASS -> LoginHeaderStyle.LIQUID_GLASS_PILL
-
         NavChrome.M3_EXPRESSIVE -> LoginHeaderStyle.M3_EXPRESSIVE_PILL
-
         NavChrome.WINAMP_CLASSIC -> LoginHeaderStyle.WINAMP_DECK
-
         NavChrome.WIN95_CLASSIC -> LoginHeaderStyle.WIN95_TITLEBAR
-
         NavChrome.FRUTIGER_AERO -> LoginHeaderStyle.FRUTIGER_AERO_GLOSS
-
         NavChrome.PSP_XMB -> LoginHeaderStyle.PSP_XMB_DOT
-
         NavChrome.MAC_AQUA -> LoginHeaderStyle.MAC_AQUA_TITLEBAR
-
         NavChrome.SWISS_GRID -> LoginHeaderStyle.SWISS_GRID_RULE
-
         NavChrome.BRUTALIST -> LoginHeaderStyle.BRUTALIST_BLOCK
-
         NavChrome.SKEUOMORPH -> LoginHeaderStyle.SKEUOMORPH_BEZEL
-
         NavChrome.CYBERPUNK -> LoginHeaderStyle.CYBERPUNK_HUD
-
-        NavChrome.BOTTOM_DOCK, NavChrome.COMPACT_DOCK, NavChrome.LEFT_RAIL, NavChrome.TOP_PIVOT ->
-            LoginHeaderStyle.NONE
+        NavChrome.BOTTOM_DOCK -> LoginHeaderStyle.DOCK_PILL
+        NavChrome.COMPACT_DOCK -> LoginHeaderStyle.COMPACT_STRIP
+        NavChrome.LEFT_RAIL -> LoginHeaderStyle.ART_DECO_RULE
+        NavChrome.TOP_PIVOT -> LoginHeaderStyle.METRO_PIVOT
     }
 
     /** Resolves semantic profile & Appearance Studio preview card chrome for a [LayoutPack]. */
@@ -631,27 +889,28 @@ object LookResolver {
 
         NavChrome.FRUTIGER_AERO -> PreviewCardChrome.FRUTIGER_AERO_GLOSS
 
-        NavChrome.SWISS_GRID -> PreviewCardChrome.SWISS_HAIRLINE
+        NavChrome.SWISS_GRID, NavChrome.LEFT_RAIL -> PreviewCardChrome.SWISS_HAIRLINE
 
         NavChrome.BRUTALIST -> PreviewCardChrome.BRUTALIST_FRAME
 
         NavChrome.SKEUOMORPH -> PreviewCardChrome.SKEUOMORPH_TACTILE
 
-        NavChrome.CYBERPUNK -> PreviewCardChrome.CYBERPUNK_CHAMFER
+        NavChrome.CYBERPUNK, NavChrome.STARGATE_COMMAND -> PreviewCardChrome.CYBERPUNK_CHAMFER
+
+        NavChrome.LCARS_SPLIT_FRAME -> PreviewCardChrome.LCARS_CAP
+
+        NavChrome.MAC_AQUA -> PreviewCardChrome.MAC_AQUA_PINSTRIPE
+
+        NavChrome.PIP_BOY, NavChrome.BOTTOM_TERMINAL -> PreviewCardChrome.CRT_TERMINAL
+
+        NavChrome.TOP_PIVOT -> PreviewCardChrome.METRO_FLAT
 
         NavChrome.BOTTOM_DOCK,
-        NavChrome.BOTTOM_TERMINAL,
-        NavChrome.LCARS_SPLIT_FRAME,
-        NavChrome.TOP_PIVOT,
-        NavChrome.LEFT_RAIL,
         NavChrome.BOTTOM_EDITORIAL,
         NavChrome.ORBITAL_HUD,
         NavChrome.COMPACT_DOCK,
-        NavChrome.PIP_BOY,
-        NavChrome.STARGATE_COMMAND,
         NavChrome.M3_EXPRESSIVE,
         NavChrome.PSP_XMB,
-        NavChrome.MAC_AQUA,
         -> PreviewCardChrome.STANDARD
     }
 
@@ -996,6 +1255,7 @@ object LookResolver {
             checkboxShape = checkboxShapeFor(layout),
             radioShape = radioShapeFor(layout),
             sliderTrackStyle = sliderTrackStyleFor(layout),
+            controlProfile = controlProfileFor(layout),
             focusRingColor = focusRingColor,
             focusRingHaloColor = focusRingHaloColor,
             avatarClipShape = avatarClipShapeFor(layout),
