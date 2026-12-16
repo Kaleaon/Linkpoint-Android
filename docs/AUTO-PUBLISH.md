@@ -111,8 +111,10 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
      using an ephemeral keystore decoded from GitHub Actions secrets into
      `$RUNNER_TEMP` (shredded immediately after the build).
    - Verifies the release APK signature with
-     `apksigner verify --min-sdk-version 26 --print-certs` (rejecting
-     `CN=Android Debug` and the retired `debug.keystore` certificate), then
+     `apksigner verify --min-sdk-version 29 --print-certs` (rejecting
+     `CN=Android Debug` and the retired `debug.keystore` certificate),
+     verifies native ABI parity and 16 KB alignment via
+     `tools/ci/verify_apk_native_alignment.py`, then
      packages and verifies `sha256sum -c` for:
      - `Linkpoint-<versionName>.apk` + `.sha256`
      - `Linkpoint-<versionName>-mapping.zip` + `.sha256` (the R8 `mapping.txt`
