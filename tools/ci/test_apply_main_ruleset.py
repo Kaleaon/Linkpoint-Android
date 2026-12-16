@@ -305,7 +305,7 @@ else:
     def test_verify_effective_fails_when_merge_queue_parameter_drifts(self) -> None:
         mutations = {
             "grouping_strategy": "HEADGREEN",
-            "merge_method": "MERGE",
+            "merge_method": "SQUASH",
             "check_response_timeout_minutes": 30,
             "max_entries_to_build": 3,
             "max_entries_to_merge": 10,
@@ -338,7 +338,7 @@ else:
         mq_rule = next(r for r in payload if r["type"] == "merge_queue")
         second_mq = copy.deepcopy(mq_rule)
         mq_rule["parameters"]["grouping_strategy"] = "HEADGREEN"
-        second_mq["parameters"]["merge_method"] = "MERGE"
+        second_mq["parameters"]["merge_method"] = "SQUASH"
         payload.append(second_mq)
         result, _ = self._run_verify_effective(payload)
         self.assertEqual(result.returncode, 1)
@@ -366,7 +366,7 @@ else:
                     "ruleset_source_type": "Organization",
                     "parameters": {
                         "grouping_strategy": "HEADGREEN",
-                        "merge_method": "MERGE",
+                        "merge_method": "SQUASH",
                     },
                 },
                 {

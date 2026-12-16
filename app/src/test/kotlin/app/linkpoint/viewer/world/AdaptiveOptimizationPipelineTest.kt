@@ -388,28 +388,28 @@ class AdaptiveOptimizationPipelineTest {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
 
         // Presented-frame interval tracking and baseline resets across start(), stop(), and V-Sync target changes.
-        assertTrue(src.contains("lastAcceptedFrameNanos = 0L"))
+        assertTrue(src.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
         val startIdx = src.indexOf("override fun start()")
         val stopIdx = src.indexOf("override fun stop()")
         val surfaceCreatedIdx = src.indexOf("override fun surfaceCreated(")
         assertTrue(startIdx in 0 until stopIdx && stopIdx < surfaceCreatedIdx)
-        assertTrue(src.substring(startIdx, stopIdx).contains("lastAcceptedFrameNanos = 0L"))
-        assertTrue(src.substring(stopIdx, surfaceCreatedIdx).contains("lastAcceptedFrameNanos = 0L"))
+        assertTrue(src.substring(startIdx, stopIdx).contains("framePacing.resetOnLifecycleTransition("))
+        assertTrue(src.substring(stopIdx, surfaceCreatedIdx).contains("framePacing.resetOnLifecycleTransition("))
 
         val syncVsyncStart = src.indexOf("private fun syncVSyncAndDisplayInfo()")
         val applySurfaceStart = src.indexOf("private fun applySurfaceFrameRate(")
         assertTrue(syncVsyncStart in 0 until applySurfaceStart)
-        assertTrue(src.substring(syncVsyncStart, applySurfaceStart).contains("lastAcceptedFrameNanos = 0L"))
+        assertTrue(src.substring(syncVsyncStart, applySurfaceStart).contains("framePacing.syncDisplayTelemetry("))
 
-        // doFrame feeds effectiveFrameDurationNanos & frameSkipped to updateFrameGovernor,
-        // marks sunShadowsDirty and qualityPostDirty when recordFrameHealth transitions,
+        // doFrame delegates rendered and skipped frames to SharedFramePacingCoordinator,
+        // marks sunShadowsDirty and qualityPostDirty when frame health or budget transitions,
         // and reports CPU-only workNanos to performanceHintController.
         val doFrameStart = src.indexOf("override fun doFrame(")
         val doFrameEnd = src.indexOf("// ---- per-frame update", startIndex = doFrameStart)
         assertTrue(doFrameStart in 0 until doFrameEnd)
         val doFrameBody = src.substring(doFrameStart, doFrameEnd)
-        assertTrue(doFrameBody.contains("AdaptiveFrameGovernor.effectiveFrameDurationNanos("))
-        assertTrue(doFrameBody.contains("frameSkipped = cubemapPoseOverride == null"))
+        assertTrue(doFrameBody.contains("framePacing.recordRenderedFrame("))
+        assertTrue(doFrameBody.contains("framePacing.recordSkippedFrame("))
         assertTrue(doFrameBody.contains("performanceHintController.reportActualWorkDuration(workNanos, targetFps = decision.targetFps)"))
         assertTrue(doFrameBody.contains("sunShadowsDirty = true"))
         assertTrue(doFrameBody.contains("qualityPostDirty = true"))
@@ -757,7 +757,7 @@ class AdaptiveOptimizationPipelineTest {
             glesSource.contains("predictivePreloader.tick("),
         )
         assertTrue(glesSource.contains("SharedPredictivePreloadCoordinator("))
-        assertTrue(glesSource.contains("AdaptiveFrameGovernor("))
+        assertTrue(glesSource.contains("SharedFramePacingCoordinator("))
         assertTrue(glesSource.contains("RetainedGlesDrawCache"))
         assertTrue(glesSource.contains("GlesUniformBuffers("))
 
@@ -771,7 +771,7 @@ class AdaptiveOptimizationPipelineTest {
             filamentSource.contains("predictivePreloader.tick("),
         )
         assertTrue(filamentSource.contains("SharedPredictivePreloadCoordinator("))
-        assertTrue(filamentSource.contains("AdaptiveFrameGovernor("))
+        assertTrue(filamentSource.contains("SharedFramePacingCoordinator("))
         assertTrue(filamentSource.contains("BackgroundFramePrepWorker("))
 
         val preloadCoordinatorSource =
