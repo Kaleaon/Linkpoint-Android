@@ -114,7 +114,6 @@
     <string name="hud_layout_reset_button">إعادة تعيين تخطيط HUD</string>
     <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · نشطة</string>
-    <string name="offline_grid_cached_grids_cleared_notice">تم مسح ذاكرة التخزين المؤقت لشبكة %1$s.</string>
     <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="outfits_avatar_health_card_subtitle">أوقف الحركات العالقة أو ألغِ صلاحيات النصوص البرمجية أو أعد ضبط الهيكل المشوه</string>
     <string name="outfits_avatar_health_open_button">فتح</string>
@@ -275,6 +274,8 @@
         <item quantity="other">عنصر تحكم محتجز</item>
     </plurals>
     <string name="world_avatar_health_close_cd">إغلاق حالة الصورة الرمزية</string>
+    <string name="world_avatar_health_experiences_subtitle">مراجعة أو إلغاء التجارب المسموح بها التي تحرك صورتك الرمزية أو تنقلها</string>
+    <string name="world_avatar_health_experiences_title">إدارة التجارب</string>
     <string name="world_avatar_health_force_appearance_subtitle">إعادة معالجة طبقات Bakes on Mesh والملابس الكلاسيكية</string>
     <string name="world_avatar_health_force_appearance_title">فرض تحديث المظهر</string>
     <string name="world_avatar_health_full_reset_button">إعادة ضبط كاملة للصورة الرمزية</string>
@@ -767,11 +768,25 @@
     <string name="world_map_teleport_home">انتقال فوري للمنزل</string>
     <string name="world_map_teleport_to">انتقال فوري إلى %1$s</string>
     <string name="world_map_teleport_to_region_or_slurl">الانتقال الفوري إلى منطقة أو SLurl</string>
+    <string name="world_minimap_about_land">حول الأرض</string>
     <string name="world_minimap_altitude_above">أعلى (+%1$dم)</string>
     <string name="world_minimap_altitude_below">أسفل (-%1$dم)</string>
     <string name="world_minimap_altitude_level">نفس المستوى</string>
+    <string name="world_minimap_auto_center">توسيط تلقائي</string>
     <string name="world_minimap_callout_dismiss_cd">إغلاق بطاقة المقيم</string>
     <string name="world_minimap_callout_walk">مشي</string>
+    <string name="world_minimap_chat_rings">حلقات مسافة الدردشة</string>
+    <string name="world_minimap_menu_cd">خيارات الخريطة المصغّرة</string>
+    <string name="world_minimap_recenter">إعادة التوسيط</string>
+    <string name="world_minimap_ring_chat">حلقة الدردشة</string>
+    <string name="world_minimap_ring_shout">حلقة الصياح</string>
+    <string name="world_minimap_ring_whisper">حلقة الهمس</string>
+    <string name="world_minimap_show_objects">إظهار الكائنات</string>
+    <string name="world_minimap_show_parcels_for_sale">إظهار الأراضي المعروضة للبيع</string>
+    <string name="world_minimap_show_property_lines">إظهار حدود الملكية</string>
+    <string name="world_minimap_stop_tracking">إيقاف التتبع</string>
+    <string name="world_minimap_track">تتبع</string>
+    <string name="world_minimap_world_map">خريطة العالم</string>
     <string name="world_movement_hide_cd">حركة الاختباء</string>
     <string name="world_movement_reveal_cd">محرك العرض</string>
     <string name="world_outfit_lookbook_add">إضافة</string>
@@ -816,7 +831,7 @@
     <string name="world_phototools_precipitation_intensity">كثافة التهطال</string>
     <string name="world_phototools_quality_aa_label">تنعيم الحواف</string>
     <string name="world_phototools_quality_battery_saver_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل موفر البطارية.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR مطلوبة لـ SSAO, TAA/MSA, and SSR overrides.</string>
+    <string name="world_phototools_quality_gles_note">يتطلب تفعيل تجاوزات SSAO وTAA/MSAA وSSR استخدام Filament PBR.</string>
     <string name="world_phototools_quality_overrides">تخطي نوعية الطلقات</string>
     <string name="world_phototools_quality_ssao_label">الإطباق المحيطي (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">ازدهار للطلقات (يحتاج إلى سكاي ديناميكي IBL)</string>
