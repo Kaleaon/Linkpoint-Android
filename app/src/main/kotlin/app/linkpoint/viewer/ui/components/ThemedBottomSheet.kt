@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 
 /**
  * Semantic drag-handle geometry per [LayoutPack] so bottom sheets replace the stock Material 3
@@ -372,6 +373,7 @@ fun ThemedBottomSheet(
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss),
         modifier = modifier,
     ) {
+        SyncDialogWindowSystemBars()
         NonModalPanelFocusEffect(
             panelFocusRequester = headerFocusRequester,
             restoreFocusRequester = restoreFocusRequester,

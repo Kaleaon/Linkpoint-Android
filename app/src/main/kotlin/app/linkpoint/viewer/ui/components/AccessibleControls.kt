@@ -140,6 +140,7 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -1371,6 +1372,7 @@ fun AccessibleModalOverlayHost(
             decorFitsSystemWindows = false,
         ),
     ) {
+        SyncDialogWindowSystemBars()
         NonModalPanelFocusEffect(
             panelFocusRequester = headerFocusRequester,
             restoreFocusRequester = restoreFocusRequester,

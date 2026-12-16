@@ -82,6 +82,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 /** Semantic visual emphasis variants for [ThemedButton]. */
@@ -431,6 +432,7 @@ fun ThemedAlertDialog(
     AlertDialog(
         onDismissRequest = handleDismissRequest,
         confirmButton = {
+            SyncDialogWindowSystemBars()
             Box(
                 modifier = Modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
                 contentAlignment = Alignment.Center,

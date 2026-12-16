@@ -211,9 +211,14 @@ class ThemedModalChromeContractTest {
     @Test
     fun themedModalPrimitivesPreserveAccessibilityAndConfirmDestructiveContract() {
         val uiDir = resolveUiDir()
-        val dialogSrc = File(uiDir, "components/ThemedDialog.kt").readText()
-        val sheetSrc = File(uiDir, "components/ThemedBottomSheet.kt").readText()
-        val confirmSrc = File(uiDir, "components/ConfirmDestructiveDialog.kt").readText()
+        fun readUiSource(relPath: String): String = File(uiDir, relPath).readText()
+
+        val dialogSrc = readUiSource("components/ThemedDialog.kt")
+        val sheetSrc = readUiSource("components/ThemedBottomSheet.kt")
+        val confirmSrc = readUiSource("components/ConfirmDestructiveDialog.kt")
+        val overlaySrc = readUiSource("components/AccessibleControls.kt")
+        val controlsSrc = readUiSource("components/ThemedControls.kt")
+        val eventReminderSrc = readUiSource("EventReminderDialog.kt")
 
         fun assertAllPresent(source: String, requirements: List<Pair<String, String>>) {
             for ((needle, message) in requirements) {
@@ -221,7 +226,7 @@ class ThemedModalChromeContractTest {
             }
         }
 
-        // ThemedDialog contracts
+        // ThemedDialog & ThemedModalDialog contracts
         assertAllPresent(
             dialogSrc,
             listOf(
@@ -233,6 +238,31 @@ class ThemedModalChromeContractTest {
                 "shouldDismissOverlayOnKeyEvent(" to "ThemedDialog must handle Escape via shouldDismissOverlayOnKeyEvent",
                 "ThemedFlowActionRow(" to "ThemedDialog must use ThemedFlowActionRow for wrapping footers",
                 ".imePadding()" to "ThemedDialog must preserve imePadding()",
+                "SyncDialogWindowSystemBars()" to "ThemedDialog.kt must sync dialog window system bars",
+            ),
+        )
+        assertTrue(
+            "Both ThemedModalDialog and ThemedDialog must invoke SyncDialogWindowSystemBars()",
+            dialogSrc.split("SyncDialogWindowSystemBars()").size >= 3,
+        )
+
+        // AccessibleModalOverlayHost & ThemedAlertDialog system bar sync contracts
+        assertAllPresent(
+            overlaySrc,
+            listOf(
+                "SyncDialogWindowSystemBars()" to "AccessibleModalOverlayHost must invoke SyncDialogWindowSystemBars()",
+            ),
+        )
+        assertAllPresent(
+            controlsSrc,
+            listOf(
+                "SyncDialogWindowSystemBars()" to "ThemedAlertDialog must invoke SyncDialogWindowSystemBars()",
+            ),
+        )
+        assertAllPresent(
+            eventReminderSrc,
+            listOf(
+                "ThemedModalDialog(" to "EventReminderPickerDialog must use ThemedModalDialog instead of raw Dialog",
             ),
         )
 
@@ -251,6 +281,7 @@ class ThemedModalChromeContractTest {
                 "NonModalPanelFocusEffect(" to "ThemedBottomSheet must run NonModalPanelFocusEffect",
                 "shouldDismissOverlayOnKeyEvent(" to "ThemedBottomSheet must handle Escape via shouldDismissOverlayOnKeyEvent",
                 "LocalPanelHeaderFocusRequester" to "ThemedBottomSheet must provide LocalPanelHeaderFocusRequester when title is null",
+                "SyncDialogWindowSystemBars()" to "ThemedBottomSheet must invoke SyncDialogWindowSystemBars()",
             ),
         )
 
