@@ -265,6 +265,8 @@
         <item quantity="other">Перехваченных элементов управления</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Закрыть «Здоровье аватара»</string>
+    <string name="world_avatar_health_experiences_subtitle">Просмотрите или отзовите разрешённые впечатления, анимирующие или телепортирующие ваш аватар</string>
+    <string name="world_avatar_health_experiences_title">Управление впечатлениями</string>
     <string name="world_avatar_health_force_appearance_subtitle">Перезапечь слои Bakes on Mesh и классическую одежду</string>
     <string name="world_avatar_health_force_appearance_title">Принудительно обновить внешность</string>
     <string name="world_avatar_health_full_reset_button">Полный сброс аватара</string>
@@ -314,6 +316,9 @@
     <string name="world_build_studio_close">Закрыть</string>
     <string name="world_build_studio_copy_all_to_inventory">Скопировать всё в инвентарь</string>
     <string name="world_build_studio_copy_and_wear">Скопировать и надеть</string>
+    <string name="world_build_studio_copy_position_cd">Копировать позицию</string>
+    <string name="world_build_studio_copy_rotation_cd">Копировать вращение</string>
+    <string name="world_build_studio_copy_size_cd">Копировать размер</string>
     <string name="world_build_studio_custom_uuid">Свой UUID</string>
     <string name="world_build_studio_delink">Разъединить</string>
     <string name="world_build_studio_description">Описание</string>
@@ -395,6 +400,9 @@
     <string name="world_build_studio_open_full_perms">Открыть полную вкладку прав</string>
     <string name="world_build_studio_part_child_badge">Дочерняя %1$d из %2$d</string>
     <string name="world_build_studio_part_root_badge">Корень (1 из %1$d)</string>
+    <string name="world_build_studio_paste_position_cd">Вставить позицию</string>
+    <string name="world_build_studio_paste_rotation_cd">Вставить вращение</string>
+    <string name="world_build_studio_paste_size_cd">Вставить размер</string>
     <string name="world_build_studio_pbr_alpha_blend">Смешивание</string>
     <string name="world_build_studio_pbr_alpha_cutoff">Порог альфы</string>
     <string name="world_build_studio_pbr_alpha_mask">Маска</string>
@@ -451,6 +459,8 @@
     <string name="world_build_studio_picker_title_material">Выбрать PBR-материал</string>
     <string name="world_build_studio_picker_title_texture">Выбрать текстуру</string>
     <string name="world_build_studio_picker_up">Вверх</string>
+    <string name="world_build_studio_position_copied">Позиция скопирована</string>
+    <string name="world_build_studio_position_pasted">Позиция вставлена</string>
     <string name="world_build_studio_position_section">Позиция (м)</string>
     <string name="world_build_studio_prev_part">Предыдущая часть</string>
     <string name="world_build_studio_price_l">Цена (L$)</string>
@@ -466,6 +476,8 @@
     <string name="world_build_studio_rot_y">Повор. Y</string>
     <string name="world_build_studio_rot_z">Повор. Z</string>
     <string name="world_build_studio_rotation">Поворот</string>
+    <string name="world_build_studio_rotation_copied">Вращение скопировано</string>
+    <string name="world_build_studio_rotation_pasted">Вращение вставлено</string>
     <string name="world_build_studio_rotation_section">Поворот (град.)</string>
     <string name="world_build_studio_script_reset">Сбросить скрипт</string>
     <string name="world_build_studio_script_reset_status">Сброшен скрипт %1$s</string>
@@ -518,6 +530,8 @@
         <item quantity="other">Выбрано %1$d прима · Корень #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Настроить продажу</string>
+    <string name="world_build_studio_size_copied">Размер скопирован</string>
+    <string name="world_build_studio_size_pasted">Размер вставлен</string>
     <string name="world_build_studio_size_section">Размер (м)</string>
     <string name="world_build_studio_size_x">Размер X</string>
     <string name="world_build_studio_size_y">Размер Y</string>

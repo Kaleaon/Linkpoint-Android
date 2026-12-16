@@ -260,6 +260,8 @@
         <item quantity="other">Contrôles capturés</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Fermer Santé de l\'avatar</string>
+    <string name="world_avatar_health_experiences_subtitle">Examiner ou révoquer les Expériences autorisées animant ou téléportant votre avatar</string>
+    <string name="world_avatar_health_experiences_title">Gérer les Expériences</string>
     <string name="world_avatar_health_force_appearance_subtitle">Recuit les couches Bakes on Mesh et les vêtements classiques</string>
     <string name="world_avatar_health_force_appearance_title">Forcer la mise à jour de l\'apparence</string>
     <string name="world_avatar_health_full_reset_button">Réinitialisation complète de l\'avatar</string>
@@ -309,6 +311,9 @@
     <string name="world_build_studio_close">Fermer</string>
     <string name="world_build_studio_copy_all_to_inventory">Copier tout dans l\'inventaire</string>
     <string name="world_build_studio_copy_and_wear">Copier et porter</string>
+    <string name="world_build_studio_copy_position_cd">Copier la position</string>
+    <string name="world_build_studio_copy_rotation_cd">Copier la rotation</string>
+    <string name="world_build_studio_copy_size_cd">Copier la taille</string>
     <string name="world_build_studio_custom_uuid">Personnalisé UUID</string>
     <string name="world_build_studio_delink">Déconnecter</string>
     <string name="world_build_studio_description">Désignation des marchandises</string>
@@ -390,6 +395,9 @@
     <string name="world_build_studio_open_full_perms">Ouvrir l\'onglet Permes complètes</string>
     <string name="world_build_studio_part_child_badge">Enfant %1$d sur %2$d</string>
     <string name="world_build_studio_part_root_badge">Racine (1 sur %1$d)</string>
+    <string name="world_build_studio_paste_position_cd">Coller la position</string>
+    <string name="world_build_studio_paste_rotation_cd">Coller la rotation</string>
+    <string name="world_build_studio_paste_size_cd">Coller la taille</string>
     <string name="world_build_studio_pbr_alpha_blend">Mélange</string>
     <string name="world_build_studio_pbr_alpha_cutoff">Arrêt alpha</string>
     <string name="world_build_studio_pbr_alpha_mask">Masque</string>
@@ -446,6 +454,8 @@
     <string name="world_build_studio_picker_title_material">Choisir le matériau PBR</string>
     <string name="world_build_studio_picker_title_texture">Choisir la texture</string>
     <string name="world_build_studio_picker_up">En haut</string>
+    <string name="world_build_studio_position_copied">Position copiée</string>
+    <string name="world_build_studio_position_pasted">Position collée</string>
     <string name="world_build_studio_position_section">Position (m)</string>
     <string name="world_build_studio_prev_part">Partie précédente</string>
     <string name="world_build_studio_price_l">Prix (L$)</string>
@@ -461,6 +471,8 @@
     <string name="world_build_studio_rot_y">Roulement Y</string>
     <string name="world_build_studio_rot_z">Tour Z</string>
     <string name="world_build_studio_rotation">Rotation</string>
+    <string name="world_build_studio_rotation_copied">Rotation copiée</string>
+    <string name="world_build_studio_rotation_pasted">Rotation collée</string>
     <string name="world_build_studio_rotation_section">Rotation (dég)</string>
     <string name="world_build_studio_script_reset">Réinitialiser le script</string>
     <string name="world_build_studio_script_reset_status">%1$s réinitialisé</string>
@@ -507,6 +519,8 @@
         <item quantity="other">Prims %1$d sélectionnés · Racine #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Ensemble de ventes</string>
+    <string name="world_build_studio_size_copied">Taille copiée</string>
+    <string name="world_build_studio_size_pasted">Taille collée</string>
     <string name="world_build_studio_size_section">Taille (m)</string>
     <string name="world_build_studio_size_x">Taille X</string>
     <string name="world_build_studio_size_y">Taille Y</string>

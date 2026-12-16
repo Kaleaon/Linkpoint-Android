@@ -275,6 +275,8 @@
         <item quantity="other">عنصر تحكم محتجز</item>
     </plurals>
     <string name="world_avatar_health_close_cd">إغلاق حالة الصورة الرمزية</string>
+    <string name="world_avatar_health_experiences_subtitle">مراجعة أو إلغاء التجارب المسموح بها التي تحرك صورتك الرمزية أو تنقلها</string>
+    <string name="world_avatar_health_experiences_title">إدارة التجارب</string>
     <string name="world_avatar_health_force_appearance_subtitle">إعادة معالجة طبقات Bakes on Mesh والملابس الكلاسيكية</string>
     <string name="world_avatar_health_force_appearance_title">فرض تحديث المظهر</string>
     <string name="world_avatar_health_full_reset_button">إعادة ضبط كاملة للصورة الرمزية</string>
@@ -324,6 +326,9 @@
     <string name="world_build_studio_close">إغلاق</string>
     <string name="world_build_studio_copy_all_to_inventory">نسخ كلّ إلى المخزون</string>
     <string name="world_build_studio_copy_and_wear">نسخة من الموقع</string>
+    <string name="world_build_studio_copy_position_cd">نسخ الموضع</string>
+    <string name="world_build_studio_copy_rotation_cd">نسخ الدوران</string>
+    <string name="world_build_studio_copy_size_cd">نسخ الحجم</string>
     <string name="world_build_studio_custom_uuid">UUID مخصص</string>
     <string name="world_build_studio_delink">فك الربط</string>
     <string name="world_build_studio_description">الوصف</string>
@@ -405,6 +410,9 @@
     <string name="world_build_studio_open_full_perms">فتحة كاملة من طراز BL</string>
     <string name="world_build_studio_part_child_badge">الجزء الفرعي %1$d من %2$d</string>
     <string name="world_build_studio_part_root_badge">الجذر (1 من %1$d)</string>
+    <string name="world_build_studio_paste_position_cd">لصق الموضع</string>
+    <string name="world_build_studio_paste_rotation_cd">لصق الدوران</string>
+    <string name="world_build_studio_paste_size_cd">لصق الحجم</string>
     <string name="world_build_studio_pbr_alpha_blend">مزج</string>
     <string name="world_build_studio_pbr_alpha_cutoff">ألفا كشوف</string>
     <string name="world_build_studio_pbr_alpha_mask">قناع</string>
@@ -461,6 +469,8 @@
     <string name="world_build_studio_picker_title_material">المخلفات PBR</string>
     <string name="world_build_studio_picker_title_texture">النسيج</string>
     <string name="world_build_studio_picker_up">فوق</string>
+    <string name="world_build_studio_position_copied">تم نسخ الموضع</string>
+    <string name="world_build_studio_position_pasted">تم لصق الموضع</string>
     <string name="world_build_studio_position_section">المنصب (م)</string>
     <string name="world_build_studio_prev_part">الجزء السابق</string>
     <string name="world_build_studio_price_l">السعر (L$)</string>
@@ -476,6 +486,8 @@
     <string name="world_build_studio_rot_y">دوران Y</string>
     <string name="world_build_studio_rot_z">دوران Z</string>
     <string name="world_build_studio_rotation">التناوب</string>
+    <string name="world_build_studio_rotation_copied">تم نسخ الدوران</string>
+    <string name="world_build_studio_rotation_pasted">تم لصق الدوران</string>
     <string name="world_build_studio_rotation_section">التناوب (الرقيق)</string>
     <string name="world_build_studio_script_reset">إعادة تعيين السكربت</string>
     <string name="world_build_studio_script_reset_status">تمت إعادة تعيين %1$s</string>
@@ -540,6 +552,8 @@
         <item quantity="other">تم تحديد %1$d مجسم · الجذر #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">مجموعة البيع</string>
+    <string name="world_build_studio_size_copied">تم نسخ الحجم</string>
+    <string name="world_build_studio_size_pasted">تم لصق الحجم</string>
     <string name="world_build_studio_size_section">الحجم (م)</string>
     <string name="world_build_studio_size_x">الحجم X</string>
     <string name="world_build_studio_size_y">الحجم Y</string>
@@ -804,7 +818,7 @@
     <string name="world_phototools_precipitation_intensity">كثافة التهطال</string>
     <string name="world_phototools_quality_aa_label">تنعيم الحواف</string>
     <string name="world_phototools_quality_battery_saver_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل موفر البطارية.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR مطلوبة لـ SSAO, TAA/MSA, and SSR overrides.</string>
+    <string name="world_phototools_quality_gles_note">يتطلب تفعيل تجاوزات SSAO وTAA/MSAA وSSR استخدام Filament PBR.</string>
     <string name="world_phototools_quality_overrides">تخطي نوعية الطلقات</string>
     <string name="world_phototools_quality_ssao_label">الإطباق المحيطي (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">ازدهار للطلقات (يحتاج إلى سكاي ديناميكي IBL)</string>
