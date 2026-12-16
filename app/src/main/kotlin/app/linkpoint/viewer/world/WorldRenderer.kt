@@ -1100,6 +1100,10 @@ class WorldRenderer(
 
     @Volatile override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
 
+    /** One-shot callback invoked once after the first Filament frame finishes `renderer.endFrame()`. */
+    @Volatile internal var onFirstFrameRendered: (() -> Unit)? = null
+    private var firstFrameReported = false
+
     /**
      * Dynamic-sky IBL flag (design §6; Settings → Graphics, default on). Written from
      * the UI thread (WorldScreen collects ViewerHost.dynamicSkyIbl); read on the render
@@ -2383,6 +2387,12 @@ class WorldRenderer(
                 }
             } finally {
                 renderer.endFrame()
+            }
+            if (!firstFrameReported) {
+                firstFrameReported = true
+                val callback = onFirstFrameRendered
+                onFirstFrameRendered = null
+                callback?.invoke()
             }
             val currentVideoState = videoRecorder.state.value.state
             if (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING) {
@@ -7570,6 +7580,7 @@ class WorldRenderer(
     override fun destroy() {
         if (destroyed) return
         destroyed = true
+        onFirstFrameRendered = null
         trimDispatcher.cancel()
         cancelPendingMaterialWarmups()
         videoRecorder.destroy()
