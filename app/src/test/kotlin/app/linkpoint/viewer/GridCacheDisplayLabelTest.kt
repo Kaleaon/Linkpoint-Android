@@ -93,8 +93,8 @@ class GridCacheDisplayLabelTest {
             activeCheckIdx > launchIdx,
         )
         assertTrue(
-            "clearGridCache must share clearActiveGridCachesOnIo() with clearAllCaches()",
-            body.contains("clearActiveGridCachesOnIo()"),
+            "clearGridCache must share clearActiveGridCachesLocked() with clearAllCaches()",
+            body.contains("clearActiveGridCachesLocked()"),
         )
     }
 }

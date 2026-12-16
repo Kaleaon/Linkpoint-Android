@@ -117,15 +117,16 @@ class FlexiblePrimDeformIntoTest {
         val scratchPos = FloatArray(face.vertexCount * 3)
         val scratchNrm = FloatArray(face.vertexCount * 3)
 
-        // Warm up JIT.
-        for (i in 0 until 200) {
+        // Warm up JIT past tier-3/4 thresholds so one-time compilation/profiling hooks don't skew measurement.
+        for (i in 0 until 2000) {
             val _ = flex.deformFaceInto(face, i * 0.016f, scratchPos, scratchNrm)
         }
 
         val bean = ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean ?: return
         if (!bean.isThreadAllocatedMemorySupported) return
         val tid = Thread.currentThread().threadId()
-        // Measure ThreadMXBean.getThreadAllocatedBytes self-allocation overhead once.
+        // Warm up ThreadMXBean probe and measure self-allocation overhead.
+        bean.getThreadAllocatedBytes(tid)
         val probeA = bean.getThreadAllocatedBytes(tid)
         val probeB = bean.getThreadAllocatedBytes(tid)
         val overhead = (probeB - probeA).coerceAtLeast(0L)

@@ -109,6 +109,12 @@ object DynamicSH {
     /** sRGB EOTF (display -> linear), the formula cmgen applies to the PNG on input. */
     fun srgbToLinear(c: Double): Double = if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
 
+    /** IEC 61966-2-1 sRGB OETF (linear -> display). */
+    fun linearToSrgb(c: Double): Double {
+        if (!(c > 0.0)) return 0.0
+        return if (c <= 0.0031308) 12.92 * c else 1.055 * c.pow(1.0 / 2.4) - 0.055
+    }
+
     /** Real SH basis with Condon-Shortley signs (Filament/cmgen convention), order Y00 Y1-1 Y10 Y11 Y2-2 Y2-1 Y20 Y21 Y22. */
     fun basis(x: Double, y: Double, z: Double, out: DoubleArray) {
         out[0] = 0.282095
