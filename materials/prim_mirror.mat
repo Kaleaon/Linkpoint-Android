@@ -45,6 +45,6 @@ fragment {
         } else {
             material.baseColor = vec4(tint, 1.0);
         }
-        material.postLightingColor = vec4(postAdd, 0.0);
+        material.postLightingColor = vec4(postAdd * getExposure(), 0.0);
     }
 }

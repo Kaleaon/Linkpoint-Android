@@ -9,8 +9,11 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CameraSnapAngle
+import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.FollowCamController
 import app.linkpoint.core.scene.FollowCamParam
 import app.linkpoint.core.scene.FollowCamParams
@@ -364,15 +367,180 @@ class FollowCamTest {
         assertEquals(objId, copied.followCamParams?.sourceObjectId)
         assertEquals(lockedPos.x, copied.resolveMono(avatarPos, 1.62f).eye.x, 1e-4f)
 
-        // resetToDefault escapes scripted follow-camera
+        // resetToDefault restores scripted follow-camera instead of clearing it
+        copied.orbit(deltaYaw = 0.4f, deltaPitch = 0.1f)
+        assertTrue(copied.scriptedCameraSuspended)
+        assertTrue(copied.isFollowCamActive)
+        val suspendedPose = copied.resolveMono(avatarPos, 1.62f)
+        assertEquals(avatarPos.z + 1.62f, suspendedPose.center.z, 1e-4f)
+
         copied.resetToDefault(avatarYaw = 0f)
+        assertFalse(copied.scriptedCameraSuspended)
+        assertTrue(copied.isFollowCamActive)
+        val restoredPose = copied.resolveMono(avatarPos, 1.62f)
+        assertEquals(lockedPos.x, restoredPose.eye.x, 1e-4f)
+        assertEquals(lockedFocus.x, restoredPose.center.x, 1e-4f)
+
+        // Simulator teardown via clearFollowCam permanently clears FollowCam
+        copied.clearFollowCam()
         assertFalse(copied.isFollowCamActive)
-        val resetPose = copied.resolveMono(avatarPos, 1.62f)
-        assertEquals(avatarPos.z + 1.62f, resetPose.center.z, 1e-4f)
+        val clearedPose = copied.resolveMono(avatarPos, 1.62f)
+        assertEquals(avatarPos.z + 1.62f, clearedPose.center.z, 1e-4f)
 
         // yawFromRotation helper matches Quat.aroundZ
         val yaw90 = CameraRig.yawFromRotation(Quat.aroundZ((PI / 2.0).toFloat()), 0f)
         assertEquals((PI / 2.0).toFloat(), yaw90, 1e-4f)
+    }
+
+    @Test
+    fun manualAdjustmentsAndTransitionsSuspendFollowCamAndResetRestoresWithFreshIntegrator() {
+        val avatarPos = Vec3(100f, 100f, 20f)
+        val eyeHeight = 1.62f
+        val objId = UUID.randomUUID()
+        val lockedPos = Vec3(12f, 34f, 56f)
+        val lockedFocus = Vec3(22f, 34f, 56f)
+        val lockedParams = FollowCamParams(
+            sourceObjectId = objId,
+            active = true,
+            explicitPosition = lockedPos,
+            explicitPositionSeq = 1L,
+            explicitFocus = lockedFocus,
+            explicitFocusSeq = 1L,
+            positionLocked = true,
+            focusLocked = true,
+        )
+
+        fun followRig(): CameraRig = CameraRig().apply {
+            applyFollowCam(lockedParams)
+            stepFollowCam(0.016f, avatarPos, eyeHeight, 0f)
+            assertFalse(scriptedCameraSuspended)
+            assertEquals(lockedPos.x, resolveMono(avatarPos, eyeHeight).eye.x, 1e-4f)
+        }
+
+        val actions: List<Pair<String, (CameraRig) -> Unit>> = listOf(
+            "orbit" to { it.orbit(deltaYaw = 0.5f, deltaPitch = 0.1f) },
+            "zoom" to { it.zoom(deltaMeters = 2.0f) },
+            "pan" to { it.pan(deltaRight = 1.0f, deltaUp = 0.5f) },
+            "applyGyroViewfinderDelta" to {
+                it.beginGyroViewfinder()
+                it.applyGyroViewfinderDelta(deltaYawRad = 0.25f, deltaPitchRad = 0.1f)
+            },
+            "focusOn" to { it.focusOn(Vec3(110f, 105f, 22f)) },
+            "enterMovementFollow" to { it.enterMovementFollow(avatarYaw = 0.4f) },
+            "enterCameraOnlyOrbit" to { it.enterCameraOnlyOrbit() },
+            "enterCameraOnlyPan" to { it.enterCameraOnlyPan() },
+            "cycleMode" to { it.cycleMode(avatarYaw = 0.3f) },
+            "snapToPreset" to { it.snapToPreset(CameraSnapPreset.SHOULDER, avatarYaw = 0.6f) },
+            "snapToCustomAngle" to {
+                it.snapToCustomAngle(
+                    CameraSnapAngle(yawOffsetRad = 0.4f, pitchRad = 0.2f, distanceMeters = 5f, decouplesAvatar = false),
+                    avatarYaw = 0.6f,
+                )
+            },
+            "applyBookmark" to {
+                it.applyBookmark(
+                    CameraBookmark(
+                        id = "orb",
+                        name = "Orbit",
+                        yaw = 0.8f,
+                        pitch = 0.3f,
+                        distance = 6f,
+                        mode = CameraMode.ORBIT,
+                    ),
+                )
+            },
+        )
+
+        for ((label, action) in actions) {
+            val rig = followRig()
+            action(rig)
+            assertTrue("$label must suspend FollowCam", rig.scriptedCameraSuspended)
+            assertTrue("$label must preserve active FollowCam params", rig.isFollowCamActive)
+            // resolveMono must return manual pose rather than locked FollowCam pose
+            val manualPose = rig.resolveMono(avatarPos, eyeHeight)
+            assertTrue(
+                "$label must not resolve locked FollowCam eye while suspended",
+                abs(manualPose.eye.x - lockedPos.x) > 1f,
+            )
+
+            // copyFrom preserves suspension state
+            val copied = CameraRig()
+            copied.copyFrom(rig)
+            assertTrue("$label copyFrom must preserve scriptedCameraSuspended", copied.scriptedCameraSuspended)
+            assertTrue("$label copyFrom must preserve isFollowCamActive", copied.isFollowCamActive)
+
+            // resetToDefault restores FollowCam immediately
+            rig.resetToDefault(avatarYaw = 0f)
+            assertFalse("$label resetToDefault must clear scriptedCameraSuspended", rig.scriptedCameraSuspended)
+            assertTrue("$label resetToDefault must keep FollowCam active", rig.isFollowCamActive)
+            val restored = rig.resolveMono(avatarPos, eyeHeight)
+            assertEquals("$label restored eye.x", lockedPos.x, restored.eye.x, 1e-4f)
+            assertEquals("$label restored center.x", lockedFocus.x, restored.center.x, 1e-4f)
+        }
+
+        // Dynamic FollowCam: stepping is skipped while suspended, and resetToDefault re-anchors cleanly
+        // onto the avatar's new position via resetIntegrator() instead of lagging from stale coordinates.
+        val dynRig = CameraRig()
+        dynRig.applyFollowCam(
+            FollowCamParams(
+                sourceObjectId = objId,
+                active = true,
+                distance = 6f,
+                pitchDegrees = 0f,
+                positionLag = 2.0f,
+                focusLag = 2.0f,
+                positionThreshold = 0f,
+                focusThreshold = 0f,
+            ),
+        )
+        dynRig.stepFollowCam(0.016f, Vec3(10f, 10f, 20f), eyeHeight, 0f)
+        dynRig.orbit(deltaYaw = 0.4f, deltaPitch = 0f)
+        assertTrue(dynRig.scriptedCameraSuspended)
+
+        // Avatar walks far away while FollowCam is suspended; stepFollowCam is a no-op while suspended.
+        val movedPos = Vec3(200f, 150f, 20f)
+        dynRig.stepFollowCam(0.05f, movedPos, eyeHeight, 0f)
+        assertTrue(dynRig.scriptedCameraSuspended)
+
+        // Reset restores FollowCam and re-anchors cleanly onto movedPos immediately.
+        dynRig.resetToDefault(avatarYaw = 0f)
+        assertFalse(dynRig.scriptedCameraSuspended)
+        val reanchored = dynRig.resolveMono(movedPos, eyeHeight)
+        assertEquals(movedPos.x, reanchored.center.x, 1e-3f)
+        assertEquals(movedPos.y, reanchored.center.y, 1e-3f)
+        assertEquals(movedPos.z + eyeHeight, reanchored.center.z, 1e-3f)
+        assertEquals(movedPos.x - 6f, reanchored.eye.x, 1e-3f)
+
+        // Fresh active applyFollowCam packet clears suspension too.
+        dynRig.zoom(deltaMeters = 2f)
+        assertTrue(dynRig.scriptedCameraSuspended)
+        dynRig.applyFollowCam(
+            FollowCamParams(
+                sourceObjectId = objId,
+                active = true,
+                distance = 8f,
+                pitchDegrees = 0f,
+            ),
+        )
+        assertFalse(dynRig.scriptedCameraSuspended)
+        val freshPose = dynRig.resolveMono(movedPos, eyeHeight)
+        assertEquals(movedPos.x - 8f, freshPose.eye.x, 1e-3f)
+
+        // Forced mouselook (@camdistmax = 0) takes precedence over FollowCam even after resetToDefault.
+        dynRig.applyDistanceLimits(minMeters = null, maxMeters = 0f)
+        dynRig.resetToDefault(avatarYaw = 0f)
+        assertEquals(CameraMode.MOUSELOOK, dynRig.mode)
+        val forcedMlPose = dynRig.resolveMono(movedPos, eyeHeight)
+        assertEquals(movedPos.x, forcedMlPose.eye.x, 1e-4f)
+        assertEquals(movedPos.z + eyeHeight, forcedMlPose.eye.z, 1e-4f)
+
+        // applyFollowCam(null) permanently clears FollowCam so resetToDefault does not restore it.
+        dynRig.applyDistanceLimits(minMeters = null, maxMeters = null)
+        dynRig.applyFollowCam(null)
+        assertFalse(dynRig.isFollowCamActive)
+        dynRig.resetToDefault(avatarYaw = 0f)
+        val defaultPose = dynRig.resolveMono(movedPos, eyeHeight)
+        assertEquals(CameraRig.DEFAULT_DISTANCE, (defaultPose.eye - defaultPose.center).length(), 1e-3f)
     }
 
     // ---- ViewerSession integration --------------------------------------------------------------

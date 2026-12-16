@@ -737,6 +737,114 @@ class TemporaryAttachmentMetadataTest {
         }
     }
 
+    @Test
+    fun `detachInventoryItemResult routes temporary attachment through ObjectDetach, enforces RLVa, skips COF, and scopes to self avatar`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val agentId = UUID.randomUUID()
+        val otherAgentId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val otherAvatarLocalId = 101L
+
+        val tempLocalId = 701L
+        val tempFullId = UUID.randomUUID()
+        val tempAttachItemId = UUID.randomUUID()
+
+        val sharedPersistentItemId = UUID.randomUUID()
+        val otherAvatarTempLocalId = 702L
+        val otherAvatarTempFullId = UUID.randomUUID()
+
+        RecordingSim(agentId).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                val persistentItem = InventoryItem(sharedPersistentItemId, rootId, "Shared Ring", 6, 6, "", UUID.randomUUID())
+                setInventory(
+                    session,
+                    items = mapOf(rootId to listOf(persistentItem), cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                )
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+                session.scene.putForTest(SimObject(localId = otherAvatarLocalId, fullId = otherAgentId, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = tempLocalId,
+                        fullId = tempFullId,
+                        parentId = selfLocalId,
+                        attachmentPoint = 6, // Right Hand
+                        attachItemId = tempAttachItemId,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+                // Another avatar wearing a temporary attachment with the same attachItemId as our persistent item.
+                session.scene.putForTest(
+                    SimObject(
+                        localId = otherAvatarTempLocalId,
+                        fullId = otherAvatarTempFullId,
+                        parentId = otherAvatarLocalId,
+                        attachmentPoint = 5,
+                        attachItemId = sharedPersistentItemId,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+
+                val _ = sim.awaitCondition("initial login AgentSetAppearance settled") {
+                    sim.receivedPackets.any { it.messageId == Msg.AgentSetAppearance }
+                }
+                val baselineRemoveCount = sim.receivedPackets.count { it.messageId == Msg.RemoveInventoryItem }
+                val baselineAppearanceCount = sim.receivedPackets.count { it.messageId == Msg.AgentSetAppearance }
+
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(tempFullId, "Temp Prop", "@detach=n")
+                val _ = session.rlva.processCommand(tempFullId, "Temp Prop", "@fly=n")
+                assertFalse(session.rlva.canFly())
+
+                // 1) RLVa @detach=n must block detaching the temporary attachment via detachInventoryItemResult.
+                val blockedResult = session.detachInventoryItemResult(tempAttachItemId)
+                assertTrue("Expected BlockedByRlva, got $blockedResult", blockedResult is OutfitActionResult.BlockedByRlva)
+                assertTrue(sim.receivedPackets.none { it.messageId == Msg.ObjectDetach })
+                assertTrue(sim.receivedPackets.none { it.messageId == Msg.DetachAttachmentIntoInv })
+
+                // 2) Once unlocked, detachInventoryItemResult must send ObjectDetach, release RLVa, and skip COF sync.
+                val _ = session.rlva.processCommand(tempFullId, "Temp Prop", "@detach=y")
+                val detachedResult = session.detachInventoryItemResult(tempAttachItemId)
+                assertTrue("Expected Success, got $detachedResult", detachedResult is OutfitActionResult.Success)
+                val _ = sim.awaitCondition("temporary attachment ObjectDetach received") {
+                    sim.receivedPackets
+                        .filter { it.messageId == Msg.ObjectDetach }
+                        .flatMap { parseObjectDetachLocalIds(it.body) }
+                        .contains(tempLocalId)
+                }
+                assertTrue(
+                    "Temporary attachment must not be sent via DetachAttachmentIntoInv",
+                    sim.receivedPackets.none { it.messageId == Msg.DetachAttachmentIntoInv },
+                )
+                assertTrue("Detached temporary attachment must release RLVa restriction", session.rlva.canFly())
+                assertEquals(baselineRemoveCount, sim.receivedPackets.count { it.messageId == Msg.RemoveInventoryItem })
+                assertEquals(baselineAppearanceCount, sim.receivedPackets.count { it.messageId == Msg.AgentSetAppearance })
+
+                // 3) Another avatar's temporary attachment with the same UUID must not hijack our persistent detach.
+                val persistentResult = session.detachInventoryItemResult(sharedPersistentItemId)
+                assertTrue("Expected Success, got $persistentResult", persistentResult is OutfitActionResult.Success)
+                val _ = sim.awaitCondition("persistent DetachAttachmentIntoInv received") {
+                    sim.receivedPackets
+                        .filter { it.messageId == Msg.DetachAttachmentIntoInv }
+                        .map { parseDetachIntoInvItemId(it.body) }
+                        .contains(sharedPersistentItemId)
+                }
+                val objectDetachIds = sim.receivedPackets
+                    .filter { it.messageId == Msg.ObjectDetach }
+                    .flatMap { parseObjectDetachLocalIds(it.body) }
+                    .toSet()
+                assertFalse("Other avatar's temp attachment must never be detached", otherAvatarTempLocalId in objectDetachIds)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
     // ---- Test helpers ------------------------------------------------------------------------------
 
     private data class RecordedPacket(val messageId: Int, val body: ByteArray)

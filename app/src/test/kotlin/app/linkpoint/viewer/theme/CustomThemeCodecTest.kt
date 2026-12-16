@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SettingsCategory
@@ -23,6 +24,20 @@ class CustomThemeCodecTest {
         assertEquals(18, CustomThemeCodec.CUSTOM_THEME_CONTRAST_PAIRS.size)
         assertEquals(11, CustomThemeCodec.EDITABLE_THEME_TOKENS.count { !it.optional })
         assertEquals(4, CustomThemeCodec.EDITABLE_THEME_TOKENS.count { it.optional })
+        assertTrue(CustomThemeCodec.EDITABLE_THEME_TOKENS.all { it.labelRes != 0 })
+        assertEquals(
+            CustomThemeCodec.EDITABLE_THEME_TOKENS.size,
+            CustomThemeCodec.EDITABLE_THEME_TOKENS.map { it.labelRes }.toSet().size,
+        )
+        assertTrue(CustomThemeCodec.CUSTOM_THEME_CONTRAST_PAIRS.all { it.labelRes != 0 })
+        assertEquals(
+            CustomThemeCodec.CUSTOM_THEME_CONTRAST_PAIRS.size,
+            CustomThemeCodec.CUSTOM_THEME_CONTRAST_PAIRS.map { it.labelRes }.toSet().size,
+        )
+        assertEquals(
+            R.string.theme_studio_token_pri,
+            CustomThemeCodec.EDITABLE_THEME_TOKENS.first { it.key == "pri" }.labelRes,
+        )
     }
 
     @Test
@@ -72,32 +87,64 @@ class CustomThemeCodecTest {
 
     @Test
     fun validateThemeJsonRejectsMalformedOversizedUnsupportedVersionAndMissingTokens() {
-        assertFalse(CustomThemeCodec.validateThemeJson("").valid)
-        assertFalse(CustomThemeCodec.validateThemeJson("[]").valid)
-        assertFalse(CustomThemeCodec.validateThemeJson("{not-json").valid)
+        val emptyResult = CustomThemeCodec.validateThemeJson("")
+        assertFalse(emptyResult.valid)
+        assertEquals(listOf(ThemeValidationError.EmptyInput), emptyResult.errors)
 
-        val oversized = "{\"version\":1,\"colors\":{},\"pad\":\"${"x".repeat(CustomThemeCodec.MAX_THEME_FILE_SIZE + 64)}\"}"
+        val arrayResult = CustomThemeCodec.validateThemeJson("[]")
+        assertFalse(arrayResult.valid)
+        assertEquals(listOf(ThemeValidationError.NonObjectRoot("Array")), arrayResult.errors)
+
+        val syntaxResult = CustomThemeCodec.validateThemeJson("{not-json")
+        assertFalse(syntaxResult.valid)
+        assertTrue(syntaxResult.errors.single() is ThemeValidationError.InvalidJsonSyntax)
+
+        val oversized = "{\"version\":1,\"colors\":{},\"pad\":\"${"x".repeat(CustomThemeCodec.MAX_THEME_FILE_SIZE + 2048)}\"}"
         val oversizedResult = CustomThemeCodec.validateThemeJson(oversized)
         assertFalse(oversizedResult.valid)
-        assertTrue(oversizedResult.errors.any { it.contains("exceeds the maximum limit") })
+        val fileTooLarge = oversizedResult.errors.single() as ThemeValidationError.FileTooLarge
+        assertEquals(500, fileTooLarge.maxKb)
+        assertTrue(fileTooLarge.sizeKb > fileTooLarge.maxKb)
 
         val v2Result = CustomThemeCodec.validateThemeJson(
             """{"version":2,"colors":{"pri":"#111","sec":"#111","sec2":"#111","bg":"#111","surf":"#111","surf2":"#111","ink":"#fff","ink2":"#fff","ok":"#0f0","warn":"#ff0","err":"#f00"}}""",
         )
         assertFalse(v2Result.valid)
-        assertTrue(v2Result.errors.any { it.contains("Unsupported theme version") })
+        assertEquals(
+            listOf(ThemeValidationError.UnsupportedVersion(version = "2", supportedVersion = 1)),
+            v2Result.errors,
+        )
+
+        val missingColorsResult = CustomThemeCodec.validateThemeJson("""{"version":1}""")
+        assertFalse(missingColorsResult.valid)
+        assertEquals(listOf(ThemeValidationError.MissingColorsObject), missingColorsResult.errors)
 
         val missingPriResult = CustomThemeCodec.validateThemeJson(
             """{"version":1,"colors":{"sec":"#111","sec2":"#111","bg":"#111","surf":"#111","surf2":"#111","ink":"#fff","ink2":"#fff","ok":"#0f0","warn":"#ff0","err":"#f00"}}""",
         )
         assertFalse(missingPriResult.valid)
-        assertTrue(missingPriResult.errors.any { it.contains("\"pri\"") })
+        assertEquals(
+            listOf(ThemeValidationError.MissingRequiredToken(tokenKey = "pri", labelRes = R.string.theme_studio_token_pri)),
+            missingPriResult.errors,
+        )
+
+        val nonStringResult = CustomThemeCodec.validateThemeJson(
+            """{"version":1,"colors":{"pri":123,"sec":"#111","sec2":"#111","bg":"#111","surf":"#111","surf2":"#111","ink":"#fff","ink2":"#fff","ok":"#0f0","warn":"#ff0","err":"#f00"}}""",
+        )
+        assertFalse(nonStringResult.valid)
+        assertEquals(
+            listOf(ThemeValidationError.NonStringToken(tokenKey = "pri", actualType = "Integer")),
+            nonStringResult.errors,
+        )
 
         val badOptionalResult = CustomThemeCodec.validateThemeJson(
             """{"version":1,"colors":{"pri":"#111","sec":"#111","sec2":"#111","bg":"#111","surf":"#111","surf2":"#111","ink":"#fff","ink2":"#fff","ok":"#0f0","warn":"#ff0","err":"#f00","muted":"not-hex"}}""",
         )
         assertFalse(badOptionalResult.valid)
-        assertTrue(badOptionalResult.errors.any { it.contains("\"muted\"") })
+        assertEquals(
+            listOf(ThemeValidationError.InvalidHexColor(tokenKey = "muted", rawValue = "not-hex")),
+            badOptionalResult.errors,
+        )
     }
 
     @Test
@@ -111,8 +158,8 @@ class CustomThemeCodecTest {
         }
 
         val warnings = CustomThemeCodec.auditCustomThemeContrast(lowContrastColors, fallback)
-        assertTrue(warnings.any { it.label == "Muted text on surface" && it.ratio < 1.1 })
-        assertTrue(warnings.any { it.label == "Warning text on warning" && it.ratio < 1.1 })
+        assertTrue(warnings.any { it.labelRes == R.string.theme_studio_contrast_ink2_surf && it.ratio < 1.1 })
+        assertTrue(warnings.any { it.labelRes == R.string.theme_studio_contrast_onwarn_warn && it.ratio < 1.1 })
     }
 
     @Test

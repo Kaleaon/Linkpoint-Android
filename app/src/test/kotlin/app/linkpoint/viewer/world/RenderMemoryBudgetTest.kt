@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
@@ -9,6 +10,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
@@ -18,6 +20,7 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
+import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -120,6 +123,82 @@ class RenderMemoryBudgetTest {
         assertEquals(256, RenderMemoryBudget.effectiveVramBudgetMb(512, profile4Gb))
         assertEquals(512, RenderMemoryBudget.effectiveVramBudgetMb(512, profile8Gb))
         assertEquals(1024, RenderMemoryBudget.effectiveVramBudgetMb(1024, profile8Gb))
+    }
+
+    @Test
+    fun `both effectiveVramBudgetMb entry points return identical MiB limits for every physical RAM tier`() {
+        val tiers = listOf(
+            Triple(2L * gib, true, 96),
+            Triple(2L * gib, false, 128),
+            Triple(3L * gib, false, 192),
+            Triple(4L * gib, false, 256),
+            Triple(4L * gib, true, 128),
+            Triple(6L * gib, false, 768),
+            Triple(8L * gib, false, 1024),
+        )
+        for (heapBytes in listOf(192L * mib, 256L * mib, 512L * mib, 1024L * mib)) {
+            for ((ramBytes, isLowRam, expectedLargeHeapCeiling) in tiers) {
+                val deviceProfile = DeviceMemoryProfile(
+                    totalPhysicalRamBytes = ramBytes,
+                    isLowRamDevice = isLowRam,
+                    maxJavaHeapBytes = heapBytes,
+                )
+                for (requestedMb in listOf(64, 128, 256, 512, 768, 1024)) {
+                    val fromRenderBudget = RenderMemoryBudget.effectiveVramBudgetMb(requestedMb, deviceProfile)
+                    val fromSharedPool4Arg = effectiveVramBudgetMb(
+                        requestedMb = requestedMb,
+                        maxHeapBytes = heapBytes,
+                        totalMemBytes = ramBytes,
+                        isLowRamDevice = isLowRam,
+                    )
+                    val fromSharedPoolProfile = effectiveVramBudgetMb(requestedMb, deviceProfile)
+                    assertEquals(
+                        "4-arg effectiveVramBudgetMb must match RenderMemoryBudget for ram=${ramBytes / gib}GiB lowRam=$isLowRam heap=${heapBytes / mib}MiB req=$requestedMb",
+                        fromRenderBudget,
+                        fromSharedPool4Arg,
+                    )
+                    assertEquals(fromRenderBudget, fromSharedPoolProfile)
+                    if (heapBytes >= 512L * mib && requestedMb == 1024) {
+                        assertEquals(expectedLargeHeapCeiling, fromRenderBudget)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `Materials clampCacheCaps never raises CONSTRAINED material caches above RenderTierPolicy 768 slots`() {
+        val highEndBudget = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 1024L * mib,
+            totalDeviceRamBytes = 8L * gib,
+            vramBudgetMb = 1024,
+            isLowRamDevice = false,
+        )
+        val clampedConstrained = Materials.clampCacheCaps(
+            deviceTier = DeviceTier.CONSTRAINED,
+            maxUnlit = highEndBudget.maxUnlitMaterials,
+            maxLit = highEndBudget.maxLitMaterials,
+            maxLitMasked = highEndBudget.maxLitMaskedMaterials,
+            maxLitBlend = highEndBudget.maxLitBlendMaterials,
+        )
+        assertEquals(RenderTierPolicy.CONSTRAINED_MAX_UNLIT_INSTANCES, clampedConstrained.maxUnlit)
+        assertEquals(RenderTierPolicy.CONSTRAINED_MAX_LIT_INSTANCES, clampedConstrained.maxLit)
+        assertEquals(RenderTierPolicy.CONSTRAINED_MAX_LIT_MASKED_INSTANCES, clampedConstrained.maxLitMasked)
+        assertEquals(RenderTierPolicy.CONSTRAINED_MAX_LIT_BLEND_INSTANCES, clampedConstrained.maxLitBlend)
+        assertEquals(768, clampedConstrained.total)
+
+        val clampedStandard = Materials.clampCacheCaps(
+            deviceTier = DeviceTier.STANDARD,
+            maxUnlit = highEndBudget.maxUnlitMaterials,
+            maxLit = highEndBudget.maxLitMaterials,
+            maxLitMasked = highEndBudget.maxLitMaskedMaterials,
+            maxLitBlend = highEndBudget.maxLitBlendMaterials,
+        )
+        assertEquals(RenderTierPolicy.STANDARD_MAX_UNLIT_INSTANCES, clampedStandard.maxUnlit)
+        assertEquals(RenderTierPolicy.STANDARD_MAX_LIT_INSTANCES, clampedStandard.maxLit)
+        assertEquals(RenderTierPolicy.STANDARD_MAX_LIT_MASKED_INSTANCES, clampedStandard.maxLitMasked)
+        assertEquals(RenderTierPolicy.STANDARD_MAX_LIT_BLEND_INSTANCES, clampedStandard.maxLitBlend)
+        assertEquals(1536, clampedStandard.total)
     }
 
     @Test

@@ -285,14 +285,23 @@ internal class AvatarRenderer(
         uploadBonePalette(skin, pose, drawn, rm)
     }
 
-    private fun resolveRiggedPose(ownerLocalId: Long?, isAnimesh: Boolean, fallbackScaleZ: Float): AvatarPose = when {
-        isAnimesh && ownerLocalId != null ->
-            coordinator.animeshPoseFor(ownerLocalId) ?: AvatarRig.computePose(fallbackScaleZ.coerceIn(0.5f, 3f))
+    private fun resolveRiggedPose(ownerLocalId: Long?, isAnimesh: Boolean, fallbackScaleZ: Float): AvatarPose = resolveRiggedPose(coordinator, ownerLocalId, isAnimesh, fallbackScaleZ)
 
-        ownerLocalId != null ->
-            coordinator.poseFor(ownerLocalId) ?: AvatarRig.computePose(fallbackScaleZ)
+    internal companion object {
+        fun resolveRiggedPose(
+            coordinator: SharedAvatarPoseCoordinator,
+            ownerLocalId: Long?,
+            isAnimesh: Boolean,
+            fallbackScaleZ: Float,
+        ): AvatarPose = when {
+            isAnimesh ->
+                ownerLocalId?.let { coordinator.animeshPoseFor(it) } ?: AvatarRig.computeAnimeshPose()
 
-        else -> AvatarRig.computePose(fallbackScaleZ)
+            ownerLocalId != null ->
+                coordinator.poseFor(ownerLocalId) ?: AvatarRig.computePose(fallbackScaleZ)
+
+            else -> AvatarRig.computePose(fallbackScaleZ)
+        }
     }
 
     private fun uploadBonePalette(

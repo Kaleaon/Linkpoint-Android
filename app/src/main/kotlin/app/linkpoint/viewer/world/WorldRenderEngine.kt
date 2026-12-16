@@ -178,6 +178,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var diagnosticPickMode: Boolean
     var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)?
     var renderDebugFilter: RenderDebugFilter
+    var selectedLocalIds: Set<Long>
+        get() = emptySet()
+        set(_) {}
     var showHoverTextLabels: Boolean
     var showAvatarNameplateLabels: Boolean
     var allowAvatarNameplateLabels: Boolean

@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.chat
 
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.chat.BoundedTranslationCache
+import app.linkpoint.core.chat.TranslationResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -90,5 +92,26 @@ class MlKitChatTranslationEngineGovernanceTest {
         assertTrue(result.isFailure)
         assertTrue(backend.events.isEmpty())
         assertFalse("ja" in backend.downloaded)
+    }
+
+    @Test
+    fun clearCacheEmptiesInMemoryBoundedTranslationCache() {
+        val cache = BoundedTranslationCache()
+        cache.put(
+            text = "Hola",
+            targetLanguage = "en",
+            sourceLanguageHint = "es",
+            result = TranslationResult.Translated("Hello", "es", "en"),
+        )
+        assertEquals(1, cache.size())
+
+        val engine = MlKitChatTranslationEngine(
+            cache = cache,
+            remoteModelBackend = FakeRemoteModelBackend(initialModels = setOf("en", "es")),
+        )
+
+        engine.clearCache()
+
+        assertEquals(0, cache.size())
     }
 }

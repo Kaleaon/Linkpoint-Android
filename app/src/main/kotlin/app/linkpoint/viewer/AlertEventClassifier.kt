@@ -14,6 +14,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RadarPresenceEvent
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -207,6 +208,15 @@ object AlertEventClassifier {
         },
     )
 
+    fun classifyScriptTeleportRequest(request: ScriptTeleportRequestEvent): AlertClassification = AlertClassification(
+        soundEffect = UiSoundEffect.ALERT,
+        backgroundChannel = AlertBackgroundChannel.WORLD_ALERTS,
+        senderId = null,
+        respectDoNotDisturb = true,
+        priority = AlertPriority.HIGH,
+        cooldownBucket = UiSoundCooldownBucket.ALERT,
+    )
+
     fun classifyRadarPresence(event: RadarPresenceEvent): AlertClassification = AlertClassification(
         soundEffect = UiSoundEffect.ALERT,
         backgroundChannel = AlertBackgroundChannel.RADAR_ALERTS,
@@ -260,6 +270,7 @@ object AlertEventClassifier {
         NotificationKind.OFFER,
         NotificationKind.SCRIPT_DIALOG,
         NotificationKind.SCRIPT_PERMISSION,
+        NotificationKind.EXPERIENCE_PERMISSION,
         NotificationKind.MISSED_VOICE_CALL,
         -> null
     }
