@@ -673,8 +673,9 @@
     <string name="world_places_delete_landmark_message">「%1$s」をごみ箱に移動しますか？</string>
     <string name="world_places_delete_landmark_permanent_message">「%1$s」を完全に削除しますか？</string>
     <string name="world_places_delete_landmark_title">ランドマークを削除しますか？</string>
+    <string name="world_places_destinations_collapse">折りたたむ</string>
+    <string name="world_places_destinations_expand">展開</string>
     <string name="world_places_destinations_hint">SLurlリンクをタップしてワールド内へテレポート</string>
-    <string name="world_places_destinations_open_fullscreen">全画面で開く</string>
     <string name="world_places_destinations_reload">再読み込み</string>
     <string name="world_places_destinations_reload_cd">行き先ガイドを再読み込み</string>
     <string name="world_places_edit_landmark_title">ランドマークを編集</string>

@@ -212,7 +212,6 @@ import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
-import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -699,7 +698,6 @@ fun WorldScreen(
     val pendingChatCommandPrompt by host.pendingChatCommandPrompt.collectAsState()
     val groupInspectorState by host.groupInspectorState.collectAsState()
     val parcelInspectorState by host.parcelInspectorState.collectAsState()
-    val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
     val activeTeleport by host.session.teleportSession.collectAsState()
     val activeError by host.errorRecoveryManager.activeError.collectAsState()
     val inputConfig by host.worldInput.config.collectAsState()
@@ -908,7 +906,6 @@ fun WorldScreen(
         }
     }
     var movementPadRevealed by remember { mutableStateOf(false) }
-    var showToolsTeleports by remember { mutableStateOf(false) }
     var diagnosticPickMode by remember { mutableStateOf(false) }
     var chatMiniFeedExpanded by remember { mutableStateOf(false) }
     var topHudHeightPx by remember { mutableIntStateOf(0) }
@@ -999,7 +996,6 @@ fun WorldScreen(
             snapshotPreviewBitmap = null
             snapshotPreviewIs360 = false
             movementPadRevealed = false
-            showToolsTeleports = false
             touchFirePressed = false
         }
     }
@@ -1042,7 +1038,6 @@ fun WorldScreen(
             snapshotPreviewIs360 = false
             captureStatus = null
             movementPadRevealed = false
-            showToolsTeleports = false
             lastRegionIdentity = null
         }
     }
@@ -4968,8 +4963,11 @@ fun WorldScreen(
                                                         WorldToolGridChip(
                                                             label = stringResource(R.string.world_tools_teleports),
                                                             icon = Icons.Filled.Explore,
-                                                            selected = showToolsTeleports,
-                                                            onClick = { showToolsTeleports = !showToolsTeleports },
+                                                            selected = false,
+                                                            onClick = {
+                                                                activeTool = ActiveWorldTool.NONE
+                                                                host.openPlacesDrawer(PlacesTab.HISTORY)
+                                                            },
                                                             modifier = Modifier
                                                                 .weight(1f)
                                                                 .testTag("world_teleports_chip"),
@@ -5075,20 +5073,6 @@ fun WorldScreen(
                                                                     .testTag("world_inspect_3d_button"),
                                                             )
                                                         }
-                                                    }
-                                                    AnimatedVisibility(visible = showToolsTeleports) {
-                                                        SearchableTeleportHistoryDropdown(
-                                                            entries = recentTeleportLocations,
-                                                            onSelectEntry = { entry ->
-                                                                activeTool = ActiveWorldTool.NONE
-                                                                host.teleportToHistoryLocation(entry)
-                                                            },
-                                                            onClearHistory = { host.clearRecentTeleportLocations() },
-                                                            triggerTag = "world_tools_teleport_history_trigger",
-                                                            panelTag = "world_tools_teleport_history_dropdown",
-                                                            searchTag = "world_tools_teleport_history_search",
-                                                            itemTagPrefix = "world_tools_teleport_history_item",
-                                                        )
                                                     }
                                                 }
 

@@ -693,8 +693,9 @@
     <string name="world_places_delete_landmark_message">Mover \"%1$s\" para a Lixeira?</string>
     <string name="world_places_delete_landmark_permanent_message">Excluir permanentemente \"%1$s\"?</string>
     <string name="world_places_delete_landmark_title">Excluir marco?</string>
+    <string name="world_places_destinations_collapse">Recolher</string>
+    <string name="world_places_destinations_expand">Expandir</string>
     <string name="world_places_destinations_hint">Toque em qualquer link SLurl para teletransportar</string>
-    <string name="world_places_destinations_open_fullscreen">Abrir em tela cheia</string>
     <string name="world_places_destinations_reload">Recarregar</string>
     <string name="world_places_destinations_reload_cd">Recarregar guia de destinos</string>
     <string name="world_places_edit_landmark_title">Editar marco</string>

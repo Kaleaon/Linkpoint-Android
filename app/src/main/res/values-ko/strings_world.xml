@@ -673,8 +673,9 @@
     <string name="world_places_delete_landmark_message">\"%1$s\"을(를) 휴지통으로 이동할까요?</string>
     <string name="world_places_delete_landmark_permanent_message">\"%1$s\"을(를) 영구적으로 삭제할까요?</string>
     <string name="world_places_delete_landmark_title">랜드마크를 삭제할까요?</string>
+    <string name="world_places_destinations_collapse">접기</string>
+    <string name="world_places_destinations_expand">펼치기</string>
     <string name="world_places_destinations_hint">SLurl 링크를 탭하여 월드 내로 텔레포트</string>
-    <string name="world_places_destinations_open_fullscreen">전체 화면으로 열기</string>
     <string name="world_places_destinations_reload">새로고침</string>
     <string name="world_places_destinations_reload_cd">목적지 가이드 새로고침</string>
     <string name="world_places_edit_landmark_title">랜드마크 편집</string>

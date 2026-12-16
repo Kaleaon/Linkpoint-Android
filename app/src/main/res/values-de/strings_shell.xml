@@ -148,6 +148,8 @@
     <string name="more_outfits_subtitle">Looks, Attachments &amp; Shape</string>
     <string name="more_parcel_label">Land- und Paketadministrator</string>
     <string name="more_parcel_subtitle">Paket-Infos, Medien &amp; Access Tools</string>
+    <string name="more_places_label">Orte</string>
+    <string name="more_places_subtitle">Favoriten, Landmarken, Verlauf, SLurl &amp; Reiseziele</string>
     <string name="more_report_abuse_label">Missbrauch melden</string>
     <string name="more_report_abuse_subtitle">Melden Sie Belästigung, Trauer und TOS-Verstöße</string>
     <string name="more_section_avatar_creation">Avatar &amp; Erstellung</string>

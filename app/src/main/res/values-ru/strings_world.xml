@@ -703,8 +703,9 @@
     <string name="world_places_delete_landmark_message">Переместить «%1$s» в корзину?</string>
     <string name="world_places_delete_landmark_permanent_message">Удалить \"%1$s\" навсегда?</string>
     <string name="world_places_delete_landmark_title">Удалить закладку?</string>
+    <string name="world_places_destinations_collapse">Свернуть</string>
+    <string name="world_places_destinations_expand">Развернуть</string>
     <string name="world_places_destinations_hint">Нажмите на ссылку SLurl для телепортации</string>
-    <string name="world_places_destinations_open_fullscreen">Открыть на весь экран</string>
     <string name="world_places_destinations_reload">Обновить</string>
     <string name="world_places_destinations_reload_cd">Обновить путеводитель</string>
     <string name="world_places_edit_landmark_title">Изменить закладку</string>

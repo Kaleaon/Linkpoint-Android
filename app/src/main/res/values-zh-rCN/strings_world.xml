@@ -673,8 +673,9 @@
     <string name="world_places_delete_landmark_message">将“%1$s”移至回收站？</string>
     <string name="world_places_delete_landmark_permanent_message">确定要永久删除“%1$s”吗？</string>
     <string name="world_places_delete_landmark_title">删除地标？</string>
+    <string name="world_places_destinations_collapse">收起</string>
+    <string name="world_places_destinations_expand">展开</string>
     <string name="world_places_destinations_hint">点击任意 SLurl 链接即可传送</string>
-    <string name="world_places_destinations_open_fullscreen">全屏打开</string>
     <string name="world_places_destinations_reload">重新加载</string>
     <string name="world_places_destinations_reload_cd">重新加载目的地指南</string>
     <string name="world_places_edit_landmark_title">编辑地标</string>

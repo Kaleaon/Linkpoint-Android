@@ -723,8 +723,9 @@
     <string name="world_places_delete_landmark_message">نقل \"%1$s\" إلى سلة المهملات؟</string>
     <string name="world_places_delete_landmark_permanent_message">هل تريد حذف \"%1$s\" نهائيًا؟</string>
     <string name="world_places_delete_landmark_title">حذف المعلم؟</string>
+    <string name="world_places_destinations_collapse">طي</string>
+    <string name="world_places_destinations_expand">توسيع</string>
     <string name="world_places_destinations_hint">اضغط على أي رابط SLurl للانتقال داخل العالم</string>
-    <string name="world_places_destinations_open_fullscreen">فتح بملء الشاشة</string>
     <string name="world_places_destinations_reload">إعادة التحميل</string>
     <string name="world_places_destinations_reload_cd">إعادة تحميل دليل الوجهات</string>
     <string name="world_places_edit_landmark_title">تعديل المعلم</string>

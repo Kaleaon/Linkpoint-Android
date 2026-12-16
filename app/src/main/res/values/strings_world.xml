@@ -684,8 +684,9 @@
     <string name="world_places_delete_landmark_message">Move \"%1$s\" to Trash?</string>
     <string name="world_places_delete_landmark_permanent_message">Permanently delete \"%1$s\"?</string>
     <string name="world_places_delete_landmark_title">Delete Landmark?</string>
+    <string name="world_places_destinations_collapse">Collapse</string>
+    <string name="world_places_destinations_expand">Expand</string>
     <string name="world_places_destinations_hint">Tap any SLurl link to teleport in-world</string>
-    <string name="world_places_destinations_open_fullscreen">Open Full Screen</string>
     <string name="world_places_destinations_reload">Reload</string>
     <string name="world_places_destinations_reload_cd">Reload destination guide</string>
     <string name="world_places_edit_landmark_title">Edit Landmark</string>

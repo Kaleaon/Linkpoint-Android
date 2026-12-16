@@ -185,7 +185,6 @@ class SessionTeardownAndWorldLifecycleTest {
             "snapshotPreviewBitmap = null",
             "captureStatus = null",
             "movementPadRevealed = false",
-            "showToolsTeleports = false",
         )) {
             assertTrue("Disconnect/logout effect must reset `$reset`", disconnectEffectBody.contains(reset))
         }
