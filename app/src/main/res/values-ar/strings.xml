@@ -531,6 +531,7 @@
     <string name="inventory_settings_open_eep_desc">تحميل المنزلقات من أصل الإعدادات هذا لتحريره أو حفظ نسخة</string>
     <string name="inventory_settings_use_shared">استخدام البيئة المشتركة</string>
     <string name="inventory_settings_use_shared_desc">مسح التجاوز المحلي واستعادة إضاءة المنطقة/القطعة</string>
+    <string name="inventory_share_action_short">مشاركة</string>
     <string name="inventory_share_dialog_title">مشاركة \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">ابحث في الدليل بالاسم أو UUID…</string>
     <string name="inventory_share_empty_friends">لا أصدقاء يطابقون مرشحك</string>
@@ -541,6 +542,16 @@
     <string name="inventory_share_nocopy_body">\"%1$s\" غير قابل للنسخ. سيؤدي إعطاؤه إلى %2$s إلى إزالته نهائياً من مخزونك.</string>
     <string name="inventory_share_nocopy_confirm">البند</string>
     <string name="inventory_share_nocopy_title">لا تعطي شيئاً؟</string>
+    <string name="inventory_share_picker_close_cd">إغلاق منتقي المشاركة</string>
+    <string name="inventory_share_picker_empty">لا توجد عناصر أو مجلدات مخزون هنا.</string>
+    <string name="inventory_share_picker_folder_confirm_action">مشاركة المجلد</string>
+    <string name="inventory_share_picker_folder_confirm_body">إرسال المجلد \"%1$s\" ومحتوياته إلى %2$s؟</string>
+    <string name="inventory_share_picker_folder_confirm_title">مشاركة المجلد؟</string>
+    <string name="inventory_share_picker_folder_share_cd">مشاركة المجلد %1$s</string>
+    <string name="inventory_share_picker_invalid_recipient">اختر مقيماً آخر لتلقي عروض المخزون.</string>
+    <string name="inventory_share_picker_open_cd">مشاركة المخزون مع %1$s</string>
+    <string name="inventory_share_picker_search_hint">البحث في عناصر المخزون أو المجلدات…</string>
+    <string name="inventory_share_picker_title">مشاركة مع %1$s</string>
     <string name="inventory_share_search_placeholder">الأصدقاء القدامى أو قريبين…</string>
     <string name="inventory_share_subtree_load_failed">تعذّر تحميل جميع محتويات المجلدات الفرعية. حاول مرة أخرى قبل المشاركة.</string>
     <string name="inventory_share_success">عرض \"%1$s\" إلى %2$s.</string>
