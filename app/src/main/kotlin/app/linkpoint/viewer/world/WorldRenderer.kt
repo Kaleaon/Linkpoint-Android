@@ -559,6 +559,7 @@ class WorldRenderer(
             _videoRecordingState.value = _videoRecordingState.value.copy(
                 state = VideoRecordingState.ERROR,
                 lastStopReason = stopReason,
+                lastBlockReason = blockReason,
                 errorMessage = message,
             )
             return false
@@ -2616,6 +2617,8 @@ class WorldRenderer(
                     availableStorageBytes = sampledFreeBytes,
                     isSevereThermal = powerState.isSevereThermal,
                     lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
+                    activeResolution = activeRecorder.activeResolution.toPolicyCap(),
+                    activeBitrateBps = activeRecorder.activeBitrateBps,
                 )
                 if (stopTrigger != null) {
                     activeRecorder.stop(stopTrigger.toVideoStopReason())

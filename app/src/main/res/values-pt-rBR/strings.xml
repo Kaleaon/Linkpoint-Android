@@ -703,6 +703,13 @@
     <string name="phototools_status_saved_2d">Salvado %1$s para imagens / Linkpoint</string>
     <string name="phototools_status_snapshot_failed">O snapshot falhou</string>
     <string name="phototools_status_upload_failed">O carregamento falhou: %1$s</string>
+    <string name="phototools_video_block_battery_saver">A gravação de vídeo está desativada enquanto a Economia de bateria está ativa</string>
+    <string name="phototools_video_block_conserve_budget">A gravação de vídeo está desativada enquanto o renderizador está no modo de economia</string>
+    <string name="phototools_video_block_constrained_device">A gravação de vídeo está desativada em dispositivos com recursos limitados</string>
+    <string name="phototools_video_block_gpu_overloaded">A gravação de vídeo está desativada enquanto a GPU está sobrecarregada</string>
+    <string name="phototools_video_block_insufficient_storage">Espaço livre insuficiente no cache para iniciar a gravação de vídeo</string>
+    <string name="phototools_video_block_low_graphics_preset">A gravação de vídeo está desativada na predefinição gráfica Baixa</string>
+    <string name="phototools_video_block_thermal_throttling">A gravação de vídeo está desativada enquanto o dispositivo limita o desempenho por calor</string>
     <string name="phototools_video_fps_note">MP4 H.264 sem HUD · máx. 30 fps</string>
     <string name="phototools_video_record">Gravar clipe</string>
     <string name="phototools_video_share_chooser">Compartilhar clipe de vídeo</string>

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.SystemClock
@@ -191,6 +192,7 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.McpRuntimeStatus
@@ -253,6 +255,7 @@ import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.StagedMaterialPreloader
+import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.VideoStopReason
@@ -884,6 +887,7 @@ fun WorldScreen(
         videoRecordingState.state,
         videoRecordingState.lastSavedClip,
         videoRecordingState.lastStopReason,
+        videoRecordingState.lastBlockReason,
         videoRecordingState.errorMessage,
     ) {
         val currentState = videoRecordingState.state
@@ -925,8 +929,7 @@ fun WorldScreen(
 
             currentState == VideoRecordingState.ERROR && lastObservedVideoState != VideoRecordingState.ERROR -> {
                 performHaptic(HapticEffect.REJECT)
-                val reason = videoRecordingState.errorMessage?.takeIf { it.isNotBlank() }
-                    ?: ctx.getString(R.string.phototools_error_unknown)
+                val reason = resolveVideoRecordingErrorReason(ctx, videoRecordingState)
                 captureStatus = ctx.getString(R.string.phototools_video_status_failed, reason)
             }
         }
@@ -6727,6 +6730,50 @@ internal fun DecoupledCameraResetPill(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("world_cam_reset_pill"),
     )
+}
+
+internal fun resolveVideoRecordingErrorReason(
+    ctx: Context,
+    snapshot: VideoRecordingSnapshot,
+): String {
+    val blockReasonString = when (snapshot.lastBlockReason) {
+        VideoPolicyBlockReason.CONSTRAINED_DEVICE ->
+            ctx.getString(R.string.phototools_video_block_constrained_device)
+
+        VideoPolicyBlockReason.LOW_GRAPHICS_PRESET ->
+            ctx.getString(R.string.phototools_video_block_low_graphics_preset)
+
+        VideoPolicyBlockReason.BATTERY_SAVER ->
+            ctx.getString(R.string.phototools_video_block_battery_saver)
+
+        VideoPolicyBlockReason.THERMAL_THROTTLING ->
+            ctx.getString(R.string.phototools_video_block_thermal_throttling)
+
+        VideoPolicyBlockReason.CONSERVE_BUDGET ->
+            ctx.getString(R.string.phototools_video_block_conserve_budget)
+
+        VideoPolicyBlockReason.GPU_OVERLOADED ->
+            ctx.getString(R.string.phototools_video_block_gpu_overloaded)
+
+        VideoPolicyBlockReason.INSUFFICIENT_STORAGE ->
+            ctx.getString(R.string.phototools_video_block_insufficient_storage)
+
+        null -> null
+    }
+    if (blockReasonString != null) return blockReasonString
+
+    val stopReasonString = when (snapshot.lastStopReason) {
+        VideoStopReason.BACKGROUNDED -> ctx.getString(R.string.phototools_video_status_stopped_background)
+        VideoStopReason.SEVERE_THERMAL -> ctx.getString(R.string.phototools_video_status_stopped_thermal)
+        VideoStopReason.DURATION_LIMIT -> ctx.getString(R.string.phototools_video_status_stopped_duration)
+        VideoStopReason.LOW_STORAGE -> ctx.getString(R.string.phototools_video_status_stopped_storage)
+        VideoStopReason.POWER_OR_THERMAL_POLICY -> ctx.getString(R.string.phototools_video_status_stopped_policy)
+        else -> null
+    }
+    if (stopReasonString != null) return stopReasonString
+
+    return snapshot.errorMessage?.takeIf { it.isNotBlank() }
+        ?: ctx.getString(R.string.phototools_error_unknown)
 }
 
 private data class SharedMediaTarget(
