@@ -25,7 +25,7 @@ Server-side protection for `refs/heads/main` is defined declaratively in `.githu
 
 - **No direct pushes, force pushes, or deletion** on `refs/heads/main`, enforced for all contributors including repository administrators (`bypass_actors: []`).
 - **Pull requests required** before merging to `main`.
-- **GitHub Merge Queue (`merge_queue` rule)** enabled declaratively with `grouping_strategy: "ALLGREEN"`, `merge_method: "SQUASH"`, `check_response_timeout_minutes: 60`, `max_entries_to_build: 5`, `max_entries_to_merge: 5`, `min_entries_to_merge: 1`, and `min_entries_to_merge_wait_minutes: 2` so ready pull requests merge cleanly without manual back-merge commits.
+- **GitHub Merge Queue (`merge_queue` rule)** enabled declaratively with `grouping_strategy: "ALLGREEN"`, `merge_method: "MERGE"`, `check_response_timeout_minutes: 60`, `max_entries_to_build: 5`, `max_entries_to_merge: 5`, `min_entries_to_merge: 1`, and `min_entries_to_merge_wait_minutes: 2` so ready pull requests merge cleanly without manual back-merge commits.
 - **Strict up-to-date branch checks** (`strict_required_status_checks_policy: true`) paired with path-aware `merge_group` change detection in `.github/workflows/reusable-verify.yml` and `.github/workflows/opensim-live.yml`.
 - **Required status checks** (all from GitHub Actions, each triggered on both `pull_request` and `merge_group`):
   - `verify / Verify Gate` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml` — always runs and passes when `preflight` succeeds and every enabled downstream job succeeds while every disabled downstream job is `skipped`)
