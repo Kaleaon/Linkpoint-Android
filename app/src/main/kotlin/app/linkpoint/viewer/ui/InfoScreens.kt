@@ -253,6 +253,7 @@ fun InventoryScreen(host: ViewerHost) {
     var linkingTarget by remember { mutableStateOf<InventoryItem?>(null) }
     var confirmPermanentDelete by remember { mutableStateOf<InventoryTarget?>(null) }
     var confirmEmptyTrash by remember { mutableStateOf(false) }
+    var confirmEmptyLostAndFound by remember { mutableStateOf(false) }
     // Primary tap modals: Landmark teleport confirmation & Notecard UTF-8 reader
     var confirmLandmarkTeleport by remember { mutableStateOf<InventoryItem?>(null) }
     var readingNotecard by remember { mutableStateOf<InventoryItem?>(null) }
@@ -566,6 +567,7 @@ fun InventoryScreen(host: ViewerHost) {
     }
     val currentFolder = if (libraryMissing) null else inv.folders[current]
     val trashId = inv.trashFolderId()
+    val lostAndFoundId = inv.lostAndFoundFolderId()
     val defaultLoadError = stringResource(R.string.inventory_load_failed)
 
     fun runMutation(actionLabel: String, block: suspend () -> Unit) {
@@ -1122,6 +1124,19 @@ fun InventoryScreen(host: ViewerHost) {
                                 .testTag("inventory_refresh"),
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh))
+                        }
+                        if (tabContext.canEmptyLostAndFound) {
+                            ThemedIconButton(
+                                onClick = { confirmEmptyLostAndFound = true },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("inventory_empty_lost_and_found"),
+                            ) {
+                                Icon(
+                                    Icons.Filled.DeleteSweep,
+                                    contentDescription = stringResource(R.string.social_info_empty_lost_and_found_2),
+                                )
+                            }
                         }
                         if (tabContext.canEmptyTrash) {
                             ThemedIconButton(
@@ -2002,6 +2017,10 @@ fun InventoryScreen(host: ViewerHost) {
                 activeSheetTarget = null
                 confirmEmptyTrash = true
             },
+            onEmptyLostAndFoundRequest = {
+                activeSheetTarget = null
+                confirmEmptyLostAndFound = true
+            },
             onApplySettingsLocally = { item ->
                 activeSheetTarget = null
                 uiScope.launch {
@@ -2428,6 +2447,34 @@ fun InventoryScreen(host: ViewerHost) {
             },
         ) {
             Text(stringResource(R.string.social_info_permanently_delete_all_folders_and))
+        }
+    }
+
+    // Empty Lost and Found Confirmation Dialog
+    if (confirmEmptyLostAndFound && lostAndFoundId != null) {
+        ThemedDialog(
+            title = stringResource(R.string.social_info_empty_lost_and_found),
+            onDismissRequest = { confirmEmptyLostAndFound = false },
+            modifier = Modifier.testTag("inventory_empty_lost_and_found_dialog"),
+            confirmButton = {
+                ThemedButton(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    onClick = {
+                        confirmEmptyLostAndFound = false
+                        runMutation("empty Lost and Found") {
+                            host.session.purgeInventoryFolderAsync(lostAndFoundId)
+                        }
+                    },
+                ) { Text(stringResource(R.string.social_info_empty_lost_and_found_2)) }
+            },
+            dismissButton = {
+                ThemedButton(onClick = { confirmEmptyLostAndFound = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+            },
+        ) {
+            Text(stringResource(R.string.social_info_permanently_delete_all_lost_and_found))
         }
     }
 
@@ -3326,6 +3373,7 @@ internal fun InventoryActionBottomSheet(
     onMoveToTrash: (InventoryTarget) -> Unit,
     onDeletePermanentlyRequest: (InventoryTarget) -> Unit,
     onEmptyTrashRequest: () -> Unit,
+    onEmptyLostAndFoundRequest: () -> Unit = {},
     onApplySettingsLocally: (InventoryItem) -> Unit = {},
     onApplySettingsToParcelRequest: (InventoryItem) -> Unit = {},
     onOpenSettingsInEepEditor: (InventoryItem) -> Unit = {},
@@ -4245,6 +4293,25 @@ internal fun InventoryActionBottomSheet(
                             )
                         },
                         modifier = Modifier.clickable(role = Role.Button) { onEmptyTrashRequest() },
+                    )
+                }
+
+                if (caps.canEmptyLostAndFoundWithConfirm) {
+                    SafeListItem(
+                        headlineContent = {
+                            Text(stringResource(R.string.social_info_empty_lost_and_found_3), color = MaterialTheme.colorScheme.error)
+                        },
+                        leadingContent = {
+                            Icon(
+                                Icons.Filled.DeleteSweep,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { onEmptyLostAndFoundRequest() }
+                            .testTag("inventory_sheet_empty_lost_and_found"),
                     )
                 }
 

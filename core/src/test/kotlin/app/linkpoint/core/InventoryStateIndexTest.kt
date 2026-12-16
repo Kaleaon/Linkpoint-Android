@@ -437,4 +437,40 @@ class InventoryStateIndexTest {
         val targetsForProjects = inv.eligibleMoveTargets(movingFolderId = userFolderId).map { it.id }.toSet()
         assertEquals(setOf(rootId), targetsForProjects)
     }
+
+    @Test
+    fun `lostAndFoundFolderId resolves personal Lost And Found and excludes library folders`() {
+        val rootId = UUID(0, 1)
+        val libRootId = UUID(0, 2)
+        val libLostAndFoundId = UUID(0, 3)
+        val personalLostAndFoundId = UUID(0, 4)
+
+        val libraryOnly = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+                libRootId to InventoryFolder(libRootId, UUID(0, 0), "Library", typeDefault = 8, version = 1),
+                libLostAndFoundId to InventoryFolder(libLostAndFoundId, libRootId, "Lost And Found", typeDefault = 16, version = 1),
+            ),
+        )
+        assertNull(libraryOnly.lostAndFoundFolderId())
+
+        val withPersonal = libraryOnly.copy(
+            folders = libraryOnly.folders + (
+                personalLostAndFoundId to InventoryFolder(
+                    personalLostAndFoundId,
+                    rootId,
+                    "Lost And Found",
+                    typeDefault = 16,
+                    version = 1,
+                )
+                ),
+        )
+        assertEquals(personalLostAndFoundId, withPersonal.lostAndFoundFolderId())
+        assertNull(libraryOnly.lostAndFoundFolderId())
+
+        val removed = withPersonal.copy(folders = withPersonal.folders - personalLostAndFoundId)
+        assertNull(removed.lostAndFoundFolderId())
+    }
 }

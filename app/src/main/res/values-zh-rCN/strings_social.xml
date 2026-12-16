@@ -269,6 +269,9 @@
     <string name="social_info_dismiss">开除</string>
     <string name="social_info_edit">编辑</string>
     <string name="social_info_edit_notecard">编辑备注卡</string>
+    <string name="social_info_empty_lost_and_found">清空失物招领文件夹吗？</string>
+    <string name="social_info_empty_lost_and_found_2">清空失物招领</string>
+    <string name="social_info_empty_lost_and_found_3">清空失物招领…</string>
     <string name="social_info_empty_trash">空回收站吗 ?</string>
     <string name="social_info_empty_trash_2">空回收站( E)</string>
     <string name="social_info_empty_trash_3">空回收站…</string>
@@ -301,6 +304,7 @@
     <string name="social_info_no_matching_destination_folders">没有匹配的目标文件夹 。</string>
     <string name="social_info_open_theme_layout_studio">打开主题布局工作室( B)</string>
     <string name="social_info_permanently_delete_all_folders_and">永久删除回收站文件夹中的所有文件夹和项目 ?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">永久删除失物招领文件夹中的所有文件夹和项目？</string>
     <string name="social_info_permanently_delete_named">永久删除\"%1$s\" ? 这不能撤销 。</string>
     <string name="social_info_play_gesture">游戏手势</string>
     <string name="social_info_preview_texture">预览纹理</string>

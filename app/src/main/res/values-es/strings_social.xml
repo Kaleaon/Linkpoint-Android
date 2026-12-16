@@ -293,6 +293,9 @@
     <string name="social_info_dismiss">Sueldo</string>
     <string name="social_info_edit">Editar</string>
     <string name="social_info_edit_notecard">Editar la tarjeta de notas</string>
+    <string name="social_info_empty_lost_and_found">¿Vaciar Objetos perdidos?</string>
+    <string name="social_info_empty_lost_and_found_2">Vaciar Objetos perdidos</string>
+    <string name="social_info_empty_lost_and_found_3">Vaciar Objetos perdidos…</string>
     <string name="social_info_empty_trash">¿Basura vacía?</string>
     <string name="social_info_empty_trash_2">Traty Trash</string>
     <string name="social_info_empty_trash_3">Trash vacía…</string>
@@ -327,6 +330,7 @@
     <string name="social_info_no_matching_destination_folders">No hay carpetas de destino iguales.</string>
     <string name="social_info_open_theme_layout_studio">Abrir estudio de temas y diseño</string>
     <string name="social_info_permanently_delete_all_folders_and">Eliminar permanentemente todas las carpetas y elementos dentro de la carpeta Trash?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">¿Eliminar permanentemente todas las carpetas y elementos dentro de la carpeta Objetos perdidos?</string>
     <string name="social_info_permanently_delete_named">¿Erradicar permanentemente \"%1$s\"? Esto no puede ser deshecho.</string>
     <string name="social_info_play_gesture">Jugar Gesture</string>
     <string name="social_info_preview_texture">Previsualización de la textura</string>

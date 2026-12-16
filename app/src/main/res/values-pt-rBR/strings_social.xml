@@ -293,6 +293,9 @@
     <string name="social_info_dismiss">Dispensar</string>
     <string name="social_info_edit">Editar</string>
     <string name="social_info_edit_notecard">Editar o Cartão de Notas</string>
+    <string name="social_info_empty_lost_and_found">Esvaziar Achados e Perdidos?</string>
+    <string name="social_info_empty_lost_and_found_2">Esvaziar Achados e Perdidos</string>
+    <string name="social_info_empty_lost_and_found_3">Esvaziar Achados e Perdidos…</string>
     <string name="social_info_empty_trash">Lixo vazio?</string>
     <string name="social_info_empty_trash_2">Lixo Vazio</string>
     <string name="social_info_empty_trash_3">Lixo Vazio…</string>
@@ -327,6 +330,7 @@
     <string name="social_info_no_matching_destination_folders">Não há pastas de destino correspondentes.</string>
     <string name="social_info_open_theme_layout_studio">Abra o estúdio de tema e layout</string>
     <string name="social_info_permanently_delete_all_folders_and">Apagar permanentemente todas as pastas e itens dentro de sua pasta Lixo?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">Excluir permanentemente todas as pastas e itens dentro da pasta Achados e Perdidos?</string>
     <string name="social_info_permanently_delete_named">Excluir \"%1$s\" permanentemente? Essa ação não pode ser desfeita.</string>
     <string name="social_info_play_gesture">Jogue Gesture</string>
     <string name="social_info_preview_texture">Visualização Textura</string>

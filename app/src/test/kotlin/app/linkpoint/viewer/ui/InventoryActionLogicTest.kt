@@ -3479,4 +3479,112 @@ class InventoryActionLogicTest {
             InventoryActionLogic.resolveRevealTargetById(fullyLoadedState, missingTargetId),
         )
     }
+
+    @Test
+    fun lostAndFoundCapabilitiesAndTabContextEnableEmptyOnlyOnPersonalDirectViewAndKeepBulkDeleteProtected() {
+        val lostAndFoundId = UUID.fromString("00000000-0000-4000-8000-000000000010")
+        val lostAndFoundSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000110")
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000900")
+        val libraryLostAndFoundId = UUID.fromString("00000000-0000-4000-8000-000000000910")
+
+        val base = sampleState()
+        val lostAndFoundFolder = InventoryFolder(lostAndFoundId, rootId, "Lost And Found", 16, 1)
+        val lostAndFoundSubfolder = InventoryFolder(lostAndFoundSubfolderId, lostAndFoundId, "Returned Builds", -1, 1)
+        val libraryRootFolder = InventoryFolder(libraryRootId, null, "Library", 8, 1)
+        val libraryLostAndFoundFolder = InventoryFolder(libraryLostAndFoundId, libraryRootId, "Lost And Found", 16, 1)
+
+        val state = base.copy(
+            libraryRootId = libraryRootId,
+            folders = base.folders + mapOf(
+                lostAndFoundId to lostAndFoundFolder,
+                lostAndFoundSubfolderId to lostAndFoundSubfolder,
+                libraryRootId to libraryRootFolder,
+                libraryLostAndFoundId to libraryLostAndFoundFolder,
+            ),
+            loaded = base.loaded + setOf(lostAndFoundId, lostAndFoundSubfolderId, libraryRootId, libraryLostAndFoundId),
+        )
+
+        // Personal Lost And Found root exposes Empty Lost and Found with confirmation while staying protected.
+        val personalCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(lostAndFoundFolder))
+        assertTrue(personalCaps.isProtectedSystemFolder)
+        assertFalse(personalCaps.isTrashRootFolder)
+        assertTrue(personalCaps.isLostAndFoundRootFolder)
+        assertTrue(personalCaps.canEmptyLostAndFoundWithConfirm)
+        assertFalse(personalCaps.canEmptyTrashWithConfirm)
+        assertTrue(personalCaps.canCreateSubfolder)
+        assertFalse(personalCaps.canRename)
+        assertFalse(personalCaps.canMove)
+        assertFalse(personalCaps.canMoveToTrash)
+        assertFalse(personalCaps.canDeletePermanentlyWithConfirm)
+
+        // Subfolder inside Lost And Found is not the Lost And Found root.
+        val subfolderCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(lostAndFoundSubfolder))
+        assertFalse(subfolderCaps.isLostAndFoundRootFolder)
+        assertFalse(subfolderCaps.canEmptyLostAndFoundWithConfirm)
+
+        // Library folder with typeDefault == 16 must never expose Empty Lost and Found.
+        val libraryCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(libraryLostAndFoundFolder))
+        assertTrue(libraryCaps.isProtectedSystemFolder)
+        assertFalse(libraryCaps.isLostAndFoundRootFolder)
+        assertFalse(libraryCaps.canEmptyLostAndFoundWithConfirm)
+
+        // Regular folders and Trash must not expose Empty Lost and Found.
+        val trashCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders[trashId]!!))
+        assertFalse(trashCaps.isLostAndFoundRootFolder)
+        assertFalse(trashCaps.canEmptyLostAndFoundWithConfirm)
+        val customCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders[customFolderId]!!))
+        assertFalse(customCaps.isLostAndFoundRootFolder)
+        assertFalse(customCaps.canEmptyLostAndFoundWithConfirm)
+
+        // Bulk delete protection must still block deleting Lost And Found.
+        assertTrue(InventoryActionLogic.isProtectedForBulkDelete(state, lostAndFoundFolder))
+
+        // Tab context enables canEmptyLostAndFound (and preserves canCreateInFolder) in direct ALL folder view.
+        val directVisible = InventoryVisibleEntries(
+            isGlobalSearch = false,
+            folders = listOf(lostAndFoundSubfolder),
+            items = emptyList(),
+            isRecentView = false,
+        )
+        val directCtx = InventoryActionLogic.resolveTabFolderContext(
+            state = state,
+            tab = InventoryTab.ALL,
+            allTabFolderId = lostAndFoundId,
+            visible = directVisible,
+        )
+        assertTrue(directCtx.isLostAndFoundRoot)
+        assertTrue(directCtx.canEmptyLostAndFound)
+        assertFalse(directCtx.canEmptyTrash)
+        assertTrue(directCtx.canCreateInFolder)
+
+        // Hidden during global search.
+        val searchCtx = InventoryActionLogic.resolveTabFolderContext(
+            state = state,
+            tab = InventoryTab.ALL,
+            allTabFolderId = lostAndFoundId,
+            visible = directVisible.copy(isGlobalSearch = true),
+        )
+        assertTrue(searchCtx.isLostAndFoundRoot)
+        assertFalse(searchCtx.canEmptyLostAndFound)
+
+        // Hidden during recent view.
+        val recentCtx = InventoryActionLogic.resolveTabFolderContext(
+            state = state,
+            tab = InventoryTab.RECENT,
+            allTabFolderId = lostAndFoundId,
+            visible = directVisible.copy(isRecentView = true),
+        )
+        assertFalse(recentCtx.isLostAndFoundRoot)
+        assertFalse(recentCtx.canEmptyLostAndFound)
+
+        // Excluded for library Lost And Found folder.
+        val libCtx = InventoryActionLogic.resolveTabFolderContext(
+            state = state,
+            tab = InventoryTab.LIBRARY,
+            allTabFolderId = libraryLostAndFoundId,
+            visible = directVisible,
+        )
+        assertFalse(libCtx.isLostAndFoundRoot)
+        assertFalse(libCtx.canEmptyLostAndFound)
+    }
 }

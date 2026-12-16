@@ -293,6 +293,9 @@
     <string name="social_info_dismiss">Chiudi</string>
     <string name="social_info_edit">Modifica</string>
     <string name="social_info_edit_notecard">Modifica nota</string>
+    <string name="social_info_empty_lost_and_found">Svuotare Oggetti smarriti?</string>
+    <string name="social_info_empty_lost_and_found_2">Svuota Oggetti smarriti</string>
+    <string name="social_info_empty_lost_and_found_3">Svuota Oggetti smarriti…</string>
     <string name="social_info_empty_trash">Svuotare il Cestino?</string>
     <string name="social_info_empty_trash_2">Svuota Cestino</string>
     <string name="social_info_empty_trash_3">Svuota Cestino…</string>
@@ -327,6 +330,7 @@
     <string name="social_info_no_matching_destination_folders">Nessuna cartella di destinazione corrispondente.</string>
     <string name="social_info_open_theme_layout_studio">Apri studio temi e layout</string>
     <string name="social_info_permanently_delete_all_folders_and">Eliminare definitivamente tutte le cartelle e gli elementi nel Cestino?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">Eliminare definitivamente tutte le cartelle e gli elementi nella cartella Oggetti smarriti?</string>
     <string name="social_info_permanently_delete_named">Eliminare definitivamente \"%1$s\"? L\'operazione non può essere annullata.</string>
     <string name="social_info_play_gesture">Riproduci gesto</string>
     <string name="social_info_preview_texture">Anteprima texture</string>

@@ -281,6 +281,9 @@
     <string name="social_info_dismiss">Dismiss</string>
     <string name="social_info_edit">Edit</string>
     <string name="social_info_edit_notecard">Edit Notecard</string>
+    <string name="social_info_empty_lost_and_found">Empty Lost and Found?</string>
+    <string name="social_info_empty_lost_and_found_2">Empty Lost and Found</string>
+    <string name="social_info_empty_lost_and_found_3">Empty Lost and Found…</string>
     <string name="social_info_empty_trash">Empty Trash?</string>
     <string name="social_info_empty_trash_2">Empty Trash</string>
     <string name="social_info_empty_trash_3">Empty Trash…</string>
@@ -314,6 +317,7 @@
     <string name="social_info_no_matching_destination_folders">No matching destination folders.</string>
     <string name="social_info_open_theme_layout_studio">Open Theme &amp; Layout Studio</string>
     <string name="social_info_permanently_delete_all_folders_and">Permanently delete all folders and items inside your Trash folder?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">Permanently delete all folders and items inside your Lost and Found folder?</string>
     <string name="social_info_permanently_delete_named">Permanently delete \"%1$s\"? This cannot be undone.</string>
     <string name="social_info_play_gesture">Play Gesture</string>
     <string name="social_info_preview_texture">Preview Texture</string>

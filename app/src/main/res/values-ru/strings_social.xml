@@ -305,6 +305,9 @@
     <string name="social_info_dismiss">Закрыть</string>
     <string name="social_info_edit">Изменить</string>
     <string name="social_info_edit_notecard">Редактировать заметку</string>
+    <string name="social_info_empty_lost_and_found">Очистить папку «Потерянное и найденное»?</string>
+    <string name="social_info_empty_lost_and_found_2">Очистить «Потерянное и найденное»</string>
+    <string name="social_info_empty_lost_and_found_3">Очистить «Потерянное и найденное»…</string>
     <string name="social_info_empty_trash">Очистить корзину?</string>
     <string name="social_info_empty_trash_2">Очистить корзину</string>
     <string name="social_info_empty_trash_3">Очистить корзину…</string>
@@ -340,6 +343,7 @@
     <string name="social_info_no_matching_destination_folders">Подходящие целевые папки не найдены.</string>
     <string name="social_info_open_theme_layout_studio">Открыть студию тем и макетов</string>
     <string name="social_info_permanently_delete_all_folders_and">Удалить навсегда все папки и предметы в корзине?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">Удалить навсегда все папки и объекты в папке «Потерянное и найденное»?</string>
     <string name="social_info_permanently_delete_named">Удалить \"%1$s\" навсегда? Это действие нельзя отменить.</string>
     <string name="social_info_play_gesture">Воспроизвести жест</string>
     <string name="social_info_preview_texture">Предпросмотр текстуры</string>
