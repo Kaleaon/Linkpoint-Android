@@ -565,6 +565,9 @@
     <string name="outfits_detach_all_fallback_success">부착물을 분리했습니다</string>
     <string name="outfits_empty_contents">이 의상에 웨어러블이나 부착물이 없습니다.</string>
     <string name="outfits_expand_contents_cd">의상 구성 보기</string>
+    <string name="outfits_item_remove_from_outfit">의상에서 제거</string>
+    <string name="outfits_item_remove_from_outfit_failed">의상에서 %1$s을(를) 제거할 수 없습니다</string>
+    <string name="outfits_item_removed_from_outfit">의상에서 %1$s을(를) 제거했습니다</string>
     <string name="outfits_load_contents_failed">의상 구성을 불러오지 못했습니다.</string>
     <string name="outfits_loading_contents">의상 구성 불러오는 중…</string>
     <string name="outfits_no_matching_saved">검색과 일치하는 저장된 의상이 없습니다.</string>

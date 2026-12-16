@@ -2850,4 +2850,321 @@ class InventoryActionLogicTest {
         val noLibCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.LIBRARY, rootId, noLibVisible)
         assertNull(noLibCtx.unloadedRefreshFolderId)
     }
+
+    @Test
+    fun resolveSavedOutfitItemActionsCoversUnwornWornStackableBodyPartAndAttachmentLinks() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val clothingId = UUID.fromString("00000000-0000-4000-8000-000000000050")
+        val bodyPartsId = UUID.fromString("00000000-0000-4000-8000-000000000051")
+        val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000052")
+        val outfitId = UUID.fromString("00000000-0000-4000-8000-000000000053")
+
+        val jacketTarget = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+            parentId = clothingId,
+            name = "Leather Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            flags = WearableType.JACKET.code,
+            assetId = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+        )
+        val jacketLink = InventoryItem(
+            id = UUID.fromString("31000000-0000-4000-8000-000000000001"),
+            parentId = outfitId,
+            name = "Leather Jacket (link)",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            flags = WearableType.JACKET.code,
+            assetId = jacketTarget.id,
+        )
+
+        val shapeTarget = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+            parentId = bodyPartsId,
+            name = "Tall Shape",
+            assetType = InventoryActionLogic.ASSET_BODY_PART,
+            invType = 18,
+            description = "",
+            flags = WearableType.SHAPE.code,
+            assetId = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+        )
+        val shapeLink = InventoryItem(
+            id = UUID.fromString("31000000-0000-4000-8000-000000000002"),
+            parentId = outfitId,
+            name = "Tall Shape",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            flags = WearableType.SHAPE.code,
+            assetId = shapeTarget.id,
+        )
+
+        val physicsTarget = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000003"),
+            parentId = clothingId,
+            name = "Soft Physics",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            flags = WearableType.PHYSICS.code,
+            assetId = UUID.fromString("40000000-0000-4000-8000-000000000003"),
+        )
+        val physicsLink = InventoryItem(
+            id = UUID.fromString("31000000-0000-4000-8000-000000000003"),
+            parentId = outfitId,
+            name = "Soft Physics",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            flags = WearableType.PHYSICS.code,
+            assetId = physicsTarget.id,
+        )
+
+        val glassesTarget = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000004"),
+            parentId = objectsId,
+            name = "Aviator Shades",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.fromString("40000000-0000-4000-8000-000000000004"),
+        )
+        val glassesLink = InventoryItem(
+            id = UUID.fromString("31000000-0000-4000-8000-000000000004"),
+            parentId = outfitId,
+            name = "Aviator Shades",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            description = "",
+            assetId = glassesTarget.id,
+        )
+
+        val cofGlassesLink = InventoryItem(
+            id = UUID.fromString("32000000-0000-4000-8000-000000000004"),
+            parentId = cofId,
+            name = "Aviator Shades",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            description = "",
+            assetId = glassesTarget.id,
+        )
+
+        val notecardLink = InventoryItem(
+            id = UUID.fromString("31000000-0000-4000-8000-000000000005"),
+            parentId = outfitId,
+            name = "Credits Note",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            description = "",
+            assetId = notecardItem.id,
+        )
+
+        val folders = listOf(
+            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+            InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+            InventoryFolder(bodyPartsId, rootId, "Body Parts", 13, 1),
+            InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+            InventoryFolder(outfitId, rootId, "Streetwear", -1, 1),
+        ).associateBy { it.id }
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(jacketTarget, physicsTarget),
+                bodyPartsId to listOf(shapeTarget),
+                objectsId to listOf(glassesTarget),
+                nestedCustomId to listOf(notecardItem),
+                outfitId to listOf(jacketLink, shapeLink, physicsLink, glassesLink, notecardLink),
+            ),
+            loaded = setOf(rootId, cofId, clothingId, bodyPartsId, objectsId, outfitId),
+        )
+
+        // 1. Unworn stackable clothing link -> primary ADD, both Add and Wear (Replace) available.
+        val unwornJacket = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = jacketLink,
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+        )
+        assertEquals("Leather Jacket", unwornJacket.resolvedName)
+        assertEquals("Jacket", unwornJacket.typeLabel)
+        assertFalse(unwornJacket.isWorn)
+        assertTrue(unwornJacket.isWearable)
+        assertFalse(unwornJacket.isAttachment)
+        assertTrue(unwornJacket.supportsLayering)
+        assertEquals(SavedOutfitItemPrimaryAction.ADD, unwornJacket.primaryAction)
+        assertTrue(unwornJacket.canAdd)
+        assertTrue(unwornJacket.canWearReplace)
+        assertFalse(unwornJacket.canTakeOffOrDetach)
+        assertTrue(unwornJacket.canRemoveFromOutfit)
+
+        // 2. Worn stackable clothing link -> primary TAKE_OFF, layering overflow options remain available.
+        val wornJacket = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = jacketLink,
+            wornWearables = mapOf(
+                WearableType.JACKET to listOf(
+                    WornWearable(
+                        wearableType = WearableType.JACKET,
+                        itemId = jacketTarget.id,
+                        assetId = jacketTarget.assetId!!,
+                        name = jacketTarget.name,
+                    ),
+                ),
+            ),
+            wornAttachmentIds = emptySet(),
+        )
+        assertTrue(wornJacket.isWorn)
+        assertEquals(SavedOutfitItemPrimaryAction.TAKE_OFF, wornJacket.primaryAction)
+        assertTrue(wornJacket.canTakeOffOrDetach)
+        assertTrue(wornJacket.canAdd)
+        assertTrue(wornJacket.canWearReplace)
+
+        // 3. Unworn mandatory body part -> primary WEAR (single-layer), no Add, cannot Take Off.
+        val unwornShape = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = shapeLink,
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+        )
+        assertFalse(unwornShape.isWorn)
+        assertTrue(unwornShape.isMandatoryBodyPart)
+        assertFalse(unwornShape.supportsLayering)
+        assertEquals(SavedOutfitItemPrimaryAction.WEAR, unwornShape.primaryAction)
+        assertFalse(unwornShape.canAdd)
+        assertTrue(unwornShape.canWearReplace)
+        assertFalse(unwornShape.canTakeOffOrDetach)
+
+        // 4. Worn mandatory body parts (SHAPE, SKIN, HAIR, EYES) -> Take Off disabled, Remove from outfit allowed.
+        for (mandatoryType in listOf(WearableType.SHAPE, WearableType.SKIN, WearableType.HAIR, WearableType.EYES)) {
+            val target = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = bodyPartsId,
+                name = "Base ${mandatoryType.label}",
+                assetType = InventoryActionLogic.ASSET_BODY_PART,
+                invType = 18,
+                description = "",
+                flags = mandatoryType.code,
+                assetId = UUID.randomUUID(),
+            )
+            val link = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = outfitId,
+                name = target.name,
+                assetType = InventoryActionLogic.ASSET_LINK,
+                invType = 18,
+                description = "",
+                flags = mandatoryType.code,
+                assetId = target.id,
+            )
+            val bpState = state.copy(
+                items = state.items + (bodyPartsId to listOf(target)) + (outfitId to listOf(link)),
+            )
+            val wornMandatory = InventoryActionLogic.resolveSavedOutfitItemActions(
+                state = bpState,
+                item = link,
+                wornWearables = mapOf(
+                    mandatoryType to listOf(
+                        WornWearable(
+                            wearableType = mandatoryType,
+                            itemId = target.id,
+                            assetId = target.assetId!!,
+                            name = target.name,
+                        ),
+                    ),
+                ),
+                wornAttachmentIds = emptySet(),
+            )
+            assertTrue("${mandatoryType.label} should be worn", wornMandatory.isWorn)
+            assertTrue("${mandatoryType.label} should be mandatory", wornMandatory.isMandatoryBodyPart)
+            assertEquals(SavedOutfitItemPrimaryAction.TAKE_OFF, wornMandatory.primaryAction)
+            assertFalse("${mandatoryType.label} must not allow Take Off", wornMandatory.canTakeOffOrDetach)
+            assertFalse(wornMandatory.canAdd)
+            assertFalse(wornMandatory.canWearReplace)
+            assertTrue(wornMandatory.canRemoveFromOutfit)
+        }
+
+        // 5. Worn Physics (non-mandatory, single-layer) -> Take Off enabled, no layering.
+        val wornPhysics = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = physicsLink,
+            wornWearables = mapOf(
+                WearableType.PHYSICS to listOf(
+                    WornWearable(
+                        wearableType = WearableType.PHYSICS,
+                        itemId = physicsTarget.id,
+                        assetId = physicsTarget.assetId!!,
+                        name = physicsTarget.name,
+                    ),
+                ),
+            ),
+            wornAttachmentIds = emptySet(),
+        )
+        assertTrue(wornPhysics.isWorn)
+        assertFalse(wornPhysics.isMandatoryBodyPart)
+        assertFalse(wornPhysics.supportsLayering)
+        assertEquals(SavedOutfitItemPrimaryAction.TAKE_OFF, wornPhysics.primaryAction)
+        assertTrue(wornPhysics.canTakeOffOrDetach)
+        assertFalse(wornPhysics.canAdd)
+        assertFalse(wornPhysics.canWearReplace)
+
+        // 6. Unworn attachment link -> primary ADD, supports layering (Add + Wear/Replace).
+        val unwornGlasses = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = glassesLink,
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+        )
+        assertFalse(unwornGlasses.isWorn)
+        assertTrue(unwornGlasses.isAttachment)
+        assertTrue(unwornGlasses.supportsLayering)
+        assertEquals(SavedOutfitItemPrimaryAction.ADD, unwornGlasses.primaryAction)
+        assertTrue(unwornGlasses.canAdd)
+        assertTrue(unwornGlasses.canWearReplace)
+        assertFalse(unwornGlasses.canTakeOffOrDetach)
+
+        // 7. Worn attachment link via wornAttachmentIds -> primary DETACH.
+        val wornGlassesById = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = glassesLink,
+            wornWearables = emptyMap(),
+            wornAttachmentIds = setOf(glassesTarget.id),
+        )
+        assertTrue(wornGlassesById.isWorn)
+        assertEquals(SavedOutfitItemPrimaryAction.DETACH, wornGlassesById.primaryAction)
+        assertTrue(wornGlassesById.canTakeOffOrDetach)
+        assertTrue(wornGlassesById.canAdd)
+        assertTrue(wornGlassesById.canWearReplace)
+
+        // 8. Worn attachment link via COF link -> primary DETACH.
+        val stateWithCofAttachment = state.copy(items = state.items + (cofId to listOf(cofGlassesLink)))
+        val wornGlassesByCof = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = stateWithCofAttachment,
+            item = glassesLink,
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+        )
+        assertTrue(wornGlassesByCof.isWorn)
+        assertEquals(SavedOutfitItemPrimaryAction.DETACH, wornGlassesByCof.primaryAction)
+
+        // 9. Unsupported item (Notecard link) -> primary NONE, only Remove from outfit available.
+        val unsupported = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = notecardLink,
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+        )
+        assertFalse(unsupported.isWorn)
+        assertFalse(unsupported.isWearable)
+        assertFalse(unsupported.isAttachment)
+        assertEquals(SavedOutfitItemPrimaryAction.NONE, unsupported.primaryAction)
+        assertFalse(unsupported.canAdd)
+        assertFalse(unsupported.canWearReplace)
+        assertFalse(unsupported.canTakeOffOrDetach)
+        assertTrue(unsupported.canRemoveFromOutfit)
+    }
 }

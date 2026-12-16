@@ -601,6 +601,9 @@
     <string name="outfits_detach_all_fallback_success">Accessori staccati</string>
     <string name="outfits_empty_contents">Nessun elemento indossabile o accessorio in questo abbigliamento.</string>
     <string name="outfits_expand_contents_cd">Mostra contenuti abbigliamento</string>
+    <string name="outfits_item_remove_from_outfit">Rimuovi dall\'outfit</string>
+    <string name="outfits_item_remove_from_outfit_failed">Impossibile rimuovere %1$s dall\'outfit</string>
+    <string name="outfits_item_removed_from_outfit">%1$s rimosso dall\'outfit</string>
     <string name="outfits_load_contents_failed">Impossibile caricare i contenuti dell\'abbigliamento.</string>
     <string name="outfits_loading_contents">Caricamento contenuti abbigliamento…</string>
     <string name="outfits_no_matching_saved">Nessun abbigliamento salvato corrisponde alla ricerca.</string>

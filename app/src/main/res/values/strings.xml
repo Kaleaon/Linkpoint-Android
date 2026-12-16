@@ -606,6 +606,9 @@
     <string name="outfits_detach_all_fallback_success">Detached attachments</string>
     <string name="outfits_empty_contents">No wearables or attachments in this outfit.</string>
     <string name="outfits_expand_contents_cd">Show outfit contents</string>
+    <string name="outfits_item_remove_from_outfit">Remove from outfit</string>
+    <string name="outfits_item_remove_from_outfit_failed">Could not remove %1$s from outfit</string>
+    <string name="outfits_item_removed_from_outfit">Removed %1$s from outfit</string>
     <string name="outfits_load_contents_failed">Could not load outfit contents.</string>
     <string name="outfits_loading_contents">Loading outfit contents…</string>
     <string name="outfits_no_matching_saved">No saved outfits match your search.</string>

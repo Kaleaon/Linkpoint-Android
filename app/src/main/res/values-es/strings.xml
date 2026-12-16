@@ -601,6 +601,9 @@
     <string name="outfits_detach_all_fallback_success">Anexos desacoplados</string>
     <string name="outfits_empty_contents">No hay prendas ni anexos en este atuendo.</string>
     <string name="outfits_expand_contents_cd">Mostrar contenido del atuendo</string>
+    <string name="outfits_item_remove_from_outfit">Quitar del atuendo</string>
+    <string name="outfits_item_remove_from_outfit_failed">No se pudo quitar %1$s del atuendo</string>
+    <string name="outfits_item_removed_from_outfit">Se quitó %1$s del atuendo</string>
     <string name="outfits_load_contents_failed">No se pudo cargar el contenido del atuendo.</string>
     <string name="outfits_loading_contents">Cargando contenido del atuendo…</string>
     <string name="outfits_no_matching_saved">Ningún atuendo guardado coincide con tu búsqueda.</string>
