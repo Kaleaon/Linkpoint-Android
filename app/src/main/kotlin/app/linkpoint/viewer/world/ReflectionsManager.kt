@@ -43,6 +43,7 @@ class ReflectionsManager(
         maxTotalRetainedBytes = 512L * 1024L,
     ),
     workerExecutor: ExecutorService? = null,
+    private val textureDestroyer: FilamentTextureDestroyer? = null,
 ) {
     /** Environment snapshot paired with a newly installed cubemap for atomic IndirectLight sync. */
     data class InstalledReflections(
@@ -133,7 +134,11 @@ class ReflectionsManager(
         val newSkybox = try {
             Skybox.Builder().environment(newTexture).showSun(false).build(engine)
         } catch (_: Exception) {
-            engine.destroyTexture(newTexture)
+            if (textureDestroyer != null) {
+                textureDestroyer.destroyImmediately(newTexture)
+            } else {
+                engine.destroyTexture(newTexture)
+            }
             scheduler.clearRequestedOnFailure(ready.fingerprint)
             return null
         }
@@ -149,7 +154,13 @@ class ReflectionsManager(
         texture = newTexture
         if (attachToScene) scene.skybox = newSkybox
         retiredSkybox?.let { engine.destroySkybox(it) }
-        retiredTexture?.let { engine.destroyTexture(it) }
+        retiredTexture?.let {
+            if (textureDestroyer != null) {
+                textureDestroyer.enqueue(it)
+            } else {
+                engine.destroyTexture(it)
+            }
+        }
         retiredSkybox = oldSkybox
         retiredTexture = oldTexture
         lastFingerprint = ready.fingerprint
@@ -162,7 +173,13 @@ class ReflectionsManager(
     fun destroyRetired(engine: Engine) {
         retiredSkybox?.let { engine.destroySkybox(it) }
         retiredSkybox = null
-        retiredTexture?.let { engine.destroyTexture(it) }
+        retiredTexture?.let {
+            if (textureDestroyer != null) {
+                textureDestroyer.enqueue(it)
+            } else {
+                engine.destroyTexture(it)
+            }
+        }
         retiredTexture = null
     }
 
@@ -186,7 +203,13 @@ class ReflectionsManager(
         texture = null
         if (attachToScene) scene.skybox = flat
         oldSkybox?.let { engine.destroySkybox(it) }
-        oldTexture?.let { engine.destroyTexture(it) }
+        oldTexture?.let {
+            if (textureDestroyer != null) {
+                textureDestroyer.enqueue(it)
+            } else {
+                engine.destroyTexture(it)
+            }
+        }
         destroyRetired(engine)
         lastFingerprint = null
     }
@@ -220,7 +243,11 @@ class ReflectionsManager(
                 )
             }
         } catch (_: Exception) {
-            engine.destroyTexture(texture)
+            if (textureDestroyer != null) {
+                textureDestroyer.destroyImmediately(texture)
+            } else {
+                engine.destroyTexture(texture)
+            }
             return null
         }
         return texture
@@ -231,9 +258,24 @@ class ReflectionsManager(
         scene.skybox = null
         skybox?.let { engine.destroySkybox(it) }
         skybox = null
-        texture?.let { engine.destroyTexture(it) }
+        texture?.let {
+            if (textureDestroyer != null) {
+                textureDestroyer.destroyImmediately(it)
+            } else {
+                engine.destroyTexture(it)
+            }
+        }
         texture = null
-        destroyRetired(engine)
+        retiredSkybox?.let { engine.destroySkybox(it) }
+        retiredSkybox = null
+        retiredTexture?.let {
+            if (textureDestroyer != null) {
+                textureDestroyer.destroyImmediately(it)
+            } else {
+                engine.destroyTexture(it)
+            }
+        }
+        retiredTexture = null
         lastFingerprint = null
     }
 

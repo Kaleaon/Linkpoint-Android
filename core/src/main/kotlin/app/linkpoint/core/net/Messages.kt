@@ -340,6 +340,23 @@ sealed class Incoming {
         val entries: List<ScriptControlChangeEntry>,
     ) : Incoming()
 
+    /** One CameraProperty entry in a SetFollowCamProperties (Low 159) packet. */
+    data class FollowCamProperty(
+        val type: Int,
+        val value: Float,
+    )
+
+    /** SetFollowCamProperties (Low 159): scripted follow-camera parameter updates keyed by object ID. */
+    data class SetFollowCamProperties(
+        val objectId: UUID,
+        val properties: List<FollowCamProperty>,
+    ) : Incoming()
+
+    /** ClearFollowCamProperties (Low 160): clears scripted follow-camera overrides for a specific object. */
+    data class ClearFollowCamProperties(
+        val objectId: UUID,
+    ) : Incoming()
+
     /** AlertMessage (Low 134): simulator broadcast or region alert with optional AlertInfo pairs. */
     data class AlertMessage(
         val message: String,
@@ -5225,6 +5242,36 @@ object Messages {
                         simPosition = r.vec3(),
                         lookAt = r.vec3(),
                     )
+                }
+            }
+
+            Msg.SetFollowCamProperties -> {
+                if (r.remaining < 17) {
+                    Incoming.Unhandled(id)
+                } else {
+                    val objectId = r.uuid()
+                    val count = r.u8()
+                    if (r.remaining < count * 8) {
+                        Incoming.Unhandled(id)
+                    } else {
+                        val properties = ArrayList<Incoming.FollowCamProperty>(count)
+                        for (i in 0 until count) {
+                            val propType = r.s32()
+                            val rawValue = r.f32()
+                            if (rawValue.isFinite()) {
+                                properties += Incoming.FollowCamProperty(type = propType, value = rawValue)
+                            }
+                        }
+                        Incoming.SetFollowCamProperties(objectId = objectId, properties = properties)
+                    }
+                }
+            }
+
+            Msg.ClearFollowCamProperties -> {
+                if (r.remaining < 16) {
+                    Incoming.Unhandled(id)
+                } else {
+                    Incoming.ClearFollowCamProperties(objectId = r.uuid())
                 }
             }
 

@@ -1,11 +1,12 @@
 package app.linkpoint.viewer.world
 
 import android.os.Handler
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
-import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -147,19 +148,19 @@ interface RenderMemoryTrimmable {
 }
 
 /**
- * Thread-safe coalescing signal for runtime [RenderMemoryBudget] updates arriving from Android's
+ * Thread-safe coalescing signal for runtime [MemoryBudgetProfile] updates arriving from Android's
  * UI thread so GPU texture eviction, geometry cache resizing, and Filament material reclamation
  * always execute on the owning Filament or OpenGL ES render thread.
  */
 internal class PendingBudgetSignal {
-    private val pending = AtomicReference<RenderMemoryBudget?>(null)
+    private val pending = AtomicReference<MemoryBudgetProfile?>(null)
 
-    fun request(budget: RenderMemoryBudget) {
+    fun request(budget: MemoryBudgetProfile) {
         pending.set(budget)
     }
 
     /** Atomically consumes and clears the pending budget update, or returns `null` if none is pending. */
-    fun consume(): RenderMemoryBudget? = pending.getAndSet(null)
+    fun consume(): MemoryBudgetProfile? = pending.getAndSet(null)
 
     val isPending: Boolean get() = pending.get() != null
 }
@@ -269,6 +270,27 @@ internal class ActiveRenderEngineRegistry {
 }
 
 /**
+ * Lookup key for Filament GPU-skinned rigged mesh buffers stored in [BoundedGpuGeometryCache].
+ */
+internal data class RiggedMeshCacheKey(
+    val assetId: UUID,
+    val lod: String,
+    val maxBoneIndex: Int,
+    val maxBonesLimit: Int = 255,
+)
+
+/**
+ * Lookup key for OpenGL ES GPU-skinned rigged mesh buffers stored in [BoundedGpuGeometryCache].
+ */
+internal data class GlesRiggedMeshCacheKey(
+    val assetId: UUID,
+    val lod: String,
+    val maxBoneIndex: Int,
+    val maxBonesLimit: Int,
+    val isEs3: Boolean,
+)
+
+/**
  * Access-order LRU cache for GPU geometry face lists (Filament `GpuFace` or GLES `GlesMeshBuffer`)
  * with dual entry-count and estimated-byte caps plus deferred active-set retirement.
  *
@@ -279,6 +301,7 @@ internal class ActiveRenderEngineRegistry {
 internal class BoundedGpuGeometryCache<K, F>(
     maxEntries: Int,
     maxEstimatedBytes: Long,
+    private val onEvictKey: ((K) -> Unit)? = null,
     private val estimateFaceBytes: (F) -> Long,
 ) {
     private data class Entry<F>(
@@ -301,6 +324,15 @@ internal class BoundedGpuGeometryCache<K, F>(
     val pendingRetirementCount: Int get() = pendingRetirement.size
 
     operator fun get(key: K): List<F>? = lru[key]?.faces
+
+    inline fun getOrPut(key: K, upload: () -> List<F>?): List<F>? {
+        get(key)?.let { return it }
+        val uploaded = upload() ?: return null
+        if (uploaded.isNotEmpty()) {
+            put(key, uploaded)
+        }
+        return uploaded
+    }
 
     operator fun set(key: K, faces: List<F>) {
         put(key, faces)
@@ -344,7 +376,9 @@ internal class BoundedGpuGeometryCache<K, F>(
             }
             totalEstimatedBytes = (totalEstimatedBytes - entry.value.estimatedBytes).coerceAtLeast(0L)
             pendingRetirement.addAll(entry.value.faces)
+            val evictedKey = entry.key
             it.remove()
+            onEvictKey?.invoke(evictedKey)
         }
     }
 
@@ -376,7 +410,9 @@ internal class BoundedGpuGeometryCache<K, F>(
                 if (!hasActiveFace) {
                     totalEstimatedBytes = (totalEstimatedBytes - entry.value.estimatedBytes).coerceAtLeast(0L)
                     pendingRetirement.addAll(entry.value.faces)
+                    val evictedKey = entry.key
                     it.remove()
+                    onEvictKey?.invoke(evictedKey)
                 }
             }
         } else {
@@ -421,8 +457,9 @@ internal class BoundedGpuGeometryCache<K, F>(
      */
     fun evictAll() {
         if (lru.isEmpty()) return
-        for (entry in lru.values) {
-            pendingRetirement.addAll(entry.faces)
+        for (entry in lru.entries) {
+            pendingRetirement.addAll(entry.value.faces)
+            onEvictKey?.invoke(entry.key)
         }
         lru.clear()
         totalEstimatedBytes = 0L
@@ -431,8 +468,9 @@ internal class BoundedGpuGeometryCache<K, F>(
     /** Destroy all unique cached and pending faces during renderer teardown. */
     fun destroyAll(destroyFace: (F) -> Unit) {
         val allFaces: MutableSet<F> = Collections.newSetFromMap(IdentityHashMap())
-        for (entry in lru.values) {
-            allFaces.addAll(entry.faces)
+        for (entry in lru.entries) {
+            allFaces.addAll(entry.value.faces)
+            onEvictKey?.invoke(entry.key)
         }
         allFaces.addAll(pendingRetirement)
         lru.clear()
@@ -450,7 +488,9 @@ internal class BoundedGpuGeometryCache<K, F>(
             if (protectedKey != null && entry.key == protectedKey) continue
             totalEstimatedBytes = (totalEstimatedBytes - entry.value.estimatedBytes).coerceAtLeast(0L)
             pendingRetirement.addAll(entry.value.faces)
+            val evictedKey = entry.key
             it.remove()
+            onEvictKey?.invoke(evictedKey)
         }
     }
 
@@ -459,6 +499,8 @@ internal class BoundedGpuGeometryCache<K, F>(
         const val DEFAULT_MAX_PRIM_BYTES: Long = 8L * 1024 * 1024
         const val DEFAULT_MAX_MESH_ENTRIES: Int = 512
         const val DEFAULT_MAX_MESH_BYTES: Long = 32L * 1024 * 1024
+        const val DEFAULT_MAX_RIGGED_MESH_ENTRIES: Int = 256
+        const val DEFAULT_MAX_RIGGED_MESH_BYTES: Long = 24L * 1024 * 1024
         const val DEFAULT_MAX_SCULPT_ENTRIES: Int = 192
         const val DEFAULT_MAX_SCULPT_BYTES: Long = 8L * 1024 * 1024
     }
