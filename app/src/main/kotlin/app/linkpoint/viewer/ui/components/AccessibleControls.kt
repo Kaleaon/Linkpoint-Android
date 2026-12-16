@@ -423,6 +423,19 @@ object AccessibleControlsDefaults {
         }
     }
 
+    /**
+     * Exposes a persistent TalkBack accessible name via `SemanticsProperties.ContentDescription`
+     * when [accessibilityLabel] is non-blank (WCAG 2.2 SC 4.1.2 Name, Role, Value, Technique
+     * G10 / G135, avoiding failures F68 and F111).
+     */
+    fun buildFieldLabelSemantics(
+        accessibilityLabel: String?,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        if (!accessibilityLabel.isNullOrBlank()) {
+            contentDescription = accessibilityLabel
+        }
+    }
+
     fun buildDeterminateProgressSemantics(
         percent: Int,
         description: String = "Teleport progress",
@@ -892,9 +905,10 @@ fun <T, K> rememberFrozenOrderList(
     items: List<T>,
     frozen: Boolean,
     keySelector: (T) -> K,
+    resetKey: Any? = Unit,
 ): List<T> {
-    val stabilizer = remember { LiveListOrderStabilizer<K>() }
-    return remember(items, frozen) {
+    val stabilizer = remember(resetKey) { LiveListOrderStabilizer<K>() }
+    return remember(items, frozen, stabilizer) {
         stabilizer.stabilize(items, frozen, keySelector)
     }
 }
@@ -1259,6 +1273,20 @@ fun Modifier.linkpointFieldError(
 } else {
     semantics(
         properties = AccessibleControlsDefaults.buildFieldErrorSemantics(errorMessage),
+    )
+}
+
+/**
+ * Attaches a persistent TalkBack accessible name (`SemanticsProperties.ContentDescription`) when
+ * [accessibilityLabel] is non-blank (WCAG 2.2 SC 4.1.2, Technique G10 / G135).
+ */
+fun Modifier.linkpointFieldLabel(
+    accessibilityLabel: String?,
+): Modifier = if (accessibilityLabel.isNullOrBlank()) {
+    this
+} else {
+    semantics(
+        properties = AccessibleControlsDefaults.buildFieldLabelSemantics(accessibilityLabel),
     )
 }
 
@@ -2596,9 +2624,6 @@ fun ThemedLabeledSlider(
                             false
                         }
                     }
-                    .semantics {
-                        contentDescription = inputCd
-                    }
                     .then(numericFieldTestTag?.let { Modifier.testTag(it) } ?: Modifier)
 
                 ThemedTextField(
@@ -2606,6 +2631,7 @@ fun ThemedLabeledSlider(
                     onValueChange = { next ->
                         draftText = AccessibleControlsDefaults.filterSliderNumericInput(next, numericInputConfig.mode)
                     },
+                    accessibilityLabel = inputCd,
                     singleLine = true,
                     textStyle = MaterialTheme.typography.labelMedium.copy(
                         textAlign = TextAlign.Center,

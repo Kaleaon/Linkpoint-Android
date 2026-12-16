@@ -317,10 +317,12 @@ class AvatarSitHandshakeTest {
                 grid.awaitCondition(what = "retransmitted STAND_UP succeeds after packet loss") {
                     it.standUpCount.get() >= 1 && it.standUpPacketsSeen.get() >= 3
                 }
-                val _ = session.scene.awaitSceneValue(what = "avatar unparented and loop returns to idle 1000ms") {
+                val _ = session.scene.awaitSceneValue(what = "avatar unparented") {
                     val me = it.get(40L)
-                    if (me != null && me.parentId == 0L && session.agentUpdateDelayMs() == 1_000L) true else null
+                    if (me != null && me.parentId == 0L) true else null
                 }
+                val _ = session.standUpLatchActive.awaitState(what = "stand-up latch cleared") { !it }
+                assertEquals(1_000L, session.agentUpdateDelayMs())
                 assertFalse(session.isSeated.value)
 
                 session.logout()

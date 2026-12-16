@@ -534,8 +534,7 @@ internal fun FrutigerAeroShell(
         if (state.isWide) {
             Box(
                 modifier = Modifier
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
+                    .safeStartRailPadding()
                     .padding(start = 8.dp, top = 8.dp, bottom = 8.dp)
                     .width(rememberAdaptiveRailWidth(86.dp))
                     .fillMaxHeight()
@@ -923,8 +922,7 @@ internal fun MacAquaShell(
         if (state.isWide) {
             Box(
                 modifier = Modifier
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
+                    .safeStartRailPadding()
                     .padding(start = 10.dp, top = 10.dp, bottom = 10.dp)
                     .width(rememberAdaptiveRailWidth(84.dp))
                     .fillMaxHeight()

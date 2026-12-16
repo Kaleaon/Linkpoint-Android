@@ -149,6 +149,11 @@ class AudioStreamAndLocalSoundTest {
         assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://0177.0.0.1/admin"))
         assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://127.1/admin"))
 
+        // Leading-zero embedded IPv4 octets in IPv6 literals must be rejected fail-closed
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://[::ffff:0177.0.0.1]/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://[64:ff9b::0177.0.0.1]/stream"))
+        assertFalse(StreamUrlResolver.isPlayableHttpUrl("http://[64:ff9b::093.184.216.34]/stream"))
+
         // Public IPv4 & IPv6 literals remain allowed
         assertTrue(StreamUrlResolver.isPlayableHttpUrl("http://93.184.216.34:8000/stream"))
         assertTrue(StreamUrlResolver.isPlayableHttpUrl("https://[2606:4700:4700::1111]/stream.ogg"))

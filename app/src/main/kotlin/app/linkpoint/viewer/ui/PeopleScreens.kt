@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -26,15 +27,18 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Groups
@@ -71,6 +75,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -104,6 +109,9 @@ import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.ContactSet
+import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
@@ -130,21 +138,26 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedContentColumn
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -158,6 +171,68 @@ import kotlin.math.sqrt
 
 /** True when [friend] is online, not the local resident, and has granted map location permission. */
 internal fun canLocateFriendOnMap(friend: Friend, selfId: UUID?): Boolean = friend.id != selfId && friend.online == true && (friend.rightsHas and FriendRights.MAP) != 0
+
+internal enum class FriendSortOrder(@param:StringRes val labelRes: Int) {
+    STATUS(R.string.social_people_friends_sort_status),
+    NAME_ASC(R.string.social_people_friends_sort_name_asc),
+    NAME_DESC(R.string.social_people_friends_sort_name_desc),
+}
+
+internal fun filterAndSortFriends(
+    friends: List<Friend>,
+    activePeopleSubView: String,
+    searchQuery: String,
+    sortOrder: FriendSortOrder,
+    activeSet: ContactSet? = null,
+    contactSetState: ContactSetState = ContactSetState.EMPTY,
+): List<Friend> {
+    val statusFiltered = when (activePeopleSubView) {
+        "online" -> friends.filter { it.online == true }
+        "offline" -> friends.filter { it.online != true }
+        else -> friends
+    }
+    val setFiltered = if (activeSet == null) {
+        statusFiltered
+    } else {
+        val members = activeSet.memberIds.toHashSet()
+        statusFiltered.filter { ContactSets.normalizeUuid(it.id) in members }
+    }
+    val normalizedQuery = searchQuery.trim()
+    val queryFiltered = if (normalizedQuery.isEmpty()) {
+        setFiltered
+    } else {
+        setFiltered.filter { friend ->
+            val alias = ContactSets.aliasFor(contactSetState, friend.id)
+            (friend.name?.contains(normalizedQuery, ignoreCase = true) == true) ||
+                (alias?.contains(normalizedQuery, ignoreCase = true) == true) ||
+                friend.id.toString().contains(normalizedQuery, ignoreCase = true)
+        }
+    }
+    fun sortKey(friend: Friend): String {
+        val alias = ContactSets.aliasFor(contactSetState, friend.id)?.trim()?.takeIf { it.isNotEmpty() }
+        return (alias ?: friend.name?.trim().orEmpty()).lowercase(Locale.ROOT)
+    }
+    val effectiveSortOrder = if (sortOrder == FriendSortOrder.STATUS && activeSet != null && !activeSet.sortByOnline) {
+        FriendSortOrder.NAME_ASC
+    } else {
+        sortOrder
+    }
+    val comparator = when (effectiveSortOrder) {
+        FriendSortOrder.STATUS -> compareByDescending<Friend> { it.online == true }
+            .thenBy { sortKey(it).isEmpty() }
+            .thenBy { sortKey(it) }
+            .thenBy { it.id.toString() }
+
+        FriendSortOrder.NAME_ASC -> compareBy<Friend> { sortKey(it).isEmpty() }
+            .thenBy { sortKey(it) }
+            .thenBy { it.id.toString() }
+
+        FriendSortOrder.NAME_DESC -> compareBy<Friend> { sortKey(it).isEmpty() }
+            .thenByDescending { sortKey(it) }
+            .thenBy { it.id.toString() }
+    }
+    return queryFiltered.sortedWith(comparator)
+}
 
 internal enum class RadarMarkerKind {
     FRIEND,
@@ -715,14 +790,30 @@ fun FriendsScreen(host: ViewerHost) {
     val isConnected = sessionState == ConnectionState.CONNECTED
     val friends by host.session.friends.collectAsState()
     val contacts by host.contacts.collectAsState()
+    val contactSetState by host.contactSetState.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
     var selectedFriendId by remember { mutableStateOf<UUID?>(null) }
+    var selectedSetId by remember { mutableStateOf<String?>(null) }
+    var showSetsManager by remember { mutableStateOf(false) }
+    var confirmBatchTeleport by remember { mutableStateOf<Pair<ContactSet, List<Friend>>?>(null) }
+    var batchTeleportFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var conferenceSelectMode by remember { mutableStateOf(false) }
     var selectedConferenceIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var sortOrder by rememberSaveable { mutableStateOf(FriendSortOrder.STATUS) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activePeopleSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_PEOPLE] ?: "all"
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriend by remember { mutableStateOf<Friend?>(null) }
+    val activeSet = remember(contactSetState.sets, selectedSetId) {
+        selectedSetId?.let { id -> contactSetState.sets.firstOrNull { it.id == id } }
+    }
+    LaunchedEffect(contactSetState.sets, selectedSetId) {
+        if (selectedSetId != null && contactSetState.sets.none { it.id == selectedSetId }) {
+            selectedSetId = null
+        }
+    }
     val selectedFriend = remember(friends, selectedFriendId) {
         selectedFriendId?.let { id -> friends.firstOrNull { it.id == id } }
     }
@@ -730,6 +821,59 @@ fun FriendsScreen(host: ViewerHost) {
         if (selectedFriendId != null && friends.none { it.id == selectedFriendId }) {
             selectedFriendId = null
         }
+    }
+    if (showSetsManager) {
+        ContactSetsManagerSheet(
+            sets = contactSetState.sets,
+            friends = friends,
+            onCreateSet = { name, colorArgb, notifyPresence, sortByOnline ->
+                host.createContactSet(
+                    name = name,
+                    colorArgb = colorArgb,
+                    notifyPresence = notifyPresence,
+                    sortByOnline = sortByOnline,
+                )
+            },
+            onUpdateSet = { setId, name, colorArgb, notifyPresence, sortByOnline ->
+                host.updateContactSet(
+                    setId = setId,
+                    name = name,
+                    colorArgb = colorArgb,
+                    notifyPresence = notifyPresence,
+                    sortByOnline = sortByOnline,
+                )
+            },
+            onDeleteSet = { setId -> host.deleteContactSet(setId) },
+            onSetMembers = { setId, memberIds -> host.setContactSetMembers(setId, memberIds) },
+            onDismiss = { showSetsManager = false },
+        )
+    }
+    val localCtx = LocalContext.current
+    confirmBatchTeleport?.let { (targetSet, recipients) ->
+        BatchTeleportConfirmDialog(
+            setName = targetSet.name,
+            recipients = recipients,
+            resolveDisplayName = { friend ->
+                ContactSets.resolve(contactSetState, friend.id, isBlocked = friend.id in mutedIds)
+                    .displayName(friend.name)
+            },
+            onConfirm = { message ->
+                confirmBatchTeleport = null
+                host.offerBatchTeleport(
+                    recipientIds = recipients.map { it.id },
+                    message = message,
+                ) { sentCount ->
+                    batchTeleportFeedback = AsyncActionFeedback.Success(
+                        localCtx.resources.getQuantityString(
+                            R.plurals.social_contact_sets_teleport_sent_feedback,
+                            sentCount,
+                            sentCount,
+                        ),
+                    )
+                }
+            },
+            onDismiss = { confirmBatchTeleport = null },
+        )
     }
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
     confirmRemoveFriend?.let { friend ->
@@ -774,11 +918,17 @@ fun FriendsScreen(host: ViewerHost) {
         val cs = MaterialTheme.colorScheme
         val saved = contacts.any { it.id == f.id.toString() }
         val blocked = f.id in mutedIds
+        val resolvedSetInfo = ContactSets.resolve(contactSetState, f.id, isBlocked = blocked)
         val statusLabel = when (f.online) {
             true -> "Online"
             false -> "Offline"
             null -> "Status unknown"
         } + if (blocked) " · Blocked" else ""
+        val detailSubtitle = if (resolvedSetInfo.hasAlias && !f.name.isNullOrBlank()) {
+            "${f.name} · $statusLabel"
+        } else {
+            statusLabel
+        }
         val onlineGranted = (f.rightsGiven and FriendRights.ONLINE) != 0
         val mapGranted = (f.rightsGiven and FriendRights.MAP) != 0
         val modifyGranted = (f.rightsGiven and FriendRights.MODIFY) != 0
@@ -798,8 +948,8 @@ fun FriendsScreen(host: ViewerHost) {
         }
 
         ThemedToolPanel(
-            title = f.name ?: "—",
-            subtitle = statusLabel,
+            title = resolvedSetInfo.displayName(f.name),
+            subtitle = detailSubtitle,
             onClose = onClose,
             modifier = panelModifier
                 .fillMaxWidth()
@@ -1042,6 +1192,17 @@ fun FriendsScreen(host: ViewerHost) {
                     },
                     modifier = Modifier.testTag("friend_right_modify_${f.id}"),
                 )
+
+                FriendAliasAndSetsSection(
+                    friend = f,
+                    resolved = resolvedSetInfo,
+                    allSets = contactSetState.sets,
+                    onSaveAlias = { alias -> host.setContactAlias(f.id, alias) },
+                    onToggleSetMembership = { setId, isMember ->
+                        host.setContactSetMembership(setId, f.id, isMember)
+                    },
+                    onOpenSetsManager = { showSetsManager = true },
+                )
             }
         }
     }
@@ -1094,6 +1255,53 @@ fun FriendsScreen(host: ViewerHost) {
                             },
                             modifier = Modifier.testTag("friends_conference_select_toggle"),
                         )
+                        Box {
+                            val currentSortLabel = stringResource(sortOrder.labelRes)
+                            ThemedHudChip(
+                                label = stringResource(R.string.social_people_friends_sort_button, currentSortLabel),
+                                icon = Icons.AutoMirrored.Filled.Sort,
+                                active = sortOrder != FriendSortOrder.STATUS,
+                                stateDescription = currentSortLabel,
+                                onClick = { sortMenuExpanded = true },
+                                trailingContent = {
+                                    Icon(
+                                        imageVector = Icons.Filled.ArrowDropDown,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("friends_sort_button"),
+                            )
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false },
+                            ) {
+                                FriendSortOrder.entries.forEach { order ->
+                                    ThemedDropdownMenuItem(
+                                        text = { Text(stringResource(order.labelRes)) },
+                                        leadingIcon = if (sortOrder == order) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = null,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            sortOrder = order
+                                            sortMenuExpanded = false
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("friends_sort_option_${order.name.lowercase(Locale.ROOT)}"),
+                                    )
+                                }
+                            }
+                        }
                         ThemedButton(
                             onClick = host::openOwnProfile,
                             modifier = Modifier
@@ -1106,30 +1314,107 @@ fun FriendsScreen(host: ViewerHost) {
                             Text(stringResource(R.string.social_people_my_profile))
                         }
                     }
+                    ThemedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text(stringResource(R.string.social_people_friends_search_label)) },
+                        placeholder = { Text(stringResource(R.string.social_people_friends_search_placeholder)) },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                ThemedIconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier.testTag("friends_search_clear_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Clear,
+                                        contentDescription = stringResource(R.string.social_people_friends_search_clear),
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("friends_search_input"),
+                    )
                 }
                 HorizontalDivider(color = cs.outlineVariant)
-                val filteredFriends = remember(friends, activePeopleSubView) {
-                    when (activePeopleSubView) {
-                        "online" -> friends.filter { it.online == true }
-                        "offline" -> friends.filter { it.online != true }
-                        else -> friends
+                ContactSetFilterBar(
+                    sets = contactSetState.sets,
+                    selectedSetId = selectedSetId,
+                    friends = friends,
+                    onSelectSet = { nextId ->
+                        selectedSetId = nextId
+                        batchTeleportFeedback = AsyncActionFeedback.Idle
+                    },
+                    onOpenManager = { showSetsManager = true },
+                )
+                activeSet?.let { currentSet ->
+                    val onlineRecipients = remember(currentSet, friends, host.session.selfId) {
+                        ContactSets.onlineBatchRecipients(
+                            set = currentSet,
+                            friends = friends,
+                            selfId = host.session.selfId,
+                        )
                     }
+                    ContactSetBatchActionBar(
+                        set = currentSet,
+                        onlineRecipients = onlineRecipients,
+                        isConnected = isConnected,
+                        feedback = batchTeleportFeedback,
+                        onDismissFeedback = { batchTeleportFeedback = AsyncActionFeedback.Idle },
+                        onStartConference = {
+                            val sid = runCatching {
+                                host.session.startConferenceSession(
+                                    participantIds = onlineRecipients.map { it.id },
+                                    title = currentSet.name,
+                                )
+                            }.getOrNull()
+                            if (sid != null) {
+                                val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                                host.conferenceTarget.value = sid to title
+                            }
+                        },
+                        onRequestBatchTeleport = {
+                            if (onlineRecipients.isNotEmpty()) {
+                                confirmBatchTeleport = currentSet to onlineRecipients
+                            }
+                        },
+                    )
                 }
-                if (filteredFriends.isEmpty()) {
+                val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState) {
+                    filterAndSortFriends(
+                        friends = friends,
+                        activePeopleSubView = activePeopleSubView,
+                        searchQuery = searchQuery,
+                        sortOrder = sortOrder,
+                        activeSet = activeSet,
+                        contactSetState = contactSetState,
+                    )
+                }
+                if (visibleFriends.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         LinkpointStateBlock(
-                            message = when (activePeopleSubView) {
-                                "online" -> "No friends online right now."
-                                "offline" -> "No offline friends."
+                            message = when {
+                                searchQuery.isNotBlank() -> stringResource(R.string.social_people_friends_search_empty)
+
+                                activeSet != null -> stringResource(
+                                    R.string.social_contact_sets_no_friends_in_set,
+                                    activeSet.name,
+                                )
+
+                                activePeopleSubView == "online" -> "No friends online right now."
+
+                                activePeopleSubView == "offline" -> "No offline friends."
+
                                 else -> "The grid sent no friends list."
                             },
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
                 } else {
-                    val sorted = filteredFriends.sortedWith(
-                        compareByDescending<Friend> { it.online == true }.thenBy { it.name ?: "~" },
-                    )
                     val look = LocalLinkpointLook.current
                     Box(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -1142,8 +1427,10 @@ fun FriendsScreen(host: ViewerHost) {
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                         ) {
-                            items(sorted, key = { it.id }) { f ->
+                            items(visibleFriends, key = { it.id }) { f ->
                                 val blocked = f.id in mutedIds
+                                val resolvedSet = ContactSets.resolve(contactSetState, f.id, isBlocked = blocked)
+                                val displayName = resolvedSet.displayName(f.name)
                                 val isConferenceSelected = conferenceSelectMode && f.id in selectedConferenceIds
                                 val isSelected = if (conferenceSelectMode) isConferenceSelected else selectedFriend?.id == f.id
                                 val presenceLabel = when (f.online) {
@@ -1179,12 +1466,23 @@ fun FriendsScreen(host: ViewerHost) {
                                 ) {
                                     SafeListItem(
                                         headlineContent = {
-                                            Text(
-                                                text = f.name ?: "—",
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
+                                            Column {
+                                                Text(
+                                                    text = displayName,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                if (resolvedSet.hasAlias && !f.name.isNullOrBlank()) {
+                                                    Text(
+                                                        text = f.name ?: "",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = cs.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
                                         },
                                         supportingContent = {
                                             @OptIn(ExperimentalLayoutApi::class)
@@ -1205,6 +1503,13 @@ fun FriendsScreen(host: ViewerHost) {
                                                         tone = StatusBadgeTone.ERROR,
                                                         stateDescriptionText = "Blocked",
                                                     )
+                                                } else {
+                                                    for (set in resolvedSet.sets.take(3)) {
+                                                        ContactSetBadge(
+                                                            set = set,
+                                                            modifier = Modifier.testTag("friend_set_badge_${f.id}_${set.id}"),
+                                                        )
+                                                    }
                                                 }
                                             }
                                         },
@@ -1235,13 +1540,15 @@ fun FriendsScreen(host: ViewerHost) {
                                                             modifier = Modifier.size(22.dp),
                                                         )
                                                     }
+                                                    val markerColor = when {
+                                                        blocked -> cs.error
+                                                        resolvedSet.colorArgb != null -> Color(resolvedSet.colorArgb!!)
+                                                        f.online == true -> LocalLinkpoint.current.ok
+                                                        else -> cs.outlineVariant
+                                                    }
                                                     RadarMarkerIcon(
                                                         kind = if (blocked) RadarMarkerKind.BLOCKED else RadarMarkerKind.FRIEND,
-                                                        color = when {
-                                                            blocked -> cs.error
-                                                            f.online == true -> LocalLinkpoint.current.ok
-                                                            else -> cs.outlineVariant
-                                                        },
+                                                        color = markerColor,
                                                         outlineColor = cs.onSurfaceVariant,
                                                         modifier = Modifier.align(Alignment.BottomEnd),
                                                     )
@@ -1327,6 +1634,7 @@ fun FriendsScreen(host: ViewerHost) {
 fun RadarScreen(host: ViewerHost) {
     val rawNearby by host.session.nearby.collectAsState()
     val friends by host.session.friends.collectAsState()
+    val contactSetState by host.contactSetState.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "avatar"
@@ -1406,6 +1714,12 @@ fun RadarScreen(host: ViewerHost) {
     var conferenceSelectMode by remember { mutableStateOf(false) }
     var selectedConferenceIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var showAlertsSheet by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var avatarFilter by remember { mutableStateOf(RadarAvatarFilter.ALL) }
+    var avatarSort by remember { mutableStateOf(RadarAvatarSort.DISTANCE) }
+    var objectFilter by remember { mutableStateOf(RadarObjectFilter.ALL) }
+    var objectSort by remember { mutableStateOf(RadarObjectSort.DISTANCE) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
     val radarAlertChatRange by host.radarAlertChatRange.collectAsState()
     val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsState()
     val radarAlertRegion by host.radarAlertRegion.collectAsState()
@@ -1416,12 +1730,23 @@ fun RadarScreen(host: ViewerHost) {
     val radarAlertsActive = (radarAlertChatRange || radarAlertDrawDistance || radarAlertRegion) &&
         (radarAlertLocalChat || radarAlertToast || radarAlertSound || notifyRadarAlerts)
     LaunchedEffect(isObjectMode) {
+        searchQuery = ""
+        avatarFilter = RadarAvatarFilter.ALL
+        avatarSort = RadarAvatarSort.DISTANCE
+        objectFilter = RadarObjectFilter.ALL
+        objectSort = RadarObjectSort.DISTANCE
+        sortMenuExpanded = false
         if (isObjectMode) {
             conferenceSelectMode = false
             selectedConferenceIds = emptySet()
             moderationAvatarId = null
         } else {
             moderationObjectLocalId = null
+        }
+    }
+    LaunchedEffect(hideNames, isObjectMode) {
+        if (hideNames && !isObjectMode && searchQuery.isNotEmpty()) {
+            searchQuery = ""
         }
     }
     var tapToTeleportMode by rememberSaveable { mutableStateOf(true) }
@@ -1465,18 +1790,109 @@ fun RadarScreen(host: ViewerHost) {
         }
     }
 
+    val friendIdSet = remember(friends) { friends.mapTo(HashSet()) { it.id } }
+
+    val effectiveAvatarQuery = RadarFilterSortLogic.effectiveAvatarSearchQuery(searchQuery, hideNames)
+    val effectiveAvatarFilter = RadarFilterSortLogic.effectiveAvatarFilter(avatarFilter, hideLocation)
+    val effectiveAvatarSort = RadarFilterSortLogic.effectiveAvatarSort(avatarSort, hideNames, hideLocation)
+    val effectiveObjectSort = RadarFilterSortLogic.effectiveObjectSort(objectSort, hideLocation)
+    val hasActiveAvatarFilter = effectiveAvatarQuery.isNotEmpty() || effectiveAvatarFilter != RadarAvatarFilter.ALL
+    val hasActiveObjectFilter = searchQuery.isNotBlank() || objectFilter != RadarObjectFilter.ALL
+
+    val objectQuery = remember(searchQuery, objectFilter, effectiveObjectSort, hideLocation) {
+        RadarFilterSortLogic.buildObjectAreaSearchQuery(
+            query = searchQuery,
+            filter = objectFilter,
+            sort = effectiveObjectSort,
+            hideLocation = hideLocation,
+        )
+    }
+    val displayedObjects by produceState<List<AreaSearchItem>>(
+        initialValue = emptyList(),
+        keys = arrayOf(
+            isObjectMode,
+            objectTick,
+            knownNames,
+            refPos,
+            objectQuery,
+            effectiveObjectSort,
+            hideLocation,
+            nearbyObjects,
+            hasActiveObjectFilter,
+        ),
+    ) {
+        value = if (!isObjectMode) {
+            emptyList()
+        } else if (!hasActiveObjectFilter && effectiveObjectSort == RadarObjectSort.DISTANCE) {
+            RadarFilterSortLogic.sortObjectsForRadar(
+                items = nearbyObjects,
+                sort = effectiveObjectSort,
+                selfZ = refPos.z,
+                hideLocation = hideLocation,
+            )
+        } else {
+            withContext(Dispatchers.Default) {
+                val queried = AreaSearchEngine.search(
+                    scene = host.session.scene,
+                    referencePos = refPos,
+                    query = objectQuery,
+                    nameLookup = { host.session.knownName(it) },
+                )
+                RadarFilterSortLogic.sortObjectsForRadar(
+                    items = queried,
+                    sort = effectiveObjectSort,
+                    selfZ = refPos.z,
+                    hideLocation = hideLocation,
+                )
+            }
+        }
+    }
+
+    val filteredSortedNearby = remember(
+        nearby,
+        searchQuery,
+        avatarFilter,
+        avatarSort,
+        friendIdSet,
+        refPos,
+        hideNames,
+        hideLocation,
+    ) {
+        RadarFilterSortLogic.filterAndSortAvatars(
+            avatars = nearby,
+            query = searchQuery,
+            filter = avatarFilter,
+            sort = avatarSort,
+            friendIds = friendIdSet,
+            selfX = refPos.x,
+            selfY = refPos.y,
+            selfZ = refPos.z,
+            hideNames = hideNames,
+            hideLocation = hideLocation,
+        )
+    }
+
     val isOrderFrozen = freezeOrder || listHasFocus || listState.isScrollInProgress
     val displayedNearby = rememberFrozenOrderList(
-        items = nearby,
+        items = filteredSortedNearby,
         frozen = isOrderFrozen,
         keySelector = { it.id },
+        resetKey = effectiveAvatarSort,
     )
+    LaunchedEffect(effectiveAvatarQuery, effectiveAvatarFilter, effectiveAvatarSort) {
+        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+            listState.scrollToItem(0)
+        }
+    }
+    LaunchedEffect(searchQuery, objectFilter, effectiveObjectSort) {
+        if (objectListState.firstVisibleItemIndex > 0 || objectListState.firstVisibleItemScrollOffset > 0) {
+            objectListState.scrollToItem(0)
+        }
+    }
 
     val selectedAvatar = remember(displayedNearby, selectedAvatarId) {
         selectedAvatarId?.let { id -> displayedNearby.firstOrNull { it.id == id } }
     }
-
-    val friendIdSet = remember(friends) { friends.mapTo(HashSet()) { it.id } }
 
     fun bandColorFor(band: RadarDistanceBand): Color = when (band) {
         RadarDistanceBand.WHISPER -> primary
@@ -1993,6 +2409,8 @@ fun RadarScreen(host: ViewerHost) {
                                 }
                                 when (RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)) {
                                     RadarMarkerKind.FRIEND -> {
+                                        val setColor = ContactSets.resolve(contactSetState, a.id, isBlocked = false)
+                                            .colorArgb?.let { Color(it) }
                                         val haloPath = Path().apply {
                                             moveTo(p.x, p.y - 10f)
                                             lineTo(p.x + 10f, p.y)
@@ -2008,7 +2426,7 @@ fun RadarScreen(host: ViewerHost) {
                                             close()
                                         }
                                         drawPath(haloPath, color = selfHalo)
-                                        drawPath(diamondPath, color = bandColor)
+                                        drawPath(diamondPath, color = setColor ?: bandColor)
                                         drawPath(diamondPath, color = selfHalo, style = Stroke(width = 1.25f))
                                     }
 
@@ -2134,30 +2552,319 @@ fun RadarScreen(host: ViewerHost) {
             )
 
             val inChatCount = if (isObjectMode) {
-                nearbyObjects.count { it.distanceMeters <= RadarAccessibility.SAY_RANGE_METERS }
+                displayedObjects.count { it.distanceMeters <= RadarAccessibility.SAY_RANGE_METERS }
             } else {
-                displayedNearby.count { (it.distance?.toFloat() ?: Float.MAX_VALUE) <= RadarAccessibility.SAY_RANGE_METERS }
+                displayedNearby.count {
+                    RadarFilterSortLogic.avatarDistanceMeters(it, refPos.x, refPos.y) <= RadarAccessibility.SAY_RANGE_METERS
+                }
+            }
+            val totalObjectCount = maxOf(nearbyObjects.size, displayedObjects.size)
+            val censusText = if (isObjectMode) {
+                if (hasActiveObjectFilter) {
+                    pluralStringResource(
+                        R.plurals.radar_object_census_filtered,
+                        totalObjectCount,
+                        displayedObjects.size,
+                        totalObjectCount,
+                        inChatCount,
+                    )
+                } else {
+                    pluralStringResource(R.plurals.radar_object_census, displayedObjects.size, displayedObjects.size, inChatCount)
+                }
+            } else {
+                if (hasActiveAvatarFilter) {
+                    pluralStringResource(
+                        R.plurals.radar_avatar_census_filtered,
+                        nearby.size,
+                        displayedNearby.size,
+                        nearby.size,
+                        inChatCount,
+                    )
+                } else {
+                    pluralStringResource(R.plurals.radar_avatar_census, displayedNearby.size, displayedNearby.size, inChatCount)
+                }
             }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = if (isObjectMode) {
-                        pluralStringResource(R.plurals.radar_object_census, nearbyObjects.size, nearbyObjects.size, inChatCount)
-                    } else {
-                        pluralStringResource(R.plurals.radar_avatar_census, displayedNearby.size, displayedNearby.size, inChatCount)
-                    },
+                    text = censusText,
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.testTag("radar_census_header"),
                 )
-                if (!isObjectMode) {
-                    ThemedFlowActionRow(
-                        horizontalSpacing = 6.dp,
-                        verticalSpacing = 4.dp,
-                    ) {
+                val searchEnabled = isObjectMode || !hideNames
+                val searchPlaceholder = when {
+                    isObjectMode -> stringResource(R.string.radar_search_objects_placeholder)
+                    hideNames -> stringResource(R.string.radar_search_avatars_hidden_placeholder)
+                    else -> stringResource(R.string.radar_search_avatars_placeholder)
+                }
+                ThemedTextField(
+                    value = if (searchEnabled) searchQuery else "",
+                    onValueChange = { if (searchEnabled) searchQuery = it },
+                    enabled = searchEnabled,
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            text = searchPlaceholder,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchEnabled && searchQuery.isNotEmpty()) {
+                            ThemedIconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.testTag("radar_search_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Clear,
+                                    contentDescription = stringResource(R.string.radar_search_clear_cd),
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("radar_search_input"),
+                )
+                ThemedFlowActionRow(
+                    horizontalSpacing = 6.dp,
+                    verticalSpacing = 4.dp,
+                ) {
+                    if (isObjectMode) {
+                        ThemedChip(
+                            selected = objectFilter == RadarObjectFilter.ALL,
+                            onClick = { objectFilter = RadarObjectFilter.ALL },
+                            label = { Text(stringResource(R.string.radar_filter_all)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_object_filter_all"),
+                        )
+                        ThemedChip(
+                            selected = objectFilter == RadarObjectFilter.CHAT_RANGE,
+                            onClick = { objectFilter = RadarObjectFilter.CHAT_RANGE },
+                            label = { Text(stringResource(R.string.radar_filter_chat_range)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_object_filter_chat"),
+                        )
+                        ThemedChip(
+                            selected = objectFilter == RadarObjectFilter.SCRIPTED,
+                            onClick = { objectFilter = RadarObjectFilter.SCRIPTED },
+                            label = { Text(stringResource(R.string.radar_filter_scripted)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_object_filter_scripted"),
+                        )
+                        ThemedChip(
+                            selected = objectFilter == RadarObjectFilter.LIGHTS,
+                            onClick = { objectFilter = RadarObjectFilter.LIGHTS },
+                            label = { Text(stringResource(R.string.radar_filter_lights)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_object_filter_lights"),
+                        )
+                        ThemedChip(
+                            selected = objectFilter == RadarObjectFilter.ATTACHMENTS,
+                            onClick = { objectFilter = RadarObjectFilter.ATTACHMENTS },
+                            label = { Text(stringResource(R.string.radar_filter_attachments)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_object_filter_attachments"),
+                        )
+                        val activeObjectSortLabel = when (effectiveObjectSort) {
+                            RadarObjectSort.DISTANCE -> stringResource(R.string.radar_sort_distance)
+                            RadarObjectSort.NAME -> stringResource(R.string.radar_sort_name)
+                            RadarObjectSort.ALTITUDE -> stringResource(R.string.radar_sort_altitude)
+                        }
+                        Box {
+                            ThemedChip(
+                                onClick = { sortMenuExpanded = true },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                                        contentDescription = null,
+                                    )
+                                },
+                                label = {
+                                    Text(stringResource(R.string.radar_sort_chip_label, activeObjectSortLabel))
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("radar_sort_chip"),
+                            )
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false },
+                            ) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.radar_sort_distance)) },
+                                    trailingIcon = if (effectiveObjectSort == RadarObjectSort.DISTANCE) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        objectSort = RadarObjectSort.DISTANCE
+                                        sortMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("radar_sort_option_distance"),
+                                )
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.radar_sort_name)) },
+                                    trailingIcon = if (effectiveObjectSort == RadarObjectSort.NAME) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        objectSort = RadarObjectSort.NAME
+                                        sortMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("radar_sort_option_name"),
+                                )
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.radar_sort_altitude)) },
+                                    enabled = !hideLocation,
+                                    trailingIcon = if (effectiveObjectSort == RadarObjectSort.ALTITUDE) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        objectSort = RadarObjectSort.ALTITUDE
+                                        sortMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("radar_sort_option_altitude"),
+                                )
+                            }
+                        }
+                    } else {
+                        ThemedChip(
+                            selected = effectiveAvatarFilter == RadarAvatarFilter.ALL,
+                            onClick = { avatarFilter = RadarAvatarFilter.ALL },
+                            label = { Text(stringResource(R.string.radar_filter_all)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_filter_all"),
+                        )
+                        ThemedChip(
+                            selected = effectiveAvatarFilter == RadarAvatarFilter.CHAT_RANGE,
+                            onClick = { avatarFilter = RadarAvatarFilter.CHAT_RANGE },
+                            label = { Text(stringResource(R.string.radar_filter_chat_range)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_filter_chat"),
+                        )
+                        ThemedChip(
+                            selected = effectiveAvatarFilter == RadarAvatarFilter.FRIENDS,
+                            onClick = { avatarFilter = RadarAvatarFilter.FRIENDS },
+                            label = { Text(stringResource(R.string.radar_filter_friends)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_filter_friends"),
+                        )
+                        ThemedChip(
+                            selected = effectiveAvatarFilter == RadarAvatarFilter.SAME_ALTITUDE,
+                            enabled = !hideLocation,
+                            onClick = { avatarFilter = RadarAvatarFilter.SAME_ALTITUDE },
+                            label = { Text(stringResource(R.string.radar_filter_same_altitude)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_filter_same_altitude"),
+                        )
+                        val activeAvatarSortLabel = when (effectiveAvatarSort) {
+                            RadarAvatarSort.DISTANCE -> stringResource(R.string.radar_sort_distance)
+                            RadarAvatarSort.NAME -> stringResource(R.string.radar_sort_name)
+                            RadarAvatarSort.ALTITUDE -> stringResource(R.string.radar_sort_altitude)
+                            RadarAvatarSort.FRIENDS_FIRST -> stringResource(R.string.radar_sort_friends_first)
+                        }
+                        Box {
+                            ThemedChip(
+                                onClick = { sortMenuExpanded = true },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                                        contentDescription = null,
+                                    )
+                                },
+                                label = {
+                                    Text(stringResource(R.string.radar_sort_chip_label, activeAvatarSortLabel))
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("radar_sort_chip"),
+                            )
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false },
+                            ) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.radar_sort_distance)) },
+                                    trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.DISTANCE) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        avatarSort = RadarAvatarSort.DISTANCE
+                                        sortMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("radar_sort_option_distance"),
+                                )
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.radar_sort_name)) },
+                                    enabled = !hideNames,
+                                    trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.NAME) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        avatarSort = RadarAvatarSort.NAME
+                                        sortMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("radar_sort_option_name"),
+                                )
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.radar_sort_altitude)) },
+                                    enabled = !hideLocation,
+                                    trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.ALTITUDE) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        avatarSort = RadarAvatarSort.ALTITUDE
+                                        sortMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("radar_sort_option_altitude"),
+                                )
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.radar_sort_friends_first)) },
+                                    trailingIcon = if (effectiveAvatarSort == RadarAvatarSort.FRIENDS_FIRST) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        avatarSort = RadarAvatarSort.FRIENDS_FIRST
+                                        sortMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("radar_sort_option_friends_first"),
+                                )
+                            }
+                        }
                         ThemedHudChip(
                             label = stringResource(R.string.radar_alerts_chip_label),
                             icon = Icons.Filled.Notifications,
@@ -2191,7 +2898,7 @@ fun RadarScreen(host: ViewerHost) {
                 }
             }
             if (isObjectMode) {
-                if (nearbyObjects.isEmpty()) {
+                if (displayedObjects.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -2199,12 +2906,38 @@ fun RadarScreen(host: ViewerHost) {
                             .padding(16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = stringResource(R.string.radar_objects_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("radar_objects_empty"),
-                        )
+                        if (hasActiveObjectFilter) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.testTag("radar_filtered_empty"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.radar_objects_filtered_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                ThemedButton(
+                                    onClick = {
+                                        searchQuery = ""
+                                        objectFilter = RadarObjectFilter.ALL
+                                    },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("radar_clear_filters_button"),
+                                ) {
+                                    Text(stringResource(R.string.radar_clear_filters))
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = stringResource(R.string.radar_objects_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("radar_objects_empty"),
+                            )
+                        }
                     }
                 } else {
                     val toggleObjModLabel = stringResource(R.string.radar_toggle_moderation_action)
@@ -2216,7 +2949,7 @@ fun RadarScreen(host: ViewerHost) {
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(nearbyObjects, key = { it.localId }) { obj ->
+                        items(displayedObjects, key = { it.localId }) { obj ->
                             val isSelectedObj = selectedObjectLocalId == obj.localId
                             val isObjModerationOpen = moderationObjectLocalId == obj.localId
                             val inChatRange = obj.distanceMeters <= RadarAccessibility.SAY_RANGE_METERS
@@ -2562,6 +3295,38 @@ fun RadarScreen(host: ViewerHost) {
                         }
                     }
                 }
+            } else if (hasActiveAvatarFilter && displayedNearby.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.testTag("radar_filtered_empty"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.radar_avatars_filtered_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        ThemedButton(
+                            onClick = {
+                                searchQuery = ""
+                                avatarFilter = RadarAvatarFilter.ALL
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("radar_clear_filters_button"),
+                        ) {
+                            Text(stringResource(R.string.radar_clear_filters))
+                        }
+                    }
+                }
             } else {
                 val toggleAvatarModLabel = stringResource(R.string.radar_toggle_moderation_action)
                 LazyColumn(
@@ -2575,6 +3340,7 @@ fun RadarScreen(host: ViewerHost) {
                     items(displayedNearby, key = { it.id }) { a ->
                         val blocked = a.id in mutedIds
                         val isFriend = friends.any { it.id == a.id }
+                        val resolvedSet = ContactSets.resolve(contactSetState, a.id, isBlocked = blocked)
                         val isConferenceSelected = conferenceSelectMode && a.id in selectedConferenceIds
                         val isSelected = if (conferenceSelectMode) isConferenceSelected else selectedAvatar?.id == a.id
                         val isModerationOpen = !conferenceSelectMode && moderationAvatarId == a.id
@@ -2584,6 +3350,11 @@ fun RadarScreen(host: ViewerHost) {
                         val inChatRange = distMeters <= RadarAccessibility.SAY_RANGE_METERS
                         val band = RadarAccessibility.classifyDistanceBand(distMeters)
                         val bandColor = bandColorFor(band)
+                        val markerTint = when {
+                            blocked -> cs.error
+                            resolvedSet.colorArgb != null -> Color(resolvedSet.colorArgb!!)
+                            else -> bandColor
+                        }
                         val bearing = RadarElevationLogic.computeCompassBearing(
                             a.x - refPos.x,
                             a.y - refPos.y,
@@ -2593,11 +3364,16 @@ fun RadarScreen(host: ViewerHost) {
                             isFriend -> "Friend"
                             else -> "Resident"
                         }
-                        val detail = if (hideLocation) roleLabel else "$bearing · $roleLabel"
-                        val residentDisplayName = if (hideNames) "A resident" else a.name
+                        val baseDetail = if (hideLocation) roleLabel else "$bearing · $roleLabel"
+                        val detail = if (!hideNames && resolvedSet.hasAlias && !a.name.isNullOrBlank()) {
+                            "${a.name} · $baseDetail"
+                        } else {
+                            baseDetail
+                        }
+                        val residentDisplayName = if (hideNames) "A resident" else resolvedSet.displayName(a.name)
                         val markerKind = RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)
                         val avatarZDelta = RadarElevationLogic.computeElevationDeltaMeters(a.z.toFloat(), refPos.z)
-                        val isTrackingThis = activeBeacon?.label == (residentDisplayName ?: "—") &&
+                        val isTrackingThis = activeBeacon?.label == residentDisplayName &&
                             activeBeacon?.localId == null
 
                         ThemedCard(
@@ -2627,14 +3403,14 @@ fun RadarScreen(host: ViewerHost) {
                                         } else {
                                             Surface(
                                                 shape = CircleShape,
-                                                color = (if (blocked) cs.error else bandColor).copy(alpha = 0.14f),
-                                                border = BorderStroke(1.dp, (if (blocked) cs.error else bandColor).copy(alpha = 0.45f)),
+                                                color = markerTint.copy(alpha = 0.14f),
+                                                border = BorderStroke(1.dp, markerTint.copy(alpha = 0.45f)),
                                                 modifier = Modifier.size(36.dp),
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     RadarMarkerIcon(
                                                         kind = markerKind,
-                                                        color = if (blocked) cs.error else bandColor,
+                                                        color = markerTint,
                                                         outlineColor = if (blocked) cs.error else cs.onSurfaceVariant,
                                                     )
                                                 }
@@ -2643,7 +3419,7 @@ fun RadarScreen(host: ViewerHost) {
                                     },
                                     headlineContent = {
                                         Text(
-                                            text = residentDisplayName ?: "—",
+                                            text = residentDisplayName,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
@@ -2658,7 +3434,7 @@ fun RadarScreen(host: ViewerHost) {
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            if (isFriend || blocked) {
+                                            if (isFriend || blocked || resolvedSet.sets.isNotEmpty()) {
                                                 @OptIn(ExperimentalLayoutApi::class)
                                                 FlowRow(
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2679,6 +3455,13 @@ fun RadarScreen(host: ViewerHost) {
                                                             tone = StatusBadgeTone.ERROR,
                                                             stateDescriptionText = "Blocked",
                                                         )
+                                                    } else {
+                                                        for (set in resolvedSet.sets.take(2)) {
+                                                            ContactSetBadge(
+                                                                set = set,
+                                                                modifier = Modifier.testTag("radar_set_badge_${a.id}_${set.id}"),
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -2793,7 +3576,7 @@ fun RadarScreen(host: ViewerHost) {
                                                     } else {
                                                         host.setActiveBeacon(
                                                             WorldBeacon(
-                                                                label = residentDisplayName ?: "—",
+                                                                label = residentDisplayName,
                                                                 position = Vec3(a.x.toFloat(), a.y.toFloat(), a.z.toFloat()),
                                                                 localId = null,
                                                             ),

@@ -471,15 +471,22 @@ class LegacyMaterialFetcher(
     private val http: Http,
     private val scope: CoroutineScope,
     private val capability: () -> String?,
-    private val maxEntries: Int = DEFAULT_MAX_CACHE_ENTRIES,
-    maxConcurrent: Int = 2,
+    maxEntries: Int = DEFAULT_MAX_CACHE_ENTRIES,
+    maxConcurrent: Int = DEFAULT_MAX_CONCURRENT,
     private val batchDelayMs: Long = 16L,
-    private val maxBatchSize: Int = 64,
+    maxBatchSize: Int = DEFAULT_MAX_BATCH_SIZE,
     private val dispatcher: CoroutineContext = EmptyCoroutineContext,
+    maxResponseBytes: Int = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
 ) {
     private data class CacheSlot(val material: LegacyMaterial?)
 
-    private val maxConcurrent = maxConcurrent.coerceAtLeast(1)
+    @Volatile
+    var maxEntries: Int = maxEntries.coerceAtLeast(0)
+        private set
+
+    val maxConcurrent: Int = maxConcurrent.coerceAtLeast(1)
+    val maxBatchSize: Int = maxBatchSize.coerceAtLeast(1)
+    val maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
     private val lock = Any()
     private val generation = java.util.concurrent.atomic.AtomicLong(0L)
     private val _completionVersion = MutableStateFlow(0L)
@@ -609,7 +616,7 @@ class LegacyMaterialFetcher(
                     "application/llsd+xml",
                     mapOf("Accept" to "application/llsd+xml"),
                     30_000,
-                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                    maxResponseBytes = maxResponseBytes,
                 )
                 if (!resp.ok) throw java.io.IOException("RenderMaterials HTTP ${resp.status}")
                 LegacyMaterialCodec.decodeResponse(resp.body)
@@ -635,11 +642,28 @@ class LegacyMaterialFetcher(
     }
 
     private fun putBoundedLocked(id: UUID, slot: CacheSlot) {
-        if (maxEntries <= 0) return
+        val cap = maxEntries
+        if (cap <= 0) return
         lru[id] = slot
-        while (lru.size > maxEntries) {
+        while (lru.size > cap) {
             val oldestKey = lru.keys.firstOrNull() ?: break
-            lru.remove(oldestKey)
+            val _ = lru.remove(oldestKey)
+        }
+    }
+
+    /** Update the bounded LRU entry cap in place and immediately evict oldest entries over the new limit. */
+    fun updateCacheLimits(maxEntries: Int) {
+        val clamped = maxEntries.coerceAtLeast(0)
+        synchronized(lock) {
+            this.maxEntries = clamped
+            if (clamped == 0) {
+                lru.clear()
+            } else {
+                while (lru.size > clamped) {
+                    val oldestKey = lru.keys.firstOrNull() ?: break
+                    val _ = lru.remove(oldestKey)
+                }
+            }
         }
     }
 
@@ -666,5 +690,28 @@ class LegacyMaterialFetcher(
 
     companion object {
         const val DEFAULT_MAX_CACHE_ENTRIES: Int = 2048
+        const val DEFAULT_MAX_CONCURRENT: Int = 2
+        const val DEFAULT_MAX_BATCH_SIZE: Int = 64
+
+        /** Construct a [LegacyMaterialFetcher] configured with the limits of [tier]. */
+        fun forStreamingTier(
+            tier: AssetStreamingTier,
+            http: Http,
+            scope: CoroutineScope,
+            capability: () -> String?,
+            maxEntries: Int = DEFAULT_MAX_CACHE_ENTRIES,
+            batchDelayMs: Long = 16L,
+            dispatcher: CoroutineContext = EmptyCoroutineContext,
+        ): LegacyMaterialFetcher = LegacyMaterialFetcher(
+            http = http,
+            scope = scope,
+            capability = capability,
+            maxEntries = maxEntries,
+            maxConcurrent = tier.legacyMaterialMaxConcurrent,
+            batchDelayMs = batchDelayMs,
+            maxBatchSize = tier.legacyMaterialMaxBatchSize,
+            dispatcher = dispatcher,
+            maxResponseBytes = tier.legacyMaterialMaxResponseBytes,
+        )
     }
 }

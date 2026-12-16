@@ -18,7 +18,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
+import app.linkpoint.core.model.GroupContributionResult
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.viewer.R
@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -67,7 +68,7 @@ internal fun GroupLandAndMoneyTab(
     activeSubView: GroupAccountingSubView,
     onSelectSubView: (GroupAccountingSubView) -> Unit,
     onSelectInterval: (Int) -> Unit,
-    onApplyContribution: (Int) -> Boolean,
+    onApplyContribution: (Int) -> GroupContributionResult,
     onTeleportToParcel: (GroupParcelInfo) -> Unit,
     onRefreshParcels: () -> Unit,
     onRefreshAccounting: () -> Unit,
@@ -115,7 +116,7 @@ internal fun LazyListScope.groupLandAndMoneyTabContent(
     activeSubView: GroupAccountingSubView,
     onSelectSubView: (GroupAccountingSubView) -> Unit,
     onSelectInterval: (Int) -> Unit,
-    onApplyContribution: (Int) -> Boolean,
+    onApplyContribution: (Int) -> GroupContributionResult,
     onTeleportToParcel: (GroupParcelInfo) -> Unit,
     onRefreshParcels: () -> Unit,
     onRefreshAccounting: () -> Unit,
@@ -158,15 +159,17 @@ private fun GroupLandTierContributionCard(
     personalContribution: Int,
     totalLandInUse: Int?,
     totalContributed: Int?,
-    onApplyContribution: (Int) -> Boolean,
+    onApplyContribution: (Int) -> GroupContributionResult,
 ) {
     val cs = MaterialTheme.colorScheme
     var contributionInput by remember(groupId, personalContribution) {
         mutableStateOf(personalContribution.toString())
     }
     var validationError by remember(groupId) { mutableStateOf<String?>(null) }
+    var submissionError by remember(groupId) { mutableStateOf<String?>(null) }
     var statusMessage by remember(groupId) { mutableStateOf<String?>(null) }
     val invalidMsg = stringResource(R.string.group_land_contribution_invalid)
+    val offlineMsg = stringResource(R.string.group_land_contribution_offline)
     val savedMsg = stringResource(R.string.group_land_contribution_saved)
 
     val availableLand = if (totalLandInUse != null && totalContributed != null) {
@@ -220,6 +223,7 @@ private fun GroupLandTierContributionCard(
                 onValueChange = { updated ->
                     contributionInput = updated
                     validationError = null
+                    submissionError = null
                     statusMessage = null
                 },
                 label = { Text(stringResource(R.string.group_land_your_contribution_label)) },
@@ -236,11 +240,28 @@ private fun GroupLandTierContributionCard(
                     val parsed = contributionInput.trim().toIntOrNull()
                     if (parsed == null || parsed < 0) {
                         validationError = invalidMsg
+                        submissionError = null
                         statusMessage = null
                     } else {
-                        validationError = null
-                        val submitted = onApplyContribution(parsed)
-                        statusMessage = if (submitted) savedMsg else invalidMsg
+                        when (onApplyContribution(parsed)) {
+                            GroupContributionResult.Submitted -> {
+                                validationError = null
+                                submissionError = null
+                                statusMessage = savedMsg
+                            }
+
+                            GroupContributionResult.InvalidAmount -> {
+                                validationError = invalidMsg
+                                submissionError = null
+                                statusMessage = null
+                            }
+
+                            GroupContributionResult.NotConnected -> {
+                                validationError = null
+                                submissionError = offlineMsg
+                                statusMessage = null
+                            }
+                        }
                     }
                 },
                 variant = ThemedButtonVariant.PRIMARY,
@@ -252,9 +273,10 @@ private fun GroupLandTierContributionCard(
             }
         }
 
-        if (validationError != null) {
+        val errorText = validationError ?: submissionError
+        if (errorText != null) {
             Text(
-                text = validationError!!,
+                text = errorText,
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.error,
                 modifier = Modifier
@@ -472,10 +494,13 @@ private fun GroupAccountingCard(
         )
 
         val currentInterval = accountingState.currentInterval.coerceAtLeast(0)
+        val matchingSummary = accountingState.summary?.takeIf { it.currentInterval == currentInterval }
+        val matchingDetails = accountingState.details?.takeIf { it.currentInterval == currentInterval }
+        val matchingTransactions = accountingState.transactions?.takeIf { it.currentInterval == currentInterval }
         val periodStartDate = when (activeSubView) {
-            GroupAccountingSubView.PLANNING -> accountingState.summary?.startDate
-            GroupAccountingSubView.DETAILS -> accountingState.details?.startDate
-            GroupAccountingSubView.SALES -> accountingState.transactions?.startDate
+            GroupAccountingSubView.PLANNING -> matchingSummary?.startDate
+            GroupAccountingSubView.DETAILS -> matchingDetails?.startDate
+            GroupAccountingSubView.SALES -> matchingTransactions?.startDate
         }?.takeIf { it.isNotBlank() }
 
         val periodLabel = periodStartDate ?: if (currentInterval == 0) {
@@ -495,7 +520,7 @@ private fun GroupAccountingCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(
+                ThemedIconButton(
                     onClick = { onSelectInterval(currentInterval + 1) },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -515,7 +540,7 @@ private fun GroupAccountingCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("group_accounting_period_label"),
                 )
-                IconButton(
+                ThemedIconButton(
                     onClick = { if (currentInterval > 0) onSelectInterval(currentInterval - 1) },
                     enabled = currentInterval > 0,
                     modifier = Modifier
@@ -555,7 +580,9 @@ private fun GroupAccountingPlanningView(
     onRefresh: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val summary = accountingState.summary
+    val currentInterval = accountingState.currentInterval.coerceAtLeast(0)
+    val summary = accountingState.summary?.takeIf { it.currentInterval == currentInterval }
+    val summaryError = accountingState.summaryError
     if (accountingState.loadingSummary && summary == null) {
         LinkpointStateBlock(
             message = stringResource(R.string.group_land_accounting_loading),
@@ -565,9 +592,9 @@ private fun GroupAccountingPlanningView(
         )
         return
     }
-    if (accountingState.error != null && summary == null) {
+    if (summaryError != null && summary == null) {
         LinkpointStateBlock(
-            message = accountingState.error!!,
+            message = summaryError,
             kind = StateBlockKind.ERROR,
             actionLabel = stringResource(R.string.group_land_refresh_button),
             onAction = onRefresh,
@@ -576,12 +603,23 @@ private fun GroupAccountingPlanningView(
         )
         return
     }
+    if (summary == null) {
+        LinkpointStateBlock(
+            message = stringResource(R.string.group_land_accounting_planning_empty),
+            kind = StateBlockKind.EMPTY,
+            actionLabel = stringResource(R.string.group_land_refresh_button),
+            onAction = onRefresh,
+            scrollable = false,
+            modifier = Modifier.testTag("group_accounting_planning_empty"),
+        )
+        return
+    }
 
-    val balanceText = summary?.let { LocaleFormatters.formatLinden(it.balance) } ?: "—"
-    val feesText = summary?.let { LocaleFormatters.formatLinden(it.landAndDirectoryFeesCurrent) } ?: "—"
-    val creditsText = summary?.let { LocaleFormatters.formatLinden(it.totalCredits) } ?: "—"
-    val debitsText = summary?.let { LocaleFormatters.formatLinden(it.totalDebits) } ?: "—"
-    val stipendText = summary?.projectedStipendPerMember?.let {
+    val balanceText = LocaleFormatters.formatLinden(summary.balance)
+    val feesText = LocaleFormatters.formatLinden(summary.landAndDirectoryFeesCurrent)
+    val creditsText = LocaleFormatters.formatLinden(summary.totalCredits)
+    val debitsText = LocaleFormatters.formatLinden(summary.totalDebits)
+    val stipendText = summary.projectedStipendPerMember?.let {
         stringResource(R.string.group_land_accounting_stipend_per_member, LocaleFormatters.formatLinden(it))
     } ?: "—"
 
@@ -603,7 +641,7 @@ private fun GroupAccountingPlanningView(
         AccountingKeyValueRow(
             label = stringResource(R.string.group_land_accounting_total_credits),
             value = creditsText,
-            valueColor = if (summary != null) cs.primary else cs.onSurface,
+            valueColor = cs.primary,
             testTag = "group_accounting_credits",
         )
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
@@ -629,7 +667,9 @@ private fun GroupAccountingDetailsView(
     onRefresh: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val details = accountingState.details
+    val currentInterval = accountingState.currentInterval.coerceAtLeast(0)
+    val details = accountingState.details?.takeIf { it.currentInterval == currentInterval }
+    val detailsError = accountingState.detailsError
     when {
         accountingState.loadingDetails && details == null -> {
             LinkpointStateBlock(
@@ -640,9 +680,9 @@ private fun GroupAccountingDetailsView(
             )
         }
 
-        accountingState.error != null && details == null -> {
+        detailsError != null && details == null -> {
             LinkpointStateBlock(
-                message = accountingState.error!!,
+                message = detailsError,
                 kind = StateBlockKind.ERROR,
                 actionLabel = stringResource(R.string.group_land_refresh_button),
                 onAction = onRefresh,
@@ -686,7 +726,9 @@ private fun GroupAccountingSalesView(
     onRefresh: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val transactions = accountingState.transactions
+    val currentInterval = accountingState.currentInterval.coerceAtLeast(0)
+    val transactions = accountingState.transactions?.takeIf { it.currentInterval == currentInterval }
+    val transactionsError = accountingState.transactionsError
     when {
         accountingState.loadingTransactions && transactions == null -> {
             LinkpointStateBlock(
@@ -697,9 +739,9 @@ private fun GroupAccountingSalesView(
             )
         }
 
-        accountingState.error != null && transactions == null -> {
+        transactionsError != null && transactions == null -> {
             LinkpointStateBlock(
-                message = accountingState.error!!,
+                message = transactionsError,
                 kind = StateBlockKind.ERROR,
                 actionLabel = stringResource(R.string.group_land_refresh_button),
                 onAction = onRefresh,

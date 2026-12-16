@@ -371,6 +371,30 @@ class EndpointPolicyAndTransportSecurityTest {
             }
         }
 
+        // Ambiguous leading-zero octets in embedded IPv4-in-IPv6 literals must be rejected fail-closed
+        val ambiguousEmbeddedIpv4Hosts = listOf(
+            "::ffff:0177.0.0.1",
+            "64:ff9b::0177.0.0.1",
+            "64:ff9b::093.184.216.34",
+        )
+        for (host in ambiguousEmbeddedIpv4Hosts) {
+            val httpUrl = "http://[$host]/stream"
+            val httpsUrl = "https://[$host]/stream"
+            assertNull("Expected parseIpv6LiteralBytes to reject ambiguous literal $host", EndpointPolicy.parseIpv6LiteralBytes(host))
+            assertThrows("Expected validateHostLiteral to block ambiguous literal $host", EndpointBlockedException::class.java) {
+                EndpointPolicy.PUBLIC_ONLY.validateHostLiteral(host)
+            }
+            assertThrows("Expected validateUrl to block ambiguous literal $httpUrl", EndpointBlockedException::class.java) {
+                EndpointPolicy.PUBLIC_ONLY.validateUrl(httpUrl, allowUnresolvedHost = true)
+            }
+            assertThrows("Expected validateRedirectUri to block ambiguous literal $httpsUrl", EndpointBlockedException::class.java) {
+                EndpointPolicy.PUBLIC_ONLY.validateRedirectUri("GET", redirectOrigin, httpsUrl)
+            }
+            assertThrows("Expected resolveAndValidate to block ambiguous literal $host", EndpointBlockedException::class.java) {
+                EndpointPolicy.PUBLIC_ONLY.resolveAndValidate(host)
+            }
+        }
+
         // Raw 16-byte AAAA DNS responses carrying embedded non-public IPv4 or local-use NAT64 must be blocked
         val rawBlockedAddresses = listOf(
             // 64:ff9b::169.254.169.254

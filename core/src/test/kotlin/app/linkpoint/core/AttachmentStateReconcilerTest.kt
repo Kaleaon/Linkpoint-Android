@@ -1165,9 +1165,10 @@ class AttachmentStateReconcilerTest {
 
                 // Settle initial login region transition via AvatarAppearance before scripted attach arrives.
                 sim.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 1, attachments = emptyList()))
-                session.scene.awaitSceneValue(what = "initial login transition finalized") { scene ->
-                    if (scene.avatarAppearance(agentId) != null && !session.attachmentStateReconciler.hasActiveRegionTransition()) Unit else null
+                session.scene.awaitSceneValue(what = "initial login appearance") { scene ->
+                    if (scene.avatarAppearance(agentId) != null) Unit else null
                 }
+                val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "initial login transition finalized") { !it }
 
                 // Simulator attaches a permanent scripted item with NO prior recordWorldAttach call.
                 sim.inject(
@@ -1413,9 +1414,10 @@ class AttachmentStateReconcilerTest {
                     )
                     session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
                     sim1.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 1, attachments = emptyList()))
-                    session.scene.awaitSceneValue(what = "initial login transition finalized") { scene ->
-                        if (scene.avatarAppearance(agentId) != null && !session.attachmentStateReconciler.hasActiveRegionTransition()) Unit else null
+                    session.scene.awaitSceneValue(what = "initial login appearance") { scene ->
+                        if (scene.avatarAppearance(agentId) != null) Unit else null
                     }
+                    val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "initial login transition finalized") { !it }
                     sim1.inject(
                         Outgoing(
                             Msg.ObjectUpdate,
@@ -1483,9 +1485,10 @@ class AttachmentStateReconcilerTest {
                             attachments = listOf(transitionItemId to 39),
                         ),
                     )
-                    session.scene.awaitSceneValue(what = "region transition finalized") { scene ->
-                        if (scene.avatarAppearance(agentId)?.cofVersion == 2 && !session.attachmentStateReconciler.hasActiveRegionTransition()) Unit else null
+                    session.scene.awaitSceneValue(what = "region transition appearance") { scene ->
+                        if (scene.avatarAppearance(agentId)?.cofVersion == 2) Unit else null
                     }
+                    val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "region transition finalized") { !it }
                     assertTrue("Finalizing transition must not enqueue COF writes: $cofCreatedTargets", cofCreatedTargets.isEmpty())
 
                     sim2.inject(

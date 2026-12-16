@@ -83,6 +83,24 @@ internal object LocalProbeTextureLifecycle {
         }
         return source
     }
+
+    /**
+     * Clean up a failed GGX prefilter destination cubemap: defer-retire it via [retire] when any
+     * `renderer.render` call may have queued GPU work referencing [destCubemap], and destroy it
+     * immediately via [destroyImmediately] only when no render call ran.
+     */
+    inline fun <T : Any> cleanupFailedPrefilterTarget(
+        destCubemap: T,
+        renderSubmitted: Boolean,
+        retire: (T) -> Unit,
+        destroyImmediately: (T) -> Unit,
+    ) {
+        if (renderSubmitted) {
+            retire(destCubemap)
+        } else {
+            destroyImmediately(destCubemap)
+        }
+    }
 }
 
 /**
@@ -105,7 +123,7 @@ class LocalProbeCapturePass(
     private val engine: Engine,
     scene: Scene,
     private val textureDestroyer: FilamentTextureDestroyer? = null,
-    private val prefilterMaterial: Material? = null,
+    private val prefilterMaterialProvider: () -> Material? = { null },
 ) {
     private class PrefilterResources(
         val scene: Scene,
@@ -183,15 +201,7 @@ class LocalProbeCapturePass(
 
     private fun selectColorFormat(): Texture.InternalFormat {
         resolvedColorFormat?.let { return it }
-        val hdrMipmappable = runCatching {
-            Texture.isTextureFormatSupported(engine, Texture.InternalFormat.R11F_G11F_B10F) &&
-                Texture.isTextureFormatMipmappable(engine, Texture.InternalFormat.R11F_G11F_B10F)
-        }.getOrDefault(false)
-        val format = if (hdrMipmappable) {
-            Texture.InternalFormat.R11F_G11F_B10F
-        } else {
-            Texture.InternalFormat.RGBA8
-        }
+        val format = selectOffscreenHdrColorFormat(engine)
         resolvedColorFormat = format
         return format
     }
@@ -360,7 +370,7 @@ class LocalProbeCapturePass(
         renderer: Renderer,
         sourceCubemap: Texture,
     ): Texture? {
-        val material = prefilterMaterial ?: return null
+        val material = prefilterMaterialProvider() ?: return null
         val resources = ensurePrefilterResources(material) ?: return null
         val destCubemap = allocateCubemap() ?: return null
         val rm = engine.renderableManager
@@ -378,6 +388,7 @@ class LocalProbeCapturePass(
         }
 
         var activeTarget: RenderTarget? = null
+        var renderSubmitted = false
         return try {
             mi.setParameter("uSourceCubemap", sourceCubemap, resources.sampler)
             mi.setParameter("uSourceResolution", CUBEMAP_SIZE.toFloat())
@@ -403,6 +414,7 @@ class LocalProbeCapturePass(
                         .build(engine)
                     activeTarget = target
                     resources.view.renderTarget = target
+                    renderSubmitted = true
                     renderer.render(resources.view)
                     resources.view.renderTarget = null
                     engine.destroyRenderTarget(target)
@@ -413,7 +425,12 @@ class LocalProbeCapturePass(
         } catch (_: Exception) {
             resources.view.renderTarget = null
             activeTarget?.let { engine.destroyRenderTarget(it) }
-            destroyTextureImmediately(destCubemap)
+            LocalProbeTextureLifecycle.cleanupFailedPrefilterTarget(
+                destCubemap = destCubemap,
+                renderSubmitted = renderSubmitted,
+                retire = ::retireTexture,
+                destroyImmediately = ::destroyTextureImmediately,
+            )
             null
         } finally {
             resources.view.renderTarget = null
