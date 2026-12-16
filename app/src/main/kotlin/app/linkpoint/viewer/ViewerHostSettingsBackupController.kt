@@ -141,6 +141,7 @@ internal class ViewerHostSettingsBackupController(
             host.worldHaptics.cancelAll()
         }
         host.autoSendDictatedChat.value = prefs.autoSendDictatedChat
+        host.chatBarCommandLineEnabled.value = prefs.chatBarCommandLineEnabled
         host.hideSelfInMouselook.value = prefs.hideSelfInMouselook
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
         host.audioSettings.value = AudioSettings.load(prefs)

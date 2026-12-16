@@ -1850,6 +1850,9 @@ class ViewerHost(
     /** Optional auto-send after voice dictation completes in WorldChatBar (default off). */
     val autoSendDictatedChat = MutableStateFlow(prefs.autoSendDictatedChat)
 
+    /** Firestorm-compatible bare chat bar command line toggle (default on). */
+    val chatBarCommandLineEnabled = MutableStateFlow(prefs.chatBarCommandLineEnabled)
+
     val incomingVoiceCallRingtoneUri = MutableStateFlow(
         normalizeNotificationToneUri(
             toneUri = prefs.incomingVoiceCallRingtoneUri,
@@ -6674,6 +6677,11 @@ class ViewerHost(
         autoSendDictatedChat.value = on
     }
 
+    fun setChatBarCommandLineEnabled(on: Boolean) {
+        prefs.chatBarCommandLineEnabled = on
+        chatBarCommandLineEnabled.value = on
+    }
+
     /**
      * Persists [toneUri] for [channel], increments its Android notification channel revision
      * counter, creates the new versioned channel preserving OS customizations, and deletes the
@@ -7998,6 +8006,9 @@ class ViewerHost(
     fun unregisterActiveRenderEngine(engine: RenderMemoryTrimmable) {
         activeRenderEngineRegistry.unregister(engine)
     }
+
+    /** Returns the active 3D renderer's current camera eye position in region coordinates, or `null` if unavailable. */
+    fun currentCameraEyePosition(): Vec3? = activeRenderEngineRegistry.currentCameraEyePosition()
 
     /**
      * Release evictable decoded asset buffers from JVM heap under Android memory pressure.
