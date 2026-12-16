@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -171,31 +172,11 @@ fun parseLocalChatCommand(
     raw: String,
     range: LocalChatRange = LocalChatRange.SAY,
 ): ParsedLocalChatCommand? {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty()) return null
-    if (trimmed.startsWith("/")) {
-        val spaceIdx = trimmed.indexOf(' ')
-        if (spaceIdx < 0) {
-            // Bare channel prefix (e.g. "/1") with no message body should not fall back to channel 0.
-            if (trimmed.length > 1 && trimmed.substring(1).toIntOrNull() != null) return null
-        } else if (spaceIdx > 1) {
-            val chToken = trimmed.substring(1, spaceIdx)
-            val parsedChannel = chToken.toIntOrNull()
-            if (parsedChannel != null) {
-                val body = trimmed.substring(spaceIdx + 1).trim()
-                if (body.isEmpty()) return null
-                return ParsedLocalChatCommand(
-                    message = body,
-                    chatType = range.chatType,
-                    channel = parsedChannel,
-                )
-            }
-        }
-    }
+    val parsed = LocalChatCommandParser.parse(raw, defaultChatType = range.chatType) ?: return null
     return ParsedLocalChatCommand(
-        message = trimmed,
-        chatType = range.chatType,
-        channel = 0,
+        message = parsed.message,
+        chatType = parsed.chatType,
+        channel = parsed.channel,
     )
 }
 
@@ -264,30 +245,12 @@ fun parseViewerSlashCommand(
             return SlashCommandAction.LookAtResident(argText)
         }
 
-        "shout" -> {
-            if (argText.isEmpty()) return null
+        "shout", "whisper", "say" -> {
+            val parsed = LocalChatCommandParser.parse(trimmed, defaultChatType = range.chatType) ?: return null
             return SlashCommandAction.SendChat(
-                message = argText,
-                chatType = LocalChatRange.SHOUT.chatType,
-                channel = 0,
-            )
-        }
-
-        "whisper" -> {
-            if (argText.isEmpty()) return null
-            return SlashCommandAction.SendChat(
-                message = argText,
-                chatType = LocalChatRange.WHISPER.chatType,
-                channel = 0,
-            )
-        }
-
-        "say" -> {
-            if (argText.isEmpty()) return null
-            return SlashCommandAction.SendChat(
-                message = argText,
-                chatType = LocalChatRange.SAY.chatType,
-                channel = 0,
+                message = parsed.message,
+                chatType = parsed.chatType,
+                channel = parsed.channel,
             )
         }
 
