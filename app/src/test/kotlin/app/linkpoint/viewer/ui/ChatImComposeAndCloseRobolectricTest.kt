@@ -120,8 +120,9 @@ class ChatImComposeAndCloseRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("im_compose_resident_sheet").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("im_header_close_button").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("im_thread_chip_$directoryId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_header_more_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("im_thread_switcher_strip").assertDoesNotExist()
+        composeRule.onNodeWithTag("im_thread_chip_$directoryId").assertDoesNotExist()
         assertTrue(
             composeRule.onAllNodesWithText("Cara Directory").fetchSemanticsNodes().isNotEmpty(),
         )
@@ -194,12 +195,17 @@ class ChatImComposeAndCloseRobolectricTest {
         assertEquals(0, host.session.chatUnreadState.value.imCounts[sessionA] ?: 0)
         assertTrue(peerA in host.dismissedImThreads.dismissedAtMs.value)
 
-        // Open peerB, then close it from the conversation header and verify return to inbox.
+        // Open peerB, then close it from the conversation header overflow menu and verify return to inbox.
         val _ = composeRule.onNodeWithTag("im_thread_row_$peerB").performClick()
+        composeRule.waitForIdle()
+        val headerMore = composeRule.onNodeWithTag("im_header_more_button")
+        val _ = headerMore.assertIsDisplayed()
+        val _ = headerMore.assertWidthIsAtLeast(48.dp)
+        val _ = headerMore.assertHeightIsAtLeast(48.dp)
+        val _ = headerMore.performClick()
         composeRule.waitForIdle()
         val headerClose = composeRule.onNodeWithTag("im_header_close_button")
         val _ = headerClose.assertIsDisplayed()
-        val _ = headerClose.assertWidthIsAtLeast(48.dp)
         val _ = headerClose.assertHeightIsAtLeast(48.dp)
         val _ = headerClose.performClick()
         composeRule.waitForIdle()
