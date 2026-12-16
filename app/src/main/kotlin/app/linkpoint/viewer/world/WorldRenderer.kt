@@ -4490,7 +4490,13 @@ class WorldRenderer(
         val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
             ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
         val normalKhr = normalTex?.let { effectivePbr.transforms[TextureSlot.NORMAL] }
-        val mrKhr = mrTex?.let { resolved?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) }
+        val mrKhr = mrTex?.let {
+            if (resolved != null) {
+                resolved.transforms[TextureSlot.METALLIC_ROUGHNESS]
+            } else {
+                effectivePbr.legacySpecular?.specTransform
+            }
+        }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
         val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
         return when (shader) {
@@ -4723,7 +4729,7 @@ class WorldRenderer(
             } else {
                 val effectiveId = rawEffectiveId?.takeUnless { invisible }
                 val normalId = resolveEffectiveNormalTextureId(pbr, legacyMat, null)
-                val mrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, null)
+                val mrId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, null, hud = false)
                 val emissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, null)
                 val allowLitBlend = isLitBlendAllowed()
                 val initialBaseColorSpace = baseColorSpaceForFace(
@@ -5485,7 +5491,7 @@ class WorldRenderer(
             val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
             val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMat, mediaId)
-            val rawMrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, mediaId)
+            val rawMrId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, mediaId, hud = hud)
             val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
 
             val resolvedBase = if (ownerAvatar != null) {
@@ -7483,6 +7489,35 @@ internal fun resolveEffectiveNormalTextureId(
 } else {
     legacyMaterial?.normMap
 }
+
+/**
+ * Resolve the texture UUID bound to `uMetallicRoughnessMap` for one face with strict glTF PBR
+ * precedence over legacy `RenderMaterials` `SpecMap`. HUD faces always skip legacy specular
+ * resolution.
+ */
+internal fun resolveEffectiveMrOrSpecTextureId(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    mediaTextureId: UUID? = null,
+    hud: Boolean = false,
+): UUID? = if (pbr != null) {
+    effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, mediaTextureId)
+} else if (!hud) {
+    legacyMaterial?.specMap
+} else {
+    null
+}
+
+/**
+ * True when a non-HUD, non-glTF-PBR face evaluates legacy Blinn-Phong `RenderMaterials` specular
+ * channels (reusing `uMetallicRoughnessMap` + `uKhrMrXform`/`uKhrMrRotation` for `SpecMap` and
+ * `NormMap.a` for per-texel glossiness).
+ */
+internal fun resolveLegacySpecularMode(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    hud: Boolean = false,
+): Boolean = !hud && pbr == null && legacyMaterial != null
 
 /**
  * True when a non-HUD, non-glTF-PBR face uses `PRIM_ALPHA_MODE_EMISSIVE`, routing diffuse texture

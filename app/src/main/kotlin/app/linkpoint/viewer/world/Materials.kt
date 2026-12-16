@@ -1700,7 +1700,17 @@ class Materials(
         mi.setParameter("uKhrNormalRotation", kn.rotation)
         mi.setParameter("uNormalMap", normalTexture ?: white, sampler)
         trackTextureBinding(normalTexture, mi, cacheKind, cacheKey, "uNormalMap", "uUseNormalMap")
+        val legacySpec = resolved.legacySpecular
         mi.setParameter("uUseMetallicRoughnessMap", if (mrTexture != null) 1f else 0f)
+        mi.setParameter("uLegacySpecularMode", if (legacySpec != null) 1f else 0f)
+        mi.setParameter(
+            "uSpecColor",
+            legacySpec?.specColorR ?: 1f,
+            legacySpec?.specColorG ?: 1f,
+            legacySpec?.specColorB ?: 1f,
+        )
+        mi.setParameter("uSpecExp", legacySpec?.normalizedSpecExp ?: 0f)
+        mi.setParameter("uEnvIntensity", legacySpec?.normalizedEnvIntensity ?: 0f)
         mi.setParameter("uKhrMrXform", km.offsetU, km.offsetV, km.scaleU, km.scaleV)
         mi.setParameter("uKhrMrRotation", km.rotation)
         mi.setParameter("uMetallicRoughnessMap", mrTexture ?: white, sampler)
