@@ -612,6 +612,7 @@
     <string name="social_voice_captions_copied">Transcrição copiada</string>
     <string name="social_voice_captions_copy_action">Copiar transcrição</string>
     <string name="social_voice_captions_copy_cd">Copiar transcrição de voz</string>
+    <string name="social_voice_captions_cycle_position_cd">Alternar posição das legendas ao vivo</string>
     <string name="social_voice_captions_drag_cd">Arrastar sobreposição de legendas ao vivo</string>
     <string name="social_voice_captions_error_audio_interrupted">Fluxo de áudio das legendas de voz interrompido.</string>
     <string name="social_voice_captions_error_language_unavailable">Pacote de idioma de fala no dispositivo indisponível.</string>
@@ -619,6 +620,12 @@
     <string name="social_voice_captions_error_unavailable">Legendas ao vivo temporariamente indisponíveis.</string>
     <string name="social_voice_captions_hide_cd">Ocultar legendas ao vivo</string>
     <string name="social_voice_captions_listening">Ouvindo voz recebida…</string>
+    <string name="social_voice_captions_move_down">Mover legendas para baixo</string>
+    <string name="social_voice_captions_move_up">Mover legendas para cima</string>
+    <string name="social_voice_captions_position_bottom">Posição inferior</string>
+    <string name="social_voice_captions_position_default">Posição padrão</string>
+    <string name="social_voice_captions_position_middle">Posição intermediária</string>
+    <string name="social_voice_captions_position_top">Posição superior</string>
     <string name="social_voice_captions_reset_position">Redefinir posição das legendas</string>
     <string name="social_voice_captions_save_action">Salvar transcrição</string>
     <string name="social_voice_captions_save_cd">Salvar transcrição de voz</string>

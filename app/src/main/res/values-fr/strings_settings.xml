@@ -215,6 +215,9 @@
     <string name="settings_cellular_data_saver_title">Économiseur de données mobiles</string>
     <string name="settings_cellular_data_saver_usage_label">Données limitées de session : %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Réinitialiser</string>
+    <string name="settings_chat_bar_command_line_summary_off">Exiger une barre oblique pour les commandes ; les mots simples sont envoyés dans le chat local</string>
+    <string name="settings_chat_bar_command_line_summary_on">Exécuter les commandes Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sans barre oblique</string>
+    <string name="settings_chat_bar_command_line_title">Ligne de commande de la barre de chat</string>
     <string name="settings_chat_translation_downloaded_packs_header">Packs hors ligne téléchargés</string>
     <string name="settings_chat_translation_local_auto_summary">Traduit automatiquement en ligne sur l\'appareil les messages locaux reçus dans une autre langue</string>
     <string name="settings_chat_translation_local_auto_title">Traduire automatiquement le chat local</string>

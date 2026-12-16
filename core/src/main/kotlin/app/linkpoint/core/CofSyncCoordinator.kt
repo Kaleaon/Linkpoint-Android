@@ -196,6 +196,7 @@ internal class CofSyncCoordinator(
             val resolved = inv.resolveItem(rawItem)
             if (inv.isLibraryItem(resolved)) continue
             val targetId = inv.linkTargetId(rawItem)
+            if (targetId in replacedItemIds) continue
             if (!existingTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(rawItem)
             val linkInvType = when (effType) {

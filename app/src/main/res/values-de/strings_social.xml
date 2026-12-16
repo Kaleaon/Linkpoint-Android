@@ -594,6 +594,7 @@
     <string name="social_voice_captions_copied">Transkript kopiert</string>
     <string name="social_voice_captions_copy_action">Transkript kopieren</string>
     <string name="social_voice_captions_copy_cd">Sprachtranskript kopieren</string>
+    <string name="social_voice_captions_cycle_position_cd">Position der Live-Untertitel wechseln</string>
     <string name="social_voice_captions_drag_cd">Live-Untertitel-Overlay verschieben</string>
     <string name="social_voice_captions_error_audio_interrupted">Audiostream für Sprachuntertitel unterbrochen.</string>
     <string name="social_voice_captions_error_language_unavailable">Lokales Sprachpaket für Spracherkennung nicht verfügbar.</string>
@@ -601,6 +602,12 @@
     <string name="social_voice_captions_error_unavailable">Live-Untertitel vorübergehend nicht verfügbar.</string>
     <string name="social_voice_captions_hide_cd">Live-Untertitel ausblenden</string>
     <string name="social_voice_captions_listening">Warte auf eingehende Sprache…</string>
+    <string name="social_voice_captions_move_down">Untertitel nach unten verschieben</string>
+    <string name="social_voice_captions_move_up">Untertitel nach oben verschieben</string>
+    <string name="social_voice_captions_position_bottom">Untere Position</string>
+    <string name="social_voice_captions_position_default">Standardposition</string>
+    <string name="social_voice_captions_position_middle">Mittlere Position</string>
+    <string name="social_voice_captions_position_top">Obere Position</string>
     <string name="social_voice_captions_reset_position">Untertitel-Position zurücksetzen</string>
     <string name="social_voice_captions_save_action">Transkript speichern</string>
     <string name="social_voice_captions_save_cd">Sprachtranskript speichern</string>

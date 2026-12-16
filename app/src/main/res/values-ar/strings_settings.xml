@@ -233,6 +233,9 @@
     <string name="settings_cellular_data_saver_title">موفر بيانات الجوال</string>
     <string name="settings_cellular_data_saver_usage_label">استخدام الجلسة المحدود: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">إعادة تعيين</string>
+    <string name="settings_chat_bar_command_line_summary_off">طلب شرطة مائلة في البداية لأوامر الدردشة؛ تُرسل الكلمات العادية إلى الدردشة المحلية</string>
+    <string name="settings_chat_bar_command_line_summary_on">تشغيل أوامر Firestorm (gth و gtp و flr و tp2cam و dd و cao و calc) بدون شرطة مائلة</string>
+    <string name="settings_chat_bar_command_line_title">سطر أوامر شريط الدردشة</string>
     <string name="settings_chat_translation_downloaded_packs_header">الحزم غير المتصلة التي تم تنزيلها</string>
     <string name="settings_chat_translation_local_auto_summary">ترجمة رسائل الدردشة القريبة الواردة بلغات أجنبية تلقائيًا على الجهاز</string>
     <string name="settings_chat_translation_local_auto_title">ترجمة الدردشة المحلية تلقائيًا</string>
