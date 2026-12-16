@@ -188,7 +188,6 @@ android {
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
                 debugSymbolLevel = "FULL"
             }
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
