@@ -729,6 +729,15 @@
     <string name="world_map_landmarks_resolving">جارٍ تحديد الإحداثيات…</string>
     <string name="world_map_landmarks_teleport">انتقال فوري</string>
     <string name="world_map_landmarks_unresolved">الإحداثيات معلّقة — انقر على انتقال فوري لاستخدام المعلم</string>
+    <string name="world_map_legend_button_cd">وسيلة إيضاح الخريطة والطبقات</string>
+    <string name="world_map_legend_layer_adult_events">فعاليات للبالغين</string>
+    <string name="world_map_legend_layer_general_events">فعاليات عامة</string>
+    <string name="world_map_legend_layer_infohubs">مراكز المعلومات والنقل</string>
+    <string name="world_map_legend_layer_land_for_sale">أراضٍ للبيع</string>
+    <string name="world_map_legend_layer_moderate_events">فعاليات متوسطة</string>
+    <string name="world_map_legend_layer_people">الأشخاص</string>
+    <string name="world_map_legend_reset">إعادة تعيين</string>
+    <string name="world_map_legend_title">وسيلة الإيضاح والطبقات</string>
     <string name="world_map_mini_bookmark">علامة الكتاب</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">انتقال فوري للمنزل</string>

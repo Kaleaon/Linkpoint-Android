@@ -295,6 +295,46 @@
     <string name="social_confirm_remove_account_action">アカウントを削除</string>
     <string name="social_confirm_remove_account_message">「%1$s」(%2$s)と、このデバイスに保存されているKeystore暗号化されたパスワードを削除します。</string>
     <string name="social_confirm_remove_account_title">保存されたアカウントを削除しますか?</string>
+    <string name="social_contact_sets_alerts_muted">通知をミュート中</string>
+    <string name="social_contact_sets_alias_label">ニックネーム（自分のみ表示）</string>
+    <string name="social_contact_sets_alias_resident_name">住人名: %1$s</string>
+    <string name="social_contact_sets_alias_section">プライベート別名</string>
+    <string name="social_contact_sets_all">すべて</string>
+    <string name="social_contact_sets_clear">クリア</string>
+    <string name="social_contact_sets_color_label">セットの色</string>
+    <string name="social_contact_sets_conference">会議チャット</string>
+    <string name="social_contact_sets_delete">セットを削除</string>
+    <string name="social_contact_sets_delete_confirm">「%1$s」を削除しますか？このセットのフレンドはフレンドリストに残ります。</string>
+    <string name="social_contact_sets_edit">セットを編集</string>
+    <string name="social_contact_sets_empty">コンタクトセットはまだありません。セットを作成すると、フレンドの色分け、オンライン通知の絞り込み、ワンタップでの会議チャット開始ができます。</string>
+    <string name="social_contact_sets_manage">セットを管理</string>
+    <plurals name="social_contact_sets_member_count">
+        <item quantity="other">%1$d人のメンバー</item>
+    </plurals>
+    <string name="social_contact_sets_members">メンバー</string>
+    <string name="social_contact_sets_members_empty">フレンドはまだ読み込まれていません。</string>
+    <string name="social_contact_sets_name_label">セット名</string>
+    <string name="social_contact_sets_name_placeholder">例: 親しいフレンド、クラブスタッフ</string>
+    <string name="social_contact_sets_new">新しいセット</string>
+    <string name="social_contact_sets_no_friends_in_set">「%1$s」内でこのフィルターに一致するフレンドはいません。</string>
+    <string name="social_contact_sets_notify_presence">オンライン通知</string>
+    <string name="social_contact_sets_notify_presence_sub">メンバーのオンライン／オフライン通知と通知音を表示</string>
+    <plurals name="social_contact_sets_online_count">
+        <item quantity="other">%1$d人オンライン</item>
+    </plurals>
+    <string name="social_contact_sets_save">保存</string>
+    <string name="social_contact_sets_sort_online">オンラインを先頭に並べ替え</string>
+    <plurals name="social_contact_sets_teleport_confirm_body">
+        <item quantity="other">%2$sのオンラインメンバー%1$d人にテレポートオファーを送信しますか？グリッドスパムを防ぐため送信頻度が制限されます。</item>
+    </plurals>
+    <string name="social_contact_sets_teleport_confirm_title">%1$s をテレポートしますか？</string>
+    <string name="social_contact_sets_teleport_message_label">テレポートメッセージ</string>
+    <string name="social_contact_sets_teleport_send">オファーを送信</string>
+    <plurals name="social_contact_sets_teleport_sent_feedback">
+        <item quantity="other">%1$d件のテレポートオファーを送信しました。</item>
+    </plurals>
+    <string name="social_contact_sets_teleport_set">セットをテレポート</string>
+    <string name="social_contact_sets_title">コンタクトセット</string>
     <string name="social_display_name_format_display_and_username">表示名(ユーザー名)</string>
     <string name="social_display_name_format_display_only">表示名だけ</string>
     <string name="social_display_name_format_legacy_only">レガシーのユーザー名のみ</string>
@@ -611,6 +651,7 @@
     <string name="social_voice_captions_copied">文字起こしをコピーしました</string>
     <string name="social_voice_captions_copy_action">文字起こしをコピー</string>
     <string name="social_voice_captions_copy_cd">音声の文字起こしをコピー</string>
+    <string name="social_voice_captions_cycle_position_cd">ライブ字幕の位置を切り替え</string>
     <string name="social_voice_captions_drag_cd">ライブ字幕オーバーレイをドラッグ</string>
     <string name="social_voice_captions_error_audio_interrupted">音声字幕のオーディオストリームが中断されました。</string>
     <string name="social_voice_captions_error_language_unavailable">端末内の音声言語パックが利用できません。</string>
@@ -618,6 +659,12 @@
     <string name="social_voice_captions_error_unavailable">ライブ字幕は一時的に利用できません。</string>
     <string name="social_voice_captions_hide_cd">ライブ字幕を非表示</string>
     <string name="social_voice_captions_listening">受信音声を聞き取っています…</string>
+    <string name="social_voice_captions_move_down">字幕を下へ移動</string>
+    <string name="social_voice_captions_move_up">字幕を上へ移動</string>
+    <string name="social_voice_captions_position_bottom">下部の位置</string>
+    <string name="social_voice_captions_position_default">標準の位置</string>
+    <string name="social_voice_captions_position_middle">中央の位置</string>
+    <string name="social_voice_captions_position_top">上部の位置</string>
     <string name="social_voice_captions_reset_position">字幕の位置をリセット</string>
     <string name="social_voice_captions_save_action">文字起こしを保存</string>
     <string name="social_voice_captions_save_cd">音声の文字起こしを保存</string>

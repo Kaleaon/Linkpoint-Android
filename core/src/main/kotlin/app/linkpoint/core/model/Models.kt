@@ -67,8 +67,10 @@ data class ChatEntry(
     val timestampMs: Long,
     /** Resolved conversation peer name (recipient on outgoing IMs, sender on incoming IMs). */
     val peerName: String? = null,
-    /** True when hydrated from persisted local chat logs rather than received live in this session. */
+    /** True when hydrated from persisted local chat logs or server history rather than received live in this session. */
     val isHistorical: Boolean = false,
+    /** Server-assigned UUIDv1 message identifier when known (e.g. Second Life 26.5 direct message history). */
+    val serverMessageId: String? = null,
 )
 
 /** Session-scoped unread chat counts derived from per-channel message ID read cursors. */
@@ -690,8 +692,10 @@ data class OutfitLinkDiff(
  *
  * - Ignores `AT_LINK_FOLDER` (`assetType == 25`) entries.
  * - Unwraps `AT_LINK` (`assetType == 24`) entries to their target `assetId` when present.
- * - Marks entries whose target UUID is not in [desiredTargetIds] — as well as duplicate links
- *   to the same target UUID — as [OutfitLinkDiff.staleLinkIds].
+ * - Marks `AT_LINK` (`assetType == 24`) entries whose target UUID is not in [desiredTargetIds] — as
+ *   well as duplicate links to the same target UUID — as [OutfitLinkDiff.staleLinkIds]. Non-link
+ *   items (`assetType != 24`) are never marked stale, though worn non-link items still satisfy
+ *   [desiredTargetIds] so duplicate links are not created for them.
  * - For kept `AT_LINK` entries (`assetType == 24`, non-null `assetId`, `id != assetId`) whose target
  *   UUID has an entry in [desiredDescriptions] that differs from the existing link's description,
  *   records an in-place [OutfitLinkDescriptionUpdate] in [OutfitLinkDiff.descriptionUpdates] instead
@@ -728,7 +732,9 @@ fun computeOutfitLinkDiff(
             }
             continue
         }
-        staleLinkIds += item.id
+        if (item.assetType == 24) {
+            staleLinkIds += item.id
+        }
     }
     val missingTargetIds = ArrayList<UUID>()
     for (desiredId in desiredUnique) {
@@ -2103,6 +2109,9 @@ object ParcelUpdateFlags {
 
     /** Sale listing fields only: `FOR_SALE` parcel flag, sale price, and authorized buyer UUID. */
     const val SALE: Long = PARCEL_FLAGS or SALE_PRICE or AUTH_BUYER_ID
+
+    /** Access and pass fields only: parcel flags, pass price (L$), and pass duration (hours). */
+    const val ACCESS: Long = PARCEL_FLAGS or PASS_PRICE or PASS_HOURS
 
     /** Entry pass selling fields only: `USE_PASS_LIST` parcel flag, pass price, and pass duration in hours. */
     const val PASS: Long = PARCEL_FLAGS or PASS_PRICE or PASS_HOURS

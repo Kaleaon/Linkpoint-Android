@@ -376,13 +376,12 @@ class PresenceInactivityAndAutoResponseSessionTest {
             val monoMs = AtomicLong(10_000L)
             val wallMs = AtomicLong(1_700_000_000_000L)
             val sc = testScope()
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = noHttp,
                 scope = sc,
                 clock = { wallMs.get() },
                 monotonicClock = { monoMs.get() },
                 reconnectProbeMs = 200L,
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             try {
                 session.connect(loginResult(sim))

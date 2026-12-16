@@ -9,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,6 +103,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -479,6 +479,7 @@ fun ChatLogHistorySheet(
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val logsEnabled by host.chatLogsEnabled.collectAsState()
+    val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val friends by host.session.friends.collectAsState()
     val groups by host.session.groups.collectAsState()
@@ -716,6 +717,14 @@ fun ChatLogHistorySheet(
                 modifier = Modifier.testTag("chat_logs_enable_switch"),
             )
 
+            ThemedSwitchRow(
+                title = "Sync Server Direct Message History",
+                summary = "Merge recent Second Life 1-to-1 IMs in session memory without writing to local logs",
+                checked = serverDmSyncEnabled,
+                onCheckedChange = { host.setServerDmHistorySyncEnabled(it) },
+                modifier = Modifier.testTag("server_dm_history_sync_switch"),
+            )
+
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -738,13 +747,9 @@ fun ChatLogHistorySheet(
             )
 
             if (channels.size > 1) {
-                Row(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ThemedFlowActionRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalSpacing = 6.dp,
                 ) {
                     for ((key, label) in channels) {
                         val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) "All (${window.totalStoredCount})" else label

@@ -1246,7 +1246,7 @@ object WorldRenderOptimization {
      * - `HIDDEN` faces use masked discard (`prim_lit_mask`).
      * - `OPAQUE` faces use `prim_lit` unless `fullbright` forces unlit opaque (`prim`).
      * - `MASK` faces use `prim_lit_mask` (including glowing masks via `uGlow` emissive additive)
-     *   unless `fullbright` routes them to the unlit blend shader (`prim_blend`).
+     *   unless `fullbright` routes them to the unlit masked shader (`prim_mask`).
      * - `BLEND` faces route to `prim_lit_blend` when not `fullbright` and [allowLitBlend] is true,
      *   falling back to `prim_blend` otherwise (e.g. fullbright faces or Battery Saver / Low-tier
      *   overdraw budget override).
@@ -1272,7 +1272,7 @@ object WorldRenderOptimization {
                 if (fullbright) FilamentFaceShader.UNLIT_OPAQUE else FilamentFaceShader.OPAQUE_LIT
 
             ResolvedAlphaKind.MASK ->
-                if (fullbright) FilamentFaceShader.UNLIT_BLEND else FilamentFaceShader.MASKED_LIT
+                if (fullbright) FilamentFaceShader.UNLIT_MASK else FilamentFaceShader.MASKED_LIT
 
             ResolvedAlphaKind.BLEND ->
                 if (!fullbright && allowLitBlend) FilamentFaceShader.BLEND_LIT else FilamentFaceShader.UNLIT_BLEND
@@ -1386,6 +1386,7 @@ object WorldRenderOptimization {
         ownerJellyDolled: Boolean,
         distSq: Float,
         maxDistanceMeters: Float,
+        attachmentPoint: Int = 0,
     ): Boolean {
         val isolated = filter.isolatedLocalId
         if (isolated != null) return localId == isolated
@@ -1402,6 +1403,7 @@ object WorldRenderOptimization {
             isSculpt = isSculpt,
             isPrim = isPrim,
             isMouselook = isMouselook,
+            attachmentPoint = attachmentPoint,
         )
     }
 }

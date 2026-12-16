@@ -295,6 +295,46 @@
     <string name="social_confirm_remove_account_action">删除账户</string>
     <string name="social_confirm_remove_account_message">删除\"%1$s\"(%2$s)和存储在这个设备上的任何键盘加密密码.</string>
     <string name="social_confirm_remove_account_title">删除已保存的账户吗 ?</string>
+    <string name="social_contact_sets_alerts_muted">已静音提醒</string>
+    <string name="social_contact_sets_alias_label">备注名（仅自己可见）</string>
+    <string name="social_contact_sets_alias_resident_name">居民名称：%1$s</string>
+    <string name="social_contact_sets_alias_section">私密备注</string>
+    <string name="social_contact_sets_all">全部</string>
+    <string name="social_contact_sets_clear">清除</string>
+    <string name="social_contact_sets_color_label">分组颜色</string>
+    <string name="social_contact_sets_conference">群聊会议</string>
+    <string name="social_contact_sets_delete">删除分组</string>
+    <string name="social_contact_sets_delete_confirm">要删除“%1$s”吗？该分组中的好友仍会保留在你的好友列表中。</string>
+    <string name="social_contact_sets_edit">编辑分组</string>
+    <string name="social_contact_sets_empty">还没有联系人分组。创建分组可为好友设置颜色标记、筛选上线提醒，并一键发起群聊会议。</string>
+    <string name="social_contact_sets_manage">管理分组</string>
+    <plurals name="social_contact_sets_member_count">
+        <item quantity="other">%1$d 名成员</item>
+    </plurals>
+    <string name="social_contact_sets_members">成员</string>
+    <string name="social_contact_sets_members_empty">尚未加载好友。</string>
+    <string name="social_contact_sets_name_label">分组名称</string>
+    <string name="social_contact_sets_name_placeholder">例如：密友、俱乐部成员</string>
+    <string name="social_contact_sets_new">新建分组</string>
+    <string name="social_contact_sets_no_friends_in_set">“%1$s”中没有符合此筛选条件的好友。</string>
+    <string name="social_contact_sets_notify_presence">上线提醒</string>
+    <string name="social_contact_sets_notify_presence_sub">为成员显示上线/离线提示和提示音</string>
+    <plurals name="social_contact_sets_online_count">
+        <item quantity="other">%1$d 人在线</item>
+    </plurals>
+    <string name="social_contact_sets_save">保存</string>
+    <string name="social_contact_sets_sort_online">在线优先排序</string>
+    <plurals name="social_contact_sets_teleport_confirm_body">
+        <item quantity="other">向 %2$s 的 %1$d 名在线成员发送传送邀请？为避免网格刷屏，邀请发送频率会受到限制。</item>
+    </plurals>
+    <string name="social_contact_sets_teleport_confirm_title">要传送 %1$s 吗？</string>
+    <string name="social_contact_sets_teleport_message_label">传送消息</string>
+    <string name="social_contact_sets_teleport_send">发送邀请</string>
+    <plurals name="social_contact_sets_teleport_sent_feedback">
+        <item quantity="other">已发送 %1$d 条传送邀请。</item>
+    </plurals>
+    <string name="social_contact_sets_teleport_set">传送分组</string>
+    <string name="social_contact_sets_title">联系人分组</string>
     <string name="social_display_name_format_display_and_username">显示名称( 用户名)</string>
     <string name="social_display_name_format_display_only">仅显示名称</string>
     <string name="social_display_name_format_legacy_only">仅保存后遗症用户名</string>
@@ -611,6 +651,7 @@
     <string name="social_voice_captions_copied">已复制文字记录</string>
     <string name="social_voice_captions_copy_action">复制文字记录</string>
     <string name="social_voice_captions_copy_cd">复制语音文字记录</string>
+    <string name="social_voice_captions_cycle_position_cd">切换实时字幕位置</string>
     <string name="social_voice_captions_drag_cd">拖动实时字幕浮层</string>
     <string name="social_voice_captions_error_audio_interrupted">语音字幕音频流已中断。</string>
     <string name="social_voice_captions_error_language_unavailable">设备端语音语言包不可用。</string>
@@ -618,6 +659,12 @@
     <string name="social_voice_captions_error_unavailable">实时字幕暂时不可用。</string>
     <string name="social_voice_captions_hide_cd">隐藏实时字幕</string>
     <string name="social_voice_captions_listening">正在监听远端语音…</string>
+    <string name="social_voice_captions_move_down">向下移动字幕</string>
+    <string name="social_voice_captions_move_up">向上移动字幕</string>
+    <string name="social_voice_captions_position_bottom">底部位置</string>
+    <string name="social_voice_captions_position_default">默认位置</string>
+    <string name="social_voice_captions_position_middle">中间位置</string>
+    <string name="social_voice_captions_position_top">顶部位置</string>
     <string name="social_voice_captions_reset_position">重置字幕位置</string>
     <string name="social_voice_captions_save_action">保存文字记录</string>
     <string name="social_voice_captions_save_cd">保存语音文字记录</string>

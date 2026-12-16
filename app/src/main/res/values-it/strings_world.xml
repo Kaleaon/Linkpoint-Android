@@ -690,6 +690,15 @@
     <string name="world_map_landmarks_resolving">Risoluzione coordinate…</string>
     <string name="world_map_landmarks_teleport">Teletrasporta</string>
     <string name="world_map_landmarks_unresolved">Coordinate in attesa — tocca Teletrasporta per usare il segnalibro</string>
+    <string name="world_map_legend_button_cd">Legenda mappa e livelli</string>
+    <string name="world_map_legend_layer_adult_events">Eventi per adulti</string>
+    <string name="world_map_legend_layer_general_events">Eventi generali</string>
+    <string name="world_map_legend_layer_infohubs">Infohub e telehub</string>
+    <string name="world_map_legend_layer_land_for_sale">Terreni in vendita</string>
+    <string name="world_map_legend_layer_moderate_events">Eventi moderati</string>
+    <string name="world_map_legend_layer_people">Persone</string>
+    <string name="world_map_legend_reset">Ripristina</string>
+    <string name="world_map_legend_title">Legenda e livelli mappa</string>
     <string name="world_map_mini_bookmark">Segnalibro</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teletrasporta a casa</string>
