@@ -332,6 +332,102 @@ object PlanarMirrorMath {
 }
 
 /**
+ * Pure-Kotlin state machine for scoping a single offscreen planar mirror texture and `proj * view`
+ * matrix to the single active mirror `localId`, while unbinding all secondary mirrors to the
+ * glossy IBL fallback (`uUseMirrorMap = 0f`) and supporting deferred retirement of despawned
+ * mirrors.
+ *
+ * Generic over [T] (Filament `Texture` in `:app`, lightweight token in `:core` unit tests) so
+ * multi-mirror transfer, newly created mirror scoping, unbind barriers, and retirement are
+ * verified directly by pure-JVM tests in `:core`.
+ */
+class PlanarMirrorBindingState<T : Any> {
+    var activeMirrorLocalId: Long? = null
+        private set
+    var currentTexture: T? = null
+        private set
+    val currentMatrix: FloatArray = FloatArray(16)
+    var hasCurrentMatrix: Boolean = false
+        private set
+    var currentStrength: Float = 1f
+        private set
+
+    /** True when a valid planar mirror texture, matrix, and active mirror ID are bound. */
+    val hasBoundMirror: Boolean
+        get() = currentTexture != null && hasCurrentMatrix && activeMirrorLocalId != null
+
+    /** True iff [mirrorLocalId] should currently sample the live planar mirror map. */
+    fun isActiveFor(mirrorLocalId: Long): Boolean = hasBoundMirror && activeMirrorLocalId == mirrorLocalId
+
+    /**
+     * Update the active planar mirror binding state.
+     *
+     * Returns `true` if the effective state changed and live mirror instances must be updated;
+     * returns `false` when the binding is unchanged (no-op fast path).
+     *
+     * Passing `texture = null`, `mirrorMatrix = null`, or `activeMirrorLocalId = null` clears the
+     * active mirror so every mirror instance reverts to glossy IBL (`uUseMirrorMap = 0f`).
+     */
+    fun update(
+        texture: T?,
+        mirrorMatrix: FloatArray?,
+        activeMirrorLocalId: Long?,
+        strength: Float = 1f,
+    ): Boolean {
+        val valid = texture != null && mirrorMatrix != null && mirrorMatrix.size >= 16 && activeMirrorLocalId != null
+        val effectiveActiveId = if (valid) activeMirrorLocalId else null
+        val effectiveTexture = if (valid) texture else null
+        val effectiveMatrix = if (valid) mirrorMatrix else null
+        val safeStrength = strength.coerceIn(0f, 2f)
+
+        val unchanged = effectiveTexture === currentTexture &&
+            effectiveActiveId == this.activeMirrorLocalId &&
+            (effectiveMatrix != null) == hasCurrentMatrix &&
+            abs(safeStrength - currentStrength) < 1e-4f &&
+            (effectiveMatrix == null || matricesClose(currentMatrix, effectiveMatrix))
+        if (unchanged) return false
+
+        this.activeMirrorLocalId = effectiveActiveId
+        this.currentTexture = effectiveTexture
+        this.currentStrength = safeStrength
+        if (effectiveMatrix != null) {
+            effectiveMatrix.copyInto(currentMatrix, destinationOffset = 0, startIndex = 0, endIndex = 16)
+            hasCurrentMatrix = true
+        } else {
+            hasCurrentMatrix = false
+        }
+        return true
+    }
+
+    /**
+     * Notify the state machine that [mirrorLocalId] has been retired (despawned or region cleared).
+     * Clears the active binding if [mirrorLocalId] was the currently bound mirror.
+     */
+    fun onMirrorRetired(mirrorLocalId: Long) {
+        if (activeMirrorLocalId == mirrorLocalId) {
+            activeMirrorLocalId = null
+            currentTexture = null
+            hasCurrentMatrix = false
+        }
+    }
+
+    /** Clear all cached binding state (for teardown). */
+    fun clear() {
+        activeMirrorLocalId = null
+        currentTexture = null
+        hasCurrentMatrix = false
+        currentStrength = 1f
+    }
+
+    private fun matricesClose(a: FloatArray, b: FloatArray): Boolean {
+        for (i in 0 until 16) {
+            if (abs(a[i] - b[i]) > 1e-5f) return false
+        }
+        return true
+    }
+}
+
+/**
  * Pure-Kotlin state machine for amortized 6-face local reflection probe cubemap capture with an
  * LRU cache of up to [maxCachedStaticProbes] static probes keyed by `localId`.
  *

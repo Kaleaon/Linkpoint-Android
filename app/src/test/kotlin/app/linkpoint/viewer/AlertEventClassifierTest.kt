@@ -17,6 +17,7 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -460,5 +461,24 @@ class AlertEventClassifierTest {
         assertTrue(classification.respectDoNotDisturb)
         assertEquals(AlertPriority.HIGH, classification.priority)
         assertEquals(UiSoundCooldownBucket.MCP_APPROVAL, classification.cooldownBucket)
+    }
+
+    @Test
+    fun `script teleport requests classify as high-priority ALERT on WORLD_ALERTS`() {
+        val request = ScriptTeleportRequestEvent(
+            objectName = "Region Teleporter",
+            simName = "Sandbox Cordova",
+            x = 128,
+            y = 64,
+            z = 26,
+        )
+        val classified = AlertEventClassifier.classifyScriptTeleportRequest(request)
+        assertEquals(UiSoundEffect.ALERT, classified.soundEffect)
+        assertEquals(UiSoundCategory.WORLD_EVENTS, classified.soundCategory)
+        assertEquals(AlertBackgroundChannel.WORLD_ALERTS, classified.backgroundChannel)
+        assertEquals(AlertPriority.HIGH, classified.priority)
+        assertEquals(UiSoundCooldownBucket.ALERT, classified.cooldownBucket)
+        assertNull(classified.senderId)
+        assertTrue(classified.respectDoNotDisturb)
     }
 }

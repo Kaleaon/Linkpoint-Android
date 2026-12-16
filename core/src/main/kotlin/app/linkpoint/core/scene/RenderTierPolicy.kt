@@ -28,6 +28,8 @@ data class RenderTierPolicy(
     val maxShadowMapSize: Int,
     /** Maximum Filament shadow filtering type permitted on this tier. */
     val maxShadowType: FilamentShadowType,
+    /** Maximum Filament `View.RenderQuality.hdrColorBuffer` precision permitted on this tier. */
+    val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.MEDIUM,
     /** Whether offscreen behind-water refraction passes are permitted on this tier. */
     val allowWaterRefraction: Boolean,
     /** Whether amortized local reflection probe cubemap capture is permitted on this tier. */
@@ -86,6 +88,7 @@ data class RenderTierPolicy(
             maxSunShadowCascades = CONSTRAINED_MAX_SUN_CASCADES,
             maxShadowMapSize = CONSTRAINED_MAX_SHADOW_MAP_SIZE,
             maxShadowType = FilamentShadowType.PCF,
+            hdrColorBufferQuality = FilamentQualityLevel.MEDIUM,
             allowWaterRefraction = false,
             allowHeavyPostAndAa = false,
             capOptionalPostFx = true,
@@ -105,6 +108,7 @@ data class RenderTierPolicy(
             maxSunShadowCascades = STANDARD_MAX_SUN_CASCADES,
             maxShadowMapSize = STANDARD_MAX_SHADOW_MAP_SIZE,
             maxShadowType = FilamentShadowType.PCSS,
+            hdrColorBufferQuality = FilamentQualityLevel.HIGH,
             allowWaterRefraction = true,
             allowHeavyPostAndAa = true,
             capOptionalPostFx = false,

@@ -24,8 +24,10 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.VSyncMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Cohesive feature controller for categorized settings backup, restore, scoped reset,
@@ -222,24 +224,43 @@ internal class ViewerHostSettingsBackupController(
         host.cacheAutoPurgeEnabled.value = targetAutoPurge
         host.cacheMinFreeDiskMb.value = targetMinFreeMb
         host.scope.launch(Dispatchers.IO) {
-            host.caches.setTotalLimitMb(targetLimitMb)
-            host.caches.setDiskSpacePolicy(
-                DiskSpacePolicy(
-                    minFreeDiskBytes = targetMinFreeMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
-                    autoPurgeEnabled = targetAutoPurge,
-                ),
-            )
-            for ((bucket, enabled) in bucketStates) {
-                host.caches.setBucketEnabled(bucket, enabled)
+            host.withGridCacheLock {
+                val previousStreamingEnabled = host.caches.isBucketEnabled(CacheBucket.STREAMING)
+                val previousStreamingLimitBytes = host.caches.bucketLimitBytes(CacheBucket.STREAMING)
+                host.caches.setTotalLimitMb(targetLimitMb)
+                host.caches.setDiskSpacePolicy(
+                    DiskSpacePolicy(
+                        minFreeDiskBytes = targetMinFreeMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
+                        autoPurgeEnabled = targetAutoPurge,
+                    ),
+                )
+                for ((bucket, enabled) in bucketStates) {
+                    host.caches.setBucketEnabled(bucket, enabled)
+                }
+                val newStreamingEnabled = host.caches.isBucketEnabled(CacheBucket.STREAMING)
+                val newStreamingLimitBytes = host.caches.bucketLimitBytes(CacheBucket.STREAMING)
+                val needsStreamReset =
+                    (!newStreamingEnabled && previousStreamingEnabled) ||
+                        newStreamingLimitBytes != previousStreamingLimitBytes ||
+                        host.streamingCache.streamingBytesUsed() > newStreamingLimitBytes
+                if (needsStreamReset) {
+                    withContext(Dispatchers.Main) { host.parcelAudio.releaseActivePlayersForCacheReset() }
+                }
+                try {
+                    host.streamingCache.reconfigure(
+                        newRootDir = host.caches.rootDirectory(),
+                        newStreamingLimitBytes = newStreamingLimitBytes,
+                        newDownloadsLimitBytes = host.caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+                        newStreamingEnabled = newStreamingEnabled,
+                        newDownloadsEnabled = host.caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+                    )
+                    host.cacheOverview.value = host.caches.overview()
+                } finally {
+                    if (needsStreamReset) {
+                        withContext(Dispatchers.Main + NonCancellable) { host.parcelAudio.reconnectActiveStreams() }
+                    }
+                }
             }
-            host.streamingCache.reconfigure(
-                newRootDir = host.caches.rootDirectory(),
-                newStreamingLimitBytes = host.caches.bucketLimitBytes(CacheBucket.STREAMING),
-                newDownloadsLimitBytes = host.caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
-                newStreamingEnabled = host.caches.isBucketEnabled(CacheBucket.STREAMING),
-                newDownloadsEnabled = host.caches.isBucketEnabled(CacheBucket.DOWNLOADS),
-            )
-            host.cacheOverview.value = host.caches.overview()
         }
     }
 
@@ -268,6 +289,31 @@ internal class ViewerHostSettingsBackupController(
                     toneUri = nextTone,
                 )
             }
+        }
+        val defaultRingtoneUri = runCatching {
+            android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)?.toString()
+        }.getOrNull()
+        val previousVoiceTone = normalizeNotificationToneUri(
+            toneUri = host.incomingVoiceCallRingtoneUri.value,
+            systemDefaultUri = defaultRingtoneUri,
+        )
+        val reloadedVoiceTone = normalizeNotificationToneUri(
+            toneUri = prefs.incomingVoiceCallRingtoneUri,
+            systemDefaultUri = defaultRingtoneUri,
+        )
+        host.incomingVoiceCallRingtoneUri.value = reloadedVoiceTone
+        if (previousVoiceTone != reloadedVoiceTone) {
+            val previousRevision = host.incomingVoiceCallChannelRevision.value
+                .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+            val nextRevision = previousRevision + 1
+            prefs.incomingVoiceCallChannelRevision = nextRevision
+            host.incomingVoiceCallChannelRevision.value = nextRevision
+            val _ = app.linkpoint.viewer.voice.VoiceCallNotifications.rotateIncomingCallChannel(
+                context = host.app,
+                previousRevision = previousRevision,
+                newRevision = nextRevision,
+                toneUri = reloadedVoiceTone,
+            )
         }
     }
 

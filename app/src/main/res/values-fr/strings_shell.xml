@@ -153,6 +153,8 @@
     <string name="more_outfits_subtitle">Looks, attaches &amp; forme</string>
     <string name="more_parcel_label">Gestion des terres et des parcelles</string>
     <string name="more_parcel_subtitle">Informations, médias et outils d\'accès Parcelle</string>
+    <string name="more_places_label">Lieux</string>
+    <string name="more_places_subtitle">Favoris, repères, historique, SLurl et destinations</string>
     <string name="more_report_abuse_label">Signaler des abus</string>
     <string name="more_report_abuse_subtitle">Signaler des cas de harcèlement, de deuil et de violations des droits de l\'homme</string>
     <string name="more_section_avatar_creation">Avatar &amp; Création</string>
@@ -166,6 +168,8 @@
     <string name="more_teleport_subtitle">Marques, histoire récente &amp; SLurl</string>
     <string name="more_transactions_label">Opérations &amp; L$</string>
     <string name="more_transactions_subtitle">Historique du paiement de la balance et de la session</string>
+    <string name="notif_channel_app_updates_desc">Notifications lorsqu\'une mise à jour téléchargée de Linkpoint est prête à être installée</string>
+    <string name="notif_channel_app_updates_name">Mises à jour de l\'application</string>
     <string name="notif_channel_mcp_approvals_desc">Alertes prioritaires pour approuver, refuser ou prolonger les demandes d’outils d’agent MCP en arrière-plan ou en mode Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">Approbations MCP</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
@@ -256,6 +260,7 @@
     <string name="service_title_disconnecting">%1$s · Déconnexion</string>
     <string name="service_title_reconnecting">%1$s · Reconnexion</string>
     <string name="service_title_reconnecting_grid">%1$s · Reconnexion (%2$s)</string>
+    <string name="shell_apply_action">Appliquer</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="one">Résolution du nom de l\'objet %1$d…</item>
         <item quantity="many">Résolution des noms d\'objets %1$d…</item>
@@ -314,6 +319,7 @@
     <string name="shell_bug_report_total_scanned_healthy_flagged">Total analysé : %1$s · Santé : %2$s · Flacon : %3$s</string>
     <string name="shell_bug_report_viewer">Affichage: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Que faisiez-vous ?</string>
+    <string name="shell_cancel_action">Annuler</string>
     <string name="shell_classic_app_file_view_world_help">Aide mondiale pour la vue des fichiers</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
@@ -542,6 +548,7 @@
     <string name="shell_notification_center_this_link_will_open_in">Ce lien s\'ouvrira dans votre navigateur de périphérique à l\'extérieur de Linkpoint. Vérifiez l\'hôte avant de continuer.</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecter au simulateur. Veuillez patienter jusqu\'à ce qu\'il soit connecté.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecter au simulateur. Les actions du simulateur s\'arrêtent jusqu\'à ce qu\'elles soient connectées.</string>
+    <string name="shell_redo_action">Rétablir</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menu de compte (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Un lien externe a demandé un téléport dans le monde vers cette région et les coordonnées. Confirmez à téléporter maintenant.</string>
@@ -593,6 +600,15 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voix (%1$s)</string>
     <string name="shell_root_voice_status_cd">Commandes vocales</string>
+    <string name="shell_slider_decrease_cd">Diminuer %1$s</string>
+    <string name="shell_slider_increase_cd">Augmenter %1$s</string>
+    <string name="shell_slider_numeric_dialog_label">Valeur</string>
+    <string name="shell_slider_numeric_dialog_range">Plage valide : %1$s à %2$s</string>
+    <string name="shell_slider_numeric_dialog_title">Définir %1$s</string>
+    <string name="shell_slider_numeric_error_invalid">Saisissez un nombre valide</string>
+    <string name="shell_slider_numeric_error_range">La valeur doit être comprise entre %1$s et %2$s</string>
+    <string name="shell_slider_reset_default_action">Réinitialiser %1$s par défaut</string>
+    <string name="shell_slider_value_pill_cd">Modifier la valeur de %1$s, actuellement %2$s</string>
     <string name="shell_slurl_webview_back_cd">Revenir à la page précédente</string>
     <string name="shell_slurl_webview_default_cd">Page web intégrée de la grille</string>
     <string name="shell_slurl_webview_loading">Chargement de la page…</string>
@@ -623,11 +639,14 @@
     <string name="shell_update_failed_title">La mise à jour a échoué</string>
     <string name="shell_update_install">Installer</string>
     <string name="shell_update_later">Plus tard</string>
+    <string name="shell_update_notification_body">Linkpoint %1$s est téléchargé. Appuyez pour installer.</string>
     <string name="shell_update_now">Mettre à jour</string>
     <string name="shell_update_open_settings">Ouvrir les paramètres</string>
     <string name="shell_update_permission_body">La mise à jour est téléchargée, mais Android a besoin de votre OK avant que Linkpoint puisse l\'installer. Ouvrez Paramètres, allumez \"Autoriser à partir de cette source\" pour Linkpoint, puis revenir ici et appuyez sur Installer.</string>
     <string name="shell_update_permission_title">Permettre à Linkpoint d\'installer des mises à jour</string>
     <string name="shell_update_please_wait">Attendez, s\'il vous plaît</string>
+    <string name="shell_update_ready_body">La mise à jour est téléchargée et vérifiée. Appuyez sur Installer pour ouvrir le programme d\'installation Android.</string>
+    <string name="shell_update_ready_title">Mise à jour prête</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s est prêt à être installé.</string>
     <string name="shell_update_retry">Réessayer</string>
     <string name="shell_update_skip_version">Sauter cette version</string>

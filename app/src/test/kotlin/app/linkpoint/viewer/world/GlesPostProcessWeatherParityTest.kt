@@ -2,6 +2,8 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraAtmosphere
+import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.env.WeatherEngine
@@ -397,5 +399,56 @@ class GlesPostProcessWeatherParityTest {
         assertTrue(stringsXml.contains("name=\"phototools_offscreen_disabled_es2\""))
         assertTrue(stringsXml.contains("name=\"phototools_offscreen_disabled_battery_saver\""))
         assertTrue(stringsXml.contains("name=\"phototools_dof_summary\""))
+    }
+
+    @Test
+    fun linearOffscreenUniformPoliciesClearColorsAndPostBloomSrgbEncodingStayConsistent() {
+        val offscreenMode = GlesPostBloomPass.resolveSceneColorSpace(usePostComposite = true)
+        assertTrue(offscreenMode.linearOutput)
+        assertFalse(offscreenMode.directToneMap)
+        assertEquals(1f, offscreenMode.linearOutputUniform, 1e-6f)
+        assertEquals(0f, offscreenMode.toneMapEnabledUniform, 1e-6f)
+
+        val directMode = GlesPostBloomPass.resolveSceneColorSpace(usePostComposite = false)
+        assertFalse(directMode.linearOutput)
+        assertTrue(directMode.directToneMap)
+        assertEquals(0f, directMode.linearOutputUniform, 1e-6f)
+        assertEquals(1f, directMode.toneMapEnabledUniform, 1e-6f)
+
+        // Clear colors decode sRGB -> linear only when writing to linear offscreen sceneFbo.
+        val worldSkySrgb = floatArrayOf(0.55f, 0.72f, 0.92f)
+        val linearWorldClear = resolveGlesClearColor(StudioBackdropMode.WORLD, worldSkySrgb, linearOutput = true)
+        assertEquals(DynamicSH.srgbToLinear(0.55).toFloat(), linearWorldClear[0], 1e-5f)
+        assertEquals(DynamicSH.srgbToLinear(0.72).toFloat(), linearWorldClear[1], 1e-5f)
+        assertEquals(DynamicSH.srgbToLinear(0.92).toFloat(), linearWorldClear[2], 1e-5f)
+
+        val linearChromaClear = resolveGlesClearColor(StudioBackdropMode.CHROMA_GREEN, worldSkySrgb, linearOutput = true)
+        assertEquals(DynamicSH.srgbToLinear(StudioBackdropMode.CHROMA_GREEN.clearR.toDouble()).toFloat(), linearChromaClear[0], 1e-5f)
+        assertEquals(DynamicSH.srgbToLinear(StudioBackdropMode.CHROMA_GREEN.clearG.toDouble()).toFloat(), linearChromaClear[1], 1e-5f)
+        assertEquals(DynamicSH.srgbToLinear(StudioBackdropMode.CHROMA_GREEN.clearB.toDouble()).toFloat(), linearChromaClear[2], 1e-5f)
+
+        // POST_BLOOM runs applyToneMap on linear HDR and encodes output with linearToSrgb before framebuffer 0.
+        for (useEs3 in listOf(true, false)) {
+            val label = if (useEs3) "ES3" else "ES2"
+            val postBloomFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.POST_BLOOM, useEs3 = useEs3).fragmentSource
+            assertTrue("$label POST_BLOOM must define linearToSrgb", "vec3 linearToSrgb(vec3 c)" in postBloomFs)
+            assertTrue(
+                "$label POST_BLOOM must apply linearToSrgb after applyToneMap",
+                "linearToSrgb(applyToneMap(col, uToneMapper))" in postBloomFs,
+            )
+        }
+
+        // Neutral post-composite brightness matches direct Env.toneMapSky across daytime sky radiance samples.
+        for (radiance in doubleArrayOf(0.25, 0.60, 1.20)) {
+            val directSkySrgb = Env.toneMapSky(doubleArrayOf(radiance, radiance, radiance))[0]
+            val neutralLinear = ((radiance / (1.0 + radiance * 0.65)) * 1.18).coerceIn(0.0, 1.0)
+            val compositeSkySrgb = DynamicSH.linearToSrgb(neutralLinear)
+            assertEquals(
+                "Neutral post-composite sky brightness must closely match direct Env.toneMapSky at radiance=$radiance",
+                directSkySrgb,
+                compositeSkySrgb,
+                0.04,
+            )
+        }
     }
 }

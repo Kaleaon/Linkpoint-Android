@@ -148,6 +148,8 @@
     <string name="more_outfits_subtitle">Looks, Attachments &amp; Shape</string>
     <string name="more_parcel_label">Land- und Paketadministrator</string>
     <string name="more_parcel_subtitle">Paket-Infos, Medien &amp; Access Tools</string>
+    <string name="more_places_label">Orte</string>
+    <string name="more_places_subtitle">Favoriten, Landmarken, Verlauf, SLurl &amp; Reiseziele</string>
     <string name="more_report_abuse_label">Missbrauch melden</string>
     <string name="more_report_abuse_subtitle">Melden Sie Belästigung, Trauer und TOS-Verstöße</string>
     <string name="more_section_avatar_creation">Avatar &amp; Erstellung</string>
@@ -161,6 +163,8 @@
     <string name="more_teleport_subtitle">Sehenswürdigkeiten, jüngere Geschichte &amp; SLurl</string>
     <string name="more_transactions_label">Transaktionen &amp; L$</string>
     <string name="more_transactions_subtitle">Balance &amp; Session Zahlungshistorie</string>
+    <string name="notif_channel_app_updates_desc">Benachrichtigungen, wenn ein heruntergeladenes Linkpoint-Update zur Installation bereitsteht</string>
+    <string name="notif_channel_app_updates_name">App-Updates</string>
     <string name="notif_channel_mcp_approvals_desc">Wichtige Benachrichtigungen zum Genehmigen, Ablehnen oder Verlängern ausstehender MCP-Agent-Tool-Anfragen im Hintergrund oder Bild-in-Bild-Modus</string>
     <string name="notif_channel_mcp_approvals_name">MCP-Genehmigungen</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
@@ -251,6 +255,7 @@
     <string name="service_title_disconnecting">%1$s · Trenne Verbindung</string>
     <string name="service_title_reconnecting">%1$s · Verbinde neu</string>
     <string name="service_title_reconnecting_grid">%1$s · Verbinde neu (%2$s)</string>
+    <string name="shell_apply_action">Anwenden</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="one">%1$d Objektname auflösen…</item>
         <item quantity="other">%1$d-Objektnamen auflösen…</item>
@@ -307,6 +312,7 @@
     <string name="shell_bug_report_total_scanned_healthy_flagged">Gescannt: %1$s · Gesund: %2$s · Gekennzeichnet: %3$s</string>
     <string name="shell_bug_report_viewer">Zuschauer: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Was hast du gemacht? (optional)</string>
+    <string name="shell_cancel_action">Abbrechen</string>
     <string name="shell_classic_app_file_view_world_help">File View Welt Hilfe</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
@@ -534,6 +540,7 @@
     <string name="shell_notification_center_this_link_will_open_in">Dieser Link öffnet sich in Ihrem Gerätebrowser außerhalb von Linkpoint. Überprüfen Sie den Host, bevor Sie fortfahren.</string>
     <string name="shell_reconnecting_action_unavailable">Bitte warten Sie, bis der Simulator angeschlossen ist.</string>
     <string name="shell_reconnecting_simulator_notice">Wiederanschließen an den Simulator: Die Simulator-Aktionen halten an, bis sie angeschlossen sind.</string>
+    <string name="shell_redo_action">Wiederholen</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Kontomenü (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Ein externer Link verlangte eine In-World-Teleportierung in diese Region und koordinierte sie.</string>
@@ -584,6 +591,15 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Stimme (%1$s)</string>
     <string name="shell_root_voice_status_cd">Sprachsteuerung</string>
+    <string name="shell_slider_decrease_cd">%1$s verringern</string>
+    <string name="shell_slider_increase_cd">%1$s erhöhen</string>
+    <string name="shell_slider_numeric_dialog_label">Wert</string>
+    <string name="shell_slider_numeric_dialog_range">Gültiger Bereich: %1$s bis %2$s</string>
+    <string name="shell_slider_numeric_dialog_title">%1$s festlegen</string>
+    <string name="shell_slider_numeric_error_invalid">Gültige Zahl eingeben</string>
+    <string name="shell_slider_numeric_error_range">Wert muss zwischen %1$s und %2$s liegen</string>
+    <string name="shell_slider_reset_default_action">%1$s auf Standard zurücksetzen</string>
+    <string name="shell_slider_value_pill_cd">Wert für %1$s bearbeiten, aktuell %2$s</string>
     <string name="shell_slurl_webview_back_cd">Zur vorherigen Seite zurückkehren</string>
     <string name="shell_slurl_webview_default_cd">Eingebettete Grid-Webseite</string>
     <string name="shell_slurl_webview_loading">Seite wird geladen…</string>
@@ -613,11 +629,14 @@
     <string name="shell_update_failed_title">Update fehlgeschlagen</string>
     <string name="shell_update_install">Installieren</string>
     <string name="shell_update_later">Später</string>
+    <string name="shell_update_notification_body">Linkpoint %1$s wurde heruntergeladen. Zum Installieren tippen.</string>
     <string name="shell_update_now">Update jetzt</string>
     <string name="shell_update_open_settings">Offene Einstellungen</string>
     <string name="shell_update_permission_body">Das Update wird heruntergeladen, aber Android benötigt Ihr OK, bevor Linkpoint es installieren kann. Öffnen Sie die Einstellungen, schalten Sie \"Aus dieser Quelle zulassen\" für Linkpoint ein, kommen Sie dann hierher zurück und tippen Sie auf Installieren.</string>
     <string name="shell_update_permission_title">Ermöglichen Sie Linkpoint die Installation von Updates</string>
     <string name="shell_update_please_wait">Bitte warten Sie</string>
+    <string name="shell_update_ready_body">Das Update wurde heruntergeladen und überprüft. Tippe auf Installieren, um das Android-Installationsprogramm zu öffnen.</string>
+    <string name="shell_update_ready_title">Update bereit</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s ist bereit zur Installation.</string>
     <string name="shell_update_retry">Erneut versuchen</string>
     <string name="shell_update_skip_version">Skip diese Version</string>

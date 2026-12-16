@@ -59,6 +59,8 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -113,7 +115,7 @@ internal fun InventoryMediaPreviewSheet(
     val assetId: UUID? = resolved.assetId?.takeIf { it != Messages.NULL_UUID }
     val audioSettings by host.audioSettings.collectAsState()
     val connectionState by host.session.state.collectAsState()
-    val localPreviewSoundId by host.soundController.localPreviewSoundId.collectAsState()
+    val localPreviewSoundId by host.inventorySoundPreview.playingSoundId.collectAsState()
 
     var soundLoadState by remember(assetId, kind) {
         mutableStateOf<SoundAssetLoadState>(
@@ -132,7 +134,7 @@ internal fun InventoryMediaPreviewSheet(
 
     fun stopAllPreviews(sendWorldAnimStop: Boolean) {
         if (kind == InventoryMediaPreviewKind.SOUND) {
-            host.soundController.stopLocalPreview()
+            host.inventorySoundPreview.stop()
         } else {
             val localAvatarId = activeLocalAnimAvatarId
             if (localAvatarId != null) {
@@ -254,7 +256,7 @@ internal fun InventoryMediaPreviewSheet(
                 if (kind == InventoryMediaPreviewKind.SOUND) {
                     if (!audioSettings.effectiveSoundOn) {
                         transientNotice = PreviewPlaybackNotice.SOUND_MUTED
-                    } else if (host.soundController.playLocalPreview(validAssetId)) {
+                    } else if (host.inventorySoundPreview.play(validAssetId)) {
                         transientNotice = PreviewPlaybackNotice.LOCAL_SOUND
                     }
                 } else {
@@ -279,7 +281,7 @@ internal fun InventoryMediaPreviewSheet(
                 if (!isConnected) {
                     transientNotice = PreviewPlaybackNotice.DISCONNECTED
                 } else if (kind == InventoryMediaPreviewKind.SOUND) {
-                    host.soundController.stopLocalPreview()
+                    host.inventorySoundPreview.stop()
                     if (host.session.playSoundInWorld(validAssetId)) {
                         transientNotice = PreviewPlaybackNotice.WORLD_SOUND
                     } else {
@@ -353,6 +355,9 @@ internal fun InventoryMediaPreviewSheetContent(
     onAddToAo: (() -> Unit)?,
     onMoreActions: () -> Unit,
 ) {
+    val performUiAudio = rememberUiAudioPerformer()
+    val playPrimaryInteractionSound = kind != InventoryMediaPreviewKind.SOUND
+    val playStopInteractionSound = !(kind == InventoryMediaPreviewKind.SOUND && playbackNotice == PreviewPlaybackNotice.LOCAL_SOUND)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -569,6 +574,7 @@ internal fun InventoryMediaPreviewSheetContent(
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                playInteractionSound = playPrimaryInteractionSound,
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -599,6 +605,7 @@ internal fun InventoryMediaPreviewSheetContent(
                 ),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                playInteractionSound = playPrimaryInteractionSound,
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -629,6 +636,7 @@ internal fun InventoryMediaPreviewSheetContent(
                 contentColor = MaterialTheme.colorScheme.error,
             ),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            playInteractionSound = playStopInteractionSound,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
@@ -660,7 +668,10 @@ internal fun InventoryMediaPreviewSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .clickable(role = Role.Button, onClick = onAddToAo)
+                    .clickable(role = Role.Button) {
+                        onAddToAo()
+                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    }
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .testTag("inventory_preview_add_to_ao"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -690,7 +701,10 @@ internal fun InventoryMediaPreviewSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
-                .clickable(role = Role.Button, onClick = onMoreActions)
+                .clickable(role = Role.Button) {
+                    onMoreActions()
+                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                }
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .testTag("inventory_preview_more_actions"),
             verticalAlignment = Alignment.CenterVertically,

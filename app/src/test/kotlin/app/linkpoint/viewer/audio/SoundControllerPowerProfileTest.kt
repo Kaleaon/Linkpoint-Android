@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.AoAnimEntry
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.AoProfile
+import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.voice.VoiceSessionState
@@ -208,6 +209,90 @@ class SoundControllerPowerProfileTest {
         advanceTimeBy(30_000L)
         runCurrent()
         assertEquals("Foreground return must resume exact standCycleSeconds wakeups", 4, wakeups.get())
+
+        job.cancel()
+    }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun aoStandCycleSchedulerPerformsZeroWakeupsWhileYieldedToHudAoAndResumesWhenCleared(): Unit = runTest {
+        val stand1 = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 1")
+        val stand2 = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 2")
+        val twoStandProfile = AoProfile(
+            enabled = true,
+            activeSetId = "s1",
+            sets = listOf(
+                AoSet(
+                    id = "s1",
+                    name = "Daily",
+                    slots = mapOf(AoSlot.STAND to listOf(stand1, stand2)),
+                    standCycleSeconds = 30,
+                    yieldToHudAo = true,
+                ),
+            ),
+        )
+
+        val connectionState = MutableStateFlow(ConnectionState.CONNECTED)
+        val powerProfile = MutableStateFlow(BackgroundPowerProfile.FOREGROUND)
+        val aoProfile = MutableStateFlow(twoStandProfile)
+        val locomotion = MutableStateFlow(AoLocomotionState())
+        val aoRuntime = MutableStateFlow(
+            AoRuntimeState(
+                enabled = true,
+                hudAoConflictDetected = true,
+                hudAoConflictSourceName = "Firestorm HUD AO",
+                yieldedToHudAo = true,
+            ),
+        )
+        var simulatedRemainingMs = 0L
+        val wakeups = AtomicInteger(0)
+
+        val job = launch {
+            runAoStandCycleScheduler(
+                connectionState = connectionState,
+                powerProfile = powerProfile,
+                aoProfile = aoProfile,
+                locomotion = locomotion,
+                aoRuntime = aoRuntime,
+                remainingDelayMs = { simulatedRemainingMs },
+            ) {
+                wakeups.incrementAndGet()
+            }
+        }
+        runCurrent()
+
+        // 1. While yieldedToHudAo is true and remainingStandCycleMs returns 0L, zero wakeups must occur.
+        advanceTimeBy(300_000L)
+        runCurrent()
+        assertEquals("Yielded HUD AO must perform zero wakeups even when remainingDelayMs is 0L", 0, wakeups.get())
+
+        // 2. When HUD conflict clears, stand cycling resumes cleanly on the next cycle interval.
+        simulatedRemainingMs = 30_000L
+        aoRuntime.value = aoRuntime.value.copy(
+            hudAoConflictDetected = false,
+            hudAoConflictSourceName = null,
+            yieldedToHudAo = false,
+        )
+        runCurrent()
+        advanceTimeBy(29_999L)
+        runCurrent()
+        assertEquals("Must not wake before standCycleSeconds deadline after resuming", 0, wakeups.get())
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals("Must wake once at 30s deadline after HUD yield clears", 1, wakeups.get())
+
+        // 3. Re-entering HUD yield with remainingDelayMs = 0L cancels the loop immediately with zero wakeups.
+        simulatedRemainingMs = 0L
+        aoRuntime.value = aoRuntime.value.copy(
+            hudAoConflictDetected = true,
+            hudAoConflictSourceName = "Firestorm HUD AO",
+            yieldedToHudAo = true,
+        )
+        runCurrent()
+        advanceTimeBy(300_000L)
+        runCurrent()
+        assertEquals("Re-entering HUD yield must immediately suppress all wakeups", 1, wakeups.get())
 
         job.cancel()
     }

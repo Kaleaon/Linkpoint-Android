@@ -12,6 +12,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RadarPresenceEvent
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +51,7 @@ class ForegroundAlertRouter(
     private val radarPresenceEvents: SharedFlow<RadarPresenceEvent> = MutableSharedFlow(),
     private val shouldPlayRadarPresenceSound: (RadarPresenceEvent) -> Boolean = { false },
     private val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
+    private val scriptTeleportRequests: SharedFlow<ScriptTeleportRequestEvent> = MutableSharedFlow(),
     private val isGroupMuted: (UUID) -> Boolean = { false },
     private val mcpPendingApprovals: StateFlow<List<McpPendingApproval>> = MutableStateFlow(emptyList()),
     private val isMcpApprovalsEnabled: () -> Boolean = { true },
@@ -69,6 +71,7 @@ class ForegroundAlertRouter(
         observeGroupNotices()
         observeRadarPresence()
         observeMcpPendingApprovals()
+        observeScriptTeleportRequests()
     }
 
     /**
@@ -369,6 +372,14 @@ class ForegroundAlertRouter(
                     }
                 }
                 activeApprovalIds = currentIds
+            }
+        }
+    }
+
+    private fun observeScriptTeleportRequests() {
+        val _ = scope.launch {
+            scriptTeleportRequests.collect { request ->
+                dispatch(AlertEventClassifier.classifyScriptTeleportRequest(request))
             }
         }
     }
