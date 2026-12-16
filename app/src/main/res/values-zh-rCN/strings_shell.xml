@@ -221,6 +221,11 @@
     <string name="report_abuse_title">举报虐待</string>
     <string name="service_action_mute_audio">静音世界音频</string>
     <string name="service_action_unmute_audio">取消静音世界音频</string>
+    <string name="service_live_update_chip_teleport">传送中…</string>
+    <string name="service_live_update_chip_voice">语音</string>
+    <string name="service_live_update_chip_voice_connecting">语音…</string>
+    <string name="service_live_update_chip_voice_listen_only">仅收听</string>
+    <string name="service_live_update_chip_voice_muted">已静音</string>
     <string name="service_status_audio_muted">世界音频已静音</string>
     <string name="service_status_connected">已连接</string>
     <string name="service_status_connecting_grid">正在连接到网格…</string>
@@ -329,7 +334,7 @@
     <string name="shell_grid_splash_start_destination_selected">开始选中的目的地</string>
     <string name="shell_grid_splash_status">现况:%1$s</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">点击下面的任何目的地或 SLurl 链接来设置您的登录区域 。</string>
-    <string name="shell_grid_splash_tap_visit_this_location_or">Tap \"Visit this location\" 或任何二生肖:///hop://链接从登录开始.</string>
+    <string name="shell_grid_splash_tap_visit_this_location_or">轻触 \"访问此位置\" 或任意 secondlife:// / hop:// 链接即可在登录时直接前往。</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">此网格不发布网页溅出页。 请检查网格信息标签中的活网格端点 。</string>
     <string name="shell_grid_splash_web_dialog_subtitle">点按任意 SLurl 链接以选择您的起始位置</string>
     <string name="shell_grid_splash_webview_cd">%1$s 欢迎页面</string>
@@ -357,7 +362,7 @@
     <string name="shell_login_add_grid_failed_error">无法添加自定义网格</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass —— 网格访问</string>
     <string name="shell_login_agree_tos_checkbox">我同意所登录网格的服务条款</string>
-    <string name="shell_login_ahern_128_128_30_or">Ahern/128/30 或 二生肖活生肖://.</string>
+    <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 或 secondlife://…</string>
     <string name="shell_login_avatar_name">神通名称</string>
     <string name="shell_login_back_cd">返回</string>
     <string name="shell_login_before_logging_in_read_the">在登录之前,请阅读%1$s在其网站上公布的《服务条款》。</string>
@@ -607,6 +612,12 @@
     <string name="shell_update_retry">重试</string>
     <string name="shell_update_skip_version">跳过此版本</string>
     <string name="shell_update_up_to_date">最新版本是V%1$s,请检查url=值 (帮助).</string>
+    <string name="system_dialog_experience_allow">允许</string>
+    <string name="system_dialog_experience_block">屏蔽</string>
+    <string name="system_dialog_experience_id_label">体验 ID：%1$s</string>
+    <string name="system_dialog_experience_ignore">忽略</string>
+    <string name="system_dialog_experience_object_label">对象：%1$s</string>
+    <string name="system_dialog_experience_permission_explanation">允许此体验后，其脚本可在不再询问的情况下为您的化身播放动画、附加临时对象、控制镜头以及传送您。</string>
     <string name="tab_chat">聊天</string>
     <string name="tab_friends">好友</string>
     <string name="tab_inventory">物品栏</string>

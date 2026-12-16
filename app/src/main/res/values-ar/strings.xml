@@ -120,6 +120,7 @@
     <string name="group_bans_panel_subtitle">المقيمون الممنوعون من الانضمام أو العودة إلى هذه المجموعة</string>
     <string name="group_bans_panel_title">المقيمون المحظورون</string>
     <string name="group_charter_section">الميثاق</string>
+    <string name="group_chat_muted_cd">دردشة المجموعة مكتومة</string>
     <string name="group_create_charter_label">الميثاق</string>
     <string name="group_create_confirm_action">دفع L$100 وإنشاء</string>
     <string name="group_create_confirm_body">أكد إنشاء \"%1$s\". ستفرض Second Life رسوماً قدرها L$100 لإنشاء المجموعة.</string>
@@ -158,6 +159,41 @@
     <string name="group_invite_search_hint">ابحث عن اسم مقيم…</string>
     <string name="group_invite_send">إرسال Invite</string>
     <string name="group_invite_title">عضو دعوة</string>
+    <string name="group_land_accounting_current_balance">الرصيد الحالي</string>
+    <string name="group_land_accounting_details_empty">لا توجد بنود مفصلة لهذه الفترة.</string>
+    <string name="group_land_accounting_land_dir_fees">رسوم الأراضي والدليل</string>
+    <string name="group_land_accounting_loading">جارٍ تحميل بيانات المحاسبة…</string>
+    <string name="group_land_accounting_next_period_cd">الفترة التالية</string>
+    <string name="group_land_accounting_no_permission_body">لا يتضمن دورك في هذه المجموعة صلاحية عرض محاسبة L$ الخاصة بالمجموعة.</string>
+    <string name="group_land_accounting_no_permission_title">المحاسبة مقيدة</string>
+    <string name="group_land_accounting_panel_title">محاسبة L$ للمجموعة</string>
+    <string name="group_land_accounting_period_current">الأسبوع الحالي</string>
+    <string name="group_land_accounting_period_weeks_ago">قبل %1$d أسبوع</string>
+    <string name="group_land_accounting_prev_period_cd">الفترة السابقة</string>
+    <string name="group_land_accounting_projected_stipend">العائد المتوقع</string>
+    <string name="group_land_accounting_sales_empty">لا توجد معاملات لهذه الفترة.</string>
+    <string name="group_land_accounting_stipend_per_member">%1$s / عضو</string>
+    <string name="group_land_accounting_tab_details">التفاصيل</string>
+    <string name="group_land_accounting_tab_planning">التخطيط</string>
+    <string name="group_land_accounting_tab_sales">المبيعات</string>
+    <string name="group_land_accounting_total_credits">إجمالي الإيرادات</string>
+    <string name="group_land_accounting_total_debits">إجمالي المصروفات</string>
+    <string name="group_land_apply_button">تطبيق</string>
+    <string name="group_land_area_sqm">%1$s م²</string>
+    <string name="group_land_contribution_invalid">أدخل عدداً صحيحاً من الأمتار المربعة (0 أو أكثر).</string>
+    <string name="group_land_contribution_saved">تم إرسال تحديث المساهمة إلى المحاكي.</string>
+    <string name="group_land_metric_available">متاح</string>
+    <string name="group_land_metric_contributed">مساهم به</string>
+    <string name="group_land_metric_in_use">قيد الاستخدام</string>
+    <string name="group_land_parcels_empty">لا تملك هذه المجموعة أي قطع أراضٍ.</string>
+    <string name="group_land_parcels_loading">جارٍ تحميل أراضي المجموعة…</string>
+    <string name="group_land_parcels_panel_title">أراضي المجموعة</string>
+    <string name="group_land_parcels_panel_title_count">أراضي المجموعة (%1$d)</string>
+    <string name="group_land_refresh_button">تحديث</string>
+    <string name="group_land_teleport_button">انتقال فوري</string>
+    <string name="group_land_teleport_failed">تعذر الانتقال الفوري إلى هذه القطعة.</string>
+    <string name="group_land_tier_panel_title">مساهمة الأراضي والمستوى</string>
+    <string name="group_land_your_contribution_label">مساهمتك (م²)</string>
     <string name="group_member_actions_cd">إجراءات العضو</string>
     <plurals name="group_member_count">
         <item quantity="zero">لا يوجد أعضاء (%1$d)</item>
@@ -174,6 +210,23 @@
     <string name="group_members_loading">قائمة أعضاء تحديد الموقع</string>
     <string name="group_membership_default_title">العضوية</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
+    <string name="group_mute_chip_cd">كتم أو تأجيل دردشة المجموعة</string>
+    <string name="group_mute_chip_label">كتم</string>
+    <string name="group_mute_option_15m">تأجيل 15 دقيقة</string>
+    <string name="group_mute_option_1h">تأجيل ساعة واحدة</string>
+    <string name="group_mute_option_indefinite">كتم إلى أجل غير مسمى</string>
+    <string name="group_mute_option_unmute">إلغاء الكتم</string>
+    <string name="group_mute_option_until_relog">كتم حتى إعادة تسجيل الدخول</string>
+    <string name="group_mute_status_indefinite">مكتوم</string>
+    <plurals name="group_mute_status_snoozed_short">
+        <item quantity="zero">مؤجّل %1$d د</item>
+        <item quantity="one">مؤجّل %1$d د</item>
+        <item quantity="two">مؤجّل %1$d د</item>
+        <item quantity="few">مؤجّل %1$d د</item>
+        <item quantity="many">مؤجّل %1$d د</item>
+        <item quantity="other">مؤجّل %1$d د</item>
+    </plurals>
+    <string name="group_mute_status_until_relog">حتى إعادة الدخول</string>
     <string name="group_post_notice_attachment_label">ملحق المخزون (اختياري)</string>
     <string name="group_post_notice_attachment_none">لا شيء</string>
     <string name="group_post_notice_body">الرسالة</string>
@@ -184,6 +237,19 @@
     <string name="group_post_notice_send">إرسال إشعار</string>
     <string name="group_post_notice_subject">الموضوع</string>
     <string name="group_post_notice_title">الإشعار بمجموعات الوظائف</string>
+    <string name="group_pref_mute_chat">كتم دردشة المجموعة</string>
+    <string name="group_pref_mute_chat_cd">كتم أو تأجيل دردشة المجموعة لـ %1$s</string>
+    <string name="group_pref_mute_status_active">التنبيهات نشطة</string>
+    <string name="group_pref_mute_status_indefinite">مكتوم إلى أجل غير مسمى</string>
+    <plurals name="group_pref_mute_status_snoozed">
+        <item quantity="zero">مؤجّل (متبقي %1$d دقيقة)</item>
+        <item quantity="one">مؤجّل (متبقي دقيقة واحدة - %1$d)</item>
+        <item quantity="two">مؤجّل (متبقي دقيقتان - %1$d)</item>
+        <item quantity="few">مؤجّل (متبقي %1$d دقائق)</item>
+        <item quantity="many">مؤجّل (متبقي %1$d دقيقة)</item>
+        <item quantity="other">مؤجّل (متبقي %1$d دقيقة)</item>
+    </plurals>
+    <string name="group_pref_mute_status_until_relog">مؤجّل حتى إعادة تسجيل الدخول</string>
     <string name="group_pref_receive_notices">الإشعارات الجماعية المتلقاة</string>
     <string name="group_pref_receive_notices_desc">تقديم إشعارات وملحقات واردة من هذه المجموعة</string>
     <string name="group_pref_show_in_profile">عرض في الصورة العامة</string>
@@ -239,6 +305,7 @@
         <item quantity="other">البحث في %1$d عضو…</item>
     </plurals>
     <string name="group_tab_bans">المحظورون</string>
+    <string name="group_tab_land_and_money">الأراضي و L$</string>
     <string name="group_tab_members">الأعضاء</string>
     <string name="group_tab_notices">الإشعارات</string>
     <string name="group_tab_overview">لمحة عامة</string>
@@ -402,7 +469,7 @@
         <item quantity="many">تمت فهرسة %1$d عنصرًا</item>
         <item quantity="other">تمت فهرسة %1$d عنصر</item>
     </plurals>
-    <string name="inventory_indexing_progress">(%1$d/%2$d)</string>
+    <string name="inventory_indexing_progress">جارٍ فهرسة المجلدات (%1$d/%2$d)…</string>
     <string name="inventory_load_failed">لا يمكن تحميل هذا الملف</string>
     <string name="inventory_multi_select_clear">خالي</string>
     <plurals name="inventory_multi_select_count">
@@ -426,7 +493,7 @@
     <string name="inventory_properties_everyone_copy">إسمح للجميع بالنسخ</string>
     <string name="inventory_properties_for_sale">للبيع</string>
     <string name="inventory_properties_group_copy">حصة مع المجموعة (نسخة)</string>
-    <string name="inventory_properties_group_everyone">المجموعة \" الجميع \"</string>
+    <string name="inventory_properties_group_everyone">المجموعة والجميع</string>
     <string name="inventory_properties_identifiers">المعرّفات</string>
     <string name="inventory_properties_item_uuid">UUID للعنصر</string>
     <string name="inventory_properties_next_owner">الرخصة التالية للمالك</string>
@@ -439,7 +506,7 @@
     <string name="inventory_properties_sale_contents">المحتويات</string>
     <string name="inventory_properties_sale_copy">نسخ</string>
     <string name="inventory_properties_sale_none">ليس للبيع</string>
-    <string name="inventory_properties_sale_original">Original: ENGLISH</string>
+    <string name="inventory_properties_sale_original">الأصلي</string>
     <string name="inventory_properties_sale_price">السعر (L$)</string>
     <string name="inventory_properties_save">انقذ التغييرات</string>
     <string name="inventory_properties_save_failed">لا يمكن أن ينقذ ممتلكات المواد.</string>
@@ -648,7 +715,7 @@
     <string name="phototools_action_uploading">تحميل…</string>
     <string name="phototools_backend_battery_saver">%1$s · موفر البطارية</string>
     <string name="phototools_backend_filament_full">Filament · التكافؤ الكامل</string>
-    <string name="phototools_backend_gles2_direct">%1$s ; Direct Mode</string>
+    <string name="phototools_backend_gles2_direct">%1$s · الوضع المباشر</string>
     <string name="phototools_backend_gles_full">%1$s · التكافؤ الكامل</string>
     <string name="phototools_dof_summary">حساسات الوقت الحقيقي غير واضحة للصور</string>
     <string name="phototools_error_unknown">خطأ غير معروف</string>

@@ -56,7 +56,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -113,6 +112,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -122,18 +122,21 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
 import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.voice.VoiceAudioRoute
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
@@ -1627,6 +1630,7 @@ fun ChatVoiceBar(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val pack = LocalLinkpointLayout.current
+    val performUiAudio = rememberUiAudioPerformer()
 
     fun joinSpatialIfIdle(listenOnlyJoin: Boolean) {
         if (listenOnlyJoin) {
@@ -1831,16 +1835,22 @@ fun ChatVoiceBar(
                             when {
                                 moderatorMuted -> Unit
 
-                                listenOnly -> requestMicAndEnableSpeaking()
+                                listenOnly -> {
+                                    performUiAudio(UiInteractionSound.SELECTION_TICK)
+                                    requestMicAndEnableSpeaking()
+                                }
 
-                                else -> when (nextChatVoiceMode(mode)) {
-                                    ChatVoiceMode.SPEAKING -> requestMicAndEnableSpeaking()
+                                else -> {
+                                    performUiAudio(UiInteractionSound.SELECTION_TICK)
+                                    when (nextChatVoiceMode(mode)) {
+                                        ChatVoiceMode.SPEAKING -> requestMicAndEnableSpeaking()
 
-                                    ChatVoiceMode.PTT_READY -> host.setVoicePttEnabled(true)
+                                        ChatVoiceMode.PTT_READY -> host.setVoicePttEnabled(true)
 
-                                    ChatVoiceMode.MUTED -> {
-                                        host.setVoicePttEnabled(false)
-                                        voice.setMicrophoneMuted(true)
+                                        ChatVoiceMode.MUTED -> {
+                                            host.setVoicePttEnabled(false)
+                                            voice.setMicrophoneMuted(true)
+                                        }
                                     }
                                 }
                             }
@@ -1884,7 +1894,10 @@ fun ChatVoiceBar(
                     .clip(look.chipShape)
                     .clickable(
                         role = Role.Button,
-                        onClick = onOpenControls,
+                        onClick = {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
+                            onOpenControls()
+                        },
                     )
                     .semantics {
                         contentDescription = channelCd
@@ -1988,12 +2001,15 @@ fun ChatVoiceBar(
                             enabled = !moderatorMuted,
                             role = Role.Button,
                             onClick = {
-                                when {
-                                    moderatorMuted -> Unit
-                                    listenOnly -> requestMicAndEnableSpeaking()
-                                    pttEnabled -> voice.toggleUserPttState()
-                                    micMuted -> requestMicAndEnableSpeaking()
-                                    else -> voice.setMicrophoneMuted(true)
+                                if (!moderatorMuted) {
+                                    val nextMuted = !effectiveMuted
+                                    LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
+                                    when {
+                                        listenOnly -> requestMicAndEnableSpeaking()
+                                        pttEnabled -> voice.toggleUserPttState()
+                                        micMuted -> requestMicAndEnableSpeaking()
+                                        else -> voice.setMicrophoneMuted(true)
+                                    }
                                 }
                             },
                         )
@@ -2232,7 +2248,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(
+                ThemedIconButton(
                     onClick = onCopyTranscript,
                     enabled = state.hasTranscript,
                     modifier = Modifier
@@ -2246,7 +2262,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                IconButton(
+                ThemedIconButton(
                     onClick = onSaveTranscript,
                     enabled = state.hasTranscript,
                     modifier = Modifier
@@ -2260,7 +2276,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                IconButton(
+                ThemedIconButton(
                     onClick = onHideCaptions,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

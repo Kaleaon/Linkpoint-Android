@@ -178,11 +178,15 @@ import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.data.GroupChatSilenceState
+import app.linkpoint.viewer.data.GroupSilenceDuration
+import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OutfitLookbookStore
+import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
@@ -911,6 +915,43 @@ class ViewerHost(
         prefs.biometricSavedAccountUnlockEnabled = enabled
         biometricSavedAccountUnlockEnabled.value = enabled
     }
+    private val groupChatSilenceLock = Any()
+    private val _groupChatSilence = MutableStateFlow(
+        GroupChatSilenceState(persisted = prefs.loadGroupChatMuteRules()),
+    )
+
+    /** Single reactive source of truth for per-group chat mute and timed snooze rules. */
+    val groupChatSilence: StateFlow<GroupChatSilenceState> = _groupChatSilence.asStateFlow()
+
+    /** Evaluates whether [groupId] is silenced at [nowMs], lazily pruning expired timed snoozes. */
+    fun isGroupMuted(
+        groupId: UUID,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = groupSilenceRule(groupId, nowMs) != null
+
+    /** Returns the active [GroupSilenceRule] for [groupId] at [nowMs], lazily pruning expired timed snoozes. */
+    fun groupSilenceRule(
+        groupId: UUID,
+        nowMs: Long = System.currentTimeMillis(),
+    ): GroupSilenceRule? {
+        val snapshot = _groupChatSilence.value
+        if (!snapshot.hasExpiredPersisted(nowMs)) {
+            return snapshot.activeRuleFor(groupId, nowMs)
+        }
+        val pruned = synchronized(groupChatSilenceLock) {
+            val current = _groupChatSilence.value
+            if (!current.hasExpiredPersisted(nowMs)) {
+                current
+            } else {
+                val next = current.pruneExpired(nowMs)
+                prefs.saveGroupChatMuteRules(next.persisted, nowMs = nowMs)
+                _groupChatSilence.value = next
+                next
+            }
+        }
+        return pruned.activeRuleFor(groupId, nowMs)
+    }
+
     val session = ViewerSession(
         http, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
@@ -922,6 +963,7 @@ class ViewerHost(
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,
         monotonicClock = SystemClock::elapsedRealtime,
+        isGroupMuted = { isGroupMuted(it) },
         endpointPolicy = endpointPolicy,
         initialDisplayNameFormat = prefs.displayNameFormat,
         deviceTier = deviceTier,
@@ -1225,6 +1267,7 @@ class ViewerHost(
             )
         },
         keywordMatcherProvider = ::currentKeywordMatcher,
+        isGroupMuted = { isGroupMuted(it) },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -1815,6 +1858,7 @@ class ViewerHost(
         notifyRadarAlerts = notifyRadarAlerts,
         keywordMatcherProvider = ::currentKeywordMatcher,
         sessionScopeProvider = ::activeDirectReplySessionScope,
+        isGroupMuted = { isGroupMuted(it) },
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -1836,15 +1880,25 @@ class ViewerHost(
         displayPowerMonitor.updatePictureInPictureMode(inPip)
     }
 
+    internal fun effectiveConnectionState(): ConnectionState = resolveForegroundServiceConnectionState(
+        connectionState = session.state.value,
+        loginInProgress = loginUi.value is LoginUi.Working,
+        autoReconnectActive = isAutoReconnectActive(),
+    )
+
     private fun syncPowerWifiLock(
         state: ConnectionState = session.state.value,
         keepWifi: Boolean = keepWifiOn.value,
         agentPaused: Boolean = session.isAgentPaused.value,
         voiceContinuityActive: Boolean = session.voice.voiceContinuityActive.value,
+        loginInProgress: Boolean = loginUi.value is LoginUi.Working,
+        autoReconnectActive: Boolean = isAutoReconnectActive(),
     ) {
-        val sessionActive = state == ConnectionState.CONNECTED ||
-            state == ConnectionState.CONNECTING ||
-            state == ConnectionState.RECONNECTING
+        val sessionActive = isEffectiveSessionActive(
+            connectionState = state,
+            loginInProgress = loginInProgress,
+            autoReconnectActive = autoReconnectActive,
+        )
         powerAndWifiLocks.syncWifiLock(
             keepWifiOn = keepWifi,
             sessionActive = sessionActive,
@@ -1941,6 +1995,7 @@ class ViewerHost(
             serviceRunning = ViewerService.isRunning,
             loginInProgress = loginUi.value is LoginUi.Working,
             autoReconnectState = autoReconnectState.value,
+            autoReconnectActive = isAutoReconnectActive(),
             onStartService = if (foregroundEligible) {
                 { statusText ->
                     syncForegroundService(
@@ -1985,11 +2040,13 @@ class ViewerHost(
     private fun syncForegroundService(
         statusOverride: String? = null,
         foregroundEligible: Boolean = appInForeground.value,
+        autoReconnectActive: Boolean = isAutoReconnectActive(),
     ) {
         val st = resolveForegroundServiceConnectionState(
             connectionState = session.state.value,
             loginInProgress = loginUi.value is LoginUi.Working,
             autoReconnectState = autoReconnectState.value,
+            autoReconnectActive = autoReconnectActive,
         )
         val vs = session.voice.state.value
         val pa = parcelAudio.state.value
@@ -2695,7 +2752,9 @@ class ViewerHost(
                     seenNonDisconnectedState = true
                 }
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
-                syncPowerWifiLock(state = st)
+                if (st != ConnectionState.DISCONNECTED) {
+                    syncPowerWifiLock(state = st)
+                }
                 reconnectWakeLockHeld = syncReconnectWakeLockForState(
                     state = st,
                     currentlyHeld = reconnectWakeLockHeld,
@@ -2777,6 +2836,9 @@ class ViewerHost(
                     }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
+                    if (seenNonDisconnectedState) {
+                        clearUntilRelogGroupSnoozes()
+                    }
                     chatHydrationJob?.cancel()
                     chatHydrationJob = null
                     session.clearHistoricalChat()
@@ -2795,6 +2857,10 @@ class ViewerHost(
                             !lastDisconnectWasKick &&
                             canAutoReconnect()
                     val willAutoReconnect = reconnectAlreadyScheduled || canStartAutoReconnect
+                    syncPowerWifiLock(
+                        state = st,
+                        autoReconnectActive = willAutoReconnect,
+                    )
                     val drainedQueuedIds = if (!willAutoReconnect) {
                         val drained = if (userInitiatedLogout) {
                             outboundChatQueue.clear()
@@ -2861,8 +2927,11 @@ class ViewerHost(
                         sharedRenderPool.clear()
                     }
                     if (canStartAutoReconnect) {
-                        syncForegroundService(statusOverride = "Reconnecting…")
                         scheduleAutoReconnect()
+                        syncForegroundService(
+                            statusOverride = "Reconnecting…",
+                            autoReconnectActive = willAutoReconnect,
+                        )
                     }
                     wasConnected = false
                 }
@@ -3245,6 +3314,7 @@ class ViewerHost(
         // Keep ViewerService foreground notification status synchronized with auto-reconnect state.
         scope.launch {
             autoReconnectState.collect { st ->
+                syncPowerWifiLock(autoReconnectActive = isAutoReconnectStateActive(st))
                 when (st) {
                     is AutoReconnectState.WaitingForNetwork -> syncForegroundService(statusOverride = "Waiting for network…")
 
@@ -3379,23 +3449,17 @@ class ViewerHost(
             }
         }
         // Route incoming WebRTC voice call alerts respecting Do Not Disturb, the Incoming Voice Calls
-        // toggle, foreground/background state, and foreground Silence actions.
+        // toggle, foreground/background state, OS audio policy readiness/updates, and foreground
+        // Silence actions.
         scope.launch {
-            kotlinx.coroutines.flow.combine(
-                session.voice.incomingCall,
-                session.doNotDisturb,
-                notifyIncomingVoiceCalls,
-                appInForeground,
-                silencedIncomingCallId,
-            ) { incoming, dnd, notifyCalls, inForeground, silencedId ->
-                IncomingCallAlertSnapshot(
-                    incoming = incoming,
-                    doNotDisturb = dnd,
-                    notifyIncomingVoiceCalls = notifyCalls,
-                    appInForeground = inForeground,
-                    silencedCallId = silencedId,
-                )
-            }.collect { snap ->
+            incomingCallAlertSnapshots(
+                incomingCall = session.voice.incomingCall,
+                doNotDisturb = session.doNotDisturb,
+                notifyIncomingVoiceCalls = notifyIncomingVoiceCalls,
+                appInForeground = appInForeground,
+                silencedIncomingCallId = silencedIncomingCallId,
+                audioPolicyState = systemAudioPolicyGate.policyState,
+            ).collect { snap ->
                 val incoming = snap.incoming
                 if (incoming == null || (snap.silencedCallId != null && snap.silencedCallId != incoming.callId)) {
                     if (silencedIncomingCallId.value != null) {
@@ -3408,6 +3472,7 @@ class ViewerHost(
                     notifyIncomingVoiceCalls = snap.notifyIncomingVoiceCalls,
                     appInForeground = snap.appInForeground,
                     silencedCallId = snap.silencedCallId,
+                    audioPolicyWarm = snap.audioPolicyState.isCacheWarm,
                 )
                 withContext(Dispatchers.Main) {
                     when (mode) {
@@ -3417,6 +3482,10 @@ class ViewerHost(
                                 notificationTonePreview.stop()
                                 incomingCallRingtone.start(incoming.callId)
                             }
+                        }
+
+                        IncomingCallAlertMode.PENDING_POLICY_WARMUP -> {
+                            incomingCallRingtone.stop()
                         }
 
                         IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
@@ -3555,14 +3624,6 @@ class ViewerHost(
         val mediaActive: Boolean,
         val nowPlayingBanner: String?,
         val masterMuted: Boolean,
-    )
-
-    private data class IncomingCallAlertSnapshot(
-        val incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
-        val doNotDisturb: Boolean,
-        val notifyIncomingVoiceCalls: Boolean,
-        val appInForeground: Boolean,
-        val silencedCallId: String?,
     )
 
     fun silenceIncomingCallRingtone() {
@@ -3750,6 +3811,7 @@ class ViewerHost(
         retainedRemember = remember
         activeEndpointPolicy.set(endpointPolicyForGrid(grid))
         loginUi.value = LoginUi.Working
+        syncPowerWifiLock(loginInProgress = true)
         lastDisconnectNotice.value = null
         userInitiatedLogout = false
         if (shouldSyncForegroundServiceAtLoginStart(
@@ -3914,6 +3976,9 @@ class ViewerHost(
                 if (loginJob === kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]) {
                     loginJob = null
                 }
+                if (loginUi.value !is LoginUi.NeedsMfa) {
+                    syncPowerWifiLock()
+                }
             }
         }
     }
@@ -4045,6 +4110,7 @@ class ViewerHost(
         avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
         contacts.value = prefs.loadContacts(targetKey)
         chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(targetKey)
+        reloadPersistedGroupChatSilence(targetKey, clearUntilRelog = true)
         val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(targetKey)
         rlvaTrustedOwners.value = reloadedRlvaOwners
         val reloadedLovenseConfig = prefs.loadLovenseConfig(targetKey)
@@ -4419,7 +4485,7 @@ class ViewerHost(
         )
     }
 
-    private fun isAutoReconnectActive(): Boolean = autoReconnectState.value.let { it != AutoReconnectState.Idle && it !is AutoReconnectState.Exhausted }
+    private fun isAutoReconnectActive(): Boolean = isAutoReconnectStateActive(autoReconnectState.value)
 
     private fun updateForegroundServiceStatus(status: String) {
         syncForegroundService(statusOverride = status)
@@ -4714,6 +4780,7 @@ class ViewerHost(
         notificationDrawerOpen.value = false
         placesDrawerOpen.value = false
         assetBlacklistStore.clearTemporary()
+        clearUntilRelogGroupSnoozes()
         pendingMapRegionQuery.value = null
         clearSessionNotifications()
         silencedIncomingCallId.value = null
@@ -6547,7 +6614,12 @@ class ViewerHost(
     }
 
     fun updateRenderBackendStatus(status: RenderBackendStatus) {
-        renderBackendStatus.value = status
+        renderBackendStatus.update { current ->
+            RenderBackendProbe.mergeRenderBackendStatus(
+                current = current,
+                incoming = status,
+            )
+        }
     }
 
     internal fun refreshRenderBackendCapabilityAsync(): kotlinx.coroutines.Job = scope.launch(Dispatchers.Default) {
@@ -6558,19 +6630,14 @@ class ViewerHost(
             prefs = prefs,
         )
         renderBackendStatus.update { current ->
-            if (current.vulkanCapability == vulkanCapability) {
-                current
-            } else if (current.fallbackOccurred && current.vulkanCapability.gpuRenderer.isNotBlank()) {
-                current
-            } else {
-                RenderBackendProbe.evaluatePreFlight(
-                    requested = renderEngineBackend.value,
-                    glesMajor = major,
-                    glesMinor = minor,
-                    filamentApiPreference = filamentGraphicsApi.value,
-                    vulkanCapability = vulkanCapability,
-                ).copy(noticeDismissed = current.noticeDismissed)
-            }
+            RenderBackendProbe.mergeAsyncCapabilityRefresh(
+                current = current,
+                requestedBackend = renderEngineBackend.value,
+                filamentApiPreference = filamentGraphicsApi.value,
+                glesMajor = major,
+                glesMinor = minor,
+                vulkanCapability = vulkanCapability,
+            )
         }
         val probedRenderer = vulkanCapability.gpuRenderer.trim()
         val updatedProfile = _deviceHardwareProfile.updateAndGet { current ->
@@ -6824,6 +6891,7 @@ class ViewerHost(
                 val _ = outfitLookbookStore.clearGrid(removedCacheKey)
                 refreshOutfitLookbookState()
                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
+                val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                 cacheOverview.value = caches.overview()
             }
         }
@@ -7504,6 +7572,99 @@ class ViewerHost(
         setChatTranslationThreadAuto(threadId, threadId !in chatTranslationAutoThreadIds.value)
     }
 
+    /** Silence group chat alerts, notifications, and unread badges for [groupId] with [duration]. */
+    fun silenceGroup(
+        groupId: UUID,
+        duration: GroupSilenceDuration,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        synchronized(groupChatSilenceLock) {
+            val pruned = _groupChatSilence.value.pruneExpired(nowMs)
+            val next = when (duration) {
+                GroupSilenceDuration.UNTIL_RELOG -> {
+                    val nextPersisted = pruned.persisted - groupId
+                    prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
+                    GroupChatSilenceState(
+                        persisted = nextPersisted,
+                        untilRelog = pruned.untilRelog + groupId,
+                    )
+                }
+
+                GroupSilenceDuration.INDEFINITE -> {
+                    val nextPersisted = pruned.persisted + (groupId to PersistedGroupSilence.Indefinite)
+                    prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
+                    GroupChatSilenceState(
+                        persisted = nextPersisted,
+                        untilRelog = pruned.untilRelog - groupId,
+                    )
+                }
+
+                GroupSilenceDuration.FIFTEEN_MINUTES,
+                GroupSilenceDuration.ONE_HOUR,
+                -> {
+                    val durationMs = duration.durationMs ?: 0L
+                    val nextPersisted = pruned.persisted + (groupId to PersistedGroupSilence.SnoozedUntil(nowMs + durationMs))
+                    prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
+                    GroupChatSilenceState(
+                        persisted = nextPersisted,
+                        untilRelog = pruned.untilRelog - groupId,
+                    )
+                }
+            }
+            _groupChatSilence.value = next
+        }
+        backgroundNotifications.clearGroupChat(groupId)
+        session.refreshChatUnreadState()
+    }
+
+    /** Immediately restore foreground sounds, background notifications, and unread badges for [groupId]. */
+    fun unmuteGroup(
+        groupId: UUID,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        synchronized(groupChatSilenceLock) {
+            val pruned = _groupChatSilence.value.pruneExpired(nowMs)
+            val nextPersisted = pruned.persisted - groupId
+            prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
+            _groupChatSilence.value = GroupChatSilenceState(
+                persisted = nextPersisted,
+                untilRelog = pruned.untilRelog - groupId,
+            )
+        }
+        session.refreshChatUnreadState()
+    }
+
+    internal fun clearUntilRelogGroupSnoozes() {
+        val cleared = synchronized(groupChatSilenceLock) {
+            val current = _groupChatSilence.value
+            if (current.untilRelog.isEmpty()) {
+                false
+            } else {
+                _groupChatSilence.value = current.copy(untilRelog = emptySet())
+                true
+            }
+        }
+        if (cleared) {
+            session.refreshChatUnreadState()
+        }
+    }
+
+    internal fun reloadPersistedGroupChatSilence(
+        gridScope: String,
+        clearUntilRelog: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        synchronized(groupChatSilenceLock) {
+            val reloaded = prefs.loadGroupChatMuteRules(gridScope = gridScope, nowMs = nowMs)
+            val currentUntilRelog = if (clearUntilRelog) emptySet() else _groupChatSilence.value.untilRelog
+            _groupChatSilence.value = GroupChatSilenceState(
+                persisted = reloaded,
+                untilRelog = currentUntilRelog,
+            )
+        }
+        session.refreshChatUnreadState()
+    }
+
     fun setChatTranslationWifiOnly(wifiOnly: Boolean) {
         prefs.chatTranslationWifiOnly = wifiOnly
         chatTranslationWifiOnly.value = wifiOnly
@@ -7974,21 +8135,49 @@ internal fun formatAutoReconnectStatusText(state: AutoReconnectState): String? =
 }
 
 /**
- * Resolves the effective [ConnectionState] for [ViewerService] notifications and reconciliation.
- * While `LoginClient.login()` is in flight (`loginInProgress == true`) and the session has not yet
- * entered `CONNECTING`, treats `DISCONNECTED` as `CONNECTING` so the foreground notification shows
- * connecting status without publishing online presence. While auto-reconnect is active and no login
- * request is in progress, treats `DISCONNECTED` as `RECONNECTING` so foreground service protection
- * and status remain intact between reconnect attempts.
+ * Returns `true` when [state] represents an active auto-reconnect lifecycle (`WaitingForNetwork`,
+ * `Scheduled`, or `Attempting`), and `false` for terminal/inactive states (`Idle`, `Exhausted`).
+ */
+internal fun isAutoReconnectStateActive(state: AutoReconnectState): Boolean = state.isActive
+
+/**
+ * Resolves the effective [ConnectionState] for [ViewerService] notifications, Wi-Fi lock policy,
+ * and reconciliation. While auto-reconnect is active (`autoReconnectActive == true`, defaulting to
+ * `autoReconnectState.isActive`) and the live transport is `DISCONNECTED`, treats `DISCONNECTED`
+ * as `RECONNECTING` so foreground service protection, Wi-Fi locks, and reconnecting titles remain
+ * intact across waits, backoffs, and reconnect login attempts. Otherwise, while
+ * `LoginClient.login()` is in flight (`loginInProgress == true`), treats `DISCONNECTED` as
+ * `CONNECTING` so the foreground notification shows connecting status without publishing online
+ * presence.
  */
 internal fun resolveForegroundServiceConnectionState(
     connectionState: ConnectionState,
-    loginInProgress: Boolean,
+    loginInProgress: Boolean = false,
     autoReconnectState: AutoReconnectState = AutoReconnectState.Idle,
+    autoReconnectActive: Boolean = autoReconnectState.isActive,
 ): ConnectionState = when {
+    connectionState == ConnectionState.DISCONNECTED && autoReconnectActive -> ConnectionState.RECONNECTING
     connectionState == ConnectionState.DISCONNECTED && loginInProgress -> ConnectionState.CONNECTING
-    connectionState == ConnectionState.DISCONNECTED && autoReconnectState.isActive -> ConnectionState.RECONNECTING
     else -> connectionState
+}
+
+/**
+ * Returns `true` when the resolved effective connection state should keep session power/Wi-Fi
+ * locks active (`CONNECTED`, `CONNECTING`, or `RECONNECTING`).
+ */
+internal fun isEffectiveSessionActive(
+    connectionState: ConnectionState,
+    loginInProgress: Boolean = false,
+    autoReconnectActive: Boolean = false,
+): Boolean {
+    val effectiveState = resolveForegroundServiceConnectionState(
+        connectionState = connectionState,
+        loginInProgress = loginInProgress,
+        autoReconnectActive = autoReconnectActive,
+    )
+    return effectiveState == ConnectionState.CONNECTED ||
+        effectiveState == ConnectionState.CONNECTING ||
+        effectiveState == ConnectionState.RECONNECTING
 }
 
 /**
@@ -8004,8 +8193,8 @@ internal fun shouldStopForegroundServiceOnLoginAbort(
 
 /**
  * Reconciles [ViewerService] on foreground return when the session is [ConnectionState.CONNECTING],
- * [ConnectionState.RECONNECTING], or [ConnectionState.CONNECTED] (or when a login request or
- * auto-reconnect loop is active while [connectionState] is still [ConnectionState.DISCONNECTED]).
+ * [ConnectionState.RECONNECTING], or [ConnectionState.CONNECTED] (or when auto-reconnect or a
+ * login request is active while [connectionState] is still [ConnectionState.DISCONNECTED]).
  * If [ViewerService] is not yet running, invokes [onStartService] before [onSync] so backgrounded
  * sessions recover foreground service protection immediately on foreground return.
  * Extracted as an internal top-level helper so pure-JVM tests can verify the exact gating.
@@ -8015,6 +8204,7 @@ internal fun reconcileForegroundServiceOnForegroundReturn(
     serviceRunning: Boolean = ViewerService.isRunning,
     loginInProgress: Boolean = false,
     autoReconnectState: AutoReconnectState = AutoReconnectState.Idle,
+    autoReconnectActive: Boolean = autoReconnectState.isActive,
     onStartService: ((statusText: String) -> Unit)? = null,
     onSync: (statusText: String) -> Unit,
 ): Boolean {
@@ -8022,6 +8212,7 @@ internal fun reconcileForegroundServiceOnForegroundReturn(
         connectionState = connectionState,
         loginInProgress = loginInProgress,
         autoReconnectState = autoReconnectState,
+        autoReconnectActive = autoReconnectActive,
     )
     val statusText = when (effectiveState) {
         ConnectionState.CONNECTING -> "Connecting…"
@@ -8191,7 +8382,48 @@ internal suspend fun awaitReconnectAttempt(
 internal enum class IncomingCallAlertMode {
     NONE,
     FOREGROUND_RINGTONE,
+    PENDING_POLICY_WARMUP,
     BACKGROUND_NOTIFICATION,
+}
+
+internal data class IncomingCallAlertSnapshot(
+    val incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
+    val doNotDisturb: Boolean,
+    val notifyIncomingVoiceCalls: Boolean,
+    val appInForeground: Boolean,
+    val silencedCallId: String?,
+    val audioPolicyState: SystemAudioPolicyGate.PolicyState = SystemAudioPolicyGate.PolicyState(
+        isCacheWarm = true,
+        revision = 0L,
+    ),
+)
+
+internal fun incomingCallAlertSnapshots(
+    incomingCall: kotlinx.coroutines.flow.Flow<app.linkpoint.core.voice.IncomingVoiceCall?>,
+    doNotDisturb: kotlinx.coroutines.flow.Flow<Boolean>,
+    notifyIncomingVoiceCalls: kotlinx.coroutines.flow.Flow<Boolean>,
+    appInForeground: kotlinx.coroutines.flow.Flow<Boolean>,
+    silencedIncomingCallId: kotlinx.coroutines.flow.Flow<String?>,
+    audioPolicyState: kotlinx.coroutines.flow.Flow<SystemAudioPolicyGate.PolicyState>,
+): kotlinx.coroutines.flow.Flow<IncomingCallAlertSnapshot> {
+    val base = kotlinx.coroutines.flow.combine(
+        incomingCall,
+        doNotDisturb,
+        notifyIncomingVoiceCalls,
+        appInForeground,
+        silencedIncomingCallId,
+    ) { incoming, dnd, notifyCalls, inForeground, silencedId ->
+        IncomingCallAlertSnapshot(
+            incoming = incoming,
+            doNotDisturb = dnd,
+            notifyIncomingVoiceCalls = notifyCalls,
+            appInForeground = inForeground,
+            silencedCallId = silencedId,
+        )
+    }
+    return kotlinx.coroutines.flow.combine(base, audioPolicyState) { snap, policyState ->
+        snap.copy(audioPolicyState = policyState)
+    }
 }
 
 /** Returns true only when an incoming voice call is ringing and Do Not Disturb is off. */
@@ -8215,7 +8447,8 @@ internal fun matchesIncomingCallForAccept(
 
 /**
  * Resolves how an incoming WebRTC voice call should alert the user based on in-app Do Not Disturb,
- * the Incoming Voice Calls preference, foreground/background state, and foreground Silence state.
+ * the Incoming Voice Calls preference, foreground/background state, OS audio policy readiness, and
+ * foreground Silence state.
  */
 internal fun resolveIncomingCallAlertMode(
     incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
@@ -8223,13 +8456,18 @@ internal fun resolveIncomingCallAlertMode(
     notifyIncomingVoiceCalls: Boolean,
     appInForeground: Boolean,
     silencedCallId: String?,
+    audioPolicyWarm: Boolean = true,
 ): IncomingCallAlertMode {
     if (!shouldShowIncomingVoiceCallNotification(incoming, doNotDisturb) || !notifyIncomingVoiceCalls) {
         return IncomingCallAlertMode.NONE
     }
     if (silencedCallId != null && silencedCallId == incoming?.callId) return IncomingCallAlertMode.NONE
     return if (appInForeground) {
-        IncomingCallAlertMode.FOREGROUND_RINGTONE
+        if (audioPolicyWarm) {
+            IncomingCallAlertMode.FOREGROUND_RINGTONE
+        } else {
+            IncomingCallAlertMode.PENDING_POLICY_WARMUP
+        }
     } else {
         IncomingCallAlertMode.BACKGROUND_NOTIFICATION
     }

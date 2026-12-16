@@ -231,6 +231,11 @@
     <string name="report_abuse_title">Relate Abuso</string>
     <string name="service_action_mute_audio">Silenciar áudio do mundo</string>
     <string name="service_action_unmute_audio">Reativar áudio do mundo</string>
+    <string name="service_live_update_chip_teleport">Telep…</string>
+    <string name="service_live_update_chip_voice">Voz</string>
+    <string name="service_live_update_chip_voice_connecting">Voz…</string>
+    <string name="service_live_update_chip_voice_listen_only">Ouvir</string>
+    <string name="service_live_update_chip_voice_muted">Mudo</string>
     <string name="service_status_audio_muted">Áudio do mundo silenciado</string>
     <string name="service_status_connected">Conectado</string>
     <string name="service_status_connecting_grid">Conectando à grade…</string>
@@ -258,7 +263,7 @@
     </plurals>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Envie-o para o ponto final de relatório, questões do GitHub, downloads ou inspecionar detalhes.</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">Coletor de Bugs HTTPS Endpoint</string>
-    <string name="shell_bug_report_capabilities">[%1$s] %2$s</string>
+    <string name="shell_bug_report_capabilities">Capacidades (%1$s): %2$s</string>
     <string name="shell_bug_report_circuit">Circuito: %1$s</string>
     <string name="shell_bug_report_clear">Afastem-se.</string>
     <string name="shell_bug_report_clear_all">Tudo limpo.</string>
@@ -343,7 +348,7 @@
     <string name="shell_grid_splash_start_destination_selected">Iniciar destino selecionado</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Toque em qualquer destino ou SLurl link abaixo para definir sua região de login.</string>
-    <string name="shell_grid_splash_tap_visit_this_location_or">Toque em \"Visite este local\" ou em qualquer segunda vida:// / hop:// link para começar no login.</string>
+    <string name="shell_grid_splash_tap_visit_this_location_or">Toque em \"Visitar este local\" ou em qualquer link secondlife:// ou hop:// para iniciar lá ao entrar.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Esta grade não publica uma página de splash na web.</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Toque em qualquer link SLurl para selecionar seu local inicial</string>
     <string name="shell_grid_splash_webview_cd">Página inicial de %1$s</string>
@@ -371,7 +376,7 @@
     <string name="shell_login_add_grid_failed_error">Não foi possível adicionar a grade personalizada</string>
     <string name="shell_login_aero_glass_grid_access">Aero Glass - Acesso à grade</string>
     <string name="shell_login_agree_tos_checkbox">Concordo com os Termos de Serviço da grade em que estou entrando</string>
-    <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 ou segunda vida://…</string>
+    <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 ou secondlife://…</string>
     <string name="shell_login_avatar_name">Nome Avatar</string>
     <string name="shell_login_back_cd">Voltar</string>
     <string name="shell_login_before_logging_in_read_the">Antes de entrar, leia os Termos de Serviço publicados pela %1$s em seu site.</string>
@@ -627,6 +632,12 @@
     <string name="shell_update_retry">Tentar novamente</string>
     <string name="shell_update_skip_version">Pule esta versão.</string>
     <string name="shell_update_up_to_date">Você está na versão mais recente - v%1$s</string>
+    <string name="system_dialog_experience_allow">Permitir</string>
+    <string name="system_dialog_experience_block">Bloquear</string>
+    <string name="system_dialog_experience_id_label">ID da experiência: %1$s</string>
+    <string name="system_dialog_experience_ignore">Ignorar</string>
+    <string name="system_dialog_experience_object_label">Objeto: %1$s</string>
+    <string name="system_dialog_experience_permission_explanation">Permitir esta experiência deixa seus scripts animarem seu avatar, anexarem objetos temporários, controlarem sua câmera e teleportarem você sem perguntar novamente.</string>
     <string name="tab_chat">Bate-papo</string>
     <string name="tab_friends">Amigos</string>
     <string name="tab_inventory">Inventário</string>

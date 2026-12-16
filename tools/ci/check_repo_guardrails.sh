@@ -40,6 +40,10 @@
 #      using Python's xml.etree.ElementTree.
 #  13. Enforces the source-scraping unit test ratchet allowlist via
 #      tools/ci/check_source_scraping_tests.py and tools/ci/source_scraping_test_allowlist.txt.
+#  14. Enforces the repository no-R8 build policy (Dec 15, 2026 directive): rejects
+#      isMinifyEnabled = true, isShrinkResources = true, proguardFiles, testProguardFile,
+#      minifiedDebug in Gradle scripts (after stripping comments), tracked/working *.pro
+#      files, and audit_r8_outputs.py / minifiedDebug references in .github/workflows/*.yml.
 
 set -euo pipefail
 
@@ -1523,5 +1527,145 @@ if errors:
 
 print(
     f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) from .github/sensitive-paths.json."
+)
+' "$REPO_ROOT"
+
+# Enforce the repository no-R8 build policy across Gradle scripts, *.pro files, and GitHub workflows.
+python3 -c 'import os, re, subprocess, sys
+from pathlib import Path
+
+repo_root = Path(sys.argv[1])
+skip_dirs = {".git", ".gradle", "build", ".idea"}
+policy_note = "R8 minification and ProGuard rules are prohibited by the no-R8 build policy (Dec 15, 2026 directive)."
+
+gradle_token_re = re.compile(
+    r"\"\"\"[\s\S]*?\"\"\""
+    r"|\"(?:\\.|[^\"\\])*\""
+    r"|'\''(?:\\.|[^'\''\\])*'\''"
+    r"|//[^\n]*"
+    r"|/\*[\s\S]*?\*/"
+)
+
+
+def strip_gradle_comments(source: str) -> str:
+    def _replace(match: re.Match[str]) -> str:
+        token = match.group(0)
+        if token.startswith(("\"", "'\''")):
+            return token
+        return "\n" * token.count("\n")
+
+    return gradle_token_re.sub(_replace, source)
+
+
+gradle_rules = (
+    (
+        re.compile(r"\b(?:is)?[Mm]inifyEnabled\s*(?:=|\s)\s*true\b|\bsetMinifyEnabled\s*\(\s*true\s*\)"),
+        "enables R8 minification (isMinifyEnabled = true)",
+    ),
+    (
+        re.compile(r"\b(?:is)?[Ss]hrinkResources\s*(?:=|\s)\s*true\b|\bsetShrinkResources\s*\(\s*true\s*\)"),
+        "enables R8 resource shrinking (isShrinkResources = true)",
+    ),
+    (
+        re.compile(r"\b(?:consumer)?proguardFiles?\b"),
+        "declares ProGuard configuration (proguardFiles)",
+    ),
+    (
+        re.compile(r"\btestProguardFiles?\b"),
+        "declares test ProGuard configuration (testProguardFile)",
+    ),
+    (
+        re.compile(r"\bminifiedDebug\b"),
+        "references prohibited minifiedDebug build type",
+    ),
+)
+
+workflow_rules = (
+    (
+        re.compile(r"\baudit_r8_outputs\.py\b"),
+        "invokes prohibited R8 audit script (audit_r8_outputs.py)",
+    ),
+    (
+        re.compile(r"\bminifiedDebug\b"),
+        "references prohibited minifiedDebug build type",
+    ),
+)
+
+errors: list[str] = []
+
+# 1. Scan all Gradle scripts (*.gradle and *.gradle.kts) after stripping comments.
+gradle_files: list[Path] = []
+for dirpath, dirnames, filenames in os.walk(repo_root):
+    dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+    for name in sorted(filenames):
+        if name.endswith(".gradle") or name.endswith(".gradle.kts"):
+            gradle_files.append(Path(dirpath) / name)
+
+for gradle_file in sorted(gradle_files, key=lambda p: p.relative_to(repo_root).as_posix()):
+    rel = gradle_file.relative_to(repo_root).as_posix()
+    raw = gradle_file.read_text(encoding="utf-8")
+    stripped = strip_gradle_comments(raw)
+    for line_no, line in enumerate(stripped.splitlines(), start=1):
+        for pattern, reason in gradle_rules:
+            if pattern.search(line):
+                errors.append(
+                    f"check_repo_guardrails error: {rel}:{line_no}: {reason}. {policy_note}"
+                )
+
+# 2. Reject any tracked or working-tree *.pro files across the repository.
+pro_files: set[str] = set()
+if (repo_root / ".git").exists():
+    proc = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", "*.pro"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode == 0:
+        for line in proc.stdout.splitlines():
+            line = line.strip()
+            if line:
+                pro_files.add(line)
+else:
+    for dirpath, dirnames, filenames in os.walk(repo_root):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+        for name in sorted(filenames):
+            if name.endswith(".pro"):
+                rel = (Path(dirpath) / name).relative_to(repo_root).as_posix()
+                pro_files.add(rel)
+
+for pro_rel in sorted(pro_files):
+    errors.append(
+        f"check_repo_guardrails error: {pro_rel}: ProGuard rule file is not allowed. {policy_note}"
+    )
+
+# 3. Reject R8 audit invocations and minifiedDebug references in GitHub workflows.
+workflows_dir = repo_root / ".github" / "workflows"
+workflow_files: list[Path] = []
+if workflows_dir.is_dir():
+    workflow_files = sorted(
+        (p for p in workflows_dir.iterdir() if p.is_file() and p.suffix in (".yml", ".yaml")),
+        key=lambda p: p.relative_to(repo_root).as_posix(),
+    )
+    for wf_file in workflow_files:
+        rel = wf_file.relative_to(repo_root).as_posix()
+        for line_no, line in enumerate(wf_file.read_text(encoding="utf-8").splitlines(), start=1):
+            if line.lstrip().startswith("#"):
+                continue
+            for pattern, reason in workflow_rules:
+                if pattern.search(line):
+                    errors.append(
+                        f"check_repo_guardrails error: {rel}:{line_no}: {reason}. {policy_note}"
+                    )
+
+if errors:
+    for err in errors:
+        print(err, file=sys.stderr)
+    sys.exit(1)
+
+print(
+    f"[check_repo_guardrails] OK: no-R8 policy verified ({len(gradle_files)} Gradle script(s), "
+    f"0 *.pro files, {len(workflow_files)} workflow(s))."
 )
 ' "$REPO_ROOT"

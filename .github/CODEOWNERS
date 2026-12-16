@@ -24,6 +24,9 @@
 /tools/ci/ @Kaleaon
 /gradle/verification-metadata.xml @Kaleaon
 /gradle/verification-keyring.keys @Kaleaon
+/gradle/libs.versions.toml @Kaleaon
+/gradle.properties @Kaleaon
+/app/build.gradle.kts @Kaleaon
 /.github/CODEOWNERS @Kaleaon
 /.github/sensitive-paths.json @Kaleaon
 **/AndroidManifest.xml @Kaleaon

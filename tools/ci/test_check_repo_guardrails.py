@@ -900,7 +900,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         wf_path = fixture / ".github/workflows/ruleset-drift-check.yml"
         content = wf_path.read_text(encoding="utf-8")
         content = content.replace("  schedule:\n    - cron: '0 */6 * * *'\n", "", 1)
-        content = content.replace("--verify", "--dry-run", 1)
+        content = content.replace("--verify", "--dry-run")
         wf_path.write_text(content, encoding="utf-8")
 
         result = self._run_guardrails(fixture)
@@ -994,17 +994,17 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture()
         agents_path = fixture / "AGENTS.md"
         content = agents_path.read_text(encoding="utf-8")
-        target = "checkReleaseBuilds = false"
+        target = "checkReleaseBuilds = true"
         self.assertIn(target, content)
         agents_path.write_text(
-            content.replace(target, "checkReleaseBuilds = true", 1),
+            content.replace(target, "checkReleaseBuilds = false", 1),
             encoding="utf-8",
         )
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(
-            "AGENTS.md: must document checkReleaseBuilds = false matching app/build.gradle.kts",
+            "AGENTS.md: must document checkReleaseBuilds = true matching app/build.gradle.kts",
             result.stderr,
         )
 
@@ -1026,58 +1026,28 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("must match reusable-verify.yml job app-build", result.stderr)
 
     def test_fails_when_non_lint_build_jobs_upload_lint_results(self) -> None:
-        synthetic_upload_step = (
-            "\n"
-            "      - name: Upload synthetic lint results\n"
-            "        if: failure()\n"
-            "        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0\n"
-            "        with:\n"
-            "          name: synthetic-lint-results-${{ github.run_attempt }}\n"
-            "          path: |\n"
-            "            app/build/reports/lint-results-*.*\n"
-            "          if-no-files-found: ignore\n"
-        )
-        reusable_anchor = (
-            "          :app:checkReleaseAarMetadata\n"
-            "          :app:assembleRelease\n"
-            "          --dependency-verification=strict\n"
-            "          --continue\n"
-            "          --build-cache\n"
-            "          --no-daemon\n"
-            "          --stacktrace\n"
-        )
-        publish_anchor = (
-            "      - name: Verify release APK signature and prepare APK, symbol archives, and SHA-256 checksums\n"
-        )
-        cases = (
-            (
-                ".github/workflows/reusable-verify.yml",
-                "reusable-verify.yml (job app-build",
-                reusable_anchor,
-                reusable_anchor + synthetic_upload_step,
-            ),
-            (
-                ".github/workflows/publish.yml",
-                "publish.yml (job build",
-                publish_anchor,
-                synthetic_upload_step + "\n" + publish_anchor,
-            ),
-        )
-        for rel_path, expected_prefix, target, replacement in cases:
-            with self.subTest(workflow=rel_path):
-                fixture = self._create_repo_fixture(writable_dirs=(".github",))
-                workflow_path = fixture / rel_path
-                content = workflow_path.read_text(encoding="utf-8")
-                self.assertIn(target, content)
-                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+        fixture = self._create_repo_fixture()
+        for rel_path in ("app/build.gradle.kts", "AGENTS.md"):
+            path = fixture / rel_path
+            content = path.read_text(encoding="utf-8")
+            self.assertIn("checkReleaseBuilds = true", content)
+            path.write_text(
+                content.replace("checkReleaseBuilds = true", "checkReleaseBuilds = false", 1),
+                encoding="utf-8",
+            )
 
-                result = self._run_guardrails(fixture)
-                self.assertNotEqual(result.returncode, 0)
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        for expected_prefix in (
+            "reusable-verify.yml (job app-build",
+            "publish.yml (job build",
+        ):
+            with self.subTest(expected_prefix=expected_prefix):
                 self.assertIn(expected_prefix, result.stderr)
-                self.assertIn(
-                    "non-lint build job must not upload app/build/reports/lint-results-*.* when app/build.gradle.kts sets checkReleaseBuilds = false",
-                    result.stderr,
-                )
+        self.assertIn(
+            "non-lint build job must not upload app/build/reports/lint-results-*.* when app/build.gradle.kts sets checkReleaseBuilds = false",
+            result.stderr,
+        )
 
     def test_fails_when_docs_claim_push_triggered_publishing(self) -> None:
         cases = (
@@ -1263,6 +1233,87 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     ".githooks/pre-commit: must not use non-portable GNU grep -P / --perl-regexp flags",
                     result.stderr,
                 )
+
+    def test_no_r8_guardrail_ignores_comments_in_gradle_scripts(self) -> None:
+        fixture = self._create_repo_fixture()
+        gradle_path = fixture / "app/build.gradle.kts"
+        content = gradle_path.read_text(encoding="utf-8")
+        comment_probe = (
+            "\n// Policy reminder: never set isMinifyEnabled = true or isShrinkResources = true\n"
+            "/* Do not add proguardFiles(\"proguard-rules.pro\") or testProguardFile(\"test.pro\") "
+            "or minifiedDebug */\n"
+        )
+        gradle_path.write_text(content + comment_probe, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected comments mentioning R8/ProGuard to be ignored.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("no-R8 policy verified", result.stdout)
+
+    def test_no_r8_guardrail_rejects_r8_and_proguard_in_gradle_scripts(self) -> None:
+        cases = (
+            ("isMinifyEnabled = true", "isMinifyEnabled = true"),
+            ("isShrinkResources = true", "isShrinkResources = true"),
+            ('proguardFiles("proguard-rules.pro")', "proguardFiles"),
+            ('testProguardFile("proguard-test-rules.pro")', "testProguardFile"),
+            ('create("minifiedDebug") {}', "minifiedDebug"),
+        )
+        for snippet, expected_fragment in cases:
+            with self.subTest(snippet=snippet):
+                fixture = self._create_repo_fixture()
+                gradle_path = fixture / "app/build.gradle.kts"
+                content = gradle_path.read_text(encoding="utf-8")
+                target = "            isMinifyEnabled = false\n"
+                self.assertIn(target, content)
+                gradle_path.write_text(
+                    content.replace(target, f"{target}            {snippet}\n", 1),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("app/build.gradle.kts:", result.stderr)
+                self.assertIn(expected_fragment, result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+    def test_no_r8_guardrail_rejects_pro_files(self) -> None:
+        fixture = self._create_repo_fixture()
+        pro_path = fixture / "app/proguard-rules.pro"
+        pro_path.write_text("-keep class app.linkpoint.** { *; }\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("app/proguard-rules.pro:", result.stderr)
+        self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+    def test_no_r8_guardrail_rejects_r8_audit_and_minified_debug_in_workflows(self) -> None:
+        cases = (
+            (
+                ".github/workflows/publish.yml",
+                "      - name: Bad R8 audit\n        run: ./tools/ci/audit_r8_outputs.py\n",
+                "audit_r8_outputs.py",
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                "      - name: Bad minifiedDebug\n        run: ./gradlew -Plinkpoint.testBuildType=minifiedDebug\n",
+                "minifiedDebug",
+            ),
+        )
+        for rel_wf, snippet, expected_fragment in cases:
+            with self.subTest(workflow=rel_wf, fragment=expected_fragment):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / rel_wf
+                content = wf_path.read_text(encoding="utf-8")
+                wf_path.write_text(content + "\n" + snippet, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{rel_wf}:", result.stderr)
+                self.assertIn(expected_fragment, result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
 
 
 class _SynchronizedTestResult:

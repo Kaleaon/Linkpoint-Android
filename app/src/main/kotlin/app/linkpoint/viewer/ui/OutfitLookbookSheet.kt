@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -316,7 +316,7 @@ fun OutfitLookbookSheet(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("outfit_lookbook_save_as"),
             )
-            IconButton(
+            ThemedIconButton(
                 onClick = {
                     searchOpen = !searchOpen
                     if (!searchOpen) searchQuery = ""
@@ -331,7 +331,7 @@ fun OutfitLookbookSheet(
                     tint = if (searchOpen) cs.primary else cs.onSurfaceVariant,
                 )
             }
-            IconButton(
+            ThemedIconButton(
                 onClick = toggleExpanded,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -367,7 +367,7 @@ fun OutfitLookbookSheet(
                 },
                 trailingIcon = if (searchQuery.isNotEmpty()) {
                     {
-                        IconButton(
+                        ThemedIconButton(
                             onClick = { searchQuery = "" },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

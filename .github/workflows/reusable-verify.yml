@@ -329,6 +329,7 @@ jobs:
           :app:testDebugUnitTest
           :app:checkDebugAarMetadata
           :app:lintDebug
+          :app:lintRelease
           --dependency-verification=strict
           --continue
           --build-cache
@@ -415,7 +416,7 @@ jobs:
           --no-daemon
           --stacktrace
 
-      - name: Verify release APK ABI parity and 16 KB alignment
+      - name: Verify release APK size, ABI parity, and 16 KB alignment
         env:
           SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
         run: |
@@ -428,7 +429,17 @@ jobs:
           ./tools/ci/verify_apk_native_alignment.py \
             --sdk-dir "$SDK_DIR" \
             --expected-abis arm64-v8a,armeabi-v7a \
+            --max-apk-bytes 104857600 \
             "$APK_SRC"
+
+      - name: Upload release Android Lint reports
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: app-build-lint-reports-${{ github.run_attempt }}
+          path: |
+            app/build/reports/lint-results-*.*
+          if-no-files-found: ignore
 
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
