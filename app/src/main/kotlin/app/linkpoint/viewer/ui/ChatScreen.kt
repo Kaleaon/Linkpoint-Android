@@ -454,7 +454,9 @@ fun ChatScreen(host: ViewerHost) {
         val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ThemedBottomSheet(
             onDismissRequest = { showVoiceControlsSheet = false },
+            paneTitleText = stringResource(R.string.social_voice_title),
             sheetState = voiceSheetState,
+            delegateHeaderFocus = true,
             modifier = Modifier.testTag("chat_voice_controls_sheet"),
         ) {
             Box(
@@ -3167,7 +3169,9 @@ private fun GroupsChat(
                                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                                 ThemedBottomSheet(
                                     onDismissRequest = { showRoster = false },
+                                    paneTitleText = stringResource(R.string.social_chat_group_roster),
                                     sheetState = sheetState,
+                                    delegateHeaderFocus = true,
                                 ) {
                                     LiveGroupRosterPanel(
                                         host = host,

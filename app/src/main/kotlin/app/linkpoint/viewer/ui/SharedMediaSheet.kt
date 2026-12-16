@@ -719,7 +719,9 @@ fun SharedMediaSheet(
             stopAllPlayback()
             onDismiss()
         },
+        paneTitleText = displayName,
         sheetState = sheetState,
+        delegateHeaderFocus = true,
         modifier = modifier.testTag("shared_media_sheet"),
     ) {
         Box(

@@ -5223,10 +5223,21 @@ fun WorldScreen(
                 if (!zenMode && pick == null) {
                     if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET) {
                         val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                        val modalToolPaneTitle = when (activeTool) {
+                            ActiveWorldTool.TOOLS_MENU -> stringResource(R.string.world_tools_sheet_title)
+                            ActiveWorldTool.VOICE_MIXER -> stringResource(R.string.social_voice_title)
+                            ActiveWorldTool.RLVA_AUDIT -> "RLVa Status & Audit"
+                            ActiveWorldTool.LOVENSE_CONTROL -> stringResource(R.string.settings_lovense_sheet_title)
+                            ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
+                            else -> stringResource(R.string.world_tools_sheet_title)
+                        }
                         ThemedBottomSheet(
                             onDismissRequest = { activeTool = ActiveWorldTool.NONE },
+                            paneTitleText = modalToolPaneTitle,
                             sheetState = toolSheetState,
                             playTransitionSound = false,
+                            delegateHeaderFocus = true,
+                            headerFocusRequester = activeDrawerFocusRequester,
                             modifier = Modifier.testTag(
                                 if (activeTool == ActiveWorldTool.TOOLS_MENU) "world_tools_drawer" else "world_active_tool_sheet",
                             ),
