@@ -1198,6 +1198,38 @@ else
       end
     end
   end
+
+  release_cmd_lines = lambda do |script|
+    uncommented = script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+    unfolded = uncommented.gsub(/\\\r?\n/, " ")
+    unfolded.lines.map(&:strip)
+  end
+
+  release_create_cmds = []
+  release_upload_cmds = []
+  release_edit_cmds = []
+  release_steps.each do |step|
+    next unless step.is_a?(Hash)
+
+    cmds = release_cmd_lines.call(step["run"].to_s)
+    release_create_cmds.concat(cmds.select { |cmd| cmd.match?(/\bgh\s+release\s+create\b/) })
+    release_upload_cmds.concat(cmds.select { |cmd| cmd.match?(/\bgh\s+release\s+upload\b/) })
+    release_edit_cmds.concat(cmds.select { |cmd| cmd.match?(/\bgh\s+release\s+edit\b/) })
+  end
+
+  if release_create_cmds.empty?
+    errors << "publish.yml (job release): missing gh release create --draft invocation"
+  elsif release_create_cmds.any? { |cmd| !cmd.match?(/(?:^|\s)--draft(?:\s|;|&&|\|\||$)/) }
+    errors << "publish.yml (job release): every gh release create invocation must pass --draft for atomic draft-then-promote publishing"
+  end
+
+  if release_upload_cmds.none? { |cmd| cmd.match?(/(?:^|\s)--clobber(?:\s|;|&&|\|\||$)/) }
+    errors << "publish.yml (job release): must upload release assets via gh release upload with --clobber"
+  end
+
+  if release_edit_cmds.none? { |cmd| cmd.match?(/(?:^|\s)--draft=false(?:\s|;|&&|\|\||$)/) }
+    errors << "publish.yml (job release): must promote draft release via gh release edit --draft=false"
+  end
 end
 
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
