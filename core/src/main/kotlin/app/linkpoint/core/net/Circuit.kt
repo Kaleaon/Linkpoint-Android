@@ -253,6 +253,9 @@ class Circuit @JvmOverloads constructor(
             }
             val now = monotonicClock()
             lastReceivedAt = now
+            synchronized(pingLock) {
+                pingSilenceAnchorAt = now
+            }
             // Only a datagram that arrived on the socket still current now proves the
             // post-rebind path works; one queued on the old socket must not stamp this.
             synchronized(socketLock) {

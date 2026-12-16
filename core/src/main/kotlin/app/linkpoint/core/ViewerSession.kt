@@ -29242,10 +29242,10 @@ class ViewerSession(
 
     private fun updateAgentPaused(paused: Boolean) {
         val wasPaused = _agentPaused.value
-        _agentPaused.value = paused
         val profile = BackgroundPowerProfile.forPausedState(paused)
-        _powerProfile.value = profile
         applyCircuitPingSilenceToAllCircuits(profile)
+        _powerProfile.value = profile
+        _agentPaused.value = paused
         if (wasPaused && !paused) {
             val _ = agentUpdateWake.trySend(Unit)
             val _ = watchdogWake.trySend(Unit)
