@@ -1389,8 +1389,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_opensim_live_workflow_consolidated_single_job_and_draft_guard(self) -> None:
         wf_text = (self.REPO_ROOT / ".github/workflows/opensim-live.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", wf_text)
-        self.assertIn("if: github.event_name != 'pull_request' || !github.event.pull_request.draft", wf_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", wf_text)
+        self.assertIn(
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
+            wf_text,
+        )
         self.assertIn("name: OpenSim Live Gate", wf_text)
         self.assertNotIn("\n  changes:\n", wf_text)
         self.assertNotIn("\n  opensim-live:\n", wf_text)
@@ -1471,8 +1474,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_ci_and_pr_audit_workflow_contracts(self) -> None:
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", ci_text)
-        self.assertIn("if: github.event_name != 'pull_request' || !github.event.pull_request.draft", ci_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", ci_text)
+        self.assertIn(
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
+            ci_text,
+        )
         self.assertNotIn("\n    paths:\n", ci_text)
 
         audit_text = (self.REPO_ROOT / ".github/workflows/pr-audit.yml").read_text(encoding="utf-8")
