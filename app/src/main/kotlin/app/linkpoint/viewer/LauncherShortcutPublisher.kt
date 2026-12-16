@@ -265,7 +265,7 @@ object LauncherShortcutPublisher {
             },
         )
         val shortcuts = specs.map { spec ->
-            val launchIntent = Intent(context, MainActivity::class.java).apply {
+            val launchIntent = Intent(context, LauncherShortcutActivity::class.java).apply {
                 action = spec.action
                 addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 for ((key, value) in spec.extras) {

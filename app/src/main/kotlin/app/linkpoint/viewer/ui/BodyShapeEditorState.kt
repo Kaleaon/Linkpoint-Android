@@ -636,6 +636,15 @@ internal data class BodyShapeEditorState(
         itemId: UUID? = null,
     ): BodyShapeEditorState {
         val key = slot to itemId
+        val loadState = loadStateFor(slot, itemId)
+        if (nextWearable == null &&
+            (
+                loadState is WearableLoadState.Loading ||
+                    loadState is WearableLoadState.LoadFailed
+                )
+        ) {
+            return this
+        }
         return copy(
             params = nextParams,
             dirty = true,

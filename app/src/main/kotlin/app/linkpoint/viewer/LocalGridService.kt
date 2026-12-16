@@ -49,6 +49,18 @@ sealed interface LocalGridStatus {
     data object Starting : LocalGridStatus
     data class Hosting(val loginUrl: String, val shareable: Boolean, val inviteCode: String?) : LocalGridStatus
     data class Failed(val message: String) : LocalGridStatus
+
+    /**
+     * Explicit, reflection-free wire status label for MCP JSON payloads so status values remain
+     * stable under R8 obfuscation.
+     */
+    val wireName: String
+        get() = when (this) {
+            Stopped -> "Stopped"
+            Starting -> "Starting"
+            is Hosting -> "Hosting"
+            is Failed -> "Failed"
+        }
 }
 
 object LocalGridRuntime {

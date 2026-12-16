@@ -15,6 +15,42 @@ import kotlinx.coroutines.ensureActive
  */
 internal object StagedMaterialPreloader {
     /**
+     * Guard a staged renderer initialization attempt with a crash-recovery marker.
+     *
+     * When [shouldTrack] is true, [beginAttempt] is invoked synchronously before [block] runs.
+     * Callers invoke the supplied `markAttemptComplete` callback as soon as an engine is ready
+     * (or has fallen back). If the coroutine is cancelled via [CancellationException] before
+     * completion (for example, navigating away from `WorldScreen` or switching backends during
+     * preload), [completeAttempt] is invoked so normal cancellation never leaves a stale crash
+     * marker behind, whereas an uncaught native crash / process death still leaves the marker
+     * intact for next-launch recovery.
+     */
+    suspend fun <T> withRenderAttemptGuard(
+        shouldTrack: Boolean,
+        beginAttempt: () -> Unit,
+        completeAttempt: () -> Unit,
+        block: suspend (markAttemptComplete: () -> Unit) -> T,
+    ): T {
+        var attemptActive = false
+        if (shouldTrack) {
+            beginAttempt()
+            attemptActive = true
+        }
+        val markAttemptComplete: () -> Unit = {
+            if (attemptActive) {
+                attemptActive = false
+                completeAttempt()
+            }
+        }
+        return try {
+            block(markAttemptComplete)
+        } catch (e: CancellationException) {
+            markAttemptComplete()
+            throw e
+        }
+    }
+
+    /**
      * Execute staged initialization:
      * 1. Preload core material payloads off-main-thread when [needsCorePreload] is true.
      * 2. Construct the engine on the caller's (main) dispatcher after verifying coroutine liveness.

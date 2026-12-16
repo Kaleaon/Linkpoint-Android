@@ -97,6 +97,8 @@
     <string name="offline_grid_cached_grids_title">Grids em cache</string>
     <string name="outfits_avatar_health_card_subtitle">Pare animações presas, revogue permissões de scripts ou redefina um esqueleto deformado</string>
     <string name="outfits_avatar_health_open_button">Abrir</string>
+    <string name="outfits_remove_folder_failed_fallback">Não foi possível remover %1$s</string>
+    <string name="outfits_remove_folder_success_fallback">%1$s removido</string>
     <string name="planet_action_backward_cd">Recuar</string>
     <string name="planet_action_fly">Voar</string>
     <string name="planet_action_fly_active">Voar ✓</string>
@@ -310,8 +312,10 @@
     <string name="world_build_studio_features_section_light">Luz pontual</string>
     <string name="world_build_studio_features_section_physics">Física</string>
     <string name="world_build_studio_features_section_projector">Projetor de luz</string>
+    <string name="world_build_studio_fix_invalid_numbers_status">Corrija os campos numéricos inválidos antes de aplicar</string>
     <string name="world_build_studio_hide_uuid">Esconda o UUID.</string>
     <string name="world_build_studio_inspect">Inspecionar</string>
+    <string name="world_build_studio_invalid_number_error">Número inválido</string>
     <string name="world_build_studio_invalid_uuid_error">Introduza um válido 36 caracteres UUID ou escolha no Inventário.</string>
     <string name="world_build_studio_link">Vincular</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Carregando o conteúdo do objeto do simulador…</string>
@@ -553,6 +557,7 @@
     <string name="world_map_go">Vá.</string>
     <string name="world_map_ground_default_hint">Solo padrão (%1$d m)</string>
     <string name="world_map_hud_coords">Grade %1$d, %2$d · z%3$d</string>
+    <string name="world_map_invalid_coordinate_error">Número inválido</string>
     <string name="world_map_jump_dialog_title">Ir para coordenadas do grid</string>
     <string name="world_map_jump_go">Ir</string>
     <string name="world_map_jump_grid_x">Grade X (0–65535)</string>
@@ -582,7 +587,7 @@
     <string name="world_map_offline_water">Offline / Água</string>
     <string name="world_map_places">Lugares</string>
     <string name="world_map_refresh">Atualizar mapa</string>
-    <string name="world_map_region_128_128_30_or">Região/128/128/30 ou segunda vida…</string>
+    <string name="world_map_region_128_128_30_or">Região/128/128/30 ou secondlife://…</string>
     <string name="world_map_same_region_altitude_hint">Altitude atual (%1$d m)</string>
     <string name="world_map_searching_regions">Buscando regiões…</string>
     <string name="world_map_set_home">Preparar para casa.</string>
@@ -623,6 +628,7 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">Fixar roupa</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">Atualizar miniatura</string>
+    <string name="world_outfit_lookbook_remove">Remover</string>
     <string name="world_outfit_lookbook_search_cd">Pesquisar roupas</string>
     <string name="world_outfit_lookbook_thumb_unavailable">Nenhuma captura da cena disponível para gerar miniatura.</string>
     <string name="world_outfit_lookbook_thumb_updated">Miniatura atualizada para "%1$s"</string>

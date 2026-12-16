@@ -97,6 +97,8 @@
     <string name="offline_grid_cached_grids_title">Grids en caché</string>
     <string name="outfits_avatar_health_card_subtitle">Detén animaciones bloqueadas, revoca permisos de scripts o restablece un esqueleto deformado</string>
     <string name="outfits_avatar_health_open_button">Abrir</string>
+    <string name="outfits_remove_folder_failed_fallback">No se pudo quitar %1$s</string>
+    <string name="outfits_remove_folder_success_fallback">Se quitó %1$s</string>
     <string name="planet_action_backward_cd">Retroceder</string>
     <string name="planet_action_fly">Volar</string>
     <string name="planet_action_fly_active">Volar ✓</string>
@@ -209,7 +211,7 @@
     <string name="world_area_search_objects">Objetos</string>
     <string name="world_area_search_scripted">Con scripts</string>
     <string name="world_area_search_search_name_hover_text_owner">Nombre de la búsqueda, texto de la manguera, propietario, UUID…</string>
-    <string name="world_area_search_search_nearby_objects_avatars">Buscar objetos cercanos \" avatares</string>
+    <string name="world_area_search_search_nearby_objects_avatars">Buscar objetos y avatares cercanos</string>
     <plurals name="world_avatar_health_active_animations">
         <item quantity="one">Animación activa</item>
         <item quantity="many">Animaciones activas</item>
@@ -247,14 +249,14 @@
     <string name="world_build_studio_all_faces">Todas las caras</string>
     <string name="world_build_studio_all_faces_count">Todas las caras (%1$d)</string>
     <string name="world_build_studio_apply_shape_parameters">Parámetros de forma de aplicación</string>
-    <string name="world_build_studio_apply_texture_color">Aplicar la textura \" Color \"</string>
+    <string name="world_build_studio_apply_texture_color">Aplicar textura y color</string>
     <string name="world_build_studio_apply_transform">Aplicar transformación</string>
     <string name="world_build_studio_blank">En blanco</string>
     <string name="world_build_studio_browse">Navega</string>
     <string name="world_build_studio_clear_selection">Despejado</string>
     <string name="world_build_studio_close">Cerrar</string>
     <string name="world_build_studio_copy_all_to_inventory">Copiar todo al inventario</string>
-    <string name="world_build_studio_copy_and_wear">Copiar \" Wear \"</string>
+    <string name="world_build_studio_copy_and_wear">Copiar y vestir</string>
     <string name="world_build_studio_custom_uuid">UUID personalizado</string>
     <string name="world_build_studio_delink">Desvincular</string>
     <string name="world_build_studio_description">Descripción</string>
@@ -310,8 +312,10 @@
     <string name="world_build_studio_features_section_light">Luz puntual</string>
     <string name="world_build_studio_features_section_physics">Física</string>
     <string name="world_build_studio_features_section_projector">Proyector de luz</string>
+    <string name="world_build_studio_fix_invalid_numbers_status">Corrige los campos numéricos no válidos antes de aplicar</string>
     <string name="world_build_studio_hide_uuid">Ocultar UUID</string>
     <string name="world_build_studio_inspect">Inspeccionar</string>
+    <string name="world_build_studio_invalid_number_error">Número no válido</string>
     <string name="world_build_studio_invalid_uuid_error">Ingrese un UUID válido de 36 caracteres o elija el Inventario.</string>
     <string name="world_build_studio_link">Enlace</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Cargando contenido de objetos del simulador…</string>
@@ -332,7 +336,7 @@
     <string name="world_build_studio_pbr_alpha_cutoff">Corte alfa</string>
     <string name="world_build_studio_pbr_alpha_mask">Máscara</string>
     <string name="world_build_studio_pbr_alpha_opaque">Opaco</string>
-    <string name="world_build_studio_pbr_alpha_rendering">Alfa \" Rendering</string>
+    <string name="world_build_studio_pbr_alpha_rendering">Alfa y renderizado</string>
     <string name="world_build_studio_pbr_apply">Aplicar</string>
     <string name="world_build_studio_pbr_apply_base_prompt">Elija un Material Base del inventario o pegar un Material Base UUID arriba para desbloquear los controles de sobrescribir PBR.</string>
     <string name="world_build_studio_pbr_apply_material">Material de aplicación</string>
@@ -422,12 +426,12 @@
     <string name="world_cam_reset_pill_following">Siguiendo a %1$s · Restablecer</string>
     <string name="world_cam_reset_pill_orbit">Órbita libre · Restablecer</string>
     <string name="world_cam_reset_pill_pan">Paneo de cámara · Restablecer</string>
-    <string name="world_cam_section_adjust">Zoom &amp;amp; Pitch</string>
+    <string name="world_cam_section_adjust">Zoom e inclinación</string>
     <string name="world_cam_section_hover">Altura de palanca</string>
     <string name="world_cam_section_mode">Modo de cámara</string>
     <string name="world_cam_section_presets">Preajustes de ángulo</string>
     <string name="world_cam_sheet_close_cd">Controles de cámara cercanos</string>
-    <string name="world_cam_sheet_title">Cámara \" Hover \"</string>
+    <string name="world_cam_sheet_title">Cámara y flotación</string>
     <string name="world_cam_state_following">Siguiendo a %1$s</string>
     <string name="world_cam_state_orbit">Órbita libre activa</string>
     <string name="world_cam_state_pan">Paneo de cámara activo</string>
@@ -507,17 +511,17 @@
     <string name="world_lsl_script_editor_reset">Reiniciar</string>
     <string name="world_lsl_script_editor_retry">Reintentar</string>
     <string name="world_lsl_script_editor_running">Corriendo</string>
-    <string name="world_lsl_script_editor_save_compile">Guardar \" Compile \"</string>
+    <string name="world_lsl_script_editor_save_compile">Guardar y compilar</string>
     <string name="world_lsl_script_editor_saving">Salvando…</string>
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="one">Fallo compilado ( error %1$d)</item>
         <item quantity="many">Errores compilados (errores %1$d)</item>
         <item quantity="other">Errores compilados (errores %1$d)</item>
     </plurals>
-    <string name="world_lsl_script_editor_status_compiled_inventory">Compilado \" salvado al inventario</string>
+    <string name="world_lsl_script_editor_status_compiled_inventory">Compilado y guardado en el inventario</string>
     <string name="world_lsl_script_editor_status_compiled_running">Compilado limpio y funcionando</string>
     <string name="world_lsl_script_editor_status_compiled_stopped">Compilado limpiamente (stopped)</string>
-    <string name="world_lsl_script_editor_status_compiling">Compilando \" subiendo script…</string>
+    <string name="world_lsl_script_editor_status_compiling">Compilando y subiendo script…</string>
     <string name="world_lsl_script_editor_status_inventory">Guion de inventario · %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">Reiniciamiento de script enviado</string>
     <string name="world_lsl_script_editor_status_running">Corrección · %1$s</string>
@@ -553,6 +557,7 @@
     <string name="world_map_go">Vamos.</string>
     <string name="world_map_ground_default_hint">Suelo predeterminado (%1$d m)</string>
     <string name="world_map_hud_coords">Red %1$d, %2$d · z%3$d</string>
+    <string name="world_map_invalid_coordinate_error">Número no válido</string>
     <string name="world_map_jump_dialog_title">Ir a coordenadas del grid</string>
     <string name="world_map_jump_go">Ir</string>
     <string name="world_map_jump_grid_x">Red X (0–65535)</string>
@@ -623,16 +628,17 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">Fijar atuendo</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">Actualizar miniatura</string>
+    <string name="world_outfit_lookbook_remove">Quitar</string>
     <string name="world_outfit_lookbook_search_cd">Buscar atuendos</string>
     <string name="world_outfit_lookbook_thumb_unavailable">No hay captura de vista disponible para generar una miniatura.</string>
     <string name="world_outfit_lookbook_thumb_updated">Miniatura actualizada para "%1$s"</string>
     <string name="world_outfit_lookbook_unpin_action">Desfijar atuendo</string>
     <string name="world_outfit_lookbook_wear">Usar</string>
-    <string name="world_phototools_atmosphere_aurora">Atmósfera &amp;amp; Aurora</string>
+    <string name="world_phototools_atmosphere_aurora">Atmósfera y aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Tiempo dinámico de Aurora</string>
     <string name="world_phototools_bloom_strength">Intensidad de resplandor</string>
     <string name="world_phototools_camera_roll">Cámara Roll</string>
-    <string name="world_phototools_cinematic_look_studio">Cinematic Look &amp;amp; Studio</string>
+    <string name="world_phototools_cinematic_look_studio">Aspecto cinematográfico y estudio</string>
     <string name="world_phototools_delete_look">Eliminar estilo</string>
     <string name="world_phototools_fog_density">Densidad de niebla</string>
     <string name="world_phototools_force_sky_aurora_preview">Previsualización de la Fuerza Sky Aurora</string>
@@ -659,7 +665,7 @@
     <string name="world_phototools_saved_looks">Estilos guardados</string>
     <string name="world_phototools_shadows">Sombras</string>
     <string name="world_phototools_sky_aurora">Aurora celeste</string>
-    <string name="world_phototools_sky_env_locked_rlva">Sky &amp;amp; environment edits locked by RLVa (@setenv=n)</string>
+    <string name="world_phototools_sky_env_locked_rlva">Edición de cielo y entorno bloqueada por RLVa (@setenv=n)</string>
     <string name="world_phototools_sun_azimuth">Acimut solar</string>
     <string name="world_phototools_sun_elevation">Elevación del Sol</string>
     <string name="world_phototools_temperature">Temperatura</string>
@@ -760,7 +766,7 @@
     <string name="world_shared_media_action_open_external">Abierto externo</string>
     <string name="world_shared_media_badge_status">F%1$d · %2$s</string>
     <string name="world_shared_media_chip_label">Medios</string>
-    <string name="world_shared_media_details_heading">Detalles del objeto \" Medios de comunicación \"</string>
+    <string name="world_shared_media_details_heading">Detalles de objeto y medios</string>
     <string name="world_shared_media_face_chip">Cara %1$d</string>
     <string name="world_shared_media_live">VIVE</string>
     <string name="world_shared_media_no_url">No hay URL multimedia configurada en Face %1$d</string>
