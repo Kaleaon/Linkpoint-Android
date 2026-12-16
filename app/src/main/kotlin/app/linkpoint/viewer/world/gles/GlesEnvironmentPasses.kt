@@ -7,6 +7,7 @@ import android.opengl.Matrix
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.AuroraAtmosphereFrame
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterFog
@@ -2514,17 +2515,29 @@ internal object GlesHudDrawPlanner {
             val pbr = candidate.pbr
             val c = app?.color ?: DEFAULT_WHITE
             val baseFactor = pbr?.baseColor
-            val r = c[0] * (baseFactor?.getOrElse(0) { 1f } ?: 1f)
-            val g = c[1] * (baseFactor?.getOrElse(1) { 1f } ?: 1f)
-            val b = c[2] * (baseFactor?.getOrElse(2) { 1f } ?: 1f)
+            val r = tintSrgbWithLinearFactor(c[0], baseFactor?.getOrElse(0) { 1f } ?: 1f)
+            val g = tintSrgbWithLinearFactor(c[1], baseFactor?.getOrElse(1) { 1f } ?: 1f)
+            val b = tintSrgbWithLinearFactor(c[2], baseFactor?.getOrElse(2) { 1f } ?: 1f)
             val effectiveAlpha = (c[3] * (baseFactor?.getOrElse(3) { 1f } ?: 1f)).coerceIn(0f, 1f)
-            if (pbr?.alphaMode != AlphaMode.OPAQUE && effectiveAlpha < 0.01f) continue
+            val alphaMode = pbr?.alphaMode
+            val maskCutoff = if (alphaMode == AlphaMode.MASK) pbr.alphaCutoff.coerceIn(0f, 1f) else 0f
+            val cullByAlpha = when (alphaMode) {
+                AlphaMode.OPAQUE -> false
+                AlphaMode.MASK -> maskCutoff > 0f && effectiveAlpha < maskCutoff
+                AlphaMode.BLEND, null -> effectiveAlpha < 0.01f
+            }
+            if (cullByAlpha) continue
             val rawTexId = if (app?.hasTexture == true) app.textureId else null
             val sanitizedMediaId = candidate.mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
             val texId = effectiveBaseColorTexture(pbr, rawTexId, sanitizedMediaId)
             if (AvatarTextureSlots.isInvisibleTexture(texId)) continue
             val tex = texId?.let(resolveTexture)
-            if (pbr?.alphaMode != AlphaMode.OPAQUE && tex?.isFullyTransparent == true) continue
+            val cullByTransparentTexture = when (alphaMode) {
+                AlphaMode.OPAQUE -> false
+                AlphaMode.MASK -> maskCutoff > 0f && tex?.isFullyTransparent == true
+                AlphaMode.BLEND, null -> tex?.isFullyTransparent == true
+            }
+            if (cullByTransparentTexture) continue
             val resolvedAlpha = AlphaResolver.resolve(
                 hud = true,
                 isInvisibleTexture = false,
@@ -2568,6 +2581,19 @@ internal object GlesHudDrawPlanner {
         }
         blended.sortWith(compareBy<GlesHudDrawCommand<T>>({ it.orderIndex }, { it.viewZ }))
         return GlesHudDrawPlan(opaque = opaque, blended = blended)
+    }
+
+    /**
+     * Multiply an sRGB [FaceAppearance.color] channel by a linear glTF `baseColorFactor` channel
+     * in linear space and convert back to sRGB, matching Filament's `prim`/`prim_mask`/`prim_blend`
+     * HUD shaders. Skips the round-trip when [linearFactor] is `1f` to avoid floating-point drift
+     * on legacy or untinted HUD colors.
+     */
+    private fun tintSrgbWithLinearFactor(srgbChannel: Float, linearFactor: Float): Float {
+        if (linearFactor == 1f) return srgbChannel
+        val linear = DynamicSH.srgbToLinear(srgbChannel.toDouble().coerceAtLeast(0.0)) *
+            linearFactor.toDouble().coerceAtLeast(0.0)
+        return DynamicSH.linearToSrgb(linear).toFloat()
     }
 
     /**
