@@ -27,6 +27,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleSprite
+import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SculptFetcher
@@ -1859,6 +1860,7 @@ internal class GlesHudPass(
     lodFactorProvider: () -> Float = { 2f },
     geometrySignature: (SimObject) -> Int = { it.params.hashCode() },
     private val uploadFacesOverride: ((SimObject, Int) -> List<GlesMeshBuffer>?)? = null,
+    onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     private val materialFetcher: MaterialFetcher? = null,
 ) {
     private data class HudMember(
@@ -1884,6 +1886,7 @@ internal class GlesHudPass(
         sculpts = sculpts,
         lodFactorProvider = lodFactorProvider,
         geometrySignature = geometrySignature,
+        onHudMediaPickProvider = onHudMediaPickProvider,
     )
     private val slots = LinkedHashMap<Long, GlesHudSlot>()
     private val orthoProj = FloatArray(16)
