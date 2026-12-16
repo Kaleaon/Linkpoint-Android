@@ -102,6 +102,85 @@ internal object ProjectorShadowBindingLogic {
 }
 
 /**
+ * Pure-Kotlin safety guard for binding planar mirror uniforms (`uUseMirrorMap`, `uMirrorMatrix`,
+ * `uMirrorMap`, `uMirrorStrength`). Checks [hasParameter] before writing each uniform so a
+ * fallback material lacking mirror parameters never crashes Filament's native
+ * `MaterialInstance.setParameter` precondition.
+ */
+internal object MirrorBindingLogic {
+    const val PARAM_USE_MIRROR_MAP = "uUseMirrorMap"
+    const val PARAM_MIRROR_MATRIX = "uMirrorMatrix"
+    const val PARAM_MIRROR_MAP = "uMirrorMap"
+    const val PARAM_MIRROR_STRENGTH = "uMirrorStrength"
+
+    data class MirrorParamCaps(
+        val hasUseMirrorMap: Boolean,
+        val hasMirrorMatrix: Boolean,
+        val hasMirrorMap: Boolean,
+        val hasMirrorStrength: Boolean,
+    ) {
+        val hasMirrorParams: Boolean
+            get() = hasUseMirrorMap && hasMirrorMatrix && hasMirrorMap
+
+        companion object {
+            inline fun resolve(hasParameter: (String) -> Boolean): MirrorParamCaps = MirrorParamCaps(
+                hasUseMirrorMap = hasParameter(PARAM_USE_MIRROR_MAP),
+                hasMirrorMatrix = hasParameter(PARAM_MIRROR_MATRIX),
+                hasMirrorMap = hasParameter(PARAM_MIRROR_MAP),
+                hasMirrorStrength = hasParameter(PARAM_MIRROR_STRENGTH),
+            )
+        }
+    }
+
+    inline fun <T> applyMirrorParams(
+        mirrorTexture: T?,
+        fallbackTexture: T,
+        mirrorMatrix: FloatArray?,
+        strength: Float,
+        caps: MirrorParamCaps,
+        setFloat: (String, Float) -> Unit,
+        setMat4: (String, FloatArray) -> Unit,
+        setTexture: (String, T) -> Unit,
+    ) {
+        if (caps.hasMirrorParams) {
+            if (mirrorTexture != null && mirrorMatrix != null && mirrorMatrix.size >= 16) {
+                setFloat(PARAM_USE_MIRROR_MAP, 1f)
+                setMat4(PARAM_MIRROR_MATRIX, mirrorMatrix)
+                setTexture(PARAM_MIRROR_MAP, mirrorTexture)
+            } else {
+                setFloat(PARAM_USE_MIRROR_MAP, 0f)
+                setTexture(PARAM_MIRROR_MAP, fallbackTexture)
+            }
+        }
+        if (caps.hasMirrorStrength) {
+            setFloat(PARAM_MIRROR_STRENGTH, strength.coerceIn(0f, 2f))
+        }
+    }
+
+    inline fun <T> applyMirrorParams(
+        mirrorTexture: T?,
+        fallbackTexture: T,
+        mirrorMatrix: FloatArray?,
+        strength: Float,
+        hasParameter: (String) -> Boolean,
+        setFloat: (String, Float) -> Unit,
+        setMat4: (String, FloatArray) -> Unit,
+        setTexture: (String, T) -> Unit,
+    ) {
+        applyMirrorParams(
+            mirrorTexture = mirrorTexture,
+            fallbackTexture = fallbackTexture,
+            mirrorMatrix = mirrorMatrix,
+            strength = strength,
+            caps = MirrorParamCaps.resolve(hasParameter),
+            setFloat = setFloat,
+            setMat4 = setMat4,
+            setTexture = setTexture,
+        )
+    }
+}
+
+/**
  * Pure-Kotlin state machine for [Materials.reproject] and [Materials.bindProjectorShadowMap].
  * Decouples projector frustum/texture updates from shadow-map bindings so calling
  * `reproject(projector, texture)` on stationary frames preserves the active shadow map and
@@ -912,6 +991,10 @@ class Materials(
     var weatherPrecip: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "weather_precip", targetApi = targetApi)
         private set
 
+    /** Dedicated planar mirror material (precompiled from materials/prim_mirror.mat, with graceful fallback). */
+    var primMirror: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_mirror", targetApi = targetApi)
+        private set
+
     /**
      * Attach a background-prepared optional material on the Filament main thread.
      * Returns true when a new non-null [Material] was built and bound.
@@ -1137,6 +1220,15 @@ class Materials(
     private val retiredUnlitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val projectorState = ProjectorUniformState<Texture>()
     private val shadowParamCapsCache = IdentityHashMap<Material, ProjectorShadowBindingLogic.ShadowParamCaps>()
+    private val mirrorInstances = HashMap<Long, MaterialInstance>()
+    private val mirrorParamCapsCache = IdentityHashMap<Material, MirrorBindingLogic.MirrorParamCaps>()
+    private var currentMirrorTexture: Texture? = null
+    private val currentMirrorMatrix = FloatArray(16)
+    private var hasCurrentMirrorMatrix = false
+    private var currentMirrorStrength = 1f
+
+    /** True when a valid planar mirror reflection texture and matrix are currently bound. */
+    val hasBoundPlanarMirror: Boolean get() = currentMirrorTexture != null && hasCurrentMirrorMatrix
 
     /** True when a valid projector depth shadow map and light-space matrix are currently bound. */
     val hasBoundProjectorShadow: Boolean get() = projectorState.hasBoundShadow
@@ -1992,6 +2084,104 @@ class Materials(
         )
     }
 
+    /**
+     * Returns a dedicated [MaterialInstance] for a Second Life planar mirror prim (`isMirror == true`),
+     * backed by `prim_mirror.filamat` (or falling back cleanly to [faceLit] if `prim_mirror` is unavailable).
+     */
+    fun faceMirror(
+        app: FaceAppearance,
+        mirrorLocalId: Long,
+    ): MaterialInstance {
+        val mat = primMirror ?: return faceLit(app, null)
+        val mi = mirrorInstances.getOrPut(mirrorLocalId) {
+            mat.createInstance().also { created ->
+                if (mat.hasParameter("uRoughness")) created.setParameter("uRoughness", 0.05f)
+                if (mat.hasParameter("uMetallic")) created.setParameter("uMetallic", 1.0f)
+                applyMirrorToInstance(
+                    mi = created,
+                    mirrorTexture = currentMirrorTexture,
+                    mirrorMatrix = if (hasCurrentMirrorMatrix) currentMirrorMatrix else null,
+                    strength = currentMirrorStrength,
+                )
+            }
+        }
+        val c = app.color
+        if (mat.hasParameter("uColor")) {
+            mi.setParameter("uColor", c[0], c[1], c[2], 1f)
+        }
+        return mi
+    }
+
+    /**
+     * Bind or unbind the dedicated planar mirror reflection texture and `proj * view` matrix on all
+     * live mirror [MaterialInstance]s. Passing `texture = null` immediately unbinds `uMirrorMap`
+     * (replacing it with [white] and setting `uUseMirrorMap = 0f`) so [PlanarMirrorPass] can safely
+     * write to its `RenderTarget` without a read/write feedback loop.
+     */
+    fun bindPlanarMirrorMap(
+        texture: Texture?,
+        mirrorMatrix: FloatArray?,
+        strength: Float = 1f,
+    ) {
+        val validTexture = texture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val effectiveTexture = if (validTexture != null && mirrorMatrix != null && mirrorMatrix.size >= 16) {
+            validTexture
+        } else {
+            null
+        }
+        val effectiveMatrix = if (effectiveTexture != null) mirrorMatrix else null
+        val safeStrength = strength.coerceIn(0f, 2f)
+        val unchanged = effectiveTexture === currentMirrorTexture &&
+            (effectiveMatrix != null) == hasCurrentMirrorMatrix &&
+            kotlin.math.abs(safeStrength - currentMirrorStrength) < 1e-4f &&
+            (effectiveMatrix == null || mirrorMatricesClose(currentMirrorMatrix, effectiveMatrix))
+        if (unchanged) return
+
+        currentMirrorTexture = effectiveTexture
+        currentMirrorStrength = safeStrength
+        if (effectiveMatrix != null) {
+            System.arraycopy(effectiveMatrix, 0, currentMirrorMatrix, 0, 16)
+            hasCurrentMirrorMatrix = true
+        } else {
+            hasCurrentMirrorMatrix = false
+        }
+        for (mi in mirrorInstances.values) {
+            if (safeMaterialNativeObject(mi) != 0L) {
+                applyMirrorToInstance(mi, effectiveTexture, effectiveMatrix, safeStrength)
+            }
+        }
+    }
+
+    private fun mirrorMatricesClose(a: FloatArray, b: FloatArray): Boolean {
+        for (i in 0 until 16) {
+            if (kotlin.math.abs(a[i] - b[i]) > 1e-5f) return false
+        }
+        return true
+    }
+
+    private fun mirrorParamCapsFor(mat: Material): MirrorBindingLogic.MirrorParamCaps = mirrorParamCapsCache.getOrPut(mat) {
+        MirrorBindingLogic.MirrorParamCaps.resolve { name -> mat.hasParameter(name) }
+    }
+
+    private fun applyMirrorToInstance(
+        mi: MaterialInstance,
+        mirrorTexture: Texture?,
+        mirrorMatrix: FloatArray?,
+        strength: Float,
+    ) {
+        val caps = mirrorParamCapsFor(mi.material)
+        MirrorBindingLogic.applyMirrorParams(
+            mirrorTexture = mirrorTexture,
+            fallbackTexture = white,
+            mirrorMatrix = mirrorMatrix,
+            strength = strength,
+            caps = caps,
+            setFloat = { name, value -> mi.setParameter(name, value) },
+            setMat4 = { name, matrix -> mi.setParameter(name, MaterialInstance.FloatElement.MAT4, matrix, 0, 1) },
+            setTexture = { name, tex -> mi.setParameter(name, tex, clampLinearSampler) },
+        )
+    }
+
     private fun applyProjectorToInstance(
         mi: MaterialInstance,
         projector: SpotProjector?,
@@ -2088,6 +2278,13 @@ class Materials(
         retiredLitBlendInstances.clear()
         retiredUnlitInstances.clear()
         retiredUnlitBlendInstances.clear()
+        for (mi in mirrorInstances.values) {
+            engine.destroyMaterialInstance(mi)
+        }
+        mirrorInstances.clear()
+        mirrorParamCapsCache.clear()
+        currentMirrorTexture = null
+        hasCurrentMirrorMatrix = false
         engine.destroyTexture(white)
         engine.destroyTexture(whiteCubemap)
         for (m in listOf(prim, primBlend, primLit, primLitMask, primLitBlend, particle, particleAdd, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
@@ -2095,10 +2292,12 @@ class Materials(
         auroraSky?.let { engine.destroyMaterial(it) }
         godRays?.let { engine.destroyMaterial(it) }
         weatherPrecip?.let { engine.destroyMaterial(it) }
+        primMirror?.let { engine.destroyMaterial(it) }
         beacon = null
         auroraSky = null
         godRays = null
         weatherPrecip = null
+        primMirror = null
     }
 
     companion object {
