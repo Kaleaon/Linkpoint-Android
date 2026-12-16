@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.DynamicCubemap
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.LocalProbeCaptureScheduler
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.Vec3
@@ -140,6 +141,14 @@ class LocalProbeCapturePass(
     init {
         view.scene = scene
         view.camera = camera
+        // Keep the probe capture camera fixed at Linkpoint's calibrated 1.0 exposure baseline
+        // so cached cubemaps store scene-referred radiance; IndirectLightManager binds them
+        // directly and Filament applies the main camera exposure once during shading.
+        camera.setExposure(
+            FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP,
+            FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS,
+            FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO,
+        )
         // Include world geometry, water, and non-shadow-casting effects/sky; exclude MIRROR_LAYER
         // so probe captures never sample an unbound or stale planar mirror target.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
