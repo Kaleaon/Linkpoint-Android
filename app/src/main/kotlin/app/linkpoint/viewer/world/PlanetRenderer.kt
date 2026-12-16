@@ -367,14 +367,18 @@ class PlanetRenderer(
         requestedBackend = settings.renderEngineBackend,
         filamentApiPreference = settings.filamentGraphicsApi,
     ),
-    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
     /** Current control intent, read each frame; pads write, renderer consumes. */
     val input: () -> MoveInput,
 ) : PlanetRenderSurface,
     Choreographer.FrameCallback {
 
+    @Volatile
+    private var deviceTier: DeviceTier = deviceTier
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingTrim = PendingTrimSignal()
+    private val pendingDeviceTier = PendingDeviceTierSignal()
 
     @Volatile
     private var started = false
@@ -560,6 +564,20 @@ class PlanetRenderer(
 
     override fun trimMemory(tier: MemoryTrimTier) {
         trimDispatcher.requestTrim(tier)
+    }
+
+    override fun applyDeviceTier(tier: DeviceTier) {
+        if (destroyed) return
+        pendingDeviceTier.request(tier)
+    }
+
+    private fun drainPendingDeviceTier() {
+        val nextTier = pendingDeviceTier.consume() ?: return
+        if (nextTier == deviceTier) return
+        deviceTier = nextTier
+        viewQualityDirty = true
+        vsyncController.resetLoadState()
+        vsyncDirty = true
     }
 
     override fun updatePictureInPictureMode(inPip: Boolean) {
@@ -860,6 +878,7 @@ class PlanetRenderer(
         if (pendingTrim.isPending) {
             drainPendingTrim(fromStoppedHandler = false)
         }
+        drainPendingDeviceTier()
         syncVSyncAndDisplayInfo()
         if (!AdaptiveVSyncController.shouldRenderFrame(
                 frameTimeNanos = frameTimeNs,
