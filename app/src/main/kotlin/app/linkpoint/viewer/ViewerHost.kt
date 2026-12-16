@@ -832,10 +832,11 @@ class ViewerHost(
         EndpointPolicy.PUBLIC_ONLY
     }
     val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
-    private fun resolveCacheRoot(external: Boolean): File {
+    private fun resolveCacheRootPath(external: Boolean): File {
         val base = if (external) (app.externalCacheDir ?: app.cacheDir) else app.cacheDir
-        return File(base, "linkpoint_cache").apply { mkdirs() }
+        return File(base, "linkpoint_cache")
     }
+    private fun resolveCacheRoot(external: Boolean): File = resolveCacheRootPath(external).apply { mkdirs() }
 
     private val initialGrid: Grid = Grid.byKey(prefs.gridKey, prefs.loadCustomGrids())
     private val initialGridCacheKey: String = GridCacheKey.fromGrid(initialGrid).also {
@@ -866,8 +867,10 @@ class ViewerHost(
         return if (androidReported > 0L) androidReported else resolved.usableSpace.coerceAtLeast(0L)
     }
 
+    private val effectiveInitialExternal: Boolean = prefs.cacheLocationExternal && hasExternalCacheDir
+
     val caches: AssetCacheManager = AssetCacheManager(
-        initialRootDir = resolveCacheRoot(prefs.cacheLocationExternal),
+        initialRootDir = resolveCacheRoot(effectiveInitialExternal),
         initialTotalLimitBytes = prefs.cacheTotalLimitMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
         initialPolicy = DiskSpacePolicy(
             minFreeDiskBytes = prefs.cacheMinFreeDiskMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
@@ -925,6 +928,7 @@ class ViewerHost(
             ),
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
+        initialExternalLocation = effectiveInitialExternal,
     )
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
@@ -4675,18 +4679,36 @@ class ViewerHost(
             } else {
                 "Moved cache to internal storage."
             }
+        val alreadyActiveMessage =
+            if (effectiveExternal) {
+                "Cache is already using external storage."
+            } else {
+                "Cache is already using internal storage."
+            }
         val _ = cacheOperationCoordinator.launchGuarded(
             runningLabel = runningLabel,
             failureFallback = "Could not move cache storage location.",
         ) {
             gridCacheMutex.withLock {
+                val newRoot = resolveCacheRootPath(effectiveExternal)
+                if (newRoot.absolutePath == caches.baseRootDirectory().absolutePath) {
+                    val _ = caches.configureLocation(newRoot, isExternal = effectiveExternal, clearOldLocation = false)
+                    prefs.cacheLocationExternal = effectiveExternal
+                    val _ = runCatching { cacheOverview.value = caches.overview() }
+                    return@withLock alreadyActiveMessage
+                }
                 withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
                 try {
                     backgroundCache.resetPendingWrites()
-                    val newRoot = resolveCacheRoot(effectiveExternal)
-                    streamingCache.clearStreamingCache()
-                    streamingCache.clearDownloadsExtraCache()
-                    caches.configureLocation(newRoot, isExternal = effectiveExternal, clearOldLocation = true)
+                    val result = caches.configureLocation(
+                        newRootDir = newRoot,
+                        isExternal = effectiveExternal,
+                        clearOldLocation = true,
+                        onTargetPrepared = {
+                            streamingCache.clearStreamingCache()
+                            streamingCache.clearDownloadsExtraCache()
+                        },
+                    )
                     prefs.cacheLocationExternal = effectiveExternal
                     val activeGridRoot = caches.rootDirectory()
                     inventorySoundPreview.stop()
@@ -4698,7 +4720,11 @@ class ViewerHost(
                         newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
                         newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                     )
-                    successMessage
+                    if (result.cleanupWarnings.isEmpty()) {
+                        successMessage
+                    } else {
+                        "$successMessage (${result.cleanupWarnings.joinToString("; ")})"
+                    }
                 } finally {
                     val _ = runCatching { cacheOverview.value = caches.overview() }
                     withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
