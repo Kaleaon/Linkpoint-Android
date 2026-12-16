@@ -81,7 +81,14 @@ class SharedHudPassCoordinator(
     private var a11ySnapshots: Map<Long, HudAccessibilitySnapshot> = emptyMap()
 
     fun snapshotFor(hudId: Long): HudAccessibilitySnapshot? {
-        a11ySnapshots[hudId]?.let { return it }
+        a11ySnapshots[hudId]?.let { cached ->
+            val liveRoot = scene.get(hudId)
+            return if (liveRoot != null && liveRoot.attachmentPoint != cached.rootObj.attachmentPoint) {
+                cached.copy(rootObj = liveRoot)
+            } else {
+                cached
+            }
+        }
         val root = scene.get(hudId) ?: return null
         val ms = scene.members(root)
         val pls = ms.mapNotNull { o ->
@@ -528,9 +535,10 @@ class SharedHudPassCoordinator(
         return PrimVolume.build(o.params).faces
     }
 
-    /** Fingerprint of a HUD linkset including each member's backend geometry signature and transform. */
+    /** Fingerprint of a HUD linkset including attachment point and each member's backend geometry signature and transform. */
     fun fingerprint(rootObj: SimObject, ms: List<SimObject>): Int {
         var h = rootObj.localId.hashCode()
+        h = h * 31 + rootObj.attachmentPoint
         for (o in ms) {
             h = h * 31 + o.localId.hashCode()
             h = h * 31 + geometrySignature(o)

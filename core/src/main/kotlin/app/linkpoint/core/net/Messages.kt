@@ -171,6 +171,13 @@ sealed class Incoming {
         val animationSequences: List<Pair<UUID, Int>> = animations.map { it to 0 },
     ) : Incoming()
 
+    /** ObjectAnimation (High 30): active animation UUIDs and sequence IDs currently animating an Animesh object. */
+    data class ObjectAnimation(
+        val objectId: UUID,
+        val animations: List<UUID>,
+        val animationSequences: List<Pair<UUID, Int>> = animations.map { it to 0 },
+    ) : Incoming()
+
     /** AvatarSitResponse (High 21): simulator reply to AgentRequestSit with target, autopilot, sit transform, and camera offsets. */
     data class AvatarSitResponse(
         val targetId: UUID,
@@ -1844,6 +1851,7 @@ object Messages {
 
     const val TRANSFER_CHANNEL_ASSET = 2
     const val TRANSFER_SOURCE_ASSET = 2
+    const val TRANSFER_SOURCE_SIM_INV_ITEM = 3
     const val TRANSFER_STATUS_OK = 0
     const val TRANSFER_STATUS_DONE = 1
     const val TRANSFER_STATUS_SKIP = 2
@@ -1890,6 +1898,40 @@ object Messages {
         sourceType = TRANSFER_SOURCE_ASSET,
         priority = priority,
         params = WireWriter().uuid(assetId).s32(assetType).toByteArray(),
+    )
+
+    /**
+     * Convenience `TransferRequest` for fetching an inventory or task-inventory asset via the
+     * simulator (`LLTST_SIM_INV_ITEM = 3`).
+     *
+     * Encodes `LLTransferSourceParamsInvItem` (100 bytes):
+     * `AgentID (LLUUID) + SessionID (LLUUID) + OwnerID (LLUUID) + TaskID (LLUUID) +
+     * ItemID (LLUUID) + AssetID (LLUUID) + AssetType (S32)`.
+     */
+    fun transferSimInvItemRequest(
+        transferId: UUID,
+        agentId: UUID,
+        sessionId: UUID,
+        ownerId: UUID,
+        taskId: UUID,
+        itemId: UUID,
+        assetId: UUID = UUID(0L, 0L),
+        assetType: Int,
+        priority: Float = 100.0f,
+    ): Outgoing = transferRequest(
+        transferId = transferId,
+        channelType = TRANSFER_CHANNEL_ASSET,
+        sourceType = TRANSFER_SOURCE_SIM_INV_ITEM,
+        priority = priority,
+        params = WireWriter()
+            .uuid(agentId)
+            .uuid(sessionId)
+            .uuid(ownerId)
+            .uuid(taskId)
+            .uuid(itemId)
+            .uuid(assetId)
+            .s32(assetType)
+            .toByteArray(),
     )
 
     /**
@@ -4146,6 +4188,21 @@ object Messages {
                     }
                 }
                 Incoming.AvatarAnimation(avatar, anims, sources, animSeqs)
+            }
+
+            Msg.ObjectAnimation -> {
+                val objectId = r.uuid()
+                val n = r.u8()
+                val anims = ArrayList<UUID>(n)
+                val animSeqs = ArrayList<Pair<UUID, Int>>(n)
+                repeat(n) {
+                    if (r.remaining < 20) return@repeat
+                    val animId = r.uuid()
+                    val seqId = r.s32() // AnimSequenceID
+                    anims += animId
+                    animSeqs += animId to seqId
+                }
+                Incoming.ObjectAnimation(objectId, anims, animSeqs)
             }
 
             Msg.LayerData -> {

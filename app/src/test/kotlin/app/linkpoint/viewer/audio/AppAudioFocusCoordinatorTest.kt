@@ -775,4 +775,165 @@ class AppAudioFocusCoordinatorTest {
             assertTrue(firstToken in bridge.abandonedMediaTokens)
         }
     }
+
+    @Test
+    fun transientVoiceFocusLossKeepsParcelMediaPausedAcrossReassertionsUntilVoiceGain() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val voiceOwner = Any()
+        val voiceChanges = mutableListOf<Int>()
+
+        // Parcel media starts, then voice acquires focus and ducks parcel media.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(1, bridge.mediaRequestCount)
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) { voiceChanges += it },
+        )
+        assertTrue(coordinator.isVoiceFocusActive)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        // External phone call or navigation prompt triggers AUDIOFOCUS_LOSS_TRANSIENT on voice.
+        bridge.dispatchVoiceFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT), voiceChanges)
+        assertTrue(coordinator.isVoiceFocusActive)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // Ringtones, tone previews, and UI chimes remain blocked during transient voice suspension.
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_FAILED, coordinator.requestRingtoneFocus(Any()) {})
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_FAILED, coordinator.requestTonePreviewFocus(Any()) {})
+        assertEquals(null, coordinator.acquireUiChimeLease())
+        assertEquals(0, bridge.ringtoneRequestCount)
+        assertEquals(0, bridge.tonePreviewRequestCount)
+        assertEquals(0, bridge.uiChimeRequestCount)
+
+        // Passive setMediaPlaybackWanted(true), explicit recovery, and false->true toggle all stay PAUSED
+        // and never request Android AUDIOFOCUS_GAIN for media.
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.requestMediaFocusRecovery())
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(false))
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(1, bridge.mediaRequestCount)
+        assertFalse(coordinator.isMediaFocusHeld)
+
+        // Android returns voice focus -> clears transient suspension and restores DUCKED state.
+        bridge.dispatchVoiceFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(
+            listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_GAIN),
+            voiceChanges,
+        )
+        assertTrue(coordinator.isVoiceFocusActive)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+        assertEquals(MediaFocusState.DUCKED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Normal voice release restores parcel media to GAINED.
+        coordinator.abandonVoiceFocus(voiceOwner, externalLoss = false)
+        assertFalse(coordinator.isVoiceFocusActive)
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(2, bridge.mediaRequestCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+    }
+
+    @Test
+    fun transientVoiceFocusLossClearedByAbandonVoiceFocusRestoresParcelMediaToGained() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val voiceOwner = Any()
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        // Voice is transiently suspended -> parcel media pauses.
+        bridge.dispatchVoiceFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertTrue(coordinator.isVoiceFocusActive)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Normal voice abandonment clears transient suspension and restores parcel media to GAINED.
+        coordinator.abandonVoiceFocus(voiceOwner, externalLoss = false)
+        assertFalse(coordinator.isVoiceFocusActive)
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(2, bridge.mediaRequestCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+    }
+
+    @Test
+    fun transientVoiceSuspensionClearedByCanDuckAndPreservesPermanentMediaLossOnVoiceGain() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val voiceOwner = Any()
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+
+        // AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK clears transient suspension and returns to DUCKED.
+        bridge.dispatchVoiceFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        bridge.dispatchVoiceFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+        assertEquals(MediaFocusState.DUCKED, coordinator.setMediaPlaybackWanted(true))
+
+        // Noisy disconnect during transient suspension sets mediaLostPermanently; subsequent
+        // AUDIOFOCUS_GAIN on voice must not un-pause parcel media.
+        bridge.dispatchVoiceFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        coordinator.onMediaAudioBecomingNoisy()
+        bridge.dispatchVoiceFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Releasing voice also keeps parcel media PAUSED until explicit user recovery.
+        coordinator.abandonVoiceFocus(voiceOwner, externalLoss = false)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(1, bridge.mediaRequestCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.requestMediaFocusRecovery())
+        assertEquals(2, bridge.mediaRequestCount)
+    }
+
+    @Test
+    fun requestVoiceFocusAndReleaseClearTransientVoiceSuspension() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val owner1 = Any()
+        val owner2 = Any()
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(owner1) {},
+        )
+        bridge.dispatchVoiceFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // Fresh requestVoiceFocus clears transient suspension and returns parcel media to DUCKED.
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(owner2) {},
+        )
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+        assertEquals(MediaFocusState.DUCKED, coordinator.setMediaPlaybackWanted(true))
+
+        // release() during transient suspension clears all state cleanly.
+        bridge.dispatchVoiceFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        coordinator.release()
+        assertFalse(coordinator.isVoiceFocusActive)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertTrue(coordinator.isMediaFocusHeld)
+    }
 }
