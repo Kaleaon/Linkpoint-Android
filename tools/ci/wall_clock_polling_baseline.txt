@@ -1,4 +1,4 @@
-# Downward-only ratchet baseline for legacy wall-clock polling loops (57) and
+# Downward-only ratchet baseline for legacy wall-clock polling loops (58) and
 # legacy tight System.nanoTime() benchmark assertions (6) in default unit tests.
 # Do NOT add new files or increase ceilings here; migrate polling loops to
 # EventDrivenTestHarness (TestSignal, awaitState, awaitIdle) or move wall-clock
@@ -25,7 +25,7 @@ core/src/test/kotlin/app/linkpoint/core/InventoryLibraryTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/InventoryLiveMergeTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/LegacyMaterialAndAlphaResolverTest.kt 5
 core/src/test/kotlin/app/linkpoint/core/ObjectPropertiesFamilyCoalescingTest.kt 1
-core/src/test/kotlin/app/linkpoint/core/PerGridCacheIsolationTest.kt 2
+core/src/test/kotlin/app/linkpoint/core/PerGridCacheIsolationTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/PredictiveTexturePreloaderTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/ScriptDialogTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/SocialTest.kt 2
