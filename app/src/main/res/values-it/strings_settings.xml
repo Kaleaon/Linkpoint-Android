@@ -882,6 +882,8 @@
     <string name="settings_world_haptics_title">Aptica eventi del mondo</string>
     <string name="sound_metered_audio_paused_notice">L’audio della parcella è in pausa per il risparmio dati mobili.</string>
     <string name="sound_metered_audio_play_anyway">Riproduci comunque</string>
+    <string name="sound_notif_channel_app_updates_desc">Aggiornamenti dell\'app scaricati e pronti per l\'installazione</string>
+    <string name="sound_notif_channel_app_updates_title">Aggiornamenti dell\'app</string>
     <string name="sound_notif_channel_group_chat_desc">Chat di gruppo e avvisi</string>
     <string name="sound_notif_channel_group_chat_title">Chat di gruppo e avvisi</string>
     <string name="sound_notif_channel_inventory_offers_desc">Offerte di elementi e segnaposto</string>
@@ -897,6 +899,8 @@
     <string name="sound_notif_channel_summary_with_tone">%1$s · Tono: %2$s</string>
     <string name="sound_notif_channel_voice_incoming_call_desc">Suoneria chiamata vocale in arrivo (nell\'app e in background)</string>
     <string name="sound_notif_channel_voice_incoming_call_title">Chiamate vocali in arrivo</string>
+    <string name="sound_notif_channel_voice_missed_call_desc">Avvisi di chiamate vocali perse in background</string>
+    <string name="sound_notif_channel_voice_missed_call_title">Chiamate vocali perse</string>
     <string name="sound_notif_channel_world_alerts_desc">Inviti, richieste amicizia, dialoghi</string>
     <string name="sound_notif_channel_world_alerts_title">Avvisi del mondo</string>
     <string name="sound_notif_choose_tone">Scegli tono</string>

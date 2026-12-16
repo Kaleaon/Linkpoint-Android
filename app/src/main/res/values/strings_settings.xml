@@ -870,6 +870,8 @@
     <string name="settings_world_haptics_title">World Event Haptics</string>
     <string name="sound_metered_audio_paused_notice">Parcel audio is paused by Cellular Data Saver to protect your mobile data plan.</string>
     <string name="sound_metered_audio_play_anyway">Play anyway</string>
+    <string name="sound_notif_channel_app_updates_desc">Downloaded app updates ready to install</string>
+    <string name="sound_notif_channel_app_updates_title">App Updates</string>
     <string name="sound_notif_channel_group_chat_desc">Group chat and notices</string>
     <string name="sound_notif_channel_group_chat_title">Group Chat &amp; Notices</string>
     <string name="sound_notif_channel_inventory_offers_desc">Item and landmark offers</string>
@@ -885,6 +887,8 @@
     <string name="sound_notif_channel_summary_with_tone">%1$s · Tone: %2$s</string>
     <string name="sound_notif_channel_voice_incoming_call_desc">Incoming voice call ringtone (in-app and background)</string>
     <string name="sound_notif_channel_voice_incoming_call_title">Incoming Voice Calls</string>
+    <string name="sound_notif_channel_voice_missed_call_desc">Missed voice call alerts when backgrounded</string>
+    <string name="sound_notif_channel_voice_missed_call_title">Missed Voice Calls</string>
     <string name="sound_notif_channel_world_alerts_desc">Lures, friend requests, dialogs</string>
     <string name="sound_notif_channel_world_alerts_title">World Alerts</string>
     <string name="sound_notif_choose_tone">Choose Tone</string>

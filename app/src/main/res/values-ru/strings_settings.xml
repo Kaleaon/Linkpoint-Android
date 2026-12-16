@@ -899,6 +899,8 @@
     <string name="settings_world_haptics_title">Тактильный отклик событий мира</string>
     <string name="sound_metered_audio_paused_notice">Аудио участка приостановлено экономией мобильного трафика.</string>
     <string name="sound_metered_audio_play_anyway">Воспроизвести всё равно</string>
+    <string name="sound_notif_channel_app_updates_desc">Загруженные обновления приложения, готовые к установке</string>
+    <string name="sound_notif_channel_app_updates_title">Обновления приложения</string>
     <string name="sound_notif_channel_group_chat_desc">Групповой чат и объявления</string>
     <string name="sound_notif_channel_group_chat_title">Чат и объявления групп</string>
     <string name="sound_notif_channel_inventory_offers_desc">Предложения предметов и закладок</string>
@@ -914,6 +916,8 @@
     <string name="sound_notif_channel_summary_with_tone">%1$s · Звук: %2$s</string>
     <string name="sound_notif_channel_voice_incoming_call_desc">Мелодия входящего голосового звонка (в приложении и в фоне)</string>
     <string name="sound_notif_channel_voice_incoming_call_title">Входящие голосовые звонки</string>
+    <string name="sound_notif_channel_voice_missed_call_desc">Уведомления о пропущенных голосовых звонках в фоне</string>
+    <string name="sound_notif_channel_voice_missed_call_title">Пропущенные голосовые звонки</string>
     <string name="sound_notif_channel_world_alerts_desc">Приглашения, дружба, диалоги</string>
     <string name="sound_notif_channel_world_alerts_title">Оповещения мира</string>
     <string name="sound_notif_choose_tone">Выбрать звук</string>
