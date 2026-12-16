@@ -52,7 +52,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
@@ -212,19 +211,20 @@ import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
-import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -260,6 +260,7 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -320,6 +321,7 @@ internal fun WorldZenToggleButton(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), look.buttonShape),
+        playInteractionSound = false,
     ) {
         Icon(
             imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
@@ -376,9 +378,11 @@ fun WorldScreen(
         StagedMaterialPreloader.withRenderAttemptGuard(
             shouldTrack = renderEngineBackend == RenderEngineBackend.FILAMENT,
             beginAttempt = {
-                // Synchronous crash-recovery marker: if native engine creation kills
-                // the process, next launch auto-reverts to Lumiya GLES instead of
-                // crash-looping on the persisted Filament preference.
+                // Synchronous crash-recovery marker: if native engine creation,
+                // optional material staging, SwapChain creation, or the first
+                // Filament frame kills the process, next launch auto-reverts to
+                // Lumiya GLES instead of crash-looping on the persisted Filament
+                // preference.
                 host.beginRenderAttempt()
             },
             completeAttempt = { host.completeRenderAttempt() },
@@ -456,13 +460,21 @@ fun WorldScreen(
                 }
             }
 
+            val firstFrameRendered = CompletableDeferred<Unit>()
             try {
-                StagedMaterialPreloader.initializeAndStageOptional<Pair<WorldRenderEngine, RenderBackendStatus>>(
+                val (engine, _) = StagedMaterialPreloader.initializeAndStageOptional<Pair<WorldRenderEngine, RenderBackendStatus>>(
                     needsCorePreload = needsCorePreload,
                     preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx, targetApi = preFlightTargetApi) },
                     createEngine = { corePayloads -> createSelection(renderEngineBackend, corePayloads) },
                     onEngineReady = { selection ->
-                        markAttemptComplete()
+                        val activeEngine = selection.first
+                        if (activeEngine is WorldRenderer) {
+                            activeEngine.onFirstFrameRendered = {
+                                val _ = firstFrameRendered.complete(Unit)
+                            }
+                        } else {
+                            markAttemptComplete()
+                        }
                         engineSelection = selection
                     },
                     shouldStageOptional = { (engine, _) -> engine is WorldRenderer },
@@ -484,6 +496,10 @@ fun WorldScreen(
                         Log.w("WorldScreen", "Optional material '$name' failed to stage; continuing without it", error)
                     },
                 )
+                if (engine is WorldRenderer) {
+                    firstFrameRendered.await()
+                    markAttemptComplete()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -699,7 +715,6 @@ fun WorldScreen(
     val pendingChatCommandPrompt by host.pendingChatCommandPrompt.collectAsState()
     val groupInspectorState by host.groupInspectorState.collectAsState()
     val parcelInspectorState by host.parcelInspectorState.collectAsState()
-    val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
     val activeTeleport by host.session.teleportSession.collectAsState()
     val activeError by host.errorRecoveryManager.activeError.collectAsState()
     val inputConfig by host.worldInput.config.collectAsState()
@@ -712,6 +727,15 @@ fun WorldScreen(
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
     var buildMultiSelectMode by remember { mutableStateOf(false) }
     var buildMultiSelectedIds by remember { mutableStateOf<List<Long>>(emptyList()) }
+    LaunchedEffect(renderer, selectedPick, buildStudioTarget, buildMultiSelectedIds, quickBuyTarget, sharedMediaTarget) {
+        val ids = LinkedHashSet<Long>()
+        selectedPick?.obj?.localId?.let { ids += it }
+        buildStudioTarget?.first?.obj?.localId?.let { ids += it }
+        ids += buildMultiSelectedIds
+        quickBuyTarget?.obj?.localId?.let { ids += it }
+        sharedMediaTarget?.first?.obj?.localId?.let { ids += it }
+        renderer.selectedLocalIds = ids
+    }
     var quickTouchBanner by remember { mutableStateOf<Pair<PickHit, String>?>(null) }
     var activeTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
@@ -914,7 +938,6 @@ fun WorldScreen(
         }
     }
     var movementPadRevealed by remember { mutableStateOf(false) }
-    var showToolsTeleports by remember { mutableStateOf(false) }
     var diagnosticPickMode by remember { mutableStateOf(false) }
     var chatMiniFeedExpanded by remember { mutableStateOf(false) }
     var topHudHeightPx by remember { mutableIntStateOf(0) }
@@ -1005,7 +1028,6 @@ fun WorldScreen(
             snapshotPreviewBitmap = null
             snapshotPreviewIs360 = false
             movementPadRevealed = false
-            showToolsTeleports = false
             touchFirePressed = false
         }
     }
@@ -1048,7 +1070,6 @@ fun WorldScreen(
             snapshotPreviewIs360 = false
             captureStatus = null
             movementPadRevealed = false
-            showToolsTeleports = false
             lastRegionIdentity = null
         }
     }
@@ -4067,7 +4088,7 @@ fun WorldScreen(
                         }
 
                         if (dockedViewportHostActive) {
-                            val dockCornerRadius = LocalLinkpointLayout.current.cornerLarge
+                            val look = LocalLinkpointLook.current
                             val peekHeightDp = DockedViewportDetentMath.heightForDetent(
                                 detent = DockedViewportDetent.PEEK,
                                 viewportHeight = viewportMaxHeight,
@@ -4122,13 +4143,12 @@ fun WorldScreen(
                                 dockedDragDeltaPx += delta
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(topStart = dockCornerRadius, topEnd = dockCornerRadius),
-                                color = cs.surfaceContainerHigh,
-                                contentColor = cs.onSurface,
-                                border = BorderStroke(1.dp, cs.outlineVariant),
-                                tonalElevation = 6.dp,
-                                shadowElevation = 8.dp,
+                            ThemedDockedSheetSurface(
+                                accentColor = cs.primary,
+                                paneTitleText = dragHandleCd,
+                                showDragHandle = false,
+                                applyNavigationBarsPadding = false,
+                                applyImePadding = false,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = effectiveDockMaxHeight)
@@ -4139,12 +4159,7 @@ fun WorldScreen(
                                         reducedMotion = worldReducedMotion,
                                     )
                                     .testTag("world_docked_tool_host"),
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("world_active_tool_sheet"),
-                                ) {
+                                dragHandle = { handleStyle, defaultHandleColor ->
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -4185,20 +4200,17 @@ fun WorldScreen(
                                     ) {
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .width(36.dp)
-                                                    .height(4.dp)
-                                                    .background(
-                                                        if (isDockedDragging) cs.primary else cs.outline.copy(alpha = 0.65f),
-                                                        layout.dragHandleShape(),
-                                                    ),
+                                            ThemedSheetDragHandle(
+                                                style = handleStyle,
+                                                color = if (isDockedDragging) cs.primary else defaultHandleColor,
+                                                secondaryColor = cs.secondary,
                                             )
                                             Row(
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(bottom = 4.dp),
                                             ) {
                                                 for (detent in DockedViewportDetent.entries) {
                                                     Box(
@@ -4210,13 +4222,20 @@ fun WorldScreen(
                                                                 } else {
                                                                     cs.outline.copy(alpha = 0.4f)
                                                                 },
-                                                                CircleShape,
+                                                                look.badgeShape,
                                                             ),
                                                     )
                                                 }
                                             }
                                         }
                                     }
+                                },
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("world_active_tool_sheet"),
+                                ) {
                                     CompositionLocalProvider(LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester) {
                                         when {
                                             camControlsExpanded -> {
@@ -4974,8 +4993,11 @@ fun WorldScreen(
                                                         WorldToolGridChip(
                                                             label = stringResource(R.string.world_tools_teleports),
                                                             icon = Icons.Filled.Explore,
-                                                            selected = showToolsTeleports,
-                                                            onClick = { showToolsTeleports = !showToolsTeleports },
+                                                            selected = false,
+                                                            onClick = {
+                                                                activeTool = ActiveWorldTool.NONE
+                                                                host.openPlacesDrawer(PlacesTab.HISTORY)
+                                                            },
                                                             modifier = Modifier
                                                                 .weight(1f)
                                                                 .testTag("world_teleports_chip"),
@@ -5081,20 +5103,6 @@ fun WorldScreen(
                                                                     .testTag("world_inspect_3d_button"),
                                                             )
                                                         }
-                                                    }
-                                                    AnimatedVisibility(visible = showToolsTeleports) {
-                                                        SearchableTeleportHistoryDropdown(
-                                                            entries = recentTeleportLocations,
-                                                            onSelectEntry = { entry ->
-                                                                activeTool = ActiveWorldTool.NONE
-                                                                host.teleportToHistoryLocation(entry)
-                                                            },
-                                                            onClearHistory = { host.clearRecentTeleportLocations() },
-                                                            triggerTag = "world_tools_teleport_history_trigger",
-                                                            panelTag = "world_tools_teleport_history_dropdown",
-                                                            searchTag = "world_tools_teleport_history_search",
-                                                            itemTagPrefix = "world_tools_teleport_history_item",
-                                                        )
                                                     }
                                                 }
 

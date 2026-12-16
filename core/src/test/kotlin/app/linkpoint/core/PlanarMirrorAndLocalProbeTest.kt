@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LocalProbeCaptureScheduler
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PlanarMirrorBindingState
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -580,5 +581,49 @@ class PlanarMirrorAndLocalProbeTest {
             "Degenerate zero plane normal must fall back cleanly",
             PlanarMirrorMath.buildObliqueProjectionMatrix(validReflected, planePoint, Vec3(0f, 0f, 0f), standardProj),
         )
+    }
+
+    @Test
+    fun planarMirrorBindingStateScopesReflectionToActiveMirrorAndHandlesRetirement() {
+        val state = PlanarMirrorBindingState<String>()
+        val matA = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
+        val matB = FloatArray(16) { if (it % 5 == 0) 2f else 0f }
+
+        assertFalse(state.hasBoundMirror)
+        assertFalse(state.isActiveFor(101L))
+        assertFalse(state.isActiveFor(102L))
+
+        // Bind mirror 101 -> only 101 is active; secondary mirror 102 stays on glossy IBL fallback.
+        assertTrue(state.update(texture = "mirrorTex", mirrorMatrix = matA, activeMirrorLocalId = 101L, strength = 1f))
+        assertTrue(state.hasBoundMirror)
+        assertTrue(state.isActiveFor(101L))
+        assertFalse(state.isActiveFor(102L))
+
+        // Identical update is a no-op.
+        assertFalse(state.update(texture = "mirrorTex", mirrorMatrix = matA, activeMirrorLocalId = 101L, strength = 1f))
+
+        // User moves closer to mirror 102 -> active reflection transfers cleanly to 102, 101 reverts to IBL.
+        assertTrue(state.update(texture = "mirrorTex", mirrorMatrix = matB, activeMirrorLocalId = 102L, strength = 1f))
+        assertTrue(state.hasBoundMirror)
+        assertFalse(state.isActiveFor(101L))
+        assertTrue(state.isActiveFor(102L))
+
+        // Retiring non-active mirror 101 does not disturb active mirror 102.
+        state.onMirrorRetired(101L)
+        assertTrue(state.hasBoundMirror)
+        assertTrue(state.isActiveFor(102L))
+
+        // Retiring active mirror 102 clears active binding so next frame redraws cleanly.
+        state.onMirrorRetired(102L)
+        assertFalse(state.hasBoundMirror)
+        assertNull(state.activeMirrorLocalId)
+        assertFalse(state.isActiveFor(102L))
+
+        // Re-binding and then unbinding with null texture or null localId unbinds all mirrors.
+        assertTrue(state.update(texture = "mirrorTex", mirrorMatrix = matA, activeMirrorLocalId = 103L))
+        assertTrue(state.isActiveFor(103L))
+        assertTrue(state.update(texture = null, mirrorMatrix = null, activeMirrorLocalId = null))
+        assertFalse(state.hasBoundMirror)
+        assertFalse(state.isActiveFor(103L))
     }
 }

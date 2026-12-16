@@ -143,6 +143,8 @@
     <string name="more_outfits_subtitle">보기, 첨부 파일 &amp; 모양</string>
     <string name="more_parcel_label">랜드 &amp; 소포 admin</string>
     <string name="more_parcel_subtitle">Parcel 정보, 미디어 및 액세스 도구</string>
+    <string name="more_places_label">장소</string>
+    <string name="more_places_subtitle">즐겨찾기, 랜드마크, 기록, SLurl 및 목적지</string>
     <string name="more_report_abuse_label">Abuse를 보고하십시오</string>
     <string name="more_report_abuse_subtitle">harassment, griefing &amp; TOS 위반 신고</string>
     <string name="more_section_avatar_creation">아바타 &amp; 창조</string>
@@ -156,6 +158,8 @@
     <string name="more_teleport_subtitle">랜드마크, 최근 역사 &amp; SLurl</string>
     <string name="more_transactions_label">거래 및 L$</string>
     <string name="more_transactions_subtitle">균형 및 세션 결제 내역</string>
+    <string name="notif_channel_app_updates_desc">다운로드한 Linkpoint 업데이트를 설치할 준비가 되었을 때 알림</string>
+    <string name="notif_channel_app_updates_name">앱 업데이트</string>
     <string name="notif_channel_mcp_approvals_desc">Linkpoint가 백그라운드 또는 화면 속 화면(PiP) 모드일 때 대기 중인 MCP 에이전트 도구 요청을 승인, 거부 또는 연장하기 위한 높은 우선순위 알림</string>
     <string name="notif_channel_mcp_approvals_name">MCP 승인</string>
     <string name="parcel_area_sqm_label">모델 번호: %1$s m2</string>
@@ -246,6 +250,7 @@
     <string name="service_title_disconnecting">%1$s · 연결 해제 중</string>
     <string name="service_title_reconnecting">%1$s · 다시 연결 중</string>
     <string name="service_title_reconnecting_grid">%1$s · 다시 연결 중 (%2$s)</string>
+    <string name="shell_apply_action">적용</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">%1$d 객체 이름을 해결 …</item>
     </plurals>
@@ -300,6 +305,7 @@
     <string name="shell_bug_report_total_scanned_healthy_flagged">검사되는 합계: %1$s · 건강한: %2$s · 조각: %3$s</string>
     <string name="shell_bug_report_viewer">구경꾼: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">무엇을 하고 계신가요? (선택 사항)</string>
+    <string name="shell_cancel_action">취소</string>
     <string name="shell_classic_app_file_view_world_help">파일 보기 World Help</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // 윈도우</string>
@@ -526,6 +532,7 @@
     <string name="shell_notification_center_this_link_will_open_in">이 링크는 Linkpoint 이외의 장치 브라우저에서 열립니다. 계속하기 전에 호스트를 검증합니다.</string>
     <string name="shell_reconnecting_action_unavailable">시뮬레이터에 연결. 연결 될 때까지 기다립니다.</string>
     <string name="shell_reconnecting_simulator_notice">시뮬레이터에 연결. 연결될 때까지 시뮬레이터 활동 일시 중지.</string>
+    <string name="shell_redo_action">다시 실행</string>
     <string name="shell_root_47_ok">47-OK ·</string>
     <string name="shell_root_account_menu">계정 메뉴 (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">외부 링크는이 지역 및 좌표에 대한 인 월드 텔레포트를 요청했습니다. 지금 텔레포트로 확인하십시오.</string>
@@ -575,6 +582,15 @@
     <string name="shell_root_uid">모델 번호: %1$s</string>
     <string name="shell_root_voice_menu_item">음성 (%1$s)</string>
     <string name="shell_root_voice_status_cd">음성제어</string>
+    <string name="shell_slider_decrease_cd">%1$s 감소</string>
+    <string name="shell_slider_increase_cd">%1$s 증가</string>
+    <string name="shell_slider_numeric_dialog_label">값</string>
+    <string name="shell_slider_numeric_dialog_range">유효 범위: %1$s ~ %2$s</string>
+    <string name="shell_slider_numeric_dialog_title">%1$s 설정</string>
+    <string name="shell_slider_numeric_error_invalid">올바른 숫자를 입력하세요</string>
+    <string name="shell_slider_numeric_error_range">값은 %1$s에서 %2$s 사이여야 합니다</string>
+    <string name="shell_slider_reset_default_action">%1$s 기본값으로 재설정</string>
+    <string name="shell_slider_value_pill_cd">%1$s 값 편집, 현재 %2$s</string>
     <string name="shell_slurl_webview_back_cd">이전 페이지로 돌아가기</string>
     <string name="shell_slurl_webview_default_cd">내장 그리드 웹 페이지</string>
     <string name="shell_slurl_webview_loading">페이지 불러오는 중…</string>
@@ -603,11 +619,14 @@
     <string name="shell_update_failed_title">업데이트 실패</string>
     <string name="shell_update_install">설치하기</string>
     <string name="shell_update_later">을 핥는</string>
+    <string name="shell_update_notification_body">Linkpoint %1$s 다운로드가 완료되었습니다. 탭하여 설치하세요.</string>
     <string name="shell_update_now">지금 업데이트</string>
     <string name="shell_update_open_settings">설정 열기</string>
     <string name="shell_update_permission_body">업데이트는 다운로드되지만 Android는 Linkpoint가 설치되기 전에 OK를 필요로합니다. 설정을 열고 Linkpoint의 \"Allow from this source\"를 켜고 설치를 탭합니다.</string>
     <string name="shell_update_permission_title">Linkpoint를 사용하여 업데이트를 설치하십시오.</string>
     <string name="shell_update_please_wait">자주 묻는 질문</string>
+    <string name="shell_update_ready_body">업데이트 다운로드 및 검증이 완료되었습니다. 설치를 탭하여 Android 설치 프로그램을 여세요.</string>
+    <string name="shell_update_ready_title">업데이트 준비 완료</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s는 설치 준비가되어 있습니다.</string>
     <string name="shell_update_retry">다시 시도</string>
     <string name="shell_update_skip_version">이 버전의 건너뛰기</string>

@@ -337,6 +337,8 @@
     <string name="inbound_share_sheet_title">Compartir en Linkpoint</string>
     <string name="inbound_share_text_banner">Texto compartido · Listo como tarjeta de notas (.txt)</string>
     <string name="inventory_action_copy_to_my_inventory">Copiar a Mi inventario…</string>
+    <string name="inventory_action_find_original">Buscar original</string>
+    <string name="inventory_action_find_original_subtitle">Ir al elemento o carpeta original en el inventario</string>
     <string name="inventory_action_properties">Propiedades</string>
     <string name="inventory_action_properties_subtitle">Permisos, creador y configuración de venta</string>
     <string name="inventory_action_share">Compartir…</string>
@@ -413,6 +415,8 @@
     <string name="inventory_filter_settings">Entornos</string>
     <string name="inventory_filter_textures">Texturas</string>
     <string name="inventory_filter_transfer">Transferencia</string>
+    <string name="inventory_find_original_broken">No se pudo encontrar el elemento original — es posible que el enlace esté roto o eliminado.</string>
+    <string name="inventory_find_original_not_loaded">El elemento original aún se está cargando del inventario. Inténtalo de nuevo cuando termine la sincronización de carpetas.</string>
     <string name="inventory_folder_empty">Esta carpeta está vacía.</string>
     <plurals name="inventory_folder_item_count">
         <item quantity="one">%1$d elemento</item>

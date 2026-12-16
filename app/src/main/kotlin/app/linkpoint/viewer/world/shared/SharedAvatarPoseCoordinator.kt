@@ -396,20 +396,17 @@ class SharedAvatarPoseCoordinator(
         val animRevision = objAnim?.revision ?: -1L
         val st = animeshStates[o.localId]
         val overrides = animeshJointOverrides[o.localId].orEmpty()
-        val scaleZ = o.scale.z.coerceIn(0.5f, 3.0f)
         if (st == null) {
             val player = AnimationPlayer()
             val workspace = AvatarPoseWorkspace()
             val indexedOverrides = IndexedJointPosOverrides.fromMap(overrides)
             val useWorkspaceAnim = !ownerJellyDolled && inFrustum && animFetcher != null && activeAnimSequences.isNotEmpty()
             if (useWorkspaceAnim) {
-                AvatarRig.writeProceduralLocalRotationsInto(workspace, AvatarMotionPose.STAND, 0f)
+                AvatarRig.resetWorkspaceLocalRotationsToIdentity(workspace)
                 stepAnimationsInto(player, activeAnimSequences, 0f, workspace)
             }
-            val pose = AvatarRig.computePoseInto(
+            val pose = AvatarRig.computeAnimeshPoseInto(
                 workspace = workspace,
-                avatarScaleZ = scaleZ,
-                motion = AvatarMotionPose.STAND,
                 indexedJointPosOverrides = indexedOverrides,
                 useWorkspaceAnim = useWorkspaceAnim,
             )
@@ -458,11 +455,7 @@ class SharedAvatarPoseCoordinator(
                 st.cachedAnimRevision = animRevision
                 val useWorkspaceAnim = !ownerJellyDolled && animFetcher != null && hasAnims
                 if (useWorkspaceAnim) {
-                    AvatarRig.writeProceduralLocalRotationsInto(
-                        st.poseWorkspace,
-                        AvatarMotionPose.STAND,
-                        st.phaseSeconds,
-                    )
+                    AvatarRig.resetWorkspaceLocalRotationsToIdentity(st.poseWorkspace)
                     stepAnimationsInto(
                         st.animPlayer,
                         activeAnimSequences,
@@ -470,11 +463,8 @@ class SharedAvatarPoseCoordinator(
                         st.poseWorkspace,
                     )
                 }
-                st.pose = AvatarRig.computePoseInto(
+                st.pose = AvatarRig.computeAnimeshPoseInto(
                     workspace = st.poseWorkspace,
-                    avatarScaleZ = scaleZ,
-                    motion = AvatarMotionPose.STAND,
-                    phaseSeconds = st.phaseSeconds,
                     indexedJointPosOverrides = st.indexedJointPosOverrides,
                     useWorkspaceAnim = useWorkspaceAnim,
                 )

@@ -329,6 +329,8 @@
     <string name="inbound_share_sheet_title">Share to Linkpoint</string>
     <string name="inbound_share_text_banner">Shared text · Ready as Notecard (.txt)</string>
     <string name="inventory_action_copy_to_my_inventory">Copy to My Inventory…</string>
+    <string name="inventory_action_find_original">Find Original</string>
+    <string name="inventory_action_find_original_subtitle">Jump to the original item or folder in Inventory</string>
     <string name="inventory_action_properties">Properties</string>
     <string name="inventory_action_properties_subtitle">Permissions, creator, and sale settings</string>
     <string name="inventory_action_share">Share…</string>
@@ -400,6 +402,8 @@
     <string name="inventory_filter_settings">Settings</string>
     <string name="inventory_filter_textures">Textures</string>
     <string name="inventory_filter_transfer">Transfer</string>
+    <string name="inventory_find_original_broken">Original item could not be found — the link may be broken or purged.</string>
+    <string name="inventory_find_original_not_loaded">Original item is still loading from inventory. Try again once folder sync finishes.</string>
     <string name="inventory_folder_empty">This folder is empty.</string>
     <plurals name="inventory_folder_item_count">
         <item quantity="one">%1$d item</item>
