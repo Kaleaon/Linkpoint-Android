@@ -74,7 +74,7 @@
     <string name="dest_offline_grid_cache_location">مخزن الخوخ: %1$s</string>
     <string name="dest_offline_grid_cache_subtitle">أماكن التخزين والأماكن المخصصة للمسدسات</string>
     <string name="dest_offline_grid_cache_title">المحلية غريد كاش</string>
-    <string name="dest_offline_grid_oar_body">ويستضيف صندوق الرمل هذا مخططاً محلياً مبنياً في محطة Linkpoint، وتدار الواردات الكاملة من محفوظات OAR خارجياً؛ وتستخدم \" دفتر المركز \" لبدء أو وقف أو تقاسم المنطقة.</string>
+    <string name="dest_offline_grid_oar_body">استيراد أو تصدير لقطات أرشيف OpenSim (.oar) لمنطقة الاختبار المحلية.</string>
     <string name="dest_offline_grid_oar_runtime_status">حالة المبسط: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">مجموعة رمل مُزدحمة ذات منطقة واحدة</string>
     <string name="dest_offline_grid_oar_title">حالة عالم OAR</string>
@@ -355,7 +355,7 @@
     <string name="shell_bug_report_circuit">الدائرة: %1$s</string>
     <string name="shell_bug_report_clear">خالي</string>
     <string name="shell_bug_report_clear_all">خالي</string>
-    <string name="shell_bug_report_clear_mobile_filamat_shader_cache">مركبة متحركة طراز .filamat Shader Cache</string>
+    <string name="shell_bug_report_clear_mobile_filamat_shader_cache">مسح ذاكرة التخزين المؤقت لـ .filamat على الهاتف</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="zero">تم مسح %1$d تقرير مسجل</item>
         <item quantity="one">تم مسح تقرير مسجل واحد (%1$d)</item>

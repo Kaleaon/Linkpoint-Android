@@ -284,6 +284,7 @@
     <string name="social_chat_reply_translate_close_cd">Übersetzungsvorschau schließen</string>
     <string name="social_chat_reply_translate_toggle_cd">Ausgehende Antwortübersetzung umschalten</string>
     <string name="social_chat_roster">Teilnehmerliste</string>
+    <string name="social_chat_send_im">IM senden</string>
     <string name="social_chat_show_original">Original anzeigen</string>
     <string name="social_chat_show_translation">Übersetzung anzeigen</string>
     <string name="social_chat_teleport_offer">Teleportangebot</string>
@@ -455,7 +456,7 @@
     <string name="social_people_walk_to">Zu Fuß zum</string>
     <string name="social_presence_and_logs_auto_reply">Auto-Antwort</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Auswärts und beschäftigt Trigger-Simulator Präsenz-Animationen und Auto-Antwort höchstens einmal alle 10 Minuten pro Bewohner.</string>
-    <string name="social_presence_and_logs_away_auto_reply">Away Auto-Reply</string>
+    <string name="social_presence_and_logs_away_auto_reply">Abwesenheits-Autoantwort</string>
     <string name="social_presence_and_logs_busy_auto_reply">Beschäftigte Autoantwort</string>
     <string name="social_presence_and_logs_chat_im_logs">Chat- &amp; IM-Protokolle</string>
     <string name="social_presence_and_logs_clear">klar</string>
@@ -621,9 +622,9 @@
     <string name="social_voice_ns_high">hoch</string>
     <string name="social_voice_ns_low">niedrig</string>
     <string name="social_voice_ns_max">Max.</string>
-    <string name="social_voice_ns_med">Med.</string>
+    <string name="social_voice_ns_med">Mittel</string>
     <string name="social_voice_ns_off">Ausgeschaltet</string>
-    <string name="social_voice_pill_error">Voice Err.</string>
+    <string name="social_voice_pill_error">Sprachfehler</string>
     <string name="social_voice_pill_idle">Stimme</string>
     <string name="social_voice_pill_joining">Beitritt…</string>
     <string name="social_voice_pill_leaving">Verlassen…</string>

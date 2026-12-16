@@ -802,7 +802,7 @@
     <string name="world_phototools_precipitation_intensity">كثافة التهطال</string>
     <string name="world_phototools_quality_aa_label">تنعيم الحواف</string>
     <string name="world_phototools_quality_battery_saver_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل موفر البطارية.</string>
-    <string name="world_phototools_quality_gles_note">Filament PBR مطلوبة لـ SSAO, TAA/MSA, and SSR overrides.</string>
+    <string name="world_phototools_quality_gles_note">يتطلب تفعيل تجاوزات SSAO وTAA/MSAA وSSR استخدام Filament PBR.</string>
     <string name="world_phototools_quality_overrides">تخطي نوعية الطلقات</string>
     <string name="world_phototools_quality_ssao_label">الإطباق المحيطي (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">ازدهار للطلقات (يحتاج إلى سكاي ديناميكي IBL)</string>

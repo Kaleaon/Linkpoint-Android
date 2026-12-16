@@ -270,6 +270,7 @@
     <string name="social_chat_reply_translate_close_cd">翻訳プレビューを閉じる</string>
     <string name="social_chat_reply_translate_toggle_cd">送信メッセージの翻訳を切り替え</string>
     <string name="social_chat_roster">ロスター</string>
+    <string name="social_chat_send_im">IM を送信</string>
     <string name="social_chat_show_original">原文を表示</string>
     <string name="social_chat_show_translation">翻訳を表示</string>
     <string name="social_chat_teleport_offer">テレポートオファー</string>

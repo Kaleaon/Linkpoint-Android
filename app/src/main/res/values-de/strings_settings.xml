@@ -496,7 +496,7 @@
     <string name="settings_lovense_status_connected">Verbunden</string>
     <string name="settings_lovense_status_offline">Offline</string>
     <string name="settings_lovense_status_online">Online</string>
-    <string name="settings_lovense_subtitle_disabled">Disabled (Opt-in)</string>
+    <string name="settings_lovense_subtitle_disabled">Deaktiviert (optional)</string>
     <string name="settings_lovense_subtitle_enabled">Aktiviert · %1$s · Cap %2$d/20</string>
     <string name="settings_lovense_subtitle_paused">Angehalten · Panikstopp aktiv</string>
     <plurals name="settings_lovense_subtitle_toys">
@@ -595,7 +595,7 @@
     <string name="settings_notify_incoming_voice_calls_title">Hinweise für eingehende Sprachanrufe</string>
     <string name="settings_outfit_bom_dialogs_close">Schließen</string>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Verknüpft alle aktuell getragenen Körperteile, Wearables, BoM-Layer und Anhänge in einem neuen Ordner in My Outfits.</string>
-    <string name="settings_outfit_bom_dialogs_open_shape_studio">Bearbeiten in Body Shape Studio</string>
+    <string name="settings_outfit_bom_dialogs_open_shape_studio">Im Körperform-Studio bearbeiten</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Name des Ausrüstungsteils</string>
     <string name="settings_outfit_bom_dialogs_rebake">Rückruf</string>
     <string name="settings_outfit_bom_dialogs_rebaking">Rückbacken…</string>
@@ -631,7 +631,7 @@
     <string name="settings_outfits_appearance_discard">Rückwurf</string>
     <string name="settings_outfits_appearance_edit_slider_value_cd">Wert für %1$s bearbeiten</string>
     <string name="settings_outfits_appearance_editable_title">%1$s (Bearbeitbar)</string>
-    <string name="settings_outfits_appearance_expand_sheet">Expand Shape Sheet</string>
+    <string name="settings_outfits_appearance_expand_sheet">Form-Übersicht erweitern</string>
     <string name="settings_outfits_appearance_hydrating_shape">Warten auf Avatar-Erscheinung…</string>
     <plurals name="settings_outfits_appearance_layers_active_count">
         <item quantity="one">%1$d aktiv</item>

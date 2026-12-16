@@ -284,7 +284,7 @@
     <string name="settings_developer_settings_dynres_eco_preload_queued_ready">DynRes=%1$s · Eco=%2$s · Preload=%3$s colado / %4$s listo / %5$s completo</string>
     <string name="settings_developer_settings_export_all_bug_reports_to">Exportar todos los informes de errores a las descargas (%1$s)</string>
     <string name="settings_developer_settings_export_session_telemetry_log_to">Exportar registro de sesión y telemetría a Descargas</string>
-    <string name="settings_developer_settings_open_full_bug_reports_filamat">Informes completos de errores abiertos &amp;gt; Diagnósticos .filamat</string>
+    <string name="settings_developer_settings_open_full_bug_reports_filamat">Abrir informes de errores completos y diagnósticos .filamat</string>
     <string name="settings_developer_settings_tip_while_in_the_3d">Consejo: Mientras que en la vista 3D World, puede cerrar la Superposición de Monitor de Rendimiento directamente desde su encabezado o re-enable en cualquier momento aquí.</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · Dibujo: %2$sm / %3$s objs · VRAM cap: %4$sMB</string>
     <string name="settings_diagnostics_panel_title">Ajustes de desarrollador, diagnóstico e informes de errores</string>

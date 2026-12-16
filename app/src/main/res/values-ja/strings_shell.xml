@@ -54,7 +54,7 @@
     <string name="dest_offline_grid_cache_location">キャッシュストレージ: %1$s</string>
     <string name="dest_offline_grid_cache_subtitle">ストレージの場所とキャッシュ設定</string>
     <string name="dest_offline_grid_cache_title">ローカルグリッドキャッシュ</string>
-    <string name="dest_offline_grid_oar_body">このサンドボックスは、組み込みLinkpointローカル領域レイアウトをホストします。フルOARアーカイブのインポートは外部に管理されます。ステータスタブを使用して、地域を始動、停止、または共有します。</string>
+    <string name="dest_offline_grid_oar_body">ローカルサンドボックスリージョンの OpenSim アーカイブ (.oar) スナップショットをインポートまたはエクスポートします。</string>
     <string name="dest_offline_grid_oar_runtime_status">シミュレーターの状態:%1$s</string>
     <string name="dest_offline_grid_oar_subtitle">バンドルされたシングルレギオンサンドボックスレイアウト</string>
     <string name="dest_offline_grid_oar_title">OAR世界状態</string>
@@ -337,7 +337,7 @@
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">カスタム .mat シェーダーは、ネイティブのオンデバイスをモバイル OpenGL ES .filamat バイナリとキャッシュの永続化にコンパイルします。</string>
     <string name="shell_bug_report_details">インフォメーション</string>
     <string name="shell_bug_report_downloads">ダウンロード: %1$s</string>
-    <string name="shell_bug_report_endpoint_must_be_a_valid">エンドポイントは、有効な https:// URL (または http://localhost for local Testing) でなければなりません。</string>
+    <string name="shell_bug_report_endpoint_must_be_a_valid">エンドポイントは有効な https:// URL（ローカルテスト時は http://localhost）である必要があります。</string>
     <string name="shell_bug_report_enter_the_3d_world_tab">3DワールドタブでFilamentを初期化し、ライブマテリアルメトリックを出力します。</string>
     <string name="shell_bug_report_full_3d_scene_report_scene">フル3Dシーンレポート(%1$sシーンobjs・%2$s描画):</string>
     <string name="shell_bug_report_included_diagnostics">含まれている診断: %1$s</string>
@@ -526,13 +526,13 @@
     <string name="shell_login_tab_splash_destinations">スプラッシュと目的地</string>
     <string name="shell_login_unlock_saved_password">保存済みパスワードのロックを解除</string>
     <string name="shell_login_verify_and_log_in">確認してログイン</string>
-    <string name="shell_login_winamp_linkpoint_deck">WINAMP // LINKPOINT DECK(リンクポイント)</string>
+    <string name="shell_login_winamp_linkpoint_deck">WINAMP // LINKPOINT デッキ</string>
     <string name="shell_login_world_display_name">表示名</string>
     <string name="shell_login_world_enter">マイワールドに入る</string>
     <string name="shell_login_world_offline_planet_desc">シード %1$d から生成されたあなた専用のオフライン惑星です。両極を越えて一周できます。アカウント不要です。</string>
     <string name="shell_login_world_seed">ワールド · シード %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM クロスメディア・グリッドアクセス</string>
-    <string name="shell_more_a_compact_single_region_opensim">地形、オブジェクト、ローカルチャット、スターター在庫を備えた、コンパクトで単一領域OpenSim互換サンドボックス。 残りの名前と在庫のアイデンティティは、このデバイスに保存されます。 開始後、ログイン画面でオンデバイスローカル領域を選択します。 パブリックインターネットホスティング、スクリプト、および物理はこの最初のランタイムで利用できません。</string>
+    <string name="shell_more_a_compact_single_region_opensim">地形、オブジェクト、ローカルチャット、スターターインベントリを備えた、コンパクトな単一リージョンの OpenSim 互換サンドボックスです。住民名とインベントリ ID はこのデバイスに保存されます。開始後、ログイン画面で「オンデバイスローカルリージョン」を選択してください。この初期ランタイムではパブリックインターネットホスティング、スクリプト、および物理演算は利用できません。</string>
     <string name="shell_more_access">アクセス</string>
     <string name="shell_more_add_block">ブロックの追加</string>
     <string name="shell_more_add_link">リンクを追加</string>

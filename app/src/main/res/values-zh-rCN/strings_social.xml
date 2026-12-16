@@ -270,6 +270,7 @@
     <string name="social_chat_reply_translate_close_cd">关闭翻译预览</string>
     <string name="social_chat_reply_translate_toggle_cd">切换发送回复翻译</string>
     <string name="social_chat_roster">名册地位</string>
+    <string name="social_chat_send_im">发送私信</string>
     <string name="social_chat_show_original">显示原文</string>
     <string name="social_chat_show_translation">显示译文</string>
     <string name="social_chat_teleport_offer">远程传送服务</string>
@@ -436,9 +437,9 @@
     <string name="social_people_saved_contact">已保存</string>
     <string name="social_people_see_online">见在线</string>
     <string name="social_people_stop">停下来</string>
-    <string name="social_people_walk_to">走着走着去</string>
+    <string name="social_people_walk_to">走向此处</string>
     <string name="social_presence_and_logs_auto_reply">自动还原</string>
-    <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Away and Busy 触发模拟器存在动画,每名居民最多每10分钟一次自动回音.</string>
+    <string name="social_presence_and_logs_away_and_busy_trigger_simulator">“离开”和“忙碌”状态会触发模拟器在线动画，且对每位居民每 10 分钟最多发送一次自动回复。</string>
     <string name="social_presence_and_logs_away_auto_reply">自动备份</string>
     <string name="social_presence_and_logs_busy_auto_reply">忙于自动复制</string>
     <string name="social_presence_and_logs_chat_im_logs">聊天 &amp; IM 日志</string>
