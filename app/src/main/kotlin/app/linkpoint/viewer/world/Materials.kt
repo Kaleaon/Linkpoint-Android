@@ -1471,7 +1471,7 @@ class Materials(
         }
     }
 
-    /** A shared material instance for one face appearance (colour, glow, texture, transform, and culling). */
+    /** A shared material instance for one face appearance (colour, glow, texture, transform, PBR base color, KHR UV transform, and culling). */
     fun face(
         app: FaceAppearance,
         texture: Texture?,
@@ -1481,8 +1481,11 @@ class Materials(
         isolationKey: Long = 0L,
         outputLinear: Boolean = true,
         hud: Boolean = false,
+        pbr: ResolvedPbr? = null,
+        khr: TextureTransform? = null,
     ): MaterialInstance {
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val k = khr ?: TextureTransform()
         val key = UnlitMaterialKey.of(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -1491,15 +1494,26 @@ class Materials(
             outputLinear = outputLinear,
             hud = hud,
             isolationKey = isolationKey,
+            pbr = pbr,
+            khrBase = k,
         )
         return instances.getOrPut(key) {
             (if (blend) primBlend else prim).createInstance().also { mi ->
                 mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
+                mi.setParameter(
+                    "uBaseColorFactor",
+                    key.baseColorR,
+                    key.baseColorG,
+                    key.baseColorB,
+                    key.baseColorA,
+                )
                 mi.setParameter("uGlow", app.glow)
                 mi.setParameter("uFullbright", if (hud || app.fullbright) 1f else 0f)
                 mi.setParameter("uUseTexture", if (validTex != null) 1f else 0f)
                 mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
                 mi.setParameter("uRotation", app.rotation)
+                mi.setParameter("uKhrXform", k.offsetU, k.offsetV, k.scaleU, k.scaleV)
+                mi.setParameter("uKhrRotation", k.rotation)
                 mi.setParameter("uOutputLinear", if (outputLinear) 1f else 0f)
                 mi.setParameter("uTexture", validTex ?: white, sampler)
                 mi.setDoubleSided(doubleSided)
