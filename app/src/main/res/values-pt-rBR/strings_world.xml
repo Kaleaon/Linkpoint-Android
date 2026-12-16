@@ -202,16 +202,25 @@
     <string name="world_area_search_action_resident_profile">Perfil do residente</string>
     <string name="world_area_search_action_sit">Sentar</string>
     <string name="world_area_search_action_stand">Levantar</string>
+    <string name="world_area_search_action_teleport">Teleportar</string>
     <string name="world_area_search_action_touch">Tocar</string>
     <string name="world_area_search_avatars">Avatares</string>
     <string name="world_area_search_freeze_order">Ordem de parada.</string>
     <string name="world_area_search_hover_text">Texto de Hover</string>
     <string name="world_area_search_lights">Luzes</string>
+    <string name="world_area_search_matches_in_region">%1$d resultados na região</string>
+    <string name="world_area_search_matches_within">%1$d resultados em %2$d m</string>
     <string name="world_area_search_no_matching_objects_or_residents">Sem objetos correspondentes ou residentes por perto.</string>
     <string name="world_area_search_objects">Objetos</string>
+    <string name="world_area_search_range_256m">256 m</string>
+    <string name="world_area_search_range_512m">512 m</string>
+    <string name="world_area_search_range_region">Região</string>
     <string name="world_area_search_scripted">Roteiro</string>
     <string name="world_area_search_search_name_hover_text_owner">Nome de busca, texto, proprietário, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Procure objetos e avatares próximos.</string>
+    <string name="world_area_search_teleport_blocked_rlva">Teleporte bloqueado por RLVa</string>
+    <string name="world_area_search_teleport_disconnected">Conecte-se a uma região antes de teleportar</string>
+    <string name="world_area_search_teleport_failed">Não foi possível teleportar para este local</string>
     <plurals name="world_avatar_health_active_animations" tools:ignore="ImpliedQuantity">
         <item quantity="one">Animação ativa</item>
         <item quantity="many">Animações ativas</item>
@@ -242,6 +251,10 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Para animações, revoga permissões de scripts e libera controles</string>
     <string name="world_avatar_health_stop_revoke_title">Parar animações e revogar permissões</string>
     <string name="world_avatar_health_title">Saúde do avatar</string>
+    <string name="world_build_axis_decrease_cd">Diminuir %1$s em %2$s</string>
+    <string name="world_build_axis_increase_cd">Aumentar %1$s em %2$s</string>
+    <string name="world_build_axis_step_group_cd">Tamanho do passo</string>
+    <string name="world_build_redo_applied">Edição do objeto refeita</string>
     <string name="world_build_studio_add_item">Adicionar Item</string>
     <string name="world_build_studio_add_item_empty">Não há itens carregados que combinem, abram pastas no inventário para carregar itens.</string>
     <string name="world_build_studio_add_item_search">Filtrar itens de inventário carregados.</string>
@@ -420,6 +433,7 @@
     <string name="world_build_studio_tab_texture">Textura</string>
     <string name="world_build_studio_texture_uuid">Textura UUID</string>
     <string name="world_build_studio_update_name_description">Atualizar Nome e Descrição</string>
+    <string name="world_build_undo_applied">Última edição do objeto desfeita</string>
     <string name="world_cam_pitch_down_cd">Atire a câmera para baixo</string>
     <string name="world_cam_pitch_up_cd">Coloque a câmera para cima.</string>
     <string name="world_cam_reset_pill_cd">%1$s, retornar câmera para trás do avatar</string>
@@ -688,8 +702,9 @@
     <string name="world_places_delete_landmark_message">Mover \"%1$s\" para a Lixeira?</string>
     <string name="world_places_delete_landmark_permanent_message">Excluir permanentemente \"%1$s\"?</string>
     <string name="world_places_delete_landmark_title">Excluir marco?</string>
+    <string name="world_places_destinations_collapse">Recolher</string>
+    <string name="world_places_destinations_expand">Expandir</string>
     <string name="world_places_destinations_hint">Toque em qualquer link SLurl para teletransportar</string>
-    <string name="world_places_destinations_open_fullscreen">Abrir em tela cheia</string>
     <string name="world_places_destinations_reload">Recarregar</string>
     <string name="world_places_destinations_reload_cd">Recarregar guia de destinos</string>
     <string name="world_places_edit_landmark_title">Editar marco</string>

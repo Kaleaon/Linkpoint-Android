@@ -789,49 +789,66 @@ class SharedRenderResourcePoolTest {
     fun `effective VRAM budget enforces physical RAM caps on 2 GB to 4 GB and low-RAM devices even with large heap`() {
         val mb = 1024L * 1024L
         val gib = 1024L * mb
-        // Simulate android:largeHeap="true" granting a 1024 MB Java heap (40% = 409 MB).
+        // Simulate android:largeHeap="true" granting a 1024 MB Java heap.
         val largeHeap = 1024L * mb
 
-        // isLowRamDevice always caps at 64 MB regardless of heap or requested budget
+        // 2 GB + isLowRamDevice caps at 96 MB
         assertEquals(
-            64,
+            96,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 2 * gib, isLowRamDevice = true),
+        )
+
+        // 4 GB + isLowRamDevice caps at 128 MB
+        assertEquals(
+            128,
             app.linkpoint.viewer.world.shared
                 .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 4 * gib, isLowRamDevice = true),
         )
 
-        // 2 GB physical RAM caps at 64 MB
+        // 2 GB physical RAM caps at 128 MB
         assertEquals(
-            64,
+            128,
             app.linkpoint.viewer.world.shared
                 .effectiveVramBudgetMb(requestedMb = 256, maxHeapBytes = largeHeap, totalMemBytes = 2 * gib, isLowRamDevice = false),
         )
 
-        // 3 GB physical RAM caps at 96 MB
+        // 3 GB physical RAM caps at 192 MB
         assertEquals(
-            96,
+            192,
             app.linkpoint.viewer.world.shared
                 .effectiveVramBudgetMb(requestedMb = 256, maxHeapBytes = largeHeap, totalMemBytes = 3 * gib, isLowRamDevice = false),
         )
 
-        // 4 GB physical RAM caps at 128 MB
-        assertEquals(
-            128,
-            app.linkpoint.viewer.world.shared
-                .effectiveVramBudgetMb(requestedMb = 256, maxHeapBytes = largeHeap, totalMemBytes = 4 * gib, isLowRamDevice = false),
-        )
-
-        // 6 GB physical RAM caps at 256 MB
+        // 4 GB physical RAM caps at 256 MB
         assertEquals(
             256,
             app.linkpoint.viewer.world.shared
-                .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 6 * gib, isLowRamDevice = false),
+                .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 4 * gib, isLowRamDevice = false),
         )
 
-        // 8 GB physical RAM allows full heap-capped budget
+        // 6 GB physical RAM caps at 768 MB (allows High 512 MB, caps Ultra 1024 MB to 768 MB)
         assertEquals(
-            409,
+            512,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 6 * gib, isLowRamDevice = false),
+        )
+        assertEquals(
+            768,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 1024, maxHeapBytes = largeHeap, totalMemBytes = 6 * gib, isLowRamDevice = false),
+        )
+
+        // 8 GB physical RAM allows full High (512 MB) and Ultra (1024 MB) budgets
+        assertEquals(
+            512,
             app.linkpoint.viewer.world.shared
                 .effectiveVramBudgetMb(requestedMb = 512, maxHeapBytes = largeHeap, totalMemBytes = 8 * gib, isLowRamDevice = false),
+        )
+        assertEquals(
+            1024,
+            app.linkpoint.viewer.world.shared
+                .effectiveVramBudgetMb(requestedMb = 1024, maxHeapBytes = largeHeap, totalMemBytes = 8 * gib, isLowRamDevice = false),
         )
     }
 

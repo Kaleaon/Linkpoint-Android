@@ -198,16 +198,25 @@
     <string name="world_area_search_action_resident_profile">住人のプロフィール</string>
     <string name="world_area_search_action_sit">座る</string>
     <string name="world_area_search_action_stand">立ち上がる</string>
+    <string name="world_area_search_action_teleport">テレポート</string>
     <string name="world_area_search_action_touch">タッチ</string>
     <string name="world_area_search_avatars">アバター</string>
     <string name="world_area_search_freeze_order">凍結注文</string>
     <string name="world_area_search_hover_text">Hover テキスト</string>
     <string name="world_area_search_lights">ライト</string>
+    <string name="world_area_search_matches_in_region">リージョン内で %1$d 件一致</string>
+    <string name="world_area_search_matches_within">%2$d m 以内で %1$d 件一致</string>
     <string name="world_area_search_no_matching_objects_or_residents">近隣の対象物や居住者をマッチングしない。</string>
     <string name="world_area_search_objects">オブジェクト</string>
+    <string name="world_area_search_range_256m">256 m</string>
+    <string name="world_area_search_range_512m">512 m</string>
+    <string name="world_area_search_range_region">リージョン</string>
     <string name="world_area_search_scripted">スクリプト</string>
     <string name="world_area_search_search_name_hover_text_owner">名前、ホバーテキスト、所有者、UUIDを検索します…</string>
     <string name="world_area_search_search_nearby_objects_avatars">近くのオブジェクトとアバターを検索</string>
+    <string name="world_area_search_teleport_blocked_rlva">RLVa によりテレポートが制限されています</string>
+    <string name="world_area_search_teleport_disconnected">テレポートする前にリージョンに接続してください</string>
+    <string name="world_area_search_teleport_failed">この場所へテレポートできません</string>
     <plurals name="world_avatar_health_active_animations">
         <item quantity="other">実行中のアニメーション</item>
     </plurals>
@@ -232,6 +241,10 @@
     <string name="world_avatar_health_stop_revoke_subtitle">アニメーションを停止し、スクリプト権限を取り消して操作を解放します</string>
     <string name="world_avatar_health_stop_revoke_title">アニメーション停止と権限取り消し</string>
     <string name="world_avatar_health_title">アバター状態</string>
+    <string name="world_build_axis_decrease_cd">%1$sを%2$s減らす</string>
+    <string name="world_build_axis_increase_cd">%1$sを%2$s増やす</string>
+    <string name="world_build_axis_step_group_cd">ステップ幅</string>
+    <string name="world_build_redo_applied">オブジェクト編集をやり直しました</string>
     <string name="world_build_studio_add_item">アイテムを追加</string>
     <string name="world_build_studio_add_item_empty">積載された在庫項目は一致しません。 アイテムをロードする在庫のフォルダを開きます。</string>
     <string name="world_build_studio_add_item_search">ロードされた在庫項目をフィルタリング</string>
@@ -408,6 +421,7 @@
     <string name="world_build_studio_tab_texture">コンテンツ</string>
     <string name="world_build_studio_texture_uuid">テクスチャ UUID</string>
     <string name="world_build_studio_update_name_description">更新名と説明</string>
+    <string name="world_build_undo_applied">直前のオブジェクト編集を取り消しました</string>
     <string name="world_cam_pitch_down_cd">ピッチカメラダウン</string>
     <string name="world_cam_pitch_up_cd">ピッチカメラアップ</string>
     <string name="world_cam_reset_pill_cd">%1$s、カメラをアバターの後ろに戻す</string>
@@ -668,8 +682,9 @@
     <string name="world_places_delete_landmark_message">「%1$s」をごみ箱に移動しますか？</string>
     <string name="world_places_delete_landmark_permanent_message">「%1$s」を完全に削除しますか？</string>
     <string name="world_places_delete_landmark_title">ランドマークを削除しますか？</string>
+    <string name="world_places_destinations_collapse">折りたたむ</string>
+    <string name="world_places_destinations_expand">展開</string>
     <string name="world_places_destinations_hint">SLurlリンクをタップしてワールド内へテレポート</string>
-    <string name="world_places_destinations_open_fullscreen">全画面で開く</string>
     <string name="world_places_destinations_reload">再読み込み</string>
     <string name="world_places_destinations_reload_cd">行き先ガイドを再読み込み</string>
     <string name="world_places_edit_landmark_title">ランドマークを編集</string>

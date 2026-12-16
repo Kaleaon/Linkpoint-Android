@@ -1491,7 +1491,7 @@ fun OfflineGridScreen(
                                         },
                                         trailingContent = {
                                             ThemedButton(
-                                                enabled = host != null && (entry.bytesUsed > 0L || entry.isActive),
+                                                enabled = host != null,
                                                 onClick = { pendingClearGrid = entry },
                                                 modifier = Modifier
                                                     .defaultMinSize(minHeight = 48.dp)

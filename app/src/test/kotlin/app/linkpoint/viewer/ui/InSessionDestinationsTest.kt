@@ -54,28 +54,40 @@ class InSessionDestinationsTest {
     }
 
     @Test
-    fun availableTabsAndSelectedTabResetWhenDestinationsUrlIsBlank() {
-        assertEquals(
-            listOf(PlacesTab.FAVORITES, PlacesTab.LANDMARKS, PlacesTab.HISTORY, PlacesTab.DESTINATIONS),
-            PlacesUiLogic.availableTabs("https://secondlife.com/destinations"),
-        )
-        assertEquals(
-            listOf(PlacesTab.FAVORITES, PlacesTab.LANDMARKS, PlacesTab.HISTORY),
-            PlacesUiLogic.availableTabs(""),
-        )
+    fun availableTabsAlwaysIncludeDestinationsForInlineEmptyFallback() {
+        val allFour = listOf(PlacesTab.FAVORITES, PlacesTab.LANDMARKS, PlacesTab.HISTORY, PlacesTab.DESTINATIONS)
+        assertEquals(allFour, PlacesUiLogic.availableTabs("https://secondlife.com/destinations"))
+        assertEquals(allFour, PlacesUiLogic.availableTabs(""))
 
         assertEquals(
             PlacesTab.DESTINATIONS,
             PlacesUiLogic.resolveSelectedTab(PlacesTab.DESTINATIONS, "https://secondlife.com/destinations"),
         )
         assertEquals(
-            PlacesTab.FAVORITES,
+            PlacesTab.DESTINATIONS,
             PlacesUiLogic.resolveSelectedTab(PlacesTab.DESTINATIONS, ""),
         )
         assertEquals(
             PlacesTab.HISTORY,
             PlacesUiLogic.resolveSelectedTab(PlacesTab.HISTORY, ""),
         )
+    }
+
+    @Test
+    fun parseQuickTeleportInputHandlesSlurlsRegionCoordsAndBlankInput() {
+        assertEquals(null, PlacesUiLogic.parseQuickTeleportInput("   "))
+
+        val fromSlurl = PlacesUiLogic.parseQuickTeleportInput("secondlife://Ahern/64/192/32")
+        assertEquals(QuickTeleportTarget("Ahern", 64f, 192f, 32f), fromSlurl)
+
+        val fromHttpsSlurl = PlacesUiLogic.parseQuickTeleportInput("https://maps.secondlife.com/secondlife/Sandbox%20Cordova/140/96/22")
+        assertEquals(QuickTeleportTarget("Sandbox Cordova", 140f, 96f, 22f), fromHttpsSlurl)
+
+        val fromSlashCoords = PlacesUiLogic.parseQuickTeleportInput("Caledon Oxbridge/64/180/30")
+        assertEquals(QuickTeleportTarget("Caledon Oxbridge", 64f, 180f, 30f), fromSlashCoords)
+
+        val fromRegionOnly = PlacesUiLogic.parseQuickTeleportInput("Ahern")
+        assertEquals(QuickTeleportTarget("Ahern", 128f, 128f, 25f), fromRegionOnly)
     }
 
     @Test
@@ -144,9 +156,9 @@ class InSessionDestinationsTest {
         assertTrue(placesSrc.contains("host.pendingTeleportPrompt.value = dest"))
 
         assertTrue(moreSrc.contains("DESTINATIONS("))
-        assertTrue(moreSrc.contains("MoreScreen.DESTINATIONS -> DestinationsGuideScreen("))
-        assertTrue(moreSrc.contains("destinations_empty_open_search"))
-        assertTrue(moreSrc.contains("destinations_empty_open_teleport"))
+        assertTrue(moreSrc.contains("host.openPlacesDrawer(PlacesTab.DESTINATIONS)"))
+        assertTrue(placesSrc.contains("places_destinations_empty_open_search"))
+        assertTrue(placesSrc.contains("places_destinations_empty_focus_slurl"))
         assertTrue(moreSrc.contains("more_destinations_webview"))
 
         val dialogFn = rootSrc.substringAfter("private fun ExternalTeleportConfirmDialog(")
@@ -177,7 +189,8 @@ class InSessionDestinationsTest {
         val worldKeys = listOf(
             "world_places_tab_destinations",
             "world_places_destinations_hint",
-            "world_places_destinations_open_fullscreen",
+            "world_places_destinations_expand",
+            "world_places_destinations_collapse",
             "world_places_destinations_reload",
             "world_places_destinations_reload_cd",
         )

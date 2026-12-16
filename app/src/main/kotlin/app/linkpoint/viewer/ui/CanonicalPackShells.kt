@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,7 +36,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 
 /**
  * International Typographic Style shell: persistent left rail, strict 0dp corners,
@@ -367,7 +368,7 @@ internal fun SkeuomorphShell(
     ) {
         if (state.isWide) {
             Surface(
-                shape = RoundedCornerShape(topEnd = pack.cornerLarge, bottomEnd = pack.cornerLarge),
+                shape = LocalLinkpointLook.current.panelShape,
                 color = cs.surfaceContainerHigh,
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 tonalElevation = 3.dp,
@@ -450,7 +451,7 @@ internal fun SkeuomorphShell(
                     color = cs.surfaceContainerHigh,
                     tonalElevation = 4.dp,
                     border = BorderStroke(1.dp, cs.outlineVariant),
-                    shape = RoundedCornerShape(topStart = pack.cornerLarge, topEnd = pack.cornerLarge),
+                    shape = sheetTopShapeFor(pack),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("shell_skeuomorph_dock"),

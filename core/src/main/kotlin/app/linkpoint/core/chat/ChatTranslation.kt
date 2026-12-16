@@ -107,6 +107,9 @@ interface ChatTranslationEngine {
     /** Deletes the offline translation pack for [languageCode] to reclaim storage. */
     suspend fun deleteModel(languageCode: String): Result<Unit>
 
+    /** Clears any in-memory translation cache without deleting downloaded offline language packs. */
+    fun clearCache() {}
+
     /** Releases any native or client resources held by the engine. */
     fun close()
 }
