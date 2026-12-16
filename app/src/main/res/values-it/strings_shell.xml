@@ -326,6 +326,7 @@
     <string name="shell_error_recovery_share_bug_report">Condividi segnalazione bug</string>
     <string name="shell_error_recovery_tried_of_3_times">Tentato %1$s volte su 3</string>
     <string name="shell_error_recovery_view_chat">Visualizza chat</string>
+    <string name="shell_grid_destinations_webview_cd">Guida alle destinazioni di %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Aiuto</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reimposta password</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrati</string>
@@ -342,6 +343,8 @@
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Tocca una destinazione o un collegamento SLurl qui sotto per impostare la regione di accesso.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Tocca \"Visita questo luogo\" o qualsiasi link secondlife:// / hop:// per iniziare lì all\'accesso.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Questa grid non pubblica una pagina iniziale web. Controlla la scheda Info grid per gli endpoint attivi.</string>
+    <string name="shell_grid_splash_web_dialog_subtitle">Tocca qualsiasi collegamento SLurl per selezionare la posizione iniziale</string>
+    <string name="shell_grid_splash_webview_cd">Pagina iniziale di %1$s</string>
     <string name="shell_help_about_system_info_title">Informazioni e dettagli di sistema</string>
     <string name="shell_help_active_incidents_title">Avvisi e incidenti attivi della griglia</string>
     <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
@@ -583,6 +586,10 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voce (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controlli vocali</string>
+    <string name="shell_slurl_webview_back_cd">Torna alla pagina precedente</string>
+    <string name="shell_slurl_webview_default_cd">Pagina web integrata della griglia</string>
+    <string name="shell_slurl_webview_loading">Caricamento della pagina…</string>
+    <string name="shell_slurl_webview_loading_progress">Caricamento della pagina (%1$d%%)…</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d non letto</item>
         <item quantity="many">%1$d non letti</item>

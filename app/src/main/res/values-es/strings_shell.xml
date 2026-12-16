@@ -326,6 +326,7 @@
     <string name="shell_error_recovery_share_bug_report">Compartir informe de error</string>
     <string name="shell_error_recovery_tried_of_3_times">Tried %1$s de 3 veces</string>
     <string name="shell_error_recovery_view_chat">Ver Chat</string>
+    <string name="shell_grid_destinations_webview_cd">Guía de destinos de %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Ayuda</string>
     <string name="shell_grid_splash_endpoint_reset_password">Restablecer contraseña</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrarse</string>
@@ -342,6 +343,8 @@
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Toque cualquier destino o enlace SLurl a continuación para establecer su región de inicio de sesión.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Pulse \"Visite esta ubicación\" o cualquier enlace de segunda vida:/// hop:// para comenzar allí en la entrada.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Esta cuadrícula no publica una página web de salpicaduras. Revise la pestaña Grid Info para puntos finales de red en vivo.</string>
+    <string name="shell_grid_splash_web_dialog_subtitle">Toca cualquier enlace SLurl para seleccionar tu ubicación inicial</string>
+    <string name="shell_grid_splash_webview_cd">Página de bienvenida de %1$s</string>
     <string name="shell_help_about_system_info_title">Acerca de e información del sistema</string>
     <string name="shell_help_active_incidents_title">Avisos e incidentes activos del grid</string>
     <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
@@ -583,6 +586,10 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voz (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controles de voz</string>
+    <string name="shell_slurl_webview_back_cd">Volver a la página anterior</string>
+    <string name="shell_slurl_webview_default_cd">Página web integrada de la cuadrícula</string>
+    <string name="shell_slurl_webview_loading">Cargando página…</string>
+    <string name="shell_slurl_webview_loading_progress">Cargando página (%1$d%%)…</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d sin leer</item>
         <item quantity="many">%1$d sin leer</item>

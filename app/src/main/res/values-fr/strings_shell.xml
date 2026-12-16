@@ -326,6 +326,7 @@
     <string name="shell_error_recovery_share_bug_report">Partager le rapport de bug</string>
     <string name="shell_error_recovery_tried_of_3_times">Essai %1$s de 3 fois</string>
     <string name="shell_error_recovery_view_chat">Affichage du dialogue</string>
+    <string name="shell_grid_destinations_webview_cd">Guide des destinations de %1$s</string>
     <string name="shell_grid_splash_endpoint_help">Aide</string>
     <string name="shell_grid_splash_endpoint_reset_password">Réinitialiser le mot de passe</string>
     <string name="shell_grid_splash_endpoint_sign_up">Inscription</string>
@@ -342,6 +343,8 @@
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Appuyez sur n\'importe quelle destination ou sur le lien SLurl ci-dessous pour définir votre région de connexion.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Appuyez sur \"Visitez cet emplacement\" ou sur n\'importe quel lien de seconde vie:// / hop:// pour commencer sur login.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Cette grille ne publie pas de page de projection web. Cochez l\'onglet Info de grille pour les paramètres de grille en direct.</string>
+    <string name="shell_grid_splash_web_dialog_subtitle">Appuyez sur n\'importe quel lien SLurl pour choisir votre lieu de départ</string>
+    <string name="shell_grid_splash_webview_cd">Page d\'accueil de %1$s</string>
     <string name="shell_help_about_system_info_title">À propos et infos système</string>
     <string name="shell_help_active_incidents_title">Avis et incidents actifs de la grille</string>
     <string name="shell_help_android_os">Android : %1$s (API %2$d)</string>
@@ -583,6 +586,10 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voix (%1$s)</string>
     <string name="shell_root_voice_status_cd">Commandes vocales</string>
+    <string name="shell_slurl_webview_back_cd">Revenir à la page précédente</string>
+    <string name="shell_slurl_webview_default_cd">Page web intégrée de la grille</string>
+    <string name="shell_slurl_webview_loading">Chargement de la page…</string>
+    <string name="shell_slurl_webview_loading_progress">Chargement de la page (%1$d%%)…</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d non lus</item>
         <item quantity="many">%1$d non lus</item>

@@ -312,6 +312,7 @@
     <string name="shell_error_recovery_share_bug_report">バグレポートの共有</string>
     <string name="shell_error_recovery_tried_of_3_times">3回の%1$sをトライ</string>
     <string name="shell_error_recovery_view_chat">チャットを見る</string>
+    <string name="shell_grid_destinations_webview_cd">%1$s デスティネーションガイド</string>
     <string name="shell_grid_splash_endpoint_help">お問い合わせ</string>
     <string name="shell_grid_splash_endpoint_reset_password">パスワードの再設定</string>
     <string name="shell_grid_splash_endpoint_sign_up">サインアップ</string>
@@ -328,6 +329,8 @@
     <string name="shell_grid_splash_tap_any_destination_or_slurl">任意の宛先またはSLurlリンクをタップして、ログイン領域を設定します。</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">「この場所を訪れる」または「第2次」/「ホップ://」リンクをタップして、ログインを開始してください。</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">このグリッドは、Webスプラッシュページを公開しません。 ライブグリッドエンドポイントのグリッド情報タブを確認してください。</string>
+    <string name="shell_grid_splash_web_dialog_subtitle">任意のSLurlリンクをタップして開始位置を選択してください</string>
+    <string name="shell_grid_splash_webview_cd">%1$s スプラッシュページ</string>
     <string name="shell_help_about_system_info_title">バージョンとシステム情報</string>
     <string name="shell_help_active_incidents_title">現在発生中のグリッド通知・障害</string>
     <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
@@ -565,6 +568,10 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">音声(%1$s)</string>
     <string name="shell_root_voice_status_cd">音声制御</string>
+    <string name="shell_slurl_webview_back_cd">前のページに戻る</string>
+    <string name="shell_slurl_webview_default_cd">埋め込みグリッドWebページ</string>
+    <string name="shell_slurl_webview_loading">ページを読み込み中…</string>
+    <string name="shell_slurl_webview_loading_progress">ページを読み込み中（%1$d%%）…</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未読</item>
     </plurals>
