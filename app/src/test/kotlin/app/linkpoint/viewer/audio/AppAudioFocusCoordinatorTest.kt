@@ -733,7 +733,7 @@ class AppAudioFocusCoordinatorTest {
             assertTrue(firstToken in bridge.abandonedTonePreviewTokens)
         }
 
-        // 4. UI chime lane
+        // 4. UI chime lane: concurrent idle callers share one active OS token instead of dropping the earlier chime
         run {
             val bridge = FakeFocusBridge()
             val coordinator = AppAudioFocusCoordinator(bridge)
@@ -747,11 +747,39 @@ class AppAudioFocusCoordinatorTest {
             }
             val outerLease = coordinator.acquireUiChimeLease()
             assertTrue(nestedLease != null && nestedLease!!.externalFocus)
-            assertEquals(null, outerLease)
+            assertTrue(outerLease != null && outerLease.externalFocus)
             assertTrue(coordinator.isUiChimeExternalFocusHeld)
+            assertEquals(2, coordinator.activeUiChimeLeases)
             assertEquals(1, bridge.activeUiChimeTokens.size)
             assertFalse(firstToken in bridge.activeUiChimeTokens)
             assertTrue(firstToken in bridge.abandonedUiChimeTokens)
+
+            coordinator.releaseUiChimeLease(outerLease!!)
+            assertTrue(coordinator.isUiChimeExternalFocusHeld)
+            assertEquals(1, coordinator.activeUiChimeLeases)
+            assertEquals(1, bridge.activeUiChimeTokens.size)
+
+            coordinator.releaseUiChimeLease(nestedLease!!)
+            assertFalse(coordinator.isUiChimeExternalFocusHeld)
+            assertEquals(0, coordinator.activeUiChimeLeases)
+            assertTrue(bridge.activeUiChimeTokens.isEmpty())
+        }
+
+        // 4b. UI chime lane preempted mid-request by abandonUiChimeFocus still rejects the late caller
+        run {
+            val bridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(bridge)
+            var requestedToken = -1L
+            bridge.onUiChimeRequest = { token ->
+                requestedToken = token
+                coordinator.abandonUiChimeFocus()
+            }
+            val lease = coordinator.acquireUiChimeLease()
+            assertEquals(null, lease)
+            assertFalse(coordinator.isUiChimeExternalFocusHeld)
+            assertEquals(0, coordinator.activeUiChimeLeases)
+            assertTrue(bridge.activeUiChimeTokens.isEmpty())
+            assertTrue(requestedToken in bridge.abandonedUiChimeTokens)
         }
 
         // 5. Media lane

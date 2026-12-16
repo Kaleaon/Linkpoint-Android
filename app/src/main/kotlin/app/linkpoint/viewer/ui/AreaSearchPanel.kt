@@ -29,9 +29,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,8 +70,10 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -412,7 +412,7 @@ fun AreaSearchPanel(
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (queryText.isNotEmpty()) {
-                        IconButton(onClick = { queryText = "" }) {
+                        ThemedIconButton(onClick = { queryText = "" }) {
                             Icon(Icons.Filled.Clear, contentDescription = "Clear search")
                         }
                     }
@@ -712,7 +712,7 @@ private fun AreaSearchResultRow(
                             onDismissRequest = { menuExpanded = false },
                         ) {
                             if (inspectAction != null) {
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(inspectLabel) },
                                     leadingIcon = {
                                         Icon(
@@ -730,7 +730,7 @@ private fun AreaSearchResultRow(
                                 )
                             }
                             if (onOpenProfile != null) {
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(profileLabel) },
                                     leadingIcon = {
                                         Icon(
@@ -748,7 +748,7 @@ private fun AreaSearchResultRow(
                                 )
                             }
                             if (onPay != null) {
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(payLabel, color = cs.primary) },
                                     leadingIcon = {
                                         Icon(

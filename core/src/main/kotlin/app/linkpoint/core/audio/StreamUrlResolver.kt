@@ -1,5 +1,6 @@
 package app.linkpoint.core.audio
 
+import app.linkpoint.core.net.EndpointPolicy
 import java.net.InetAddress
 import java.net.URI
 
@@ -74,9 +75,10 @@ object StreamUrlResolver {
      *
      * Rejects loopback, link-local, site-local (RFC 1918 / deprecated IPv6 site-local),
      * unspecified/any-local (`0.0.0.0/8`, `::`), multicast, IPv6 unique-local (`fc00::/7`),
-     * IPv4 CGNAT (`100.64.0.0/10`), IPv4 reserved/broadcast (`240.0.0.0/4`), and IPv6
-     * addresses carrying embedded non-public IPv4 addresses (IPv4-mapped `::ffff:0:0/96`,
-     * IPv4-translated `::ffff:0:0:0/96`, IPv4-compatible `::/96`, and NAT64 `64:ff9b::/96`).
+     * IPv4 CGNAT (`100.64.0.0/10`), IPv4 reserved/broadcast (`240.0.0.0/4`), local-use NAT64
+     * (`64:ff9b:1::/48`), and IPv6 addresses carrying embedded non-public IPv4 addresses
+     * (IPv4-mapped `::ffff:0:0/96`, IPv4-translated `::ffff:0:0:0/96`, IPv4-compatible `::/96`,
+     * and NAT64 `64:ff9b::/96`).
      */
     fun isPublicAddress(address: InetAddress): Boolean {
         if (address.isLoopbackAddress ||
@@ -95,76 +97,12 @@ object StreamUrlResolver {
         }
     }
 
-    private fun isPublicIpv4Bytes(bytes: ByteArray): Boolean {
-        val b0 = bytes[0].toInt() and 0xFF
-        val b1 = bytes[1].toInt() and 0xFF
-        // 0.0.0.0/8 ("this network")
-        if (b0 == 0) return false
-        // 10.0.0.0/8 (RFC 1918)
-        if (b0 == 10) return false
-        // 100.64.0.0/10 (RFC 6598 CGNAT)
-        if (b0 == 100 && (b1 and 0xC0) == 64) return false
-        // 127.0.0.0/8 (loopback)
-        if (b0 == 127) return false
-        // 169.254.0.0/16 (link-local)
-        if (b0 == 169 && b1 == 254) return false
-        // 172.16.0.0/12 (RFC 1918)
-        if (b0 == 172 && (b1 and 0xF0) == 16) return false
-        // 192.168.0.0/16 (RFC 1918)
-        if (b0 == 192 && b1 == 168) return false
-        // 224.0.0.0/4 (multicast) and 240.0.0.0/4 (reserved / broadcast)
-        if (b0 >= 224) return false
-        return true
-    }
+    private fun isPublicIpv4Bytes(bytes: ByteArray): Boolean = !EndpointPolicy.isDisallowedIpv4Bytes(bytes)
 
-    private fun isPublicIpv6Bytes(bytes: ByteArray): Boolean {
-        val b0 = bytes[0].toInt() and 0xFF
-        val b1 = bytes[1].toInt() and 0xFF
-        // fc00::/7 (unique-local)
-        if ((b0 and 0xFE) == 0xFC) return false
-        // fe80::/10 (link-local)
-        if (b0 == 0xFE && (b1 and 0xC0) == 0x80) return false
-        // ff00::/8 (multicast)
-        if (b0 == 0xFF) return false
-
-        // IPv4-mapped (::ffff:0:0/96)
-        if (isZeroRange(bytes, 0, 10) &&
-            (bytes[10].toInt() and 0xFF) == 0xFF &&
-            (bytes[11].toInt() and 0xFF) == 0xFF
-        ) {
-            return isPublicIpv4Bytes(bytes.copyOfRange(12, 16))
-        }
-        // IPv4-translated (::ffff:0:0:0/96)
-        if (isZeroRange(bytes, 0, 8) &&
-            (bytes[8].toInt() and 0xFF) == 0xFF &&
-            (bytes[9].toInt() and 0xFF) == 0xFF &&
-            bytes[10].toInt() == 0 &&
-            bytes[11].toInt() == 0
-        ) {
-            return isPublicIpv4Bytes(bytes.copyOfRange(12, 16))
-        }
-        // IPv4-compatible (::/96, excluding :: and ::1 already caught above)
-        if (isZeroRange(bytes, 0, 12)) {
-            return isPublicIpv4Bytes(bytes.copyOfRange(12, 16))
-        }
-        // NAT64 well-known prefix (64:ff9b::/96)
-        if (bytes[0].toInt() == 0x00 &&
-            (bytes[1].toInt() and 0xFF) == 0x64 &&
-            (bytes[2].toInt() and 0xFF) == 0xFF &&
-            (bytes[3].toInt() and 0xFF) == 0x9B &&
-            isZeroRange(bytes, 4, 12)
-        ) {
-            return isPublicIpv4Bytes(bytes.copyOfRange(12, 16))
-        }
-        return true
-    }
-
-    private fun isZeroRange(bytes: ByteArray, start: Int, endExclusive: Int): Boolean {
-        for (i in start until endExclusive) {
-            if (bytes[i].toInt() != 0) return false
-        }
-        return true
-    }
+    private fun isPublicIpv6Bytes(bytes: ByteArray): Boolean = !EndpointPolicy.isDisallowedIpv6Bytes(
+        bytes,
+        blockAllIpv4Mapped = false,
+    )
 
     private fun parseIpLiteral(rawHost: String): IpLiteralParseResult {
         val host = rawHost.trim()

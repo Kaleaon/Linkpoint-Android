@@ -65,6 +65,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/summarize_verification_diff.py"
     "tools/ci/verify_apk_native_alignment.py"
     "tools/ci/verify_release_apk_r8.py"
+    "tools/ci/audit_r8_outputs.py"
 )
 
 in_git_repo=false

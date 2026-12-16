@@ -140,7 +140,7 @@
         <item quantity="other">%1$dオブジェクト・%2$dチャット範囲</item>
     </plurals>
     <string name="radar_object_focus">フォーカス</string>
-    <string name="radar_object_light">ライトライト</string>
+    <string name="radar_object_light">ライト</string>
     <string name="radar_object_scripted">スクリプト</string>
     <string name="radar_object_static">オブジェクト</string>
     <string name="radar_object_unnamed">未名称のオブジェクト</string>
@@ -172,7 +172,7 @@
     <string name="social_chat_landmark_saved">保存済み</string>
     <string name="social_chat_landmark_view_map">地図を見る</string>
     <string name="social_chat_leave">ふりがな</string>
-    <string name="social_chat_live">ライブライブ</string>
+    <string name="social_chat_live">ライブ</string>
     <string name="social_chat_local">ローカルエリア</string>
     <string name="social_chat_lure_from">%1$sから</string>
     <string name="social_chat_message_actions">メッセージのアクション</string>
@@ -221,7 +221,7 @@
     <string name="social_info_add_to_client_side_ao">クライアントサイドAOに追加…</string>
     <string name="social_info_add_to_outfit">アウトフィットに追加</string>
     <string name="social_info_add_to_outfit_desc">ウェアラブルとアタッチメントを装着せず、現在のウェアを外す</string>
-    <string name="social_info_all">すべて すべて</string>
+    <string name="social_info_all">すべて</string>
     <string name="social_info_assign_to_stand_walk_run">スタンド、ウォーク、ラン、フライ、シット、またはその他のAOスロットに割り当てる</string>
     <string name="social_info_attach_wear_clothing_body_parts">現在の衣類と添付ファイルをこのフォルダに置き換えます</string>
     <string name="social_info_attached_badge">装着中</string>
@@ -255,9 +255,10 @@
     <string name="social_info_empty_trash_2">空のゴミ箱</string>
     <string name="social_info_empty_trash_3">空のゴミ箱…</string>
     <string name="social_info_export_ics">輸出 .ics</string>
-    <string name="social_info_filter_all">すべて すべて</string>
+    <string name="social_info_filter_all">すべて</string>
     <string name="social_info_filter_destination_folders">フィルター先のフォルダ</string>
     <string name="social_info_filter_destination_folders_2">フィルター先フォルダ…</string>
+    <string name="social_info_folder_fallback">フォルダ</string>
     <string name="social_info_folder_name">フォルダ名</string>
     <string name="social_info_group_notices_count">グループ通知(%1$d)</string>
     <string name="social_info_has_attachment_suffix">「・添付ファイルがある」</string>
@@ -288,6 +289,11 @@
     <string name="social_info_protected_system_folders">保護されたシステムフォルダの名前を変更、移動、削除することはできません。</string>
     <string name="social_info_read">フィードバック</string>
     <string name="social_info_read_notecard">ノートカードを読んで下さい</string>
+    <string name="social_info_remove_folder_chip">外す</string>
+    <string name="social_info_remove_folder_failed_fallback">「%1$s」からアイテムを外せませんでした。</string>
+    <string name="social_info_remove_folder_success_fallback">「%2$s」から%1$d件を外しました。</string>
+    <string name="social_info_remove_from_current_outfit">現在のアウトフィットから外す</string>
+    <string name="social_info_remove_from_current_outfit_desc">このフォルダから着用中の服・アタッチメント・ジェスチャーを外します</string>
     <string name="social_info_remove_from_layer">%1$sから削除する</string>
     <string name="social_info_rename">お名前 (必須)</string>
     <string name="social_info_required_body_part_cannot_be">交換不要で体部が取り外せない</string>
@@ -393,7 +399,7 @@
     <string name="social_profile_extras_weekly_listing_fee_l">週刊一覧表料(L$)</string>
     <string name="social_profile_group_charter_empty">グループチャーターは提供されていません。</string>
     <string name="social_profile_group_fee">料金:L$%1$d</string>
-    <string name="social_profile_group_free">無料無料</string>
+    <string name="social_profile_group_free">無料</string>
     <string name="social_profile_group_invite_only">招待状のみ</string>
     <string name="social_profile_group_loading">グループのプロファイルをロードする…</string>
     <plurals name="social_profile_group_members">
@@ -509,7 +515,7 @@
     <string name="social_voice_pill_joining">参加する…</string>
     <string name="social_voice_pill_leaving">リーブ…</string>
     <string name="social_voice_pill_listen_only">おすすめ記事</string>
-    <string name="social_voice_pill_live">ライブライブ</string>
+    <string name="social_voice_pill_live">ライブ</string>
     <string name="social_voice_pill_live_count">ライブ(%1$d)</string>
     <string name="social_voice_pill_mixer">ミキサー</string>
     <string name="social_voice_pill_mod_muted">Mod の泥</string>

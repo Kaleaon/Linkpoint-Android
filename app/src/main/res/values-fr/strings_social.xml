@@ -282,6 +282,7 @@
     <string name="social_info_filter_all">Tous</string>
     <string name="social_info_filter_destination_folders">Filtrer les dossiers de destination</string>
     <string name="social_info_filter_destination_folders_2">Filtrer les dossiers de destination…</string>
+    <string name="social_info_folder_fallback">dossier</string>
     <string name="social_info_folder_name">Nom du dossier</string>
     <string name="social_info_group_notices_count">Avis de groupe (%1$d)</string>
     <string name="social_info_has_attachment_suffix">« · A joint »</string>
@@ -314,6 +315,11 @@
     <string name="social_info_protected_system_folders">Les dossiers système protégés ne peuvent pas être renommés, déplacés ou supprimés.</string>
     <string name="social_info_read">Lire</string>
     <string name="social_info_read_notecard">Lire une carte-note</string>
+    <string name="social_info_remove_folder_chip">Retirer</string>
+    <string name="social_info_remove_folder_failed_fallback">Impossible de retirer les éléments de \"%1$s\".</string>
+    <string name="social_info_remove_folder_success_fallback">%1$d éléments retirés de \"%2$s\".</string>
+    <string name="social_info_remove_from_current_outfit">Retirer de la tenue actuelle</string>
+    <string name="social_info_remove_from_current_outfit_desc">Retire les vêtements, objets attachés et gestes portés de ce dossier</string>
     <string name="social_info_remove_from_layer">Supprimer de %1$s</string>
     <string name="social_info_rename">Renommer</string>
     <string name="social_info_required_body_part_cannot_be">La partie du corps obligatoire ne peut être enlevée sans remplacement</string>

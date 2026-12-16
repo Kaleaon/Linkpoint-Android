@@ -31,4 +31,3 @@
 -keep class com.google.mlkit.nl.languageid.** { *; }
 -keep class com.google.mlkit.nl.translate.** { *; }
 -keep class com.google.mlkit.common.sdkinternal.** { *; }
--dontwarn com.google.mlkit.**

@@ -116,7 +116,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
@@ -496,7 +498,7 @@ fun LoginScreen(host: ViewerHost) {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = {
                             startupOverlay = when (startupOverlay) {
                                 StartupOverlay.DIAGNOSTICS -> {
@@ -1031,7 +1033,7 @@ fun LoginScreen(host: ViewerHost) {
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(
+                        ThemedIconButton(
                             onClick = { host.dismissPendingInboundActions() },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1159,7 +1161,7 @@ fun LoginScreen(host: ViewerHost) {
                                     )
                                 }
                             }
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { host.dismissDisconnectNotice() },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1313,7 +1315,7 @@ fun LoginScreen(host: ViewerHost) {
                                     },
                                     modifier = Modifier.testTag("login_saved_account_${account.gridKey}_${account.residentName}"),
                                 )
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = { pendingRemoveAccount = account to accGridLabel },
                                     enabled = !working,
                                     colors = IconButtonDefaults.iconButtonColors(
@@ -1352,7 +1354,7 @@ fun LoginScreen(host: ViewerHost) {
                 )
                 ExposedDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     for (g in presetGrids) {
-                        DropdownMenuItem(
+                        ThemedDropdownMenuItem(
                             text = { Text(g.label) },
                             onClick = {
                                 if (gridKey != g.key && !customStartMode && start.startsWith("uri:", ignoreCase = true)) {
@@ -1369,7 +1371,7 @@ fun LoginScreen(host: ViewerHost) {
                     if (customGrids.isNotEmpty()) {
                         HorizontalDivider(color = cs.outlineVariant)
                         for (g in customGrids) {
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = {
                                     Column {
                                         Text(g.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1387,7 +1389,7 @@ fun LoginScreen(host: ViewerHost) {
                                     }
                                 },
                                 trailingIcon = {
-                                    IconButton(
+                                    ThemedIconButton(
                                         onClick = {
                                             host.deleteCustomGrid(g.key)
                                             if (gridKey == g.key) {
@@ -1422,7 +1424,7 @@ fun LoginScreen(host: ViewerHost) {
                         }
                     }
                     HorizontalDivider(color = cs.outlineVariant)
-                    DropdownMenuItem(
+                    ThemedDropdownMenuItem(
                         leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
                         text = { Text(stringResource(R.string.shell_login_add_custom_grid)) },
                         onClick = {
@@ -1516,7 +1518,7 @@ fun LoginScreen(host: ViewerHost) {
                         },
                     ),
                     trailingIcon = {
-                        IconButton(
+                        ThemedIconButton(
                             onClick = { passwordVisible = !passwordVisible },
                             modifier = Modifier.testTag("login_password_visibility_button"),
                         ) {
@@ -1679,7 +1681,7 @@ fun LoginScreen(host: ViewerHost) {
                     )
                     ExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
                         val isLastSelected = startSelectionKind == StartSelectionKind.LAST
-                        DropdownMenuItem(
+                        ThemedDropdownMenuItem(
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Filled.History,
@@ -1717,7 +1719,7 @@ fun LoginScreen(host: ViewerHost) {
                                 .testTag("login_start_option_last"),
                         )
                         val isHomeSelected = startSelectionKind == StartSelectionKind.HOME
-                        DropdownMenuItem(
+                        ThemedDropdownMenuItem(
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Filled.Home,
@@ -1769,7 +1771,7 @@ fun LoginScreen(host: ViewerHost) {
                                     normalizedCurrentStartUri != null &&
                                     fav.startUri.equals(normalizedCurrentStartUri, ignoreCase = true) &&
                                     (selectedFavoriteName == null || selectedFavoriteName == fav.title)
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Filled.Star,
@@ -1836,7 +1838,7 @@ fun LoginScreen(host: ViewerHost) {
                                     selectedFavoriteName == null &&
                                     normalizedCurrentStartUri != null &&
                                     recent.startUri.equals(normalizedCurrentStartUri, ignoreCase = true)
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Filled.Schedule,
@@ -1889,7 +1891,7 @@ fun LoginScreen(host: ViewerHost) {
                             }
                         }
                         HorizontalDivider(color = cs.outlineVariant)
-                        DropdownMenuItem(
+                        ThemedDropdownMenuItem(
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Filled.Explore,

@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "max_apk_bytes": 104857600,
+  "min_mapping_lines": 50,
+  "allowed_directives": [
+    {
+      "directive": "-dontwarn android.support.**",
+      "source_contains": "proguard-android-optimize.txt",
+      "justification": "AGP default proguard-android-optimize.txt rule for legacy android.support compatibility references."
+    },
+    {
+      "directive": "-dontwarn androidx.**",
+      "source_contains": "proguard-android-optimize.txt",
+      "justification": "AGP default proguard-android-optimize.txt rule for optional AndroidX compile-time references."
+    },
+    {
+      "directive": "-dontwarn org.conscrypt.**",
+      "source_contains": "com.google.mlkit:translate:",
+      "justification": "Upstream ML Kit translate AAR consumer rule for optional Conscrypt TLS provider."
+    },
+    {
+      "directive": "-dontwarn javax.annotation.**",
+      "source_contains": "com.google.mlkit:translate:",
+      "justification": "Upstream ML Kit translate AAR consumer rule for compile-only JSR-305 annotations."
+    },
+    {
+      "directive": "-dontwarn org.codehaus.mojo.animal_sniffer.*",
+      "source_contains": "com.google.mlkit:translate:",
+      "justification": "Upstream ML Kit translate AAR consumer rule for compile-only Animal Sniffer annotations."
+    },
+    {
+      "directive": "-dontwarn okhttp3.internal.platform.**",
+      "source_contains": "com.google.mlkit:translate:",
+      "justification": "Upstream ML Kit translate AAR consumer rule for optional OkHttp JVM platform classes."
+    },
+    {
+      "directive": "-dontwarn org.bouncycastle.**",
+      "source_contains": "com.google.mlkit:translate:",
+      "justification": "Upstream ML Kit translate AAR consumer rule for optional BouncyCastle TLS provider."
+    },
+    {
+      "directive": "-dontwarn org.openjsse.**",
+      "source_contains": "com.google.mlkit:translate:",
+      "justification": "Upstream ML Kit translate AAR consumer rule for optional OpenJSSE TLS provider."
+    },
+    {
+      "directive": "-dontwarn com.google.android.gms.config.proto.*",
+      "source_contains": "com.google.mlkit:translate:",
+      "justification": "Upstream ML Kit translate AAR consumer rule for optional GMS config protobuf types."
+    },
+    {
+      "directive": "-dontwarn com.google.firebase.remoteconfig.proto.*",
+      "source_contains": "com.google.mlkit:translate:",
+      "justification": "Upstream ML Kit translate AAR consumer rule for optional Firebase Remote Config protobuf types."
+    },
+    {
+      "directive": "-dontwarn afu.org.checkerframework.**",
+      "source_contains": "com.google.mlkit:translate:",
+      "justification": "Upstream ML Kit translate AAR consumer rule for compile-only Checker Framework annotations."
+    },
+    {
+      "directive": "-dontwarn org.checkerframework.**",
+      "source_contains": "com.google.mlkit:translate:",
+      "justification": "Upstream ML Kit translate AAR consumer rule for compile-only Checker Framework annotations."
+    },
+    {
+      "directive": "-dontwarn com.google.android.apps.common.proguard.UsedBy*",
+      "source_contains": "com.google.android.gms:play-services-basement:",
+      "justification": "Upstream Play Services basement AAR consumer rule for compile-only UsedBy* annotations."
+    },
+    {
+      "directive": "-dontwarn javax.annotation.**",
+      "source_contains": "com.google.android.gms:play-services-basement:",
+      "justification": "Upstream Play Services basement AAR consumer rule for compile-only JSR-305 annotations."
+    },
+    {
+      "directive": "-dontwarn org.checkerframework.**",
+      "source_contains": "com.google.android.gms:play-services-basement:",
+      "justification": "Upstream Play Services basement AAR consumer rule for compile-only Checker Framework annotations."
+    },
+    {
+      "directive": "-dontwarn com.google.errorprone.annotations.**",
+      "source_contains": "com.google.android.gms:play-services-basement:",
+      "justification": "Upstream Play Services basement AAR consumer rule for compile-only Error Prone annotations."
+    },
+    {
+      "directive": "-dontwarn okio.**",
+      "source_contains": "androidx.media3:media3-",
+      "justification": "Upstream AndroidX Media3 OkHttp datasource AAR consumer rule for optional JVM Okio references."
+    },
+    {
+      "directive": "-dontwarn javax.annotation.**",
+      "source_contains": "androidx.media3:media3-",
+      "justification": "Upstream AndroidX Media3 AAR consumer rule for compile-only JSR-305 annotations."
+    },
+    {
+      "directive": "-dontwarn org.conscrypt.**",
+      "source_contains": "androidx.media3:media3-",
+      "justification": "Upstream AndroidX Media3 AAR consumer rule for optional Conscrypt TLS provider."
+    },
+    {
+      "directive": "-dontwarn org.checkerframework.**",
+      "source_contains": "androidx.media3:media3-",
+      "justification": "Upstream AndroidX Media3 AAR consumer rule for compile-only Checker Framework annotations."
+    },
+    {
+      "directive": "-dontwarn kotlin.annotations.jvm.**",
+      "source_contains": "androidx.media3:media3-",
+      "justification": "Upstream AndroidX Media3 AAR consumer rule for compile-only Kotlin JVM annotations."
+    },
+    {
+      "directive": "-dontwarn com.google.errorprone.annotations.**",
+      "source_contains": "androidx.media3:media3-",
+      "justification": "Upstream AndroidX Media3 AAR consumer rule for compile-only Error Prone annotations."
+    },
+    {
+      "directive": "-dontwarn com.google.j2objc.annotations.**",
+      "source_contains": "androidx.media3:media3-",
+      "justification": "Upstream AndroidX Media3 AAR consumer rule for compile-only J2ObjC annotations."
+    },
+    {
+      "directive": "-dontwarn javax.annotation.**",
+      "source_contains": "com.squareup.okhttp3:okhttp-android:",
+      "justification": "Upstream OkHttp Android AAR consumer rule for compile-only JSR-305 annotations."
+    },
+    {
+      "directive": "-dontwarn org.codehaus.mojo.animal_sniffer.*",
+      "source_contains": "com.squareup.okhttp3:okhttp-android:",
+      "justification": "Upstream OkHttp Android AAR consumer rule for compile-only Animal Sniffer annotations."
+    },
+    {
+      "directive": "-dontwarn okhttp3.internal.platform.**",
+      "source_contains": "com.squareup.okhttp3:okhttp-android:",
+      "justification": "Upstream OkHttp Android AAR consumer rule for optional JVM platform classes."
+    },
+    {
+      "directive": "-dontwarn org.conscrypt.**",
+      "source_contains": "com.squareup.okhttp3:okhttp-android:",
+      "justification": "Upstream OkHttp Android AAR consumer rule for optional Conscrypt TLS provider."
+    },
+    {
+      "directive": "-dontwarn org.bouncycastle.**",
+      "source_contains": "com.squareup.okhttp3:okhttp-android:",
+      "justification": "Upstream OkHttp Android AAR consumer rule for optional BouncyCastle TLS provider."
+    },
+    {
+      "directive": "-dontwarn androidx.room.paging.**",
+      "source_contains": "androidx.room:room-runtime:",
+      "justification": "Upstream AndroidX Room runtime AAR consumer rule for optional room-paging integration."
+    }
+  ]
+}
