@@ -262,7 +262,7 @@ class ThemedModalChromeContractTest {
         assertAllPresent(
             eventReminderSrc,
             listOf(
-                "ThemedModalDialog(" to "EventReminderPickerDialog must use ThemedModalDialog instead of raw Dialog",
+                "ThemedDialog(" to "EventReminderPickerDialog must use ThemedDialog instead of raw Dialog",
             ),
         )
 

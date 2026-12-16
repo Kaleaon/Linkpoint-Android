@@ -122,6 +122,21 @@ data class InventoryChipFilterSelection(
     val filterState: InventoryFilterState = InventoryFilterState(),
     val selectedAssetTypes: Set<Int> = emptySet(),
 ) {
+    /**
+     * Counts all active filter rules across category (`assetFilter` excluding [InventoryAssetFilter.ALL]),
+     * additive extra asset types (`selectedAssetTypes`), permission toggles (`permissionFilters`),
+     * and Trash inclusion (`includeTrash`).
+     */
+    val activeFilterCount: Int
+        get() = (if (filterState.assetFilter != InventoryAssetFilter.ALL) 1 else 0) +
+            selectedAssetTypes.size +
+            filterState.permissionFilters.size +
+            (if (filterState.includeTrash) 1 else 0)
+
+    /** True when at least one inventory filter rule is active. */
+    val hasActiveFilters: Boolean
+        get() = activeFilterCount > 0
+
     /** Selects a category chip and clears any active extra asset-type chips. */
     fun selectAssetFilter(assetFilter: InventoryAssetFilter): InventoryChipFilterSelection = copy(
         filterState = filterState.copy(assetFilter = assetFilter),
