@@ -2844,7 +2844,7 @@ class AppearanceBakeCoordinatorTest {
                     return HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = http,
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
@@ -2943,7 +2943,7 @@ class AppearanceBakeCoordinatorTest {
                     return HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = http,
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
@@ -2999,7 +2999,7 @@ class AppearanceBakeCoordinatorTest {
                     maxResponseBytes: Int,
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = http,
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
@@ -3072,7 +3072,7 @@ class AppearanceBakeCoordinatorTest {
                     maxResponseBytes: Int,
                 ): HttpResponse = HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
             }
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = http,
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
@@ -3171,7 +3171,7 @@ class AppearanceBakeCoordinatorTest {
                         else -> HttpResponse(404, ByteArray(0))
                     }
                 }
-                val session = ViewerSession(
+                val session = createTestViewerSession(
                     http = http,
                     scope = scope,
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,

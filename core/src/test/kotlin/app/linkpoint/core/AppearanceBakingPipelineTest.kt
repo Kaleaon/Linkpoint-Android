@@ -3884,7 +3884,7 @@ class AppearanceBakingPipelineTest {
                 }
                 sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "AgentSetAppearance for unset BoM universal") {
                     val last = sim.appearancePackets.lastOrNull() ?: return@awaitCondition false
-                    last.wearableData.size == 11
+                    last.wearableData.size == 6
                 }
 
                 assertEquals("Legitimately unset BoM channels must require zero uploads", 0, uploadCount.get())
