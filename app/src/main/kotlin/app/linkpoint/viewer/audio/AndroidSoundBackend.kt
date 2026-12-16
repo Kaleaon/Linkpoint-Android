@@ -21,6 +21,8 @@ import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CancellationException
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -245,6 +247,9 @@ class AndroidSoundBackend private constructor(
     )
 
     private val lock = Any()
+    private val isOnIoExecutorThread = ThreadLocal<Boolean>()
+
+    @Volatile private var lastIoWorkerThread: Thread? = null
     private val renderWakeLock = ReentrantLock()
     private val renderWakeCondition = renderWakeLock.newCondition()
     private val renderStopped = AtomicBoolean(false)
@@ -929,7 +934,11 @@ class AndroidSoundBackend private constructor(
      * Stop all active channels, unload cached PCM/SoundPool samples, recenter head tracking, and
      * optionally switch the Ogg staging directory (for per-grid isolation) or wipe staged `.ogg` files.
      */
-    fun resetForGridSwitch(newDir: File? = null, clearOldDir: Boolean = false) {
+    fun resetForGridSwitch(
+        newDir: File? = null,
+        clearOldDir: Boolean = false,
+        awaitClear: Boolean = false,
+    ) {
         val detached = DetachedResources()
         val unloadedSampleIds: List<Int>
         val activePool: PoolHandle?
@@ -977,22 +986,47 @@ class AndroidSoundBackend private constructor(
         }
         if (clearOldDir) {
             val preserveInUse = newDir == null
-            try {
-                ioExecutor.execute {
-                    clearDirectoryContentsGuarded(
-                        targetDir = oldDir,
-                        expectedGeneration = clearGeneration,
-                        preserveInUse = preserveInUse,
-                    )
+            val clearTask = {
+                clearDirectoryContentsGuarded(
+                    targetDir = oldDir,
+                    expectedGeneration = clearGeneration,
+                    preserveInUse = preserveInUse,
+                )
+            }
+            if (awaitClear && isCurrentThreadIoExecutor()) {
+                clearTask()
+            } else {
+                val callerThread = Thread.currentThread()
+                val future = try {
+                    ioExecutor.submit {
+                        runOnIoWorker(callerThread, clearTask)
+                    }
+                } catch (_: RejectedExecutionException) {
+                    clearPendingGenerationIfMatches(preserveInUse, clearGeneration)
+                    null
                 }
-            } catch (_: RejectedExecutionException) {
-                if (preserveInUse) {
-                    synchronized(lock) {
-                        if (pendingClearGeneration == clearGeneration) {
-                            pendingClearGeneration = null
-                        }
+                if (awaitClear && future != null) {
+                    try {
+                        val _ = future.get()
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        val _ = future.cancel(false)
+                        clearPendingGenerationIfMatches(preserveInUse, clearGeneration)
+                    } catch (_: CancellationException) {
+                        clearPendingGenerationIfMatches(preserveInUse, clearGeneration)
+                    } catch (_: ExecutionException) {
+                        clearPendingGenerationIfMatches(preserveInUse, clearGeneration)
                     }
                 }
+            }
+        }
+    }
+
+    private fun clearPendingGenerationIfMatches(preserveInUse: Boolean, expectedGeneration: Long) {
+        if (!preserveInUse) return
+        synchronized(lock) {
+            if (pendingClearGeneration == expectedGeneration) {
+                pendingClearGeneration = null
             }
         }
     }
@@ -1058,7 +1092,7 @@ class AndroidSoundBackend private constructor(
         channels.values.any { it.soundId == soundId }
 
     /** Stop playback, unload cached samples, and delete staged `.ogg` files in the active directory. */
-    fun clearStagedSounds() = resetForGridSwitch(newDir = null, clearOldDir = true)
+    fun clearStagedSounds(awaitCompletion: Boolean = true) = resetForGridSwitch(newDir = null, clearOldDir = true, awaitClear = awaitCompletion)
 
     /** Total bytes currently occupied by staged `.ogg` files on disk. */
     fun stagedBytesUsed(): Long {
@@ -2110,9 +2144,33 @@ class AndroidSoundBackend private constructor(
         }
     }
 
-    private fun submitIo(onRejected: (() -> Unit)? = null, task: () -> Unit) {
+    private fun isCurrentThreadIoExecutor(): Boolean {
+        val current = Thread.currentThread()
+        return isOnIoExecutorThread.get() == true || current === lastIoWorkerThread
+    }
+
+    private fun runOnIoWorker(callerThread: Thread, task: () -> Unit) {
+        val current = Thread.currentThread()
+        if (current !== callerThread) {
+            lastIoWorkerThread = current
+        }
+        val wasOnIo = isOnIoExecutorThread.get() == true
+        isOnIoExecutorThread.set(true)
         try {
-            ioExecutor.execute(task)
+            task()
+        } finally {
+            if (!wasOnIo) {
+                isOnIoExecutorThread.remove()
+            }
+        }
+    }
+
+    private fun submitIo(onRejected: (() -> Unit)? = null, task: () -> Unit) {
+        val callerThread = Thread.currentThread()
+        try {
+            ioExecutor.execute {
+                runOnIoWorker(callerThread, task)
+            }
         } catch (_: RejectedExecutionException) {
             onRejected?.invoke()
         }

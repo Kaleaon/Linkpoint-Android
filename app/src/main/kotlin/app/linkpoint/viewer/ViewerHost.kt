@@ -4549,7 +4549,6 @@ class ViewerHost(
         _mapTileCacheTrimSignal.value += 1L
         if (clearStagedSoundFiles) {
             inventorySoundPreview.stop()
-            soundController.clearStagedSounds()
         }
     }
 
@@ -4647,7 +4646,6 @@ class ViewerHost(
                         CacheBucket.SOUNDS -> {
                             inventorySoundPreview.stop()
                             sounds.clear()
-                            soundController.clearStagedSounds()
                         }
 
                         CacheBucket.TEXTURES -> {
