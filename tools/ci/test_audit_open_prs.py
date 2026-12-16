@@ -101,7 +101,30 @@ class RulesetConfigTest(unittest.TestCase):
         checks, merge_method = audit.load_ruleset_config(RULESET_PATH)
         self.assertEqual(set(checks), set(audit.DEFAULT_REQUIRED_CHECKS))
         self.assertEqual(len(checks), 3)
-        self.assertIn(merge_method, ("MERGE", "SQUASH"))
+        self.assertEqual(merge_method, "MERGE")
+
+    def test_fallback_merge_method_is_merge_when_ruleset_missing_or_incomplete(self) -> None:
+        self.assertEqual(audit.DEFAULT_MERGE_METHOD, "MERGE")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing_path = Path(tmpdir) / "nonexistent.json"
+            checks, merge_method = audit.load_ruleset_config(missing_path)
+            self.assertEqual(checks, audit.DEFAULT_REQUIRED_CHECKS)
+            self.assertEqual(merge_method, "MERGE")
+
+            incomplete_path = Path(tmpdir) / "incomplete.json"
+            incomplete_path.write_text('{"rules": []}\n', encoding="utf-8")
+            checks2, merge_method2 = audit.load_ruleset_config(incomplete_path)
+            self.assertEqual(checks2, audit.DEFAULT_REQUIRED_CHECKS)
+            self.assertEqual(merge_method2, "MERGE")
+
+
+class ParseArgsTest(unittest.TestCase):
+    def test_sensitive_paths_flag_defaults_and_overrides(self) -> None:
+        default_args = audit.parse_args([])
+        self.assertEqual(default_args.sensitive_paths, ".github/sensitive-paths.json")
+
+        custom_args = audit.parse_args(["--sensitive-paths", "custom/policy.json"])
+        self.assertEqual(custom_args.sensitive_paths, "custom/policy.json")
 
 
 class ProtectedPathExclusionTest(unittest.TestCase):
@@ -112,15 +135,15 @@ class ProtectedPathExclusionTest(unittest.TestCase):
     def test_all_required_protected_paths_are_excluded(self) -> None:
         protected_samples = (
             # core_protocol
-            "core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt",
+            "core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt",
             "core/src/main/kotlin/app/linkpoint/core/login/LoginClient.kt",
-            "core/src/main/kotlin/app/linkpoint/core/sim/RegionSession.kt",
-            "core/src/main/kotlin/app/linkpoint/core/voice/VoiceController.kt",
+            "core/src/main/kotlin/app/linkpoint/core/sim/RegionState.kt",
+            "core/src/main/kotlin/app/linkpoint/core/voice/VoiceClient.kt",
             "core/src/main/kotlin/app/linkpoint/core/inventory/InventoryStore.kt",
-            "core/src/main/kotlin/app/linkpoint/core/appearance/AppearanceBaker.kt",
+            "core/src/main/kotlin/app/linkpoint/core/appearance/AppearanceManager.kt",
             "./core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
             # filament_rendering (including previously uncovered world/ and cpp/)
-            "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/FilamentWorldRenderer.kt",
             "materials/pbr_standard.mat",
             "app/src/main/assets/materials/pbr_standard.filamat",
             "app/src/main/cpp/linkpoint_texcomp.cpp",
@@ -147,10 +170,23 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
             "core/src/main/kotlin/app/linkpoint/core/login/AccountKey.kt",
-            "core/src/main/kotlin/app/linkpoint/core/mcp/McpLocalServer.kt",
+            "core/src/main/kotlin/app/linkpoint/core/mcp/McpBridge.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
         )
         for path in protected_samples:
+            with self.subTest(path=path):
+                self.assertTrue(audit.is_protected_path(path))
+
+    def test_recursive_globs_match_root_and_nested_paths(self) -> None:
+        recursive_samples = (
+            "AndroidManifest.xml",
+            "app/src/main/AndroidManifest.xml",
+            "app/src/debug/AndroidManifest.xml",
+            "McpServer.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/mcp/McpBridgeService.kt",
+            "core/src/test/kotlin/app/linkpoint/core/McpProtocolTest.kt",
+        )
+        for path in recursive_samples:
             with self.subTest(path=path):
                 self.assertTrue(audit.is_protected_path(path))
 
@@ -162,6 +198,8 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             "docs/AUTO-PUBLISH.md",
             "README.md",
             "gradle/libs.versions.toml",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/NotMcpScreen.kt",
+            "app/src/main/res/xml/other_config.xml",
         )
         for path in safe_samples:
             with self.subTest(path=path):
@@ -324,25 +362,26 @@ class ClassificationTest(unittest.TestCase):
             "materials/water.mat",
             "app/src/main/assets/materials/water.filamat",
             "app/src/main/kotlin/app/linkpoint/viewer/security/TokenVault.kt",
-            ".github/workflows/pr-audit.yml",
-            ".github/rulesets/main-protection.json",
-            "tools/ci/check_repo_guardrails.sh",
-            "gradle/verification-metadata.xml",
-            "gradle/verification-keyring.keys",
-            ".github/CODEOWNERS",
-            ".github/sensitive-paths.json",
+            "app/src/main/kotlin/app/linkpoint/viewer/data/SecretStore.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateChecker.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
             "app/src/main/AndroidManifest.xml",
             "app/src/main/res/xml/network_security_config.xml",
             "app/src/debug/res/xml/network_security_config.xml",
             "app/src/main/res/xml/data_extraction_rules.xml",
             "app/src/main/res/xml/file_paths.xml",
-            "app/src/main/kotlin/app/linkpoint/viewer/data/SecretStore.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateChecker.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/McpBridge.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
+            ".github/CODEOWNERS",
+            ".github/sensitive-paths.json",
+            ".github/workflows/pr-audit.yml",
+            ".github/rulesets/main-protection.json",
+            "tools/ci/check_repo_guardrails.sh",
+            "gradle/verification-metadata.xml",
+            "gradle/verification-keyring.keys",
         ):
             with self.subTest(rel_path=rel_path):
                 pr = make_pr(changed_files=(rel_path,))
@@ -351,6 +390,53 @@ class ClassificationTest(unittest.TestCase):
                 self.assertFalse(decision.should_enable_auto_merge)
                 self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
                 self.assertEqual(decision.protected_paths, (rel_path,))
+
+    def test_missing_or_malformed_sensitive_paths_policy_fails_closed(self) -> None:
+        pr = make_pr(changed_files=("app/src/main/kotlin/app/linkpoint/viewer/ui/HudScreen.kt",))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing_policy = Path(tmpdir) / "missing-sensitive-paths.json"
+            decision_missing = audit.classify_pr(
+                pr,
+                audit.DEFAULT_REQUIRED_CHECKS,
+                sensitive_paths=missing_policy,
+            )
+            self.assertEqual(decision_missing.classification, "excluded")
+            self.assertFalse(decision_missing.should_enable_auto_merge)
+            self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision_missing.desired_labels)
+            self.assertTrue(
+                any("Failed to load sensitive-paths policy" in r for r in decision_missing.exclusion_reasons)
+            )
+
+            malformed_policy = Path(tmpdir) / "malformed-sensitive-paths.json"
+            malformed_policy.write_text("{not valid json", encoding="utf-8")
+            decision_malformed = audit.classify_pr(
+                pr,
+                audit.DEFAULT_REQUIRED_CHECKS,
+                sensitive_paths=malformed_policy,
+            )
+            self.assertEqual(decision_malformed.classification, "excluded")
+            self.assertFalse(decision_malformed.should_enable_auto_merge)
+            self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision_malformed.desired_labels)
+            self.assertTrue(
+                any("Failed to load sensitive-paths policy" in r for r in decision_malformed.exclusion_reasons)
+            )
+
+            # Verify audit_pull_requests also fails closed and applies auto-merge-excluded without enabling auto-merge
+            client = RecordingClient()
+            results = audit.audit_pull_requests(
+                client=client,
+                pull_requests=[pr],
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="SQUASH",
+                dry_run=False,
+                sensitive_paths=malformed_policy,
+            )
+            self.assertEqual(results[0]["classification"], "excluded")
+            self.assertEqual(results[0]["desired_labels"], [audit.LABEL_AUTO_MERGE_EXCLUDED])
+            self.assertEqual(results[0]["auto_merge_action"], "none")
+            self.assertFalse(results[0]["enable_auto_merge"])
+            self.assertFalse(any(call[0] == "enable_auto_merge" for call in client.calls))
+            self.assertIn(("add_labels", 101, [audit.LABEL_AUTO_MERGE_EXCLUDED]), client.calls)
 
     def test_conflicting_pr_touching_protected_path_gets_both_labels(self) -> None:
         pr = make_pr(
@@ -416,7 +502,7 @@ class ClassificationTest(unittest.TestCase):
                     self.assertFalse(decision.should_enable_auto_merge)
                     self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
                     self.assertTrue(
-                        any("Sensitive-path policy unavailable" in r for r in decision.exclusion_reasons)
+                        any("Failed to load sensitive-paths policy" in r for r in decision.exclusion_reasons)
                     )
 
                     client = RecordingClient()
@@ -424,7 +510,7 @@ class ClassificationTest(unittest.TestCase):
                         client=client,
                         pull_requests=[pr],
                         required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-                        merge_method="MERGE",
+                        merge_method="SQUASH",
                         dry_run=False,
                         policy_path=bad_path,
                     )

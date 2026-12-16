@@ -465,16 +465,12 @@ private fun OutfitsAndWornTab(
         }
     val wornAttachments =
         remember(inv, wornItems, wornWearableItemIds) {
-            wornItems.filter { item ->
-                val effType = inv.effectiveAssetType(item)
-                val targetId = inv.linkTargetId(item)
-                effType != InventoryActionLogic.ASSET_LINK_FOLDER &&
-                    item.id !in wornWearableItemIds &&
-                    targetId !in wornWearableItemIds &&
-                    (item.assetId == null || item.assetId !in wornWearableItemIds) &&
-                    !InventoryActionLogic.isWearable(inv, item) &&
-                    !host.session.isWearableItem(item, inv)
-            }
+            InventoryActionLogic.filterCofWornAttachments(
+                state = inv,
+                cofItems = wornItems,
+                wornWearableItemIds = wornWearableItemIds,
+                isSessionWearable = { item -> host.session.isWearableItem(item, inv) },
+            )
         }
     val totalCurrentlyWorn = wornWearablesList.size + wornAttachments.size
     val outfitFolders = myOutfitsId?.let { inv.children(it) }.orEmpty()

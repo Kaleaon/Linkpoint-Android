@@ -33,6 +33,8 @@ if _CI_DIR not in sys.path:
 
 import sensitive_paths  # noqa: E402
 
+_sensitive_paths = sensitive_paths
+
 COMMENT_MARKER = "<!-- linkpoint-pr-audit -->"
 
 LABEL_MERGE_CONFLICT = "merge-conflict"
@@ -53,6 +55,8 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
         "description": "Pull request touches protected paths or fork and requires manual merge",
     },
 }
+
+DEFAULT_SENSITIVE_PATHS = str(_sensitive_paths.DEFAULT_POLICY_REL_PATH)
 
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
     "verify / Sensitive Path Gate",
@@ -465,20 +469,22 @@ def is_protected_path(
     *,
     repo_root: str | Path = ".",
     policy_path: str | Path | None = None,
+    sensitive_paths: str | Path | None = None,
 ) -> bool:
     """Return True if path falls under any auto-merge-excluded sensitive path."""
     normalized = normalize_repo_path(path)
     if not normalized:
         return False
+    effective_policy_path = policy_path if policy_path is not None else sensitive_paths
     resolved_policy = (
         policy
         if policy is not None
-        else sensitive_paths.load_sensitive_path_policy(
+        else _sensitive_paths.load_sensitive_path_policy(
             repo_root=repo_root,
-            policy_path=policy_path,
+            policy_path=effective_policy_path,
         )
     )
-    return sensitive_paths.path_matches_policy(normalized, resolved_policy)
+    return _sensitive_paths.path_matches_policy(normalized, resolved_policy)
 
 
 def find_protected_paths(
@@ -487,17 +493,19 @@ def find_protected_paths(
     *,
     repo_root: str | Path = ".",
     policy_path: str | Path | None = None,
+    sensitive_paths: str | Path | None = None,
 ) -> tuple[str, ...]:
     """Return sorted unique changed file paths that match protected path rules."""
+    effective_policy_path = policy_path if policy_path is not None else sensitive_paths
     resolved_policy = (
         policy
         if policy is not None
-        else sensitive_paths.load_sensitive_path_policy(
+        else _sensitive_paths.load_sensitive_path_policy(
             repo_root=repo_root,
-            policy_path=policy_path,
+            policy_path=effective_policy_path,
         )
     )
-    return sensitive_paths.find_sensitive_paths(changed_files, resolved_policy)
+    return _sensitive_paths.find_sensitive_paths(changed_files, resolved_policy)
 
 
 def _context_sort_key(ctx: dict[str, Any]) -> tuple[str, str]:
@@ -690,6 +698,7 @@ def classify_pr(
     sensitive_policy: dict[str, list[str]] | None = None,
     repo_root: str | Path = ".",
     policy_path: str | Path | None = None,
+    sensitive_paths: str | Path | None = None,
     policy_error: str | None = None,
 ) -> AuditDecision:
     """Classify an open non-draft PR and compute desired labels and auto-merge eligibility."""
@@ -703,28 +712,29 @@ def classify_pr(
     )
     is_stale = pr.behind_by is not None and pr.behind_by >= stale_threshold
 
-    resolved_policy_error = policy_error
+    exclusion_reasons: list[str] = []
+    effective_policy_error = policy_error
+    effective_policy_path = policy_path if policy_path is not None else sensitive_paths
     protected_paths: tuple[str, ...] = ()
-    if resolved_policy_error is None:
+    if effective_policy_error is None:
         try:
             policy = (
                 sensitive_policy
                 if sensitive_policy is not None
-                else sensitive_paths.load_sensitive_path_policy(
+                else _sensitive_paths.load_sensitive_path_policy(
                     repo_root=repo_root,
-                    policy_path=policy_path,
+                    policy_path=effective_policy_path,
                 )
             )
             protected_paths = find_protected_paths(pr.changed_files, policy=policy)
         except Exception as exc:
-            resolved_policy_error = str(exc)
+            effective_policy_error = str(exc) or exc.__class__.__name__
 
-    exclusion_reasons: list[str] = []
     if pr.is_cross_repository:
         exclusion_reasons.append("PR originates from an external fork")
-    if resolved_policy_error is not None:
+    if effective_policy_error is not None:
         exclusion_reasons.append(
-            f"Sensitive-path policy unavailable ({resolved_policy_error}); failing closed for safety"
+            f"Failed to load sensitive-paths policy ({effective_policy_error}); failing closed for safety"
         )
     if protected_paths:
         exclusion_reasons.append(
@@ -1317,25 +1327,27 @@ def audit_pull_requests(
     repo_root: str | None = None,
     sensitive_policy: dict[str, list[str]] | None = None,
     policy_path: str | Path | None = None,
+    sensitive_paths: str | Path | None = None,
 ) -> list[dict[str, Any]]:
     """Audit a sequence of open non-draft PRs deterministically."""
     resolved_policy = sensitive_policy
     policy_error: str | None = None
     if resolved_policy is None:
+        explicit_policy_path = policy_path if policy_path is not None else sensitive_paths
         effective_policy_path: str | Path | None
-        if policy_path is not None:
-            effective_policy_path = policy_path
+        if explicit_policy_path is not None:
+            effective_policy_path = explicit_policy_path
         elif repo_root is not None:
-            effective_policy_path = Path(repo_root) / sensitive_paths.DEFAULT_POLICY_REL_PATH
+            effective_policy_path = Path(repo_root) / _sensitive_paths.DEFAULT_POLICY_REL_PATH
         else:
             effective_policy_path = None
         try:
-            resolved_policy = sensitive_paths.load_sensitive_path_policy(
+            resolved_policy = _sensitive_paths.load_sensitive_path_policy(
                 repo_root=repo_root or ".",
                 policy_path=effective_policy_path,
             )
         except Exception as exc:
-            policy_error = str(exc)
+            policy_error = str(exc) or exc.__class__.__name__
 
     results: list[dict[str, Any]] = []
     for pr in sorted(pull_requests, key=lambda item: item.number):
@@ -1454,8 +1466,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--sensitive-paths",
-        default=None,
-        help="Path to sensitive-paths.json policy file (default: <repo-root>/.github/sensitive-paths.json).",
+        default=DEFAULT_SENSITIVE_PATHS,
+        help=f"Path to sensitive-paths.json policy file (default: {DEFAULT_SENSITIVE_PATHS}).",
     )
     parser.add_argument(
         "--stale-threshold",
@@ -1489,13 +1501,18 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
-    sensitive_paths_file = (
+    raw_sensitive_paths = (
         Path(args.sensitive_paths)
         if args.sensitive_paths
-        else Path(args.repo_root) / sensitive_paths.DEFAULT_POLICY_REL_PATH
+        else _sensitive_paths.DEFAULT_POLICY_REL_PATH
+    )
+    sensitive_paths_file = (
+        raw_sensitive_paths
+        if raw_sensitive_paths.is_absolute()
+        else Path(args.repo_root) / raw_sensitive_paths
     )
     try:
-        sensitive_policy = sensitive_paths.load_sensitive_path_policy(
+        sensitive_policy = _sensitive_paths.load_sensitive_path_policy(
             policy_path=sensitive_paths_file,
         )
     except Exception as exc:

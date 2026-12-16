@@ -634,4 +634,207 @@ class RlvaAttachmentPolicyGateTest {
             }
         }
     }
+
+    @Test
+    fun `attachable type allowlist accepts objects meshes and unloaded attachment links only`() {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val loadedObjId = UUID.randomUUID()
+        val loadedMeshId = UUID.randomUUID()
+        val loadedGestureId = UUID.randomUUID()
+        val loadedShirtId = UUID.randomUUID()
+
+        val loadedObj = InventoryItem(loadedObjId, rootId, "Loaded Object", 6, 6, "", UUID.randomUUID())
+        val loadedMesh = InventoryItem(loadedMeshId, rootId, "Loaded Mesh", 49, 22, "", UUID.randomUUID())
+        val loadedGesture = InventoryItem(loadedGestureId, rootId, "Wave Gesture", ViewerSession.AT_GESTURE, 20, "", UUID.randomUUID())
+        val loadedShirt = InventoryItem(loadedShirtId, rootId, "Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+
+        val loadedObjLink = InventoryItem(UUID.randomUUID(), cofId, "Loaded Object", ViewerSession.AT_LINK, 6, "", loadedObjId)
+        val loadedMeshLink = InventoryItem(UUID.randomUUID(), cofId, "Loaded Mesh", ViewerSession.AT_LINK, 22, "", loadedMeshId)
+        val unloadedObjLink = InventoryItem(UUID.randomUUID(), cofId, "Unloaded Object", ViewerSession.AT_LINK, 6, "", UUID.randomUUID())
+        val unloadedAttachLink = InventoryItem(UUID.randomUUID(), cofId, "Unloaded Attachment", ViewerSession.AT_LINK, 17, "", UUID.randomUUID())
+        val unloadedMeshLink = InventoryItem(UUID.randomUUID(), cofId, "Unloaded Mesh", ViewerSession.AT_LINK, 22, "", UUID.randomUUID())
+        val loadedGestureLink = InventoryItem(UUID.randomUUID(), cofId, "Wave Gesture", ViewerSession.AT_LINK, 20, "", loadedGestureId)
+        val unloadedGestureLink = InventoryItem(UUID.randomUUID(), cofId, "Dance Gesture", ViewerSession.AT_LINK, 20, "", UUID.randomUUID())
+        val unresolvedUnknownLink = InventoryItem(UUID.randomUUID(), cofId, "Mystery Link", ViewerSession.AT_LINK, -1, "", UUID.randomUUID())
+        val folderLink = InventoryItem(UUID.randomUUID(), cofId, "Base Outfit", ViewerSession.AT_LINK_FOLDER, 8, "", UUID.randomUUID())
+        val shirtLink = InventoryItem(UUID.randomUUID(), cofId, "Shirt", ViewerSession.AT_LINK, 18, "", loadedShirtId)
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+            ),
+            items = mapOf(
+                rootId to listOf(loadedObj, loadedMesh, loadedGesture, loadedShirt),
+                cofId to listOf(
+                    loadedObjLink,
+                    loadedMeshLink,
+                    unloadedObjLink,
+                    unloadedAttachLink,
+                    unloadedMeshLink,
+                    loadedGestureLink,
+                    unloadedGestureLink,
+                    unresolvedUnknownLink,
+                    folderLink,
+                    shirtLink,
+                ),
+            ),
+            loaded = setOf(rootId, cofId),
+        )
+
+        assertTrue(InventoryState.isAttachableAssetType(6))
+        assertTrue(InventoryState.isAttachableAssetType(49))
+        assertFalse(InventoryState.isAttachableAssetType(ViewerSession.AT_GESTURE))
+        assertFalse(InventoryState.isAttachableAssetType(ViewerSession.AT_LINK))
+        assertFalse(InventoryState.isAttachableAssetType(ViewerSession.AT_LINK_FOLDER))
+        assertFalse(InventoryState.isAttachableAssetType(5))
+        assertFalse(InventoryState.isAttachableAssetType(13))
+
+        assertTrue(inv.isAttachableItem(loadedObjLink))
+        assertTrue(inv.isAttachableItem(loadedMeshLink))
+        assertTrue(inv.isAttachableItem(unloadedObjLink))
+        assertTrue(inv.isAttachableItem(unloadedAttachLink))
+        assertTrue(inv.isAttachableItem(unloadedMeshLink))
+
+        assertFalse(inv.isAttachableItem(loadedGestureLink))
+        assertFalse(inv.isAttachableItem(unloadedGestureLink))
+        assertFalse(inv.isAttachableItem(unresolvedUnknownLink))
+        assertFalse(inv.isAttachableItem(folderLink))
+        assertFalse(inv.isAttachableItem(shirtLink))
+    }
+
+    @Test
+    fun `detachAllAttachmentsResult skips COF gestures and unresolved links while detaching attachables and scene objects`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val shapeId = UUID.randomUUID()
+        val loadedGestureId = UUID.randomUUID()
+        val unloadedGestureId = UUID.randomUUID()
+        val unresolvedLinkTargetId = UUID.randomUUID()
+        val unloadedObjTargetId = UUID.randomUUID()
+        val unloadedAttachTargetId = UUID.randomUUID()
+        val unloadedMeshTargetId = UUID.randomUUID()
+        val sceneOnlyAttachItemId = UUID.randomUUID()
+
+        MiniSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        sim.agent,
+                        serialNum = 1L,
+                        wearables = listOf(
+                            WornWearable(WearableType.SHAPE, shapeId, UUID.randomUUID(), "Base Shape"),
+                        ),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "1 worn wearable") { it.size == 1 }
+
+                val loadedGestureItem = InventoryItem(loadedGestureId, rootId, "Wave", ViewerSession.AT_GESTURE, 20, "", UUID.randomUUID())
+                val shapeLink = InventoryItem(UUID.randomUUID(), cofId, "Base Shape", ViewerSession.AT_LINK, 18, "", shapeId, flags = WearableType.SHAPE.code)
+                val loadedGestureLink = InventoryItem(UUID.randomUUID(), cofId, "Wave", ViewerSession.AT_LINK, 20, "", loadedGestureId)
+                val unloadedGestureLink = InventoryItem(UUID.randomUUID(), cofId, "Dance", ViewerSession.AT_LINK, 20, "", unloadedGestureId)
+                val unresolvedUnknownLink = InventoryItem(UUID.randomUUID(), cofId, "Unknown Link", ViewerSession.AT_LINK, -1, "", unresolvedLinkTargetId)
+                val unloadedObjLink = InventoryItem(UUID.randomUUID(), cofId, "Ring", ViewerSession.AT_LINK, 6, "", unloadedObjTargetId)
+                val unloadedAttachLink = InventoryItem(UUID.randomUUID(), cofId, "Necklace", ViewerSession.AT_LINK, 17, "", unloadedAttachTargetId)
+                val unloadedMeshLink = InventoryItem(UUID.randomUUID(), cofId, "Mesh Boots", ViewerSession.AT_LINK, 22, "", unloadedMeshTargetId)
+
+                // Case 1: COF has only base wearable, active gestures, and unknown unresolved link -> NotWorn, zero packets.
+                setInventory(
+                    session,
+                    items = mapOf(
+                        rootId to listOf(loadedGestureItem),
+                        cofId to listOf(shapeLink, loadedGestureLink, unloadedGestureLink, unresolvedUnknownLink),
+                    ),
+                    loaded = setOf(rootId, cofId),
+                )
+
+                val noAttachRes = session.detachAllAttachmentsResult(includeHuds = true)
+                assertTrue("Expected NotWorn when only wearables and gestures are in COF, got $noAttachRes", noAttachRes is OutfitActionResult.NotWorn)
+                assertTrue(
+                    "No DetachAttachmentIntoInv packets should be sent for gestures or unresolved links",
+                    sim.receivedPackets.none { it.first == Msg.DetachAttachmentIntoInv },
+                )
+
+                // Case 2: Direct detachInventoryItemResult on a known gesture (by COF link ID or target ID) returns UnsupportedItem and sends no packet.
+                val detachByLink = session.detachInventoryItemResult(loadedGestureLink.id)
+                assertTrue("Expected UnsupportedItem for gesture COF link, got $detachByLink", detachByLink is OutfitActionResult.UnsupportedItem)
+                assertFalse(detachByLink.isSuccess)
+                val detachByLoadedTarget = session.detachInventoryItemResult(loadedGestureId)
+                assertTrue("Expected UnsupportedItem for loaded gesture target, got $detachByLoadedTarget", detachByLoadedTarget is OutfitActionResult.UnsupportedItem)
+                val detachByUnloadedTarget = session.detachInventoryItemResult(unloadedGestureId)
+                assertTrue("Expected UnsupportedItem for unloaded gesture target via COF link, got $detachByUnloadedTarget", detachByUnloadedTarget is OutfitActionResult.UnsupportedItem)
+                assertTrue(
+                    "No DetachAttachmentIntoInv packets should be sent when detaching gestures directly",
+                    sim.receivedPackets.none { it.first == Msg.DetachAttachmentIntoInv },
+                )
+                assertTrue(
+                    "Gesture COF links must remain intact after rejected detach",
+                    session.inventory.value.items[cofId].orEmpty().any { it.id == loadedGestureLink.id } &&
+                        session.inventory.value.items[cofId].orEmpty().any { it.id == unloadedGestureLink.id },
+                )
+
+                // Case 3: COF has gestures + unknown link + unloaded object/attachment/mesh links + a live scene attachment with no COF link.
+                setInventory(
+                    session,
+                    items = mapOf(
+                        rootId to listOf(loadedGestureItem),
+                        cofId to listOf(
+                            shapeLink,
+                            loadedGestureLink,
+                            unloadedGestureLink,
+                            unresolvedUnknownLink,
+                            unloadedObjLink,
+                            unloadedAttachLink,
+                            unloadedMeshLink,
+                        ),
+                    ),
+                    loaded = setOf(rootId, cofId),
+                )
+                val selfLocalId = 100L
+                val sceneAttachLocalId = 505L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = sceneAttachLocalId,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 5,
+                        attachItemId = sceneOnlyAttachItemId,
+                    ),
+                )
+
+                val detachRes = session.detachAllAttachmentsResult(includeHuds = true)
+                assertTrue("Expected Success detaching 3 COF attachables + 1 scene attachment, got $detachRes", detachRes is OutfitActionResult.Success)
+                assertEquals(4, (detachRes as OutfitActionResult.Success).itemCount)
+
+                sim.activitySignal.awaitCondition(what = "3 DetachAttachmentIntoInv and 1 ObjectDetach") {
+                    sim.receivedPackets.count { it.first == Msg.DetachAttachmentIntoInv } == 3 &&
+                        sim.receivedPackets.any { it.first == Msg.ObjectDetach }
+                }
+                val detachedInvIds = sim.receivedPackets
+                    .filter { it.first == Msg.DetachAttachmentIntoInv }
+                    .map { (_, body) ->
+                        val r = app.linkpoint.core.net.WireReader(body)
+                        val _ = r.uuid() // agentId
+                        r.uuid() // itemId
+                    }
+                    .toSet()
+                assertEquals(
+                    setOf(unloadedObjTargetId, unloadedAttachTargetId, unloadedMeshTargetId),
+                    detachedInvIds,
+                )
+                assertFalse("Loaded gesture must never be detached", loadedGestureId in detachedInvIds)
+                assertFalse("Unloaded gesture must never be detached", unloadedGestureId in detachedInvIds)
+                assertFalse("Unknown unresolved link must never be detached", unresolvedLinkTargetId in detachedInvIds)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }

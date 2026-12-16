@@ -523,11 +523,11 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture()
         audit_path = fixture / "tools/ci/audit_open_prs.py"
         content = audit_path.read_text(encoding="utf-8")
-        target = "    return sensitive_paths.path_matches_policy(normalized, resolved_policy)\n"
+        target = "    return _sensitive_paths.path_matches_policy(normalized, resolved_policy)\n"
         replacement = (
             '    if normalized.startswith("app/src/main/cpp/"):\n'
             "        return False\n"
-            "    return sensitive_paths.path_matches_policy(normalized, resolved_policy)\n"
+            "    return _sensitive_paths.path_matches_policy(normalized, resolved_policy)\n"
         )
         self.assertIn(target, content)
         audit_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
@@ -536,6 +536,22 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("audit_open_prs.is_protected_path did not exclude", result.stderr)
         self.assertIn("app/src/main/cpp/", result.stderr)
+
+    def test_fails_when_audit_open_prs_default_merge_method_mismatches_ruleset(self) -> None:
+        fixture = self._create_repo_fixture()
+        audit_path = fixture / "tools/ci/audit_open_prs.py"
+        content = audit_path.read_text(encoding="utf-8")
+        target = 'DEFAULT_MERGE_METHOD = "MERGE"'
+        replacement = 'DEFAULT_MERGE_METHOD = "SQUASH"'
+        self.assertIn(target, content)
+        audit_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "audit_open_prs.py: DEFAULT_MERGE_METHOD must match main-protection.json merge_queue.merge_method ('MERGE'), got 'SQUASH'",
+            result.stderr,
+        )
 
     def test_fails_when_sensitive_path_gate_omits_preflight_need(self) -> None:
         fixture = self._create_repo_fixture()
