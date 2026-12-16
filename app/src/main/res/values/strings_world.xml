@@ -757,8 +757,13 @@
     <string name="world_phototools_shadows">Shadows</string>
     <string name="world_phototools_sky_aurora">Sky Aurora</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; environment edits locked by RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_portrait_backdrop">Studio Portrait &amp; Backdrop</string>
     <string name="world_phototools_sun_azimuth">Sun Azimuth</string>
     <string name="world_phototools_sun_elevation">Sun Elevation</string>
+    <string name="world_phototools_tab_camera">Camera</string>
+    <string name="world_phototools_tab_capture">Capture</string>
+    <string name="world_phototools_tab_environment">Sky</string>
+    <string name="world_phototools_tab_look">Look</string>
     <string name="world_phototools_temperature">Temperature</string>
     <string name="world_phototools_three_way_color_grading">3-Way Color Grading</string>
     <string name="world_phototools_tint">Tint</string>

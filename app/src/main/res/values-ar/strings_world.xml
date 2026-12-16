@@ -816,8 +816,13 @@
     <string name="world_phototools_shadows">الظلال</string>
     <string name="world_phototools_sky_aurora">شفق السماء</string>
     <string name="world_phototools_sky_env_locked_rlva">تعديلات السماء والبيئة مقفلة بواسطة RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_portrait_backdrop">بورتريه الاستوديو والخلفية</string>
     <string name="world_phototools_sun_azimuth">سمت الشمس</string>
     <string name="world_phototools_sun_elevation">ارتفاع الشمس</string>
+    <string name="world_phototools_tab_camera">الكاميرا</string>
+    <string name="world_phototools_tab_capture">التقاط</string>
+    <string name="world_phototools_tab_environment">السماء</string>
+    <string name="world_phototools_tab_look">المظهر</string>
     <string name="world_phototools_temperature">درجة الحرارة</string>
     <string name="world_phototools_three_way_color_grading">تدرج الألوان الثلاثي</string>
     <string name="world_phototools_tint">الصبغة</string>
