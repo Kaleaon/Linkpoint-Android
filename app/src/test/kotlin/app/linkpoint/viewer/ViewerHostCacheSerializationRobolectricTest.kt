@@ -17,6 +17,7 @@ import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSet
 import app.linkpoint.viewer.data.WebViewProfileBackend
+import app.linkpoint.viewer.world.WorldRenderEngine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import java.io.File
+import java.lang.reflect.Proxy
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -968,6 +970,55 @@ class ViewerHostCacheSerializationRobolectricTest {
             host.prefs.clearRecentTeleportLocations(customGrid.key)
             val _ = host.prefs.removeCustomGrid(customGrid.key)
             switchOnIoBlocking(host, Grid.AGNI)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun clearGltfAssetsBucketDispatchesGpuTextureInvalidation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        val flushCalls = CopyOnWriteArrayList<Pair<Boolean, Boolean>>()
+        val engine = Proxy.newProxyInstance(
+            WorldRenderEngine::class.java.classLoader,
+            arrayOf(WorldRenderEngine::class.java),
+        ) { _, method, args ->
+            if (method.name == "invalidateGpuCaches" && args != null && args.size == 2) {
+                flushCalls.add((args[0] as Boolean) to (args[1] as Boolean))
+                Unit
+            } else {
+                when (method.returnType) {
+                    java.lang.Boolean.TYPE -> false
+                    java.lang.Integer.TYPE -> 0
+                    java.lang.Long.TYPE -> 0L
+                    java.lang.Float.TYPE -> 0f
+                    java.lang.Double.TYPE -> 0.0
+                    else -> null
+                }
+            }
+        } as WorldRenderEngine
+
+        try {
+            switchOnIoBlocking(host, Grid.AGNI)
+            awaitIdleBlocking(host)
+            host.registerActiveRenderEngine(engine)
+
+            host.clearCacheBucket(CacheBucket.GLTF_ASSETS)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+
+            assertEquals(
+                "clearCacheBucket(GLTF_ASSETS) must dispatch texture-only GPU cache invalidation",
+                listOf(true to false),
+                flushCalls.toList(),
+            )
+        } finally {
+            host.unregisterActiveRenderEngine(engine)
             host.webViewStorage.backend = originalBackend
         }
     }

@@ -24,8 +24,12 @@ import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,6 +40,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Unit tests for UUID-tracked terrain detail texture lifecycle across both Filament ([TerrainRenderer])
@@ -697,5 +704,236 @@ class TerrainDetailLifecycleTest {
             resolveMaterialBaseColor = { id -> if (id == mat0Id) pbrBase0 else null },
         )
         assertEquals(listOf(pbrBase0, uuidB, uuidC, uuidD), resolved)
+    }
+
+    private fun solidTextureData(r: Int, g: Int, b: Int, a: Int, dim: Int = 2): TextureData {
+        val pixels = ByteArray(dim * dim * 4)
+        for (i in 0 until dim * dim) {
+            pixels[i * 4] = r.toByte()
+            pixels[i * 4 + 1] = g.toByte()
+            pixels[i * 4 + 2] = b.toByte()
+            pixels[i * 4 + 3] = a.toByte()
+        }
+        return TextureData(
+            width = dim,
+            height = dim,
+            hasAlpha = a != 255,
+            levels = listOf(pixels),
+            isFullyTransparent = false,
+            isPreviewMip = false,
+        )
+    }
+
+    private fun fetchAndAwaitSlice(
+        cache: TerrainPbrSliceCache,
+        id: UUID,
+        loader: suspend () -> TextureData?,
+    ): ByteArray? {
+        cache.requestOrGet(id, loader)?.let { return it }
+        runBlocking { withTimeout(5_000L) { cache.awaitIdle() } }
+        return cache.requestOrGet(id, loader)
+    }
+
+    @Test
+    fun terrainPbrSliceCacheResetClearsReadyAndFailedAndAllowsSubsequentFetches() {
+        val cache = TerrainPbrSliceCache(dim = 2, maxEntries = 4)
+        try {
+            val uuidACalls = AtomicInteger(0)
+            val uuidBCalls = AtomicInteger(0)
+
+            // 1. Populate ready cache with uuidA.
+            val initialSlice = fetchAndAwaitSlice(cache, uuidA) {
+                val _ = uuidACalls.incrementAndGet()
+                solidTextureData(10, 20, 30, 255)
+            }
+            assertNotNull("Initial fetch for uuidA must populate ready cache", initialSlice)
+            assertEquals(10.toByte(), initialSlice!![0])
+            assertEquals(1, uuidACalls.get())
+
+            // 2. Populate failure tombstone for uuidB.
+            assertNull(
+                cache.requestOrGet(uuidB) {
+                    val _ = uuidBCalls.incrementAndGet()
+                    null
+                },
+            )
+            runBlocking { withTimeout(5_000L) { cache.awaitIdle() } }
+            assertNull(
+                cache.requestOrGet(uuidB) {
+                    val _ = uuidBCalls.incrementAndGet()
+                    solidTextureData(1, 2, 3, 255)
+                },
+            )
+            assertEquals("Failed tombstone must suppress retries before reset()", 1, uuidBCalls.get())
+
+            // 3. Reset clears both ready entries and failure tombstones while keeping the CoroutineScope alive.
+            cache.reset()
+            assertNull("Cached uuidA slice must be evicted by reset()", cache.requestOrGet(uuidA, fetcher = null))
+
+            val refreshedA = fetchAndAwaitSlice(cache, uuidA) {
+                val _ = uuidACalls.incrementAndGet()
+                solidTextureData(200, 210, 220, 255)
+            }
+            assertNotNull("Post-reset fetch for uuidA must succeed on the live scope", refreshedA)
+            assertEquals(200.toByte(), refreshedA!![0])
+            assertEquals(2, uuidACalls.get())
+
+            val recoveredB = fetchAndAwaitSlice(cache, uuidB) {
+                val _ = uuidBCalls.incrementAndGet()
+                solidTextureData(55, 66, 77, 255)
+            }
+            assertNotNull("Post-reset fetch for previously failed uuidB must succeed", recoveredB)
+            assertEquals(55.toByte(), recoveredB!![0])
+            assertEquals(2, uuidBCalls.get())
+        } finally {
+            cache.clear()
+        }
+    }
+
+    @Test
+    fun terrainPbrSliceCacheResetIgnoresStaleInFlightDecodesAndErrors() {
+        val cache = TerrainPbrSliceCache(dim = 2, maxEntries = 4)
+        try {
+            val staleSuccessStarted = CountDownLatch(1)
+            val releaseStaleSuccess = CountDownLatch(1)
+            val staleErrorStarted = CountDownLatch(1)
+            val releaseStaleError = CountDownLatch(1)
+
+            // Launch two in-flight decodes that complete in NonCancellable blocks after reset().
+            assertNull(
+                cache.requestOrGet(uuidA) {
+                    withContext(NonCancellable) {
+                        staleSuccessStarted.countDown()
+                        val _ = releaseStaleSuccess.await(5, TimeUnit.SECONDS)
+                        solidTextureData(99, 98, 97, 255)
+                    }
+                },
+            )
+            assertNull(
+                cache.requestOrGet(uuidB) {
+                    withContext(NonCancellable) {
+                        staleErrorStarted.countDown()
+                        val _ = releaseStaleError.await(5, TimeUnit.SECONDS)
+                        throw IllegalStateException("stale decode error")
+                    }
+                },
+            )
+
+            assertTrue("Stale success loader must start", staleSuccessStarted.await(5, TimeUnit.SECONDS))
+            assertTrue("Stale error loader must start", staleErrorStarted.await(5, TimeUnit.SECONDS))
+
+            // Reset advances the generation before the stale decodes complete.
+            cache.reset()
+
+            releaseStaleSuccess.countDown()
+            releaseStaleError.countDown()
+            runBlocking { withTimeout(5_000L) { cache.awaitIdle() } }
+
+            // Stale success must NOT have populated ready.
+            assertNull("Stale in-flight decode must not write to ready after reset()", cache.requestOrGet(uuidA, fetcher = null))
+
+            // Both uuidA and uuidB must be fetchable cleanly after reset (no stale slice or tombstone).
+            val freshA = fetchAndAwaitSlice(cache, uuidA) { solidTextureData(11, 22, 33, 255) }
+            assertNotNull("Fresh fetch for uuidA must succeed after stale decode finished", freshA)
+            assertEquals(11.toByte(), freshA!![0])
+
+            val freshB = fetchAndAwaitSlice(cache, uuidB) { solidTextureData(44, 55, 66, 255) }
+            assertNotNull("Fresh fetch for uuidB must succeed without stale error tombstone", freshB)
+            assertEquals(44.toByte(), freshB!![0])
+        } finally {
+            cache.clear()
+        }
+    }
+
+    @Test
+    fun terrainPbrLayerStateClearAllForcesMaterialAndSliceReResolutionOnNextTick() {
+        val white = FakeTex("white")
+        val baseTex = FakeTex("base_0")
+        val matId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000001")
+        val baseTexId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000002")
+        val normalTexId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000003")
+        val mrTexId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000004")
+
+        val mat = GltfMaterial(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallicFactor = 0.5f,
+            roughnessFactor = 0.4f,
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to baseTexId,
+                TextureSlot.NORMAL to normalTexId,
+                TextureSlot.METALLIC_ROUGHNESS to mrTexId,
+            ),
+        )
+        val info = TerrainInfo(
+            detailTextureIds = listOf(uuidA, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID),
+            startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+            heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+            materialIds = listOf(matId, null, null, null),
+        )
+
+        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
+        val requestedMaterials = mutableListOf<UUID>()
+        val unboundIds = mutableListOf<UUID>()
+        var normalUploads = 0
+        var mrUploads = 0
+        var detailBinds = 0
+
+        fun tick() {
+            reconcileTerrainPbrLayers(
+                info = info,
+                state = state,
+                fallbackTexture = white,
+                requestMaterial = { requestedMaterials += it },
+                peekMaterial = { if (it == matId) mat else null },
+                resolveBaseColorTexture = { if (it == baseTexId) baseTex to false else null },
+                resolveNormalSlice = { if (it == normalTexId) ByteArray(16) { 0x7F } else null },
+                resolveMrSlice = { if (it == mrTexId) ByteArray(16) { 0x40 } else null },
+                bindDetailSlot = { _, _ -> detailBinds++ },
+                uploadNormalSlice = { _, _ -> normalUploads++ },
+                uploadMrSlice = { _, _ -> mrUploads++ },
+                updateDetailUse = {},
+                updateNormalUse = {},
+                updateMrUse = {},
+                updateFallbackColor = { _, _, _, _ -> },
+                updateBaseColorFactor = { _, _, _, _ -> },
+                updateRoughnessFactors = {},
+                updateMetallicFactors = {},
+                updateNormalScales = {},
+                updateOcclusionStrengths = {},
+                updateBaseTransform = { _, _ -> },
+                updateBaseRotations = {},
+                updateNormalTransform = { _, _ -> },
+                updateNormalRotations = {},
+                updateMrTransform = { _, _ -> },
+                updateMrRotations = {},
+                onUnbindTexture = { unboundIds += it },
+            )
+        }
+
+        tick()
+        assertEquals(listOf(matId), requestedMaterials)
+        assertEquals(1, detailBinds)
+        assertEquals(1, normalUploads)
+        assertEquals(1, mrUploads)
+        assertTrue(state.detailApplied[0] && state.normalApplied[0] && state.mrApplied[0])
+
+        // Simulate TerrainRenderer.resetPbrCaches() clearing pbrState.
+        state.clearAll { unboundIds += it }
+        assertFalse(state.detailApplied[0])
+        assertFalse(state.normalApplied[0])
+        assertFalse(state.mrApplied[0])
+        assertNull(state.activeMaterialIds[0])
+        assertNull(state.resolvedMaterials[0])
+        assertTrue(baseTexId in unboundIds)
+        assertTrue(normalTexId in unboundIds)
+        assertTrue(mrTexId in unboundIds)
+
+        // Next tick must re-request the material and re-upload detail, normal, and MR layers.
+        tick()
+        assertEquals(listOf(matId, matId), requestedMaterials)
+        assertEquals(2, detailBinds)
+        assertEquals(2, normalUploads)
+        assertEquals(2, mrUploads)
+        assertTrue(state.detailApplied[0] && state.normalApplied[0] && state.mrApplied[0])
     }
 }

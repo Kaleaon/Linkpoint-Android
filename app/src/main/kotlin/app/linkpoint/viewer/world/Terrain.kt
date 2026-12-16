@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.FaceAppearance
@@ -21,15 +22,19 @@ import com.google.android.filament.RenderableManager
 import com.google.android.filament.Scene
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.log2
@@ -590,6 +595,19 @@ class TerrainRenderer(
         }
     }
 
+    /** Reset cached PBR slices, resolved materials, and bound detail/PBR uniforms for a live texture/material flush. */
+    fun resetPbrCaches() {
+        sliceCache.reset()
+        pbrState.clearAll { textures.touch(it) }
+        if (safeMaterialNativeObject(instance) == 0L) return
+        for (i in 0..3) {
+            instance.setParameter("uDetail$i", materials.white, materials.sampler)
+        }
+        instance.setParameter("uDetailUse", 0f, 0f, 0f, 0f)
+        instance.setParameter("uNormalUse", 0f, 0f, 0f, 0f)
+        instance.setParameter("uMrUse", 0f, 0f, 0f, 0f)
+    }
+
     /** Rebind or unbind any terrain detail sampler referencing [oldTexture] before Filament destroys it. */
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
         handleTerrainDetailTextureDestroy(
@@ -880,44 +898,88 @@ internal class TerrainPbrSliceCache(
     private val maxEntries: Int = 8,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val stateLock = Any()
+    private val generation = AtomicLong(0L)
     private val ready = ConcurrentHashMap<UUID, ByteArray>()
-    private val inFlight = ConcurrentHashMap.newKeySet<UUID>()
+    private val inFlight = ConcurrentHashMap<UUID, Long>()
     private val failed = ConcurrentHashMap.newKeySet<UUID>()
 
     fun requestOrGet(id: UUID, fetcher: TextureFetcher?): ByteArray? {
         ready[id]?.let { return it }
-        if (fetcher == null || failed.contains(id)) return null
-        if (!inFlight.add(id)) return null
+        if (fetcher == null) return null
+        return requestOrGet(id) { fetcher.awaitTexture(id) }
+    }
+
+    internal fun requestOrGet(id: UUID, loader: suspend () -> TextureData?): ByteArray? {
+        ready[id]?.let { return it }
+        if (failed.contains(id)) return null
+        val requestGen = generation.get()
+        if (inFlight.putIfAbsent(id, requestGen) != null) return null
+        if (generation.get() != requestGen) {
+            val _ = inFlight.remove(id, requestGen)
+            return null
+        }
         val _ = scope.launch {
             try {
-                val data = fetcher.awaitTexture(id)
+                val data = loader()
+                if (generation.get() != requestGen) return@launch
                 val level0 = data?.levels?.firstOrNull()
                 if (data != null && level0 != null && !data.pixelFormat.isCompressed) {
                     val resampled = resampleRgba8Slice(level0, data.width, data.height, dim)
-                    if (ready.size >= maxEntries) {
-                        val oldest = ready.keys.firstOrNull()
-                        if (oldest != null) {
-                            val _ = ready.remove(oldest)
+                    synchronized(stateLock) {
+                        if (generation.get() != requestGen) return@synchronized
+                        if (ready.size >= maxEntries) {
+                            val oldest = ready.keys.firstOrNull()
+                            if (oldest != null) {
+                                val _ = ready.remove(oldest)
+                            }
+                        }
+                        ready[id] = resampled
+                    }
+                } else {
+                    synchronized(stateLock) {
+                        if (generation.get() == requestGen) {
+                            val _ = failed.add(id)
                         }
                     }
-                    ready[id] = resampled
-                } else {
-                    val _ = failed.add(id)
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (_: Throwable) {
-                val _ = failed.add(id)
+                synchronized(stateLock) {
+                    if (generation.get() == requestGen) {
+                        val _ = failed.add(id)
+                    }
+                }
             } finally {
-                val _ = inFlight.remove(id)
+                val _ = inFlight.remove(id, requestGen)
             }
         }
         return null
     }
 
+    internal suspend fun awaitIdle() {
+        scope.coroutineContext.job.children.toList().forEach { it.join() }
+    }
+
+    fun reset() {
+        synchronized(stateLock) {
+            val _ = generation.incrementAndGet()
+            ready.clear()
+            inFlight.clear()
+            failed.clear()
+        }
+        scope.coroutineContext.cancelChildren()
+    }
+
     fun clear() {
+        synchronized(stateLock) {
+            val _ = generation.incrementAndGet()
+            ready.clear()
+            inFlight.clear()
+            failed.clear()
+        }
         scope.cancel()
-        ready.clear()
-        inFlight.clear()
-        failed.clear()
     }
 }
 

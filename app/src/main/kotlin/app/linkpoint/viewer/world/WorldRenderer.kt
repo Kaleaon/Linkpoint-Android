@@ -7622,9 +7622,11 @@ class WorldRenderer(
         if (request.flushTextures) {
             predictivePreloadCoordinator.clearWarmQueue()
             gpuTextures.flushCachedTextures()
+            terrain.resetPbrCaches()
         }
         if (request.flushGeometry) {
             staticInstancePool.destroyAll()
+            hudRenderer.clearAllSlots()
             val it = drawn.entries.iterator()
             while (it.hasNext()) {
                 val d = it.next().value

@@ -477,7 +477,7 @@ class HudRenderer(
         EntityManager.get().destroy(slot.rootEntity)
     }
 
-    private fun clearAllSlots() {
+    internal fun clearAllSlots() {
         val hadSlots = slots.isNotEmpty()
         for (slot in slots.values) destroySlot(slot)
         slots.clear()
