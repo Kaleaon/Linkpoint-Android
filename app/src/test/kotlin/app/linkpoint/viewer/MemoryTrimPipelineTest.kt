@@ -4,6 +4,7 @@ import android.content.ComponentCallbacks2
 import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
@@ -74,6 +75,19 @@ class MemoryTrimPipelineTest {
         assertEquals(MemoryTrimTier.MODERATE, mapTrimMemoryLevel(5))
         assertEquals(MemoryTrimTier.NORMAL, mapTrimMemoryLevel(10))
         assertEquals(MemoryTrimTier.NORMAL, mapTrimMemoryLevel(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN))
+        assertEquals(
+            MemoryTrimTier.NORMAL,
+            mapTrimMemoryLevel(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, DeviceTier.STANDARD),
+        )
+        assertEquals(
+            MemoryTrimTier.NORMAL,
+            mapTrimMemoryLevel(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, DeviceTier.HIGH_END),
+        )
+        assertEquals(
+            MemoryTrimTier.AGGRESSIVE,
+            mapTrimMemoryLevel(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, DeviceTier.CONSTRAINED),
+        )
+        assertEquals(MemoryTrimTier.NORMAL, mapTrimMemoryLevel(10, DeviceTier.CONSTRAINED))
         assertEquals(MemoryTrimTier.AGGRESSIVE, mapTrimMemoryLevel(15))
         assertEquals(MemoryTrimTier.AGGRESSIVE, mapTrimMemoryLevel(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND))
         assertEquals(MemoryTrimTier.AGGRESSIVE, mapTrimMemoryLevel(80)) // TRIM_MEMORY_COMPLETE

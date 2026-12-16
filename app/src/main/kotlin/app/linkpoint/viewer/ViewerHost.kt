@@ -225,6 +225,7 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -665,6 +666,11 @@ class ViewerHost(
     val prefs: Prefs = Prefs(app),
     val bugReporter: AutoBugReporter = AutoBugReporter(app, prefs),
 ) {
+    companion object {
+        /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
+        const val DEFAULT_BACKGROUND_WORLD_TEARDOWN_GRACE_MS: Long = 10_000L
+    }
+
     private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
     private val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
     private val mcpController by lazy { ViewerHostMcpController(this) }
@@ -1466,6 +1472,23 @@ class ViewerHost(
     /** Monotonic signal incremented when aggressive memory pressure should unmount a parked World viewport. */
     val releaseParkedWorldSignal: StateFlow<Long> = _releaseParkedWorldSignal.asStateFlow()
 
+    /**
+     * Configurable grace period before unmounting the 3D viewport and running constrained aggressive trim
+     * after the app enters the background. Defaults to 10s, aligned with `AgentPause` background throttling.
+     */
+    internal var backgroundWorldTeardownGraceMs: Long = DEFAULT_BACKGROUND_WORLD_TEARDOWN_GRACE_MS
+
+    private val backgroundWorldTeardownLock = Any()
+    private var backgroundWorldTeardownJob: Job? = null
+
+    private val _backgroundWorldTeardownActive = MutableStateFlow(false)
+
+    /**
+     * True once the app has remained in the background past [backgroundWorldTeardownGraceMs] with
+     * [keepWorldSceneInBackground] disabled, signaling `Root` to unmount `worldViewport`.
+     */
+    val backgroundWorldTeardownActive: StateFlow<Boolean> = _backgroundWorldTeardownActive.asStateFlow()
+
     /** Opt-in Android Picture-in-Picture toggle (Settings → Graphics, default off). */
     val pictureInPictureEnabled = MutableStateFlow(prefs.pictureInPictureEnabled)
 
@@ -1694,6 +1717,42 @@ class ViewerHost(
         )
     }
 
+    private fun cancelBackgroundWorldTeardown() {
+        synchronized(backgroundWorldTeardownLock) {
+            backgroundWorldTeardownJob?.cancel()
+            backgroundWorldTeardownJob = null
+            _backgroundWorldTeardownActive.value = false
+        }
+    }
+
+    private fun scheduleBackgroundWorldTeardown() {
+        synchronized(backgroundWorldTeardownLock) {
+            backgroundWorldTeardownJob?.cancel()
+            backgroundWorldTeardownJob = null
+            if (appInForeground.value || keepWorldSceneInBackground.value) {
+                _backgroundWorldTeardownActive.value = false
+                return
+            }
+            val graceMs = backgroundWorldTeardownGraceMs.coerceAtLeast(0L)
+            backgroundWorldTeardownJob = scope.launch {
+                if (graceMs > 0L) {
+                    delay(graceMs)
+                }
+                val shouldTrimConstrained = synchronized(backgroundWorldTeardownLock) {
+                    if (!appInForeground.value && !keepWorldSceneInBackground.value) {
+                        _backgroundWorldTeardownActive.value = true
+                        deviceTier == DeviceTier.CONSTRAINED
+                    } else {
+                        false
+                    }
+                }
+                if (shouldTrimConstrained) {
+                    trimMemory(MemoryTrimTier.AGGRESSIVE)
+                }
+            }
+        }
+    }
+
     private fun onAppForegroundChanged(inForeground: Boolean) {
         session.setAppForeground(inForeground)
         bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
@@ -1704,8 +1763,10 @@ class ViewerHost(
             uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
             notificationTonePreview.stop()
+            scheduleBackgroundWorldTeardown()
         }
         if (inForeground) {
+            cancelBackgroundWorldTeardown()
             systemAudioPolicyGate.startObserving()
             systemAudioPolicyGate.warmUpAsync()
             displayPowerMonitor.start()
@@ -5115,6 +5176,11 @@ class ViewerHost(
     fun setKeepWorldSceneInBackground(enabled: Boolean) {
         prefs.keepWorldSceneInBackground = enabled
         keepWorldSceneInBackground.value = enabled
+        if (enabled) {
+            cancelBackgroundWorldTeardown()
+        } else if (!appInForeground.value) {
+            scheduleBackgroundWorldTeardown()
+        }
     }
 
     fun setPictureInPictureEnabled(enabled: Boolean) {
@@ -6271,7 +6337,7 @@ class ViewerHost(
      */
     fun trimMemory(tier: MemoryTrimTier) {
         val aggressive = tier.isAggressive
-        if (aggressive && !_worldTabActive.value) {
+        if (aggressive && (!_worldTabActive.value || !appInForeground.value)) {
             _releaseParkedWorldSignal.value += 1L
         }
         streamingCache.clearMemoryCache()
