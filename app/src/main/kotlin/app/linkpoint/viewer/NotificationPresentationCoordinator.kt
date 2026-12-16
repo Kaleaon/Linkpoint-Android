@@ -116,6 +116,7 @@ class NotificationPresentationCoordinator(
 
     private fun enqueueAlertToast(record: NotificationRecord, playSound: Boolean = true) {
         if (isDoNotDisturb()) return
+        val privacyActive = isPrivacyShieldActive()
         val key = coalesceKey(record)
         val shouldPlaySound = synchronized(lock) {
             if (isDoNotDisturb()) return
@@ -141,7 +142,7 @@ class NotificationPresentationCoordinator(
                 coalescedToastIds.remove(evicted.id)
                 toastKeyById.remove(evicted.id)
             }
-            val presentedRecord = if (isPrivacyShieldActive()) {
+            val presentedRecord = if (privacyActive) {
                 redactToast(record)
             } else {
                 record
@@ -150,7 +151,7 @@ class NotificationPresentationCoordinator(
             toastKeyById[presentedRecord.id] = key
             _activeAlertToasts.value = current
             scheduleToastAutoDismissLocked(presentedRecord.id)
-            playSound && !isPrivacyShieldActive()
+            playSound && !privacyActive
         }
         if (shouldPlaySound) {
             onPlayAlertSound(record)

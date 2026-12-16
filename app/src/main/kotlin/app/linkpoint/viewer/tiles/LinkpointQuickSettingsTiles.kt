@@ -166,6 +166,7 @@ internal fun handlePrivacyShieldTileClick(
     currentState: PrivacyShieldState,
     onSetManualEnabled: (Boolean) -> Unit,
 ): PrivacyShieldState {
+    if (currentState.screenRecordingActive) return currentState
     val nextManual = !currentState.manualEnabled
     onSetManualEnabled(nextManual)
     return currentState.copy(

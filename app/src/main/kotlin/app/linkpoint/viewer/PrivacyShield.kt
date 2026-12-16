@@ -73,20 +73,24 @@ object PrivacyShieldPolicy {
 
     /**
      * Returns `true` when [effect] should be suppressed while Privacy Shield is active.
-     * Suppresses financial ([UiSoundEffect.PAYMENT]) and private messaging
-     * ([UiSoundEffect.IM_RECEIVED]) chimes.
+     * Suppresses financial ([UiSoundEffect.PAYMENT]), private messaging
+     * ([UiSoundEffect.IM_RECEIVED]), keyword alert ([UiSoundEffect.KEYWORD_ALERT]), and group
+     * notice ([UiSoundEffect.GROUP_NOTICE]) chimes.
      */
     fun shouldSuppressAlertSound(
         effect: UiSoundEffect,
         privacyShieldActive: Boolean,
     ): Boolean = privacyShieldActive && (
         effect == UiSoundEffect.PAYMENT ||
-            effect == UiSoundEffect.IM_RECEIVED
+            effect == UiSoundEffect.IM_RECEIVED ||
+            effect == UiSoundEffect.KEYWORD_ALERT ||
+            effect == UiSoundEffect.GROUP_NOTICE
         )
 
     /**
      * Returns a redacted copy of [record] for floating toast presentation so sender names,
-     * subjects, and message previews are not leaked on screen while Privacy Shield is active.
+     * sender identifiers, subjects, and message previews are not leaked on screen while Privacy
+     * Shield is active.
      */
     fun redactNotificationToast(
         record: NotificationRecord,
@@ -97,6 +101,7 @@ object PrivacyShieldPolicy {
         subtitle = "",
         body = redactedBody,
         senderName = null,
+        senderId = null,
     )
 }
 
@@ -148,6 +153,8 @@ class PrivacyShieldController(
         var updated = _state.value
         _state.update { current ->
             if (current.screenRecordingActive == recordingVisible) {
+                changed = false
+                updated = current
                 return@update current
             }
             changed = true
@@ -188,6 +195,8 @@ class PrivacyShieldController(
         var updated = _state.value
         _state.update { current ->
             if (current.manualEnabled == manualEnabled) {
+                changed = false
+                updated = current
                 return@update current
             }
             changed = true

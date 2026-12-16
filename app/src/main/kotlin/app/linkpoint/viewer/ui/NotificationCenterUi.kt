@@ -400,12 +400,13 @@ fun AlertToastHost(
             val isGroupNotice = item.kind == NotificationKind.GROUP_NOTICE
             val isFriendPresence = item.kind == NotificationKind.FRIEND_PRESENCE
             val isFriendOnline = isFriendPresence && item.referenceId != NotificationRecord.FRIEND_PRESENCE_OFFLINE
-            val friendUuid = if (isFriendPresence) {
+            val friendUuid = if (isFriendPresence && !privacyShield.isActive) {
                 item.senderId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             } else {
                 null
             }
             val toastClickLabel = when {
+                privacyShield.isActive -> stringResource(R.string.shell_notification_center_dismiss)
                 isGroupNotice -> stringResource(R.string.shell_notification_center_notifications)
                 isFriendPresence && friendUuid != null -> stringResource(R.string.friend_presence_open_profile)
                 else -> stringResource(R.string.shell_notification_center_dismiss)
@@ -434,6 +435,8 @@ fun AlertToastHost(
                             onClickLabel = toastClickLabel,
                             onClick = {
                                 when {
+                                    privacyShield.isActive -> host.dismissAlertToast(item.id)
+
                                     isGroupNotice -> {
                                         host.dismissAlertToast(item.id, markRead = false)
                                         host.openNotificationDrawer()

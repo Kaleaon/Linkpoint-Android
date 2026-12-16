@@ -306,6 +306,7 @@ class PrivacyShieldTest {
             subtitle = "VIP Club",
             body = "Meet at private sim coordinates 128, 128",
             senderName = "Alice Resident",
+            senderId = UUID.randomUUID().toString(),
             timestampMs = 10_000L,
         )
         coordinator.onLiveNotification(secretRecord)
@@ -317,7 +318,79 @@ class PrivacyShieldTest {
         assertEquals("", toast.subtitle)
         assertEquals(PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_BODY, toast.body)
         assertNull(toast.senderName)
+        assertNull(toast.senderId)
         assertTrue("Expected toast sound to be suppressed under Privacy Shield", sounded.isEmpty())
+
+        val friendPresenceRecord = NotificationRecord(
+            id = "friend-1",
+            category = NotificationCategory.ALERTS,
+            kind = NotificationKind.FRIEND_PRESENCE,
+            title = "Alice Resident is online",
+            subtitle = "Friend",
+            body = "Alice Resident signed in",
+            senderName = "Alice Resident",
+            senderId = UUID.randomUUID().toString(),
+            timestampMs = 10_500L,
+        )
+        coordinator.onLiveNotification(friendPresenceRecord)
+
+        val friendToast = coordinator.activeAlertToasts.value.last()
+        assertEquals(PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_TITLE, friendToast.title)
+        assertEquals("", friendToast.subtitle)
+        assertEquals(PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_BODY, friendToast.body)
+        assertNull(friendToast.senderName)
+        assertNull(friendToast.senderId)
+        assertTrue("Expected friend presence toast sound to be suppressed under Privacy Shield", sounded.isEmpty())
+    }
+
+    @Test
+    fun shouldSuppressAlertSoundCoversPaymentImKeywordAlertAndGroupNotice() {
+        assertTrue(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.PAYMENT, privacyShieldActive = true))
+        assertTrue(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.IM_RECEIVED, privacyShieldActive = true))
+        assertTrue(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.KEYWORD_ALERT, privacyShieldActive = true))
+        assertTrue(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.GROUP_NOTICE, privacyShieldActive = true))
+
+        assertFalse(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.PAYMENT, privacyShieldActive = false))
+        assertFalse(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.IM_RECEIVED, privacyShieldActive = false))
+        assertFalse(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.KEYWORD_ALERT, privacyShieldActive = false))
+        assertFalse(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.GROUP_NOTICE, privacyShieldActive = false))
+        assertFalse(PrivacyShieldPolicy.shouldSuppressAlertSound(UiSoundEffect.ALERT, privacyShieldActive = true))
+    }
+
+    @Test
+    fun enqueueAlertToastSnapshotsPrivacyShieldOncePerToast() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val coordScope = TestScope(dispatcher)
+        val sounded = mutableListOf<NotificationRecord>()
+        var privacyChecks = 0
+
+        val coordinator = NotificationPresentationCoordinator(
+            scope = coordScope,
+            isDoNotDisturb = { false },
+            onPlayAlertSound = { sounded += it },
+            onMarkNotificationRead = {},
+            clockMs = { 10_000L },
+            isPrivacyShieldActive = {
+                privacyChecks += 1
+                privacyChecks == 1
+            },
+        )
+
+        coordinator.onLiveNotification(
+            NotificationRecord(
+                id = "snapshot-1",
+                category = NotificationCategory.ALERTS,
+                kind = NotificationKind.SIMULATOR_ALERT,
+                title = "Private alert",
+                body = "Sensitive body",
+                timestampMs = 10_000L,
+            ),
+        )
+
+        assertEquals(1, privacyChecks)
+        val toast = coordinator.activeAlertToasts.value.single()
+        assertEquals(PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_TITLE, toast.title)
+        assertTrue("Sound suppression must match the same privacy snapshot as toast redaction", sounded.isEmpty())
     }
 
     @Test
@@ -341,6 +414,19 @@ class PrivacyShieldTest {
         assertEquals(true, applied)
         assertTrue(toggled.manualEnabled)
         assertTrue(toggled.isActive)
+
+        // While screen recording is active, tapping the Quick Settings tile is a no-op so
+        // manualEnabled is not flipped and persisted behind the scenes.
+        var recordingClickInvoked = false
+        val recordingState = PrivacyShieldState(manualEnabled = false, screenRecordingActive = true)
+        val afterRecordingTap = handlePrivacyShieldTileClick(recordingState) {
+            recordingClickInvoked = true
+        }
+        assertFalse(recordingClickInvoked)
+        assertEquals(recordingState, afterRecordingTap)
+        assertFalse(afterRecordingTap.manualEnabled)
+        assertTrue(afterRecordingTap.screenRecordingActive)
+        assertTrue(afterRecordingTap.isActive)
     }
 
     @Test
