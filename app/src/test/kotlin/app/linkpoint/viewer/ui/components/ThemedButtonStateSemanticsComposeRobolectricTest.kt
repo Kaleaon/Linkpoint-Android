@@ -187,4 +187,59 @@ class ThemedButtonStateSemanticsComposeRobolectricTest {
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"),
         )
     }
+
+    @Test
+    fun themedDropdownMenuItemExposesSelectedAndStateDescriptionSemantics() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                var sortOrder by remember { mutableStateOf("distance") }
+                Column {
+                    ThemedDropdownMenuItem(
+                        text = { Text("Distance") },
+                        selected = sortOrder == "distance",
+                        onClick = { sortOrder = "distance" },
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("test_dropdown_distance"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text("Name") },
+                        selected = sortOrder == "name",
+                        stateDescription = if (sortOrder == "name") "Active sort" else "Inactive sort",
+                        onClick = { sortOrder = "name" },
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("test_dropdown_name"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text("Action") },
+                        onClick = {},
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("test_dropdown_stateless"),
+                    )
+                }
+            }
+        }
+
+        val distance = composeRule.onNodeWithTag("test_dropdown_distance")
+        val name = composeRule.onNodeWithTag("test_dropdown_name")
+        val stateless = composeRule.onNodeWithTag("test_dropdown_stateless")
+
+        val _ = distance.assertHeightIsAtLeast(48.dp)
+        val _ = distance.assertIsSelected()
+        val _ = name.assertHeightIsAtLeast(48.dp)
+        val _ = name.assertIsNotSelected()
+        val _ = name.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Inactive sort"),
+        )
+        val _ = stateless.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+        val _ = stateless.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+
+        val _ = name.performClick()
+        composeRule.waitForIdle()
+
+        val _ = distance.assertIsNotSelected()
+        val _ = name.assertIsSelected()
+        val _ = name.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Active sort"),
+        )
+    }
 }

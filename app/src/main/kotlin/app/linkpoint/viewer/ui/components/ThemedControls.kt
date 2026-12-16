@@ -953,7 +953,11 @@ fun ThemedIconButton(
         .minimumInteractiveComponentSize()
         .then(
             if (activeContainer) {
-                Modifier.border(1.dp, cs.primary, CircleShape)
+                Modifier.border(
+                    1.dp,
+                    if (enabled) cs.primary else cs.primary.copy(alpha = 0.38f),
+                    CircleShape,
+                )
             } else {
                 Modifier
             },
@@ -1055,6 +1059,8 @@ fun ThemedFilledTonalIconButton(
  * Wires a shared [MutableInteractionSource] into both [DropdownMenuItem] and
  * [Modifier.linkpointFocusRingIndicator] using the active look's [app.linkpoint.viewer.theme.ResolvedLook.tileShape]
  * while enforcing a >= 48.dp minimum height (WCAG 2.2 SC 2.4.7, 1.4.11, 2.4.13, 2.5.8).
+ * Optional [selected] and [stateDescription] expose selection or state semantics to assistive
+ * technologies (WCAG 2.2 SC 4.1.2).
  */
 @Composable
 fun ThemedDropdownMenuItem(
@@ -1068,11 +1074,24 @@ fun ThemedDropdownMenuItem(
     contentPadding: PaddingValues = MenuDefaults.DropdownMenuItemContentPadding,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    selected: Boolean? = null,
+    stateDescription: String? = null,
 ) {
     val look = LocalLinkpointLook.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val stateSemantics = buildThemedButtonStateSemantics(
+        selected = selected,
+        stateDescription = stateDescription,
+    )
     val sizedModifier = modifier
+        .then(
+            if (stateSemantics != null) {
+                Modifier.semantics(properties = stateSemantics)
+            } else {
+                Modifier
+            },
+        )
         .defaultMinSize(minHeight = 48.dp)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.tileShape)

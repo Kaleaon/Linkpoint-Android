@@ -18,8 +18,9 @@ import java.io.File
  * 2. Sliders without explicit semantics
  * 3. Interactive `pointerInput` gesture handlers without non-pointer semantics / customActions
  * 4. `.clickable` layout containers missing an explicit `role =`
- * 5. Stateful `ThemedIconButton` / `ThemedButton` calls conveying toggle/selection state via
- *    conditional tint or variant without `checked`, `selected`, `stateDescription`, or `semantics`
+ * 5. Stateful `ThemedIconButton` / `ThemedButton` / `ThemedDropdownMenuItem` calls conveying
+ *    toggle/selection state via conditional tint, variant, or decorative `Icons.Filled.Check`
+ *    without `checked`, `selected`, `stateDescription`, or `semantics`
  */
 class ComposeSemanticsAuditTest {
     private fun resolveUiRoot(): File {
@@ -102,14 +103,16 @@ class ComposeSemanticsAuditTest {
         val interactiveGestureRegex = Regex("""detect(Transform|Tap|Drag|HorizontalDrag|VerticalDrag)Gestures""")
         val statefulIconButtonRegex = Regex("""\bThemedIconButton\s*\(""")
         val statefulButtonRegex = Regex("""\bThemedButton\s*\(""")
+        val statefulDropdownItemRegex = Regex("""\bThemedDropdownMenuItem\s*\(""")
+        val decorativeCheckIconRegex = Regex("""Icons\.Filled\.Check\b""")
         val trackedSeparateStatefulButtonFiles = setOf("EventReminderDialog.kt")
 
         fun collectCallBlock(lines: List<String>, startIdx: Int): String {
             var parenDepth = 0
             var braceDepth = 0
             var sawParen = false
-            var sawBrace = false
-            val end = minOf(lines.size, startIdx + 35)
+            var sawTrailingBrace = false
+            val end = minOf(lines.size, startIdx + 60)
             val collected = mutableListOf<String>()
             for (j in startIdx until end) {
                 val current = lines[j]
@@ -125,15 +128,17 @@ class ComposeSemanticsAuditTest {
 
                         '{' -> {
                             braceDepth++
-                            sawBrace = true
+                            if (sawParen && parenDepth <= 0) {
+                                sawTrailingBrace = true
+                            }
                         }
 
                         '}' -> braceDepth--
                     }
                 }
-                if (sawParen && parenDepth <= 0 && (!sawBrace || braceDepth <= 0)) {
+                if (sawParen && parenDepth <= 0 && braceDepth <= 0) {
                     val nextLine = lines.getOrNull(j + 1)?.trim().orEmpty()
-                    if (sawBrace || !nextLine.startsWith("{")) {
+                    if (sawTrailingBrace || !nextLine.startsWith("{")) {
                         break
                     }
                 }
@@ -218,6 +223,19 @@ class ComposeSemanticsAuditTest {
                             ".semantics" in block
                         if (conveysStateByVariant && !hasDynamicLabel && !hasStateSemantics) {
                             violations += "[StatefulButton] $relPath:$lineNum: ${line.trim()}"
+                        }
+                    }
+
+                    if (statefulDropdownItemRegex.find(line) != null) {
+                        val block = collectCallBlock(lines, idx)
+                        val hasDecorativeCheckIcon = decorativeCheckIconRegex.find(block) != null &&
+                            "contentDescription = null" in block
+                        val hasStateSemantics = "selected =" in block ||
+                            "stateDescription =" in block ||
+                            "toggleableState" in block ||
+                            ".semantics" in block
+                        if (hasDecorativeCheckIcon && !hasStateSemantics) {
+                            violations += "[StatefulDropdownItem] $relPath:$lineNum: ${line.trim()}"
                         }
                     }
                 }
