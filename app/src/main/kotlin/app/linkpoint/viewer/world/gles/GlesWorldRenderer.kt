@@ -709,6 +709,7 @@ class GlesWorldRenderer(
         governorMaxScale = currentBudget.dynamicResMaxScale,
         governorMinScale = currentBudget.dynamicResMinScale,
         deviceTier = deviceTier,
+        gameMode = displayPowerMonitor.telemetry.value.powerState.gameMode,
     )
 
     private fun syncAppliedRenderScaleStats(

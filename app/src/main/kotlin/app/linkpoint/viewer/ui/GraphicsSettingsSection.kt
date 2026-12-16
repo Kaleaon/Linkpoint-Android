@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.AdaptiveVSyncController
+import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
@@ -467,6 +468,39 @@ internal fun GraphicsSettingsPanel(
                 append(if (displayTelemetry.powerState.isCharging) "Charging" else "${displayTelemetry.powerState.batteryPercent}% battery")
                 if (displayTelemetry.powerState.osPowerSaveMode) append(" · OS Power Saver")
                 if (displayTelemetry.powerState.thermalThrottling) append(" · Thermal limit")
+            }
+            val gameModeLabelRes = when (displayTelemetry.powerState.gameMode) {
+                AndroidGameMode.STANDARD -> R.string.settings_graphics_game_mode_standard
+                AndroidGameMode.PERFORMANCE -> R.string.settings_graphics_game_mode_performance
+                AndroidGameMode.BATTERY -> R.string.settings_graphics_game_mode_battery
+                AndroidGameMode.CUSTOM -> R.string.settings_graphics_game_mode_custom
+                AndroidGameMode.UNSUPPORTED -> null
+            }
+            if (gameModeLabelRes != null) {
+                val gameModeName = stringResource(gameModeLabelRes)
+                val badgeBg = when (displayTelemetry.powerState.gameMode) {
+                    AndroidGameMode.PERFORMANCE -> cs.primaryContainer
+                    AndroidGameMode.BATTERY -> cs.tertiaryContainer
+                    else -> cs.secondaryContainer
+                }
+                val badgeFg = when (displayTelemetry.powerState.gameMode) {
+                    AndroidGameMode.PERFORMANCE -> cs.onPrimaryContainer
+                    AndroidGameMode.BATTERY -> cs.onTertiaryContainer
+                    else -> cs.onSecondaryContainer
+                }
+                Surface(
+                    color = badgeBg,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.testTag("settings_game_mode_badge"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_graphics_game_mode_badge, gameModeName),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = badgeFg,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
             }
             Text(
                 text = stringResource(R.string.settings_graphics_settings_live_target, vsyncMode.summary, previewVSyncDecision.statusBadge, powerLabel),

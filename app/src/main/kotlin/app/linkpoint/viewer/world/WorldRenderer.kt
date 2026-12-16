@@ -1635,6 +1635,7 @@ class WorldRenderer(
             governorMaxScale = currentBudget.dynamicResMaxScale,
             governorMinScale = currentBudget.dynamicResMinScale,
             deviceTier = deviceTier,
+            gameMode = displayPowerMonitor.telemetry.value.powerState.gameMode,
         )
         val opts = View.DynamicResolutionOptions()
         opts.enabled = profile.enabled

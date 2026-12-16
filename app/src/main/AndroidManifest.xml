@@ -37,6 +37,7 @@
     <application
         android:name=".LinkpointApp"
         android:allowBackup="false"
+        android:appCategory="game"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
@@ -47,6 +48,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Linkpoint"
         tools:targetApi="33">
+
+        <meta-data
+            android:name="android.game_mode_config"
+            android:resource="@xml/game_mode_config" />
 
         <activity
             android:name=".MainActivity"

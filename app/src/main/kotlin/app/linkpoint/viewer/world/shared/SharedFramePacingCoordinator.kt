@@ -120,7 +120,8 @@ class SharedFramePacingCoordinator(
                 batteryFlagChanged ||
                 telemetry.powerState.osPowerSaveMode != previousTelemetry.powerState.osPowerSaveMode ||
                 telemetry.powerState.appBatterySaver != previousTelemetry.powerState.appBatterySaver ||
-                telemetry.powerState.thermalThrottling != previousTelemetry.powerState.thermalThrottling
+                telemetry.powerState.thermalThrottling != previousTelemetry.powerState.thermalThrottling ||
+                telemetry.powerState.gameMode != previousTelemetry.powerState.gameMode
         val colorOrPowerChanged =
             powerConstraintChanged ||
                 telemetry.isWideColorGamut != previousTelemetry.isWideColorGamut
@@ -336,5 +337,6 @@ class SharedFramePacingCoordinator(
         telemetry: DisplayPowerTelemetry?,
     ): Boolean = batterySaverEnabled ||
         (telemetry?.powerState?.osPowerSaveMode == true) ||
-        (telemetry?.powerState?.appBatterySaver == true)
+        (telemetry?.powerState?.appBatterySaver == true) ||
+        (telemetry?.powerState?.isGameModeBattery == true)
 }
