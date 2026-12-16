@@ -23315,11 +23315,15 @@ class ViewerSession(
         }
 
         val existingItems = inv.items[targetFolderId].orEmpty()
+        val existingLinkIds = existingItems.asSequence()
+            .filter { it.assetType == AT_LINK }
+            .mapTo(HashSet()) { it.id }
         val diff = computeOutfitLinkDiff(
             existingItems = existingItems,
             desiredTargetIds = desiredLinksByTarget.keys,
             desiredDescriptions = desiredWearableDescriptions,
         )
+        val staleLinkIdsToDelete = diff.staleLinkIds.filter { it in existingLinkIds }
         val repo = inventoryRepository()
 
         // Create missing links BEFORE deleting stale links so a network failure never strips
@@ -23362,11 +23366,11 @@ class ViewerSession(
             }
         }
 
-        if (diff.staleLinkIds.isNotEmpty()) {
+        if (staleLinkIdsToDelete.isNotEmpty()) {
             val deleteResult =
                 try {
                     repo.deleteItemsWithVersions(
-                        itemIds = diff.staleLinkIds.map { it.toString() },
+                        itemIds = staleLinkIdsToDelete.map { it.toString() },
                         parentFolderId = targetFolderId.toString(),
                     )
                 } catch (e: CancellationException) {
@@ -23386,7 +23390,10 @@ class ViewerSession(
             }
         }
 
-        if (!diff.isEmpty) {
+        val hasMutations = diff.missingTargetIds.isNotEmpty() ||
+            diff.descriptionUpdates.isNotEmpty() ||
+            staleLinkIdsToDelete.isNotEmpty()
+        if (hasMutations) {
             updateInventoryState { st, index ->
                 st.items[targetFolderId]?.forEach { item ->
                     if (index[item.id] == targetFolderId) index.remove(item.id)
