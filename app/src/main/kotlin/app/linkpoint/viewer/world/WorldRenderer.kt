@@ -1266,7 +1266,7 @@ class WorldRenderer(
 
     private val predictivePreloadCoordinator = SharedPredictivePreloadCoordinator(
         bgPrepWorker, predictivePreloader, session.scene, { session.selfId }, sharedPool,
-        textureFetcherRef, materialFetcher::peek, prepareTopDownSlab = true, maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
+        textureFetcherRef, materialFetcher::peek, maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
         useSrgbForColorTextures = true,
     )
 
@@ -2727,7 +2727,7 @@ class WorldRenderer(
     private fun syncObjects(now: Long, dt: Float = 0f) {
         val budget = currentBudget
         // Pump any completed/pending async texture streams into RAM & GPU before creating or binding visible objects.
-        sharedPool.pumpAsyncStreams(textureFetcherRef, prepareTopDownSlab = true)
+        sharedPool.pumpAsyncStreams(textureFetcherRef)
         gpuTextures.drainPriorityQueueAndCollectUploaded(budget.maxUploadsPerFrame)
 
         val me = session.selfId
@@ -3166,7 +3166,7 @@ class WorldRenderer(
             )
         }
         staticInstancePool.syncBatches(instancedBatches)
-        sharedPool.pumpAsyncStreams(textureFetcherRef, prepareTopDownSlab = true)
+        sharedPool.pumpAsyncStreams(textureFetcherRef)
         val newlyUploaded = gpuTextures.drainPriorityQueueAndCollectUploaded(budget.maxUploadsPerFrame)
         val it = drawn.entries.iterator()
         while (it.hasNext()) {
@@ -6624,7 +6624,7 @@ class WorldRenderer(
             particleBatches[key] = ParticleBatch(engine, scene, mi) to mi
         }
         if (groups.isNotEmpty()) {
-            sharedPool.pumpAsyncStreams(textureFetcherRef, prepareTopDownSlab = true)
+            sharedPool.pumpAsyncStreams(textureFetcherRef)
             gpuTextures.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
         }
         for ((key, pair) in particleBatches) {
