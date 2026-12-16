@@ -484,6 +484,7 @@
     <string name="inventory_settings_use_shared">Usa ambiente condiviso</string>
     <string name="inventory_settings_use_shared_desc">Cancella la sovrascrittura locale e ripristina l\'illuminazione di regione/lotto</string>
     <string name="inventory_share_action_short">Condividi</string>
+    <string name="inventory_share_clear_search_cd">Cancella ricerca</string>
     <string name="inventory_share_dialog_title">Condividi \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Cerca nella directory per nome o UUID…</string>
     <string name="inventory_share_empty_friends">Nessun amico corrisponde al filtro.</string>

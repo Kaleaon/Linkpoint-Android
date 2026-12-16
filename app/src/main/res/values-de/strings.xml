@@ -468,6 +468,7 @@
     <string name="inventory_settings_use_shared">Geteilte Umgebung verwenden</string>
     <string name="inventory_settings_use_shared_desc">Lokale Überschreibung aufheben und Regions-/Parzellenbeleuchtung wiederherstellen</string>
     <string name="inventory_share_action_short">Teilen</string>
+    <string name="inventory_share_clear_search_cd">Suche löschen</string>
     <string name="inventory_share_dialog_title">Teilen Sie \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Verzeichnis nach Name oder UUID durchsuchen…</string>
     <string name="inventory_share_empty_friends">Keine Freunde passen zu Ihrem Filter.</string>

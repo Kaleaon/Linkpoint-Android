@@ -484,6 +484,7 @@
     <string name="inventory_settings_use_shared">Usar entorno compartido</string>
     <string name="inventory_settings_use_shared_desc">Borra la anulación local y restaura la iluminación de la región o parcela</string>
     <string name="inventory_share_action_short">Compartir</string>
+    <string name="inventory_share_clear_search_cd">Borrar búsqueda</string>
     <string name="inventory_share_dialog_title">Compartir \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Buscar en el directorio por nombre o UUID…</string>
     <string name="inventory_share_empty_friends">No hay amigos que coincidan con su filtro.</string>

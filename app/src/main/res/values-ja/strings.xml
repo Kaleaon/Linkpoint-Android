@@ -452,6 +452,7 @@
     <string name="inventory_settings_use_shared">共有環境を使用</string>
     <string name="inventory_settings_use_shared_desc">ローカル上書きを解除し、リージョン／区画の照明に戻します</string>
     <string name="inventory_share_action_short">共有</string>
+    <string name="inventory_share_clear_search_cd">検索をクリア</string>
     <string name="inventory_share_dialog_title">共有 \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">名前またはUUIDでディレクトリを検索…</string>
     <string name="inventory_share_empty_friends">友達はフィルターにマッチしません。</string>
