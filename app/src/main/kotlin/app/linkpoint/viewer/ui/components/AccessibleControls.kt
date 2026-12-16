@@ -50,9 +50,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -1747,7 +1745,7 @@ fun ThemedOverflowActionMenu(
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
-        IconButton(
+        ThemedIconButton(
             onClick = {
                 if (playInteractionSound) {
                     performUiAudio(UiInteractionSound.BUTTON_TAP)
@@ -1781,7 +1779,7 @@ fun ThemedOverflowActionMenu(
                     action.destructive -> cs.error
                     else -> cs.onSurfaceVariant
                 }
-                DropdownMenuItem(
+                ThemedDropdownMenuItem(
                     text = {
                         Text(
                             text = action.label,
@@ -1953,56 +1951,50 @@ fun ThemedDropdownSelector(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val resolvedShape = look.inputShape
-    val interactionSource = remember { MutableInteractionSource() }
-
     Box(modifier = Modifier.fillMaxWidth()) {
-        CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
-            Surface(
-                onClick = { onExpandedChange(!expanded) },
-                enabled = enabled,
-                shape = resolvedShape,
-                color = look.inputContainer,
-                border = BorderStroke(
-                    width = look.controlBorderWidth,
-                    color = if (expanded) look.inputFocusedBorder else look.inputUnfocusedBorder,
-                ),
-                interactionSource = interactionSource,
-                modifier = modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                    .linkpointFocusRingIndicator(interactionSource, shape = resolvedShape)
-                    .semantics(
-                        mergeDescendants = true,
-                        properties = AccessibleControlsDefaults.buildDropdownSelectorSemantics(
-                            label = label,
-                            selectedValue = selectedValue,
-                            expanded = expanded,
-                            expandedStateLabel = expandedStateLabel,
-                            collapsedStateLabel = collapsedStateLabel,
-                        ),
+        ThemedClickableSurface(
+            onClick = { onExpandedChange(!expanded) },
+            enabled = enabled,
+            shape = resolvedShape,
+            color = look.inputContainer,
+            border = BorderStroke(
+                width = look.controlBorderWidth,
+                color = if (expanded) look.inputFocusedBorder else look.inputUnfocusedBorder,
+            ),
+            modifier = modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                .semantics(
+                    mergeDescendants = true,
+                    properties = AccessibleControlsDefaults.buildDropdownSelectorSemantics(
+                        label = label,
+                        selectedValue = selectedValue,
+                        expanded = expanded,
+                        expandedStateLabel = expandedStateLabel,
+                        collapsedStateLabel = collapsedStateLabel,
                     ),
+                ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = selectedValue,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (enabled) look.inputTextColor else cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = Icons.Filled.ArrowDropDown,
-                        contentDescription = null,
-                        tint = cs.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = selectedValue,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (enabled) look.inputTextColor else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = Icons.Filled.ArrowDropDown,
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariant,
+                )
             }
         }
         DropdownMenu(
@@ -2260,7 +2252,7 @@ fun ThemedLabeledSlider(
                 )
             } else {
                 val editCd = stringResource(R.string.settings_outfits_appearance_edit_slider_value_cd, label)
-                Surface(
+                ThemedClickableSurface(
                     onClick = {
                         if (enabled) {
                             draftText = AccessibleControlsDefaults.formatSliderNumericInput(value, numericInputConfig.mode)
@@ -2344,7 +2336,7 @@ fun ThemedEntityIconButton(
         entity = entityName,
         fallbackEntity = fallbackEntity,
     )
-    IconButton(
+    ThemedIconButton(
         onClick = {
             if (playInteractionSound) {
                 performUiAudio(UiInteractionSound.BUTTON_TAP)

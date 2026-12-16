@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -91,6 +90,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -172,7 +172,7 @@ fun SoundScreen(host: ViewerHost) {
                         MaterialTheme.colorScheme.primary
                     },
                     headerActions = {
-                        IconButton(
+                        ThemedIconButton(
                             onClick = {
                                 val nextMuted = !cfg.masterMuted
                                 host.setAudio { it.copy(masterMuted = nextMuted) }
@@ -241,7 +241,7 @@ fun SoundScreen(host: ViewerHost) {
                                 .testTag("sound_music_switch"),
                         )
                         if (activeUrl != null) {
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = { host.parcelAudio.reconnectMusic() },
                                 modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("sound_music_reconnect"),
                             ) {

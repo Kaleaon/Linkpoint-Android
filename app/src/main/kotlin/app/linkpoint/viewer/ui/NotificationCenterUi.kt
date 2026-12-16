@@ -56,9 +56,7 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -110,6 +108,8 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
@@ -195,7 +195,7 @@ fun NotificationBellButton(
     }
 
     if (tonalFloating) {
-        FilledTonalIconButton(
+        ThemedFilledTonalIconButton(
             onClick = {
                 performUiAudio(UiInteractionSound.BUTTON_TAP)
                 onClick()
@@ -211,7 +211,7 @@ fun NotificationBellButton(
             content = iconContent,
         )
     } else {
-        IconButton(
+        ThemedIconButton(
             onClick = {
                 performUiAudio(UiInteractionSound.BUTTON_TAP)
                 onClick()
@@ -505,7 +505,7 @@ fun AlertToastHost(
                             )
                         }
                     }
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { host.dismissAlertToast(item.id) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -948,7 +948,7 @@ fun NotificationCenterDrawer(
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (onOpenNotificationSettings != null) {
-                                IconButton(
+                                ThemedIconButton(
                                     onClick = {
                                         performUiAudio(UiInteractionSound.BUTTON_TAP)
                                         onOpenNotificationSettings()
@@ -963,7 +963,7 @@ fun NotificationCenterDrawer(
                                     )
                                 }
                             }
-                            IconButton(
+                            ThemedIconButton(
                                 onClick = dismissOverlay,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
