@@ -1141,20 +1141,25 @@ class SceneStore(
     }
 
     /**
-     * If [o] belongs to a rezzed or non-HUD attached Animesh linkset whose root carries
-     * [SimObject.isAnimesh], returns that Animesh root prim. Returns null for avatars,
-     * HUD attachments, and non-Animesh objects.
+     * If [o] belongs to a rezzed or non-HUD attached Animesh linkset whose root (or an
+     * ancestor prim, or [o] itself) carries [SimObject.isAnimesh], returns the highest
+     * non-avatar Animesh prim in its hierarchy. Returns null for avatars, HUD attachments,
+     * and non-Animesh objects.
      */
     fun animeshRoot(o: SimObject): SimObject? {
         if (o.isAvatar) return null
         val attachRoot = attachmentRoot(o)
-        if (attachRoot != null) {
-            if (AttachmentPoint.isHud(attachRoot.attachmentPoint)) return null
-            return attachRoot.takeIf { it.isAnimesh }
+        if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) return null
+        var cur: SimObject? = o
+        var highestAnimesh: SimObject? = null
+        var hops = 0
+        while (cur != null && hops++ < 8) {
+            if (cur.isAvatar) break
+            if (cur.isAnimesh) highestAnimesh = cur
+            if (cur.parentId == 0L) break
+            cur = objects[cur.parentId]
         }
-        val linkRoot = root(o) ?: return null
-        if (linkRoot.isAvatar) return null
-        return linkRoot.takeIf { it.isAnimesh }
+        return highestAnimesh
     }
 
     private fun collectBucket(ids: Set<Long>): List<SimObject> {
