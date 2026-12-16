@@ -4,6 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -203,6 +204,25 @@ data class FlexibleParams(
             skinJoints = face.skinJoints,
             skinWeights = face.skinWeights,
         )
+    }
+
+    /** Encode the 16-byte `PARAMS_FLEXIBLE` (`0x10`) wire payload (inverse of [parse]). */
+    fun encode(): ByteArray {
+        val out = ByteArray(16)
+        val clampedSoftness = softness.coerceIn(0, 3)
+        val tensionByte = ((if (tension.isFinite()) tension else 0f) * 10f).roundToInt().coerceIn(0, 127)
+        val dragByte = ((if (drag.isFinite()) drag else 0f) * 10f).roundToInt().coerceIn(0, 127)
+        val gravityByte = (((if (gravity.isFinite()) gravity else 0f) + 10f) * 10f).roundToInt().coerceIn(0, 255)
+        val windByte = ((if (wind.isFinite()) wind else 0f) * 10f).roundToInt().coerceIn(0, 255)
+        out[0] = (((clampedSoftness and 0x02) shl 6) or (tensionByte and 0x7F)).toByte()
+        out[1] = (((clampedSoftness and 0x01) shl 7) or (dragByte and 0x7F)).toByte()
+        out[2] = gravityByte.toByte()
+        out[3] = windByte.toByte()
+        val buf = ByteBuffer.wrap(out, 4, 12).order(ByteOrder.LITTLE_ENDIAN)
+        buf.putFloat(if (force.x.isFinite()) force.x else 0f)
+        buf.putFloat(if (force.y.isFinite()) force.y else 0f)
+        buf.putFloat(if (force.z.isFinite()) force.z else 0f)
+        return out
     }
 
     companion object {

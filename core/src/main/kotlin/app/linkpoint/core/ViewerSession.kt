@@ -41,8 +41,11 @@ import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.LightImageParams
+import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaEntry
@@ -52,6 +55,9 @@ import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrameEvent
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
+import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PARAMS_LIGHT
+import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
@@ -19093,6 +19099,134 @@ class ViewerSession(
         val mediaUrl = scene.get(localId)?.mediaVersion.orEmpty()
         circuit!!.send(Messages.objectImage(agentId, sessionId, localId, textureEntry.serialize(), mediaUrl))
         scene.updateObjectLocal(localId) { it.copy(textures = textureEntry) }
+    }
+
+    /**
+     * Enable, update, or clear an object's point light (`ObjectExtraParams`, Low 99,
+     * `PARAMS_LIGHT = 0x20`) and optimistically update [SceneStore].
+     */
+    fun updateObjectLight(localId: Long, params: LightParams?) {
+        requireConnected()
+        val payload = params?.encode() ?: ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = PARAMS_LIGHT,
+                paramInUse = params != null,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(light = params) }
+    }
+
+    /**
+     * Enable, update, or clear an object's light projector (`ObjectExtraParams`, Low 99,
+     * `PARAMS_LIGHT_IMAGE = 0x40`) and optimistically update [SceneStore].
+     */
+    fun updateObjectLightImage(localId: Long, params: LightImageParams?) {
+        requireConnected()
+        val active = params?.takeIf { it.isSpotlight }
+        val payload = active?.encode() ?: ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = PARAMS_LIGHT_IMAGE,
+                paramInUse = active != null,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(lightImage = active) }
+    }
+
+    /**
+     * Enable, update, or clear an object's flexible path (`ObjectExtraParams`, Low 99,
+     * `PARAMS_FLEXIBLE = 0x10`) and optimistically update [SceneStore].
+     */
+    fun updateObjectFlexible(localId: Long, params: FlexibleParams?) {
+        requireConnected()
+        val payload = params?.encode() ?: ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = FlexibleParams.EXTRA_PARAM_FLEXIBLE,
+                paramInUse = params != null,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) {
+            it.copy(
+                hasFlexible = params != null,
+                flexible = params,
+            )
+        }
+    }
+
+    /**
+     * Fetches an object's physics shape type and physical properties via the optional
+     * `GetObjectPhysicsData` capability. Returns `null` gracefully when disconnected,
+     * when the grid/region does not expose `GetObjectPhysicsData` (e.g. OpenSim/LocalGrid),
+     * or when the request fails.
+     */
+    suspend fun requestObjectPhysicsData(objectId: UUID): ObjectPhysicsData? {
+        val capUrl = _capabilities.value["GetObjectPhysicsData"]?.takeIf { it.isNotBlank() }
+            ?: return null
+        val payload = Llsd.toXml(mapOf("object_ids" to listOf(objectId))).toByteArray(Charsets.UTF_8)
+        val resp = try {
+            http.post(
+                url = capUrl,
+                body = payload,
+                contentType = "application/llsd+xml",
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        if (resp.status !in 200..299 || resp.body.isEmpty()) return null
+        val parsed = runCatching {
+            ObjectPhysicsData.parseFromLlsdResponse(Llsd.parseXml(resp.body), objectId)
+        }.getOrNull() ?: return null
+        scene.findByFullId(objectId)?.let { existing ->
+            scene.updateObjectLocal(existing.localId) { it.copy(physicsData = parsed) }
+        }
+        return parsed
+    }
+
+    /**
+     * Updates an object's physics shape type and extra physics properties via `ObjectFlagUpdate`
+     * (`Low 94`) with an `ExtraPhysics` block while preserving the object's existing
+     * `Physical`, `Temporary`, `Phantom`, and `Shadows` flags.
+     */
+    fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) {
+        requireConnected()
+        val clamped = physics.clamped()
+        val flags = scene.get(localId)?.updateFlags ?: 0L
+        val usePhysics = (flags and 0x00000001L) != 0L
+        val isTemporary = (flags and 0x00000010L) != 0L
+        val isPhantom = (flags and 0x00000400L) != 0L
+        val castShadows = (flags and 0x00800000L) != 0L
+        circuit!!.send(
+            Messages.objectFlagUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                usePhysics = usePhysics,
+                isTemporary = isTemporary,
+                isPhantom = isPhantom,
+                castShadows = castShadows,
+                extraPhysics = clamped,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(physicsData = clamped) }
     }
 
     fun requestTaskInventory(localId: Long) {
