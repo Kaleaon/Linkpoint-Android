@@ -2846,7 +2846,6 @@ fun ThemedUndoRedoHeaderActions(
     modifier: Modifier = Modifier,
 ) {
     val performHaptic = rememberHapticPerformer()
-    val performUiAudio = rememberUiAudioPerformer()
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -2854,7 +2853,6 @@ fun ThemedUndoRedoHeaderActions(
         ThemedIconButton(
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
                 onUndo()
             },
             enabled = canUndo,
@@ -2873,7 +2871,6 @@ fun ThemedUndoRedoHeaderActions(
         ThemedIconButton(
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
                 onRedo()
             },
             enabled = canRedo,
