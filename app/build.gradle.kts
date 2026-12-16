@@ -39,12 +39,6 @@ android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
     ndkVersion = "28.2.13676358"
-    testBuildType =
-        providers
-            .gradleProperty("linkpoint.testBuildType")
-            .orNull
-            ?.takeIf { it.isNotBlank() }
-            ?: "debug"
 
     fun readDotEnvValue(
         dotEnvText: String?,
@@ -403,7 +397,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.compose.ui.test.junit4)
     // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
-    // to androidTest so MinifiedStartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
+    // to androidTest so StartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
     androidTestImplementation("androidx.work:work-runtime:2.7.1") {
         isTransitive = false
     }

@@ -27,7 +27,7 @@ import org.junit.runner.RunWith
 import java.util.concurrent.TimeUnit
 
 /**
- * Runtime smoke tests covering critical R8-sensitive startup and reflection paths:
+ * Runtime smoke tests covering critical startup and reflection paths:
  * - [LinkpointApp] process startup and [ViewerHost] / [AutoBugReporter] initialization
  * - [MainActivity] launch and Compose login screen rendering
  * - WorkManager initialization (Room's reflectively instantiated `WorkDatabase_Impl`, issue #577)
@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit
  *   (registrar reflection, release 2.0.484)
  */
 @RunWith(AndroidJUnit4::class)
-class MinifiedStartupSmokeInstrumentationTest {
+class StartupSmokeInstrumentationTest {
 
     @get:Rule
     val grantNotificationPermissionRule: GrantPermissionRule =
@@ -75,7 +75,7 @@ class MinifiedStartupSmokeInstrumentationTest {
 
         // Executing a read query forces Room to instantiate WorkDatabase_Impl and open SQLite.
         val workInfos = workManager
-            .getWorkInfosByTag("linkpoint-minified-startup-smoke")
+            .getWorkInfosByTag("linkpoint-startup-smoke")
             .get(10, TimeUnit.SECONDS)
         assertNotNull("Expected WorkManager query result list", workInfos)
     }
