@@ -636,7 +636,8 @@ class WorldRenderer(
         val isAnimesh: Boolean = false,
         val animeshRootLocalId: Long? = null,
         val ownerAvatarLocalId: Long? = null,
-        val riggedDecoded: LlMesh.Decoded? = null,
+        val riggedSkin: LlMesh.MeshSkin? = null,
+        val cpuSkinningFaces: List<MeshFace>? = null,
         val baseFlexMesh: List<MeshFace>? = null,
         val isGpuSkinned: Boolean = false,
         val boneCount: Int = 0,
@@ -1029,6 +1030,8 @@ class WorldRenderer(
     private var appliedPostProcessPlan: FilamentPostProcessPlan? = null
     private var appliedViewQualityPlan: FilamentViewQualityPlan? = null
     private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
+    private var appliedResolvedSsaoOptions: ResolvedWorldViewSsaoOptions? = null
+    private var appliedSsctLightDirection: FloatArray? = null
     private var appliedViewDithering: FilamentDithering? = null
     private var appliedQualityPostRequiresPost: Boolean = false
     private var appliedDynamicResolutionEnabled: Boolean = false
@@ -3133,7 +3136,7 @@ class WorldRenderer(
                 }
                 continue
             }
-            if (o.isAvatar || (d.isAnimesh && d.riggedDecoded != null && d.ownerAvatarLocalId == null)) {
+            if (o.isAvatar || (d.isAnimesh && d.riggedSkin != null && d.ownerAvatarLocalId == null)) {
                 val poseTarget = if (d.isAnimesh && d.animeshRootLocalId != null && d.animeshRootLocalId != o.localId) {
                     session.scene.get(d.animeshRootLocalId) ?: o
                 } else {
@@ -3168,7 +3171,7 @@ class WorldRenderer(
                         o,
                         session.scene,
                         d.isRiggedAttachment,
-                        isAnimesh = d.isAnimesh && d.riggedDecoded != null,
+                        isAnimesh = d.isAnimesh && d.riggedSkin != null,
                     ) ?: continue
                     applyTransformAndMarkProjectorShadow(
                         d,
@@ -3550,7 +3553,7 @@ class WorldRenderer(
             }
             keep += o.localId
             drawnCount++
-            if (d.ownerAvatarLocalId != null || (d.isAnimesh && d.riggedDecoded != null)) {
+            if (d.ownerAvatarLocalId != null || (d.isAnimesh && d.riggedSkin != null)) {
                 animatedDrawnIds += o.localId
             }
             if (o.flexible != null && d.baseFlexMesh != null) {
@@ -3580,7 +3583,7 @@ class WorldRenderer(
                 }
 
                 c.ownerAvatar != null && c.attachRoot != null -> {
-                    val isRiggedAnimesh = d.isAnimesh && d.riggedDecoded != null
+                    val isRiggedAnimesh = d.isAnimesh && d.riggedSkin != null
                     val tr = avatarRenderer.attachmentWorldTransform(
                         c.ownerAvatar,
                         c.pos,
@@ -3608,7 +3611,7 @@ class WorldRenderer(
                     )
                 }
 
-                d.isAnimesh && d.riggedDecoded != null -> {
+                d.isAnimesh && d.riggedSkin != null -> {
                     // Rigged Animesh bakes root scale.z into AvatarRig.computePose; keep entity transform unit-scaled
                     // and anchored at the linkset root transform for multi-prim Animesh linksets.
                     val rootWt = if (animeshRoot != null && animeshRoot.localId != o.localId) {
@@ -4131,7 +4134,7 @@ class WorldRenderer(
         val animeshSkins = HashMap<Long, ArrayList<LlMesh.MeshSkin>>()
         for (localId in animatedDrawnIds) {
             val d = drawn[localId] ?: continue
-            val skin = d.riggedDecoded?.skin ?: continue
+            val skin = d.riggedSkin ?: continue
             if (skin.altInverseBind == null) continue
             when {
                 d.isAnimesh -> {
@@ -4177,7 +4180,7 @@ class WorldRenderer(
         val maxGpuSkinD2 = AVATAR_GPU_SKIN_DISTANCE * AVATAR_GPU_SKIN_DISTANCE
         for (localId in animatedDrawnIds) {
             val d = drawn[localId] ?: continue
-            if (d.isAnimesh && d.riggedDecoded != null) {
+            if (d.isAnimesh && d.riggedSkin != null) {
                 val o = session.scene.get(localId) ?: continue
                 val animeshRootId = d.animeshRootLocalId ?: localId
                 if (d.ownerAvatarLocalId != null) {
@@ -4294,7 +4297,7 @@ class WorldRenderer(
                 val owner = session.scene.get(ownerId)?.takeIf { it.isAvatar } ?: continue
                 val avatarWt = session.scene.interpolatedWorldTransform(owner, now) ?: continue
                 val prevPoseRev = d.appliedPoseRevision
-                if (d.isRiggedAttachment && d.riggedDecoded != null) {
+                if (d.isRiggedAttachment && d.riggedSkin != null) {
                     reskinRiggedIfWithinDistance(owner.localId, isAnimesh = false, avatarWt.first, d, maxSkinD2, maxGpuSkinD2)
                 }
                 if (d.appliedPoseRevision != prevPoseRev) {
@@ -4392,7 +4395,8 @@ class WorldRenderer(
                 isAnimesh = isAnimesh,
                 animeshRootLocalId = animeshRoot?.localId,
                 ownerAvatarLocalId = ownerAvatar?.localId,
-                riggedDecoded = decoded,
+                riggedSkin = decoded.skin,
+                cpuSkinningFaces = if (useGpu) null else decoded.faces,
                 isGpuSkinned = useGpu,
                 boneCount = boneCount,
                 castShadows = castShadows,
@@ -4437,13 +4441,13 @@ class WorldRenderer(
         maxSkinD2: Float,
         maxGpuSkinD2: Float,
     ) {
-        val decoded = d.riggedDecoded ?: return
+        val skin = d.riggedSkin ?: return
         val dx = worldPos.x - camPos[0]
         val dy = worldPos.y - camPos[1]
         val dz = worldPos.z - camPos[2]
         val limitD2 = if (d.isGpuSkinned) maxGpuSkinD2 else maxSkinD2
         if (dx * dx + dy * dy + dz * dz <= limitD2) {
-            avatarRenderer.reskinRiggedIfNeeded(ownerLocalId, isAnimesh, decoded, d, rm)
+            avatarRenderer.reskinRiggedIfNeeded(ownerLocalId, isAnimesh, skin, d.cpuSkinningFaces, d, rm)
         }
     }
 
@@ -4469,8 +4473,8 @@ class WorldRenderer(
                 worldCenterPosOf = { it.worldCenterPos },
                 worldHalfExtentsOf = { it.worldHalfExtents },
                 scaleOf = { it.appliedScale },
-                updateFaceVertices = { gpuFace, vertexCount, positions, normals, uvs, boundsMinMax ->
-                    Geometry.updateVertices(engine, gpuFace, vertexCount, positions, normals, uvs, boundsMinMax)
+                updateFaceVertices = { gpuFace, vertexCount, positions, normals, uvs, indices, boundsMinMax ->
+                    Geometry.updateVertices(engine, gpuFace, vertexCount, positions, normals, uvs, indices, boundsMinMax)
                 },
                 onObjectBoundsUpdated = { d, minX, minY, minZ, maxX, maxY, maxZ ->
                     val ri = rm.getInstance(d.entity)
@@ -6065,7 +6069,8 @@ class WorldRenderer(
         isAnimesh: Boolean = false,
         animeshRootLocalId: Long? = null,
         ownerAvatarLocalId: Long? = null,
-        riggedDecoded: LlMesh.Decoded? = null,
+        riggedSkin: LlMesh.MeshSkin? = null,
+        cpuSkinningFaces: List<MeshFace>? = null,
         baseFlexMesh: List<MeshFace>? = null,
         isGpuSkinned: Boolean = false,
         boneCount: Int = 0,
@@ -6165,7 +6170,8 @@ class WorldRenderer(
             isAnimesh = isAnimesh,
             animeshRootLocalId = animeshRootLocalId,
             ownerAvatarLocalId = ownerAvatarLocalId,
-            riggedDecoded = riggedDecoded,
+            riggedSkin = riggedSkin,
+            cpuSkinningFaces = cpuSkinningFaces,
             baseFlexMesh = baseFlexMesh,
             isGpuSkinned = isGpuSkinned,
             boneCount = boneCount,
@@ -7436,6 +7442,13 @@ class WorldRenderer(
             appliedQualityPostOptions == profile &&
             appliedViewDithering == resolvedDithering
         ) {
+            val appliedSsao = appliedResolvedSsaoOptions
+            if (appliedSsao != null && appliedSsao.enabled && appliedSsao.ssctEnabled) {
+                val candidateDirection = resolveSsctLightDirection(lighting.lightDir)
+                if (shouldUpdateSsctLightDirection(appliedSsctLightDirection, candidateDirection)) {
+                    applyAmbientOcclusionOptions(appliedSsao, candidateDirection)
+                }
+            }
             return
         }
         qualityPostDirty = false
@@ -7495,34 +7508,8 @@ class WorldRenderer(
             powerPolicy = powerPolicy,
             deviceTier = deviceTier,
         )
-        val ao = View.AmbientOcclusionOptions()
-        ao.enabled = resolvedSsao.enabled
-        if (resolvedSsao.enabled) {
-            ao.resolution = resolvedSsao.resolution
-            ao.radius = resolvedSsao.radius
-            ao.intensity = resolvedSsao.intensity
-            ao.bilateralThreshold = resolvedSsao.bilateralThreshold
-            ao.quality = resolvedSsao.quality.toFilamentViewQualityLevel()
-            ao.upsampling = resolvedSsao.upsampling.toFilamentViewQualityLevel()
-            ao.bentNormals = resolvedSsao.bentNormals
-            ao.ssctEnabled = resolvedSsao.ssctEnabled
-            if (resolvedSsao.ssctEnabled) {
-                ao.ssctLightConeRad = resolvedSsao.ssctLightConeRad
-                ao.ssctShadowDistance = resolvedSsao.ssctShadowDistance
-                ao.ssctContactDistanceMax = resolvedSsao.ssctContactDistanceMax
-                ao.ssctIntensity = resolvedSsao.ssctIntensity
-                ao.ssctDepthBias = resolvedSsao.ssctDepthBias
-                ao.ssctDepthSlopeBias = resolvedSsao.ssctDepthSlopeBias
-                ao.ssctSampleCount = resolvedSsao.ssctSampleCount
-                ao.ssctRayCount = resolvedSsao.ssctRayCount
-                ao.ssctLightDirection = floatArrayOf(0f, 0f, -1f)
-            }
-        } else {
-            ao.upsampling = View.QualityLevel.LOW
-            ao.bentNormals = false
-            ao.ssctEnabled = false
-        }
-        view.ambientOcclusionOptions = ao
+        appliedResolvedSsaoOptions = resolvedSsao
+        applyAmbientOcclusionOptions(resolvedSsao)
 
         val ssr = View.ScreenSpaceReflectionsOptions()
         ssr.enabled = profile.ssrEnabled
@@ -7537,6 +7524,45 @@ class WorldRenderer(
         val guardBand = View.GuardBandOptions()
         guardBand.enabled = profile.guardBandEnabled
         view.guardBandOptions = guardBand
+    }
+
+    private fun applyAmbientOcclusionOptions(
+        resolvedSsao: ResolvedWorldViewSsaoOptions,
+        ssctLightDirection: FloatArray? = null,
+    ) {
+        val ao = View.AmbientOcclusionOptions()
+        ao.enabled = resolvedSsao.enabled
+        if (resolvedSsao.enabled) {
+            ao.resolution = resolvedSsao.resolution
+            ao.radius = resolvedSsao.radius
+            ao.intensity = resolvedSsao.intensity
+            ao.bilateralThreshold = resolvedSsao.bilateralThreshold
+            ao.quality = resolvedSsao.quality.toFilamentViewQualityLevel()
+            ao.upsampling = resolvedSsao.upsampling.toFilamentViewQualityLevel()
+            ao.bentNormals = resolvedSsao.bentNormals
+            ao.ssctEnabled = resolvedSsao.ssctEnabled
+            if (resolvedSsao.ssctEnabled) {
+                val resolvedDirection = ssctLightDirection ?: resolveSsctLightDirection(lighting.lightDir)
+                ao.ssctLightConeRad = resolvedSsao.ssctLightConeRad
+                ao.ssctShadowDistance = resolvedSsao.ssctShadowDistance
+                ao.ssctContactDistanceMax = resolvedSsao.ssctContactDistanceMax
+                ao.ssctIntensity = resolvedSsao.ssctIntensity
+                ao.ssctDepthBias = resolvedSsao.ssctDepthBias
+                ao.ssctDepthSlopeBias = resolvedSsao.ssctDepthSlopeBias
+                ao.ssctSampleCount = resolvedSsao.ssctSampleCount
+                ao.ssctRayCount = resolvedSsao.ssctRayCount
+                ao.ssctLightDirection = resolvedDirection
+                appliedSsctLightDirection = resolvedDirection
+            } else {
+                appliedSsctLightDirection = null
+            }
+        } else {
+            ao.upsampling = View.QualityLevel.LOW
+            ao.bentNormals = false
+            ao.ssctEnabled = false
+            appliedSsctLightDirection = null
+        }
+        view.ambientOcclusionOptions = ao
     }
 
     private fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
@@ -8039,7 +8065,7 @@ class WorldRenderer(
             val skinningMode = when {
                 d.appliedJellyDoll -> "JellyDoll"
                 d.isGpuSkinned -> "GPU"
-                d.isRiggedAttachment || (d.isAnimesh && d.riggedDecoded != null) -> "CPU"
+                d.isRiggedAttachment || (d.isAnimesh && d.riggedSkin != null) -> "CPU"
                 d.geometryKind == "AvatarBody" -> "AvatarCPU"
                 else -> "Static"
             }
@@ -8607,7 +8633,7 @@ internal object FilamentFlexiStepper {
         worldCenterPosOf: (D) -> Vec3,
         worldHalfExtentsOf: (D) -> Vec3,
         scaleOf: (D) -> Vec3,
-        updateFaceVertices: (F, Int, FloatArray, FloatArray, FloatArray, FloatArray) -> Boolean,
+        updateFaceVertices: (F, Int, FloatArray, FloatArray, FloatArray, IntArray, FloatArray) -> Boolean,
         onObjectBoundsUpdated: (D, Float, Float, Float, Float, Float, Float) -> Unit,
     ): Int {
         if (flexDrawnIds.isEmpty()) return 0
@@ -8656,7 +8682,7 @@ internal object FilamentFlexiStepper {
                 if (n <= 0) continue
                 scratch.ensureCapacity(n)
                 val written = flex.deformFaceInto(baseFace, elapsedSeconds, scratch.positions, scratch.normals)
-                if (!updateFaceVertices(faces[i], written, scratch.positions, scratch.normals, baseFace.uvs, bounds)) {
+                if (!updateFaceVertices(faces[i], written, scratch.positions, scratch.normals, baseFace.uvs, baseFace.indices, bounds)) {
                     continue
                 }
                 minX = minOf(minX, bounds[0])
@@ -8962,6 +8988,57 @@ internal fun resolveWorldViewSsaoOptions(
         bentNormals = bentNormals,
         ssctEnabled = ssctEnabled,
     )
+}
+
+/**
+ * Resolve Filament's world-space `AmbientOcclusionOptions.ssctLightDirection` light-travel vector
+ * from `Lighting.lightDir` (which points towards the active sun or moon).
+ *
+ * Filament 1.81.1 transforms `ssct.lightDirection` into view space and negates it for cone tracing,
+ * so it expects the normalized light-travel vector `-lightDir`, matching `LightManager.setDirection`.
+ * Falls back to downward Z `(0f, 0f, -1f)` if [lightDir] is short, non-finite, or near zero.
+ */
+internal fun resolveSsctLightDirection(lightDir: FloatArray): FloatArray {
+    if (lightDir.size < 3) {
+        return floatArrayOf(0f, 0f, -1f)
+    }
+    val dx = -lightDir[0].toDouble()
+    val dy = -lightDir[1].toDouble()
+    val dz = -lightDir[2].toDouble()
+    if (!dx.isFinite() || !dy.isFinite() || !dz.isFinite()) {
+        return floatArrayOf(0f, 0f, -1f)
+    }
+    val len = sqrt(dx * dx + dy * dy + dz * dz)
+    if (!len.isFinite() || len <= 1e-6) {
+        return floatArrayOf(0f, 0f, -1f)
+    }
+    val nx = (dx / len).toFloat()
+    val ny = (dy / len).toFloat()
+    val nz = (dz / len).toFloat()
+    return floatArrayOf(
+        if (nx == 0f) 0f else nx,
+        if (ny == 0f) 0f else ny,
+        if (nz == 0f) 0f else nz,
+    )
+}
+
+/**
+ * Hysteresis check for SSCT light direction updates so tiny sun/moon drift does not churn
+ * `View.ambientOcclusionOptions` while significant movement updates contact shadows promptly.
+ */
+internal fun shouldUpdateSsctLightDirection(
+    applied: FloatArray?,
+    candidate: FloatArray,
+    dotThreshold: Float = 0.999f,
+): Boolean {
+    if (applied == null || applied.size < 3 || candidate.size < 3) {
+        return true
+    }
+    val dot = applied[0] * candidate[0] + applied[1] * candidate[1] + applied[2] * candidate[2]
+    if (!dot.isFinite()) {
+        return true
+    }
+    return dot < dotThreshold
 }
 
 /**

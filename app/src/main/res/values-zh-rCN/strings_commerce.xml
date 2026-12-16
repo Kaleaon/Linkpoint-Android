@@ -165,7 +165,11 @@
     <string name="transactions_daily_budget_title">每日 L$ 预算</string>
     <string name="transactions_export_csv">导出 CSV</string>
     <string name="transactions_export_csv_failed">CSV 导出失败：%1$s</string>
-    <string name="transactions_export_csv_success">已将 %1$d 条交易导出为 CSV。</string>
+    <string name="transactions_export_csv_open_error">无法打开 CSV 目标位置</string>
+    <plurals name="transactions_export_csv_success">
+        <item quantity="other">已将 %1$d 条交易导出为 CSV。</item>
+    </plurals>
+    <string name="transactions_export_csv_unknown_error">未知错误</string>
     <string name="transactions_guardrails_button">消费护栏</string>
     <string name="transactions_guardrails_daily_cap_label">每日消费上限（L$，0 = 关闭）</string>
     <string name="transactions_guardrails_duplicate_window_label">重复付款提醒窗口（秒，0 = 关闭）</string>

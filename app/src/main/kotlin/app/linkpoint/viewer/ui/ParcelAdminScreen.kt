@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,6 +97,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
@@ -810,13 +810,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_landing_title))
-                                Row(
-                                    modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                        .selectableGroup(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ThemedFlowActionRow(
+                                    modifier = Modifier.selectableGroup(),
+                                    horizontalSpacing = 6.dp,
                                 ) {
                                     ThemedChip(
                                         selected = landingType == ParcelLandingType.NONE,
@@ -1462,13 +1458,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Row(
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ThemedFlowActionRow(
+                                modifier = Modifier.selectableGroup(),
+                                horizontalSpacing = 6.dp,
                             ) {
                                 for (act in TerraformAction.entries) {
                                     ThemedChip(
