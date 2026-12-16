@@ -264,6 +264,66 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"job {job_id}", result.stderr)
                 self.assertIn("must declare needs: [preflight]", result.stderr)
 
+    def test_passes_when_verify_gate_uses_not_cancelled(self) -> None:
+        fixture = self._create_repo_fixture()
+        workflow_path = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        self.assertIn("    if: ${{ !cancelled() }}\n", content)
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+
+    def test_fails_when_verify_gate_uses_always(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "  verify-gate:\n"
+            "    name: Verify Gate\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation]\n"
+            "    if: ${{ !cancelled() }}\n"
+        )
+        replacement = (
+            "  verify-gate:\n"
+            "    name: Verify Gate\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation]\n"
+            "    if: always()\n"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("job verify-gate", result.stderr)
+        self.assertIn("!cancelled()", result.stderr)
+
+    def test_fails_when_verify_gate_omits_if_condition(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "  verify-gate:\n"
+            "    name: Verify Gate\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation]\n"
+            "    if: ${{ !cancelled() }}\n"
+        )
+        replacement = (
+            "  verify-gate:\n"
+            "    name: Verify Gate\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation]\n"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("job verify-gate", result.stderr)
+        self.assertIn("!cancelled()", result.stderr)
+
     def test_passes_with_current_refresh_verification_workflow(self) -> None:
         fixture = self._create_repo_fixture()
         workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
@@ -606,6 +666,54 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("sensitive-paths.json: categories must be a non-empty object", result.stderr)
 
+    def test_fails_when_required_build_action_helper_or_revyl_path_is_removed(self) -> None:
+        required_patterns = (
+            ".github/actions/",
+            ".revyl/",
+            "build.gradle.kts",
+            "settings.gradle.kts",
+            "gradlew",
+            "gradlew.bat",
+            "gradle/wrapper/",
+            "core/build.gradle.kts",
+            "mockgrid/build.gradle.kts",
+            "tools/opensim/",
+            "tools/compile_materials.sh",
+        )
+        for pattern in required_patterns:
+            with self.subTest(removed_from="sensitive-paths.json", pattern=pattern):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                policy_path = fixture / ".github/sensitive-paths.json"
+                policy = json.loads(policy_path.read_text(encoding="utf-8"))
+                sec_paths = policy["categories"]["security"]["paths"]
+                self.assertIn(pattern, sec_paths)
+                sec_paths.remove(pattern)
+                policy_path.write_text(json.dumps(policy, indent=2) + "\n", encoding="utf-8")
+
+                codeowners_path = fixture / ".github/CODEOWNERS"
+                co_line = f"/{pattern} @Kaleaon\n"
+                co_content = codeowners_path.read_text(encoding="utf-8")
+                self.assertIn(co_line, co_content)
+                codeowners_path.write_text(co_content.replace(co_line, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f'sensitive-paths.json: security category must protect "{pattern}"',
+                    result.stderr,
+                )
+
+        # Also verify removing a newly added pattern from CODEOWNERS alone fails parity check.
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        codeowners_path = fixture / ".github/CODEOWNERS"
+        co_content = codeowners_path.read_text(encoding="utf-8")
+        self.assertIn("/.revyl/ @Kaleaon\n", co_content)
+        codeowners_path.write_text(co_content.replace("/.revyl/ @Kaleaon\n", "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('CODEOWNERS: missing pattern "/.revyl/"', result.stderr)
+
     def test_fails_when_audit_open_prs_reintroduces_hardcoded_protected_paths(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
         audit_path = fixture / "tools/ci/audit_open_prs.py"
@@ -743,6 +851,87 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             'shared-branches-protection.json: missing required rule "non_fast_forward"',
             result.stderr,
         )
+
+    def test_fails_when_sync_branches_ruleset_omits_required_ref(self) -> None:
+        for required_ref in ("refs/heads/import-build", "refs/heads/tests-only"):
+            with self.subTest(required_ref=required_ref):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
+                data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+                data["conditions"]["ref_name"]["include"] = [
+                    ref for ref in data["conditions"]["ref_name"]["include"] if ref != required_ref
+                ]
+                ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f'sync-branches-protection.json: ref_name.include missing "{required_ref}"',
+                    result.stderr,
+                )
+
+    def test_fails_when_sync_branches_ruleset_omits_deletion_rule(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
+        data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        data["rules"] = []
+        ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            'sync-branches-protection.json: missing required rule "deletion"',
+            result.stderr,
+        )
+
+    def test_fails_when_sync_branches_ruleset_has_non_empty_bypass_actors(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
+        data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        data["bypass_actors"] = [
+            {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}
+        ]
+        ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "sync-branches-protection.json: bypass_actors must be empty",
+            result.stderr,
+        )
+
+    def test_fails_when_sync_branches_ruleset_includes_pull_request_or_non_fast_forward(self) -> None:
+        for forbidden_rule in ("pull_request", "non_fast_forward"):
+            with self.subTest(forbidden_rule=forbidden_rule):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                ruleset_path = fixture / ".github/rulesets/sync-branches-protection.json"
+                data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+                data["rules"].append({"type": forbidden_rule})
+                ruleset_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f'sync-branches-protection.json: must exclude rule "{forbidden_rule}"',
+                    result.stderr,
+                )
+
+    def test_fails_when_prune_script_omits_sync_branch_from_base_protected(self) -> None:
+        for branch_name in ("import-build", "tests-only"):
+            with self.subTest(branch_name=branch_name):
+                fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+                prune_path = fixture / "tools/ci/prune_merged_branches.py"
+                content = prune_path.read_text(encoding="utf-8")
+                target = f'        "{branch_name}",\n'
+                self.assertIn(target, content)
+                prune_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f'tools/ci/prune_merged_branches.py: BASE_PROTECTED_BRANCHES missing "{branch_name}"',
+                    result.stderr,
+                )
 
     def test_fails_when_coderabbit_disables_request_changes_workflow(self) -> None:
         fixture = self._create_repo_fixture()
