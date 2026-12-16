@@ -67,7 +67,11 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
@@ -79,8 +83,30 @@ internal data class InventoryShareCandidateEvaluation(
     val blockedReason: String?,
 )
 
+/** Validation result for a candidate inventory item inside [GroupNoticeAttachmentPickerSheet]. */
+internal data class GroupNoticeAttachmentEvaluation(
+    val canAttach: Boolean,
+    val blockedReason: String?,
+)
+
+/** Row-level item eligibility projection for the shared [InventoryPickerBrowserContent]. */
+private data class InventoryPickerItemPresentation(
+    val isEligible: Boolean,
+    val blockedReason: String?,
+)
+
+/** Row-level folder action projection for the shared [InventoryPickerBrowserContent]. */
+private data class InventoryPickerFolderAction(
+    val canTrigger: Boolean,
+    val enabled: Boolean,
+    val blockedReason: String?,
+    val contentDescription: String,
+    val onClick: () -> Unit,
+)
+
 /**
- * Pure, JVM-testable filtering and validation logic for [InventorySharePickerSheet].
+ * Pure, JVM-testable filtering and validation logic for [InventorySharePickerSheet] and
+ * [GroupNoticeAttachmentPickerSheet].
  */
 internal object InventorySharePickerLogic {
     /** True when the picker is allowed to send inventory offers to [recipientId]. */
@@ -90,8 +116,19 @@ internal object InventorySharePickerLogic {
         recipientId: UUID,
     ): Boolean = isConnected && recipientId != Messages.NULL_UUID && recipientId != selfId
 
+    /** Resolves direct child folders and direct items inside [currentFolderId] without scanning other folders. */
+    fun browseFolderEntries(
+        state: InventoryState,
+        currentFolderId: UUID,
+    ): InventoryVisibleEntries = InventoryVisibleEntries(
+        isGlobalSearch = false,
+        folders = state.children(currentFolderId),
+        items = state.items[currentFolderId].orEmpty()
+            .sortedBy { it.name.lowercase(Locale.ROOT) },
+    )
+
     /**
-     * Resolves visible folders and items for [InventorySharePickerSheet]:
+     * Resolves visible folders and items for inventory pickers:
      * - When [query] is blank, shows direct child folders and direct items inside [currentFolderId].
      * - When [query] is non-blank, searches across all loaded folders (excluding root) and items.
      */
@@ -102,12 +139,7 @@ internal object InventorySharePickerLogic {
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         return if (trimmed.isEmpty()) {
-            InventoryVisibleEntries(
-                isGlobalSearch = false,
-                folders = state.children(currentFolderId),
-                items = state.items[currentFolderId].orEmpty()
-                    .sortedBy { it.name.lowercase(Locale.ROOT) },
-            )
+            browseFolderEntries(state, currentFolderId)
         } else {
             val needle = trimmed.lowercase(Locale.ROOT)
             val matchingFolders = state.folders.values
@@ -130,6 +162,32 @@ internal object InventorySharePickerLogic {
                 items = matchingItems,
             )
         }
+    }
+
+    /** Runs [filterEntries] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
+    suspend fun filterEntriesOffMainThread(
+        state: InventoryState,
+        currentFolderId: UUID,
+        query: String,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ): InventoryVisibleEntries = withContext(dispatcher) {
+        filterEntries(
+            state = state,
+            currentFolderId = currentFolderId,
+            query = query,
+        )
+    }
+
+    /** Evaluates whether [item] can be attached to a group notice using [InventoryActionLogic] rules. */
+    fun evaluateGroupNoticeAttachment(
+        state: InventoryState,
+        item: InventoryItem,
+    ): GroupNoticeAttachmentEvaluation {
+        val blockedReason = InventoryActionLogic.groupNoticeAttachmentValidationError(state, item)
+        return GroupNoticeAttachmentEvaluation(
+            canAttach = blockedReason == null,
+            blockedReason = blockedReason,
+        )
     }
 
     /** Evaluates whether [item] can be offered to another resident using [InventoryActionLogic] rules. */
@@ -200,6 +258,7 @@ internal fun InventorySharePickerSheet(
 ) {
     val session = host.session
     val inv by session.inventory.collectAsState()
+    val crawlProgress by session.inventoryCrawlProgress.collectAsState()
     val sessionState by session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -234,8 +293,100 @@ internal fun InventorySharePickerSheet(
             },
             onDismiss = onDismiss,
             searchFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
+            isCrawling = crawlProgress.isCrawling,
         )
     }
+}
+
+/**
+ * Modal bottom sheet backed by `session.inventory` for picking a single Copy + Transfer inventory
+ * item to attach to a group notice from [PostGroupNoticeDialog].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun GroupNoticeAttachmentPickerSheet(
+    host: ViewerHost,
+    onSelectItem: (InventoryItem) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val session = host.session
+    val inv by session.inventory.collectAsState()
+    val crawlProgress by session.inventoryCrawlProgress.collectAsState()
+    val sessionState by session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val title = stringResource(R.string.group_notice_attachment_picker_title)
+
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        paneTitleText = title,
+        modifier = modifier.testTag("group_notice_attachment_picker_sheet"),
+    ) {
+        GroupNoticeAttachmentPickerSheetContent(
+            inv = inv,
+            isConnected = isConnected,
+            onFetchFolder = { folderId -> session.fetchInventoryFolder(folderId) },
+            onSelectItem = onSelectItem,
+            onDismiss = onDismiss,
+            searchFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
+            isCrawling = crawlProgress.isCrawling,
+        )
+    }
+}
+
+@Composable
+internal fun GroupNoticeAttachmentPickerSheetContent(
+    inv: InventoryState,
+    isConnected: Boolean,
+    onFetchFolder: suspend (UUID) -> Unit,
+    onSelectItem: (InventoryItem) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    searchFieldModifier: Modifier = Modifier,
+    isCrawling: Boolean = false,
+) {
+    var inlineFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+    val title = stringResource(R.string.group_notice_attachment_picker_title)
+    val closeCd = stringResource(R.string.group_notice_attachment_picker_close_cd)
+
+    InventoryPickerBrowserContent(
+        inv = inv,
+        isConnected = isConnected,
+        isCrawling = isCrawling,
+        title = title,
+        closeContentDescription = closeCd,
+        testTagPrefix = "group_notice_attachment_picker",
+        guardMessage = null,
+        inlineFeedback = inlineFeedback,
+        onDismissInlineFeedback = { inlineFeedback = AsyncActionFeedback.Idle },
+        onFetchFolder = onFetchFolder,
+        onDismiss = onDismiss,
+        itemActionEnabled = true,
+        evaluateItem = { item ->
+            val eval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(inv, item)
+            InventoryPickerItemPresentation(
+                isEligible = eval.canAttach,
+                blockedReason = eval.blockedReason,
+            )
+        },
+        onItemClick = { item ->
+            val eval = InventorySharePickerLogic.evaluateGroupNoticeAttachment(inv, item)
+            if (eval.canAttach) {
+                inlineFeedback = AsyncActionFeedback.Idle
+                onSelectItem(item)
+                onDismiss()
+            } else {
+                inlineFeedback = AsyncActionFeedback.Error(
+                    eval.blockedReason ?: "Group notice attachments require Copy and Transfer permissions.",
+                )
+            }
+        },
+        folderActionFor = null,
+        modifier = modifier,
+        searchFieldModifier = searchFieldModifier,
+    )
 }
 
 @Composable
@@ -253,20 +404,18 @@ internal fun InventorySharePickerSheetContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     searchFieldModifier: Modifier = Modifier,
+    isCrawling: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val title = stringResource(R.string.inventory_share_picker_title, recipientName)
+    val closeCd = stringResource(R.string.inventory_share_picker_close_cd)
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val invalidRecipientMsg = stringResource(R.string.inventory_share_picker_invalid_recipient)
     val shareFailedMsg = stringResource(R.string.inventory_share_failed)
     val subtreeLoadFailedMsg = stringResource(R.string.inventory_share_subtree_load_failed)
 
-    var currentFolderId by remember(inv.rootId) { mutableStateOf(inv.rootId) }
-    var searchQuery by remember { mutableStateOf("") }
-    var loadingFolder by remember { mutableStateOf(false) }
-    var refreshNonce by remember { mutableIntStateOf(0) }
     var sending by remember { mutableStateOf(false) }
     var inlineFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var pendingTarget by remember { mutableStateOf<InventoryTarget?>(null) }
@@ -281,36 +430,6 @@ internal fun InventorySharePickerSheetContent(
         recipientId == Messages.NULL_UUID || recipientId == selfId -> invalidRecipientMsg
         else -> null
     }
-
-    LaunchedEffect(currentFolderId, refreshNonce, isConnected) {
-        if (!isConnected) return@LaunchedEffect
-        val folderId = currentFolderId ?: return@LaunchedEffect
-        val shouldFetch = refreshNonce > 0 || folderId !in inv.loaded
-        if (!shouldFetch) return@LaunchedEffect
-        loadingFolder = true
-        try {
-            onFetchFolder(folderId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Best-effort folder load; empty state remains actionable.
-        } finally {
-            loadingFolder = false
-        }
-    }
-
-    val activeFolderId = currentFolderId ?: inv.rootId
-    val visible = remember(inv, activeFolderId, searchQuery) {
-        if (activeFolderId == null) {
-            InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
-        } else {
-            InventorySharePickerLogic.filterEntries(inv, activeFolderId, searchQuery)
-        }
-    }
-    val breadcrumbs = remember(inv, activeFolderId) {
-        if (activeFolderId == null) emptyList() else BuildStudioTextureLogic.breadcrumbPath(inv, activeFolderId)
-    }
-    val parentFolderId = activeFolderId?.let { inv.folders[it]?.parentId }
 
     fun dispatchItemShare(item: InventoryItem) {
         if (guardMessage != null) {
@@ -547,6 +666,180 @@ internal fun InventorySharePickerSheetContent(
         }
     }
 
+    InventoryPickerBrowserContent(
+        inv = inv,
+        isConnected = isConnected,
+        isCrawling = isCrawling,
+        title = title,
+        closeContentDescription = closeCd,
+        testTagPrefix = "inventory_share_picker",
+        guardMessage = guardMessage,
+        inlineFeedback = inlineFeedback,
+        onDismissInlineFeedback = { inlineFeedback = AsyncActionFeedback.Idle },
+        onFetchFolder = onFetchFolder,
+        onDismiss = onDismiss,
+        itemActionEnabled = recipientEligible && !sending,
+        evaluateItem = { item ->
+            val eval = InventorySharePickerLogic.evaluateItem(inv, item)
+            InventoryPickerItemPresentation(
+                isEligible = eval.canShare,
+                blockedReason = eval.blockedReason,
+            )
+        },
+        onItemClick = { item ->
+            if (!sending) {
+                val itemEval = InventorySharePickerLogic.evaluateItem(inv, item)
+                if (guardMessage != null) {
+                    inlineFeedback = AsyncActionFeedback.Error(guardMessage)
+                } else if (!itemEval.canShare) {
+                    inlineFeedback = AsyncActionFeedback.Error(
+                        itemEval.blockedReason ?: shareFailedMsg,
+                    )
+                } else if (itemEval.requiresNoCopyConfirm) {
+                    inlineFeedback = AsyncActionFeedback.Idle
+                    pendingTarget = InventoryTarget.Item(item)
+                } else {
+                    inlineFeedback = AsyncActionFeedback.Idle
+                    dispatchItemShare(item)
+                }
+            }
+        },
+        folderActionFor = { folder ->
+            val folderEval = InventorySharePickerLogic.evaluateFolder(inv, folder)
+            InventoryPickerFolderAction(
+                canTrigger = folderEval.canShare && recipientEligible,
+                enabled = !sending && recipientEligible,
+                blockedReason = if (!folderEval.canShare) folderEval.blockedReason else null,
+                contentDescription = context.getString(
+                    R.string.inventory_share_picker_folder_share_cd,
+                    folder.name,
+                ),
+                onClick = {
+                    if (folderEval.canShare) {
+                        inlineFeedback = AsyncActionFeedback.Idle
+                        pendingTarget = InventoryTarget.Folder(folder)
+                    } else {
+                        inlineFeedback = AsyncActionFeedback.Error(
+                            folderEval.blockedReason ?: shareFailedMsg,
+                        )
+                    }
+                },
+            )
+        },
+        modifier = modifier,
+        searchFieldModifier = searchFieldModifier,
+    )
+}
+
+/**
+ * Shared folder-browsable, off-main-thread searchable inventory browser core reused by
+ * [InventorySharePickerSheetContent] (1-to-1 item/folder sharing) and
+ * [GroupNoticeAttachmentPickerSheetContent] (single-item group notice attachments).
+ */
+@Composable
+private fun InventoryPickerBrowserContent(
+    inv: InventoryState,
+    isConnected: Boolean,
+    isCrawling: Boolean,
+    title: String,
+    closeContentDescription: String,
+    testTagPrefix: String,
+    guardMessage: String?,
+    inlineFeedback: AsyncActionFeedback,
+    onDismissInlineFeedback: () -> Unit,
+    onFetchFolder: suspend (UUID) -> Unit,
+    onDismiss: () -> Unit,
+    itemActionEnabled: Boolean,
+    evaluateItem: (InventoryItem) -> InventoryPickerItemPresentation,
+    onItemClick: (InventoryItem) -> Unit,
+    folderActionFor: ((InventoryFolder) -> InventoryPickerFolderAction)?,
+    modifier: Modifier = Modifier,
+    searchFieldModifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+
+    var currentFolderId by remember(inv.rootId) { mutableStateOf(inv.rootId) }
+    var searchQuery by remember { mutableStateOf("") }
+    var loadingFolder by remember { mutableStateOf(false) }
+    var refreshNonce by remember { mutableIntStateOf(0) }
+    var asyncSearchVisible by remember { mutableStateOf<InventoryVisibleEntries?>(null) }
+    var lastSearchQuery by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+
+    LaunchedEffect(currentFolderId, refreshNonce, isConnected) {
+        if (!isConnected) return@LaunchedEffect
+        val folderId = currentFolderId ?: return@LaunchedEffect
+        val shouldFetch = refreshNonce > 0 || folderId !in inv.loaded
+        if (!shouldFetch) return@LaunchedEffect
+        loadingFolder = true
+        try {
+            onFetchFolder(folderId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Best-effort folder load; empty state remains actionable.
+        } finally {
+            loadingFolder = false
+        }
+    }
+
+    val activeFolderId = currentFolderId ?: inv.rootId
+    val trimmedQuery = searchQuery.trim()
+    val isSearchMode = trimmedQuery.isNotEmpty()
+
+    val browseVisible = remember(inv, activeFolderId, isSearchMode) {
+        if (isSearchMode || activeFolderId == null) {
+            InventoryVisibleEntries(isGlobalSearch = false, folders = emptyList(), items = emptyList())
+        } else {
+            InventorySharePickerLogic.browseFolderEntries(inv, activeFolderId)
+        }
+    }
+
+    LaunchedEffect(inv, activeFolderId, trimmedQuery, isCrawling) {
+        if (trimmedQuery.isEmpty() || activeFolderId == null) {
+            asyncSearchVisible = null
+            lastSearchQuery = ""
+            searching = false
+            return@LaunchedEffect
+        }
+        val queryChanged = trimmedQuery != lastSearchQuery
+        lastSearchQuery = trimmedQuery
+        searching = true
+        try {
+            val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+                queryChanged = queryChanged,
+                isCrawling = isCrawling,
+                hasPreviousResult = asyncSearchVisible != null,
+            )
+            if (debounceMs > 0L) {
+                delay(debounceMs)
+            }
+            asyncSearchVisible = InventorySharePickerLogic.filterEntriesOffMainThread(
+                state = inv,
+                currentFolderId = activeFolderId,
+                query = trimmedQuery,
+                dispatcher = Dispatchers.Default,
+            )
+        } finally {
+            searching = false
+        }
+    }
+
+    val visible = if (isSearchMode) {
+        asyncSearchVisible ?: InventoryVisibleEntries(
+            isGlobalSearch = true,
+            folders = emptyList(),
+            items = emptyList(),
+        )
+    } else {
+        browseVisible
+    }
+
+    val breadcrumbs = remember(inv, activeFolderId) {
+        if (activeFolderId == null) emptyList() else BuildStudioTextureLogic.breadcrumbPath(inv, activeFolderId)
+    }
+    val parentFolderId = activeFolderId?.let { inv.folders[it]?.parentId }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -573,11 +866,11 @@ internal fun InventorySharePickerSheetContent(
                 onClick = onDismiss,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("inventory_share_picker_close"),
+                    .testTag("${testTagPrefix}_close"),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.inventory_share_picker_close_cd),
+                    contentDescription = closeContentDescription,
                     tint = cs.onSurfaceVariant,
                 )
             }
@@ -586,13 +879,13 @@ internal fun InventorySharePickerSheetContent(
         if (guardMessage != null) {
             LinkpointInlineStatusBanner(
                 feedback = AsyncActionFeedback.Error(guardMessage),
-                testTag = "inventory_share_picker_guard_banner",
+                testTag = "${testTagPrefix}_guard_banner",
             )
         } else {
             LinkpointInlineStatusBanner(
                 feedback = inlineFeedback,
-                onDismiss = { inlineFeedback = AsyncActionFeedback.Idle },
-                testTag = "inventory_share_picker_feedback_banner",
+                onDismiss = onDismissInlineFeedback,
+                testTag = "${testTagPrefix}_feedback_banner",
             )
         }
 
@@ -605,7 +898,7 @@ internal fun InventorySharePickerSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(searchFieldModifier)
-                .testTag("inventory_share_picker_search"),
+                .testTag("${testTagPrefix}_search"),
         )
 
         if (!visible.isGlobalSearch && activeFolderId != null) {
@@ -619,7 +912,7 @@ internal fun InventorySharePickerSheetContent(
                         onClick = { currentFolderId = parentFolderId },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_share_picker_up"),
+                            .testTag("${testTagPrefix}_up"),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -636,14 +929,16 @@ internal fun InventorySharePickerSheetContent(
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("${testTagPrefix}_breadcrumbs"),
                 )
                 ThemedIconButton(
                     enabled = isConnected,
                     onClick = { refreshNonce++ },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inventory_share_picker_refresh"),
+                        .testTag("${testTagPrefix}_refresh"),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Refresh,
@@ -661,11 +956,13 @@ internal fun InventorySharePickerSheetContent(
                 text = stringResource(R.string.world_build_studio_picker_loading),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.linkpointPoliteStatus(),
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("${testTagPrefix}_loading"),
             )
         }
 
-        if (visible.folders.isEmpty() && visible.items.isEmpty() && !loadingFolder) {
+        if (visible.folders.isEmpty() && visible.items.isEmpty() && !loadingFolder && !searching) {
             Surface(
                 color = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.small,
@@ -684,12 +981,12 @@ internal fun InventorySharePickerSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 380.dp)
-                    .testTag("inventory_share_picker_list"),
+                    .testTag("${testTagPrefix}_list"),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(visible.folders, key = { "folder_${it.id}" }) { folder ->
-                    val folderEval = remember(inv, folder) {
-                        InventorySharePickerLogic.evaluateFolder(inv, folder)
+                    val folderAction = remember(inv, folder, folderActionFor) {
+                        folderActionFor?.invoke(folder)
                     }
                     Surface(
                         color = cs.surfaceContainerLow,
@@ -698,12 +995,17 @@ internal fun InventorySharePickerSheetContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_share_picker_folder_${folder.id}"),
+                            .testTag("${testTagPrefix}_folder_${folder.id}"),
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                .padding(
+                                    start = 12.dp,
+                                    end = if (folderAction != null) 4.dp else 12.dp,
+                                    top = 4.dp,
+                                    bottom = 4.dp,
+                                ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -731,9 +1033,9 @@ internal fun InventorySharePickerSheetContent(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    if (!folderEval.canShare && folderEval.blockedReason != null) {
+                                    if (folderAction?.blockedReason != null) {
                                         Text(
-                                            text = folderEval.blockedReason,
+                                            text = folderAction.blockedReason,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = cs.onSurfaceVariant,
                                             maxLines = 1,
@@ -742,70 +1044,48 @@ internal fun InventorySharePickerSheetContent(
                                     }
                                 }
                             }
-                            ThemedIconButton(
-                                enabled = !sending && recipientEligible,
-                                onClick = {
-                                    if (folderEval.canShare) {
-                                        inlineFeedback = AsyncActionFeedback.Idle
-                                        pendingTarget = InventoryTarget.Folder(folder)
-                                    } else {
-                                        inlineFeedback = AsyncActionFeedback.Error(
-                                            folderEval.blockedReason ?: shareFailedMsg,
-                                        )
-                                    }
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("inventory_share_picker_share_folder_${folder.id}"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Share,
-                                    contentDescription = stringResource(
-                                        R.string.inventory_share_picker_folder_share_cd,
-                                        folder.name,
-                                    ),
-                                    tint = if (folderEval.canShare && recipientEligible) {
-                                        cs.primary
-                                    } else {
-                                        cs.onSurfaceVariant.copy(alpha = 0.45f)
-                                    },
-                                )
+                            if (folderAction != null) {
+                                ThemedIconButton(
+                                    enabled = folderAction.enabled,
+                                    onClick = folderAction.onClick,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("${testTagPrefix}_share_folder_${folder.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Share,
+                                        contentDescription = folderAction.contentDescription,
+                                        tint = if (folderAction.canTrigger) {
+                                            cs.primary
+                                        } else {
+                                            cs.onSurfaceVariant.copy(alpha = 0.45f)
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
                 items(visible.items, key = { "item_${it.id}" }) { item ->
-                    val itemEval = remember(inv, item) {
-                        InventorySharePickerLogic.evaluateItem(inv, item)
+                    val itemEval = remember(inv, item, evaluateItem) {
+                        evaluateItem(item)
                     }
-                    val actionable = itemEval.canShare && recipientEligible && !sending
+                    val actionable = itemEval.isEligible && itemActionEnabled
                     Surface(
-                        color = if (itemEval.canShare) cs.surfaceContainerHigh else cs.surfaceContainerLow,
+                        color = if (itemEval.isEligible) cs.surfaceContainerHigh else cs.surfaceContainerLow,
                         shape = MaterialTheme.shapes.small,
                         border = BorderStroke(
                             1.dp,
-                            cs.outlineVariant.copy(alpha = if (itemEval.canShare) 0.45f else 0.25f),
+                            cs.outlineVariant.copy(alpha = if (itemEval.isEligible) 0.45f else 0.25f),
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .clickable(enabled = !sending, role = Role.Button) {
-                                if (guardMessage != null) {
-                                    inlineFeedback = AsyncActionFeedback.Error(guardMessage)
-                                } else if (!itemEval.canShare) {
-                                    inlineFeedback = AsyncActionFeedback.Error(
-                                        itemEval.blockedReason ?: shareFailedMsg,
-                                    )
-                                } else if (itemEval.requiresNoCopyConfirm) {
-                                    inlineFeedback = AsyncActionFeedback.Idle
-                                    pendingTarget = InventoryTarget.Item(item)
-                                } else {
-                                    inlineFeedback = AsyncActionFeedback.Idle
-                                    dispatchItemShare(item)
-                                }
+                            .clickable(role = Role.Button) {
+                                onItemClick(item)
                             }
-                            .testTag("inventory_share_picker_item_${item.id}"),
+                            .testTag("${testTagPrefix}_item_${item.id}"),
                     ) {
                         Row(
                             modifier = Modifier
@@ -823,7 +1103,7 @@ internal fun InventorySharePickerSheetContent(
                                 Text(
                                     text = item.name,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = if (itemEval.canShare) cs.onSurface else cs.onSurfaceVariant,
+                                    color = if (itemEval.isEligible) cs.onSurface else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -831,7 +1111,7 @@ internal fun InventorySharePickerSheetContent(
                                     text = itemEval.blockedReason
                                         ?: InventoryActionLogic.permissionSummary(item),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (itemEval.canShare) cs.onSurfaceVariant else cs.error,
+                                    color = if (itemEval.isEligible) cs.onSurfaceVariant else cs.error,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -844,7 +1124,7 @@ internal fun InventorySharePickerSheetContent(
     }
 }
 
-private fun sharePickerIconForAssetType(assetType: Int): ImageVector = when (assetType) {
+internal fun sharePickerIconForAssetType(assetType: Int): ImageVector = when (assetType) {
     InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
     InventoryActionLogic.ASSET_MATERIAL -> Icons.Filled.Layers
     InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place

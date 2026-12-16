@@ -227,6 +227,8 @@
         <item quantity="other">Pospuesto %1$d min</item>
     </plurals>
     <string name="group_mute_status_until_relog">Hasta reiniciar sesión</string>
+    <string name="group_notice_attachment_picker_close_cd">Cerrar el selector de adjuntos</string>
+    <string name="group_notice_attachment_picker_title">Adjuntar artículo del inventario</string>
     <string name="group_post_notice_attachment_label">Adjunto del inventario (opcional)</string>
     <string name="group_post_notice_attachment_none">Ninguno</string>
     <string name="group_post_notice_body">Mensaje</string>

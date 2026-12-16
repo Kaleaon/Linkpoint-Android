@@ -233,6 +233,8 @@
         <item quantity="other">مؤجّل %1$d د</item>
     </plurals>
     <string name="group_mute_status_until_relog">حتى إعادة الدخول</string>
+    <string name="group_notice_attachment_picker_close_cd">إغلاق منتقي المرفقات</string>
+    <string name="group_notice_attachment_picker_title">إرفاق عنصر من المخزون</string>
     <string name="group_post_notice_attachment_label">ملحق المخزون (اختياري)</string>
     <string name="group_post_notice_attachment_none">لا شيء</string>
     <string name="group_post_notice_body">الرسالة</string>

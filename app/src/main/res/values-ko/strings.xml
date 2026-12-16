@@ -223,6 +223,8 @@
         <item quantity="other">일시 중지 %1$d분</item>
     </plurals>
     <string name="group_mute_status_until_relog">재로그인까지</string>
+    <string name="group_notice_attachment_picker_close_cd">첨부 파일 선택기 닫기</string>
+    <string name="group_notice_attachment_picker_title">인벤토리 항목 첨부</string>
     <string name="group_post_notice_attachment_label">Inventory 부착 (선택 사항)</string>
     <string name="group_post_notice_attachment_none">ᄋᄋᄋ</string>
     <string name="group_post_notice_body">의 의</string>

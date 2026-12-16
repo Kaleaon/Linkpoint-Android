@@ -228,6 +228,8 @@
         <item quantity="other">Snoozed %1$dm</item>
     </plurals>
     <string name="group_mute_status_until_relog">Until relog</string>
+    <string name="group_notice_attachment_picker_close_cd">Close attachment picker</string>
+    <string name="group_notice_attachment_picker_title">Attach Inventory Item</string>
     <string name="group_post_notice_attachment_label">Inventory Attachment (Optional)</string>
     <string name="group_post_notice_attachment_none">None</string>
     <string name="group_post_notice_body">Message</string>

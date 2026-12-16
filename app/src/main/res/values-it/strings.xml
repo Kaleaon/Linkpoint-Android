@@ -227,6 +227,8 @@
         <item quantity="other">Sospesa %1$d min</item>
     </plurals>
     <string name="group_mute_status_until_relog">Fino al riaccesso</string>
+    <string name="group_notice_attachment_picker_close_cd">Chiudi selettore allegato</string>
+    <string name="group_notice_attachment_picker_title">Allega elemento dell’inventario</string>
     <string name="group_post_notice_attachment_label">Allegato inventario (facoltativo)</string>
     <string name="group_post_notice_attachment_none">Nessuno</string>
     <string name="group_post_notice_body">Messaggio</string>

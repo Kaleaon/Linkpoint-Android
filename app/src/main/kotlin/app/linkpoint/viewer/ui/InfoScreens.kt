@@ -6338,36 +6338,49 @@ private fun PostGroupNoticeDialog(
     onDismiss: () -> Unit,
 ) {
     val inv by host.session.inventory.collectAsState()
-    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
-    val hasAttachableItems = remember(inv.items) {
-        inv.items.values.any { it.isNotEmpty() }
+    PostGroupNoticeDialogContent(
+        inv = inv,
+        onSendNotice = { subject, body, attachment ->
+            val _ = runCatching {
+                host.session.sendGroupNotice(
+                    groupId = group.id,
+                    subject = subject,
+                    body = body,
+                    attachment = attachment,
+                )
+            }
+        },
+        onDismiss = onDismiss,
+        inputModifier = Modifier.worldTextInputFocus(host.worldInput),
+        attachmentPickerSheet = { onSelectItem, onDismissPicker ->
+            GroupNoticeAttachmentPickerSheet(
+                host = host,
+                onSelectItem = onSelectItem,
+                onDismiss = onDismissPicker,
+            )
+        },
+    )
+}
+
+@Composable
+internal fun PostGroupNoticeDialogContent(
+    inv: InventoryState,
+    onSendNotice: (subject: String, body: String, attachment: InventoryItem?) -> Unit,
+    onDismiss: () -> Unit,
+    attachmentPickerSheet: @Composable (
+        onSelectItem: (InventoryItem) -> Unit,
+        onDismissPicker: () -> Unit,
+    ) -> Unit,
+    modifier: Modifier = Modifier,
+    inputModifier: Modifier = Modifier,
+) {
+    val hasAttachableItems = remember(inv.rootId, inv.folders, inv.items) {
+        inv.rootId != null || inv.folders.isNotEmpty() || inv.items.values.any { it.isNotEmpty() }
     }
     var subject by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var selectedItem by remember { mutableStateOf<InventoryItem?>(null) }
     var pickerExpanded by remember { mutableStateOf(false) }
-    var attachableItems by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
-    var hasLoadedAttachableItems by remember { mutableStateOf(false) }
-    LaunchedEffect(pickerExpanded, inv.items) {
-        if (!pickerExpanded) {
-            hasLoadedAttachableItems = false
-            return@LaunchedEffect
-        }
-        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
-            queryChanged = false,
-            isCrawling = crawlProgress.isCrawling,
-            hasPreviousResult = hasLoadedAttachableItems,
-        )
-        if (debounceMs > 0L) {
-            delay(debounceMs)
-        }
-        attachableItems = InventoryActionLogic.selectTopAttachableItemsOffMainThread(
-            items = inv.items,
-            limit = 100,
-            dispatcher = Dispatchers.Default,
-        )
-        hasLoadedAttachableItems = true
-    }
     var validationError by remember { mutableStateOf<String?>(null) }
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
     val cs = MaterialTheme.colorScheme
@@ -6376,27 +6389,30 @@ private fun PostGroupNoticeDialog(
         title = stringResource(R.string.group_post_notice_title),
         onDismissRequest = onDismiss,
         scrollableBody = false,
+        modifier = modifier,
         confirmButton = {
             ThemedButton(
                 onClick = {
                     if (subject.trim().isEmpty()) {
                         validationError = emptySubjectMsg
                     } else {
-                        val _ = runCatching {
-                            host.session.sendGroupNotice(
-                                groupId = group.id,
-                                subject = subject,
-                                body = body,
-                                attachment = selectedItem,
-                            )
-                        }
+                        onSendNotice(subject, body, selectedItem)
                         onDismiss()
                     }
                 },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_post_notice_send"),
             ) { Text(stringResource(R.string.group_post_notice_send)) }
         },
         dismissButton = {
-            ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_post_notice_cancel"),
+            ) { Text(stringResource(R.string.action_cancel)) }
         },
     ) {
         Column(
@@ -6411,7 +6427,10 @@ private fun PostGroupNoticeDialog(
                 },
                 label = { Text(stringResource(R.string.group_post_notice_subject)) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(inputModifier)
+                    .testTag("group_post_notice_subject"),
             )
             ThemedTextField(
                 value = body,
@@ -6419,7 +6438,10 @@ private fun PostGroupNoticeDialog(
                 label = { Text(stringResource(R.string.group_post_notice_body)) },
                 minLines = 3,
                 maxLines = 6,
-                modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(inputModifier)
+                    .testTag("group_post_notice_body"),
             )
             Text(
                 text = stringResource(R.string.group_post_notice_attachment_label),
@@ -6431,42 +6453,45 @@ private fun PostGroupNoticeDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                selectedItem?.let { item ->
+                    Icon(
+                        imageVector = sharePickerIconForAssetType(item.assetType),
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
                 Text(
                     text = selectedItem?.name ?: stringResource(R.string.group_post_notice_attachment_none),
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("group_post_notice_attachment_name"),
                 )
                 if (selectedItem != null) {
-                    ThemedButton(onClick = { selectedItem = null }, variant = ThemedButtonVariant.TEXT) {
+                    ThemedButton(
+                        onClick = { selectedItem = null },
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("group_post_notice_clear_attachment"),
+                    ) {
                         Text(stringResource(R.string.group_post_notice_clear_attachment))
                     }
                 }
-                Box {
-                    ThemedButton(
-                        onClick = { pickerExpanded = true },
-                        enabled = hasAttachableItems,
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.group_post_notice_pick_attachment))
-                    }
-                    DropdownMenu(
-                        expanded = pickerExpanded,
-                        onDismissRequest = { pickerExpanded = false },
-                    ) {
-                        attachableItems.forEach { item ->
-                            ThemedDropdownMenuItem(
-                                text = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                onClick = {
-                                    selectedItem = item
-                                    pickerExpanded = false
-                                },
-                            )
-                        }
-                    }
+                ThemedButton(
+                    onClick = { pickerExpanded = true },
+                    enabled = hasAttachableItems,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_post_notice_pick_attachment"),
+                ) {
+                    Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.group_post_notice_pick_attachment))
                 }
             }
             if (!hasAttachableItems) {
@@ -6484,6 +6509,16 @@ private fun PostGroupNoticeDialog(
                 )
             }
         }
+    }
+
+    if (pickerExpanded) {
+        attachmentPickerSheet(
+            { item ->
+                selectedItem = item
+                pickerExpanded = false
+            },
+            { pickerExpanded = false },
+        )
     }
 }
 
