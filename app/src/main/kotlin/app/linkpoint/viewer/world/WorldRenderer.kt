@@ -31,14 +31,12 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
-import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
-import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
@@ -673,17 +671,6 @@ class WorldRenderer(
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
 
     private var lastLightRegionHandle = 0L
-    private val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(context).let { probed ->
-        DeviceMemoryProfile(
-            totalPhysicalRamBytes = if (memoryBudgetProfile.totalDeviceRamBytes > 0L) {
-                memoryBudgetProfile.totalDeviceRamBytes
-            } else {
-                probed.totalPhysicalRamBytes
-            },
-            isLowRamDevice = memoryBudgetProfile.isLowRamDevice || probed.isLowRamDevice,
-            maxJavaHeapBytes = minOf(memoryBudgetProfile.maxHeapBytes, probed.maxJavaHeapBytes),
-        )
-    }
     private val pendingTrim = PendingTrimSignal()
     private val pendingBudget = PendingBudgetSignal()
     private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
@@ -1046,13 +1033,14 @@ class WorldRenderer(
     /** Configure GPU texture VRAM cap and unified renderer cache budgets in megabytes. */
     override fun setVramBudgetMb(mb: Int) {
         if (destroyed) return
-        val budget = RenderMemoryBudget.forVramBudgetMb(mb, deviceMemoryProfile)
-        pendingBudget.request(budget)
-        sharedPool.configureDeviceMemory(
-            totalMemBytes = deviceMemoryProfile.totalPhysicalRamBytes,
-            isLowRamDevice = deviceMemoryProfile.isLowRamDevice,
+        val profile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+            vramBudgetMb = mb,
+            isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
         )
-        sharedPool.applyBudget(budget)
+        pendingBudget.request(profile)
+        sharedPool.applyBudgetProfile(profile)
     }
 
     /** Configure max avatar complexity (ARC) and per-avatar JellyDoll overrides. */
@@ -7178,9 +7166,9 @@ class WorldRenderer(
         )
         reclaimUnusedRetiredMaterials()
         val activeFaces = collectActiveGpuFaces()
-        primCache.resize(budget.maxPrimEntries, budget.maxPrimBytes, activeFaces)
-        meshCache.resize(budget.maxMeshEntries, budget.maxMeshBytes, activeFaces)
-        sculptCache.resize(budget.maxSculptEntries, budget.maxSculptBytes, activeFaces)
+        primCache.resize(budget.gpuPrimCacheEntries, budget.gpuPrimCacheBytes, activeFaces)
+        meshCache.resize(budget.gpuMeshCacheEntries, budget.gpuMeshCacheBytes, activeFaces)
+        sculptCache.resize(budget.gpuSculptCacheEntries, budget.gpuSculptCacheBytes, activeFaces)
         primCache.sweepPending(activeFaces) { it.destroy(engine) }
         meshCache.sweepPending(activeFaces) { it.destroy(engine) }
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
