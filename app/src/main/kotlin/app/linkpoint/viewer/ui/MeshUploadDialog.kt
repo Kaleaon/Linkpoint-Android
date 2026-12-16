@@ -1052,7 +1052,7 @@ fun AssetUploadScreen(
         if (targetFolderId != null) {
             inventory.folders[targetFolderId]?.name ?: "Current Folder"
         } else {
-            inventory.folders.values.firstOrNull { it.typeDefault == kind.defaultFolderType }?.name
+            inventory.personalSystemFolder(kind.defaultFolderType)?.name
                 ?: kind.defaultFolderLabel
         }
     }

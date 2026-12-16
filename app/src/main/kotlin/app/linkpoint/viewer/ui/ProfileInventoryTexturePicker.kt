@@ -84,8 +84,8 @@ internal fun InventoryTexturePickerDialog(
     var query by remember { mutableStateOf("") }
     var loadingFolder by remember { mutableStateOf(false) }
 
-    val texturesFolder = remember(inventory.folders) {
-        inventory.folders.values.firstOrNull { it.typeDefault == 0 }
+    val texturesFolder = remember(inventory) {
+        inventory.personalSystemFolder(0)
     }
 
     LaunchedEffect(texturesFolder?.id, inventory.loaded) {

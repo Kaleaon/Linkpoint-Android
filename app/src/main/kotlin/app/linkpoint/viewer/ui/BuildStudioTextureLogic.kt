@@ -189,7 +189,7 @@ internal object BuildStudioTextureLogic {
      * whose `typeDefault == assetType` (e.g., `0` Textures, `57` Materials), falling back
      * to [InventoryState.rootId].
      */
-    fun defaultFolderIdForAssetType(state: InventoryState, assetType: Int): UUID? = state.folders.values.firstOrNull { it.typeDefault == assetType }?.id ?: state.rootId
+    fun defaultFolderIdForAssetType(state: InventoryState, assetType: Int): UUID? = state.personalSystemFolderId(assetType) ?: state.rootId
 
     /** Resolves the real asset UUID for [item], unwrapping loaded `AT_LINK` items. */
     fun resolvePickerAssetId(state: InventoryState, item: InventoryItem): UUID? {
