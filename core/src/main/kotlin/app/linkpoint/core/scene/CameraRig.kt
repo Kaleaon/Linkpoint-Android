@@ -502,8 +502,14 @@ class CameraRig {
 
     /** Apply simulator-supplied sit camera offsets and optional forced mouselook from `AvatarSitResponse`. */
     fun applySitCamera(eyeOffset: Vec3, atOffset: Vec3, forceMouselook: Boolean) {
-        if (isMouselookForced()) {
+        val hasSitOffsets = eyeOffset != Vec3.ZERO || atOffset != Vec3.ZERO
+        if (hasSitOffsets) {
+            sitEyeOffset = eyeOffset
+            sitAtOffset = atOffset
+        } else {
             clearSitCamera()
+        }
+        if (isMouselookForced()) {
             mode = CameraMode.MOUSELOOK
             lockedYawOffset = 0f
             focusTarget = null
@@ -513,7 +519,6 @@ class CameraRig {
             return
         }
         if (forceMouselook) {
-            clearSitCamera()
             if (isMouselookAllowed()) {
                 mode = CameraMode.MOUSELOOK
                 lockedYawOffset = 0f
@@ -521,20 +526,19 @@ class CameraRig {
                 freeOffset = Vec3.ZERO
                 pitch = pitch.coerceIn(-1.2f, 1.2f)
             } else {
+                if (hasSitOffsets) {
+                    scriptedCameraSuspended = false
+                }
                 reconcileModeWithDistanceLimits()
                 clampDistance()
             }
-        } else if (eyeOffset != Vec3.ZERO || atOffset != Vec3.ZERO) {
-            sitEyeOffset = eyeOffset
-            sitAtOffset = atOffset
+        } else if (hasSitOffsets) {
             scriptedCameraSuspended = false
             mode = CameraMode.ORBIT
             focusTarget = null
             freeOffset = Vec3.ZERO
             lockedYawOffset = 0f
             clampDistance()
-        } else {
-            clearSitCamera()
         }
     }
 
@@ -548,12 +552,15 @@ class CameraRig {
 
     /** Apply an active scripted follow-camera parameter snapshot (or clear when null/inactive). */
     fun applyFollowCam(params: FollowCamParams?) {
+        val wasActive = followCam.isActive
+        val prevSourceId = followCam.activeParams?.sourceObjectId
         followCam.applyParams(params)
         if (params != null && params.active) {
-            if (scriptedCameraSuspended) {
+            val activatedOrSourceChanged = !wasActive || prevSourceId != params.sourceObjectId
+            if (activatedOrSourceChanged) {
                 followCam.resetIntegrator()
+                scriptedCameraSuspended = false
             }
-            scriptedCameraSuspended = false
         }
     }
 
@@ -614,14 +621,12 @@ class CameraRig {
     private fun reconcileModeWithDistanceLimits() {
         if (isMouselookForced()) {
             if (mode != CameraMode.MOUSELOOK) {
-                clearSitCamera()
                 mode = CameraMode.MOUSELOOK
                 lockedYawOffset = 0f
                 focusTarget = null
                 freeOffset = Vec3.ZERO
             }
         } else if (!isMouselookAllowed() && mode == CameraMode.MOUSELOOK) {
-            clearSitCamera()
             mode = CameraMode.ORBIT
             lockedYawOffset = 0f
             focusTarget = null
@@ -690,7 +695,7 @@ class CameraRig {
     fun applyGyroDelta(deltaYaw: Float, deltaPitch: Float) {
         if (gyroViewfinderActive) return
         if (!scriptedCameraSuspended) {
-            if (sitEyeOffset != null || sitAtOffset != null) return
+            if (mode == CameraMode.ORBIT && (sitEyeOffset != null || sitAtOffset != null)) return
             if (followCam.isActive && mode == CameraMode.ORBIT) return
         }
         if (!deltaYaw.isFinite() || !deltaPitch.isFinite()) return
@@ -719,7 +724,7 @@ class CameraRig {
     fun recenterGyro(avatarYaw: Float) {
         if (gyroViewfinderActive) return
         if (!scriptedCameraSuspended) {
-            if (sitEyeOffset != null || sitAtOffset != null) return
+            if (mode == CameraMode.ORBIT && (sitEyeOffset != null || sitAtOffset != null)) return
             if (followCam.isActive && mode == CameraMode.ORBIT) return
         }
         yaw = wrapAngle(avatarYaw)
@@ -892,7 +897,7 @@ class CameraRig {
         mouselookZoomOutAccum = 0f
         if (mode == CameraMode.MOUSELOOK) {
             if (isMouselookForced()) return
-            clearSitCamera()
+            suspendScriptedCamera()
             mode = CameraMode.ORBIT
             lockedYawOffset = 0f
             focusTarget = null
@@ -901,7 +906,7 @@ class CameraRig {
             clampDistance()
         } else {
             if (!isMouselookAllowed()) return
-            clearSitCamera()
+            suspendScriptedCamera()
             mode = CameraMode.MOUSELOOK
             lockedYawOffset = 0f
             focusTarget = null
