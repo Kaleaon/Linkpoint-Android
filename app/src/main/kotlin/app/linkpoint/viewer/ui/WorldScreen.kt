@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.SystemClock
@@ -191,6 +192,7 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.McpRuntimeStatus
@@ -202,6 +204,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.resolveActiveDisplayRotation
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -254,6 +257,7 @@ import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.StagedMaterialPreloader
+import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.VideoStopReason
@@ -698,7 +702,12 @@ fun WorldScreen(
     LaunchedEffect(renderer, stereoHeadTrackingPaused) {
         renderer.stereoHeadTrackingPaused = stereoHeadTrackingPaused
     }
-    val xrManager = remember(ctx) { OpenXrSessionManager(ctx) }
+    val xrManager = remember(ctx, hostWindowView) {
+        OpenXrSessionManager(
+            context = ctx,
+            displayRotationProvider = { resolveActiveDisplayRotation(ctx, hostWindowView) },
+        )
+    }
     DisposableEffect(xrManager, renderer, isActive, stereoEnabled, xrHeadTracking, stereoHeadTrackingPaused) {
         xrManager.onHeadPose = { q ->
             renderer.cameraRig.stereo = renderer.cameraRig.stereo.copy(headRotation = q)
@@ -858,6 +867,10 @@ fun WorldScreen(
     LaunchedEffect(renderer, followCam) {
         renderer.cameraRig.applyFollowCam(followCam)
     }
+    val cameraConstraintPlane by host.session.cameraConstraintPlane.collectAsState()
+    LaunchedEffect(renderer, cameraConstraintPlane) {
+        renderer.cameraRig.applyCameraConstraint(cameraConstraintPlane)
+    }
     var savedCustomSnap by remember { mutableStateOf(host.savedCustomCameraSnap()) }
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
@@ -885,6 +898,7 @@ fun WorldScreen(
         videoRecordingState.state,
         videoRecordingState.lastSavedClip,
         videoRecordingState.lastStopReason,
+        videoRecordingState.lastBlockReason,
         videoRecordingState.errorMessage,
     ) {
         val currentState = videoRecordingState.state
@@ -926,8 +940,7 @@ fun WorldScreen(
 
             currentState == VideoRecordingState.ERROR && lastObservedVideoState != VideoRecordingState.ERROR -> {
                 performHaptic(HapticEffect.REJECT)
-                val reason = videoRecordingState.errorMessage?.takeIf { it.isNotBlank() }
-                    ?: ctx.getString(R.string.phototools_error_unknown)
+                val reason = resolveVideoRecordingErrorReason(ctx, videoRecordingState)
                 captureStatus = ctx.getString(R.string.phototools_video_status_failed, reason)
             }
         }
@@ -1540,6 +1553,124 @@ fun WorldScreen(
                 isHud = true,
             )
         }
+        renderer.onHudClickAction = { hit, clickAction ->
+            val targetId = hit.fullId ?: hit.obj.fullId
+            val liveObj = host.session.scene.get(hit.obj.localId)
+                ?: targetId?.let { host.session.scene.findByFullId(it) }
+                ?: hit.obj
+            host.session.requestObjectProperties(liveObj.localId, targetId)
+            val props = host.session.objectPropertiesFor(liveObj.localId, targetId)
+            val label = props?.name?.takeIf { it.isNotBlank() }
+                ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                ?: "Object #${liveObj.localId}"
+            when (clickAction) {
+                ClickAction.PAY -> {
+                    if (targetId == null) {
+                        quickTouchBanner = hit to "Unable to pay $label"
+                    } else {
+                        quickTouchBanner = null
+                        selectedPick = null
+                        sharedMediaTarget = null
+                        quickBuyTarget = null
+                        hudMenuOpen = false
+                        hudEditLayoutMode = false
+                        val ownerId = props?.ownerId?.takeIf { it != UUID(0L, 0L) } ?: liveObj.ownerId
+                        host.openPaymentModal(
+                            PaymentTarget.InWorldObject(
+                                id = targetId,
+                                name = label,
+                                localId = liveObj.localId,
+                                ownerId = ownerId,
+                            ),
+                        )
+                    }
+                }
+
+                ClickAction.BUY -> {
+                    if (targetId == null) {
+                        quickTouchBanner = hit to "Unable to buy $label"
+                    } else {
+                        quickTouchBanner = null
+                        selectedPick = null
+                        sharedMediaTarget = null
+                        hudMenuOpen = false
+                        hudEditLayoutMode = false
+                        activeTool = ActiveWorldTool.NONE
+                        quickBuyTarget = hit
+                    }
+                }
+
+                ClickAction.OPEN -> {
+                    quickTouchBanner = null
+                    sharedMediaTarget = null
+                    quickBuyTarget = null
+                    hudMenuOpen = false
+                    hudEditLayoutMode = false
+                    buildEditLinkedMode = false
+                    val resolvedObj = host.session.scene.linksetRoot(liveObj) ?: liveObj
+                    val resolvedHit = if (resolvedObj.localId == liveObj.localId) {
+                        hit
+                    } else {
+                        hit.copy(obj = resolvedObj, fullId = resolvedObj.fullId, faceIndex = -1)
+                    }
+                    buildStudioTarget = resolvedHit to BuildStudioTab.CONTENTS
+                    buildMultiSelectedIds = listOf(resolvedObj.localId)
+                    if (resolvedObj.localId != liveObj.localId) {
+                        val _ = runConnectedSessionAction(host.session) {
+                            host.session.inspectObject(resolvedObj.localId)
+                        }
+                    }
+                    openTool(ActiveWorldTool.BUILD_STUDIO)
+                }
+
+                ClickAction.PLAY -> {
+                    val parcelMediaUrl = host.session.parcelMedia.value?.url?.takeIf { it.isNotBlank() }
+                    val message = if (parcelMediaUrl != null) {
+                        val wasPlaying = host.parcelAudio.state.value.isMediaPlaying
+                        host.parcelAudio.toggleMediaPlayback()
+                        if (wasPlaying) "Stopped parcel media" else "Playing parcel media"
+                    } else {
+                        "No parcel media available"
+                    }
+                    quickTouchBanner = hit to message
+                }
+
+                ClickAction.OPEN_MEDIA -> {
+                    val resolvedMedia = SharedMediaLogic.resolveMediaFace(liveObj, hit.faceIndex)
+                    if (resolvedMedia != null) {
+                        quickTouchBanner = null
+                        selectedPick = null
+                        quickBuyTarget = null
+                        hudMenuOpen = false
+                        hudEditLayoutMode = false
+                        activeTool = ActiveWorldTool.NONE
+                        sharedMediaTarget = SharedMediaTarget(
+                            hit = hit,
+                            faceIndex = resolvedMedia.faceIndex,
+                            isHud = true,
+                        )
+                    } else {
+                        val safeUrl = validatedExternalParcelMediaUrl(
+                            host.session.parcelMedia.value?.url.orEmpty(),
+                        )
+                        val message = if (safeUrl != null) {
+                            val opened = runCatching {
+                                ctx.startActivity(
+                                    Intent(Intent.ACTION_VIEW, safeUrl.toUri())
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }.isSuccess
+                            if (opened) "Opening parcel media" else "Unable to open parcel media"
+                        } else {
+                            "No media available on $label"
+                        }
+                        quickTouchBanner = hit to message
+                    }
+                }
+
+                else -> Unit
+            }
+        }
         renderer.onDiagnosticPick = { hits ->
             LinkpointHaptics.perform(
                 view = surfaceViewRef ?: hostWindowView,
@@ -1693,7 +1824,12 @@ fun WorldScreen(
         mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
     val isWorldResumed = isActive && isLifecycleResumed
-    val gyroViewfinder = remember(ctx) { HandheldGyroViewfinderController(ctx) }
+    val gyroViewfinder = remember(ctx, hostWindowView) {
+        HandheldGyroViewfinderController(
+            context = ctx,
+            displayRotationProvider = { resolveActiveDisplayRotation(ctx, hostWindowView) },
+        )
+    }
     val gyroViewfinderState by gyroViewfinder.state.collectAsState()
     DisposableEffect(
         gyroViewfinder,
@@ -1731,7 +1867,12 @@ fun WorldScreen(
         }
     }
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
-    val gyroController = remember(ctx) { GyroCameraController(ctx) }
+    val gyroController = remember(ctx, hostWindowView) {
+        GyroCameraController(
+            context = ctx,
+            displayRotationProvider = { resolveActiveDisplayRotation(ctx, hostWindowView) },
+        )
+    }
     val phototoolsGyroViewfinderActive = activeTool == ActiveWorldTool.PHOTOTOOLS &&
         gyroViewfinderState.enabled
     val shouldTrackHandheldGyro = isActive && handheldGyroEnabled && !stereoEnabled &&
@@ -1849,6 +1990,7 @@ fun WorldScreen(
             renderer.onWorldPick = null
             renderer.onWorldSecondaryPick = null
             renderer.onHudMediaPick = null
+            renderer.onHudClickAction = null
             renderer.destroy()
             if (engineHolder[0] === renderer) {
                 engineHolder[0] = null
@@ -6717,6 +6859,50 @@ internal fun DecoupledCameraResetPill(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("world_cam_reset_pill"),
     )
+}
+
+internal fun resolveVideoRecordingErrorReason(
+    ctx: Context,
+    snapshot: VideoRecordingSnapshot,
+): String {
+    val blockReasonString = when (snapshot.lastBlockReason) {
+        VideoPolicyBlockReason.CONSTRAINED_DEVICE ->
+            ctx.getString(R.string.phototools_video_block_constrained_device)
+
+        VideoPolicyBlockReason.LOW_GRAPHICS_PRESET ->
+            ctx.getString(R.string.phototools_video_block_low_graphics_preset)
+
+        VideoPolicyBlockReason.BATTERY_SAVER ->
+            ctx.getString(R.string.phototools_video_block_battery_saver)
+
+        VideoPolicyBlockReason.THERMAL_THROTTLING ->
+            ctx.getString(R.string.phototools_video_block_thermal_throttling)
+
+        VideoPolicyBlockReason.CONSERVE_BUDGET ->
+            ctx.getString(R.string.phototools_video_block_conserve_budget)
+
+        VideoPolicyBlockReason.GPU_OVERLOADED ->
+            ctx.getString(R.string.phototools_video_block_gpu_overloaded)
+
+        VideoPolicyBlockReason.INSUFFICIENT_STORAGE ->
+            ctx.getString(R.string.phototools_video_block_insufficient_storage)
+
+        null -> null
+    }
+    if (blockReasonString != null) return blockReasonString
+
+    val stopReasonString = when (snapshot.lastStopReason) {
+        VideoStopReason.BACKGROUNDED -> ctx.getString(R.string.phototools_video_status_stopped_background)
+        VideoStopReason.SEVERE_THERMAL -> ctx.getString(R.string.phototools_video_status_stopped_thermal)
+        VideoStopReason.DURATION_LIMIT -> ctx.getString(R.string.phototools_video_status_stopped_duration)
+        VideoStopReason.LOW_STORAGE -> ctx.getString(R.string.phototools_video_status_stopped_storage)
+        VideoStopReason.POWER_OR_THERMAL_POLICY -> ctx.getString(R.string.phototools_video_status_stopped_policy)
+        else -> null
+    }
+    if (stopReasonString != null) return stopReasonString
+
+    return snapshot.errorMessage?.takeIf { it.isNotBlank() }
+        ?: ctx.getString(R.string.phototools_error_unknown)
 }
 
 private data class SharedMediaTarget(

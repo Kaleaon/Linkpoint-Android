@@ -113,7 +113,6 @@
     <string name="hud_layout_reset_button">Reset HUD Layout</string>
     <string name="hud_layout_section_title">HUD Overlays &amp; Padding</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Active</string>
-    <string name="offline_grid_cached_grids_cleared_notice">Cleared cache for %1$s.</string>
     <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
     <string name="outfits_avatar_health_open_button">Open</string>
@@ -254,6 +253,8 @@
         <item quantity="other">Captured controls</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Close Avatar Health</string>
+    <string name="world_avatar_health_experiences_subtitle">Review or revoke allowed Experiences animating or teleporting your avatar</string>
+    <string name="world_avatar_health_experiences_title">Manage Experiences</string>
     <string name="world_avatar_health_force_appearance_subtitle">Rebake Bakes on Mesh layers and classic wearables</string>
     <string name="world_avatar_health_force_appearance_title">Force Appearance Update</string>
     <string name="world_avatar_health_full_reset_button">Full Avatar Reset</string>

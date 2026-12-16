@@ -181,6 +181,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         get() = null
         set(_) {}
     var onHudMediaPick: ((PickHit) -> Unit)?
+    var onHudClickAction: ((PickHit, Int) -> Unit)?
     var diagnosticPickMode: Boolean
     var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)?
     var renderDebugFilter: RenderDebugFilter
