@@ -131,6 +131,14 @@ enum class BackgroundNotificationChannel(
         descriptionRes = R.string.notif_channel_mcp_approvals_desc,
         importance = NotificationManager.IMPORTANCE_HIGH,
     ),
+    EVENT_REMINDERS(
+        channelId = "event_reminders",
+        displayName = "Event Reminders",
+        description = "Scheduled teleport reminders for upcoming Second Life events",
+        displayNameRes = R.string.notif_channel_event_reminders_name,
+        descriptionRes = R.string.notif_channel_event_reminders_desc,
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
     ;
 
     /** Versioned Android NotificationChannel ID (e.g. `private_im_v1`) supporting API 26+ sound rotation. */
@@ -697,6 +705,7 @@ internal class UnreadNotificationStore(
 
                 BackgroundNotificationChannel.WORLD_ALERTS,
                 BackgroundNotificationChannel.INVENTORY_OFFERS,
+                BackgroundNotificationChannel.EVENT_REMINDERS,
                 -> NotificationDestination.WORLD_ALERTS
 
                 BackgroundNotificationChannel.PRIVATE_IM -> NotificationDestination.PRIVATE_IM
@@ -759,7 +768,8 @@ internal class UnreadNotificationStore(
     }
 
     private fun channelPriority(channel: BackgroundNotificationChannel): Int = when (channel) {
-        BackgroundNotificationChannel.MCP_APPROVALS -> 7
+        BackgroundNotificationChannel.MCP_APPROVALS -> 8
+        BackgroundNotificationChannel.EVENT_REMINDERS -> 7
         BackgroundNotificationChannel.KEYWORD_ALERTS -> 6
         BackgroundNotificationChannel.WORLD_ALERTS -> 5
         BackgroundNotificationChannel.INVENTORY_OFFERS -> 4
