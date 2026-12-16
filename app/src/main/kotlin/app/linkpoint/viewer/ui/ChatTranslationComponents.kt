@@ -222,9 +222,18 @@ internal fun rememberOutgoingTranslationPreview(
 ): OutgoingTranslationPreviewState {
     val activeGestures by host.session.activeGestures.collectAsState()
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
+    val sessionEpoch by host.chatTranslationController.sessionEpoch.collectAsState()
     var previewState by remember { mutableStateOf(OutgoingTranslationPreviewState()) }
 
-    LaunchedEffect(enabled, draftText, replyLanguageCode, isLocalChat, activeGestures, chatBarCommandLineEnabled) {
+    LaunchedEffect(
+        enabled,
+        draftText,
+        replyLanguageCode,
+        isLocalChat,
+        activeGestures,
+        chatBarCommandLineEnabled,
+        sessionEpoch,
+    ) {
         if (!enabled) {
             previewState = OutgoingTranslationPreviewState()
             return@LaunchedEffect

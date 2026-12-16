@@ -110,12 +110,14 @@ import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -135,15 +137,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.UUID
-
-private val chatTimeFmt: DateTimeFormatter =
-    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
 internal fun shouldShowChatVoiceBar(
     isThreadOpen: Boolean,
@@ -2077,8 +2072,9 @@ internal fun ConferenceConversationView(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(visibleEntries, key = { it.id }) { line ->
-                        val ts = remember(line.timestampMs) {
-                            chatTimeFmt.format(Instant.ofEpochMilli(line.timestampMs).atZone(ZoneId.systemDefault()))
+                        val locale = Locale.getDefault()
+                        val ts = remember(line.timestampMs, locale) {
+                            LocaleFormatters.formatLocalizedShortTime(line.timestampMs, locale = locale)
                         }
                         val confContactSetState by host.contactSetState.collectAsState()
                         val confMutedIds by host.session.mutedIds.collectAsState()
@@ -3066,7 +3062,7 @@ private fun GroupsChat(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     items(sessionNotices, key = { it.id }) { notice ->
-                                        GroupNoticeCard(notice = notice, host = host, showGroupName = false)
+                                        GroupNoticeCard(notice = notice, host = host, exportScope = groupScope, showGroupName = false)
                                     }
                                 }
                             }
@@ -3580,10 +3576,10 @@ internal fun TranscriptList(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
-                val time =
-                    Instant.ofEpochMilli(msg.timestampMs)
-                        .atZone(ZoneId.systemDefault())
-                        .format(chatTimeFmt.withLocale(Locale.getDefault()))
+                val locale = Locale.getDefault()
+                val time = remember(msg.timestampMs, locale) {
+                    LocaleFormatters.formatLocalizedShortTime(msg.timestampMs, locale = locale)
+                }
                 val senderId = msg.senderId
                 val canBlock = !readOnly && onToggleBlock != null && !msg.outgoing && senderId != null && senderId != selfId
                 val canSendIm = canSendImForMessage(
@@ -3835,10 +3831,9 @@ private fun QueuedChatBubble(
     val accentColor = if (isFailed) cs.error else lp.warn
     val bubbleBg = if (isFailed) cs.errorContainer.copy(alpha = 0.28f) else lp.warn.copy(alpha = 0.12f)
     val bubbleBorder = accentColor.copy(alpha = 0.50f)
-    val time = remember(queued.enqueuedAtMs) {
-        Instant.ofEpochMilli(queued.enqueuedAtMs)
-            .atZone(ZoneId.systemDefault())
-            .format(chatTimeFmt.withLocale(Locale.getDefault()))
+    val locale = Locale.getDefault()
+    val time = remember(queued.enqueuedAtMs, locale) {
+        LocaleFormatters.formatLocalizedShortTime(queued.enqueuedAtMs, locale = locale)
     }
 
     Column(
@@ -4138,6 +4133,7 @@ private fun Composer(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
+                    accessibilityLabel = hint,
                     isError = errorMessage != null,
                     supportingText = errorMessage?.let { msg ->
                         {
@@ -4277,7 +4273,7 @@ internal fun GroupMuteSnoozeHeaderChip(
             onDismissRequest = { menuExpanded = false },
         ) {
             if (activeRule != null) {
-                DropdownMenuItem(
+                ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.group_mute_option_unmute)) },
                     onClick = {
                         menuExpanded = false
@@ -4288,7 +4284,7 @@ internal fun GroupMuteSnoozeHeaderChip(
                         .testTag("group_mute_option_unmute"),
                 )
             }
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_15m)) },
                 onClick = {
                     menuExpanded = false
@@ -4298,7 +4294,7 @@ internal fun GroupMuteSnoozeHeaderChip(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_mute_option_15m"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_1h)) },
                 onClick = {
                     menuExpanded = false
@@ -4308,7 +4304,7 @@ internal fun GroupMuteSnoozeHeaderChip(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_mute_option_1h"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
                 onClick = {
                     menuExpanded = false
@@ -4318,7 +4314,7 @@ internal fun GroupMuteSnoozeHeaderChip(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_mute_option_until_relog"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
                 onClick = {
                     menuExpanded = false

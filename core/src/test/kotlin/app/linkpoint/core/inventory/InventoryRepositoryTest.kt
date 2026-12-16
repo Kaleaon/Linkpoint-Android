@@ -1526,4 +1526,108 @@ class InventoryRepositoryTest {
         )
         assertTrue("Expected no UDP fallback after cancellation", udpDataSource.operationLog.isEmpty())
     }
+
+    @Test
+    fun testUdpMoveCategoryAndMoveItemNotifySourceAndTargetOnceOnSameFolder(): Unit = runBlocking {
+        val mutatedFolders = mutableListOf<String>()
+        val udpRepo = InventoryRepository(
+            aisClient = null,
+            udpDataSource = udpDataSource,
+            onUdpFolderMutated = { mutatedFolders += it },
+        )
+
+        // Different source and target folders notify both source and target.
+        assertEquals("folder-1", udpRepo.moveCategory("folder-1", "folder-target", sourceParentFolderId = "folder-source"))
+        assertEquals(listOf("folder-source", "folder-target"), mutatedFolders)
+        mutatedFolders.clear()
+
+        // Same-folder move notifies only once.
+        assertEquals("folder-1", udpRepo.moveCategory("folder-1", "folder-same", sourceParentFolderId = "folder-same"))
+        assertEquals(listOf("folder-same"), mutatedFolders)
+        mutatedFolders.clear()
+
+        // Omitted sourceParentFolderId notifies only target.
+        assertEquals("folder-1", udpRepo.moveCategory("folder-1", "folder-target"))
+        assertEquals(listOf("folder-target"), mutatedFolders)
+        mutatedFolders.clear()
+
+        // Item move across folders notifies both source and target.
+        assertEquals("item-1", udpRepo.moveItem("item-1", "folder-target", sourceParentFolderId = "folder-source"))
+        assertEquals(listOf("folder-source", "folder-target"), mutatedFolders)
+        mutatedFolders.clear()
+
+        // Same-folder item move/rename notifies only once.
+        assertEquals("item-1", udpRepo.moveItem("item-1", "folder-same", newName = "Renamed", sourceParentFolderId = "folder-same"))
+        assertEquals(listOf("folder-same"), mutatedFolders)
+        mutatedFolders.clear()
+
+        // Omitted sourceParentFolderId on item move notifies only target.
+        assertEquals("item-1", udpRepo.moveItem("item-1", "folder-target"))
+        assertEquals(listOf("folder-target"), mutatedFolders)
+        mutatedFolders.clear()
+
+        // AIS moves do not trigger UDP mutation callbacks.
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = "ais-$folderId"
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = "ais-$itemId"
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+        val aisRepo = InventoryRepository(
+            aisClient = ais,
+            udpDataSource = udpDataSource,
+            onUdpFolderMutated = { mutatedFolders += it },
+        )
+        assertEquals("ais-folder-1", aisRepo.moveCategory("folder-1", "folder-target", sourceParentFolderId = "folder-source"))
+        assertEquals("ais-item-1", aisRepo.moveItem("item-1", "folder-target", sourceParentFolderId = "folder-source"))
+        assertTrue("AIS moves must not invoke onUdpFolderMutated", mutatedFolders.isEmpty())
+    }
+
+    @Test
+    fun testUdpDeleteFolderNotifiesParentOnlyWhenDeletedTrue(): Unit = runBlocking {
+        val mutatedFolders = mutableListOf<String>()
+        var deleteResult = true
+        val toggleUdp = object : UdpInventoryDataSource() {
+            override fun deleteFolder(folderId: String): Boolean = deleteResult
+        }
+        val udpRepo = InventoryRepository(
+            aisClient = null,
+            udpDataSource = toggleUdp,
+            onUdpFolderMutated = { mutatedFolders += it },
+        )
+
+        // Successful delete with parentFolderId notifies parent.
+        assertTrue(udpRepo.deleteFolder("folder-1", parentFolderId = "parent-1"))
+        assertEquals(listOf("parent-1"), mutatedFolders)
+        mutatedFolders.clear()
+
+        // Successful delete without parentFolderId skips callback.
+        assertTrue(udpRepo.deleteFolder("folder-1"))
+        assertTrue(mutatedFolders.isEmpty())
+
+        // Failed delete (returns false) does not notify parent.
+        deleteResult = false
+        assertFalse(udpRepo.deleteFolder("folder-1", parentFolderId = "parent-1"))
+        assertTrue("deleteFolder returning false must not invoke onUdpFolderMutated", mutatedFolders.isEmpty())
+
+        // AIS deleteFolder does not invoke UDP callback.
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+        val aisRepo = InventoryRepository(
+            aisClient = ais,
+            udpDataSource = udpDataSource,
+            onUdpFolderMutated = { mutatedFolders += it },
+        )
+        assertTrue(aisRepo.deleteFolder("folder-1", parentFolderId = "parent-1"))
+        assertTrue("AIS deleteFolder must not invoke onUdpFolderMutated", mutatedFolders.isEmpty())
+    }
 }
