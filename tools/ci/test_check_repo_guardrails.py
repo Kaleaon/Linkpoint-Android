@@ -1215,6 +1215,39 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_error, result.stderr)
 
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_native_j2k_task(self) -> None:
+        cases = (
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                '.githooks/pre-commit: missing required CI task ":app:testNativeJ2k"',
+            ),
+            (
+                "AGENTS.md",
+                (),
+                'AGENTS.md: missing required CI task ":app:testNativeJ2k"',
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                (".github",),
+                'reusable-verify.yml: expected active CI task ":app:testNativeJ2k" not found in workflow steps',
+            ),
+        )
+        for rel_path, writable_dirs, expected_error in cases:
+            with self.subTest(file=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                self.assertIn(":app:testNativeJ2k", content)
+                target_path.write_text(
+                    content.replace(":app:testNativeJ2k", "REMOVED_TASK"),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
     def test_fails_when_pre_commit_uses_gnu_grep_p(self) -> None:
         for forbidden_line in (
             "if grep -qUaP '\\xef\\xbf\\xbd\\xef\\xbf\\xbd' foo; then exit 1; fi",
