@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.parseOverridePayload
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -734,5 +735,246 @@ class BodyShapeStudioTest {
         assertFalse("AppearanceEditorTab must not call setAppearanceEditingDirty directly", outfitsSrc.contains("setAppearanceEditingDirty("))
         assertTrue("BodyShapeStudioContent must use host.appearanceDraft", studioSrc.contains("host.appearanceDraft.state.collectAsState()"))
         assertFalse("BodyShapeStudioContent must not own local BodyShapeEditorState", studioSrc.contains("BodyShapeEditorState.initial("))
+    }
+
+    @Test
+    fun studioToAppearanceHandoffReconcilesPreLoadEditsAndSavesCleanly() {
+        val selfId = UUID.fromString("22222222-3333-4444-5555-666666666601")
+        val wornShapeId = UUID.fromString("22222222-3333-4444-5555-666666666602")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val torsoSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_TORSO_LENGTH }
+        val dirtyTransitions = mutableListOf<Boolean>()
+        val controller = AppearanceDraftController(setSessionEditingDirty = { dirtyTransitions += it })
+
+        val serverShape = LLWearable.createDefault(WearableType.SHAPE, name = "My Tall Shape")
+            .withSliderNormalized(heightSpec, 0.4f)
+            .withSliderNormalized(torsoSpec, 0.35f)
+        val initialParams = serverShape.applyToVisualParams(VisualParams.defaultParams())
+        controller.bindSelfId(
+            selfId,
+            AvatarAppearanceState(avatarId = selfId, visualParams = initialParams, revision = 1L),
+        )
+
+        // Edit in Body Shape Studio before AppearanceEditorTab has fetched the wearable asset.
+        val afterStudio = controller.onSliderChanged(heightSpec, 0.85f, itemId = wornShapeId)
+        assertTrue(afterStudio.isSlotDirty(WearableType.SHAPE, wornShapeId))
+        assertNull("Studio edits must not require pre-fetching wearable", afterStudio.activeWearableFor(WearableType.SHAPE, wornShapeId))
+        assertEquals(setOf(WearableType.SHAPE to wornShapeId), afterStudio.dirtySlots)
+        assertEquals(listOf(true), dirtyTransitions)
+
+        // AppearanceEditorTab sees activeWearableFor == null, fetches serverShape, and calls onWearableLoaded.
+        controller.onWearableLoading(WearableType.SHAPE, wornShapeId)
+        controller.onWearableLoaded(WearableType.SHAPE, serverShape, wornShapeId)
+
+        val reconciled = controller.state.value
+        assertTrue("Loaded state must be recorded under wornShapeId", reconciled.loadStateFor(WearableType.SHAPE, wornShapeId) is WearableLoadState.Loaded)
+        assertTrue("Slot must remain dirty after reconciling Studio edits", reconciled.isSlotDirty(WearableType.SHAPE, wornShapeId))
+        assertEquals(setOf(WearableType.SHAPE to wornShapeId), reconciled.dirtySlots)
+        assertEquals(
+            "Saved wearable must keep unedited server height",
+            0.4f,
+            reconciled.savedWearables[WearableType.SHAPE to wornShapeId]!!.readSliderNormalized(heightSpec),
+            0.02f,
+        )
+        val mergedDraft = reconciled.activeWearableFor(WearableType.SHAPE, wornShapeId)
+        assertNotNull(mergedDraft)
+        assertEquals(
+            "Draft wearable must contain Studio height edit",
+            0.85f,
+            mergedDraft!!.readSliderNormalized(heightSpec),
+            0.02f,
+        )
+        assertEquals(
+            "Draft wearable must preserve untouched server sliders",
+            0.35f,
+            mergedDraft.readSliderNormalized(torsoSpec),
+            0.02f,
+        )
+        assertEquals("My Tall Shape", mergedDraft.name)
+        assertTrue(
+            "Save in place must be enabled after Studio handoff",
+            BodyShapeEditorLogic.canSaveWearableInPlace(
+                loadState = reconciled.loadStateFor(WearableType.SHAPE, wornShapeId),
+                isSlotDirty = reconciled.isSlotDirty(WearableType.SHAPE, wornShapeId),
+                canModify = true,
+                hasRequiredCap = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+
+        // Also verify placeholder (SHAPE, null) migration when Studio edited before wornItemId was known.
+        val nullController = AppearanceDraftController(setSessionEditingDirty = {})
+        nullController.bindSelfId(
+            selfId,
+            AvatarAppearanceState(avatarId = selfId, visualParams = initialParams, revision = 1L),
+        )
+        val _ = nullController.onSliderChanged(heightSpec, 0.9f, itemId = null)
+        assertTrue(nullController.state.value.isSlotDirty(WearableType.SHAPE, wornShapeId))
+        nullController.onWearableLoaded(WearableType.SHAPE, serverShape, wornShapeId)
+        val migrated = nullController.state.value
+        assertEquals(setOf(WearableType.SHAPE to wornShapeId), migrated.dirtySlots)
+        assertEquals(0.9f, migrated.activeWearableFor(WearableType.SHAPE, wornShapeId)!!.readSliderNormalized(heightSpec), 0.02f)
+
+        // Saving in AppearanceEditorTab clears all SHAPE dirty keys and resets session dirty flag.
+        controller.onWearableSaved(WearableType.SHAPE, mergedDraft, itemId = wornShapeId)
+        val saved = controller.state.value
+        assertFalse(saved.hasAnyDirty)
+        assertFalse(saved.isSlotDirty(WearableType.SHAPE, wornShapeId))
+        assertTrue(saved.dirtySlots.none { it.first == WearableType.SHAPE })
+        assertEquals(listOf(true, false), dirtyTransitions)
+
+        // Server appearance updates resume cleanly once saved.
+        val serverUpdatedParams = VisualParams.writeSlider(saved.params, heightSpec, 0.25f)
+        controller.onAppearanceUpdate(
+            selfId,
+            AvatarAppearanceState(avatarId = selfId, visualParams = serverUpdatedParams, revision = 2L),
+        )
+        assertEquals(serverUpdatedParams[VisualParams.IDX_HEIGHT], controller.state.value.params[VisualParams.IDX_HEIGHT])
+    }
+
+    @Test
+    fun discardAfterStudioEditRestoresSavedWearableAndResumesAppearanceUpdates() {
+        val selfId = UUID.fromString("22222222-3333-4444-5555-666666666611")
+        val wornShapeId = UUID.fromString("22222222-3333-4444-5555-666666666612")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val dirtyTransitions = mutableListOf<Boolean>()
+        val controller = AppearanceDraftController(setSessionEditingDirty = { dirtyTransitions += it })
+
+        val serverShape = LLWearable.createDefault(WearableType.SHAPE, name = "Baseline Shape")
+            .withSliderNormalized(heightSpec, 0.3f)
+        val initialParams = serverShape.applyToVisualParams(VisualParams.defaultParams())
+        controller.bindSelfId(
+            selfId,
+            AvatarAppearanceState(avatarId = selfId, visualParams = initialParams, revision = 1L),
+        )
+
+        // Edit in Studio (with null placeholder key) -> open Appearance -> load -> Discard.
+        val _ = controller.onSliderChanged(heightSpec, 0.92f)
+        controller.onWearableLoaded(WearableType.SHAPE, serverShape, wornShapeId)
+        assertTrue(controller.state.value.isSlotDirty(WearableType.SHAPE, wornShapeId))
+        assertEquals(listOf(true), dirtyTransitions)
+
+        val discarded = controller.onWearableDiscarded(WearableType.SHAPE, wornShapeId)
+        assertFalse(discarded.hasAnyDirty)
+        assertFalse(discarded.isSlotDirty(WearableType.SHAPE, wornShapeId))
+        assertTrue(discarded.dirtySlots.isEmpty())
+        assertEquals(initialParams[VisualParams.IDX_HEIGHT], discarded.params[VisualParams.IDX_HEIGHT])
+        assertEquals(
+            0.3f,
+            discarded.activeWearableFor(WearableType.SHAPE, wornShapeId)!!.readSliderNormalized(heightSpec),
+            0.02f,
+        )
+        assertEquals(listOf(true, false), dirtyTransitions)
+
+        // Server appearance updates resume after Discard.
+        val nextServerParams = VisualParams.writeSlider(discarded.params, heightSpec, 0.7f)
+        controller.onAppearanceUpdate(
+            selfId,
+            AvatarAppearanceState(avatarId = selfId, visualParams = nextServerParams, revision = 2L),
+        )
+        assertEquals(nextServerParams[VisualParams.IDX_HEIGHT], controller.state.value.params[VisualParams.IDX_HEIGHT])
+    }
+
+    @Test
+    fun saveAsNewShapeRekeysDraftMapsInBothEditors() {
+        val selfId = UUID.fromString("22222222-3333-4444-5555-666666666621")
+        val oldShapeId = UUID.fromString("22222222-3333-4444-5555-666666666622")
+        val newShapeId = UUID.fromString("22222222-3333-4444-5555-666666666623")
+        val studioNewShapeId = UUID.fromString("22222222-3333-4444-5555-666666666624")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val dirtyTransitions = mutableListOf<Boolean>()
+        val controller = AppearanceDraftController(setSessionEditingDirty = { dirtyTransitions += it })
+
+        val originalShape = LLWearable.createDefault(WearableType.SHAPE, name = "Read-Only Shape")
+            .withSliderNormalized(heightSpec, 0.5f)
+        val initialParams = originalShape.applyToVisualParams(VisualParams.defaultParams())
+        controller.bindSelfId(
+            selfId,
+            AvatarAppearanceState(avatarId = selfId, visualParams = initialParams, revision = 1L),
+        )
+        controller.onWearableLoaded(WearableType.SHAPE, originalShape, oldShapeId)
+
+        // 1. Edit in Studio, then Save as New Shape via AppearanceEditorTab (onWearableSaved with newItemId).
+        val _ = controller.onSliderChanged(heightSpec, 0.8f, itemId = oldShapeId)
+        val editedCopy = controller.state.value.activeWearableFor(WearableType.SHAPE, oldShapeId)!!.copy(name = "My New Shape")
+        controller.onWearableSaved(
+            slot = WearableType.SHAPE,
+            savedWearable = editedCopy,
+            itemId = oldShapeId,
+            newItemId = newShapeId,
+        )
+
+        val afterAppearanceSaveAs = controller.state.value
+        assertFalse(afterAppearanceSaveAs.hasAnyDirty)
+        assertEquals(setOf(WearableType.SHAPE to newShapeId), afterAppearanceSaveAs.wearableLoadStates.keys)
+        assertEquals(setOf(WearableType.SHAPE to newShapeId), afterAppearanceSaveAs.savedWearables.keys)
+        assertEquals(setOf(WearableType.SHAPE to newShapeId), afterAppearanceSaveAs.draftWearables.keys)
+        assertTrue(afterAppearanceSaveAs.dirtySlots.isEmpty())
+        assertNull(afterAppearanceSaveAs.activeWearableFor(WearableType.SHAPE, oldShapeId))
+        assertEquals("My New Shape", afterAppearanceSaveAs.activeWearableFor(WearableType.SHAPE, newShapeId)?.name)
+        assertEquals(listOf(true, false), dirtyTransitions)
+
+        // 2. Continue editing in Studio under newShapeId, then Save as New Shape via BodyShapeStudio sync collector.
+        val _ = controller.onSliderChanged(heightSpec, 0.65f, itemId = newShapeId)
+        assertTrue(controller.state.value.isSlotDirty(WearableType.SHAPE, newShapeId))
+        assertFalse(controller.state.value.isSlotDirty(WearableType.SHAPE, oldShapeId))
+        controller.onSyncStarted()
+        controller.onSyncStateChanged(AppearanceSyncState.Succeeded("Saved new shape"), shapeItemId = studioNewShapeId)
+
+        val afterStudioSaveAs = controller.state.value
+        assertFalse(afterStudioSaveAs.hasAnyDirty)
+        assertEquals(setOf(WearableType.SHAPE to studioNewShapeId), afterStudioSaveAs.wearableLoadStates.keys)
+        assertEquals(setOf(WearableType.SHAPE to studioNewShapeId), afterStudioSaveAs.savedWearables.keys)
+        assertEquals(setOf(WearableType.SHAPE to studioNewShapeId), afterStudioSaveAs.draftWearables.keys)
+        assertTrue(afterStudioSaveAs.dirtySlots.isEmpty())
+        assertNull(afterStudioSaveAs.activeWearableFor(WearableType.SHAPE, newShapeId))
+        assertEquals(
+            0.65f,
+            afterStudioSaveAs.activeWearableFor(WearableType.SHAPE, studioNewShapeId)!!.readSliderNormalized(heightSpec),
+            0.02f,
+        )
+        assertEquals(listOf(true, false, true, false), dirtyTransitions)
+    }
+
+    @Test
+    fun multiLayerClothingDraftsRemainIsolatedAcrossLoadEditSaveAndDiscard() {
+        val shirtLayerA = UUID.fromString("22222222-3333-4444-5555-666666666631")
+        val shirtLayerB = UUID.fromString("22222222-3333-4444-5555-666666666632")
+        val shirtCopyA = UUID.fromString("22222222-3333-4444-5555-666666666633")
+        val texA = UUID.fromString("22222222-3333-4444-5555-666666666634")
+        val texB = UUID.fromString("22222222-3333-4444-5555-666666666635")
+
+        val baseShirtA = LLWearable.createDefault(WearableType.SHIRT, name = "Base Tee")
+        val baseShirtB = LLWearable.createDefault(WearableType.SHIRT, name = "Over Shirt")
+        var state = BodyShapeEditorState.initial(null)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB)
+
+        // Edit layer A; layer B must stay clean and untouched.
+        val editedA = baseShirtA.withTexture(AvatarTextureSlots.UPPER_SHIRT, texA)
+        state = state.onWearableEdited(WearableType.SHIRT, editedA, state.params, shirtLayerA)
+        assertTrue(state.isSlotDirty(WearableType.SHIRT, shirtLayerA))
+        assertFalse(state.isSlotDirty(WearableType.SHIRT, shirtLayerB))
+        assertFalse("Multi-layer null query must not match non-null dirty layer", state.isSlotDirty(WearableType.SHIRT, null))
+        assertEquals(texA, state.activeWearableFor(WearableType.SHIRT, shirtLayerA)?.textures?.get(AvatarTextureSlots.UPPER_SHIRT))
+        assertNull(state.activeWearableFor(WearableType.SHIRT, shirtLayerB)?.textures?.get(AvatarTextureSlots.UPPER_SHIRT))
+
+        // Edit layer B and discard layer B; layer A must keep its dirty draft.
+        val editedB = baseShirtB.withTexture(AvatarTextureSlots.UPPER_SHIRT, texB)
+        state = state.onWearableEdited(WearableType.SHIRT, editedB, state.params, shirtLayerB)
+        state = state.onWearableDiscarded(WearableType.SHIRT, shirtLayerB)
+        assertFalse(state.isSlotDirty(WearableType.SHIRT, shirtLayerB))
+        assertTrue(state.isSlotDirty(WearableType.SHIRT, shirtLayerA))
+        assertEquals(texA, state.activeWearableFor(WearableType.SHIRT, shirtLayerA)?.textures?.get(AvatarTextureSlots.UPPER_SHIRT))
+
+        // Save layer A as a copy; layer B loadState, saved, and draft must stay intact.
+        val savedCopyA = editedA.copy(name = "Base Tee (Copy)")
+        state = state.onWearableSaved(WearableType.SHIRT, savedCopyA, itemId = shirtLayerA, newItemId = shirtCopyA)
+        assertFalse(state.hasAnyDirty)
+        assertNull(state.activeWearableFor(WearableType.SHIRT, shirtLayerA))
+        assertEquals("Base Tee (Copy)", state.activeWearableFor(WearableType.SHIRT, shirtCopyA)?.name)
+        assertEquals("Over Shirt", state.activeWearableFor(WearableType.SHIRT, shirtLayerB)?.name)
+        assertTrue(state.loadStateFor(WearableType.SHIRT, shirtLayerB) is WearableLoadState.Loaded)
     }
 }
