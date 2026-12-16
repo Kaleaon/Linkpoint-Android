@@ -892,9 +892,11 @@
     <string name="theme_studio_action_reset">リセット</string>
     <string name="theme_studio_action_save">端末に保存</string>
     <string name="theme_studio_action_share_link">リンク共有</string>
+    <string name="theme_studio_action_undo">元に戻す</string>
     <string name="theme_studio_clipboard_label">Linkpoint テーマ</string>
     <string name="theme_studio_close_sheet_cd">外観シートを閉じる</string>
     <string name="theme_studio_color_picker_brightness">明度</string>
+    <string name="theme_studio_color_picker_cancel">キャンセル</string>
     <string name="theme_studio_color_picker_done">完了</string>
     <string name="theme_studio_color_picker_hex_error">#RGB または #RRGGBB 形式で入力してください</string>
     <string name="theme_studio_color_picker_hex_label">16進カラーコード</string>
@@ -937,12 +939,24 @@
     <string name="theme_studio_low_contrast_title">低コントラスト</string>
     <string name="theme_studio_name_label">テーマ名</string>
     <string name="theme_studio_name_placeholder">マイ Linkpoint テーマ</string>
+    <string name="theme_studio_palette_switched_snackbar">%1$s に切り替えました</string>
+    <string name="theme_studio_reset_confirm_message">カスタムテーマを消去し、%1$s パレットを復元します。直後に元に戻すこともできます。</string>
+    <string name="theme_studio_reset_confirm_title">カスタムテーマをリセットしますか？</string>
     <string name="theme_studio_sheet_title">テーマスタジオ</string>
     <string name="theme_studio_status_exported">テーマ JSON を書き出しました</string>
     <string name="theme_studio_status_imported">「%1$s」をインポートしました</string>
     <string name="theme_studio_status_reset">%1$s にリセットしました</string>
     <string name="theme_studio_status_saved">端末に保存しました</string>
     <string name="theme_studio_status_share_copied">共有リンクをコピーしました</string>
+    <string name="theme_studio_swatch_amber">アンバー</string>
+    <string name="theme_studio_swatch_cd">%1$s (%2$s) を選択</string>
+    <string name="theme_studio_swatch_coral_red">コーラルレッド</string>
+    <string name="theme_studio_swatch_emerald">エメラルド</string>
+    <string name="theme_studio_swatch_neon_green">ネオングリーン</string>
+    <string name="theme_studio_swatch_obsidian">オブシディアン</string>
+    <string name="theme_studio_swatch_sky_blue">スカイブルー</string>
+    <string name="theme_studio_swatch_soft_white">ソフトホワイト</string>
+    <string name="theme_studio_swatch_violet">バイオレット</string>
     <string name="theme_studio_tab_customize">カスタマイズ</string>
     <string name="theme_studio_tab_layouts">レイアウト</string>
     <string name="theme_studio_tab_palettes">パレット</string>
@@ -961,4 +975,9 @@
     <string name="theme_studio_token_surf">サーフェス</string>
     <string name="theme_studio_token_surf2">浮き出しサーフェス</string>
     <string name="theme_studio_token_warn">警告</string>
+    <string name="theme_studio_unsaved_discard">破棄</string>
+    <string name="theme_studio_unsaved_keep_editing">編集を続ける</string>
+    <string name="theme_studio_unsaved_message">閉じる前にカスタムテーマの変更を保存するか、破棄して最後に保存したテーマを復元します。</string>
+    <string name="theme_studio_unsaved_save">保存</string>
+    <string name="theme_studio_unsaved_title">未保存のテーマ変更</string>
 </resources>

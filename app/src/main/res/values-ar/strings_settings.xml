@@ -977,9 +977,11 @@
     <string name="theme_studio_action_reset">إعادة تعيين</string>
     <string name="theme_studio_action_save">حفظ على الجهاز</string>
     <string name="theme_studio_action_share_link">مشاركة الرابط</string>
+    <string name="theme_studio_action_undo">تراجع</string>
     <string name="theme_studio_clipboard_label">سمة Linkpoint</string>
     <string name="theme_studio_close_sheet_cd">إغلاق لوحة المظهر</string>
     <string name="theme_studio_color_picker_brightness">السطوع</string>
+    <string name="theme_studio_color_picker_cancel">إلغاء</string>
     <string name="theme_studio_color_picker_done">تم</string>
     <string name="theme_studio_color_picker_hex_error">استخدم #RGB أو #RRGGBB</string>
     <string name="theme_studio_color_picker_hex_label">اللون الست عشري</string>
@@ -1022,12 +1024,24 @@
     <string name="theme_studio_low_contrast_title">تباين منخفض</string>
     <string name="theme_studio_name_label">اسم السمة</string>
     <string name="theme_studio_name_placeholder">سمتي في Linkpoint</string>
+    <string name="theme_studio_palette_switched_snackbar">تم التبديل إلى %1$s</string>
+    <string name="theme_studio_reset_confirm_message">سيؤدي هذا إلى مسح السمة المخصصة واستعادة لوحة ألوان %1$s. يمكنك التراجع فورًا بعد ذلك.</string>
+    <string name="theme_studio_reset_confirm_title">إعادة تعيين السمة المخصصة؟</string>
     <string name="theme_studio_sheet_title">استوديو السمات</string>
     <string name="theme_studio_status_exported">تم تصدير ملف JSON للسمة</string>
     <string name="theme_studio_status_imported">تم استيراد \"%1$s\"</string>
     <string name="theme_studio_status_reset">تمت إعادة التعيين إلى %1$s</string>
     <string name="theme_studio_status_saved">تم الحفظ على الجهاز</string>
     <string name="theme_studio_status_share_copied">تم نسخ رابط المشاركة</string>
+    <string name="theme_studio_swatch_amber">كهرماني</string>
+    <string name="theme_studio_swatch_cd">تحديد %1$s (%2$s)</string>
+    <string name="theme_studio_swatch_coral_red">أحمر مرجاني</string>
+    <string name="theme_studio_swatch_emerald">زمردي</string>
+    <string name="theme_studio_swatch_neon_green">أخضر نيون</string>
+    <string name="theme_studio_swatch_obsidian">أسود بركاني</string>
+    <string name="theme_studio_swatch_sky_blue">أزرق سماوي</string>
+    <string name="theme_studio_swatch_soft_white">أبيض ناعم</string>
+    <string name="theme_studio_swatch_violet">بنفسجي</string>
     <string name="theme_studio_tab_customize">تخصيص</string>
     <string name="theme_studio_tab_layouts">التخطيطات</string>
     <string name="theme_studio_tab_palettes">اللوحات</string>
@@ -1046,4 +1060,9 @@
     <string name="theme_studio_token_surf">السطح</string>
     <string name="theme_studio_token_surf2">سطح بارز</string>
     <string name="theme_studio_token_warn">تحذير</string>
+    <string name="theme_studio_unsaved_discard">تجاهل</string>
+    <string name="theme_studio_unsaved_keep_editing">متابعة التعديل</string>
+    <string name="theme_studio_unsaved_message">احفظ تغييرات السمة المخصصة قبل الإغلاق، أو تجاهلها لاستعادة آخر سمة محفوظة.</string>
+    <string name="theme_studio_unsaved_save">حفظ</string>
+    <string name="theme_studio_unsaved_title">تغييرات غير محفوظة في السمة</string>
 </resources>

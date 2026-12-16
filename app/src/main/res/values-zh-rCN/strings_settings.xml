@@ -892,9 +892,11 @@
     <string name="theme_studio_action_reset">重置</string>
     <string name="theme_studio_action_save">保存到设备</string>
     <string name="theme_studio_action_share_link">分享链接</string>
+    <string name="theme_studio_action_undo">撤销</string>
     <string name="theme_studio_clipboard_label">Linkpoint 主题</string>
     <string name="theme_studio_close_sheet_cd">关闭外观面板</string>
     <string name="theme_studio_color_picker_brightness">亮度</string>
+    <string name="theme_studio_color_picker_cancel">取消</string>
     <string name="theme_studio_color_picker_done">完成</string>
     <string name="theme_studio_color_picker_hex_error">请使用 #RGB 或 #RRGGBB 格式</string>
     <string name="theme_studio_color_picker_hex_label">十六进制颜色</string>
@@ -937,12 +939,24 @@
     <string name="theme_studio_low_contrast_title">对比度偏低</string>
     <string name="theme_studio_name_label">主题名称</string>
     <string name="theme_studio_name_placeholder">我的 Linkpoint 主题</string>
+    <string name="theme_studio_palette_switched_snackbar">已切换到 %1$s</string>
+    <string name="theme_studio_reset_confirm_message">这将清除你的自定义主题并恢复 %1$s 配色方案。你可以随后立即撤销。</string>
+    <string name="theme_studio_reset_confirm_title">重置自定义主题？</string>
     <string name="theme_studio_sheet_title">主题工作室</string>
     <string name="theme_studio_status_exported">已导出主题 JSON</string>
     <string name="theme_studio_status_imported">已导入“%1$s”</string>
     <string name="theme_studio_status_reset">已重置为 %1$s</string>
     <string name="theme_studio_status_saved">已保存到设备</string>
     <string name="theme_studio_status_share_copied">已复制分享链接</string>
+    <string name="theme_studio_swatch_amber">琥珀色</string>
+    <string name="theme_studio_swatch_cd">选择 %1$s（%2$s）</string>
+    <string name="theme_studio_swatch_coral_red">珊瑚红</string>
+    <string name="theme_studio_swatch_emerald">祖母绿</string>
+    <string name="theme_studio_swatch_neon_green">霓虹绿</string>
+    <string name="theme_studio_swatch_obsidian">黑曜石</string>
+    <string name="theme_studio_swatch_sky_blue">天蓝色</string>
+    <string name="theme_studio_swatch_soft_white">柔白色</string>
+    <string name="theme_studio_swatch_violet">紫罗兰</string>
     <string name="theme_studio_tab_customize">自定义</string>
     <string name="theme_studio_tab_layouts">布局</string>
     <string name="theme_studio_tab_palettes">调色板</string>
@@ -961,4 +975,9 @@
     <string name="theme_studio_token_surf">表面</string>
     <string name="theme_studio_token_surf2">凸起表面</string>
     <string name="theme_studio_token_warn">警告</string>
+    <string name="theme_studio_unsaved_discard">放弃</string>
+    <string name="theme_studio_unsaved_keep_editing">继续编辑</string>
+    <string name="theme_studio_unsaved_message">关闭前请保存自定义主题更改，或放弃更改以恢复上次保存的主题。</string>
+    <string name="theme_studio_unsaved_save">保存</string>
+    <string name="theme_studio_unsaved_title">未保存的主题更改</string>
 </resources>

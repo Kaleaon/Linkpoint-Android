@@ -926,9 +926,11 @@
     <string name="theme_studio_action_reset">Restablecer</string>
     <string name="theme_studio_action_save">Guardar en el dispositivo</string>
     <string name="theme_studio_action_share_link">Compartir enlace</string>
+    <string name="theme_studio_action_undo">Deshacer</string>
     <string name="theme_studio_clipboard_label">Tema de Linkpoint</string>
     <string name="theme_studio_close_sheet_cd">Cerrar panel de apariencia</string>
     <string name="theme_studio_color_picker_brightness">Brillo</string>
+    <string name="theme_studio_color_picker_cancel">Cancelar</string>
     <string name="theme_studio_color_picker_done">Listo</string>
     <string name="theme_studio_color_picker_hex_error">Usa #RGB o #RRGGBB</string>
     <string name="theme_studio_color_picker_hex_label">Color hexadecimal</string>
@@ -971,12 +973,24 @@
     <string name="theme_studio_low_contrast_title">Bajo contraste</string>
     <string name="theme_studio_name_label">Nombre del tema</string>
     <string name="theme_studio_name_placeholder">Mi tema de Linkpoint</string>
+    <string name="theme_studio_palette_switched_snackbar">Cambiado a %1$s</string>
+    <string name="theme_studio_reset_confirm_message">Esto borra tu tema personalizado y restaura la paleta %1$s. Puedes deshacerlo justo después.</string>
+    <string name="theme_studio_reset_confirm_title">¿Restablecer el tema personalizado?</string>
     <string name="theme_studio_sheet_title">Estudio de temas</string>
     <string name="theme_studio_status_exported">JSON del tema exportado</string>
     <string name="theme_studio_status_imported">Importado \"%1$s\"</string>
     <string name="theme_studio_status_reset">Restablecido a %1$s</string>
     <string name="theme_studio_status_saved">Guardado en el dispositivo</string>
     <string name="theme_studio_status_share_copied">Enlace compartido copiado</string>
+    <string name="theme_studio_swatch_amber">Ámbar</string>
+    <string name="theme_studio_swatch_cd">Seleccionar %1$s (%2$s)</string>
+    <string name="theme_studio_swatch_coral_red">Rojo coral</string>
+    <string name="theme_studio_swatch_emerald">Esmeralda</string>
+    <string name="theme_studio_swatch_neon_green">Verde neón</string>
+    <string name="theme_studio_swatch_obsidian">Obsidiana</string>
+    <string name="theme_studio_swatch_sky_blue">Azul cielo</string>
+    <string name="theme_studio_swatch_soft_white">Blanco suave</string>
+    <string name="theme_studio_swatch_violet">Violeta</string>
     <string name="theme_studio_tab_customize">Personalizar</string>
     <string name="theme_studio_tab_layouts">Diseños</string>
     <string name="theme_studio_tab_palettes">Paletas</string>
@@ -995,4 +1009,9 @@
     <string name="theme_studio_token_surf">Superficie</string>
     <string name="theme_studio_token_surf2">Superficie elevada</string>
     <string name="theme_studio_token_warn">Advertencia</string>
+    <string name="theme_studio_unsaved_discard">Descartar</string>
+    <string name="theme_studio_unsaved_keep_editing">Seguir editando</string>
+    <string name="theme_studio_unsaved_message">Guarda los cambios de tu tema personalizado antes de cerrar o descártalos para restaurar el último tema guardado.</string>
+    <string name="theme_studio_unsaved_save">Guardar</string>
+    <string name="theme_studio_unsaved_title">Cambios de tema sin guardar</string>
 </resources>
