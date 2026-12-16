@@ -260,6 +260,8 @@
         <item quantity="other">Controles capturados</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Fechar Saúde do avatar</string>
+    <string name="world_avatar_health_experiences_subtitle">Revise ou revogue Experiências permitidas que animam ou teleportam seu avatar</string>
+    <string name="world_avatar_health_experiences_title">Gerenciar Experiências</string>
     <string name="world_avatar_health_force_appearance_subtitle">Reprocessa camadas Bakes on Mesh e vestíveis clássicos</string>
     <string name="world_avatar_health_force_appearance_title">Forçar atualização de aparência</string>
     <string name="world_avatar_health_full_reset_button">Redefinição completa do avatar</string>
@@ -399,7 +401,7 @@
     <string name="world_build_studio_pbr_alpha_blend">Misturar</string>
     <string name="world_build_studio_pbr_alpha_cutoff">Corte de alfa</string>
     <string name="world_build_studio_pbr_alpha_mask">Máscara</string>
-    <string name="world_build_studio_pbr_alpha_opaque">Opaque.</string>
+    <string name="world_build_studio_pbr_alpha_opaque">Opaco</string>
     <string name="world_build_studio_pbr_alpha_rendering">Alfa e renderização</string>
     <string name="world_build_studio_pbr_apply">Aplicar.</string>
     <string name="world_build_studio_pbr_apply_base_prompt">Escolha um material base do inventário ou cole um material base UUID acima para desbloquear controles de substituição PBR.</string>
@@ -430,7 +432,7 @@
     <string name="world_build_studio_pbr_tex_metallic_roughness">Textura Metálico-Roughness UUID</string>
     <string name="world_build_studio_pbr_tex_metallic_roughness_short">Metálico-Roughness</string>
     <string name="world_build_studio_pbr_tex_normal">Textura normal UUID</string>
-    <string name="world_build_studio_pbr_tex_normal_short">Normal.</string>
+    <string name="world_build_studio_pbr_tex_normal_short">Normal</string>
     <string name="world_build_studio_pbr_textures">Texturas PBR</string>
     <string name="world_build_studio_pbr_transparency">Transparência</string>
     <string name="world_build_studio_perm_copy">Entendido.</string>
@@ -527,7 +529,7 @@
     <string name="world_build_studio_tab_create">Criar</string>
     <string name="world_build_studio_tab_features">Recursos</string>
     <string name="world_build_studio_tab_object">Objeto</string>
-    <string name="world_build_studio_tab_perms">Perms.</string>
+    <string name="world_build_studio_tab_perms">Permissões</string>
     <string name="world_build_studio_tab_shape">Forma</string>
     <string name="world_build_studio_tab_texture">Textura</string>
     <string name="world_build_studio_texture_uuid">Textura UUID</string>
@@ -605,7 +607,7 @@
     <string name="world_hud_shown_badge">Mostrado</string>
     <string name="world_inventory_rez_in_world">Materializar no mundo</string>
     <string name="world_inventory_rez_in_world_desc">Coloque o objeto na frente do seu avatar.</string>
-    <string name="world_joystick_mode_strafe">Strafe.</string>
+    <string name="world_joystick_mode_strafe">Deslizar</string>
     <string name="world_joystick_mode_strafe_cd">Toque para mudar para a rotação.</string>
     <string name="world_joystick_mode_turn">Vire.</string>
     <string name="world_joystick_mode_turn_cd">Toque para mudar para Strafe.</string>
@@ -769,7 +771,7 @@
     <string name="world_phototools_midtones">Meios-tons</string>
     <string name="world_phototools_overwrite_preset">Sobrescrever predefinição</string>
     <string name="world_phototools_precipitation_intensity">Intensidade da precipitação</string>
-    <string name="world_phototools_quality_aa_label">Anti-Aliasing.</string>
+    <string name="world_phototools_quality_aa_label">Anti-Aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA e RCE estão em pausa enquanto Battery Saver está ativa.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR é necessário para SSAO, TAA/MSAA, e SSR substitui.</string>
     <string name="world_phototools_quality_overrides">Qualidade do Instantâneo Sobrescreve</string>
@@ -954,7 +956,7 @@
     <string name="world_tools_kill_switch">Matar a Troca.</string>
     <string name="world_tools_lovense_paused">Lovense! Pausa!</string>
     <string name="world_tools_minimap">Mini-Mapa</string>
-    <string name="world_tools_minimap_on">Mini-Map · On</string>
+    <string name="world_tools_minimap_on">Minimapa · ATIVO</string>
     <string name="world_tools_more_area_search">Área de Busca</string>
     <string name="world_tools_more_asset_blacklist">Lista negra de ativos</string>
     <string name="world_tools_more_diagnostics">Diagnósticos</string>
@@ -962,8 +964,8 @@
     <string name="world_tools_more_mcp_agent">Agente MCP</string>
     <string name="world_tools_panic_stop">Pânico Pare!</string>
     <string name="world_tools_photo">Foto</string>
-    <string name="world_tools_poser">Poser.</string>
-    <string name="world_tools_poser_on">Poser · On</string>
+    <string name="world_tools_poser">Poses</string>
+    <string name="world_tools_poser_on">Poses · ATIVO</string>
     <string name="world_tools_quick_routines">Rotinas rápidas</string>
     <string name="world_tools_quick_touch">Toque rápido.</string>
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
@@ -986,7 +988,7 @@
     <string name="world_touch_joystick_state_running">Correndo.</string>
     <string name="world_touch_joystick_strafe_cd">Movimento virtual joystick: arraste ou use as setas para andar, correr e arrastar</string>
     <string name="world_touch_joystick_turn_cd">Movimento virtual joystick: arraste ou use as setas para andar, correr e girar</string>
-    <string name="world_world_action_beacon">Beacon.</string>
+    <string name="world_world_action_beacon">Sinalizador</string>
     <string name="world_world_action_cancel">Cancelar</string>
     <string name="world_world_action_creator_profile">Perfil do Criador</string>
     <string name="world_world_action_delete_desc">Se mudar para o Lixo tem uma cópia recuperável na sua pasta Lixo.</string>
@@ -1040,7 +1042,7 @@
         <item quantity="other">slots %1$d</item>
     </plurals>
     <string name="world_world_avatars_particles">%1$s avatares%2$s%3$s%4$s · %5$s%6$s</string>
-    <string name="world_world_cam">Cam.</string>
+    <string name="world_world_cam">Câm.</string>
     <string name="world_world_capturing_360_panorama">Capturando 360° Panorama</string>
     <string name="world_world_chat_bar_dictate_listening">Ouvindo para o chat local…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">Ouvindo… Voz espacial silenciada temporariamente</string>
@@ -1060,7 +1062,7 @@
     <string name="world_world_jump">Pule.</string>
     <string name="world_world_loading_meshes_textures">Carregamento: malhas %1$s, texturas %2$s</string>
     <string name="world_world_menu">Menu</string>
-    <string name="world_world_minimap_tap_walk_hold_tp">Vamos, vamos, vamos.</string>
+    <string name="world_world_minimap_tap_walk_hold_tp">Tocar: Andar · Segurar: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Avatares: %1$s · Att: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s] · %2$s/%3$s FPS · %4$s</string>
