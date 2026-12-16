@@ -22637,6 +22637,19 @@ class ViewerSession(
         circuit!!.send(Messages.requestTaskInventory(agentId, sessionId, localId))
     }
 
+    private fun requireCanModifyTaskObject(
+        localId: Long,
+        objectId: UUID? = null,
+        message: String = "You do not have modify permission for this object.",
+    ) {
+        val resolvedObjectId = objectId ?: scene.get(localId)?.fullId
+        val properties = resolvedObjectId?.let { objectPropertiesBacking[it] ?: _objectProperties.value[it] }
+        if (!ObjectPermissionsLogic.canModifyObject(properties, selfId, _activeGroupId.value)) {
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+    }
+
     /** Rez a new default LSL script inside an in-world prim (`RezScript`, Low 304) and refresh its contents. */
     fun createTaskScript(
         localId: Long,
@@ -22644,6 +22657,7 @@ class ViewerSession(
         enabled: Boolean = true,
     ) {
         requireConnected()
+        requireCanModifyTaskObject(localId)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         circuit!!.send(
             Messages.rezScript(
@@ -22662,24 +22676,26 @@ class ViewerSession(
     /** Copy an inventory item into an in-world prim's contents (`UpdateTaskInventory`, Low 286) and refresh its contents. */
     fun copyInventoryToTask(localId: Long, item: InventoryItem) {
         requireConnected()
+        requireNotLibraryItem(item, "Library items are read-only and cannot be added to objects.")
+        requireCanModifyTaskObject(localId)
         circuit!!.send(Messages.updateTaskInventory(agentId, sessionId, localId, item))
-        if (!item.canOwnerCopy) {
-            updateInventoryState { st, index ->
-                index.remove(item.id)
-                val updatedItems = st.items.mapValues { (_, list) ->
-                    if (list.any { it.id == item.id }) {
-                        list.filterNot { it.id == item.id }
-                    } else {
-                        list
-                    }
-                }
-                st.copy(items = updatedItems)
-            }
+        val shouldRefreshSourceFolder = !item.canOwnerCopy && item.parentId != Messages.NULL_UUID
+        if (shouldRefreshSourceFolder) {
+            markInventoryFolderStale(item.parentId)
         }
         scope.launch {
             delay(250L)
             if (state.value == ConnectionState.CONNECTED) {
                 circuit?.send(Messages.requestTaskInventory(agentId, sessionId, localId))
+                if (shouldRefreshSourceFolder) {
+                    try {
+                        fetchInventoryFolder(item.parentId, force = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        // Best-effort reconciliation; source folder remains marked stale for manual retry.
+                    }
+                }
             }
         }
         system(
@@ -22693,6 +22709,7 @@ class ViewerSession(
 
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) {
         requireConnected()
+        requireCanModifyTaskObject(localId, objectId)
         circuit!!.send(Messages.removeTaskInventory(agentId, sessionId, localId, itemId))
         val updatedItems = taskInventoriesBacking.computeIfPresent(objectId) { _, existing ->
             existing.filterNot { it.itemId == itemId }
@@ -23016,6 +23033,7 @@ class ViewerSession(
             }
             if (updated != null) {
                 _taskInventories.value = taskInventoriesBacking.toMap()
+                putTaskInventoryState(taskId, TaskInventoryLoadState.Loaded(updated))
             }
         }
         return ScriptCompileResult(
