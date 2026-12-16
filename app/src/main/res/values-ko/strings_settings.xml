@@ -113,6 +113,10 @@
     <string name="settings_abandon_land_sent">\"%1$s\" 포기 요청을 전송했습니다.</string>
     <string name="settings_abandon_land_title">토지를 포기하시겠습니까?</string>
     <string name="settings_advanced_rlva_panel_title">고급 및 RLVa</string>
+    <plurals name="settings_advanced_subtitle_rlva_active">
+        <item quantity="other">RLVa 활성화됨 (%1$d개 제한)</item>
+    </plurals>
+    <string name="settings_advanced_subtitle_rlva_disabled">RLVa 비활성화됨</string>
     <string name="settings_appearance_colour_presets_title">색상 프리셋 (%1$d)</string>
     <string name="settings_appearance_crt_summary">Pip-Boy 외관 위에 은은한 레트로 CRT 질감을 적용합니다</string>
     <string name="settings_appearance_crt_title">CRT 스캔라인 및 형광 비네트</string>
@@ -254,6 +258,12 @@
     <string name="settings_developer_settings_tip_while_in_the_3d">팁: 3D 세계 전망에서, 당신은 그것의 우두머리에서 직접 성능 감시자 오바레이를 닫을 수 있습니다 또는 여기에서 re-enable 그것.</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · 끌기: %2$sm/%3$s objs · VRAM 모자: %4$sMB</string>
     <string name="settings_diagnostics_panel_title">개발자 설정, 진단 및 버그 신고</string>
+    <plurals name="settings_diagnostics_subtitle_auto_capture_off">
+        <item quantity="other">%1$d개 기록됨 · 자동 캡처 꺼짐</item>
+    </plurals>
+    <plurals name="settings_diagnostics_subtitle_auto_capture_on">
+        <item quantity="other">%1$d개 기록됨 · 자동 캡처 켜짐</item>
+    </plurals>
     <string name="settings_estate_tools_abandon_land">토지 포기</string>
     <string name="settings_estate_tools_broadcast">- 연혁</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">방송 지역 공지사항 Message</string>
@@ -334,6 +344,13 @@
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">배터리 절약 모드가 활성화되어 있습니다 — 해제할 때까지 빛줄기, 하늘 오로라, 블룸 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 프레임 보호를 위해 빛줄기, 하늘 오로라, 블룸 조절이 비활성화됩니다.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">제한 기기 등급이 활성화되어 있습니다 — TAA, 4x MSAA, SSAO, SSR은 비활성화되며 Filament에서 없음 및 FXAA는 계속 선택할 수 있습니다.</string>
+    <string name="settings_graphics_preset_high">높음</string>
+    <string name="settings_graphics_preset_high_ultra">높음-최고</string>
+    <string name="settings_graphics_preset_low">낮음</string>
+    <string name="settings_graphics_preset_low_mid">낮음-보통</string>
+    <string name="settings_graphics_preset_mid">보통</string>
+    <string name="settings_graphics_preset_mid_high">보통-높음</string>
+    <string name="settings_graphics_preset_ultra">최고</string>
     <string name="settings_graphics_settings_detected_tier">감지된 기기 등급: %1$s · 권장: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. 라이브 대상 : %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">사전 설정 이름 (예 : Clubbing, 사진)</string>
@@ -359,6 +376,8 @@
     <string name="settings_graphics_ssr_summary_off">오프 - 스카이 IBL 반사 만 사용 (모바일 GPU에서 빠른)</string>
     <string name="settings_graphics_ssr_summary_on">Active - 광택 PBR 바닥과 물에 가까운 표면을 반영합니다.</string>
     <string name="settings_graphics_ssr_title">스크린 공간 반사 (SSR)</string>
+    <string name="settings_graphics_subtitle_custom">사용자 지정 (~%1$s)</string>
+    <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS 절전</string>
     <string name="settings_graphics_tier_budget">보급형</string>
     <string name="settings_graphics_tier_high_end">고급형</string>
     <string name="settings_graphics_tier_low_ram">저용량 RAM</string>
@@ -733,6 +752,24 @@
     <string name="settings_search_clear_cd">검색 지우기</string>
     <string name="settings_search_empty_message">\"%1$s\"와 일치하는 설정 패널이 없습니다.</string>
     <string name="settings_search_empty_title">일치하는 설정 없음</string>
+    <string name="settings_search_keywords_advanced">고급 제한 소유자 명령</string>
+    <string name="settings_search_keywords_appearance">외관 테마 레이아웃 팔레트 색상 다크 라이트 스타일</string>
+    <string name="settings_search_keywords_backup_restore_reset">백업 복원 초기화 재설정 내보내기 가져오기 기본값</string>
+    <string name="settings_search_keywords_brand_header">개요 버전 채널 팔레트 레이아웃 앱 정보</string>
+    <string name="settings_search_keywords_chat_translation">채팅 번역 오프라인 언어 팩</string>
+    <string name="settings_search_keywords_connection">연결 재연결 와이파이 배터리 백그라운드 네트워크</string>
+    <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동 동작 줄이기 큰 글꼴 받아쓰기</string>
+    <string name="settings_search_keywords_diagnostics">개발자 진단 버그 보고서 로그 충돌 성능 모니터</string>
+    <string name="settings_search_keywords_display_name">표시 이름 사용자 이름 레거시 아바타 형식</string>
+    <string name="settings_search_keywords_graphics">그래픽 품질 프레임 그리기 거리 그림자 절전 배터리 메모리</string>
+    <string name="settings_search_keywords_hud_overlay_layout">오버레이 레이아웃 크기 여백 안전 영역</string>
+    <string name="settings_search_keywords_keyword_alerts">키워드 알림 채팅 강조 멘션 소리 감시</string>
+    <string name="settings_search_keywords_language">언어 로캘 번역 지역 한국어</string>
+    <string name="settings_search_keywords_local_region">로컬 지역 샌드박스 시뮬레이터 호스트 그리드</string>
+    <string name="settings_search_keywords_lovense">햅틱 토이 블루투스 강도 펄스 로컬 네트워크</string>
+    <string name="settings_search_keywords_maturity">성인 등급 일반 보통 성인 계정 텔레포트 연령</string>
+    <string name="settings_search_keywords_notifications">알림 메시지 그룹 음성 말풍선 소리 레이더 채널</string>
+    <string name="settings_search_keywords_security">보안 생체인증 지문 결제 잠금 해제 계정</string>
     <string name="settings_search_placeholder">설정 검색(예: 등급, 알림, RLVa)</string>
     <string name="settings_search_reset_action">검색 재설정</string>
     <string name="settings_security_biometric_account_summary_off">끔 — 생체 인식 확인 없이 저장된 계정이 자동 입력되고 전환됩니다</string>
