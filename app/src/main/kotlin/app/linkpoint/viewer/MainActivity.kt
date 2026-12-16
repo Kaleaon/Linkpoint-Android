@@ -82,7 +82,7 @@ class MainActivity :
         installKeyInterceptingWindowCallback()
         inputManager = getSystemService(InputManager::class.java)
         inputManager?.registerInputDeviceListener(this, null)
-        host.worldInput.refreshConnectedGamepads()
+        val _ = runCatching { host.worldInput.refreshConnectedGamepads() }
         if (savedInstanceState == null) {
             handleIncomingIntent(host, intent)
         }
@@ -192,8 +192,10 @@ class MainActivity :
         } else {
             ActivityInfo.COLOR_MODE_DEFAULT
         }
-        if (window.colorMode != desiredColorMode) {
-            window.colorMode = desiredColorMode
+        val _ = runCatching {
+            if (window.colorMode != desiredColorMode) {
+                window.colorMode = desiredColorMode
+            }
         }
     }
 
