@@ -153,11 +153,24 @@
         <item quantity="one">%1$d-Avatar · %2$d im Chat-Bereich</item>
         <item quantity="other">%1$d-Avatare · %2$d im Chat-Bereich</item>
     </plurals>
+    <plurals name="radar_avatar_census_filtered">
+        <item quantity="one">%1$d von %2$d Avatar · %3$d im Chat-Bereich</item>
+        <item quantity="other">%1$d von %2$d Avataren · %3$d im Chat-Bereich</item>
+    </plurals>
+    <string name="radar_avatars_filtered_empty">Keine Avatare entsprechen der aktuellen Suche oder Filterung.</string>
     <string name="radar_band_chat">Chat</string>
     <string name="radar_band_far">außer Reichweite</string>
     <string name="radar_band_shout">Rufen</string>
     <string name="radar_band_whisper">Flüstern</string>
+    <string name="radar_clear_filters">Filter zurücksetzen</string>
     <string name="radar_elevation_level">NEBENE</string>
+    <string name="radar_filter_all">Alle</string>
+    <string name="radar_filter_attachments">Anhänge</string>
+    <string name="radar_filter_chat_range">Im Chat ≤20m</string>
+    <string name="radar_filter_friends">Freunde</string>
+    <string name="radar_filter_lights">Lichter</string>
+    <string name="radar_filter_same_altitude">Gleiche Höhe</string>
+    <string name="radar_filter_scripted">Skripte</string>
     <string name="radar_moderation_avatar_header">MODERATOR — LANG DRÜCKEN</string>
     <string name="radar_moderation_no_land_permission">Erfordert Parzellen- oder Estate-Moderationsrechte</string>
     <string name="radar_moderation_object_header">OBJEKT — LANG DRÜCKEN</string>
@@ -169,15 +182,29 @@
         <item quantity="one">%1$d Objekt · %2$d im Chat-Bereich</item>
         <item quantity="other">%1$d-Objekte · %2$d im Chatbereich</item>
     </plurals>
+    <plurals name="radar_object_census_filtered">
+        <item quantity="one">%1$d von %2$d Objekt · %3$d im Chat-Bereich</item>
+        <item quantity="other">%1$d von %2$d Objekten · %3$d im Chat-Bereich</item>
+    </plurals>
     <string name="radar_object_focus">Schwerpunkt</string>
     <string name="radar_object_light">Licht</string>
     <string name="radar_object_scripted">Skript</string>
     <string name="radar_object_static">Objekt</string>
     <string name="radar_object_unnamed">Unbenanntes Objekt</string>
     <string name="radar_objects_empty">Keine nahe gelegenen Szenenobjekte entdeckt.</string>
+    <string name="radar_objects_filtered_empty">Keine Objekte entsprechen der aktuellen Suche oder Filterung.</string>
     <string name="radar_ring_chat_label">GESPRÄCH 20m</string>
     <string name="radar_ring_shout_label">RUFEN 100m</string>
     <string name="radar_ring_whisper_label">FLÜSTERN 10m</string>
+    <string name="radar_search_avatars_hidden_placeholder">Namen durch RLVa ausgeblendet</string>
+    <string name="radar_search_avatars_placeholder">Avatare suchen…</string>
+    <string name="radar_search_clear_cd">Suche leeren</string>
+    <string name="radar_search_objects_placeholder">Objekte suchen…</string>
+    <string name="radar_sort_altitude">Höhe</string>
+    <string name="radar_sort_chip_label">Sortieren: %1$s</string>
+    <string name="radar_sort_distance">Entfernung</string>
+    <string name="radar_sort_friends_first">Freunde zuerst</string>
+    <string name="radar_sort_name">Bezeichnung</string>
     <string name="radar_toggle_moderation_action">Moderationsaktionen umschalten</string>
     <string name="region_restart_dismiss">DISMIS</string>
     <string name="region_restart_stay">AUFENTHALT</string>
@@ -315,6 +342,9 @@
     <string name="social_info_dismiss">Entlassung</string>
     <string name="social_info_edit">Bearbeiten</string>
     <string name="social_info_edit_notecard">Bearbeiten Notecard</string>
+    <string name="social_info_empty_lost_and_found">Fundsachen leeren?</string>
+    <string name="social_info_empty_lost_and_found_2">Fundsachen leeren</string>
+    <string name="social_info_empty_lost_and_found_3">Fundsachen leeren…</string>
     <string name="social_info_empty_trash">Leerer Müll?</string>
     <string name="social_info_empty_trash_2">Leerer Papierkorb</string>
     <string name="social_info_empty_trash_3">Leerer Papierkorb…</string>
@@ -348,6 +378,7 @@
     <string name="social_info_no_matching_destination_folders">Keine übereinstimmenden Zielordner.</string>
     <string name="social_info_open_theme_layout_studio">Open Theme und Layout Studio</string>
     <string name="social_info_permanently_delete_all_folders_and">Löschen Sie dauerhaft alle Ordner und Elemente in Ihrem Papierkorbordner?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">Alle Ordner und Elemente im Ordner Fundsachen dauerhaft löschen?</string>
     <string name="social_info_permanently_delete_named">Löschen Sie \"%1$s\" dauerhaft? Dies kann nicht rückgängig gemacht werden.</string>
     <string name="social_info_play_gesture">Spielen Gesten</string>
     <string name="social_info_preview_texture">Preview Textur</string>
@@ -385,6 +416,14 @@
     <string name="social_info_wear_replace_desc">Bestehende Anlage am Standardpunkt ersetzen</string>
     <string name="social_info_you_will_forfeit_your_group">Sie verlieren ihre gruppenrolle und ihren titel, es sei denn, sie werden erneut eingeladen.</string>
     <string name="social_outfit_attach_item_title">%1$s anbringen</string>
+    <string name="social_people_friends_search_clear">Freundessuche löschen</string>
+    <string name="social_people_friends_search_empty">Keine Freunde entsprechen deiner Suche.</string>
+    <string name="social_people_friends_search_label">Freunde suchen</string>
+    <string name="social_people_friends_search_placeholder">Nach Name oder UUID filtern</string>
+    <string name="social_people_friends_sort_button">Sortierung: %1$s</string>
+    <string name="social_people_friends_sort_name_asc">Nach Name (A–Z)</string>
+    <string name="social_people_friends_sort_name_desc">Nach Name (Z–A)</string>
+    <string name="social_people_friends_sort_status">Online-Status</string>
     <string name="social_people_hub_tab_contacts">Kontakte</string>
     <string name="social_people_hub_tab_friends">Freunde</string>
     <string name="social_people_hub_tab_groups">Gruppen</string>

@@ -94,6 +94,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ParsedLandmarkAsset
 import app.linkpoint.core.tools.PresenceAutoReplyPolicy
 import app.linkpoint.core.tools.PresenceConfig
+import app.linkpoint.core.tools.PresenceInactivityTracker
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.ResolvedFavoriteLandmark
 import app.linkpoint.core.tools.ResolvedFavoritesSnapshot
@@ -1046,6 +1047,7 @@ class ViewerSession(
     private val wearableSerial = AtomicLong(1L)
 
     private val wearablesSyncLock = Any()
+    private var lastAppliedWearablesSerial: Long = -1L
 
     @Volatile private var wearablesSyncedFromServer = false
     private val _wearablesSynced = MutableStateFlow(false)
@@ -1394,6 +1396,13 @@ class ViewerSession(
     /** Resident presence state (`ONLINE` / `AWAY` / `BUSY`) and customizable auto-response settings. */
     val presenceConfig: StateFlow<PresenceConfig> = _presenceConfig
     private val presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
+    private val presenceInactivityLock = Any()
+    private val presenceInactivityTracker = PresenceInactivityTracker(initialActivityMs = monotonicClock())
+    private var presenceInactivityJob: Job? = null
+    private val _autoAwayActive = MutableStateFlow(false)
+
+    /** True when the current [PresenceStatus.AWAY] state was entered automatically due to inactivity. */
+    val autoAwayActive: StateFlow<Boolean> = _autoAwayActive.asStateFlow()
     private val _objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
     /** Simulator-reported object metadata (`ObjectProperties` / `ObjectPropertiesFamily`), keyed by full UUID. */
@@ -1665,6 +1674,9 @@ class ViewerSession(
     val terrainVersion: StateFlow<Int> = _terrainVersion
 
     internal var taskInventoryXferTimeoutMs: Long = TASK_INVENTORY_XFER_TIMEOUT_MS
+    internal var maxAutoScriptRunningQueries: Int = MAX_AUTO_SCRIPT_RUNNING_QUERIES
+    internal var scriptRunningQueryBatchSize: Int = SCRIPT_RUNNING_QUERY_BATCH_SIZE
+    internal var scriptRunningQueryBatchDelayMs: Long = SCRIPT_RUNNING_QUERY_BATCH_DELAY_MS
 
     private class PendingTaskInvXfer(
         val xferId: Long,
@@ -1677,6 +1689,7 @@ class ViewerSession(
         var timeoutJob: Job? = null,
     )
     private val activeTaskInvXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingTaskInvXfer>()
+    private val scriptRunningQueryJobs = ConcurrentHashMap<UUID, Job>()
 
     internal fun activeTaskInventoryXferCount(): Int = activeTaskInvXfers.size
 
@@ -1687,12 +1700,61 @@ class ViewerSession(
         seedCurrentRegionMapBlock()
     }
 
+    private fun cancelScriptRunningQueryJobs() {
+        val jobs = scriptRunningQueryJobs.values.toList()
+        scriptRunningQueryJobs.clear()
+        for (job in jobs) {
+            job.cancel()
+        }
+    }
+
     private fun clearTaskInventoryXfers() {
         val entries = activeTaskInvXfers.values.toList()
         activeTaskInvXfers.clear()
         for (xfer in entries) {
             xfer.timeoutJob?.cancel()
         }
+        cancelScriptRunningQueryJobs()
+    }
+
+    /**
+     * Automatically queries running status for loaded LSL scripts in bounded, paced batches
+     * so large multi-script objects do not flood the simulator UDP circuit.
+     */
+    private fun scheduleScriptRunningQueries(objectId: UUID, items: List<TaskInventoryItem>) {
+        val previous = scriptRunningQueryJobs.remove(objectId)
+        previous?.cancel()
+        val limit = maxAutoScriptRunningQueries.coerceAtLeast(0)
+        if (limit == 0 || _state.value != ConnectionState.CONNECTED) return
+        val scriptIds = items.asSequence()
+            .filter { it.isScript }
+            .map { it.itemId }
+            .distinct()
+            .take(limit)
+            .toList()
+        if (scriptIds.isEmpty()) return
+        val batchSize = scriptRunningQueryBatchSize.coerceAtLeast(1)
+        val batchDelayMs = scriptRunningQueryBatchDelayMs.coerceAtLeast(0L)
+        lateinit var queryJob: Job
+        queryJob = scope.launch {
+            try {
+                val chunks = scriptIds.chunked(batchSize)
+                for ((index, chunk) in chunks.withIndex()) {
+                    if (_state.value != ConnectionState.CONNECTED) break
+                    val activeCircuit = circuit ?: break
+                    for (itemId in chunk) {
+                        if (_state.value != ConnectionState.CONNECTED) break
+                        activeCircuit.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
+                    }
+                    if (index < chunks.lastIndex && batchDelayMs > 0L) {
+                        delay(batchDelayMs)
+                    }
+                }
+            } finally {
+                val _ = scriptRunningQueryJobs.remove(objectId, queryJob)
+            }
+        }
+        scriptRunningQueryJobs[objectId] = queryJob
     }
 
     private fun currentRegionGridKey(): Pair<Int, Int>? = _region.value?.takeIf { it.handle != 0L }?.let { it.gridX to it.gridY }
@@ -1937,6 +1999,12 @@ class ViewerSession(
     }
 
     private fun resetPresenceState() {
+        synchronized(presenceInactivityLock) {
+            presenceInactivityJob?.cancel()
+            presenceInactivityJob = null
+            presenceInactivityTracker.reset(monotonicClock())
+            _autoAwayActive.value = false
+        }
         _presenceConfig.update { it.copy(status = PresenceStatus.ONLINE) }
         presenceAutoReplyPolicy.clearHistory()
     }
@@ -3641,6 +3709,9 @@ class ViewerSession(
         clearLocalHoverHeightOverride()
         _authoritativeSelfHoverHeight.value = null
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
+        synchronized(wearablesSyncLock) {
+            lastAppliedWearablesSerial = -1L
+        }
         // Release RLVa restrictions from non-attached scene objects before wiping the old region,
         // while preserving worn attachment restrictions across region crossings and teleports.
         var releasedRlvaOnRegionChange = false
@@ -5550,6 +5621,8 @@ class ViewerSession(
                 if (!exemptLinden && isMuted(m.fromAgentId, m.fromName, propFlag)) {
                     if (m.dialog == ImDialog.INVENTORY_OFFERED || m.dialog == ImDialog.TASK_INVENTORY_OFFERED) {
                         autoDeclineInventoryOffer(m)
+                    } else if (m.dialog == ImDialog.MESSAGE_FROM_AGENT && !m.fromGroup && m.offline == 0) {
+                        maybeSendPresenceAutoReply(m, isMuted = true, addLocalEcho = false)
                     }
                     return
                 }
@@ -6105,8 +6178,6 @@ class ViewerSession(
 
             is Incoming.AgentWearablesUpdate -> {
                 if (m.agentId == agentId || m.agentId == Messages.NULL_UUID) {
-                    val nextSerial = m.serialNum + 1L
-                    wearableSerial.updateAndGet { cur -> if (nextSerial > cur) nextSerial else cur }
                     val existing = _wornWearables.value
                     val inv = _inventory.value
                     val updated = LinkedHashMap<WearableType, MutableList<WornWearable>>()
@@ -6134,16 +6205,23 @@ class ViewerSession(
                     }
                     val rawWearables = updated.mapValues { (_, list) -> list.toList() }
                     val triggerLegacySync = synchronized(wearablesSyncLock) {
-                        val nextWearables = reconcileWornWearablesWithCofMap(rawWearables, _inventory.value)
-                        wearablesSyncedFromServer = true
-                        _wearablesSynced.value = true
-                        _wornWearables.value = nextWearables
-                        if (circuit != null && _state.value == ConnectionState.CONNECTED) {
-                            initialWearablesSyncPending = false
-                            true
-                        } else {
-                            initialWearablesSyncPending = true
+                        if (m.serialNum < lastAppliedWearablesSerial) {
                             false
+                        } else {
+                            lastAppliedWearablesSerial = m.serialNum
+                            val nextSerial = m.serialNum + 1L
+                            wearableSerial.updateAndGet { cur -> if (nextSerial > cur) nextSerial else cur }
+                            val nextWearables = reconcileWornWearablesWithCofMap(rawWearables, _inventory.value)
+                            wearablesSyncedFromServer = true
+                            _wearablesSynced.value = true
+                            _wornWearables.value = nextWearables
+                            if (circuit != null && _state.value == ConnectionState.CONNECTED) {
+                                initialWearablesSyncPending = false
+                                true
+                            } else {
+                                initialWearablesSyncPending = true
+                                false
+                            }
                         }
                     }
                     if (triggerLegacySync) {
@@ -6691,44 +6769,8 @@ class ViewerSession(
                             peerName = m.fromName.takeIf { it.isNotBlank() },
                         ),
                     )
-                    val autoReply = if (isOffline) {
-                        null
-                    } else {
-                        presenceAutoReplyPolicy.evaluateReply(
-                            config = _presenceConfig.value,
-                            senderId = from,
-                            selfId = selfId,
-                            fromGroup = false,
-                            isStandardAgentIm = true,
-                            nowMs = clock(),
-                        )
-                    }
-                    if (autoReply != null && _state.value == ConnectionState.CONNECTED) {
-                        circuit?.send(
-                            Messages.instantMessage(
-                                agentId = agentId,
-                                sessionId = sessionId,
-                                fromName = selfName ?: "",
-                                toId = from,
-                                text = autoReply,
-                                dialog = ImDialog.BUSY_AUTO_RESPONSE,
-                                sessionIdForIm = m.sessionId,
-                            ),
-                        )
-                        addChat(
-                            ChatEntry(
-                                nextId(),
-                                ChatKind.IM,
-                                from,
-                                selfName ?: "You",
-                                "[Auto-Reply · ${_presenceConfig.value.status.shortLabel}] $autoReply",
-                                1,
-                                m.sessionId,
-                                true,
-                                clock(),
-                                peerName = m.fromName.takeIf { it.isNotBlank() },
-                            ),
-                        )
+                    if (!isOffline) {
+                        maybeSendPresenceAutoReply(m, isMuted = false, addLocalEcho = true)
                     }
                 } else if (m.sessionId in _activeGroupSessions.value && text.isNotBlank()) {
                     appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
@@ -7433,6 +7475,41 @@ class ViewerSession(
             } else {
                 ev
             }
+        }
+        val updatedExperiencePrompts = ArrayList<ExperiencePermissionPrompt>()
+        _experiencePermissions.update { queue ->
+            updatedExperiencePrompts.clear()
+            var changed = false
+            val next = queue.map { prompt ->
+                val resolvedPromptOwner = prompt.ownerId?.let { formattedUpdates[it] }
+                val updatedSummary = prompt.summary?.let { summary ->
+                    val summaryOwnerId = summary.ownerId ?: prompt.ownerId
+                    val resolvedSummaryOwner = summaryOwnerId?.let { formattedUpdates[it] }
+                    if (resolvedSummaryOwner != null && summary.ownerName != resolvedSummaryOwner) {
+                        summary.copy(ownerName = resolvedSummaryOwner)
+                    } else {
+                        summary
+                    }
+                }
+                val nextOwnerName = resolvedPromptOwner
+                    ?: updatedSummary?.ownerName?.takeIf { it.isNotBlank() }
+                    ?: prompt.ownerName
+                if (nextOwnerName != prompt.ownerName || updatedSummary != prompt.summary) {
+                    changed = true
+                    val updatedPrompt = prompt.copy(
+                        ownerName = nextOwnerName,
+                        summary = updatedSummary,
+                    )
+                    updatedExperiencePrompts += updatedPrompt
+                    updatedPrompt
+                } else {
+                    prompt
+                }
+            }
+            if (changed) next else queue
+        }
+        for (prompt in updatedExperiencePrompts) {
+            updateExperiencePermissionNotification(prompt)
         }
         applyNearbyNameUpdates(formattedUpdates)
     }
@@ -8147,6 +8224,7 @@ class ViewerSession(
         requireConnected()
         val t = text.trim()
         if (t.isEmpty()) return
+        recordUserActivity()
         if (channel == 0 && !rlva.canSendChat(0)) {
             _notices.tryEmit(ViewerNotice.Error("Public chat is restricted by RLVa"))
             return
@@ -10319,17 +10397,23 @@ class ViewerSession(
             )
         }
 
-        val semaphore = Semaphore(AIS_BULK_CONCURRENCY)
+        val outcomeErrors = arrayOfNulls<String>(targets.size)
+        val nextIndex = AtomicInteger(0)
         val progressMutex = kotlinx.coroutines.sync.Mutex()
         val udpThrottleMutex = kotlinx.coroutines.sync.Mutex()
         var udpFallbackCount = 0
         var done = 0
+        val workerCount = minOf(AIS_BULK_CONCURRENCY, targets.size)
 
-        val outcomeErrors = coroutineScope {
-            targets.map { (id, isFolder) ->
-                async {
-                    val error = semaphore.withPermit {
-                        try {
+        coroutineScope {
+            repeat(workerCount) {
+                launch {
+                    while (true) {
+                        ensureActive()
+                        val idx = nextIndex.getAndIncrement()
+                        if (idx >= targets.size) break
+                        val (id, isFolder) = targets[idx]
+                        val error = try {
                             if (shouldThrottleBulkUdp()) {
                                 udpThrottleMutex.withLock {
                                     if (udpFallbackCount > 0) {
@@ -10347,14 +10431,15 @@ class ViewerSession(
                         } catch (e: Exception) {
                             e.message ?: if (isFolder) folderErrorFallback else itemErrorFallback
                         }
+                        outcomeErrors[idx] = error
+                        progressMutex.withLock {
+                            done++
+                            onProgress(done, total)
+                        }
+                        yield()
                     }
-                    progressMutex.withLock {
-                        done++
-                        onProgress(done, total)
-                    }
-                    error
                 }
-            }.awaitAll()
+            }
         }
 
         var succeeded = 0
@@ -11593,7 +11678,7 @@ class ViewerSession(
         stopAutoPilot()
         pendingSitRequest = null
         pendingGroundSitAfterStand = false
-        standUpLatchUntilMs = 0L
+        setStandUpLatchUntilMs(0L)
         val now = monotonicClock()
         pendingSitRequest = PendingSitRequest(
             targetId = targetId,
@@ -11661,7 +11746,7 @@ class ViewerSession(
             pendingSitRequest = null
             pendingGroundSitAfterStand = false
             stopAutoPilot()
-            standUpLatchUntilMs = 0L
+            setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
             pendingSitTarget = PendingSitTarget.OBJECT
             pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
@@ -11702,7 +11787,7 @@ class ViewerSession(
             pendingSitTarget = PendingSitTarget.STAND
             pendingSitUntilMs = now + sitTransitionGraceMs
             sitOnGroundLatchUntilMs = 0L
-            standUpLatchUntilMs = monotonicLatchDeadline(STAND_UP_LATCH_MS)
+            setStandUpLatchUntilMs(monotonicLatchDeadline(STAND_UP_LATCH_MS))
             _isSeated.value = false
             _isGroundSitting.value = false
             if (_locomotion.value.isSeated || _locomotion.value.isGroundSitting) {
@@ -11755,7 +11840,7 @@ class ViewerSession(
             val now = monotonicClock()
             pendingSitTarget = PendingSitTarget.GROUND
             pendingSitUntilMs = now + sitTransitionGraceMs
-            standUpLatchUntilMs = 0L
+            setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = monotonicLatchDeadline(SIT_ON_GROUND_LATCH_MS)
             _isSeated.value = true
             _isGroundSitting.value = true
@@ -17439,11 +17524,32 @@ class ViewerSession(
     /** Request group-owned parcels via `PlacesQuery` (Low 29, `DFQ_GROUP_OWNED = 0x10`). */
     fun requestGroupParcels(groupId: UUID): UUID = groupLandAccounting.requestGroupParcels(groupId)
 
+    /** Record an offline or UI-layer dispatch error on [groupId]'s parcel state. */
+    fun recordGroupParcelsError(
+        groupId: UUID,
+        message: String,
+    ) = groupLandAccounting.recordParcelsError(groupId, message)
+
     /** Update the resident's land tier contribution (`SetGroupContribution`, Low 369) and refresh `AgentDataUpdateRequest`. */
     fun setGroupContribution(
         groupId: UUID,
         contribution: Int,
-    ): Boolean = groupLandAccounting.setGroupContribution(groupId, contribution)
+    ): GroupContributionResult = groupLandAccounting.setGroupContribution(groupId, contribution)
+
+    /** Record an offline or UI-layer dispatch error on a specific accounting [subView]. */
+    fun recordGroupAccountingError(
+        groupId: UUID,
+        subView: GroupAccountingSubView,
+        message: String,
+        intervalDays: Int = GroupLandAccountingController.DEFAULT_INTERVAL_DAYS,
+        currentInterval: Int? = null,
+    ) = groupLandAccounting.recordAccountingError(
+        groupId = groupId,
+        subView = subView,
+        message = message,
+        intervalDays = intervalDays,
+        currentInterval = currentInterval,
+    )
 
     /** Request weekly group L$ planning summary (`GroupAccountSummaryRequest`, Low 353), gated on `GP_ACCOUNTING_ACCOUNTABLE`. */
     fun requestGroupAccountSummary(
@@ -18651,6 +18757,90 @@ class ViewerSession(
 
     /** Update resident presence (`ONLINE`, `AWAY`, `BUSY`) and sync `AgentControl.AWAY` + SL built-in animations. */
     fun setPresence(status: PresenceStatus) {
+        synchronized(presenceInactivityLock) {
+            presenceInactivityTracker.onManualStatusSelected(status, monotonicClock())
+            _autoAwayActive.value = false
+        }
+        val prev = _presenceConfig.value.status
+        if (prev == status) {
+            syncPresenceInactivityMonitor()
+            return
+        }
+        applyPresenceStatusTransition(status)
+        syncPresenceInactivityMonitor()
+    }
+
+    /** Update persisted Away/Busy/auto-away and granular auto-response settings. */
+    fun updatePresenceConfig(config: PresenceConfig) {
+        val prevStatus = _presenceConfig.value.status
+        if (prevStatus != config.status) {
+            synchronized(presenceInactivityLock) {
+                presenceInactivityTracker.onManualStatusSelected(config.status, monotonicClock())
+                _autoAwayActive.value = false
+            }
+        }
+        _presenceConfig.value = config
+        if (prevStatus != config.status) {
+            syncEffectiveDoNotDisturb()
+            if (config.status == PresenceStatus.ONLINE) {
+                presenceAutoReplyPolicy.clearHistory()
+            }
+        }
+        if (prevStatus != config.status && _state.value == ConnectionState.CONNECTED) {
+            val anims = ArrayList<Pair<UUID, Boolean>>(2)
+            if (prevStatus == PresenceStatus.AWAY) anims += (PresenceStatus.AWAY_ANIM_ID to false)
+            if (prevStatus == PresenceStatus.BUSY) anims += (PresenceStatus.BUSY_ANIM_ID to false)
+            if (config.status == PresenceStatus.AWAY) anims += (PresenceStatus.AWAY_ANIM_ID to true)
+            if (config.status == PresenceStatus.BUSY) anims += (PresenceStatus.BUSY_ANIM_ID to true)
+            if (anims.isNotEmpty()) sendAnimations(anims)
+            sendAgentUpdate()
+        }
+        syncPresenceInactivityMonitor()
+    }
+
+    /**
+     * Records active resident input (chat, IM, avatar movement, or foreground UI interaction).
+     * Automatically clears automatic Away back to [PresenceStatus.ONLINE] while leaving manual Away
+     * and manual Busy untouched.
+     */
+    fun recordUserActivity() {
+        val restoredStatus = synchronized(presenceInactivityLock) {
+            val status = presenceInactivityTracker.recordActivity(
+                nowMs = monotonicClock(),
+                currentStatus = _presenceConfig.value.status,
+            )
+            _autoAwayActive.value = presenceInactivityTracker.autoAwayActive
+            status
+        }
+        if (restoredStatus != null) {
+            applyPresenceStatusTransition(
+                status = restoredStatus,
+                reason = "Presence automatically restored to Online",
+            )
+            syncPresenceInactivityMonitor()
+        }
+    }
+
+    internal fun checkPresenceInactivityNow(): Boolean {
+        if (_state.value != ConnectionState.CONNECTED) return false
+        val config = _presenceConfig.value
+        val nextStatus = synchronized(presenceInactivityLock) {
+            val triggered = presenceInactivityTracker.evaluateTimeout(config, config.status, monotonicClock())
+            _autoAwayActive.value = presenceInactivityTracker.autoAwayActive
+            triggered
+        } ?: return false
+        applyPresenceStatusTransition(
+            status = nextStatus,
+            reason = "Presence automatically set to Away due to inactivity",
+        )
+        syncPresenceInactivityMonitor()
+        return true
+    }
+
+    private fun applyPresenceStatusTransition(
+        status: PresenceStatus,
+        reason: String? = null,
+    ) {
         val prev = _presenceConfig.value.status
         if (prev == status) return
         _presenceConfig.update { it.copy(status = status) }
@@ -18667,24 +18857,100 @@ class ViewerSession(
             if (anims.isNotEmpty()) sendAnimations(anims)
             sendAgentUpdate()
         }
-        system("Presence set to ${status.label}")
+        system(reason ?: "Presence set to ${status.label}")
     }
 
-    /** Update persisted Away/Busy auto-response texts and options. */
-    fun updatePresenceConfig(config: PresenceConfig) {
-        val prevStatus = _presenceConfig.value.status
-        _presenceConfig.value = config
-        if (prevStatus != config.status) {
-            syncEffectiveDoNotDisturb()
+    private fun syncPresenceInactivityMonitor(resetActivityClock: Boolean = false) {
+        synchronized(presenceInactivityLock) {
+            if (resetActivityClock && !presenceInactivityTracker.autoAwayActive) {
+                presenceInactivityTracker.reset(monotonicClock())
+            }
+            val config = _presenceConfig.value
+            val shouldMonitor = _state.value == ConnectionState.CONNECTED &&
+                config.status == PresenceStatus.ONLINE &&
+                config.normalizedAutoAwayTimeoutSeconds() > 0
+            if (!shouldMonitor) {
+                presenceInactivityJob?.cancel()
+                presenceInactivityJob = null
+                return
+            }
+            if (presenceInactivityJob?.isActive != true) {
+                presenceInactivityJob = launchPresenceInactivityMonitor()
+            }
         }
-        if (prevStatus != config.status && _state.value == ConnectionState.CONNECTED) {
-            val anims = ArrayList<Pair<UUID, Boolean>>(2)
-            if (prevStatus == PresenceStatus.AWAY) anims += (PresenceStatus.AWAY_ANIM_ID to false)
-            if (prevStatus == PresenceStatus.BUSY) anims += (PresenceStatus.BUSY_ANIM_ID to false)
-            if (config.status == PresenceStatus.AWAY) anims += (PresenceStatus.AWAY_ANIM_ID to true)
-            if (config.status == PresenceStatus.BUSY) anims += (PresenceStatus.BUSY_ANIM_ID to true)
-            if (anims.isNotEmpty()) sendAnimations(anims)
-            sendAgentUpdate()
+    }
+
+    private fun launchPresenceInactivityMonitor(): Job = scope.launch {
+        while (currentCoroutineContext().isActive) {
+            if (_state.value != ConnectionState.CONNECTED) return@launch
+            val config = _presenceConfig.value
+            val now = monotonicClock()
+            val (nextStatus, remainingMs) = synchronized(presenceInactivityLock) {
+                val triggered = presenceInactivityTracker.evaluateTimeout(config, config.status, now)
+                if (triggered != null) {
+                    _autoAwayActive.value = presenceInactivityTracker.autoAwayActive
+                    triggered to null
+                } else {
+                    null to presenceInactivityTracker.remainingTimeoutMs(config, config.status, now)
+                }
+            }
+            if (nextStatus != null) {
+                applyPresenceStatusTransition(
+                    status = nextStatus,
+                    reason = "Presence automatically set to Away due to inactivity",
+                )
+                return@launch
+            }
+            if (remainingMs == null) return@launch
+            delay(remainingMs.coerceIn(25L, 1_000L))
+        }
+    }
+
+    private fun maybeSendPresenceAutoReply(
+        m: Incoming.InstantMessage,
+        isMuted: Boolean,
+        addLocalEcho: Boolean,
+    ) {
+        if (m.offline != 0 || m.fromGroup || m.dialog != ImDialog.MESSAGE_FROM_AGENT) return
+        if (_state.value != ConnectionState.CONNECTED) return
+        val from = m.fromAgentId
+        val isFriend = _friends.value.any { it.id == from }
+        val decision = presenceAutoReplyPolicy.evaluateReply(
+            config = _presenceConfig.value,
+            senderId = from,
+            selfId = selfId,
+            fromGroup = false,
+            isStandardAgentIm = true,
+            nowMs = clock(),
+            isFriend = isFriend,
+            isMuted = isMuted,
+        ) ?: return
+        circuit?.send(
+            Messages.instantMessage(
+                agentId = agentId,
+                sessionId = sessionId,
+                fromName = selfName ?: "",
+                toId = from,
+                text = decision.message,
+                dialog = ImDialog.BUSY_AUTO_RESPONSE,
+                sessionIdForIm = m.sessionId,
+            ),
+        )
+        if (addLocalEcho) {
+            addChat(
+                ChatEntry(
+                    nextId(),
+                    ChatKind.IM,
+                    from,
+                    selfName ?: "You",
+                    "[Auto-Reply · ${decision.mode.label}] ${decision.message}",
+                    1,
+                    m.sessionId,
+                    true,
+                    clock(),
+                    peerName = m.fromName.takeIf { it.isNotBlank() },
+                ),
+            )
         }
     }
 
@@ -19747,6 +20013,7 @@ class ViewerSession(
                         val items = TaskInventoryParser.parse(rawText)
                         putTaskInventory(taskXfer.taskId, items)
                         putTaskInventoryState(taskXfer.taskId, TaskInventoryLoadState.Loaded(items))
+                        scheduleScriptRunningQueries(taskXfer.taskId, items)
                         return
                     }
                     current = taskXfer.futurePackets.remove(taskXfer.expectedPacket)
@@ -21052,6 +21319,7 @@ class ViewerSession(
             _taskInventories.value = taskInventoriesBacking.toMap()
             putTaskInventoryState(objectId, TaskInventoryLoadState.Loaded(updatedItems))
         }
+        _scriptRunningStates.update { it - (objectId to itemId) }
     }
 
     fun queryScriptRunning(objectId: UUID, itemId: UUID) {
@@ -22868,6 +23136,7 @@ class ViewerSession(
         requireConnected()
         val t = text.trim()
         if (t.isEmpty()) return
+        recordUserActivity()
         setImTyping(toId, false)
         val sid = Messages.imSessionId(agentId, toId)
         val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
@@ -23276,6 +23545,7 @@ class ViewerSession(
         if (groupId == UUID(0, 0)) return
         val t = text.trim()
         if (t.isEmpty()) return
+        recordUserActivity()
         val needsUpgrade = startedGroupSessions[groupId] == GroupSessionTransport.UDP_FALLBACK &&
             !_capabilities.value["ChatSessionRequest"].isNullOrBlank()
         if (groupId !in _activeGroupSessions.value || !startedGroupSessions.containsKey(groupId) || needsUpgrade) {
@@ -23403,6 +23673,7 @@ class ViewerSession(
         val t = text.trim()
         if (t.isEmpty()) return
         if (conferenceSessionId !in _conferenceSessions.value) return
+        recordUserActivity()
         val selfFullName = login!!.fullName
         appendConferenceChatEntry(
             confSessionId = conferenceSessionId,
@@ -27512,6 +27783,7 @@ class ViewerSession(
             wearablesSyncedFromServer = false
             _wearablesSynced.value = false
             initialWearablesSyncPending = false
+            lastAppliedWearablesSerial = -1L
         }
         wearablesRequestSent.set(false)
         pendingLayerOrderMutations.clear()
@@ -27548,6 +27820,13 @@ class ViewerSession(
     @Volatile private var pendingSitUntilMs = 0L
 
     @Volatile private var standUpLatchUntilMs = 0L
+    private val _standUpLatchActive = MutableStateFlow(false)
+    internal val standUpLatchActive: StateFlow<Boolean> = _standUpLatchActive
+
+    private fun setStandUpLatchUntilMs(deadlineMs: Long) {
+        standUpLatchUntilMs = deadlineMs
+        _standUpLatchActive.value = deadlineMs != 0L
+    }
 
     @Volatile internal var sitOnGroundLatchUntilMs = 0L
         private set
@@ -27744,7 +28023,7 @@ class ViewerSession(
         synchronized(sitStateLock) {
             pendingSitRequest = null
             pendingGroundSitAfterStand = false
-            standUpLatchUntilMs = 0L
+            setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
             if (!clearSeatedState && (_isSeated.value || _sitCamera.value != null)) {
                 pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
@@ -27920,6 +28199,9 @@ class ViewerSession(
         fromAutoPilot: Boolean = false,
         primaryFire: Boolean = false,
     ) {
+        if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0 || primaryFire)) {
+            recordUserActivity()
+        }
         if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0)) {
             synchronized(autoPilotLock) {
                 if (_autoPilot.value !is AutoPilotState.Idle) {
@@ -28128,7 +28410,7 @@ class ViewerSession(
                     pendingSitTarget = null
                     pendingSitUntilMs = 0L
                     if (!simSeated) {
-                        standUpLatchUntilMs = 0L
+                        setStandUpLatchUntilMs(0L)
                     }
                     if (!parented) {
                         _sitCamera.value = null
@@ -28142,7 +28424,7 @@ class ViewerSession(
                     pendingSitTarget = null
                     pendingSitUntilMs = 0L
                     pendingGroundSitAfterStand = false
-                    standUpLatchUntilMs = 0L
+                    setStandUpLatchUntilMs(0L)
                     sitOnGroundLatchUntilMs = 0L
                     if (!parented) {
                         _sitCamera.value = null
@@ -28152,7 +28434,7 @@ class ViewerSession(
                 }
             } else {
                 if (!simSeated && standUpLatchUntilMs != 0L) {
-                    standUpLatchUntilMs = 0L
+                    setStandUpLatchUntilMs(0L)
                 }
                 if (sitOnGroundLatchUntilMs != 0L) {
                     sitOnGroundLatchUntilMs = 0L
@@ -28348,6 +28630,9 @@ class ViewerSession(
         internal const val DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS = 5_000L
         internal const val MAX_BUFFERED_TASK_XFER_PACKETS = 64
         internal const val TASK_INVENTORY_XFER_TIMEOUT_MS = 10_000L
+        internal const val MAX_AUTO_SCRIPT_RUNNING_QUERIES = 32
+        internal const val SCRIPT_RUNNING_QUERY_BATCH_SIZE = 8
+        internal const val SCRIPT_RUNNING_QUERY_BATCH_DELAY_MS = 50L
         internal const val MUTE_XFER_TIMEOUT_MS = 10_000L
         internal const val MAX_ACTIVE_MUTE_XFERS = 8
         internal const val MAX_TASK_INVENTORY_XFER_BYTES = 4 * 1024 * 1024
@@ -28432,6 +28717,26 @@ class ViewerSession(
             sendActiveThrottleToAllCircuits()
             sendAgentUpdate()
         }
+        if (inForeground) {
+            recordUserActivity()
+        } else if (_state.value == ConnectionState.CONNECTED) {
+            val bgAway = synchronized(presenceInactivityLock) {
+                val triggered = presenceInactivityTracker.onBackgrounded(
+                    config = _presenceConfig.value,
+                    currentStatus = _presenceConfig.value.status,
+                    nowMs = monotonicClock(),
+                )
+                _autoAwayActive.value = presenceInactivityTracker.autoAwayActive
+                triggered
+            }
+            if (bgAway != null) {
+                applyPresenceStatusTransition(
+                    status = bgAway,
+                    reason = "Presence automatically set to Away while backgrounded",
+                )
+            }
+            syncPresenceInactivityMonitor()
+        }
     }
 
     /** Alias of [setForeground] for foreground visibility trackers. */
@@ -28471,6 +28776,12 @@ class ViewerSession(
                 pauseTimerJob = launchBackgroundPauseTimer()
             }
         }
+        if (!rescheduleIfBackgrounded) {
+            synchronized(presenceInactivityLock) {
+                presenceInactivityJob?.cancel()
+                presenceInactivityJob = null
+            }
+        }
     }
 
     private fun syncAgentPauseOnConnected() {
@@ -28496,6 +28807,7 @@ class ViewerSession(
             sendActiveThrottleToAllCircuits()
             sendAgentUpdate()
         }
+        syncPresenceInactivityMonitor(resetActivityClock = true)
     }
 
     internal fun idleAgentUpdateIntervalMs(): Long = if (_agentPaused.value) agentUpdatePausedIntervalMs else agentUpdateIdleIntervalMs

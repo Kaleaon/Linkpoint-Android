@@ -1043,6 +1043,10 @@ data class InventoryState(
         folders.values.firstOrNull { it.typeDefault == 14 && !isLibraryFolder(it.id) }?.id
     }
 
+    private val lostAndFoundFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        folders.values.firstOrNull { it.typeDefault == 16 && !isLibraryFolder(it.id) }?.id
+    }
+
     private val favoritesFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         folders.values.firstOrNull { it.typeDefault == 23 }?.id
     }
@@ -1258,6 +1262,9 @@ data class InventoryState(
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
     fun trashFolderId(): UUID? = trashFolderIdCached
+
+    /** Returns the Lost And Found system folder (`FT_LOST_AND_FOUND = 16`), if present in the folder skeleton. */
+    fun lostAndFoundFolderId(): UUID? = lostAndFoundFolderIdCached
 
     /** Returns the Favorites system folder (`FT_FAVORITES = 23`), if present in the folder skeleton. */
     fun favoritesFolderId(): UUID? = favoritesFolderIdCached
@@ -1635,6 +1642,40 @@ data class InventoryState(
     }
 
     /**
+     * Returns true when [item] (or its resolved `AT_LINK` target [resolved]) matches [query]
+     * against item name, description, item UUID, non-zero asset UUID, non-zero creator UUID, or
+     * cached creator name in [knownNames].
+     */
+    fun matchesSearchQuery(
+        item: InventoryItem,
+        query: String,
+        knownNames: Map<UUID, String> = emptyMap(),
+        resolved: InventoryItem = resolveItem(item),
+    ): Boolean {
+        val q = query.trim()
+        if (q.isEmpty()) return true
+        if (matchesSingleItemQuery(item, q, knownNames)) return true
+        return resolved !== item && matchesSingleItemQuery(resolved, q, knownNames)
+    }
+
+    private fun matchesSingleItemQuery(
+        candidate: InventoryItem,
+        trimmedQuery: String,
+        knownNames: Map<UUID, String>,
+    ): Boolean {
+        if (candidate.name.contains(trimmedQuery, ignoreCase = true)) return true
+        if (candidate.description.contains(trimmedQuery, ignoreCase = true)) return true
+        if (candidate.id != ZERO_UUID && candidate.id.toString().contains(trimmedQuery, ignoreCase = true)) return true
+        val assetId = candidate.assetId
+        if (assetId != null && assetId != ZERO_UUID && assetId.toString().contains(trimmedQuery, ignoreCase = true)) return true
+        if (candidate.creatorId != ZERO_UUID) {
+            if (candidate.creatorId.toString().contains(trimmedQuery, ignoreCase = true)) return true
+            if (knownNames[candidate.creatorId]?.contains(trimmedQuery, ignoreCase = true) == true) return true
+        }
+        return false
+    }
+
+    /**
      * Returns loaded non-trashed items created at or after [minCreationDateSec] (Unix epoch seconds),
      * optionally filtered by [assetTypes] and [query], and ordered by [sortOrder].
      */
@@ -1643,6 +1684,7 @@ data class InventoryState(
         assetTypes: Set<Int> = emptySet(),
         query: String = "",
         sortOrder: InventorySortOrder = InventorySortOrder.NEWEST_FIRST,
+        knownNames: Map<UUID, String> = emptyMap(),
     ): List<InventoryItem> {
         val q = query.trim()
         val seen = HashSet<UUID>()
@@ -1655,10 +1697,7 @@ data class InventoryState(
                 if (isItemInTrash(item)) continue
                 if (minCreationDateSec > 0 && item.creationDate < minCreationDateSec) continue
                 if (assetTypes.isNotEmpty() && effectiveAssetType(item) !in assetTypes) continue
-                if (q.isNotEmpty() &&
-                    !item.name.contains(q, ignoreCase = true) &&
-                    !item.description.contains(q, ignoreCase = true)
-                ) {
+                if (q.isNotEmpty() && !matchesSearchQuery(item, q, knownNames)) {
                     continue
                 }
                 matches.add(item)
@@ -1669,15 +1708,16 @@ data class InventoryState(
 
     /**
      * Searches across all loaded items in all loaded folders matching [query] by raw or resolved
-     * `AT_LINK` target name or description. Excludes items inside Trash unless [includeTrash] is
-     * true, and optionally filters by [assetTypes] using [effectiveAssetType] so `AT_LINK` items
-     * match their target type.
+     * `AT_LINK` target name, description, UUID fields, or cached creator name in [knownNames].
+     * Excludes items inside Trash unless [includeTrash] is true, and optionally filters by
+     * [assetTypes] using [effectiveAssetType] so `AT_LINK` items match their target type.
      */
     fun searchItems(
         query: String,
         assetTypes: Set<Int>? = null,
         includeTrash: Boolean = false,
         sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
+        knownNames: Map<UUID, String> = emptyMap(),
     ): List<InventoryItem> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
@@ -1690,13 +1730,7 @@ data class InventoryState(
                 if (isLibraryItem(item)) continue
                 if (item.parentId in excludedTrash) continue
                 if (!assetTypes.isNullOrEmpty() && effectiveAssetType(item) !in assetTypes) continue
-                val resolved = resolveItem(item)
-                val matchesQuery =
-                    item.name.contains(q, ignoreCase = true) ||
-                        item.description.contains(q, ignoreCase = true) ||
-                        resolved.name.contains(q, ignoreCase = true) ||
-                        resolved.description.contains(q, ignoreCase = true)
-                if (matchesQuery && seen.add(item.id)) {
+                if (matchesSearchQuery(item, q, knownNames) && seen.add(item.id)) {
                     matches.add(item)
                 }
             }
@@ -1731,6 +1765,8 @@ data class InventoryState(
         )
 
     companion object {
+        private val ZERO_UUID = UUID(0L, 0L)
+
         /** True when [assetType] is an attachable object (`6`) or mesh (`49`). */
         fun isAttachableAssetType(assetType: Int): Boolean = assetType == 6 || assetType == 49
 
@@ -4598,6 +4634,18 @@ data class GroupAccountTransactions(
     val items: List<GroupAccountTransaction> = emptyList(),
 )
 
+/** Typed outcome of a `SetGroupContribution` (Low 369) submission attempt. */
+sealed interface GroupContributionResult {
+    /** The `SetGroupContribution` packet was sent to the simulator. */
+    data object Submitted : GroupContributionResult
+
+    /** The requested contribution was negative and rejected locally without sending a packet. */
+    data object InvalidAmount : GroupContributionResult
+
+    /** The session was disconnected or reconnecting so the packet could not be sent. */
+    data object NotConnected : GroupContributionResult
+}
+
 /** Per-group L$ accounting state managed by `GroupLandAccountingController`. */
 data class GroupAccountingState(
     val groupId: UUID,
@@ -4609,7 +4657,9 @@ data class GroupAccountingState(
     val loadingSummary: Boolean = false,
     val loadingDetails: Boolean = false,
     val loadingTransactions: Boolean = false,
-    val error: String? = null,
+    val summaryError: String? = null,
+    val detailsError: String? = null,
+    val transactionsError: String? = null,
 )
 
 /** Role title available to the current resident in a group (`GroupTitlesReply`, Low 376). */

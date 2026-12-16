@@ -71,6 +71,13 @@
     <string name="commerce_grid_search_search">搜索 %1$s</string>
     <string name="commerce_grid_search_show_on_map">在地图上显示</string>
     <string name="commerce_grid_search_teleport">远程传送</string>
+    <string name="commerce_guardrail_ack_label">我已查看此警告并确认继续</string>
+    <string name="commerce_guardrail_daily_cap_exceeded">此笔付款将使今日消费达到 L$ %1$d，超出每日上限 L$ %2$d。</string>
+    <string name="commerce_guardrail_duplicate_detected">可能重复付款：您已于 %3$s 向 %2$s 支付过 L$ %1$d。</string>
+    <string name="commerce_guardrail_hard_block_hint">请在交易页面提高或放宽消费上限后再发送此付款。</string>
+    <string name="commerce_guardrail_hard_block_title">已被消费护栏拦截</string>
+    <string name="commerce_guardrail_single_limit_exceeded">此笔付款（L$ %1$d）达到或超出单笔警告阈值 L$ %2$d。</string>
+    <string name="commerce_guardrail_warning_title">消费护栏警告</string>
     <string name="commerce_inventory_properties_discard_body">您对“%1$s”的属性更改尚未保存。现在关闭将放弃这些更改。</string>
     <string name="commerce_inventory_properties_discard_title">放弃未保存的更改？</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s 字节 UTF-8</string>
@@ -138,6 +145,8 @@
     <string name="commerce_object_buy_remaining_label">\"还道:\"</string>
     <string name="commerce_object_buy_sale_type">\"销售类型:%1$s-\"</string>
     <string name="commerce_object_buy_your_balance_label">\"你的平衡:\"</string>
+    <string name="commerce_spend_today_summary">今日已消费：L$ %1$d</string>
+    <string name="commerce_spend_today_with_cap">今日已消费：L$ %1$d / L$ %2$d</string>
     <string name="commerce_upload_animation_priority_range">动画优先级（0–6）</string>
     <string name="commerce_upload_balance_pill">余额:%1$s</string>
     <string name="commerce_upload_land_impact_breakdown">地上撞击:%1$s 下载:%2$s 物理:%3$s 服务器:%4$s</string>
@@ -145,6 +154,35 @@
     <string name="commerce_upload_quoted_fee_remaining">引文使用过时参数coauthors (帮助) %1$s – 剩余: %2$s</string>
     <string name="commerce_upload_refresh_balance">刷新余额</string>
     <string name="commerce_upload_server_fee_quote">莎芙丽·夸特</string>
+    <string name="transactions_7d_outflow">7日支出</string>
+    <string name="transactions_clear_history">清除记录</string>
+    <string name="transactions_clear_history_confirm">清除</string>
+    <string name="transactions_clear_history_done">已清除本地 L$ 账本。</string>
+    <string name="transactions_clear_history_message">这将永久删除此设备上当前账号保存的本地 L$ 收据。</string>
+    <string name="transactions_clear_history_title">清除 L$ 账本记录？</string>
+    <string name="transactions_daily_budget_over">已达每日上限（超出 L$ %1$d）</string>
+    <string name="transactions_daily_budget_progress">今日 L$ %1$d / L$ %2$d</string>
+    <string name="transactions_daily_budget_title">每日 L$ 预算</string>
+    <string name="transactions_export_csv">导出 CSV</string>
+    <string name="transactions_export_csv_failed">CSV 导出失败：%1$s</string>
+    <string name="transactions_export_csv_success">已将 %1$d 条交易导出为 CSV。</string>
+    <string name="transactions_guardrails_button">消费护栏</string>
+    <string name="transactions_guardrails_daily_cap_label">每日消费上限（L$，0 = 关闭）</string>
+    <string name="transactions_guardrails_duplicate_window_label">重复付款提醒窗口（秒，0 = 关闭）</string>
+    <string name="transactions_guardrails_mode_hard">硬拦截</string>
+    <string name="transactions_guardrails_mode_label">限制方式</string>
+    <string name="transactions_guardrails_mode_soft">软警告</string>
+    <string name="transactions_guardrails_save">保存</string>
+    <string name="transactions_guardrails_saved">已保存消费护栏设置。</string>
+    <string name="transactions_guardrails_single_limit_label">单笔付款警告阈值（L$，0 = 关闭）</string>
+    <string name="transactions_guardrails_title">L$ 消费护栏</string>
+    <string name="transactions_today_outflow">今日支出</string>
+    <string name="transactions_top_recipients_title">主要收款方</string>
+    <string name="transactions_window_30d">30天</string>
+    <string name="transactions_window_7d">7天</string>
+    <string name="transactions_window_all">全部</string>
+    <string name="transactions_window_session">本次会话</string>
+    <string name="transactions_window_today">今天</string>
     <string name="upload_choose_file">选择 %1$s 文件…</string>
     <string name="upload_folder_current">当前文件夹</string>
     <string name="upload_folder_default">默认( %1$s)</string>

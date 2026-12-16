@@ -71,6 +71,13 @@
     <string name="commerce_grid_search_search">%1$s를 검색</string>
     <string name="commerce_grid_search_show_on_map">지도에서 보기</string>
     <string name="commerce_grid_search_teleport">텔레포트</string>
+    <string name="commerce_guardrail_ack_label">경고를 확인했으며 계속 진행하겠습니다</string>
+    <string name="commerce_guardrail_daily_cap_exceeded">이 결제로 오늘 지출이 L$ %1$d이 되어 일일 한도(L$ %2$d)를 초과합니다.</string>
+    <string name="commerce_guardrail_duplicate_detected">중복 결제 가능성: %3$s에 이미 %2$s에게 L$ %1$d를 보냈습니다.</string>
+    <string name="commerce_guardrail_hard_block_hint">이 결제를 보내려면 거래 화면에서 지출 한도를 높이거나 완화하세요.</string>
+    <string name="commerce_guardrail_hard_block_title">지출 가드레일로 차단됨</string>
+    <string name="commerce_guardrail_single_limit_exceeded">이 결제(L$ %1$d)는 단일 결제 경고 기준(L$ %2$d) 이상입니다.</string>
+    <string name="commerce_guardrail_warning_title">지출 가드레일 경고</string>
     <string name="commerce_inventory_properties_discard_body">\"%1$s\"의 속성 변경 사항이 아직 저장되지 않았습니다. 지금 닫으면 삭제됩니다.</string>
     <string name="commerce_inventory_properties_discard_title">저장되지 않은 변경 사항을 버릴까요?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s 바이트 UTF-8</string>
@@ -138,6 +145,8 @@
     <string name="commerce_object_buy_remaining_label">\"등록 : \"</string>
     <string name="commerce_object_buy_sale_type">\"판매 유형 : %1$s · \"</string>
     <string name="commerce_object_buy_your_balance_label">\"당신의 균형: \"</string>
+    <string name="commerce_spend_today_summary">오늘 지출: L$ %1$d</string>
+    <string name="commerce_spend_today_with_cap">오늘 지출: L$ %1$d / L$ %2$d</string>
     <string name="commerce_upload_animation_priority_range">애니메이션 우선 순위 (0–6)</string>
     <string name="commerce_upload_balance_pill">균형: %1$s</string>
     <string name="commerce_upload_land_impact_breakdown">토지 영향 : %1$s · %2$s 다운로드 · 물리 %3$s · 서버 %4$s</string>
@@ -145,6 +154,35 @@
     <string name="commerce_upload_quoted_fee_remaining">인용된 요금: %1$s → Remaining: %2$s</string>
     <string name="commerce_upload_refresh_balance">새로 고침 균형</string>
     <string name="commerce_upload_server_fee_quote">SERVER FEE 쿼터</string>
+    <string name="transactions_7d_outflow">7일 지출</string>
+    <string name="transactions_clear_history">기록 지우기</string>
+    <string name="transactions_clear_history_confirm">지우기</string>
+    <string name="transactions_clear_history_done">로컬 L$ 원장을 지웠습니다.</string>
+    <string name="transactions_clear_history_message">이 기기에 저장된 현재 계정의 로컬 L$ 영수증을 영구적으로 삭제합니다.</string>
+    <string name="transactions_clear_history_title">L$ 거래 기록을 지울까요?</string>
+    <string name="transactions_daily_budget_over">일일 한도 도달 (+L$ %1$d 초과)</string>
+    <string name="transactions_daily_budget_progress">오늘 L$ %1$d / L$ %2$d</string>
+    <string name="transactions_daily_budget_title">일일 L$ 예산</string>
+    <string name="transactions_export_csv">CSV 내보내기</string>
+    <string name="transactions_export_csv_failed">CSV 내보내기 실패: %1$s</string>
+    <string name="transactions_export_csv_success">거래 %1$d건을 CSV로 내보냈습니다.</string>
+    <string name="transactions_guardrails_button">지출 가드레일</string>
+    <string name="transactions_guardrails_daily_cap_label">일일 지출 한도 (L$, 0 = 끔)</string>
+    <string name="transactions_guardrails_duplicate_window_label">중복 결제 경고 시간 (초, 0 = 끔)</string>
+    <string name="transactions_guardrails_mode_hard">엄격 차단</string>
+    <string name="transactions_guardrails_mode_label">한도 적용 방식</string>
+    <string name="transactions_guardrails_mode_soft">경고 표시</string>
+    <string name="transactions_guardrails_save">저장</string>
+    <string name="transactions_guardrails_saved">지출 가드레일이 저장되었습니다.</string>
+    <string name="transactions_guardrails_single_limit_label">단일 결제 경고 기준 (L$, 0 = 끔)</string>
+    <string name="transactions_guardrails_title">L$ 지출 가드레일</string>
+    <string name="transactions_today_outflow">오늘 지출</string>
+    <string name="transactions_top_recipients_title">주요 수령인</string>
+    <string name="transactions_window_30d">30일</string>
+    <string name="transactions_window_7d">7일</string>
+    <string name="transactions_window_all">전체</string>
+    <string name="transactions_window_session">세션</string>
+    <string name="transactions_window_today">오늘</string>
     <string name="upload_choose_file">%1$s 파일을 선택하십시오 …</string>
     <string name="upload_folder_current">현재 폴더</string>
     <string name="upload_folder_default">기본값 (%1$s)</string>

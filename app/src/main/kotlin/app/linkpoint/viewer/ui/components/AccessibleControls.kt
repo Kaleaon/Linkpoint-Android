@@ -892,9 +892,10 @@ fun <T, K> rememberFrozenOrderList(
     items: List<T>,
     frozen: Boolean,
     keySelector: (T) -> K,
+    resetKey: Any? = Unit,
 ): List<T> {
-    val stabilizer = remember { LiveListOrderStabilizer<K>() }
-    return remember(items, frozen) {
+    val stabilizer = remember(resetKey) { LiveListOrderStabilizer<K>() }
+    return remember(items, frozen, stabilizer) {
         stabilizer.stabilize(items, frozen, keySelector)
     }
 }
