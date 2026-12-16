@@ -464,4 +464,240 @@ class AnimationPriorityPipelineTest {
         assertEquals(noPlaneBaseline.jointPosition("L_FOOT"), noPlaneWithGround.jointPosition("L_FOOT"))
         assertNotNull(withoutConstraint.jointPosition("L_FOOT"))
     }
+
+    @Test
+    fun completedNonLoopingTrackDoesNotRestartOnRepeatedSyncActiveSequencedAndReplaysOnHigherSequenceId() {
+        val gestureId = UUID.randomUUID()
+        val rot = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 2.0).toFloat())
+        val gesture = singleJointAnim(
+            basePriority = 4,
+            rot = rot,
+            duration = 0.5f,
+            loop = false,
+            easeIn = 0f,
+            easeOut = 0.2f,
+        )
+
+        val player = AnimationPlayer()
+        var resolveCalls = 0
+        val resolve: (UUID) -> KeyframeAnim? = {
+            resolveCalls++
+            gesture
+        }
+
+        // Start playback at t = 0.0.
+        player.syncActiveSequenced(listOf(gestureId to 1), nowSec = 0f)
+        assertTrue(player.hasTracks())
+        assertEquals(setOf(gestureId), player.trackIds())
+        assertTrue(player.evaluate(nowSec = 0.25f, resolve = resolve).hasActiveKeyframeTracks)
+
+        // Advance past duration + easeOut (0.5 + 0.2 = 0.7) -> completes cleanly.
+        player.syncActiveSequenced(listOf(gestureId to 1), nowSec = 0.8f)
+        val afterDone = player.evaluate(nowSec = 0.8f, resolve = resolve)
+        assertFalse("Completed non-looping clip must not contribute after ease-out", afterDone.hasActiveKeyframeTracks)
+        assertFalse("hasTracks must exclude completed tracks", player.hasTracks())
+        assertTrue("trackIds must exclude completed tracks", player.trackIds().isEmpty())
+
+        // Repeated per-frame sync with the same (UUID, sequenceId) must NOT restart the track
+        // and must NOT even invoke resolve() for the completed track.
+        val resolveBefore = resolveCalls
+        player.syncActiveSequenced(listOf(gestureId to 1), nowSec = 1.0f)
+        assertFalse(player.hasTracks())
+        assertTrue(player.trackIds().isEmpty())
+        assertFalse(player.evaluate(nowSec = 1.0f, resolve = resolve).hasActiveKeyframeTracks)
+        player.syncActiveSequenced(listOf(gestureId to 1), nowSec = 1.2f)
+        assertFalse(player.evaluate(nowSec = 1.2f, resolve = resolve).hasActiveKeyframeTracks)
+        assertEquals("Completed tracks must be skipped before resolve()", resolveBefore, resolveCalls)
+
+        // Advancing sequenceId (including via duplicate UUID in one sync call) replays from t = 0.
+        player.syncActiveSequenced(listOf(gestureId to 1, gestureId to 2), nowSec = 2.0f)
+        assertTrue(player.hasTracks())
+        assertEquals(setOf(gestureId), player.trackIds())
+        val replayed = player.evaluate(nowSec = 2.2f, resolve = resolve)
+        assertTrue("Higher sequenceId must replay completed non-looping track", replayed.hasActiveKeyframeTracks)
+    }
+
+    @Test
+    fun completedNonLoopingTrackDoesNotRestartOnRepeatedSyncActiveAndReplaysAfterRemovalAndReAdd() {
+        val gestureId = UUID.randomUUID()
+        val rot = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 2.0).toFloat())
+        val gesture = singleJointAnim(
+            basePriority = 4,
+            rot = rot,
+            duration = 0.5f,
+            loop = false,
+            easeIn = 0f,
+            easeOut = 0f,
+        )
+
+        // Zero-ease-out clip transitions to completed on the same frame autoStopped triggers.
+        val player = AnimationPlayer()
+        player.syncActive(listOf(gestureId), nowSec = 0f)
+        assertTrue(player.evaluate(nowSec = 0.25f) { gesture }.hasActiveKeyframeTracks)
+
+        player.syncActive(listOf(gestureId), nowSec = 0.55f)
+        assertFalse(player.evaluate(nowSec = 0.55f) { gesture }.hasActiveKeyframeTracks)
+        assertFalse(player.hasTracks())
+        assertTrue(player.trackIds().isEmpty())
+
+        // Repeated syncActive with the same UUID must keep it completed.
+        player.syncActive(listOf(gestureId), nowSec = 0.8f)
+        assertFalse(player.hasTracks())
+        assertFalse(player.evaluate(nowSec = 0.8f) { gesture }.hasActiveKeyframeTracks)
+
+        // Simulator removes the UUID -> completed track is pruned.
+        player.syncActive(emptyList(), nowSec = 1.0f)
+        assertFalse(player.hasTracks())
+
+        // Simulator re-adds the UUID -> replays cleanly from t = 0.
+        player.syncActive(listOf(gestureId), nowSec = 1.1f)
+        assertTrue(player.hasTracks())
+        assertEquals(setOf(gestureId), player.trackIds())
+        assertTrue(player.evaluate(nowSec = 1.25f) { gesture }.hasActiveKeyframeTracks)
+    }
+
+    @Test
+    fun completedNonLoopingTrackReplaysAfterRemovalAndReAddWithSameSequenceId() {
+        val gestureId = UUID.randomUUID()
+        val rot = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 2.0).toFloat())
+        val gesture = singleJointAnim(
+            basePriority = 4,
+            rot = rot,
+            duration = 0.5f,
+            loop = false,
+            easeIn = 0f,
+            easeOut = 0f,
+        )
+
+        val player = AnimationPlayer()
+        player.syncActiveSequenced(listOf(gestureId to 7), nowSec = 0f)
+        assertTrue(player.evaluate(nowSec = 0.2f) { gesture }.hasActiveKeyframeTracks)
+        assertFalse(player.evaluate(nowSec = 0.6f) { gesture }.hasActiveKeyframeTracks)
+        assertFalse(player.hasTracks())
+
+        // Simulator drops UUID, then later re-adds it with the same sequenceId.
+        player.syncActiveSequenced(emptyList(), nowSec = 0.7f)
+        player.syncActiveSequenced(listOf(gestureId to 7), nowSec = 1.0f)
+        assertTrue(player.hasTracks())
+        assertTrue(player.evaluate(nowSec = 1.2f) { gesture }.hasActiveKeyframeTracks)
+    }
+
+    @Test
+    fun midEaseOutNonLoopingSyncDoesNotResetStopTimeAndRemovalDuringAutoEaseOutDeletesOnFinish() {
+        val gestureId = UUID.randomUUID()
+        val rot90Z = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 2.0).toFloat())
+        val gesture = singleJointAnim(
+            basePriority = 4,
+            rot = rot90Z,
+            duration = 0.5f,
+            loop = false,
+            easeIn = 0f,
+            easeOut = 0.4f,
+        )
+
+        val player = AnimationPlayer()
+        player.syncActiveSequenced(listOf(gestureId to 1), nowSec = 0f)
+        assertTrue(player.evaluate(nowSec = 0.2f) { gesture }.hasActiveKeyframeTracks)
+
+        // At t = 0.6s: elapsed = 0.6 >= 0.5 -> autoStopped = true, stopTimeSec = 0.5, sinceStop = 0.1,
+        // easeOutW = 1 - 0.1 / 0.4 = 0.75.
+        val poseAt06 = player.evaluate(nowSec = 0.6f) { gesture }
+        assertTrue(poseAt06.hasActiveKeyframeTracks)
+        val expected06 = KeyframeAnim.slerpQuat(Quat.IDENTITY, rot90Z, 0.75f)
+        assertEquals(expected06.z, poseAt06.rotations["mHead"]!!.z, 1e-4f)
+
+        // Resyncing the same (UUID, sequenceId) mid-ease-out must NOT clear stopTimeSec.
+        player.syncActiveSequenced(listOf(gestureId to 1), nowSec = 0.7f)
+        val poseAt07 = player.evaluate(nowSec = 0.7f) { gesture }
+        assertTrue(poseAt07.hasActiveKeyframeTracks)
+        // sinceStop = 0.2, easeOutW = 0.5.
+        val expected07 = KeyframeAnim.slerpQuat(Quat.IDENTITY, rot90Z, 0.5f)
+        assertEquals(
+            "Mid-ease-out sync must preserve auto-stop ease-out weight",
+            expected07.z,
+            poseAt07.rotations["mHead"]!!.z,
+            1e-4f,
+        )
+
+        // Simulator removes the track during auto-ease-out -> track finishes easing out then deletes.
+        player.syncActiveSequenced(emptyList(), nowSec = 0.8f)
+        val poseAt08 = player.evaluate(nowSec = 0.8f) { gesture }
+        assertTrue(poseAt08.hasActiveKeyframeTracks)
+        val expected08 = KeyframeAnim.slerpQuat(Quat.IDENTITY, rot90Z, 0.25f)
+        assertEquals(expected08.z, poseAt08.rotations["mHead"]!!.z, 1e-4f)
+
+        // Ease-out finishes at t = 0.95s -> track is deleted (not retained as completed).
+        assertFalse(player.evaluate(nowSec = 0.95f) { gesture }.hasActiveKeyframeTracks)
+        assertFalse(player.hasTracks())
+
+        // Re-adding with the same sequenceId replays immediately because it was deleted on ease-out finish.
+        player.syncActiveSequenced(listOf(gestureId to 1), nowSec = 1.0f)
+        assertTrue(player.evaluate(nowSec = 1.2f) { gesture }.hasActiveKeyframeTracks)
+    }
+
+    @Test
+    fun evaluateAndEvaluateIntoMaintainParityAcrossNonLoopingCompletionAndReplay() {
+        val gestureId = UUID.randomUUID()
+        val rot90Z = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 2.0).toFloat())
+        val gesture = singleJointAnim(
+            basePriority = 4,
+            rot = rot90Z,
+            duration = 0.5f,
+            loop = false,
+            easeIn = 0.1f,
+            easeOut = 0.2f,
+        )
+        val resolve: (UUID) -> KeyframeAnim? = { if (it == gestureId) gesture else null }
+
+        val legacyPlayer = AnimationPlayer()
+        val flatPlayer = AnimationPlayer()
+        val workspace = AvatarPoseWorkspace()
+        val headIdx = AvatarRig.JOINTS.indexOfFirst { it.name == "mHead" }
+
+        fun stepAndVerify(label: String, anims: List<Pair<UUID, Int>>, nowSec: Float) {
+            legacyPlayer.syncActiveSequenced(anims, nowSec)
+            flatPlayer.syncActiveSequenced(anims, nowSec)
+            assertEquals("$label: hasTracks", legacyPlayer.hasTracks(), flatPlayer.hasTracks())
+            assertEquals("$label: trackIds", legacyPlayer.trackIds(), flatPlayer.trackIds())
+
+            val procedural = AvatarRig.proceduralLocalRotations(AvatarMotionPose.STAND, nowSec)
+            val blended = legacyPlayer.evaluate(nowSec, baseRotations = procedural, resolve = resolve)
+
+            AvatarRig.writeProceduralLocalRotationsInto(workspace, AvatarMotionPose.STAND, nowSec)
+            val applied = flatPlayer.evaluateInto(nowSec, workspace, resolve)
+
+            assertEquals("$label: hasActiveKeyframeTracks", blended.hasActiveKeyframeTracks, applied)
+            assertEquals("$label: post-eval hasTracks", legacyPlayer.hasTracks(), flatPlayer.hasTracks())
+            assertEquals("$label: post-eval trackIds", legacyPlayer.trackIds(), flatPlayer.trackIds())
+
+            val expectedHead = blended.rotations["mHead"] ?: procedural["mHead"] ?: Quat.IDENTITY
+            val h4 = headIdx * 4
+            val actualHead = Quat(
+                workspace.localRot[h4],
+                workspace.localRot[h4 + 1],
+                workspace.localRot[h4 + 2],
+                workspace.localRot[h4 + 3],
+            )
+            val dot = abs(
+                expectedHead.x * actualHead.x +
+                    expectedHead.y * actualHead.y +
+                    expectedHead.z * actualHead.z +
+                    expectedHead.w * actualHead.w,
+            )
+            assertEquals("$label: mHead quaternion parity", 1f, dot, 1e-4f)
+        }
+
+        val seq1 = listOf(gestureId to 1)
+        val seq2 = listOf(gestureId to 2)
+        stepAndVerify("active", seq1, 0.25f)
+        stepAndVerify("auto-ease-out", seq1, 0.60f)
+        stepAndVerify("completed-first-frame", seq1, 0.75f)
+        stepAndVerify("completed-resync-same-seq", seq1, 1.00f)
+        stepAndVerify("completed-resync-same-seq-2", seq1, 1.25f)
+        stepAndVerify("replay-higher-seq", seq2, 1.50f)
+        stepAndVerify("replay-active", seq2, 1.75f)
+        stepAndVerify("replay-completed", seq2, 2.30f)
+        stepAndVerify("removed-from-sync", emptyList(), 2.50f)
+        stepAndVerify("readded-after-removal", seq2, 2.70f)
+    }
 }

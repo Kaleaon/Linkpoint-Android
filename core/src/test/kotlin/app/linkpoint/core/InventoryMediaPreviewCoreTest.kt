@@ -142,7 +142,7 @@ class InventoryMediaPreviewCoreTest {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(http, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http, sc)
             try {
                 val soundId = UUID.randomUUID()
                 assertFalse("disconnected session must not send SoundTrigger", session.playSoundInWorld(soundId))

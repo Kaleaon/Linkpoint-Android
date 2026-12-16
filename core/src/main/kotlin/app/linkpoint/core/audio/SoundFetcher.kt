@@ -98,6 +98,7 @@ class SoundFetcher(
                         if (cached != null) {
                             Sound(soundId, cached, OggInfo.parse(cached))
                         } else {
+                            val expectedDirGen = diskCache?.dirGeneration()
                             val activeCap = cap ?: capability() ?: throw java.io.IOException("No ViewerAsset capability for sound $soundId")
                             val sep = if (activeCap.contains('?')) '&' else '?'
                             val r = http.get(
@@ -112,7 +113,7 @@ class SoundFetcher(
                             if (!r.ok) throw java.io.IOException("Sound $soundId: HTTP ${r.status}")
                             if (r.body.size > maxBytesPerSound) throw java.io.IOException("Sound $soundId is ${r.body.size} bytes, more than the $maxBytesPerSound limit")
                             val parsed = OggInfo.parse(r.body)
-                            diskCache?.put(cacheKey, r.body)
+                            diskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
                             Sound(soundId, r.body, parsed)
                         }
                     }

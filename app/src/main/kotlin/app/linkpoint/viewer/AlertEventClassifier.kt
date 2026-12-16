@@ -256,6 +256,7 @@ object AlertEventClassifier {
         )
 
         NotificationKind.GROUP_NOTICE,
+        NotificationKind.FRIEND_PRESENCE,
         NotificationKind.OFFER,
         NotificationKind.SCRIPT_DIALOG,
         NotificationKind.SCRIPT_PERMISSION,
