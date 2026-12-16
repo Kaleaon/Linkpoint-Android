@@ -720,8 +720,14 @@
     <string name="settings_panel_expand_cd">Expand %1$s</string>
     <string name="settings_panel_state_collapsed">Collapsed</string>
     <string name="settings_panel_state_expanded">Expanded</string>
+    <string name="settings_parcel_admin_access_pass_apply">Apply Access &amp; Passes</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">Applied parcel access and pass settings (confirmed by simulator).</string>
+    <string name="settings_parcel_admin_access_pass_title">Group Access &amp; Passes</string>
     <string name="settings_parcel_admin_add_allowed">Add Allowed</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Advanced: enter UUID</string>
+    <string name="settings_parcel_admin_allow_group_access">Allow Group Access</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">Assign a group to this parcel before enabling group access.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">Allow members of the parcel\'s group without restrictions.</string>
     <string name="settings_parcel_admin_allowed">Allowed (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Applies a Second Life ModifyLand terrain brush centered on your avatar\'s current parcel coordinates.</string>
     <string name="settings_parcel_admin_apply_brush_here">Apply %1$s Brush Here</string>

@@ -501,10 +501,16 @@
     <string name="inventory_share_picker_folder_confirm_action">Ordner teilen</string>
     <string name="inventory_share_picker_folder_confirm_body">Ordner \"%1$s\" und dessen Inhalt an %2$s senden?</string>
     <string name="inventory_share_picker_folder_confirm_title">Ordner teilen?</string>
+    <string name="inventory_share_picker_folder_load_failed">Ordnerinhalt konnte nicht geladen werden. Bitte erneut versuchen.</string>
     <string name="inventory_share_picker_folder_share_cd">Ordner %1$s teilen</string>
     <string name="inventory_share_picker_invalid_recipient">Wählen Sie einen anderen Bewohner für Inventarangebote.</string>
+    <string name="inventory_share_picker_item_confirm_action">Objekt teilen</string>
+    <string name="inventory_share_picker_item_confirm_body">\"%1$s\" an %2$s senden?</string>
+    <string name="inventory_share_picker_item_confirm_title">Objekt teilen?</string>
+    <string name="inventory_share_picker_item_share_cd">Objekt %1$s teilen</string>
     <string name="inventory_share_picker_open_cd">Inventar mit %1$s teilen</string>
     <string name="inventory_share_picker_search_hint">Inventarobjekte oder Ordner durchsuchen…</string>
+    <string name="inventory_share_picker_sending">\"%1$s\" wird an %2$s gesendet…</string>
     <string name="inventory_share_picker_title">Mit %1$s teilen</string>
     <string name="inventory_share_search_placeholder">Freunde filtern oder in der Nähe…</string>
     <string name="inventory_share_subtree_load_failed">Nicht alle Unterordnerinhalte konnten geladen werden. Versuche es vor dem Teilen erneut.</string>

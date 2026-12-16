@@ -927,10 +927,15 @@ class WorldRenderOptimizationTest {
                                         expectedNeedsUnlit || expectedNeedsBlendOrUnlit,
                                         reqWhenNoBlendOrUnlit,
                                     )
-                                    if (resolved.kind == app.linkpoint.core.scene.ResolvedAlphaKind.MASK && !fullbright) {
+                                    if (resolved.kind == app.linkpoint.core.scene.ResolvedAlphaKind.MASK) {
+                                        val expectedMaskShader = if (fullbright) {
+                                            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK
+                                        } else {
+                                            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT
+                                        }
                                         assertEquals(
-                                            "Non-fullbright MASK (including glowing) should route to MASKED_LIT for $ctx",
-                                            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
+                                            "MASK shader routing mismatch for $ctx",
+                                            expectedMaskShader,
                                             filamentShader,
                                         )
                                     }
