@@ -715,6 +715,9 @@
     <string name="phototools_video_status_recording">جارٍ تسجيل مقطع %1$s (%2$s)…</string>
     <string name="phototools_video_status_saved">تم حفظ %1$s في Movies/Linkpoint</string>
     <string name="phototools_video_status_stopped_background">توقف التسجيل أثناء انتقال التطبيق إلى الخلفية</string>
+    <string name="phototools_video_status_stopped_duration">توقف التسجيل بعد الوصول إلى الحد الأقصى لمدة المقطع</string>
+    <string name="phototools_video_status_stopped_policy">توقف التسجيل بسبب سياسة الطاقة أو الحرارة أو الأداء</string>
+    <string name="phototools_video_status_stopped_storage">توقف التسجيل بسبب انخفاض مساحة التخزين المتاحة</string>
     <string name="phototools_video_status_stopped_thermal">توقف التسجيل لتبريد الجهاز (حالة حرارة شديدة)</string>
     <string name="phototools_video_stop">إيقاف التسجيل</string>
     <string name="phototools_video_stopping">جارٍ حفظ المقطع…</string>

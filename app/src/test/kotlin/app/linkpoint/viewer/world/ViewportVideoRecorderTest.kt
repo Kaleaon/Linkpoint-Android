@@ -392,4 +392,55 @@ class ViewportVideoRecorderTest {
             val _ = sourceFile.delete()
         }
     }
+
+    @Test
+    fun stateMachineSupportsDurationStorageAndPolicyStopReasons() {
+        val sm = VideoRecorderStateMachine()
+        for (reason in listOf(
+            VideoStopReason.DURATION_LIMIT,
+            VideoStopReason.LOW_STORAGE,
+            VideoStopReason.POWER_OR_THERMAL_POLICY,
+        )) {
+            assertTrue(sm.beginStart())
+            assertTrue(sm.markStarted())
+            assertTrue(sm.beginStop(reason))
+            assertEquals(reason, sm.activeStopReason)
+            assertTrue(sm.markStopped())
+            assertEquals(VideoRecordingState.IDLE, sm.state)
+        }
+    }
+
+    @Test
+    fun policyEnumMappingsPreserveResolutionThermalBudgetAndStopReasons() {
+        assertEquals(VideoResolution.HD_720P, VideoResolution.HD_720P.toPolicyCap().toVideoResolution())
+        assertEquals(VideoResolution.FHD_1080P, VideoResolution.FHD_1080P.toPolicyCap().toVideoResolution())
+        assertEquals(
+            VideoStopReason.DURATION_LIMIT,
+            app.linkpoint.core.scene.VideoPolicyStopTrigger.DURATION_LIMIT.toVideoStopReason(),
+        )
+        assertEquals(
+            VideoStopReason.LOW_STORAGE,
+            app.linkpoint.core.scene.VideoPolicyStopTrigger.LOW_STORAGE.toVideoStopReason(),
+        )
+        assertEquals(
+            VideoStopReason.POWER_OR_THERMAL_POLICY,
+            app.linkpoint.core.scene.VideoPolicyStopTrigger.POWER_OR_THERMAL_POLICY.toVideoStopReason(),
+        )
+        assertEquals(
+            VideoStopReason.LOW_STORAGE,
+            app.linkpoint.core.scene.VideoPolicyBlockReason.INSUFFICIENT_STORAGE.toVideoStopReason(),
+        )
+        assertEquals(
+            VideoStopReason.POWER_OR_THERMAL_POLICY,
+            app.linkpoint.core.scene.VideoPolicyBlockReason.BATTERY_SAVER.toVideoStopReason(),
+        )
+        assertEquals(
+            app.linkpoint.core.scene.VideoThermalLevel.ELEVATED,
+            ThermalPressure.ELEVATED.toVideoThermalLevel(),
+        )
+        assertEquals(
+            app.linkpoint.core.scene.VideoBudgetTier.BALANCED,
+            app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier.BALANCED.toVideoBudgetTier(),
+        )
+    }
 }

@@ -625,6 +625,9 @@
     <string name="phototools_video_status_recording">%1$s 클립 녹화 중 (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$s 파일을 Movies/Linkpoint에 저장했습니다</string>
     <string name="phototools_video_status_stopped_background">앱이 백그라운드로 전환되어 녹화가 중지되었습니다</string>
+    <string name="phototools_video_status_stopped_duration">클립 최대 녹화 시간에 도달해 녹화가 중지되었습니다</string>
+    <string name="phototools_video_status_stopped_policy">전력, 발열 또는 성능 제한으로 녹화가 중지되었습니다</string>
+    <string name="phototools_video_status_stopped_storage">여유 저장 공간이 부족해 녹화가 중지되었습니다</string>
     <string name="phototools_video_status_stopped_thermal">기기 발열 보호를 위해 녹화가 중지되었습니다</string>
     <string name="phototools_video_stop">녹화 중지</string>
     <string name="phototools_video_stopping">클립 저장 중…</string>

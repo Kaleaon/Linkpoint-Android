@@ -909,15 +909,17 @@ object FilamentRenderPolicy {
     /**
      * Decide whether amortized local reflection probe cubemap capture should run on the current
      * frame. Disabled when dynamic sky IBL is off, an object is isolated in diagnostics, on
-     * [DeviceTier.CONSTRAINED], or when [powerPolicy] is constrained.
+     * [DeviceTier.CONSTRAINED], when [powerPolicy] is constrained, or when the active frame
+     * governor budget sets [allowLocalProbeCapture] to `false`.
      */
     fun shouldRunLocalProbeCapture(
         dynamicSkyIbl: Boolean,
         isolatedObject: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        allowLocalProbeCapture: Boolean = true,
     ): Boolean {
-        if (!dynamicSkyIbl || isolatedObject) return false
+        if (!dynamicSkyIbl || isolatedObject || !allowLocalProbeCapture) return false
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         if (!tierPolicy.allowLocalProbeCapture) return false
         return powerPolicy.allowLocalProbeCapture
@@ -931,8 +933,9 @@ object FilamentRenderPolicy {
         dynamicSkyIbl: Boolean,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        allowLocalProbeCapture: Boolean = true,
     ): Boolean {
-        if (!dynamicSkyIbl) return true
+        if (!dynamicSkyIbl || !allowLocalProbeCapture) return true
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         return !tierPolicy.allowLocalProbeCapture || !powerPolicy.allowLocalProbeCapture
     }
@@ -940,15 +943,17 @@ object FilamentRenderPolicy {
     /**
      * Decide whether the dedicated offscreen `PlanarMirrorPass` should run on the current frame.
      * Disabled on [DeviceTier.CONSTRAINED], low preset (`shadowDetail <= 0`), object isolation,
-     * or whenever [powerPolicy] is constrained.
+     * whenever [powerPolicy] is constrained, or when the active frame governor budget sets
+     * [allowPlanarMirrors] to `false`.
      */
     fun shouldRunPlanarMirrorPass(
         isolatedObject: Boolean = false,
         shadowDetail: Int = 2,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        allowPlanarMirrors: Boolean = true,
     ): Boolean {
-        if (isolatedObject || shadowDetail <= 0) return false
+        if (isolatedObject || shadowDetail <= 0 || !allowPlanarMirrors) return false
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         if (!tierPolicy.allowPlanarMirrors) return false
         return powerPolicy.allowPlanarMirrors
@@ -961,8 +966,9 @@ object FilamentRenderPolicy {
         shadowDetail: Int,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        allowPlanarMirrors: Boolean = true,
     ): Boolean {
-        if (shadowDetail <= 0) return true
+        if (shadowDetail <= 0 || !allowPlanarMirrors) return true
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         return !tierPolicy.allowPlanarMirrors || !powerPolicy.allowPlanarMirrors
     }

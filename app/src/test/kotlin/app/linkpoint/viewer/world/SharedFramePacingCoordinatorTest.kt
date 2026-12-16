@@ -388,4 +388,50 @@ class SharedFramePacingCoordinatorTest {
             ),
         )
     }
+
+    @Test
+    fun `BALANCED budget tier disables local probes and planar mirrors without enabling conserveMode`() {
+        val gov = AdaptiveFrameGovernor(
+            stepDownThresholdFrames = 2,
+            stepUpThresholdFrames = 2,
+            deviceTier = DeviceTier.STANDARD,
+        )
+
+        val fullSnap = gov.currentSnapshot
+        assertEquals(BudgetTier.FULL, fullSnap.tier)
+        assertTrue(fullSnap.allowLocalProbeCapture)
+        assertTrue(fullSnap.allowPlanarMirrors)
+        assertTrue(fullSnap.allowWaterRefraction)
+        assertFalse(fullSnap.toFilamentPowerLoadPolicy().conserveMode)
+
+        // Elevated thermal pressure caps the governor to BALANCED immediately.
+        val balancedSnap = gov.recordFrameTimeNanos(
+            frameDurationNanos = 0L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        assertEquals(BudgetTier.BALANCED, balancedSnap.tier)
+        assertFalse(balancedSnap.allowLocalProbeCapture)
+        assertFalse(balancedSnap.allowPlanarMirrors)
+        assertFalse(balancedSnap.allowWaterRefraction)
+        assertTrue(balancedSnap.allowOptionalPostFx)
+        assertTrue(balancedSnap.allowDynamicIblRebuilds)
+        assertFalse(
+            "BALANCED must not set FilamentPowerLoadPolicy.conserveMode",
+            balancedSnap.toFilamentPowerLoadPolicy().conserveMode,
+        )
+
+        // Thermal throttling steps down to CONSERVE, which disables both reflection passes and sets conserveMode.
+        val conserveSnap = gov.recordFrameTimeNanos(
+            frameDurationNanos = 0L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+        assertEquals(BudgetTier.CONSERVE, conserveSnap.tier)
+        assertFalse(conserveSnap.allowLocalProbeCapture)
+        assertFalse(conserveSnap.allowPlanarMirrors)
+        assertTrue(conserveSnap.toFilamentPowerLoadPolicy().conserveMode)
+    }
 }

@@ -666,6 +666,9 @@
     <string name="phototools_video_status_recording">Recording %1$s clip (%2$s)…</string>
     <string name="phototools_video_status_saved">Saved %1$s to Movies/Linkpoint</string>
     <string name="phototools_video_status_stopped_background">Recording stopped while app was in background</string>
+    <string name="phototools_video_status_stopped_duration">Recording stopped after reaching clip duration limit</string>
+    <string name="phototools_video_status_stopped_policy">Recording stopped due to power, thermal, or performance policy</string>
+    <string name="phototools_video_status_stopped_storage">Recording stopped because free storage is low</string>
     <string name="phototools_video_status_stopped_thermal">Recording stopped to cool device (severe thermal state)</string>
     <string name="phototools_video_stop">Stop Recording</string>
     <string name="phototools_video_stopping">Saving Clip…</string>

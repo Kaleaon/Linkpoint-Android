@@ -661,6 +661,9 @@
     <string name="phototools_video_status_recording">Enregistrement du clip %1$s (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$s enregistré dans Movies/Linkpoint</string>
     <string name="phototools_video_status_stopped_background">Enregistrement arrêté lors du passage en arrière-plan</string>
+    <string name="phototools_video_status_stopped_duration">Enregistrement arrêté après avoir atteint la durée maximale du clip</string>
+    <string name="phototools_video_status_stopped_policy">Enregistrement arrêté en raison de la politique d\'énergie, thermique ou de performance</string>
+    <string name="phototools_video_status_stopped_storage">Enregistrement arrêté en raison d\'un espace de stockage insuffisant</string>
     <string name="phototools_video_status_stopped_thermal">Enregistrement arrêté pour refroidir l\'appareil (surchauffe sévère)</string>
     <string name="phototools_video_stop">Arrêter l\'enregistrement</string>
     <string name="phototools_video_stopping">Enregistrement du clip…</string>

@@ -625,6 +625,9 @@
     <string name="phototools_video_status_recording">正在录制 %1$s 片段 (%2$s)…</string>
     <string name="phototools_video_status_saved">已将 %1$s 保存到 Movies/Linkpoint</string>
     <string name="phototools_video_status_stopped_background">应用切入后台，录制已自动停止</string>
+    <string name="phototools_video_status_stopped_duration">已达到片段时长上限，录制已自动停止</string>
+    <string name="phototools_video_status_stopped_policy">受电量、温控或性能策略限制，录制已自动停止</string>
+    <string name="phototools_video_status_stopped_storage">可用存储空间不足，录制已自动停止</string>
     <string name="phototools_video_status_stopped_thermal">设备过热，录制已自动停止以保护散热</string>
     <string name="phototools_video_stop">停止录制</string>
     <string name="phototools_video_stopping">正在保存片段…</string>

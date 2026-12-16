@@ -303,13 +303,45 @@ class PlanarMirrorAndLocalProbeTest {
         assertFalse(FilamentRenderPolicy.shouldRunLocalProbeCapture(dynamicSkyIbl = false, deviceTier = DeviceTier.STANDARD, powerPolicy = normalPower))
         assertFalse(FilamentRenderPolicy.shouldRunLocalProbeCapture(dynamicSkyIbl = true, deviceTier = DeviceTier.CONSTRAINED, powerPolicy = normalPower))
         assertFalse(FilamentRenderPolicy.shouldRunLocalProbeCapture(dynamicSkyIbl = true, deviceTier = DeviceTier.STANDARD, powerPolicy = thermalPower))
+        assertFalse(
+            FilamentRenderPolicy.shouldRunLocalProbeCapture(
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.STANDARD,
+                powerPolicy = normalPower,
+                allowLocalProbeCapture = false,
+            ),
+        )
         assertTrue(FilamentRenderPolicy.shouldReleaseLocalProbeTargets(dynamicSkyIbl = true, deviceTier = DeviceTier.STANDARD, powerPolicy = batteryPower))
+        assertTrue(
+            FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.STANDARD,
+                powerPolicy = normalPower,
+                allowLocalProbeCapture = false,
+            ),
+        )
 
         assertTrue(FilamentRenderPolicy.shouldRunPlanarMirrorPass(shadowDetail = 2, deviceTier = DeviceTier.STANDARD, powerPolicy = normalPower))
         assertFalse(FilamentRenderPolicy.shouldRunPlanarMirrorPass(shadowDetail = 0, deviceTier = DeviceTier.STANDARD, powerPolicy = normalPower))
         assertFalse(FilamentRenderPolicy.shouldRunPlanarMirrorPass(shadowDetail = 2, deviceTier = DeviceTier.CONSTRAINED, powerPolicy = normalPower))
         assertFalse(FilamentRenderPolicy.shouldRunPlanarMirrorPass(shadowDetail = 2, deviceTier = DeviceTier.STANDARD, powerPolicy = conservePower))
+        assertFalse(
+            FilamentRenderPolicy.shouldRunPlanarMirrorPass(
+                shadowDetail = 2,
+                deviceTier = DeviceTier.STANDARD,
+                powerPolicy = normalPower,
+                allowPlanarMirrors = false,
+            ),
+        )
         assertTrue(FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(shadowDetail = 2, deviceTier = DeviceTier.STANDARD, powerPolicy = thermalPower))
+        assertTrue(
+            FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
+                shadowDetail = 2,
+                deviceTier = DeviceTier.STANDARD,
+                powerPolicy = normalPower,
+                allowPlanarMirrors = false,
+            ),
+        )
 
         // Stationary camera reuses cached mirror target until PLANAR_MIRROR_MAX_STALE_FRAMES.
         val pose = CameraPose(eye = Vec3(0f, 0f, 2f), center = Vec3(5f, 0f, 2f), up = Vec3(0f, 0f, 1f))
