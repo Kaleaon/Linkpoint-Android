@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,11 +58,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -407,9 +410,10 @@ internal fun InventorySharePickerSheetContent(
                     },
                 ) {
                     if (blocked != null) {
-                        Text(
-                            text = blocked,
-                            color = cs.error,
+                        ThemedInlineStatusBanner(
+                            message = blocked,
+                            tone = StatusBadgeTone.ERROR,
+                            liveRegionMode = LiveRegionMode.Assertive,
                             modifier = Modifier.testTag("inventory_share_picker_confirm_blocked"),
                         )
                     } else {
@@ -513,9 +517,10 @@ internal fun InventorySharePickerSheetContent(
                         }
 
                         blocked != null -> {
-                            Text(
-                                text = blocked,
-                                color = cs.error,
+                            ThemedInlineStatusBanner(
+                                message = blocked,
+                                tone = StatusBadgeTone.ERROR,
+                                liveRegionMode = LiveRegionMode.Assertive,
                                 modifier = Modifier.testTag("inventory_share_picker_confirm_blocked"),
                             )
                         }
@@ -599,7 +604,7 @@ internal fun InventorySharePickerSheetContent(
         ThemedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text(stringResource(R.string.inventory_share_picker_search_hint)) },
+            label = { Text(stringResource(R.string.inventory_share_picker_search_hint)) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
             modifier = Modifier
