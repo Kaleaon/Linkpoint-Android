@@ -712,7 +712,13 @@ class BoundedRenderCachesTest {
         )
         assertTrue("WorldRenderer uses RenderThreadTrimDispatcher", worldRenderer.contains("RenderThreadTrimDispatcher("))
         assertTrue("WorldRenderer trims gpuTextures on drain", worldRenderer.contains("gpuTextures.trimMemory(tier"))
-        assertTrue("WorldRenderer flushes Filament engine on stopped trim", worldRenderer.contains("engine.flushAndWait()"))
+        assertTrue(
+            "WorldRenderer bounds Filament flushes on stopped trim and teardown, has no zero-argument flushAndWait(), and gates textureDestroyer.flushAll() on flush success",
+            "engine.flushAndWait(" in worldRenderer &&
+                "engine.flushAndWait()" !in worldRenderer &&
+                "flushStoppedTrimTexturesBounded(" in worldRenderer &&
+                "textureDestroyer.flushAll()" in worldRenderer,
+        )
         assertTrue("WorldRenderer cancels pending trim callbacks on destroy", worldRenderer.contains("trimDispatcher.cancel()"))
         assertTrue("GlesWorldRenderer uses RenderThreadTrimDispatcher", glesRenderer.contains("RenderThreadTrimDispatcher("))
         assertTrue("GlesWorldRenderer trims GLES textures on drain", glesRenderer.contains("textures?.trimMemory(tier"))
@@ -720,5 +726,93 @@ class BoundedRenderCachesTest {
         assertTrue("GlesWorldRenderer cancels pending trim callbacks on destroy", glesRenderer.contains("trimDispatcher.cancel()"))
         assertTrue("WorldScreen registers renderer with host", worldScreen.contains("host.registerActiveRenderEngine(renderer)"))
         assertTrue("WorldScreen unregisters renderer on dispose", worldScreen.contains("host.unregisterActiveRenderEngine(renderer)"))
+    }
+
+    @Test
+    fun `world renderer main thread flush timeouts stay well below Android ANR window`() {
+        assertTrue(
+            "Stopped-trim flush timeout should be within 500 ms..1.2 s",
+            WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS in 500_000_000L..1_200_000_000L,
+        )
+        assertEquals(
+            "Destroy flush timeout should match SwapChainLifecycleCoordinator surface destroy budget",
+            SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+            WORLD_DESTROY_FLUSH_TIMEOUT_NS,
+        )
+        assertTrue(
+            "Destroy flush timeout must stay well below Android's 5 s input ANR threshold",
+            WORLD_DESTROY_FLUSH_TIMEOUT_NS < 5_000_000_000L,
+        )
+    }
+
+    @Test
+    fun `flushStoppedTrimTexturesBounded flushes deferred textures only when bounded flush succeeds`() {
+        val destroyedTextures = mutableListOf<String>()
+        val queue = DeferredTextureDestroyQueue<String>(
+            frameDelay = 3,
+            isAlive = { true },
+            destroy = { destroyedTextures += it },
+        )
+        val _ = queue.enqueue("tex-1")
+        val _ = queue.enqueue("tex-2")
+
+        var observedTimeoutNs = -1L
+        var loggedTimeoutNs = -1L
+        val timedOutResult = flushStoppedTrimTexturesBounded(
+            timeoutNanos = WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS,
+            flushAndWait = { timeoutNs ->
+                observedTimeoutNs = timeoutNs
+                false
+            },
+            flushAllTextures = { val _ = queue.flushAll() },
+            onTimeout = { loggedTimeoutNs = it },
+        )
+
+        assertFalse("Timed-out stopped-trim flush should return false", timedOutResult)
+        assertEquals(WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS, observedTimeoutNs)
+        assertEquals(WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS, loggedTimeoutNs)
+        assertEquals("Retired textures must stay queued when stopped-trim flush times out", 2, queue.pendingCount)
+        assertTrue("No texture may be destroyed when stopped-trim flush times out", destroyedTextures.isEmpty())
+
+        var successTimeoutLogged = false
+        val successResult = flushStoppedTrimTexturesBounded(
+            timeoutNanos = WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS,
+            flushAndWait = { true },
+            flushAllTextures = { val _ = queue.flushAll() },
+            onTimeout = { successTimeoutLogged = true },
+        )
+
+        assertTrue("Successful stopped-trim flush should return true", successResult)
+        assertFalse("Successful flush should not log a timeout warning", successTimeoutLogged)
+        assertEquals("Deferred texture queue should drain once bounded flush succeeds", 0, queue.pendingCount)
+        assertEquals(listOf("tex-1", "tex-2"), destroyedTextures)
+    }
+
+    @Test
+    fun `flushFilamentEngineBounded logs timeout on destroy without preventing teardown`() {
+        var observedTimeoutNs = -1L
+        var loggedTimeoutNs = -1L
+        val flushed = flushFilamentEngineBounded(
+            timeoutNanos = WORLD_DESTROY_FLUSH_TIMEOUT_NS,
+            flushAndWait = { timeoutNs ->
+                observedTimeoutNs = timeoutNs
+                false
+            },
+            onTimeout = { loggedTimeoutNs = it },
+        )
+
+        assertFalse(flushed)
+        assertEquals(WORLD_DESTROY_FLUSH_TIMEOUT_NS, observedTimeoutNs)
+        assertEquals(WORLD_DESTROY_FLUSH_TIMEOUT_NS, loggedTimeoutNs)
+
+        var loggedOnSuccess = false
+        assertTrue(
+            flushFilamentEngineBounded(
+                timeoutNanos = WORLD_DESTROY_FLUSH_TIMEOUT_NS,
+                flushAndWait = { true },
+                onTimeout = { loggedOnSuccess = true },
+            ),
+        )
+        assertFalse(loggedOnSuccess)
     }
 }
