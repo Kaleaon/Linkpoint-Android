@@ -40,13 +40,26 @@ class TerrainMaterialTest {
     }
 
     @Test
-    fun terrainMaterialUsesLitShadingAndMattePbrParameters() {
+    fun terrainMaterialUsesLitShadingAndBlendedPbrParameters() {
         val src = terrainMat()
         assertTrue("terrain.mat must use shadingModel : lit", src.contains("shadingModel : lit"))
         assertFalse("terrain.mat must not use shadingModel : unlit", src.contains("shadingModel : unlit"))
         assertTrue("terrain.mat must require uv0 and tangents", src.contains("requires : [ uv0, tangents ]"))
-        assertTrue("terrain.mat must set matte roughness 0.9", src.contains("material.roughness = 0.9;"))
-        assertTrue("terrain.mat must set dielectric metallic 0.0", src.contains("material.metallic = 0.0;"))
+        val pbrRequired = listOf(
+            "{ type : sampler2dArray, name : uNormalArray }",
+            "{ type : sampler2dArray, name : uMrArray }",
+            "material.normal = normalize(mix(lowerNormal, upperNormal, f));",
+            "material.roughness = clamp(mrAo.x, 0.04, 1.0);",
+            "material.metallic = clamp(mrAo.y, 0.0, 1.0);",
+            "material.ambientOcclusion = clamp(mrAo.z, 0.0, 1.0);",
+        )
+        for (snippet in pbrRequired) {
+            assertTrue("terrain.mat missing PBR snippet: $snippet", snippet in src)
+        }
+
+        // Stay within Filament Feature Level 1 / OpenGL ES 3.0 budget (<= 10 user samplers).
+        val samplerCount = Regex("""\{\s*type\s*:\s*sampler2d(?:Array)?\b""").findAll(src).count()
+        assertTrue("terrain.mat must stay within <= 10 user samplers for ES 3.0, found $samplerCount", samplerCount <= 10)
     }
 
     @Test
@@ -55,6 +68,8 @@ class TerrainMaterialTest {
         val requiredSnippets = buildList {
             add("hardware sRGB decoding")
             add("pbr_lit_base_sample.glsl")
+            add("vec2 khrUv(")
+            add("vec2 khrGrad(")
             add("vec2 ddx = dFdx(tiled);")
             add("vec2 ddy = dFdy(tiled);")
             add("if (base < 0.5)")
@@ -65,8 +80,9 @@ class TerrainMaterialTest {
             val channels = listOf("x", "y", "z", "w")
             for (i in 0..3) {
                 add("materialParams.uDetailUse.${channels[i]} > 0.5")
-                add("textureGrad(materialParams_uDetail$i, tiled, ddx, ddy).rgb")
+                add("materialParams_uDetail$i,")
                 add("materialParams.uFallback$i")
+                add("materialParams.uBaseColorFactor$i")
             }
         }
         for (snippet in requiredSnippets) {
@@ -211,6 +227,12 @@ class TerrainMaterialTest {
             assertTrue(
                 "terrain.filamat is stale or missing underwater fog uniform '$fogUniform'",
                 terrainFilamat.contains(fogUniform),
+            )
+        }
+        for (pbrUniform in listOf("uNormalArray", "uMrArray", "uNormalUse", "uMrUse", "uRoughnessFactors", "uMetallicFactors", "uNormalScales", "uOcclusionStrengths", "uBaseXform0")) {
+            assertTrue(
+                "terrain.filamat is stale or missing PBR terrain uniform '$pbrUniform'",
+                terrainFilamat.contains(pbrUniform),
             )
         }
         assertFalse(

@@ -271,6 +271,10 @@ class GlesWorldRenderer(
     private val drawShadowState = GlesDrawShadowState()
     private var textures: GlesTextureCache? = null
     private var envPasses: GlesEnvironmentPasses? = null
+    private val resolveTerrainMaterialBaseColor: (UUID) -> UUID? = { matId ->
+        val _ = materialFetcher?.request(matId)
+        materialFetcher?.peek(matId)?.textures?.get(TextureSlot.BASE_COLOR)
+    }
     private var hudPass: GlesHudPass? = null
     private var postBloomPass: GlesPostBloomPass? = null
     private val avatarTracker = SharedAvatarPoseCoordinator(animFetcher)
@@ -1461,7 +1465,15 @@ class GlesWorldRenderer(
                 budgetTier = currentBudget.tier,
                 minStep = if (glContext.isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
             )
-            envPasses?.updateTerrain(session.heightmap, region.terrain, region.gridX, region.gridY, nowNanos, step = terrainStep)
+            envPasses?.updateTerrain(
+                session.heightmap,
+                region.terrain,
+                region.gridX,
+                region.gridY,
+                nowNanos,
+                step = terrainStep,
+                resolveMaterialBaseColor = resolveTerrainMaterialBaseColor,
+            )
         }
 
         avatarTracker.updatePoses(
