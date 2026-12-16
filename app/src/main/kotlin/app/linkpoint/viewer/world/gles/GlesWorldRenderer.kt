@@ -6,6 +6,7 @@ import android.opengl.Matrix
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceHolder
@@ -19,6 +20,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherEngine
@@ -105,6 +107,7 @@ import app.linkpoint.viewer.world.PendingGpuCacheFlushSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderPerformanceHintController
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
@@ -119,7 +122,11 @@ import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfil
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
+import app.linkpoint.viewer.world.resolveDiffuseAlphaEmissiveMask
+import app.linkpoint.viewer.world.resolveEffectiveMrOrSpecTextureId
 import app.linkpoint.viewer.world.resolveEffectiveNormalTextureId
+import app.linkpoint.viewer.world.resolveLegacyNormalUv
+import app.linkpoint.viewer.world.resolveLegacySpecularMode
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
@@ -557,6 +564,17 @@ class GlesWorldRenderer(
 
     @Volatile override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
 
+    @Volatile override var selectedLocalIds: Set<Long> = emptySet()
+        set(value) {
+            if (field != value) {
+                field = if (value.isEmpty()) emptySet() else HashSet(value)
+                bgPrepWorker.invalidate()
+                forceSync = true
+            }
+        }
+
+    private val lastVisibleCandidateIds = HashSet<Long>()
+
     private val projectedLabels = SharedProjectedWorldLabelCoordinator()
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
 
@@ -616,6 +634,7 @@ class GlesWorldRenderer(
 
     // ---- Lifecycle & timing ----
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
+    private val performanceHintController = RenderPerformanceHintController.create(context)
     private val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
 
     @Volatile private var vsyncDirty: Boolean = true
@@ -722,7 +741,11 @@ class GlesWorldRenderer(
             stats = stats.copy(maxRenderScalePercent = percent)
         }
     }
-    private val bgPrepWorker = BackgroundFramePrepWorker("linkpoint-gles-frame-prep")
+    private val bgPrepWorker = BackgroundFramePrepWorker(
+        threadName = "linkpoint-gles-frame-prep",
+        tidProvider = { Process.myTid() },
+        onWorkerThreadStarted = { tid -> performanceHintController.registerWorkerThread(tid) },
+    )
     private val predictivePreloadCoordinator =
         SharedPredictivePreloadCoordinator(
             bgPrepWorker,
@@ -1138,6 +1161,7 @@ class GlesWorldRenderer(
                 sharedPool = sharedPool,
                 lodFactorProvider = { lodFactor },
                 geometrySignature = { objectSignature(it, null, 0L) },
+                materialFetcher = materialFetcher,
             ).also {
                 it.setViewport(viewportWidth, viewportHeight)
             }
@@ -1278,7 +1302,8 @@ class GlesWorldRenderer(
 
         updateSceneAndCamera(dt, frameTimeNanos)
         renderFrame(frameTimeNanos)
-        val workNanos = System.nanoTime() - workStartNs
+        val swapStartNs = System.nanoTime()
+        val workNanos = swapStartNs - workStartNs
         when (glContext.swapBuffersStatus()) {
             GlesEglStatus.OK -> Unit
 
@@ -1292,6 +1317,7 @@ class GlesWorldRenderer(
                 return
             }
         }
+        val swapWaitNanos = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
 
         val frameResult = framePacing.recordRenderedFrame(
             frameTimeNanos = frameTimeNanos,
@@ -1299,6 +1325,14 @@ class GlesWorldRenderer(
             batterySaverEnabled = batterySaverEnabled,
             thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
             capturingCubemap = capturingCubemap,
+            targetFps = decision.targetFps,
+            gpuWaitNanos = swapWaitNanos,
+        )
+        performanceHintController.reportActualWorkDuration(
+            totalDurationNanos = frameResult.adpfTotalDurationNanos,
+            cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+            gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+            workPeriodStartTimestampNanos = workStartNs,
             targetFps = decision.targetFps,
         )
         if (frameResult.vsyncDirty) {
@@ -1688,6 +1722,14 @@ class GlesWorldRenderer(
         val blVer = blacklistVersion.get()
         val derenderedIds = blacklist.objectAndAvatarIds
         val selfUuid = session.selfId
+        val minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
+            deviceTier = deviceTier,
+            thermalTier = framePacing.appliedThermalTier,
+            batterySaverEnabled = batterySaverEnabled,
+        )
+        val vpHeight = viewportHeight
+        val currentFov = fovDegrees
+        val exemptIds = selectedLocalIds
         val culling =
             bgPrepWorker.consumeIfFresh(
                 sceneVersion = sceneVersion,
@@ -1698,6 +1740,10 @@ class GlesWorldRenderer(
                 selfLocalId = selfLocalId,
                 blacklistVersion = blVer,
                 camForward = camForward,
+                minScreenSizePx = minScreenSizePx,
+                viewportHeightPx = vpHeight,
+                fovYDegrees = currentFov,
+                exemptLocalIds = exemptIds,
             ) ?: SharedSceneCuller.collectCandidates(
                 scene = session.scene,
                 camX = camPos[0],
@@ -1712,7 +1758,17 @@ class GlesWorldRenderer(
                 isJellyDolled = avatarTracker::isJellyDolled,
                 derenderedIds = derenderedIds,
                 selfAvatarId = selfUuid,
+                minScreenSizePx = minScreenSizePx,
+                viewportHeightPx = vpHeight,
+                fovYDegrees = currentFov,
+                exemptLocalIds = exemptIds,
+                priorVisibleLocalIds = lastVisibleCandidateIds,
             )
+        val candidates = culling.candidates
+        lastVisibleCandidateIds.clear()
+        for (c in candidates) {
+            lastVisibleCandidateIds += c.obj.localId
+        }
         val jellySnapshot = HashSet<Long>()
         for (av in session.scene.avatars()) {
             if (avatarTracker.isJellyDolled(av.localId)) jellySnapshot += av.localId
@@ -1731,8 +1787,12 @@ class GlesWorldRenderer(
             selfAvatarId = selfUuid,
             blacklistVersion = blVer,
             camForward = camForward,
+            minScreenSizePx = minScreenSizePx,
+            viewportHeightPx = vpHeight,
+            fovYDegrees = currentFov,
+            exemptLocalIds = exemptIds,
+            priorVisibleLocalIds = lastVisibleCandidateIds,
         )
-        val candidates = culling.candidates
         val avatarsCount = culling.avatarsCount
         val attachmentsCount = culling.attachmentsCount
         val culled = culling.culledCount
@@ -2069,7 +2129,7 @@ class GlesWorldRenderer(
                 val initialPose =
                     if (isAnimesh) {
                         avatarTracker.animeshPoseFor(animeshRootId!!)
-                            ?: AvatarRig.computePose(animeshRoot.scale.z.coerceIn(0.5f, 3f))
+                            ?: AvatarRig.computeAnimeshPose()
                     } else {
                         avatarTracker.poseFor(ownerAv!!.localId) ?: AvatarRig.computePose(ownerAv.scale.z)
                     }
@@ -2956,6 +3016,10 @@ class GlesWorldRenderer(
         env.renderSunShadowMap(
             depthProgram = lib[GlesShaderProgramId.SHADOW_DEPTH],
             riggedDepthProgram = lib[GlesShaderProgramId.SHADOW_RIGGED],
+            maskedDepthProgram = lib[GlesShaderProgramId.SHADOW_DEPTH_MASKED],
+            maskedRiggedDepthProgram = lib[GlesShaderProgramId.SHADOW_RIGGED_MASKED],
+            whiteTextureId = tex.whiteTextureId,
+            elapsedSeconds = elapsedSeconds,
             uniformBuffers = uniformBuffers,
             uboReady = glContext.isEs3 && uniformBuffers.isReady,
             opaqueItems = buckets.opaque,
@@ -2969,6 +3033,7 @@ class GlesWorldRenderer(
             renderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null,
             sunCascadeReduction = currentBudget.sunCascadeReduction,
             gpuOverloaded = framePacing.isGpuOverloaded,
+            deviceTier = deviceTier,
         )
 
         val cubemap = cubemapPoseOverride
@@ -3122,8 +3187,15 @@ class GlesWorldRenderer(
             val renderW = if (usingOffscreen) sceneW else viewportWidth
             val renderH = if (usingOffscreen) sceneH else viewportHeight
             val usePostComposite = usingOffscreen && wantOffscreenPost
+            val sceneColorSpace = GlesPostBloomPass.resolveSceneColorSpace(usePostComposite)
+            val activeClearRgb =
+                resolveGlesClearColor(
+                    lookSnap.studioBackdrop,
+                    lighting.sky,
+                    linearOutput = sceneColorSpace.linearOutput,
+                )
 
-            GLES20.glClearColor(clearRgb[0], clearRgb[1], clearRgb[2], 1f)
+            GLES20.glClearColor(activeClearRgb[0], activeClearRgb[1], activeClearRgb[2], 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             GLES20.glDepthFunc(GLES20.GL_LESS)
@@ -3234,6 +3306,7 @@ class GlesWorldRenderer(
             )
         }
 
+        val linearSceneOutput = !directToneMap
         val shaderTimeSeconds = wrapGlesShaderTime(elapsedSeconds)
 
         // 1. Sky dome + night sky aurora (rotation-only view matrix)
@@ -3262,7 +3335,14 @@ class GlesWorldRenderer(
 
         // 2. Terrain heightmap
         if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
-            env.drawTerrain(lib[GlesShaderProgramId.TERRAIN], viewProjMat, lighting, viewCamPos, aurora)
+            env.drawTerrain(
+                lib[GlesShaderProgramId.TERRAIN],
+                viewProjMat,
+                lighting,
+                viewCamPos,
+                aurora,
+                linearOutput = linearSceneOutput,
+            )
         }
 
         // 3. Opaque prims, meshes, sculpts, avatars, attachments
@@ -3282,6 +3362,7 @@ class GlesWorldRenderer(
                 lighting,
                 viewCamPos,
                 waterPrimRenderer.activePrims,
+                linearOutput = linearSceneOutput,
             )
             waterPrimRenderer.collectWallDrawItems(tex.whiteTextureId, viewCamPos, scratchWaterWallItems)
             if (scratchWaterWallItems.isNotEmpty()) {
@@ -3345,6 +3426,7 @@ class GlesWorldRenderer(
                 uy = uy,
                 uz = uz,
                 maxSpritesTotal = effectsBudget.maxParticles,
+                linearOutput = linearSceneOutput,
             )
         }
 
@@ -3369,6 +3451,7 @@ class GlesWorldRenderer(
                 cameraPos = viewCamPos,
                 timeSeconds = shaderTimeSeconds,
                 maxDropCount = effectsBudget.maxWeatherDrops,
+                linearOutput = linearSceneOutput,
             )
         }
 
@@ -3383,7 +3466,13 @@ class GlesWorldRenderer(
             ) &&
             aurora.godRaysStrength > 0.004f
         ) {
-            post?.drawGodRays(lib[GlesShaderProgramId.GOD_RAYS], aurora, shaderTimeSeconds, vpAspect)
+            post?.drawGodRays(
+                lib[GlesShaderProgramId.GOD_RAYS],
+                aurora,
+                shaderTimeSeconds,
+                vpAspect,
+                linearOutput = linearSceneOutput,
+            )
         }
     }
 
@@ -3644,17 +3733,19 @@ class GlesWorldRenderer(
                             ownerAppearance = ownerAppState,
                             ownerAvatarTextures = ownerAv?.textures,
                         )
+                    mrId =
+                        resolveGlesMrOrSpecTextureId(
+                            isEs3 = glContext.isEs3,
+                            isJelly = isJelly,
+                            pbr = pbr,
+                            legacyMaterial = legacyMat,
+                            mediaTextureId = mediaId,
+                            hasOwnerAvatar = ownerAv != null,
+                            ownerAppearance = ownerAppState,
+                            ownerAvatarTextures = ownerAv?.textures,
+                        )
                     if (pbr != null) {
-                        val rawMrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, mediaId)
                         val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
-                        mrId =
-                            if (ownerAv != null) {
-                                AvatarAppearanceResolver
-                                    .resolveTexture(rawMrId, ownerAppState, ownerAv.textures)
-                                    .textureId
-                            } else {
-                                rawMrId
-                            }
                         emissiveId =
                             if (ownerAv != null) {
                                 AvatarAppearanceResolver
@@ -3723,7 +3814,13 @@ class GlesWorldRenderer(
                 val rot = app?.rotation ?: 0f
                 val glowVal = if (glowOn) (app?.glow ?: 0f) else 0f
 
-                val drawColor = GlesPbrColorSpace.resolveDrawColor(app, pbr, isJelly)
+                val resolvedFaceMat =
+                    resolveGlesFaceMaterial(
+                        pbr = pbr,
+                        legacyMaterial = legacyMat,
+                        isJelly = isJelly,
+                    )
+                val drawColor = GlesPbrColorSpace.resolveDrawColor(app, resolvedFaceMat.effectivePbr, isJelly)
                 val effectiveAlpha = if (resolvedAlpha.isOpaque) 1f else alpha
                 val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
                 val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
@@ -3754,13 +3851,13 @@ class GlesWorldRenderer(
                         boneCount = if (canDrawRigged) faceBoneCount else 0,
                         distSq = distSq,
                         skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
-                        isPbr = pbr != null && !isJelly,
-                        metallic = pbr?.metallic ?: 0f,
-                        roughness = pbr?.roughness ?: 0.85f,
-                        emissiveR = if (isJelly) 0f else (pbr?.emissive?.getOrElse(0) { 0f } ?: 0f),
-                        emissiveG = if (isJelly) 0f else (pbr?.emissive?.getOrElse(1) { 0f } ?: 0f),
-                        emissiveB = if (isJelly) 0f else (pbr?.emissive?.getOrElse(2) { 0f } ?: 0f),
-                        doubleSided = pbr?.doubleSided == true,
+                        isPbr = resolvedFaceMat.isPbr,
+                        metallic = resolvedFaceMat.metallic,
+                        roughness = resolvedFaceMat.roughness,
+                        emissiveR = resolvedFaceMat.emissiveR,
+                        emissiveG = resolvedFaceMat.emissiveG,
+                        emissiveB = resolvedFaceMat.emissiveB,
+                        doubleSided = resolvedFaceMat.doubleSided,
                         normalTexGlId = normalTex?.glId ?: 0,
                         mrTexGlId = mrTex?.glId ?: 0,
                         emissiveTexGlId = emissiveTex?.glId ?: 0,
@@ -3771,10 +3868,18 @@ class GlesWorldRenderer(
                         normalTexFlipY = normalTex?.isTopDown == true,
                         mrTexFlipY = mrTex?.isTopDown == true,
                         emissiveTexFlipY = emissiveTex?.isTopDown == true,
-                        baseKhr = pbr?.transforms?.get(TextureSlot.BASE_COLOR),
-                        normalKhr = pbr?.transforms?.get(TextureSlot.NORMAL),
-                        mrKhr = pbr?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS),
-                        emissiveKhr = pbr?.transforms?.get(TextureSlot.EMISSIVE),
+                        baseKhr = resolvedFaceMat.baseKhr,
+                        normalKhr = resolvedFaceMat.normalKhr,
+                        mrKhr = resolvedFaceMat.mrKhr,
+                        emissiveKhr = resolvedFaceMat.emissiveKhr,
+                        legacySpecularMode = resolvedFaceMat.legacySpecularMode,
+                        legacyNormalUv = resolvedFaceMat.legacyNormalUv,
+                        emissiveMask = resolvedFaceMat.emissiveMask,
+                        specColorR = resolvedFaceMat.specColorR,
+                        specColorG = resolvedFaceMat.specColorG,
+                        specColorB = resolvedFaceMat.specColorB,
+                        specExp = resolvedFaceMat.specExp,
+                        envIntensity = resolvedFaceMat.envIntensity,
                         textureAnim = resolveFaceTextureAnim(o.textureAnim, buf.faceIndex),
                         faceIndex = buf.faceIndex,
                         baseRotation = rot,
@@ -4075,6 +4180,32 @@ class GlesWorldRenderer(
                     prog.uKhrEmissiveRotLoc,
                     item.emissiveKhr,
                 )
+                val legacyNormalUvLoc = prog.uLegacyNormalUvLoc
+                if (drawShadowState.shouldUploadLegacyNormalUv(legacyNormalUvLoc, item.legacyNormalUv)) {
+                    GLES20.glUniform1f(legacyNormalUvLoc, if (item.legacyNormalUv) 1f else 0f)
+                }
+                val legacySpecularModeLoc = prog.uLegacySpecularModeLoc
+                if (drawShadowState.shouldUploadLegacySpecularMode(legacySpecularModeLoc, item.legacySpecularMode)) {
+                    GLES20.glUniform1f(legacySpecularModeLoc, if (item.legacySpecularMode) 1f else 0f)
+                }
+                val specColorLoc = prog.uSpecColorLoc
+                if (drawShadowState.shouldUploadSpecColor(
+                        specColorLoc,
+                        item.specColorR,
+                        item.specColorG,
+                        item.specColorB,
+                    )
+                ) {
+                    GLES20.glUniform3f(specColorLoc, item.specColorR, item.specColorG, item.specColorB)
+                }
+                val specExpLoc = prog.uSpecExpLoc
+                if (drawShadowState.shouldUploadSpecExp(specExpLoc, item.specExp)) {
+                    GLES20.glUniform1f(specExpLoc, item.specExp)
+                }
+                val envIntensityLoc = prog.uEnvIntensityLoc
+                if (drawShadowState.shouldUploadEnvIntensity(envIntensityLoc, item.envIntensity)) {
+                    GLES20.glUniform1f(envIntensityLoc, item.envIntensity)
+                }
             }
             val itemUsesEs3Shader = isEs3 && prog.glslVersionLabel == "gles30"
             val emissiveLoc = prog.uEmissiveFactorLoc
@@ -4089,6 +4220,10 @@ class GlesWorldRenderer(
                 ) {
                     GLES20.glUniform3f(emissiveLoc, emissiveUniformBuf[0], emissiveUniformBuf[1], emissiveUniformBuf[2])
                 }
+            }
+            val emissiveMaskLoc = prog.uEmissiveMaskLoc
+            if (drawShadowState.shouldUploadEmissiveMask(emissiveMaskLoc, item.emissiveMask)) {
+                GLES20.glUniform1f(emissiveMaskLoc, if (item.emissiveMask) 1f else 0f)
             }
             val modelLoc = prog.uModelLoc
             if (drawShadowState.shouldUploadModel(modelLoc, item.modelMatrix)) {
@@ -4269,6 +4404,7 @@ class GlesWorldRenderer(
         }
         if (syncResult.vsyncDirty) {
             applySurfaceFrameRate(attachedSurface?.holder?.surface, syncResult.decision)
+            performanceHintController.updateTargetFps(syncResult.decision.targetFps)
             stats = stats.copy(
                 batterySaverActive = batterySaverEnabled || telemetry.powerState.osPowerSaveMode,
                 vsyncStatus = syncResult.decision.statusBadge,
@@ -4479,6 +4615,7 @@ class GlesWorldRenderer(
         pickingSupport.clearSculptFaceCache()
         viewportPicker.shutdown()
         bgPrepWorker.shutdown()
+        performanceHintController.close()
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
 
@@ -4585,14 +4722,28 @@ internal fun resolveEffectiveGlesRenderFilter(
     baseFilter
 }
 
-/** Pure-Kotlin helper resolving `glClearColor` RGB for the active [StudioBackdropMode]. */
+/**
+ * Pure-Kotlin helper resolving `glClearColor` RGB for the active [StudioBackdropMode].
+ * When [linearOutput] is true (ES 3.0 linear HDR offscreen `sceneFbo`), decodes the sRGB clear
+ * color to linear so `POST_BLOOM` encodes it to display sRGB once during final composite.
+ */
 internal fun resolveGlesClearColor(
     backdrop: StudioBackdropMode,
     skyRgb: FloatArray,
-): FloatArray = if (backdrop.overridesWorldSky) {
-    floatArrayOf(backdrop.clearR, backdrop.clearG, backdrop.clearB)
-} else {
-    skyRgb
+    linearOutput: Boolean = false,
+): FloatArray {
+    val srgb =
+        if (backdrop.overridesWorldSky) {
+            floatArrayOf(backdrop.clearR, backdrop.clearG, backdrop.clearB)
+        } else {
+            skyRgb
+        }
+    if (!linearOutput) return srgb
+    return floatArrayOf(
+        DynamicSH.srgbToLinear(srgb[0].toDouble().coerceAtLeast(0.0)).toFloat(),
+        DynamicSH.srgbToLinear(srgb[1].toDouble().coerceAtLeast(0.0)).toFloat(),
+        DynamicSH.srgbToLinear(srgb[2].toDouble().coerceAtLeast(0.0)).toFloat(),
+    )
 }
 
 /** Pure-Kotlin helper brightening sun directional light during storm lightning flashes. */
@@ -4940,6 +5091,21 @@ internal class GlesDrawShadowState {
     private var lastEmissiveG = 0f
     private var lastEmissiveB = 0f
 
+    private var lastEmissiveMask = -1
+    private var lastLegacyNormalUv = -1
+    private var lastLegacySpecularMode = -1
+
+    private var specColorValid = false
+    private var lastSpecColorR = 0f
+    private var lastSpecColorG = 0f
+    private var lastSpecColorB = 0f
+
+    private var specExpValid = false
+    private var lastSpecExp = 0f
+
+    private var envIntensityValid = false
+    private var lastEnvIntensity = 0f
+
     private var lastModelMatrix: FloatArray? = null
 
     private var colorValid = false
@@ -4984,6 +5150,12 @@ internal class GlesDrawShadowState {
         khrXformValid.fill(false)
         khrRotValid.fill(false)
         emissiveValid = false
+        lastEmissiveMask = -1
+        lastLegacyNormalUv = -1
+        lastLegacySpecularMode = -1
+        specColorValid = false
+        specExpValid = false
+        envIntensityValid = false
         lastModelMatrix = null
         colorValid = false
         uvTransformValid = false
@@ -5111,6 +5283,58 @@ internal class GlesDrawShadowState {
         return true
     }
 
+    fun shouldUploadEmissiveMask(loc: Int, emissiveMask: Boolean): Boolean {
+        if (loc < 0) return false
+        val v = if (emissiveMask) 1 else 0
+        if (v == lastEmissiveMask) return false
+        lastEmissiveMask = v
+        return true
+    }
+
+    fun shouldUploadLegacyNormalUv(loc: Int, legacyNormalUv: Boolean): Boolean {
+        if (loc < 0) return false
+        val v = if (legacyNormalUv) 1 else 0
+        if (v == lastLegacyNormalUv) return false
+        lastLegacyNormalUv = v
+        return true
+    }
+
+    fun shouldUploadLegacySpecularMode(loc: Int, legacySpecularMode: Boolean): Boolean {
+        if (loc < 0) return false
+        val v = if (legacySpecularMode) 1 else 0
+        if (v == lastLegacySpecularMode) return false
+        lastLegacySpecularMode = v
+        return true
+    }
+
+    fun shouldUploadSpecColor(loc: Int, r: Float, g: Float, b: Float): Boolean {
+        if (loc < 0) return false
+        if (specColorValid && lastSpecColorR == r && lastSpecColorG == g && lastSpecColorB == b) {
+            return false
+        }
+        specColorValid = true
+        lastSpecColorR = r
+        lastSpecColorG = g
+        lastSpecColorB = b
+        return true
+    }
+
+    fun shouldUploadSpecExp(loc: Int, specExp: Float): Boolean {
+        if (loc < 0) return false
+        if (specExpValid && lastSpecExp == specExp) return false
+        specExpValid = true
+        lastSpecExp = specExp
+        return true
+    }
+
+    fun shouldUploadEnvIntensity(loc: Int, envIntensity: Float): Boolean {
+        if (loc < 0) return false
+        if (envIntensityValid && lastEnvIntensity == envIntensity) return false
+        envIntensityValid = true
+        lastEnvIntensity = envIntensity
+        return true
+    }
+
     fun shouldUploadModel(loc: Int, modelMatrix: FloatArray): Boolean {
         if (loc < 0) return false
         if (lastModelMatrix === modelMatrix) return false
@@ -5232,4 +5456,106 @@ internal fun resolveGlesNormalTextureId(
     } else {
         rawNormalId
     }
+}
+
+/**
+ * Resolve the effective metallic-roughness or legacy specular-map texture UUID bound to unit 2
+ * (`uMetallicRoughnessMap`) for a GLES draw item on ES 3.0.
+ *
+ * Returns `null` on ES 2.0 or for ARC JellyDolls. Otherwise enforces strict glTF PBR precedence
+ * over legacy `RenderMaterials` `SpecMap` via [resolveEffectiveMrOrSpecTextureId] and resolves
+ * Bakes on Mesh (`IMG_USE_BAKED_*`) sentinels through [AvatarAppearanceResolver.resolveTexture]
+ * when the face belongs to an avatar attachment.
+ */
+internal fun resolveGlesMrOrSpecTextureId(
+    isEs3: Boolean,
+    isJelly: Boolean,
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    mediaTextureId: UUID? = null,
+    hasOwnerAvatar: Boolean = false,
+    ownerAppearance: AvatarAppearanceState? = null,
+    ownerAvatarTextures: TextureEntry? = null,
+): UUID? {
+    if (!isEs3 || isJelly) return null
+    val rawMrOrSpecId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMaterial, mediaTextureId, hud = false)
+    return if (hasOwnerAvatar) {
+        AvatarAppearanceResolver
+            .resolveTexture(rawMrOrSpecId, ownerAppearance, ownerAvatarTextures)
+            .textureId
+    } else {
+        rawMrOrSpecId
+    }
+}
+
+/**
+ * Pure-Kotlin resolved PBR / legacy `RenderMaterials` parameters for one GLES world face.
+ */
+internal data class GlesResolvedFaceMaterial(
+    val effectivePbr: ResolvedPbr? = null,
+    val isPbr: Boolean = false,
+    val metallic: Float = 0f,
+    val roughness: Float = 0.85f,
+    val emissiveR: Float = 0f,
+    val emissiveG: Float = 0f,
+    val emissiveB: Float = 0f,
+    val doubleSided: Boolean = false,
+    val baseKhr: TextureTransform? = null,
+    val normalKhr: TextureTransform? = null,
+    val mrKhr: TextureTransform? = null,
+    val emissiveKhr: TextureTransform? = null,
+    val legacySpecularMode: Boolean = false,
+    val legacyNormalUv: Boolean = false,
+    val emissiveMask: Boolean = false,
+    val specColorR: Float = 1f,
+    val specColorG: Float = 1f,
+    val specColorB: Float = 1f,
+    val specExp: Float = 0f,
+    val envIntensity: Float = 0f,
+)
+
+/**
+ * Resolve effective PBR and legacy Blinn-Phong `RenderMaterials` parameters for one GLES face.
+ *
+ * Strict precedence:
+ * 1. ARC JellyDolls (`isJelly == true`) suppress all PBR, legacy specular, and emissive-mask routing.
+ * 2. Explicit glTF 2.0 PBR material or `0x4175` override ([pbr]) ignores all legacy fields.
+ * 3. Non-jelly legacy `RenderMaterials` ([legacyMaterial]) converts via [LegacyMaterial.toDielectricPbr]
+ *    and routes `normTransform` into `normalKhr`, `specTransform` into `mrKhr`, and specular/emissive
+ *    mode flags via Filament's shared resolution helpers.
+ * 4. Plain non-material faces remain on the non-PBR path.
+ */
+internal fun resolveGlesFaceMaterial(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    isJelly: Boolean,
+): GlesResolvedFaceMaterial {
+    if (isJelly) return GlesResolvedFaceMaterial()
+    val effectivePbr = pbr ?: legacyMaterial?.toDielectricPbr()
+    val legacySpecularMode = resolveLegacySpecularMode(pbr, legacyMaterial, hud = false)
+    val legacyNormalUv = resolveLegacyNormalUv(pbr, legacyMaterial, hud = false)
+    val emissiveMask = resolveDiffuseAlphaEmissiveMask(pbr, legacyMaterial, hud = false)
+    val legacySpec = if (legacySpecularMode) effectivePbr?.legacySpecular else null
+    return GlesResolvedFaceMaterial(
+        effectivePbr = effectivePbr,
+        isPbr = effectivePbr != null,
+        metallic = effectivePbr?.metallic ?: 0f,
+        roughness = effectivePbr?.roughness ?: 0.85f,
+        emissiveR = effectivePbr?.emissive?.getOrElse(0) { 0f } ?: 0f,
+        emissiveG = effectivePbr?.emissive?.getOrElse(1) { 0f } ?: 0f,
+        emissiveB = effectivePbr?.emissive?.getOrElse(2) { 0f } ?: 0f,
+        doubleSided = effectivePbr?.doubleSided == true,
+        baseKhr = effectivePbr?.transforms?.get(TextureSlot.BASE_COLOR),
+        normalKhr = effectivePbr?.transforms?.get(TextureSlot.NORMAL),
+        mrKhr = effectivePbr?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) ?: legacySpec?.specTransform,
+        emissiveKhr = effectivePbr?.transforms?.get(TextureSlot.EMISSIVE),
+        legacySpecularMode = legacySpecularMode,
+        legacyNormalUv = legacyNormalUv,
+        emissiveMask = emissiveMask,
+        specColorR = legacySpec?.specColorR ?: 1f,
+        specColorG = legacySpec?.specColorG ?: 1f,
+        specColorB = legacySpec?.specColorB ?: 1f,
+        specExp = legacySpec?.normalizedSpecExp ?: 0f,
+        envIntensity = legacySpec?.normalizedEnvIntensity ?: 0f,
+    )
 }

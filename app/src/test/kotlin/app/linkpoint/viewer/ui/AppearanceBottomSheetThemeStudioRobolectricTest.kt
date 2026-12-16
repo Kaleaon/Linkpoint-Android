@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
@@ -24,6 +26,7 @@ import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ThemeValidationError
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -165,5 +168,82 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         composeRule.waitForIdle()
         assertNull(app.host.customTheme.value)
         assertEquals("", app.host.prefs.customThemeJson)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "es", application = TestLinkpointApp::class)
+    fun themeStudioRendersLocalizedChromeTokensContrastAndValidationErrorsInSpanish() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setPalette("ink")
+        app.host.resetCustomTheme()
+
+        var formattedVersionError = ""
+        var formattedMissingTokenError = ""
+
+        composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsState()
+            val customTheme by app.host.customTheme.collectAsState()
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.DEFAULT,
+                customTheme = customTheme,
+            ) {
+                formattedVersionError = ThemeValidationError.UnsupportedVersion("2").formatLocalized()
+                formattedMissingTokenError = ThemeValidationError.MissingRequiredToken(
+                    tokenKey = "pri",
+                    labelRes = R.string.theme_studio_token_pri,
+                ).formatLocalized()
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Tabs and footer render in Spanish
+        val _ = composeRule.onNodeWithTag("appearance_tab_customize").assertTextContains("Personalizar")
+        val _ = composeRule.onNodeWithTag("appearance_tab_palettes").assertTextContains("Paletas")
+        val _ = composeRule.onNodeWithTag("appearance_tab_layouts").assertTextContains("Diseños")
+        val _ = composeRule.onNodeWithTag("theme_studio_save").assertTextContains("Guardar en el dispositivo")
+        val _ = composeRule.onNodeWithTag("theme_studio_share").assertTextContains("Compartir enlace")
+        val _ = composeRule.onNodeWithTag("theme_studio_export").assertTextContains("Exportar JSON")
+        val _ = composeRule.onNodeWithTag("theme_studio_import").assertTextContains("Importar")
+        val _ = composeRule.onNodeWithTag("theme_studio_reset").assertTextContains("Restablecer")
+
+        // Token tile label renders in Spanish
+        val _ = composeRule.onNodeWithTag("theme_token_ink2")
+            .performScrollTo()
+            .assertTextContains("Texto atenuado", substring = true)
+
+        // Trigger low contrast warning and verify Spanish title and contrast pair label
+        val _ = composeRule.onNodeWithTag("theme_token_ink2")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("color_picker_hex_input").performTextClearance()
+        composeRule.onNodeWithTag("color_picker_hex_input").performTextInput("#101A1C")
+        val _ = composeRule.onNodeWithTag("color_picker_done")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("theme_studio_contrast_warning")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Bajo contraste", substring = true)
+            .assertTextContains("Texto atenuado sobre superficie:", substring = true)
+
+        // Save status banner renders in Spanish
+        val _ = composeRule.onNodeWithTag("theme_studio_save")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("theme_studio_status_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Guardado en el dispositivo").assertIsDisplayed()
+
+        // Sheet title renders in Spanish
+        val _ = composeRule.onNodeWithText("Estudio de temas").assertExists()
+
+        // Typed validation errors format in Spanish
+        assertTrue(formattedVersionError.contains("Versión de tema no compatible"))
+        assertTrue(formattedMissingTokenError.contains("Falta el token de color obligatorio"))
+        assertTrue(formattedMissingTokenError.contains("Primario"))
     }
 }
