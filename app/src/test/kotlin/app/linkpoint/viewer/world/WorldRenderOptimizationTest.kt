@@ -695,7 +695,8 @@ class WorldRenderOptimizationTest {
 
     @Test
     fun `shouldHideTransparentFace hides invisible and zero-alpha faces while preserving BoM and PBR opaque rules`() {
-        // Built-in invisible textures (IMG_INVISIBLE / TEXTURE_TRANSPARENT) always hide in world view.
+        // Built-in invisible textures (IMG_INVISIBLE / TEXTURE_TRANSPARENT) hide non-opaque faces in world view,
+        // while explicit glTF PBR AlphaMode.OPAQUE takes precedence and never hides.
         assertTrue(
             WorldRenderOptimization.shouldHideTransparentFace(
                 hud = false,
@@ -706,6 +707,24 @@ class WorldRenderOptimizationTest {
             ),
         )
         assertTrue(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false,
+                isInvisibleTexture = true,
+                alpha = 1f,
+                isBom = false,
+                pbrAlphaMode = app.linkpoint.core.scene.AlphaMode.BLEND,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false,
+                isInvisibleTexture = true,
+                alpha = 1f,
+                isBom = false,
+                pbrAlphaMode = app.linkpoint.core.scene.AlphaMode.MASK,
+            ),
+        )
+        assertFalse(
             WorldRenderOptimization.shouldHideTransparentFace(
                 hud = false,
                 isInvisibleTexture = true,
@@ -909,10 +928,15 @@ class WorldRenderOptimizationTest {
                                         expectedNeedsUnlit || expectedNeedsBlendOrUnlit,
                                         reqWhenNoBlendOrUnlit,
                                     )
-                                    if (resolved.kind == app.linkpoint.core.scene.ResolvedAlphaKind.MASK && !fullbright) {
+                                    if (resolved.kind == app.linkpoint.core.scene.ResolvedAlphaKind.MASK) {
+                                        val expectedMaskShader = if (fullbright) {
+                                            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK
+                                        } else {
+                                            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT
+                                        }
                                         assertEquals(
-                                            "Non-fullbright MASK (including glowing) should route to MASKED_LIT for $ctx",
-                                            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
+                                            "MASK shader routing mismatch for $ctx",
+                                            expectedMaskShader,
                                             filamentShader,
                                         )
                                     }

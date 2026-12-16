@@ -205,8 +205,64 @@ class WorldQuickTouchSitTest {
         )
 
         assertEquals("Sit blocked by RLVa", sitBlocked.bannerMessage)
+        assertFalse("RLVa sit block must suppress confirmation haptic", sitBlocked.performHaptic)
         assertEquals("Stand blocked by RLVa", unsitBlocked.bannerMessage)
+        assertFalse("RLVa unsit block must suppress confirmation haptic", unsitBlocked.performHaptic)
         assertNotEquals(sitBlocked.bannerMessage, unsitBlocked.bannerMessage)
+    }
+
+    @Test
+    fun clickActionSitWhenOfflineReturnsDisconnectedBannerWithoutHaptic() {
+        val seatId = UUID(0x401, 1L)
+        val seat = SimObject(localId = 41L, fullId = seatId, clickAction = ClickAction.SIT)
+        val hit = pickHit(obj = seat)
+        val disconnectedMsg = "Reconnecting — action unavailable"
+        var disconnectedBanner: String? = null
+
+        val outcome = dispatchQuickTouch(
+            hit = hit,
+            liveObj = seat,
+            scene = SceneStore(),
+            label = "Park Bench",
+            rlvaEnabled = true,
+            maxTouchDistanceMeters = null,
+            canSit = true,
+            isSeated = false,
+            canUnsit = true,
+            onSit = { _, _ ->
+                disconnectedBanner = disconnectedMsg
+                false
+            },
+            onTouch = { error("touchObject must not be called when sitTargetId is non-null") },
+            disconnectedBannerProvider = { disconnectedBanner },
+        )
+
+        assertEquals(disconnectedMsg, outcome.bannerMessage)
+        assertFalse("Offline sit attempt must not trigger confirmation haptic", outcome.performHaptic)
+    }
+
+    @Test
+    fun clickActionSitFailureSuppressesConfirmationHaptic() {
+        val seatId = UUID(0x402, 1L)
+        val seat = SimObject(localId = 42L, fullId = seatId, clickAction = ClickAction.SIT)
+        val hit = pickHit(obj = seat)
+
+        val outcome = dispatchQuickTouch(
+            hit = hit,
+            liveObj = seat,
+            scene = SceneStore(),
+            label = "Stool",
+            rlvaEnabled = false,
+            maxTouchDistanceMeters = null,
+            canSit = true,
+            isSeated = false,
+            canUnsit = true,
+            onSit = { _, _ -> false },
+            onTouch = { error("touchObject must not be called when sitTargetId is non-null") },
+        )
+
+        assertEquals("Unable to sit on Stool", outcome.bannerMessage)
+        assertFalse("Failed sit attempt must suppress confirmation haptic", outcome.performHaptic)
     }
 
     @Test
