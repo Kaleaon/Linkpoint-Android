@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.Manifest
 import android.content.ClipData
-import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -94,7 +92,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceAvailability
 import app.linkpoint.core.voice.VoiceEvent
@@ -167,7 +164,6 @@ fun VoiceCockpitPill(
     onOpenControls: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val voice = host.session.voice
     val voiceState by voice.state.collectAsState()
@@ -198,18 +194,19 @@ fun VoiceCockpitPill(
         }
     }
 
-    val micPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        val currentState = voice.state.value
-        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-            if (granted) {
-                scope.launch { val _ = runCatching { voice.rejoinActiveWithMicrophone() } }
-            } else {
-                voice.setMicrophoneMuted(true)
+    val micPermRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.VOICE,
+    )
+
+    fun rejoinWithMicrophone() {
+        scope.launch {
+            try {
+                voice.rejoinActiveWithMicrophone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
             }
-        } else {
-            joinVoice(listenOnlyJoin = !granted)
         }
     }
 
@@ -370,22 +367,24 @@ fun VoiceCockpitPill(
                         VoiceSessionState.CONNECTED -> {
                             when {
                                 listenOnly -> {
-                                    val hasMic = ContextCompat.checkSelfPermission(
-                                        ctx,
-                                        Manifest.permission.RECORD_AUDIO,
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (hasMic) {
-                                        scope.launch {
-                                            try {
-                                                voice.rejoinActiveWithMicrophone()
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (_: Exception) {
+                                    micPermRequester.request(
+                                        onGranted = {
+                                            val currentState = voice.state.value
+                                            if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                                                rejoinWithMicrophone()
+                                            } else {
+                                                joinVoice(listenOnlyJoin = false)
                                             }
-                                        }
-                                    } else {
-                                        micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    }
+                                        },
+                                        onDenied = {
+                                            val currentState = voice.state.value
+                                            if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                                                voice.setMicrophoneMuted(true)
+                                            } else {
+                                                joinVoice(listenOnlyJoin = true)
+                                            }
+                                        },
+                                    )
                                 }
 
                                 moderatorMuted -> Unit
@@ -405,15 +404,24 @@ fun VoiceCockpitPill(
                         VoiceSessionState.CONNECTING -> Unit
 
                         else -> {
-                            val hasMic = ContextCompat.checkSelfPermission(
-                                ctx,
-                                Manifest.permission.RECORD_AUDIO,
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (hasMic) {
-                                joinVoice(listenOnlyJoin = false)
-                            } else {
-                                micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            }
+                            micPermRequester.request(
+                                onGranted = {
+                                    val currentState = voice.state.value
+                                    if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                                        rejoinWithMicrophone()
+                                    } else {
+                                        joinVoice(listenOnlyJoin = false)
+                                    }
+                                },
+                                onDenied = {
+                                    val currentState = voice.state.value
+                                    if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                                        voice.setMicrophoneMuted(true)
+                                    } else {
+                                        joinVoice(listenOnlyJoin = true)
+                                    }
+                                },
+                            )
                         }
                     }
                 },
@@ -656,58 +664,27 @@ fun VoiceControlsSheet(
         isSpatialChannel && host.session.isSpatialVoiceModerator()
     }
 
-    var pendingActionAfterMicPerm by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val micPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        val currentState = voice.state.value
-        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-            pendingActionAfterMicPerm = null
-            if (granted) {
-                scope.launch {
-                    try {
-                        voice.rejoinActiveWithMicrophone()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                    }
-                }
-            } else {
-                voice.setMicrophoneMuted(true)
-            }
-        } else {
-            if (!granted) {
-                voice.setMicrophoneMuted(true)
-            } else if (!pttEnabled) {
-                voice.setMicrophoneMuted(false)
-            }
-            val action = pendingActionAfterMicPerm
-            pendingActionAfterMicPerm = null
-            if (action != null) {
-                action()
-            } else {
-                scope.launch {
-                    try {
-                        host.session.switchToSpatialVoice()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                    }
-                }
-            }
-        }
-    }
+    val micPermRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.VOICE,
+    )
 
     fun runWithMicPermission(action: () -> Unit) {
-        val hasMic = ContextCompat.checkSelfPermission(
-            ctx,
-            Manifest.permission.RECORD_AUDIO,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasMic) {
+        if (micPermRequester.hasPermission()) {
             action()
         } else {
-            pendingActionAfterMicPerm = action
-            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            micPermRequester.request(
+                onGranted = {
+                    if (!pttEnabled) {
+                        voice.setMicrophoneMuted(false)
+                    }
+                    action()
+                },
+                onDenied = {
+                    voice.setMicrophoneMuted(true)
+                    action()
+                },
+            )
         }
     }
 
@@ -944,22 +921,21 @@ fun VoiceControlsSheet(
                     onClick = {
                         when {
                             listenOnly -> {
-                                val hasMic = ContextCompat.checkSelfPermission(
-                                    ctx,
-                                    Manifest.permission.RECORD_AUDIO,
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (hasMic) {
-                                    scope.launch {
-                                        try {
-                                            voice.rejoinActiveWithMicrophone()
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (_: Exception) {
+                                micPermRequester.request(
+                                    onGranted = {
+                                        scope.launch {
+                                            try {
+                                                voice.rejoinActiveWithMicrophone()
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (_: Exception) {
+                                            }
                                         }
-                                    }
-                                } else {
-                                    micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                }
+                                    },
+                                    onDenied = {
+                                        voice.setMicrophoneMuted(true)
+                                    },
+                                )
                             }
 
                             moderatorMuted -> Unit
@@ -1606,7 +1582,6 @@ fun ChatVoiceBar(
     activeImName: String? = null,
     activeGroupName: String? = null,
 ) {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val voice = host.session.voice
     val voiceState by voice.state.collectAsState()
@@ -1645,52 +1620,42 @@ fun ChatVoiceBar(
         }
     }
 
-    val micPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        val currentState = voice.state.value
-        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-            if (granted) {
-                scope.launch {
-                    try {
-                        voice.rejoinActiveWithMicrophone()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                    }
-                }
-            } else {
-                voice.setMicrophoneMuted(true)
-            }
-        } else {
-            if (granted) {
-                host.setVoicePttEnabled(false)
-                voice.setMicrophoneMuted(false)
-            }
-            joinSpatialIfIdle(listenOnlyJoin = !granted)
-        }
-    }
+    val micPermRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.VOICE,
+    )
 
     fun requestMicAndEnableSpeaking() {
-        val hasMic = ContextCompat.checkSelfPermission(
-            ctx,
-            Manifest.permission.RECORD_AUDIO,
-        ) == PackageManager.PERMISSION_GRANTED
         val isActiveChannel = voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING
         when {
             listenOnly -> {
-                if (hasMic) {
-                    scope.launch {
-                        try {
-                            voice.rejoinActiveWithMicrophone()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
+                micPermRequester.request(
+                    onGranted = {
+                        val currentState = voice.state.value
+                        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                            scope.launch {
+                                try {
+                                    voice.rejoinActiveWithMicrophone()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                }
+                            }
+                        } else {
+                            host.setVoicePttEnabled(false)
+                            voice.setMicrophoneMuted(false)
+                            joinSpatialIfIdle(listenOnlyJoin = false)
                         }
-                    }
-                } else {
-                    micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
+                    },
+                    onDenied = {
+                        val currentState = voice.state.value
+                        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                            voice.setMicrophoneMuted(true)
+                        } else {
+                            joinSpatialIfIdle(listenOnlyJoin = true)
+                        }
+                    },
+                )
             }
 
             isActiveChannel -> {
@@ -1698,14 +1663,34 @@ fun ChatVoiceBar(
                 voice.setMicrophoneMuted(false)
             }
 
-            hasMic -> {
-                host.setVoicePttEnabled(false)
-                voice.setMicrophoneMuted(false)
-                joinSpatialIfIdle(listenOnlyJoin = false)
-            }
-
             else -> {
-                micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                micPermRequester.request(
+                    onGranted = {
+                        val currentState = voice.state.value
+                        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                            scope.launch {
+                                try {
+                                    voice.rejoinActiveWithMicrophone()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                }
+                            }
+                        } else {
+                            host.setVoicePttEnabled(false)
+                            voice.setMicrophoneMuted(false)
+                            joinSpatialIfIdle(listenOnlyJoin = false)
+                        }
+                    },
+                    onDenied = {
+                        val currentState = voice.state.value
+                        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                            voice.setMicrophoneMuted(true)
+                        } else {
+                            joinSpatialIfIdle(listenOnlyJoin = true)
+                        }
+                    },
+                )
             }
         }
     }

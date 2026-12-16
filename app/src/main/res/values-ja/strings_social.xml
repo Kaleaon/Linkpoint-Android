@@ -61,6 +61,12 @@
     <string name="inventory_preview_status_playing_world_sound">インワールドで再生しました</string>
     <string name="inventory_preview_status_sound_muted">オーディオ設定でサウンドがミュートされています</string>
     <string name="inventory_preview_stop">停止</string>
+    <string name="mic_permission_recovery_cancel">キャンセル</string>
+    <string name="mic_permission_recovery_dictation_body">マイクの権限がオフになっています。チャットメッセージを音声入力するには、Android設定を開いてマイクへのアクセスを許可してください。</string>
+    <string name="mic_permission_recovery_dictation_title">音声入力用のマイクアクセス</string>
+    <string name="mic_permission_recovery_open_settings">設定を開く</string>
+    <string name="mic_permission_recovery_voice_body">マイクの権限がオフになっています。ボイスチャットや通話で話すには、Android設定を開いてマイクへのアクセスを許可してください。</string>
+    <string name="mic_permission_recovery_voice_title">ボイス用のマイクアクセス</string>
     <string name="notif_action_reply">返信</string>
     <string name="notif_channel_group_chat_desc">Linkpointがバックグラウンドにある間のグループチャットとグループ通知</string>
     <string name="notif_channel_group_chat_name">グループチャットと通知</string>

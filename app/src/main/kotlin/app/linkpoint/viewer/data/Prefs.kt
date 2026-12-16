@@ -1489,6 +1489,11 @@ class Prefs(
         get() = sp.getBoolean("notification_permission_requested", false)
         set(v) = sp.edit { putBoolean("notification_permission_requested", v) }
 
+    /** Whether Android RECORD_AUDIO runtime permission has already been requested once. */
+    var microphonePermissionRequested: Boolean
+        get() = sp.getBoolean("microphone_permission_requested", false)
+        set(v) = sp.edit { putBoolean("microphone_permission_requested", v) }
+
     /**
      * Tri-state notification tone selection for [channelId]:
      * `null` for system default, [NOTIFICATION_TONE_SILENT] for silent, or a custom URI string.

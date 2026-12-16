@@ -61,6 +61,12 @@
     <string name="inventory_preview_status_playing_world_sound">인월드에서 재생됨</string>
     <string name="inventory_preview_status_sound_muted">오디오 설정에서 사운드가 음소거되어 있습니다</string>
     <string name="inventory_preview_stop">정지</string>
+    <string name="mic_permission_recovery_cancel">취소</string>
+    <string name="mic_permission_recovery_dictation_body">마이크 권한이 꺼져 있습니다. 채팅 메시지를 받아쓰려면 Android 설정을 열어 마이크 접근을 허용하세요.</string>
+    <string name="mic_permission_recovery_dictation_title">받아쓰기용 마이크 접근</string>
+    <string name="mic_permission_recovery_open_settings">설정 열기</string>
+    <string name="mic_permission_recovery_voice_body">마이크 권한이 꺼져 있습니다. 음성 채팅과 통화에서 말하려면 Android 설정을 열어 마이크 접근을 허용하세요.</string>
+    <string name="mic_permission_recovery_voice_title">음성용 마이크 접근</string>
     <string name="notif_action_reply">이름 *</string>
     <string name="notif_channel_group_chat_desc">Linkpoint가 백그라운드에 있을 때 수신되는 그룹 채팅 메시지 및 그룹 공지</string>
     <string name="notif_channel_group_chat_name">그룹 채팅 및 공지</string>

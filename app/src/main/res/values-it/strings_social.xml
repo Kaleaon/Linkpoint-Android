@@ -71,6 +71,12 @@
     <string name="inventory_preview_status_playing_world_sound">Attivato nel mondo</string>
     <string name="inventory_preview_status_sound_muted">L\'audio è disattivato nelle impostazioni audio</string>
     <string name="inventory_preview_stop">Ferma</string>
+    <string name="mic_permission_recovery_cancel">Annulla</string>
+    <string name="mic_permission_recovery_dictation_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e dettare i messaggi di chat.</string>
+    <string name="mic_permission_recovery_dictation_title">Accesso al microfono per la dettatura</string>
+    <string name="mic_permission_recovery_open_settings">Apri impostazioni</string>
+    <string name="mic_permission_recovery_voice_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e parlare nella chat vocale e nelle chiamate.</string>
+    <string name="mic_permission_recovery_voice_title">Accesso al microfono per la voce</string>
     <string name="notif_action_reply">Rispondi</string>
     <string name="notif_channel_group_chat_desc">Messaggi di chat di gruppo e avvisi in arrivo quando Linkpoint è in background</string>
     <string name="notif_channel_group_chat_name">Chat di gruppo e avvisi</string>

@@ -66,6 +66,12 @@
     <string name="inventory_preview_status_playing_world_sound">In der Welt ausgelöst</string>
     <string name="inventory_preview_status_sound_muted">Sound ist in den Audioeinstellungen stummgeschaltet</string>
     <string name="inventory_preview_stop">Stopp</string>
+    <string name="mic_permission_recovery_cancel">Abbrechen</string>
+    <string name="mic_permission_recovery_dictation_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff zum Diktieren von Chatnachrichten zuzulassen.</string>
+    <string name="mic_permission_recovery_dictation_title">Mikrofonzugriff zum Diktieren</string>
+    <string name="mic_permission_recovery_open_settings">Einstellungen öffnen</string>
+    <string name="mic_permission_recovery_voice_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff für Sprachchat und Anrufe zuzulassen.</string>
+    <string name="mic_permission_recovery_voice_title">Mikrofonzugriff für Sprache</string>
     <string name="notif_action_reply">Antwort</string>
     <string name="notif_channel_group_chat_desc">Eingehende Gruppenchat-Nachrichten und Gruppenhinweise, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_group_chat_name">Gruppenchat &amp; Hinweise</string>
