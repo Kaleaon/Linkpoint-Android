@@ -30,6 +30,7 @@ import kotlin.math.max
 class PlanarMirrorPass(
     private val engine: Engine,
     scene: Scene,
+    private val textureDestroyer: FilamentTextureDestroyer? = null,
 ) {
     private val cameraEntity: Int = EntityManager.get().create()
     private val camera: Camera = engine.createCamera(cameraEntity)
@@ -236,9 +237,21 @@ class PlanarMirrorPass(
         view.renderTarget = null
         renderTarget?.let { engine.destroyRenderTarget(it) }
         renderTarget = null
-        colorTexture?.let { engine.destroyTexture(it) }
+        colorTexture?.let {
+            if (textureDestroyer != null) {
+                textureDestroyer.enqueue(it)
+            } else {
+                engine.destroyTexture(it)
+            }
+        }
         colorTexture = null
-        depthTexture?.let { engine.destroyTexture(it) }
+        depthTexture?.let {
+            if (textureDestroyer != null) {
+                textureDestroyer.enqueue(it)
+            } else {
+                engine.destroyTexture(it)
+            }
+        }
         depthTexture = null
         targetWidth = 0
         targetHeight = 0

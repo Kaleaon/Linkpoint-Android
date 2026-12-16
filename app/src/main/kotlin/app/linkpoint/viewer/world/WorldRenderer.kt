@@ -757,8 +757,8 @@ class WorldRenderer(
      */
     private val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     private val projectorShadowPass = ProjectorShadowPass(engine, scene)
-    private val localProbeCapturePass = LocalProbeCapturePass(engine, scene)
-    private val planarMirrorPass = PlanarMirrorPass(engine, scene)
+    private val localProbeCapturePass = LocalProbeCapturePass(engine, scene, textureDestroyer = textureDestroyer)
+    private val planarMirrorPass = PlanarMirrorPass(engine, scene, textureDestroyer = textureDestroyer)
     private var enclosingLocalProbeObj: SimObject? = null
     private var activeLocalProbeTexture: Texture? = null
     private var planarMirrorTargetValid: Boolean = false

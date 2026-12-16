@@ -32,6 +32,7 @@ import kotlin.math.max
 class LocalProbeCapturePass(
     private val engine: Engine,
     scene: Scene,
+    private val textureDestroyer: FilamentTextureDestroyer? = null,
 ) {
     private val cameraEntity: Int = EntityManager.get().create()
     private val camera: Camera = engine.createCamera(cameraEntity)
@@ -132,9 +133,17 @@ class LocalProbeCapturePass(
         activeFaceRenderTarget = null
     }
 
+    private fun destroyOrEnqueueTexture(texture: Texture) {
+        if (textureDestroyer != null) {
+            textureDestroyer.enqueue(texture)
+        } else {
+            engine.destroyTexture(texture)
+        }
+    }
+
     private fun destroyStaging() {
         destroyFaceRenderTarget()
-        stagingCubemap?.let { engine.destroyTexture(it) }
+        stagingCubemap?.let(::destroyOrEnqueueTexture)
         stagingCubemap = null
     }
 
@@ -257,7 +266,7 @@ class LocalProbeCapturePass(
      */
     fun destroyRetired() {
         for (tex in scheduler.drainRetired()) {
-            engine.destroyTexture(tex)
+            destroyOrEnqueueTexture(tex)
         }
     }
 
@@ -268,10 +277,10 @@ class LocalProbeCapturePass(
      */
     fun releaseTargets() {
         destroyStaging()
-        depthTexture?.let { engine.destroyTexture(it) }
+        depthTexture?.let(::destroyOrEnqueueTexture)
         depthTexture = null
         for (tex in scheduler.clearAll()) {
-            engine.destroyTexture(tex)
+            destroyOrEnqueueTexture(tex)
         }
     }
 
