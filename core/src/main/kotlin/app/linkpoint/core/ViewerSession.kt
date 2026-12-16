@@ -549,6 +549,7 @@ class ViewerSession(
                 )
                 if (groupsChanged || nextGroups.size != sizeBeforePrune) {
                     _groupChat.value = nextGroups
+                    chatTrimmed = true
                 }
             }
 
@@ -573,10 +574,13 @@ class ViewerSession(
                 )
                 if (conferencesChanged || nextConferences.size != sizeBeforePrune) {
                     _conferenceChat.value = nextConferences
+                    chatTrimmed = true
                 }
             }
 
-            enforceGlobalGroupAndConferenceChatBudget()
+            if (enforceGlobalGroupAndConferenceChatBudget() != null) {
+                chatTrimmed = true
+            }
         }
         if (chatTrimmed) {
             recomputeChatUnreadState()
@@ -693,6 +697,15 @@ class ViewerSession(
     private val groupChatReadCursorIds = HashMap<UUID, Long>()
     private val conferenceReadCursorIds = HashMap<UUID, Long>()
     private val nonUnreadLocalIds = HashSet<Long>()
+    private var unreadLocalCount: Int = 0
+    private val unreadImCountsBacking = LinkedHashMap<UUID, Int>()
+    private val unreadGroupCountsBacking = LinkedHashMap<UUID, Int>()
+    private val unreadConferenceCountsBacking = LinkedHashMap<UUID, Int>()
+    internal val nonUnreadLocalIdCount: Int
+        get() = synchronized(unreadCursorLock) { nonUnreadLocalIds.size }
+    internal fun syncChatBudgetForTest() {
+        synchronized(chatBudgetLock) {}
+    }
     private val _chatUnreadState = MutableStateFlow(ChatUnreadState())
 
     /** Session-scoped unread chat counts derived from per-channel message ID read cursors. */
@@ -7890,22 +7903,24 @@ class ViewerSession(
         fromLocalSend: Boolean = false,
     ) {
         val now = clock()
-        var appended = false
-        var appendedEntryId = 0L
-        _groupChat.update { cur ->
-            val existing = cur[groupId].orEmpty()
-            // Avoid duplicating our own optimistic outgoing message if the simulator echoes it back
-            // (tolerate minor negative wall-clock / NTP slews across threads).
-            if (!fromLocalSend && fromId != null && fromId == agentIdBacking) {
-                val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in -2_000L..10_000L }
-                if (recentSelf != null) return@update cur
-            }
-            appended = true
-            val entryId = nextId()
-            appendedEntryId = entryId
-            val updated = (
-                existing + GroupChatEntry(
-                    id = entryId,
+        synchronized(chatBudgetLock) {
+            var appendedEntry: GroupChatEntry? = null
+            var evictedSingle: GroupChatEntry? = null
+            var evictedMany: List<GroupChatEntry>? = null
+            var lruEvictedGroups: MutableList<UUID>? = null
+            _groupChat.update { cur ->
+                val existing = cur[groupId].orEmpty()
+                // Avoid duplicating our own optimistic outgoing message if the simulator echoes it back
+                // (tolerate minor negative wall-clock / NTP slews across threads).
+                if (!fromLocalSend && fromId != null && fromId == agentIdBacking) {
+                    val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in -2_000L..10_000L }
+                    if (recentSelf != null) {
+                        appendedEntry = null
+                        return@update cur
+                    }
+                }
+                val entry = GroupChatEntry(
+                    id = nextId(),
                     groupId = groupId,
                     fromId = fromId,
                     fromName = fromName.ifBlank { "—" },
@@ -7913,33 +7928,102 @@ class ViewerSession(
                     outgoing = outgoing,
                     timestampMs = now,
                 )
-                ).takeLast(effectiveMaxGroupChatPerSession)
-            val next = LinkedHashMap<UUID, List<GroupChatEntry>>(cur.size + 1)
-            for ((id, entries) in cur) {
-                if (id != groupId) {
-                    next[id] = entries
+                appendedEntry = entry
+                val maxPerSession = effectiveMaxGroupChatPerSession
+                val updated: List<GroupChatEntry>
+                if (existing.size >= maxPerSession) {
+                    val dropCount = (existing.size + 1) - maxPerSession
+                    if (dropCount == 1) {
+                        evictedSingle = existing[0]
+                        evictedMany = null
+                    } else {
+                        evictedSingle = null
+                        evictedMany = existing.subList(0, dropCount)
+                    }
+                    val nextList = ArrayList<GroupChatEntry>(maxPerSession)
+                    val _ = nextList.addAll(existing.subList(dropCount, existing.size))
+                    val _ = nextList.add(entry)
+                    updated = nextList
+                } else {
+                    evictedSingle = null
+                    evictedMany = null
+                    val nextList = ArrayList<GroupChatEntry>(existing.size + 1)
+                    val _ = nextList.addAll(existing)
+                    val _ = nextList.add(entry)
+                    updated = nextList
                 }
-            }
-            next[groupId] = updated
-            pruneSessionMapLru(
-                map = next,
-                maxSessions = effectiveMaxRetainedGroupChatSessions,
-                protectedId = groupId,
-                activeIds = startedGroupSessions.keys,
-            )
-            next
-        }
-        if (appended) {
-            if (isGroupMuted(groupId)) {
-                synchronized(unreadCursorLock) {
-                    val prev = groupChatReadCursorIds[groupId] ?: 0L
-                    if (appendedEntryId > prev) {
-                        groupChatReadCursorIds[groupId] = appendedEntryId
+                val next = LinkedHashMap<UUID, List<GroupChatEntry>>(cur.size + 1)
+                for ((id, entries) in cur) {
+                    if (id != groupId) {
+                        next[id] = entries
                     }
                 }
+                next[groupId] = updated
+                val evictedSessions = if (next.size > effectiveMaxRetainedGroupChatSessions) ArrayList<UUID>(2) else null
+                pruneSessionMapLru(
+                    map = next,
+                    maxSessions = effectiveMaxRetainedGroupChatSessions,
+                    protectedId = groupId,
+                    activeIds = startedGroupSessions.keys,
+                    evictedSessionsOut = evictedSessions,
+                )
+                lruEvictedGroups = evictedSessions
+                next
             }
-            enforceGlobalGroupAndConferenceChatBudget(protectedGroupId = groupId)
-            recomputeChatUnreadState()
+            val entry = appendedEntry ?: return
+            val budgetEviction = enforceGlobalGroupAndConferenceChatBudget(protectedGroupId = groupId)
+            synchronized(unreadCursorLock) {
+                val muted = _mutedIds.value
+                val self = agentIdBacking
+                val groupMuted = isGroupMuted(groupId)
+                if (groupMuted) {
+                    val prev = groupChatReadCursorIds[groupId] ?: 0L
+                    if (entry.id > prev) {
+                        groupChatReadCursorIds[groupId] = entry.id
+                    }
+                }
+                val prevGroupCount = unreadGroupCountsBacking[groupId] ?: 0
+                var otherGroupChanged = false
+                var conferenceChanged = false
+
+                if (!groupMuted) {
+                    if (isGroupChatEntryUnread(groupId, entry, self, muted, checkGroupMuted = false)) {
+                        incrementUnreadMapCounter(unreadGroupCountsBacking, groupId)
+                    }
+                    evictedSingle?.let { evicted ->
+                        if (isGroupChatEntryUnread(groupId, evicted, self, muted, checkGroupMuted = false)) {
+                            val _ = decrementUnreadMapCounter(unreadGroupCountsBacking, groupId)
+                        }
+                    }
+                    evictedMany?.let { evictedList ->
+                        for (evicted in evictedList) {
+                            if (isGroupChatEntryUnread(groupId, evicted, self, muted, checkGroupMuted = false)) {
+                                val _ = decrementUnreadMapCounter(unreadGroupCountsBacking, groupId)
+                            }
+                        }
+                    }
+                }
+
+                lruEvictedGroups?.let { evictedSessions ->
+                    for (evictedGroupId in evictedSessions) {
+                        if (unreadGroupCountsBacking.remove(evictedGroupId) != null) {
+                            otherGroupChanged = true
+                        }
+                    }
+                }
+
+                if (budgetEviction != null) {
+                    val (bgGroupChanged, bgConfChanged) = applyBudgetEvictionLocked(budgetEviction, self, muted)
+                    if (bgGroupChanged) otherGroupChanged = true
+                    if (bgConfChanged) conferenceChanged = true
+                }
+
+                val groupChanged = otherGroupChanged || (unreadGroupCountsBacking[groupId] ?: 0) != prevGroupCount
+                publishChatUnreadChanges(
+                    groupChanged = groupChanged,
+                    conferenceChanged = conferenceChanged,
+                )
+            }
         }
     }
 
@@ -8183,16 +8267,21 @@ class ViewerSession(
         fromLocalSend: Boolean = false,
     ) {
         val now = clock()
-        var appended = false
-        _conferenceChat.update { cur ->
-            val existing = cur[confSessionId].orEmpty()
-            if (!fromLocalSend && fromId != null && fromId == agentIdBacking) {
-                val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in -2_000L..10_000L }
-                if (recentSelf != null) return@update cur
-            }
-            appended = true
-            val updated = (
-                existing + ConferenceChatEntry(
+        synchronized(chatBudgetLock) {
+            var appendedEntry: ConferenceChatEntry? = null
+            var evictedSingle: ConferenceChatEntry? = null
+            var evictedMany: List<ConferenceChatEntry>? = null
+            var lruEvictedConferences: MutableList<UUID>? = null
+            _conferenceChat.update { cur ->
+                val existing = cur[confSessionId].orEmpty()
+                if (!fromLocalSend && fromId != null && fromId == agentIdBacking) {
+                    val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in -2_000L..10_000L }
+                    if (recentSelf != null) {
+                        appendedEntry = null
+                        return@update cur
+                    }
+                }
+                val entry = ConferenceChatEntry(
                     id = nextId(),
                     sessionId = confSessionId,
                     fromId = fromId,
@@ -8201,25 +8290,97 @@ class ViewerSession(
                     outgoing = outgoing,
                     timestampMs = now,
                 )
-                ).takeLast(effectiveMaxGroupChatPerSession)
-            val next = LinkedHashMap<UUID, List<ConferenceChatEntry>>(cur.size + 1)
-            for ((id, entries) in cur) {
-                if (id != confSessionId) {
-                    next[id] = entries
+                appendedEntry = entry
+                val maxPerSession = effectiveMaxGroupChatPerSession
+                val updated: List<ConferenceChatEntry>
+                if (existing.size >= maxPerSession) {
+                    val dropCount = (existing.size + 1) - maxPerSession
+                    if (dropCount == 1) {
+                        evictedSingle = existing[0]
+                        evictedMany = null
+                    } else {
+                        evictedSingle = null
+                        evictedMany = existing.subList(0, dropCount)
+                    }
+                    val nextList = ArrayList<ConferenceChatEntry>(maxPerSession)
+                    val _ = nextList.addAll(existing.subList(dropCount, existing.size))
+                    val _ = nextList.add(entry)
+                    updated = nextList
+                } else {
+                    evictedSingle = null
+                    evictedMany = null
+                    val nextList = ArrayList<ConferenceChatEntry>(existing.size + 1)
+                    val _ = nextList.addAll(existing)
+                    val _ = nextList.add(entry)
+                    updated = nextList
                 }
+                val next = LinkedHashMap<UUID, List<ConferenceChatEntry>>(cur.size + 1)
+                for ((id, entries) in cur) {
+                    if (id != confSessionId) {
+                        next[id] = entries
+                    }
+                }
+                next[confSessionId] = updated
+                val evictedSessions = if (next.size > effectiveMaxRetainedConferenceChatSessions) ArrayList<UUID>(2) else null
+                pruneSessionMapLru(
+                    map = next,
+                    maxSessions = effectiveMaxRetainedConferenceChatSessions,
+                    protectedId = confSessionId,
+                    activeIds = _conferenceSessions.value.keys,
+                    evictedSessionsOut = evictedSessions,
+                )
+                lruEvictedConferences = evictedSessions
+                next
             }
-            next[confSessionId] = updated
-            pruneSessionMapLru(
-                map = next,
-                maxSessions = effectiveMaxRetainedConferenceChatSessions,
-                protectedId = confSessionId,
-                activeIds = _conferenceSessions.value.keys,
-            )
-            next
-        }
-        if (appended) {
-            enforceGlobalGroupAndConferenceChatBudget(protectedConferenceId = confSessionId)
-            recomputeChatUnreadState()
+            val entry = appendedEntry ?: return
+            val budgetEviction = enforceGlobalGroupAndConferenceChatBudget(protectedConferenceId = confSessionId)
+            synchronized(unreadCursorLock) {
+                val activeConferences = _conferenceSessions.value.keys
+                val muted = _mutedIds.value
+                val self = agentIdBacking
+                val isActive = confSessionId in activeConferences
+                val prevConfCount = unreadConferenceCountsBacking[confSessionId] ?: 0
+                var groupChanged = false
+                var otherConfChanged = false
+
+                if (isActive) {
+                    if (isConferenceChatEntryUnread(confSessionId, entry, activeConferences, self, muted, checkActive = false)) {
+                        incrementUnreadMapCounter(unreadConferenceCountsBacking, confSessionId)
+                    }
+                    evictedSingle?.let { evicted ->
+                        if (isConferenceChatEntryUnread(confSessionId, evicted, activeConferences, self, muted, checkActive = false)) {
+                            val _ = decrementUnreadMapCounter(unreadConferenceCountsBacking, confSessionId)
+                        }
+                    }
+                    evictedMany?.let { evictedList ->
+                        for (evicted in evictedList) {
+                            if (isConferenceChatEntryUnread(confSessionId, evicted, activeConferences, self, muted, checkActive = false)) {
+                                val _ = decrementUnreadMapCounter(unreadConferenceCountsBacking, confSessionId)
+                            }
+                        }
+                    }
+                }
+
+                lruEvictedConferences?.let { evictedSessions ->
+                    for (evictedConfId in evictedSessions) {
+                        if (unreadConferenceCountsBacking.remove(evictedConfId) != null) {
+                            otherConfChanged = true
+                        }
+                    }
+                }
+
+                if (budgetEviction != null) {
+                    val (bgGroupChanged, bgConfChanged) = applyBudgetEvictionLocked(budgetEviction, self, muted)
+                    if (bgGroupChanged) groupChanged = true
+                    if (bgConfChanged) otherConfChanged = true
+                }
+
+                val conferenceChanged = otherConfChanged || (unreadConferenceCountsBacking[confSessionId] ?: 0) != prevConfCount
+                publishChatUnreadChanges(
+                    groupChanged = groupChanged,
+                    conferenceChanged = conferenceChanged,
+                )
+            }
         }
     }
 
@@ -23883,95 +24044,234 @@ class ViewerSession(
         recomputeChatUnreadState()
     }
 
-    private fun recomputeChatUnreadState() {
-        synchronized(unreadCursorLock) {
-            val chatSnapshot = _chat.value
-            val groupSnapshot = _groupChat.value
-            val conferenceSnapshot = _conferenceChat.value
-            val activeConferences = _conferenceSessions.value.keys
-            val muted = _mutedIds.value
-            val self = agentIdBacking
+    private fun isChatEntryUnread(
+        entry: ChatEntry,
+        self: UUID?,
+        muted: Set<UUID>,
+    ): Boolean {
+        if (entry.isHistorical) return false
+        if (entry.outgoing) return false
+        val senderId = entry.fromId
+        if (self != null && senderId == self) return false
+        if (senderId != null && senderId != Messages.NULL_UUID && senderId in muted) return false
+        return if (entry.kind == ChatKind.IM) {
+            val sid = entry.sessionId ?: return false
+            entry.id > (imReadCursorIds[sid] ?: 0L)
+        } else {
+            entry.id !in nonUnreadLocalIds && entry.id > localChatReadCursorId
+        }
+    }
 
-            if (nonUnreadLocalIds.isNotEmpty()) {
-                val activeIds = chatSnapshot.mapTo(HashSet(chatSnapshot.size)) { it.id }
-                nonUnreadLocalIds.retainAll(activeIds)
+    private fun isGroupChatEntryUnread(
+        groupId: UUID,
+        entry: GroupChatEntry,
+        self: UUID?,
+        muted: Set<UUID>,
+        checkGroupMuted: Boolean = true,
+    ): Boolean {
+        if (checkGroupMuted && isGroupMuted(groupId)) return false
+        if (entry.isHistorical) return false
+        if (entry.outgoing) return false
+        val senderId = entry.fromId
+        if (self != null && senderId == self) return false
+        if (senderId != null && senderId != Messages.NULL_UUID && senderId in muted) return false
+        val cursor = groupChatReadCursorIds[groupId] ?: 0L
+        return entry.id > cursor
+    }
+
+    private fun isConferenceChatEntryUnread(
+        confId: UUID,
+        entry: ConferenceChatEntry,
+        activeConferences: Set<UUID>,
+        self: UUID?,
+        muted: Set<UUID>,
+        checkActive: Boolean = true,
+    ): Boolean {
+        if (checkActive && confId !in activeConferences) return false
+        if (entry.outgoing) return false
+        val senderId = entry.fromId
+        if (self != null && senderId == self) return false
+        if (senderId != null && senderId != Messages.NULL_UUID && senderId in muted) return false
+        val cursor = conferenceReadCursorIds[confId] ?: 0L
+        return entry.id > cursor
+    }
+
+    private fun incrementUnreadMapCounter(map: LinkedHashMap<UUID, Int>, key: UUID) {
+        map[key] = (map[key] ?: 0) + 1
+    }
+
+    private fun decrementUnreadMapCounter(map: LinkedHashMap<UUID, Int>, key: UUID): Boolean {
+        val current = map[key] ?: return false
+        if (current <= 1) {
+            val _ = map.remove(key)
+        } else {
+            map[key] = current - 1
+        }
+        return true
+    }
+
+    private fun publishChatUnreadChanges(
+        localChanged: Boolean = false,
+        imChanged: Boolean = false,
+        groupChanged: Boolean = false,
+        conferenceChanged: Boolean = false,
+    ) {
+        if (!localChanged && !imChanged && !groupChanged && !conferenceChanged) return
+        val prev = _chatUnreadState.value
+        val nextLocal = if (localChanged) unreadLocalCount else prev.localCount
+        val nextIm = if (imChanged) {
+            if (unreadImCountsBacking.isEmpty()) emptyMap() else LinkedHashMap(unreadImCountsBacking)
+        } else {
+            prev.imCounts
+        }
+        val nextGroup = if (groupChanged) {
+            if (unreadGroupCountsBacking.isEmpty()) emptyMap() else LinkedHashMap(unreadGroupCountsBacking)
+        } else {
+            prev.groupCounts
+        }
+        val nextConference = if (conferenceChanged) {
+            if (unreadConferenceCountsBacking.isEmpty()) emptyMap() else LinkedHashMap(unreadConferenceCountsBacking)
+        } else {
+            prev.conferenceCounts
+        }
+        _chatUnreadState.value = ChatUnreadState(
+            localCount = nextLocal,
+            imCounts = nextIm,
+            groupCounts = nextGroup,
+            conferenceCounts = nextConference,
+        )
+        if (localChanged) _unreadLocalChat.value = nextLocal
+        if (imChanged) _unreadImCounts.value = nextIm
+        if (groupChanged) _unreadGroupCounts.value = nextGroup
+        if (conferenceChanged) _unreadConferenceCounts.value = nextConference
+    }
+
+    private fun applyBudgetEvictionLocked(
+        eviction: BudgetEviction,
+        self: UUID?,
+        muted: Set<UUID>,
+    ): Pair<Boolean, Boolean> {
+        var groupChanged = false
+        var conferenceChanged = false
+        eviction.removedGroupSessions?.let { sessions ->
+            for (gid in sessions) {
+                if (unreadGroupCountsBacking.remove(gid) != null) {
+                    groupChanged = true
+                }
             }
-
-            var localCount = 0
-            val imCounts = LinkedHashMap<UUID, Int>()
-
-            for (entry in chatSnapshot) {
-                if (entry.isHistorical) continue
-                if (entry.outgoing) continue
-                val senderId = entry.fromId
-                if (self != null && senderId == self) continue
-                if (senderId != null && senderId != Messages.NULL_UUID && senderId in muted) continue
-
-                if (entry.kind == ChatKind.IM) {
-                    val sid = entry.sessionId ?: continue
-                    val cursor = imReadCursorIds[sid] ?: 0L
-                    if (entry.id > cursor) {
-                        imCounts[sid] = (imCounts[sid] ?: 0) + 1
+        }
+        eviction.removedConferenceSessions?.let { sessions ->
+            for (cid in sessions) {
+                if (unreadConferenceCountsBacking.remove(cid) != null) {
+                    conferenceChanged = true
+                }
+            }
+        }
+        eviction.trimmedGroupEntries?.let { trimmed ->
+            for ((gid, entries) in trimmed) {
+                if (isGroupMuted(gid)) continue
+                for (entry in entries) {
+                    if (isGroupChatEntryUnread(gid, entry, self, muted, checkGroupMuted = false)) {
+                        if (decrementUnreadMapCounter(unreadGroupCountsBacking, gid)) {
+                            groupChanged = true
+                        }
                     }
-                } else {
-                    if (entry.id in nonUnreadLocalIds) continue
-                    if (entry.id > localChatReadCursorId) {
+                }
+            }
+        }
+        eviction.trimmedConferenceEntries?.let { trimmed ->
+            val activeConferences = _conferenceSessions.value.keys
+            for ((cid, entries) in trimmed) {
+                if (cid !in activeConferences) continue
+                for (entry in entries) {
+                    if (isConferenceChatEntryUnread(cid, entry, activeConferences, self, muted, checkActive = false)) {
+                        if (decrementUnreadMapCounter(unreadConferenceCountsBacking, cid)) {
+                            conferenceChanged = true
+                        }
+                    }
+                }
+            }
+        }
+        return groupChanged to conferenceChanged
+    }
+
+    private fun recomputeChatUnreadState() {
+        synchronized(chatBudgetLock) {
+            synchronized(unreadCursorLock) {
+                val chatSnapshot = _chat.value
+                val groupSnapshot = _groupChat.value
+                val conferenceSnapshot = _conferenceChat.value
+                val activeConferences = _conferenceSessions.value.keys
+                val muted = _mutedIds.value
+                val self = agentIdBacking
+
+                if (nonUnreadLocalIds.isNotEmpty()) {
+                    val activeIds = chatSnapshot.mapTo(HashSet(chatSnapshot.size)) { it.id }
+                    val _ = nonUnreadLocalIds.retainAll(activeIds)
+                }
+
+                var localCount = 0
+                val imCounts = LinkedHashMap<UUID, Int>()
+
+                for (entry in chatSnapshot) {
+                    if (!isChatEntryUnread(entry, self, muted)) continue
+                    if (entry.kind == ChatKind.IM) {
+                        val sid = entry.sessionId ?: continue
+                        imCounts[sid] = (imCounts[sid] ?: 0) + 1
+                    } else {
                         localCount++
                     }
                 }
-            }
 
-            val groupCounts = LinkedHashMap<UUID, Int>()
-            for ((groupId, entries) in groupSnapshot) {
-                if (isGroupMuted(groupId)) continue
-                val cursor = groupChatReadCursorIds[groupId] ?: 0L
-                var count = 0
-                for (entry in entries) {
-                    if (entry.isHistorical) continue
-                    if (entry.outgoing) continue
-                    val senderId = entry.fromId
-                    if (self != null && senderId == self) continue
-                    if (senderId != null && senderId != Messages.NULL_UUID && senderId in muted) continue
-                    if (entry.id > cursor) {
-                        count++
+                val groupCounts = LinkedHashMap<UUID, Int>()
+                for ((groupId, entries) in groupSnapshot) {
+                    if (isGroupMuted(groupId)) continue
+                    var count = 0
+                    for (entry in entries) {
+                        if (isGroupChatEntryUnread(groupId, entry, self, muted, checkGroupMuted = false)) {
+                            count++
+                        }
+                    }
+                    if (count > 0) {
+                        groupCounts[groupId] = count
                     }
                 }
-                if (count > 0) {
-                    groupCounts[groupId] = count
-                }
-            }
 
-            val conferenceCounts = LinkedHashMap<UUID, Int>()
-            for ((confId, entries) in conferenceSnapshot) {
-                if (confId !in activeConferences) continue
-                val cursor = conferenceReadCursorIds[confId] ?: 0L
-                var count = 0
-                for (entry in entries) {
-                    if (entry.outgoing) continue
-                    val senderId = entry.fromId
-                    if (self != null && senderId == self) continue
-                    if (senderId != null && senderId != Messages.NULL_UUID && senderId in muted) continue
-                    if (entry.id > cursor) {
-                        count++
+                val conferenceCounts = LinkedHashMap<UUID, Int>()
+                for ((confId, entries) in conferenceSnapshot) {
+                    if (confId !in activeConferences) continue
+                    var count = 0
+                    for (entry in entries) {
+                        if (isConferenceChatEntryUnread(confId, entry, activeConferences, self, muted, checkActive = false)) {
+                            count++
+                        }
+                    }
+                    if (count > 0) {
+                        conferenceCounts[confId] = count
                     }
                 }
-                if (count > 0) {
-                    conferenceCounts[confId] = count
-                }
+
+                unreadLocalCount = localCount
+                unreadImCountsBacking.clear()
+                unreadImCountsBacking.putAll(imCounts)
+                unreadGroupCountsBacking.clear()
+                unreadGroupCountsBacking.putAll(groupCounts)
+                unreadConferenceCountsBacking.clear()
+                unreadConferenceCountsBacking.putAll(conferenceCounts)
+
+                val computed = ChatUnreadState(
+                    localCount = localCount,
+                    imCounts = imCounts,
+                    groupCounts = groupCounts,
+                    conferenceCounts = conferenceCounts,
+                )
+
+                _chatUnreadState.value = computed
+                _unreadLocalChat.value = computed.localCount
+                _unreadImCounts.value = computed.imCounts
+                _unreadGroupCounts.value = computed.groupCounts
+                _unreadConferenceCounts.value = computed.conferenceCounts
             }
-
-            val computed = ChatUnreadState(
-                localCount = localCount,
-                imCounts = imCounts,
-                groupCounts = groupCounts,
-                conferenceCounts = conferenceCounts,
-            )
-
-            _chatUnreadState.value = computed
-            _unreadLocalChat.value = computed.localCount
-            _unreadImCounts.value = computed.imCounts
-            _unreadGroupCounts.value = computed.groupCounts
-            _unreadConferenceCounts.value = computed.conferenceCounts
         }
     }
 
@@ -23982,12 +24282,16 @@ class ViewerSession(
             groupChatReadCursorIds.clear()
             conferenceReadCursorIds.clear()
             nonUnreadLocalIds.clear()
+            unreadLocalCount = 0
+            unreadImCountsBacking.clear()
+            unreadGroupCountsBacking.clear()
+            unreadConferenceCountsBacking.clear()
+            _chatUnreadState.value = ChatUnreadState()
+            _unreadLocalChat.value = 0
+            _unreadImCounts.value = emptyMap()
+            _unreadGroupCounts.value = emptyMap()
+            _unreadConferenceCounts.value = emptyMap()
         }
-        _chatUnreadState.value = ChatUnreadState()
-        _unreadLocalChat.value = 0
-        _unreadImCounts.value = emptyMap()
-        _unreadGroupCounts.value = emptyMap()
-        _unreadConferenceCounts.value = emptyMap()
         _unreadNoticeCount.value = 0
         _unreadGroupNoticeCounts.value = emptyMap()
     }
@@ -29656,6 +29960,7 @@ class ViewerSession(
      * Repeated calls replace previously hydrated entries idempotently.
      */
     fun hydrateGroupChatHistory(byGroup: Map<UUID, List<GroupChatEntry>>) {
+        var evictedByLru = false
         _groupChat.update { current ->
             val next = LinkedHashMap<UUID, List<GroupChatEntry>>()
             for ((groupId, existing) in current) {
@@ -29670,15 +29975,21 @@ class ViewerSession(
                 val live = next.remove(groupId).orEmpty()
                 next[groupId] = (historical + live).takeLast(effectiveMaxGroupChatPerSession)
             }
+            val evictedSessions = if (next.size > effectiveMaxRetainedGroupChatSessions) ArrayList<UUID>(2) else null
             pruneSessionMapLru(
                 map = next,
                 maxSessions = effectiveMaxRetainedGroupChatSessions,
                 protectedId = null,
                 activeIds = startedGroupSessions.keys,
+                evictedSessionsOut = evictedSessions,
             )
+            evictedByLru = !evictedSessions.isNullOrEmpty()
             next
         }
-        enforceGlobalGroupAndConferenceChatBudget()
+        val budgetEviction = enforceGlobalGroupAndConferenceChatBudget()
+        if (evictedByLru || budgetEviction != null) {
+            recomputeChatUnreadState()
+        }
     }
 
     /** Removes all hydrated historical chat and group chat entries while preserving live messages. */
@@ -29713,11 +30024,41 @@ class ViewerSession(
     private fun requireConnected() = check(_state.value == ConnectionState.CONNECTED) { "Not connected to Second Life" }
     private fun nextId() = ids.getAndIncrement()
     private fun system(text: String) = addChat(ChatEntry(nextId(), ChatKind.SYSTEM, null, "System", text, 1, null, false, clock()), trackUnread = false)
+    private class BudgetEviction {
+        var removedGroupSessions: MutableList<UUID>? = null
+        var removedConferenceSessions: MutableList<UUID>? = null
+        var trimmedGroupEntries: MutableList<Pair<UUID, List<GroupChatEntry>>>? = null
+        var trimmedConferenceEntries: MutableList<Pair<UUID, List<ConferenceChatEntry>>>? = null
+
+        fun addRemovedGroupSession(groupId: UUID) {
+            val list = removedGroupSessions ?: ArrayList<UUID>(2).also { removedGroupSessions = it }
+            val _ = list.add(groupId)
+        }
+
+        fun addRemovedConferenceSession(confId: UUID) {
+            val list = removedConferenceSessions ?: ArrayList<UUID>(2).also { removedConferenceSessions = it }
+            val _ = list.add(confId)
+        }
+
+        fun addTrimmedGroupEntries(groupId: UUID, entries: List<GroupChatEntry>) {
+            if (entries.isEmpty()) return
+            val list = trimmedGroupEntries ?: ArrayList<Pair<UUID, List<GroupChatEntry>>>(2).also { trimmedGroupEntries = it }
+            val _ = list.add(groupId to entries)
+        }
+
+        fun addTrimmedConferenceEntries(confId: UUID, entries: List<ConferenceChatEntry>) {
+            if (entries.isEmpty()) return
+            val list = trimmedConferenceEntries ?: ArrayList<Pair<UUID, List<ConferenceChatEntry>>>(2).also { trimmedConferenceEntries = it }
+            val _ = list.add(confId to entries)
+        }
+    }
+
     private fun <T> pruneSessionMapLru(
         map: LinkedHashMap<UUID, List<T>>,
         maxSessions: Int,
         protectedId: UUID?,
         activeIds: Set<UUID>,
+        evictedSessionsOut: MutableList<UUID>? = null,
     ) {
         while (map.size > maxSessions) {
             val victim =
@@ -29725,31 +30066,40 @@ class ViewerSession(
                     ?: map.keys.firstOrNull { it != protectedId }
                     ?: break
             val _ = map.remove(victim)
+            if (evictedSessionsOut != null) {
+                val _ = evictedSessionsOut.add(victim)
+            }
         }
     }
 
     private fun enforceGlobalGroupAndConferenceChatBudget(
         protectedGroupId: UUID? = null,
         protectedConferenceId: UUID? = null,
-    ) {
+    ): BudgetEviction? {
         synchronized(chatBudgetLock) {
             val currentGroups = _groupChat.value
             val currentConferences = _conferenceChat.value
             var total = currentGroups.values.sumOf { it.size } + currentConferences.values.sumOf { it.size }
-            if (total <= effectiveMaxTotalGroupAndConferenceChatEntries) return
+            if (total <= effectiveMaxTotalGroupAndConferenceChatEntries) return null
 
             val groups = LinkedHashMap<UUID, List<GroupChatEntry>>(currentGroups)
             val conferences = LinkedHashMap<UUID, List<ConferenceChatEntry>>(currentConferences)
             val activeGroups = startedGroupSessions.keys.toSet()
             val activeConferences = _conferenceSessions.value.keys
+            val eviction = BudgetEviction()
+            var groupsModified = false
+            var conferencesModified = false
 
             fun <T> shedFromMap(
                 map: LinkedHashMap<UUID, List<T>>,
                 protectedId: UUID?,
                 onlyInactive: Boolean,
                 activeIds: Set<UUID>,
-            ) {
-                if (total <= effectiveMaxTotalGroupAndConferenceChatEntries) return
+                onRemoveSession: (UUID) -> Unit,
+                onTrimEntries: (UUID, List<T>) -> Unit,
+            ): Boolean {
+                if (total <= effectiveMaxTotalGroupAndConferenceChatEntries) return false
+                var modified = false
                 val candidates = map.keys.filter { id ->
                     id != protectedId && (!onlyInactive || id !in activeIds)
                 }
@@ -29760,51 +30110,158 @@ class ViewerSession(
                     if (list.size <= excess) {
                         val _ = map.remove(id)
                         total -= list.size
+                        onRemoveSession(id)
+                        modified = true
                     } else {
-                        map[id] = list.drop(excess)
+                        val shed = list.subList(0, excess)
+                        val remaining = ArrayList<T>(list.size - excess)
+                        val _ = remaining.addAll(list.subList(excess, list.size))
+                        map[id] = remaining
                         total -= excess
+                        onTrimEntries(id, shed)
+                        modified = true
                     }
                 }
+                return modified
             }
 
             // Pass 1: shed oldest inactive group and conference maps first.
-            shedFromMap(groups, protectedGroupId, onlyInactive = true, activeIds = activeGroups)
-            shedFromMap(conferences, protectedConferenceId, onlyInactive = true, activeIds = activeConferences)
+            if (shedFromMap(groups, protectedGroupId, onlyInactive = true, activeIds = activeGroups, eviction::addRemovedGroupSession, eviction::addTrimmedGroupEntries)) {
+                groupsModified = true
+            }
+            if (shedFromMap(conferences, protectedConferenceId, onlyInactive = true, activeIds = activeConferences, eviction::addRemovedConferenceSession, eviction::addTrimmedConferenceEntries)) {
+                conferencesModified = true
+            }
 
             // Pass 2: if still over budget, shed oldest non-protected maps regardless of active state.
-            shedFromMap(groups, protectedGroupId, onlyInactive = false, activeIds = activeGroups)
-            shedFromMap(conferences, protectedConferenceId, onlyInactive = false, activeIds = activeConferences)
+            if (shedFromMap(groups, protectedGroupId, onlyInactive = false, activeIds = activeGroups, eviction::addRemovedGroupSession, eviction::addTrimmedGroupEntries)) {
+                groupsModified = true
+            }
+            if (shedFromMap(conferences, protectedConferenceId, onlyInactive = false, activeIds = activeConferences, eviction::addRemovedConferenceSession, eviction::addTrimmedConferenceEntries)) {
+                conferencesModified = true
+            }
 
             // Pass 3: if even the single protected session exceeds the global cap, trim its oldest entries.
             if (total > effectiveMaxTotalGroupAndConferenceChatEntries && protectedGroupId != null) {
                 groups[protectedGroupId]?.let { list ->
                     val excess = total - effectiveMaxTotalGroupAndConferenceChatEntries
                     val keep = (list.size - excess).coerceAtLeast(1)
-                    groups[protectedGroupId] = list.takeLast(keep)
-                    total -= (list.size - keep)
+                    val dropCount = list.size - keep
+                    if (dropCount > 0) {
+                        val shed = list.subList(0, dropCount)
+                        val remaining = ArrayList<GroupChatEntry>(keep)
+                        val _ = remaining.addAll(list.subList(dropCount, list.size))
+                        groups[protectedGroupId] = remaining
+                        total -= dropCount
+                        eviction.addTrimmedGroupEntries(protectedGroupId, shed)
+                        groupsModified = true
+                    }
                 }
             }
             if (total > effectiveMaxTotalGroupAndConferenceChatEntries && protectedConferenceId != null) {
                 conferences[protectedConferenceId]?.let { list ->
                     val excess = total - effectiveMaxTotalGroupAndConferenceChatEntries
                     val keep = (list.size - excess).coerceAtLeast(1)
-                    conferences[protectedConferenceId] = list.takeLast(keep)
-                    total -= (list.size - keep)
+                    val dropCount = list.size - keep
+                    if (dropCount > 0) {
+                        val shed = list.subList(0, dropCount)
+                        val remaining = ArrayList<ConferenceChatEntry>(keep)
+                        val _ = remaining.addAll(list.subList(dropCount, list.size))
+                        conferences[protectedConferenceId] = remaining
+                        total -= dropCount
+                        eviction.addTrimmedConferenceEntries(protectedConferenceId, shed)
+                        conferencesModified = true
+                    }
                 }
             }
 
-            _groupChat.value = groups
-            _conferenceChat.value = conferences
+            if (groupsModified) _groupChat.value = groups
+            if (conferencesModified) _conferenceChat.value = conferences
+            return if (groupsModified || conferencesModified) eviction else null
         }
     }
 
     private fun addChat(e: ChatEntry, trackUnread: Boolean = true) {
-        if (!trackUnread && e.kind != ChatKind.IM) {
+        synchronized(chatBudgetLock) {
             synchronized(unreadCursorLock) {
-                val _ = nonUnreadLocalIds.add(e.id)
+                if (!trackUnread && e.kind != ChatKind.IM) {
+                    val _ = nonUnreadLocalIds.add(e.id)
+                }
+                var evictedSingle: ChatEntry? = null
+                var evictedMany: List<ChatEntry>? = null
+                _chat.update { cur ->
+                    val maxEntries = effectiveMaxChatEntries
+                    if (cur.size >= maxEntries) {
+                        val dropCount = (cur.size + 1) - maxEntries
+                        if (dropCount == 1) {
+                            evictedSingle = cur[0]
+                            evictedMany = null
+                        } else {
+                            evictedSingle = null
+                            evictedMany = cur.subList(0, dropCount)
+                        }
+                        val next = ArrayList<ChatEntry>(maxEntries)
+                        val _ = next.addAll(cur.subList(dropCount, cur.size))
+                        val _ = next.add(e)
+                        next
+                    } else {
+                        evictedSingle = null
+                        evictedMany = null
+                        val next = ArrayList<ChatEntry>(cur.size + 1)
+                        val _ = next.addAll(cur)
+                        val _ = next.add(e)
+                        next
+                    }
+                }
+
+                val muted = _mutedIds.value
+                val self = agentIdBacking
+                val prevLocalCount = unreadLocalCount
+                val appendedImSid = if (e.kind == ChatKind.IM) e.sessionId else null
+                val prevAppendedImCount = if (appendedImSid != null) (unreadImCountsBacking[appendedImSid] ?: 0) else 0
+                var otherImChanged = false
+
+                if (isChatEntryUnread(e, self, muted)) {
+                    if (e.kind == ChatKind.IM) {
+                        if (appendedImSid != null) {
+                            incrementUnreadMapCounter(unreadImCountsBacking, appendedImSid)
+                        }
+                    } else {
+                        unreadLocalCount++
+                    }
+                }
+
+                fun handleEvictedChatEntry(evicted: ChatEntry) {
+                    if (isChatEntryUnread(evicted, self, muted)) {
+                        if (evicted.kind == ChatKind.IM) {
+                            val sid = evicted.sessionId
+                            if (sid != null && decrementUnreadMapCounter(unreadImCountsBacking, sid) && sid != appendedImSid) {
+                                otherImChanged = true
+                            }
+                        } else if (unreadLocalCount > 0) {
+                            unreadLocalCount--
+                        }
+                    }
+                    if (evicted.kind != ChatKind.IM) {
+                        val _ = nonUnreadLocalIds.remove(evicted.id)
+                    }
+                }
+
+                evictedSingle?.let(::handleEvictedChatEntry)
+                evictedMany?.let { evictedList ->
+                    for (evicted in evictedList) {
+                        handleEvictedChatEntry(evicted)
+                    }
+                }
+
+                val localChanged = unreadLocalCount != prevLocalCount
+                val imChanged = otherImChanged ||
+                    (appendedImSid != null && (unreadImCountsBacking[appendedImSid] ?: 0) != prevAppendedImCount)
+                publishChatUnreadChanges(
+                    localChanged = localChanged,
+                    imChanged = imChanged,
+                )
             }
         }
-        _chat.update { (it + e).takeLast(effectiveMaxChatEntries) }
-        recomputeChatUnreadState()
     }
 }
