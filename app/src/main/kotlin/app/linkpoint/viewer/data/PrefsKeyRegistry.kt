@@ -136,6 +136,7 @@ object PrefsKeyRegistry {
         "mute_crc_",
         "notifications_",
         "cached_favorites_",
+        Prefs.KEY_OUTFIT_METADATA_PREFIX,
         Prefs.KEY_NOTIFY_REVISION_PREFIX,
     )
 
@@ -219,6 +220,10 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("quick_touch_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("radial_pie_menu_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("haptic_feedback_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("world_haptics_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("gamepad_rumble_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("world_haptics_intensity", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("world_haptics_quiet_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("auto_send_dictated_chat", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("hide_self_in_mouselook", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("handheld_gyro_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
@@ -302,6 +307,14 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("presence_busy_message", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec("presence_busy_auto_decline_tp", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("presence_busy_auto_decline_inventory", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("presence_auto_away_timeout_seconds", SettingsCategory.SOCIAL_AO, PrefValueType.INT))
+        add(ExactPrefKeySpec("presence_auto_away_on_background", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("presence_auto_response_enabled", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("presence_auto_response_message", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("presence_auto_response_non_friends_enabled", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("presence_auto_response_non_friends_message", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("presence_auto_response_muted_enabled", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("presence_auto_response_muted_message", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec("rlva_enabled", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("rlva_owner_verification_mode", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec("rlva_trusted_owners", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
@@ -357,6 +370,11 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec(Prefs.KEY_OUTFIT_PINNED_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("avatar_hover_z_", SettingsCategory.SOCIAL_AO, PrefValueType.FLOAT),
         PrefixPrefKeySpec(Prefs.KEY_NOTIFY_TONE_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(
+            Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX,
+            SettingsCategory.ADVANCED_STORAGE,
+            PrefValueType.STRING,
+        ),
     )
 
     private val exactByKey: Map<String, ExactPrefKeySpec> = EXACT_KEYS.associateBy { it.key }

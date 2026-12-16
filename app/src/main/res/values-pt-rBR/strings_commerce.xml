@@ -71,6 +71,13 @@
     <string name="commerce_grid_search_search">Pesquisa %1$s</string>
     <string name="commerce_grid_search_show_on_map">Mostrar no mapa</string>
     <string name="commerce_grid_search_teleport">Teletransporte</string>
+    <string name="commerce_guardrail_ack_label">Revisei este aviso e quero continuar</string>
+    <string name="commerce_guardrail_daily_cap_exceeded">Este pagamento eleva o gasto de hoje para L$ %1$d, excedendo seu limite diário de L$ %2$d.</string>
+    <string name="commerce_guardrail_duplicate_detected">Possível pagamento duplicado: você já enviou L$ %1$d para %2$s às %3$s.</string>
+    <string name="commerce_guardrail_hard_block_hint">Aumente ou flexibilize seu limite de gasto em Transações para enviar este pagamento.</string>
+    <string name="commerce_guardrail_hard_block_title">Bloqueado pelo limite de gasto</string>
+    <string name="commerce_guardrail_single_limit_exceeded">Este pagamento (L$ %1$d) atinge ou excede seu limite único de L$ %2$d.</string>
+    <string name="commerce_guardrail_warning_title">Aviso de limite de gasto</string>
     <string name="commerce_inventory_properties_discard_body">Suas alterações de propriedades para \"%1$s\" ainda não foram salvas. Fechar agora irá descartá-las.</string>
     <string name="commerce_inventory_properties_discard_title">Descartar alterações não salvas?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">bytes %1$s UTF-8</string>
@@ -140,6 +147,8 @@
     <string name="commerce_object_buy_remaining_label">\"Continuando: \"</string>
     <string name="commerce_object_buy_sale_type">\"Tipo de venda: %1$s ·\"</string>
     <string name="commerce_object_buy_your_balance_label">\"Seu equilíbrio: \"</string>
+    <string name="commerce_spend_today_summary">Gasto hoje: L$ %1$d</string>
+    <string name="commerce_spend_today_with_cap">Gasto hoje: L$ %1$d / L$ %2$d</string>
     <string name="commerce_upload_animation_priority_range">Prioridade de Animação (0–6)</string>
     <string name="commerce_upload_balance_pill">Equilíbrio: %1$s</string>
     <string name="commerce_upload_land_impact_breakdown">Impacto da Terra: %1$s · Baixar %2$s · Física %3$s · Servidor %4$s</string>
@@ -147,6 +156,35 @@
     <string name="commerce_upload_quoted_fee_remaining">Taxa Citada: %1$s → Restando: %2$s</string>
     <string name="commerce_upload_refresh_balance">Refresque o equilíbrio</string>
     <string name="commerce_upload_server_fee_quote">COTAÇÃO DE TAXA DO SERVIDOR</string>
+    <string name="transactions_7d_outflow">Saídas (7 dias)</string>
+    <string name="transactions_clear_history">Limpar histórico</string>
+    <string name="transactions_clear_history_confirm">Limpar</string>
+    <string name="transactions_clear_history_done">Registro local de L$ limpo.</string>
+    <string name="transactions_clear_history_message">Isso exclui permanentemente os recibos locais de L$ salvos para a conta ativa neste dispositivo.</string>
+    <string name="transactions_clear_history_title">Limpar histórico de L$?</string>
+    <string name="transactions_daily_budget_over">Limite diário atingido (+L$ %1$d)</string>
+    <string name="transactions_daily_budget_progress">L$ %1$d / L$ %2$d hoje</string>
+    <string name="transactions_daily_budget_title">Orçamento diário L$</string>
+    <string name="transactions_export_csv">Exportar CSV</string>
+    <string name="transactions_export_csv_failed">Falha ao exportar CSV: %1$s</string>
+    <string name="transactions_export_csv_success">%1$d transações exportadas para CSV.</string>
+    <string name="transactions_guardrails_button">Limites de gasto</string>
+    <string name="transactions_guardrails_daily_cap_label">Limite diário (L$, 0 = desativado)</string>
+    <string name="transactions_guardrails_duplicate_window_label">Janela de pagamento duplicado (segundos, 0 = desativado)</string>
+    <string name="transactions_guardrails_mode_hard">Bloqueio rígido</string>
+    <string name="transactions_guardrails_mode_label">Aplicação do limite</string>
+    <string name="transactions_guardrails_mode_soft">Aviso leve</string>
+    <string name="transactions_guardrails_save">Salvar</string>
+    <string name="transactions_guardrails_saved">Limites de gasto salvos.</string>
+    <string name="transactions_guardrails_single_limit_label">Alerta de pagamento único (L$, 0 = desativado)</string>
+    <string name="transactions_guardrails_title">Limites de gasto L$</string>
+    <string name="transactions_today_outflow">Saídas hoje</string>
+    <string name="transactions_top_recipients_title">Principais destinatários</string>
+    <string name="transactions_window_30d">30 dias</string>
+    <string name="transactions_window_7d">7 dias</string>
+    <string name="transactions_window_all">Tudo</string>
+    <string name="transactions_window_session">Sessão</string>
+    <string name="transactions_window_today">Hoje</string>
     <string name="upload_choose_file">Escolha o arquivo %1$s…</string>
     <string name="upload_folder_current">Pasta atual</string>
     <string name="upload_folder_default">Padrão (%1$s)</string>

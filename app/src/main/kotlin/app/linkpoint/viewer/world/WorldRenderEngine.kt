@@ -180,6 +180,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var onWorldDoubleTap: ((Vec3) -> Unit)?
         get() = null
         set(_) {}
+    var onHudMediaPick: ((PickHit) -> Unit)?
     var diagnosticPickMode: Boolean
     var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)?
     var renderDebugFilter: RenderDebugFilter
@@ -213,6 +214,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val hudOffsetY: Float
 
     fun setVramBudgetMb(mb: Int)
+    fun updateDeviceTier(tier: app.linkpoint.core.DeviceTier) = Unit
     fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>)
     fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?

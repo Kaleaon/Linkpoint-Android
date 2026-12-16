@@ -7,11 +7,11 @@ Linkpoint-Android verifies every pull request and publishes releases automatical
 Every `pull_request`, `merge_group` (GitHub Merge Queue), and manual `workflow_dispatch` delegates to `.github/workflows/reusable-verify.yml`, running four parallel isolated read-only jobs (gated by a `preflight` guardrail and change-detection job) with per-PR concurrency cancellation. Each job checks changed files against the PR base: if a pull request touches only `**.md` or `docs/**`, JDK, Android SDK, and Gradle steps are skipped so all required branch-protection checks still conclude with `success` immediately.
 
 1. **Core & MockGrid JVM Tests** (`verify / Core & MockGrid JVM Tests`) — runs purely on JDK 21 without setting up the Android SDK by skipping `:app` in `settings.gradle.kts` (`-Plinkpoint.jvmOnly=true`), running `spotlessCheck` (ratcheted against the PR/merge-queue/push base on `pull_request`, `merge_group`, and `push` events, or in unratcheted full-repository mode via `-PspotlessRatchetFrom=none` on `schedule` and manual `workflow_dispatch` runs), `:core:test`, `:mockgrid:test`, and (when `verify_mockgrid_oar` is enabled) `:mockgrid:runOar` with `--dependency-verification=strict --build-cache --no-daemon`
-2. **Android App Unit Tests & Lint** (`verify / Android App Unit Tests & Lint`) — compiles and checks Filament `.filamat` freshness, then runs `./gradlew :app:verifyDesignTokensParity :app:testNativeTexcomp :app:testDebugUnitTest :app:checkDebugAarMetadata :app:lintDebug --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace` followed sequentially by `./gradlew :app:lintRelease --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace`
+2. **Android App Unit Tests & Lint** (`verify / Android App Unit Tests & Lint`) — compiles and checks Filament `.filamat` freshness, then runs `./gradlew :app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeJ2k :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:lintDebug --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace` followed sequentially by `./gradlew :app:lintRelease --dependency-verification=strict --continue --build-cache --no-daemon --stacktrace`
 3. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint
 4. **Android App Instrumentation & JNI Tests** (`verify / Android App Instrumentation & JNI Tests`) — provisions the Android API 34 ATD system image and runs `./gradlew :app:pixel6Api34AtdDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --dependency-verification=strict --build-cache --no-daemon --stacktrace`
 
-Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `platforms/android-37.0` + `build-tools/37.0.0` in a user-owned directory (`~/.cache/android-sdk-37`) via `actions/cache@v5` (key `android-sdk-linux-37.0-37.0.0-v2`) and symlink them into `$ANDROID_HOME`, avoiding root-owned path restore errors while re-accepting SDK licenses on every run and skipping `sdkmanager` package downloads on cache hits. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
+Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `platforms/android-37.0` + `build-tools/37.0.0` + `ndk/28.2.13676358` in a user-owned directory (`~/.cache/android-sdk-37`) via `actions/cache@v6` (key `android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-v1`) and symlink them into `$ANDROID_HOME`, avoiding root-owned path restore errors while re-accepting SDK licenses on every run and skipping `sdkmanager` package downloads on cache hits. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
 
 The `:installGitHooks` task runs automatically on the first local Gradle build (`:app:preBuild`, `:core:compileKotlin`, `:mockgrid:compileKotlin`) whenever `.git` is present and `CI` is unset, configuring `core.hooksPath = .githooks` and ensuring `gradlew` and `.githooks/*` (local pre-commit and pre-push guardrails) are executable. You can also run it manually:
 
@@ -101,7 +101,7 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
 1. **Trigger** — runs on a 6-hour `schedule` (`0 */6 * * *`) whenever `main` has new non-docs changes since the latest `v2.0.0.*` release (changes that only touch Markdown (`**.md`) or `docs/**` are skipped).
    The workflow can also be run immediately at any time via manual `workflow_dispatch` from the Actions tab
    ("Publish Android release" → "Run workflow").
-2. **`verify` job (`contents: read`)** — calls `./.github/workflows/reusable-verify.yml` (`assemble_apks: false`, `verify_mockgrid_oar: true`) before `build`, running repository guardrails, Filament `.filamat` freshness, unratcheted full-repository `spotlessCheck` (`-PspotlessRatchetFrom=none` on `schedule` and `workflow_dispatch` runs), `:core:test`, `:mockgrid:test`, `:mockgrid:runOar`, `:app:verifyDesignTokensParity`, `:app:testNativeTexcomp`, `:app:testDebugUnitTest`, `:app:checkDebugAarMetadata`, `:app:lintDebug`, and `:app:lintRelease`.
+2. **`verify` job (`contents: read`)** — calls `./.github/workflows/reusable-verify.yml` (`assemble_apks: false`, `verify_mockgrid_oar: true`) before `build`, running repository guardrails, Filament `.filamat` freshness, unratcheted full-repository `spotlessCheck` (`-PspotlessRatchetFrom=none` on `schedule` and `workflow_dispatch` runs), `:core:test`, `:mockgrid:test`, `:mockgrid:runOar`, `:app:verifyDesignTokensParity`, `:app:testNativeTexcomp`, `:app:testNativeJ2k`, `:app:testDebugUnitTest`, `:app:compileDebugAndroidTestKotlin`, `:app:checkDebugAarMetadata`, `:app:lintDebug`, and `:app:lintRelease`.
 3. **`build` job (`needs: [verify]`, `if: github.ref == 'refs/heads/main'`, `environment: production-release`, `contents: read`)** —
    - Runs only after `verify` succeeds on `refs/heads/main`, inside the `production-release` GitHub Environment (whose deployment branch policy allows only `main`) so unreviewed branches cannot access production signing secrets.
    - Verifies repository guardrails (`tools/ci/check_repo_guardrails.sh`).
@@ -136,14 +136,34 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
    - Runs in an isolated workspace **without** checking out repository code
      or build scripts.
    - Downloads the build artifact and re-verifies `sha256sum -c` for the APK
-     and optional native symbol archive (when present).
+     and optional native symbol archive (when present) before checking remote
+     release state, so `release-guard` knows every expected asset filename and
+     local byte size.
+   - Inspects any existing `v2.0.0.<run number>` release via
+     `gh release view --json isDraft,assets` and computes monotonic `is_latest`
+     across published (`draft == false`) releases:
+     - Skips publishing cleanly (exit 0) **only** when the release is already
+       published (`isDraft == false`) and every expected asset exists remotely
+       with a matching non-zero byte size.
+     - Resumes publishing when the release is still a draft (`isDraft == true`,
+       `release_state=draft`) or repairs missing/mismatched assets on a
+       partially uploaded published release (`release_state=partial_published`).
    - Generates SLSA build provenance attestations for the APK and optional
      native symbol archive with `actions/attest-build-provenance@v4`.
-   - Creates a GitHub Release tagged `v2.0.0.<run number>` (marked *latest*)
-     via `gh release create` with the APK, optional native symbol archive
-     (when present), and their `.sha256` files attached and their SHA-256
-     digests in the release notes. Auto-generated notes list the commits and
-     PRs in the release.
+   - Publishes atomically in three phases so `/releases/latest` never exposes
+     an incomplete release to end users or the in-app updater:
+     1. Creates a draft GitHub Release tagged `v2.0.0.<run number>` via
+        `gh release create --draft` (or updates the title and release notes
+        via `gh release edit` when resuming an existing draft).
+     2. Uploads the APK, optional native symbol archive (when present), and
+        their `.sha256` files via `gh release upload --clobber` inside a
+        bounded 3-attempt retry loop with backoff, then queries
+        `gh release view --json assets` to verify every expected filename is
+        present with a matching byte size.
+     3. Promotes the draft to published only after asset verification passes
+        via `gh release edit --draft=false --latest=<is_latest>` (or updates
+        `--latest` when repairing a `partial_published` release). Auto-generated
+        notes list the commits and PRs in the release.
 
 The newest build is always at:
 <https://github.com/Kaleaon/Linkpoint-Android/releases/latest>
