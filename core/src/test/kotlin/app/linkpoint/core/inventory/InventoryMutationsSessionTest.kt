@@ -1557,6 +1557,27 @@ class InventoryMutationsSessionTest {
                         HttpResponse(200, Llsd.toXml(resp).toByteArray())
                     }
 
+                    method == "GET" && url.startsWith("http://sim.test/ais/item/") -> {
+                        val requestedId = runCatching { UUID.fromString(url.substringAfterLast('/')) }.getOrNull()
+                        val idx = newTargetIds.indexOf(requestedId)
+                        if (idx >= 0) {
+                            val respXml = Llsd.toXml(
+                                mapOf(
+                                    "item_id" to newTargetIds[idx],
+                                    "parent_id" to rootId,
+                                    "name" to "New Attachment $idx",
+                                    "type" to 6,
+                                    "inv_type" to 6,
+                                    "flags" to 0,
+                                    "asset_id" to UUID.randomUUID(),
+                                ),
+                            )
+                            HttpResponse(200, respXml.toByteArray(Charsets.UTF_8))
+                        } else {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
+
                     method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
                         val now = activeDeletes.incrementAndGet()
                         peakDeletes.accumulateAndGet(now) { prev, next -> maxOf(prev, next) }
