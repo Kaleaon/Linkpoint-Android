@@ -1425,6 +1425,7 @@ class ViewerSession(
     private val mapItemLastRequestedMs = ConcurrentHashMap<Long, Long>()
     private val landmarkResolutionInFlight = ConcurrentHashMap.newKeySet<UUID>()
     private val mapLandmarkResolutionJobs = ConcurrentHashMap.newKeySet<Job>()
+    private val gestureFetchJobs = ConcurrentHashMap.newKeySet<Job>()
     private val _trackedFriendLocation = MutableStateFlow<TrackedFriendLocation?>(null)
 
     /** Live friend map tracking state from `FindAgent` (Low 256), or null when no friend is tracked. */
@@ -2013,6 +2014,7 @@ class ViewerSession(
      */
     fun setActiveGrid(grid: Grid) {
         cancelActiveCapsJob()
+        cancelGestureFetchJobs()
         currentSeedCapability = ""
         seedCapabilityConsumed = false
         if (_state.value == ConnectionState.DISCONNECTED) {
@@ -2490,8 +2492,9 @@ class ViewerSession(
     private val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
 
     @Volatile private var circuit: Circuit? = null
-    private var jobs = mutableListOf<Job>()
-    private var circuitJobs = mutableListOf<Job>()
+    private val jobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
+
+    @Volatile private var circuitJobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
     private val names = SynchronizedLruMap<UUID, String>(MAX_KNOWN_NAMES_ENTRIES)
     private val requestedNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_NAMES_ENTRIES)
     private val groupNames = SynchronizedLruMap<UUID, String>(MAX_GROUP_NAMES_ENTRIES)
@@ -3330,7 +3333,7 @@ class ViewerSession(
         val fresh = promoted?.circuit ?: createCircuit(scope, ip, port)
         val done = CompletableDeferred<Unit>()
         movementDone = done
-        circuitJobs = mutableListOf()
+        circuitJobs = java.util.concurrent.CopyOnWriteArrayList()
         val previousLastSentAlwaysRun = lastSentAlwaysRun
         val previousCircuitCode = currentCircuitCode
         val previousSeedCapabilityConsumed = seedCapabilityConsumed
@@ -3556,36 +3559,38 @@ class ViewerSession(
         currentCircuitCode = previousCircuitCode
         seedCapabilityConsumed = previousSeedCapabilityConsumed
         circuitJobs = if (previous != null) {
-            mutableListOf(
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    previous.messages.collect { rx ->
-                        if (_state.value == ConnectionState.RECONNECTING) {
-                            _state.value = ConnectionState.CONNECTED
-                            errorRecoveryManager?.clearActiveError()
-                            syncAgentPauseOnConnected()
-                            syncSimulatorAlwaysRun()
+            java.util.concurrent.CopyOnWriteArrayList(
+                listOf(
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        previous.messages.collect { rx ->
+                            if (_state.value == ConnectionState.RECONNECTING) {
+                                _state.value = ConnectionState.CONNECTED
+                                errorRecoveryManager?.clearActiveError()
+                                syncAgentPauseOnConnected()
+                                syncSimulatorAlwaysRun()
+                            }
+                            onMessage(rx)
                         }
-                        onMessage(rx)
-                    }
-                },
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    previous.timedOut.collect { circuitTimeoutSignal.trySend(previous) }
-                },
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    previous.pingTimeout.collect { missed ->
-                        if (_state.value == ConnectionState.CONNECTED && circuit === previous) {
-                            errorRecoveryManager?.logTelemetry(
-                                "session",
-                                "PING_TIMEOUT",
-                                "Simulator did not answer $missed consecutive keepalive pings",
-                            )
-                            circuitTimeoutSignal.trySend(previous)
+                    },
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        previous.timedOut.collect { circuitTimeoutSignal.trySend(previous) }
+                    },
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        previous.pingTimeout.collect { missed ->
+                            if (_state.value == ConnectionState.CONNECTED && circuit === previous) {
+                                errorRecoveryManager?.logTelemetry(
+                                    "session",
+                                    "PING_TIMEOUT",
+                                    "Simulator did not answer $missed consecutive keepalive pings",
+                                )
+                                circuitTimeoutSignal.trySend(previous)
+                            }
                         }
-                    }
-                },
+                    },
+                ),
             )
         } else {
-            mutableListOf()
+            java.util.concurrent.CopyOnWriteArrayList()
         }
     }
 
@@ -7335,11 +7340,14 @@ class ViewerSession(
         return try {
             val bytes = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) } ?: run {
                 val cap = _capabilities.value["ViewerAsset"] ?: return null
+                val expectedDirGen = assetDiskCache?.dirGeneration()
                 val sep = if ('?' in cap) '&' else '?'
                 val url = "${cap}${sep}gesture_id=$assetId"
                 val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
                 if (!r.ok || r.body.isEmpty()) return null
-                withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
+                withContext(Dispatchers.IO) {
+                    assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
+                }
                 r.body
             }
             val parsed = GestureEngine.parseAsset(bytes) ?: return null
@@ -7389,7 +7397,9 @@ class ViewerSession(
                 list + ActiveGesture(itemId = resolved.id, assetId = assetId, name = resolved.name)
             }
         }
-        scope.launch { loadGestureAsset(resolved.id, assetId, resolved.name) }
+        launchTrackedGestureFetchJob {
+            val _ = loadGestureAsset(resolved.id, assetId, resolved.name)
+        }
         system("Activated gesture \"${resolved.name}\"")
     }
 
@@ -7437,13 +7447,28 @@ class ViewerSession(
             _activeGestures.value.none { it.itemId == entry.itemId && it.loaded }
         }
         if (toLoad.isNotEmpty()) {
-            scope.launch {
+            launchTrackedGestureFetchJob {
                 for (entry in toLoad) {
                     val _ = loadGestureAsset(entry.itemId, entry.assetId, entry.name)
                 }
             }
         }
         return validEntries.map { it.originalItem }
+    }
+
+    private fun launchTrackedGestureFetchJob(block: suspend CoroutineScope.() -> Unit) {
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY, block = block)
+        val _ = gestureFetchJobs.add(job)
+        val _ = job.invokeOnCompletion {
+            val _ = gestureFetchJobs.remove(job)
+        }
+        val _ = job.start()
+    }
+
+    private fun cancelGestureFetchJobs() {
+        val jobs = ArrayList(gestureFetchJobs)
+        gestureFetchJobs.clear()
+        jobs.forEach { it.cancel() }
     }
 
     fun deactivateGesture(itemId: UUID) {
@@ -9669,13 +9694,16 @@ class ViewerSession(
         if (cached != null) return cached
         val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
+        val expectedDirGen = assetDiskCache?.dirGeneration()
         val sep = if ('?' in cap) '&' else '?'
         val url = "${cap}${sep}notecard_id=$assetId"
         val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 25_000)
         if (!r.ok) {
             throw java.io.IOException("Could not download notecard (HTTP ${r.status}).")
         }
-        withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
+        withContext(Dispatchers.IO) {
+            assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
+        }
         return r.body
     }
 
@@ -9750,6 +9778,7 @@ class ViewerSession(
 
             else -> null
         }
+        val expectedDirGen = assetDiskCache?.dirGeneration()
         val reqBody = Llsd.toXml(mapOf("item_id" to item.id))
         val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (!step1.ok) {
@@ -9784,7 +9813,7 @@ class ViewerSession(
         val newAssetId = m2["new_asset"] as? UUID
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
-                assetDiskCache?.put("notecard_$newAssetId", payload)
+                assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
             }
             updateInventoryState { st, _ ->
                 val list = st.items[item.parentId] ?: return@updateInventoryState st
@@ -11924,6 +11953,7 @@ class ViewerSession(
         if (cachedBytes != null && cachedBytes.isNotEmpty()) {
             runCatching { LLWearable.parse(cachedBytes) }.getOrNull()?.let { return it }
         }
+        val expectedDirGen = assetDiskCache?.dirGeneration()
         val httpBytes = if (viewerAssetCap != null) {
             fetchSemaphore.withPermit {
                 currentCoroutineContext().ensureActive()
@@ -11946,7 +11976,9 @@ class ViewerSession(
             val parsed = runCatching { LLWearable.parse(httpBytes) }.getOrNull()
             if (parsed != null) {
                 assetDiskCache?.let { cache ->
-                    val _ = cacheWriteScope.launch(Dispatchers.IO) { cache.put(cacheKey, httpBytes) }
+                    val _ = cacheWriteScope.launch(Dispatchers.IO) {
+                        cache.put(cacheKey, httpBytes, expectedDirGeneration = expectedDirGen)
+                    }
                 }
                 return parsed
             }
@@ -11958,7 +11990,9 @@ class ViewerSession(
         } ?: return null
         val parsed = runCatching { LLWearable.parse(udpBytes) }.getOrNull() ?: return null
         assetDiskCache?.let { cache ->
-            val _ = cacheWriteScope.launch(Dispatchers.IO) { cache.put(cacheKey, udpBytes) }
+            val _ = cacheWriteScope.launch(Dispatchers.IO) {
+                cache.put(cacheKey, udpBytes, expectedDirGeneration = expectedDirGen)
+            }
         }
         return parsed
     }
@@ -11975,6 +12009,7 @@ class ViewerSession(
         val rawTextureCache = textureDiskCache ?: assetDiskCache
         val cached = rawTextureCache?.get(cacheKey)
         if (cached != null && cached.isNotEmpty()) return cached
+        val expectedDirGen = rawTextureCache?.dirGeneration()
 
         val fetchedBytes = fetchSemaphore.withPermit {
             currentCoroutineContext().ensureActive()
@@ -11995,7 +12030,9 @@ class ViewerSession(
             fetchRawTextureBytesViaUdp(textureId)?.takeIf { it.isNotEmpty() }
         } ?: return null
         rawTextureCache?.let { cache ->
-            val _ = cacheWriteScope.launch(Dispatchers.IO) { cache.put(cacheKey, fetchedBytes) }
+            val _ = cacheWriteScope.launch(Dispatchers.IO) {
+                cache.put(cacheKey, fetchedBytes, expectedDirGeneration = expectedDirGen)
+            }
         }
         return fetchedBytes
     }
@@ -13780,13 +13817,18 @@ class ViewerSession(
         wearableType: WearableType?,
         assetId: UUID,
         payload: ByteArray,
+        expectedDirGeneration: Long? = null,
     ) {
         withContext(Dispatchers.IO) {
             if (wearableType != null) {
-                assetDiskCache?.put(wearableAssetCacheKey(wearableType, assetId), payload)
+                assetDiskCache?.put(
+                    wearableAssetCacheKey(wearableType, assetId),
+                    payload,
+                    expectedDirGeneration = expectedDirGeneration,
+                )
             }
             if (wearableType == WearableType.SHAPE) {
-                assetDiskCache?.put("wearable_$assetId", payload)
+                assetDiskCache?.put("wearable_$assetId", payload, expectedDirGeneration = expectedDirGeneration)
             }
         }
     }
@@ -13796,8 +13838,9 @@ class ViewerSession(
         item: InventoryItem,
         payload: ByteArray,
     ): Pair<InventoryItem, UUID> {
+        val expectedDirGen = assetDiskCache?.dirGeneration()
         val (newAssetId, _) = uploadWearableAsset(item, payload)
-        cacheWearableAssetBytes(wearableType, newAssetId, payload)
+        cacheWearableAssetBytes(wearableType, newAssetId, payload, expectedDirGeneration = expectedDirGen)
         val savedItem = item.copy(assetId = newAssetId)
         updateInventoryState { st, _ ->
             st.copy(
@@ -13850,8 +13893,9 @@ class ViewerSession(
             flags = if (createdItem.flags != 0) createdItem.flags else wearableTypeCode,
             nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
         )
+        val expectedDirGen = assetDiskCache?.dirGeneration()
         val (confirmedAssetId, _) = uploadWearableAsset(itemToBind, payload)
-        cacheWearableAssetBytes(wearableType, confirmedAssetId, payload)
+        cacheWearableAssetBytes(wearableType, confirmedAssetId, payload, expectedDirGeneration = expectedDirGen)
         val savedItem = itemToBind.copy(assetId = confirmedAssetId)
         updateInventoryState { st, index ->
             val parentId = savedItem.parentId
@@ -14527,6 +14571,7 @@ class ViewerSession(
         } else {
             val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
                 ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
+            val expectedDirGen = assetDiskCache?.dirGeneration()
             val sep = if ('?' in cap) '&' else '?'
             val queryKey = if (wearableType.isBodyPart) "bodypart_id" else "clothing_id"
             val url = "$cap$sep$queryKey=$assetId"
@@ -14534,7 +14579,7 @@ class ViewerSession(
             if (!r.ok || r.body.isEmpty()) {
                 throw java.io.IOException("Could not download ${wearableType.label.lowercase()} wearable (HTTP ${r.status}).")
             }
-            cacheWearableAssetBytes(wearableType, assetId, r.body)
+            cacheWearableAssetBytes(wearableType, assetId, r.body, expectedDirGeneration = expectedDirGen)
             r.body
         }
         return LLWearable.parse(bytes)
@@ -14863,11 +14908,14 @@ class ViewerSession(
             requireConnected()
             val cap = _capabilities.value["ViewerAsset"]
                 ?: throw java.io.IOException("This region does not advertise ViewerAsset")
+            val expectedDirGen = assetDiskCache?.dirGeneration()
             val sep = if ('?' in cap) '&' else '?'
             val url = "${cap}${sep}notecard_id=$assetId"
             val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
             if (!r.ok) throw java.io.IOException("Notecard download failed (HTTP ${r.status})")
-            withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
+            withContext(Dispatchers.IO) {
+                assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
+            }
             r.body
         }
         val text = ToolsNotecardParser.parseText(bytes)
@@ -18233,11 +18281,14 @@ class ViewerSession(
             requireConnected()
             val cap = _capabilities.value["ViewerAsset"]
                 ?: throw java.io.IOException("This region does not advertise ViewerAsset")
+            val expectedDirGen = assetDiskCache?.dirGeneration()
             val sep = if ('?' in cap) '&' else '?'
             val url = "${cap}${sep}$paramName=$assetId"
             val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
             if (!r.ok) throw java.io.IOException("Asset download failed (HTTP ${r.status})")
-            withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
+            withContext(Dispatchers.IO) {
+                assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
+            }
             r.body
         }
         return String(bytes, Charsets.UTF_8)
@@ -18268,12 +18319,13 @@ class ViewerSession(
             return existing.await()
         }
 
+        val expectedDirGen = assetDiskCache?.dirGeneration()
         val fetchJob = scope.launch(Dispatchers.IO) {
             try {
                 val bytes = landmarkHttpSemaphore.withPermit {
                     val r = http.get(url, mapOf("Accept" to "application/octet-stream"), timeoutMs)
                     if (!r.ok) throw java.io.IOException("Asset download failed (HTTP ${r.status})")
-                    assetDiskCache?.put(canonicalKey, r.body)
+                    assetDiskCache?.put(canonicalKey, r.body, expectedDirGeneration = expectedDirGen)
                     r.body
                 }
                 val _ = newDeferred.complete(bytes)
@@ -18319,6 +18371,7 @@ class ViewerSession(
         requireConnected()
         val cap = _capabilities.value["UpdateScriptTask"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptTask")
+        val expectedDirGen = assetDiskCache?.dirGeneration()
         val reqBody = Llsd.toXml(
             mapOf(
                 "task_id" to taskId,
@@ -18358,7 +18411,11 @@ class ViewerSession(
         }
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
-                assetDiskCache?.put("lsltext_$newAssetId", source.toByteArray(Charsets.UTF_8))
+                assetDiskCache?.put(
+                    "lsltext_$newAssetId",
+                    source.toByteArray(Charsets.UTF_8),
+                    expectedDirGeneration = expectedDirGen,
+                )
             }
             val updated = taskInventoriesBacking.computeIfPresent(taskId) { _, list ->
                 list.map { if (it.itemId == itemId) it.copy(assetId = newAssetId) else it }
@@ -18391,6 +18448,7 @@ class ViewerSession(
         }
         val cap = _capabilities.value["UpdateScriptAgent"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptAgent")
+        val expectedDirGen = assetDiskCache?.dirGeneration()
         val reqBody = Llsd.toXml(
             mapOf(
                 "item_id" to itemId,
@@ -18424,7 +18482,11 @@ class ViewerSession(
         val newAssetId = m2["new_asset"] as? UUID
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
-                assetDiskCache?.put("lsltext_$newAssetId", source.toByteArray(Charsets.UTF_8))
+                assetDiskCache?.put(
+                    "lsltext_$newAssetId",
+                    source.toByteArray(Charsets.UTF_8),
+                    expectedDirGeneration = expectedDirGen,
+                )
             }
             updateInventoryState { state, _ ->
                 val updatedItems = state.items.mapValues { (_, list) ->
@@ -23621,8 +23683,9 @@ class ViewerSession(
         jobs.forEach { it.cancel() }
         jobs.clear()
         cancelActiveCapsJob()
-        circuitJobs.forEach { it.cancel() }
-        circuitJobs.clear()
+        val activeCircuitJobs = circuitJobs
+        activeCircuitJobs.forEach { it.cancel() }
+        activeCircuitJobs.clear()
         circuit?.close()
         circuit = null
         closeChildren()
@@ -23737,6 +23800,7 @@ class ViewerSession(
         favoriteResolutionJob = null
         cancelMapLandmarkResolutionJobs()
         cancelInFlightLandmarkFetches()
+        cancelGestureFetchJobs()
         landmarkAssetCache.clear()
         _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
         _mapBlocksLoading.value = false
