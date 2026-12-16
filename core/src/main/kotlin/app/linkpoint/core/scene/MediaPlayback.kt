@@ -116,20 +116,23 @@ object ObjectMediaPlayback {
         naturalWidth: Int,
         naturalHeight: Int,
         lowPriority: Boolean,
+        maxTextureDimension: Int = MAX_TEXTURE_SIZE,
     ): Pair<Int, Int> {
+        val effectiveMax = maxTextureDimension.coerceIn(1, MAX_TEXTURE_SIZE)
+        val defaultSize = DEFAULT_TEXTURE_SIZE.coerceAtMost(effectiveMax)
         var w = if (entryWidth > 0) {
             entryWidth
         } else if (naturalWidth > 0) {
             naturalWidth
         } else {
-            DEFAULT_TEXTURE_SIZE
+            defaultSize
         }
         var h = if (entryHeight > 0) {
             entryHeight
         } else if (naturalHeight > 0) {
             naturalHeight
         } else {
-            DEFAULT_TEXTURE_SIZE
+            defaultSize
         }
         if (lowPriority) {
             while (maxOf(w, h) > LOW_PRIORITY_MAX_SIZE) {
@@ -137,7 +140,7 @@ object ObjectMediaPlayback {
                 h = (h / 2).coerceAtLeast(1)
             }
         }
-        return nextPowerOfTwo(w).coerceAtMost(MAX_TEXTURE_SIZE) to nextPowerOfTwo(h).coerceAtMost(MAX_TEXTURE_SIZE)
+        return nextPowerOfTwo(w).coerceAtMost(effectiveMax) to nextPowerOfTwo(h).coerceAtMost(effectiveMax)
     }
 
     /**
@@ -266,8 +269,21 @@ object ObjectMediaPlayback {
     )
 
     /** A fresh impl for a face gaining media (`newMediaImpl`, `:274`). */
-    fun newImpl(objectId: UUID, faceIndex: Int, mediaTextureId: UUID, entry: MediaEntry): MediaImplState {
-        val (w, h) = resolveTextureSize(entry.widthPx, entry.heightPx, 0, 0, lowPriority = false)
+    fun newImpl(
+        objectId: UUID,
+        faceIndex: Int,
+        mediaTextureId: UUID,
+        entry: MediaEntry,
+        maxTextureDimension: Int = MAX_TEXTURE_SIZE,
+    ): MediaImplState {
+        val (w, h) = resolveTextureSize(
+            entryWidth = entry.widthPx,
+            entryHeight = entry.heightPx,
+            naturalWidth = 0,
+            naturalHeight = 0,
+            lowPriority = false,
+            maxTextureDimension = maxTextureDimension,
+        )
         return MediaImplState(
             objectId = objectId,
             faceIndex = faceIndex,
@@ -297,9 +313,17 @@ object ObjectMediaPlayback {
         updateFromSelf: Boolean,
         parcelMediaAutoPlayEnabled: Boolean,
         tentativeAutoPlay: Boolean,
+        maxTextureDimension: Int = MAX_TEXTURE_SIZE,
     ): MediaImplState? {
         if (entry.currentUrl.isEmpty() && entry.homeUrl.isEmpty()) return null
-        val (w, h) = resolveTextureSize(entry.widthPx, entry.heightPx, 0, 0, lowPriority = false)
+        val (w, h) = resolveTextureSize(
+            entryWidth = entry.widthPx,
+            entryHeight = entry.heightPx,
+            naturalWidth = 0,
+            naturalHeight = 0,
+            lowPriority = false,
+            maxTextureDimension = maxTextureDimension,
+        )
         val navigate = shouldNavigateOnEntry(entry, state.currentUrl, wasLoaded, updateFromSelf, parcelMediaAutoPlayEnabled, tentativeAutoPlay)
         return state.copy(
             homeUrl = entry.homeUrl,

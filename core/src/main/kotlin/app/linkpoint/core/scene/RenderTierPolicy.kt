@@ -52,6 +52,16 @@ data class RenderTierPolicy(
     val terrainPbrArrayDimension: Int = STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
     /** Maximum cached CPU-side PBR terrain normal/MR slice `ByteArray` entries in `TerrainPbrSliceCache`. */
     val maxTerrainPbrSliceCacheEntries: Int = STANDARD_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
+    /** Maximum media texture dimension (px) permitted on this tier. */
+    val maxMediaTextureDimension: Int = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
+    /** Whether secondary PBR/legacy material maps (normal, metallic-roughness/specular, emissive) are allowed. */
+    val allowSecondaryMaterialMaps: Boolean = true,
+    /** Integer divisor applied to base-color target dimension when fetching secondary material maps (`1` = full). */
+    val secondaryMapDimensionDivisor: Int = STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
+    /** Hard maximum square dimension (px) for secondary material maps on this tier. */
+    val secondaryMapMaxDimension: Int = UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
+    /** Maximum camera distance (meters) at which secondary material maps are fetched and bound. */
+    val secondaryMapMaxDistanceMeters: Float = UNRESTRICTED_SECONDARY_MAP_DISTANCE_METERS,
     /** Maximum active diagnostic category beacons permitted on this tier. */
     val maxCategoryBeacons: Int = STANDARD_MAX_CATEGORY_BEACONS,
 ) {
@@ -61,6 +71,42 @@ data class RenderTierPolicy(
             maxLitMaterialInstances +
             maxLitMaskedMaterialInstances +
             maxLitBlendMaterialInstances
+
+    /**
+     * Returns whether secondary material maps are permitted at [distanceMeters] on this tier,
+     * applying [hysteresisMeters] when [currentlyBound] is `true` so objects hovering near the
+     * distance cutoff do not oscillate between bound and unbound materials.
+     */
+    fun allowsSecondaryMapsAtDistance(
+        distanceMeters: Float,
+        currentlyBound: Boolean = false,
+        hysteresisMeters: Float = DEFAULT_SECONDARY_MAP_DISTANCE_HYSTERESIS_METERS,
+    ): Boolean {
+        if (!allowSecondaryMaterialMaps) return false
+        if (!secondaryMapMaxDistanceMeters.isFinite()) return true
+        if (!distanceMeters.isFinite()) return false
+        val safeHysteresis = if (currentlyBound) hysteresisMeters.coerceAtLeast(0f) else 0f
+        return distanceMeters <= secondaryMapMaxDistanceMeters + safeHysteresis
+    }
+
+    /**
+     * Resolves the secondary-map target max dimension for a face whose base-color texture uses
+     * [baseTargetDimension], clamping to [secondaryMapMaxDimension] while preserving [baseTargetDimension]
+     * untouched when [secondaryMapDimensionDivisor] is `1` and [secondaryMapMaxDimension] is not lower.
+     */
+    fun resolveSecondaryMapTargetDimension(
+        baseTargetDimension: Int,
+        minDimension: Int = MIN_SECONDARY_MAP_DIMENSION,
+    ): Int {
+        if (!allowSecondaryMaterialMaps) return 0
+        val safeBase = baseTargetDimension.coerceAtLeast(1)
+        val safeDivisor = secondaryMapDimensionDivisor.coerceAtLeast(1)
+        val safeMax = secondaryMapMaxDimension.coerceAtLeast(1)
+        if (safeDivisor == 1 && safeMax >= safeBase) return safeBase
+        val scaled = (safeBase / safeDivisor).coerceAtLeast(1)
+        val floorDim = minOf(safeBase, minDimension.coerceAtLeast(1), safeMax)
+        return scaled.coerceAtLeast(floorDim).coerceAtMost(safeMax)
+    }
 
     companion object {
         const val CONSTRAINED_DYNAMIC_RES_MAX_SCALE: Float = 0.80f
@@ -90,6 +136,20 @@ data class RenderTierPolicy(
         const val CONSTRAINED_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES: Int = 4
         const val STANDARD_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES: Int = 8
 
+        const val CONSTRAINED_MAX_MEDIA_TEXTURE_DIMENSION: Int = 256
+        const val STANDARD_MAX_MEDIA_TEXTURE_DIMENSION: Int = 1024
+        const val HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION: Int = 2048
+
+        const val CONSTRAINED_SECONDARY_MAP_DIMENSION_DIVISOR: Int = 2
+        const val CONSTRAINED_SECONDARY_MAP_MAX_DIMENSION: Int = 256
+        const val CONSTRAINED_SECONDARY_MAP_MAX_DISTANCE_METERS: Float = 24f
+
+        const val STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR: Int = 1
+        const val UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION: Int = Int.MAX_VALUE
+        const val UNRESTRICTED_SECONDARY_MAP_DISTANCE_METERS: Float = Float.POSITIVE_INFINITY
+        const val MIN_SECONDARY_MAP_DIMENSION: Int = 64
+        const val DEFAULT_SECONDARY_MAP_DISTANCE_HYSTERESIS_METERS: Float = 4f
+
         const val CONSTRAINED_MAX_CATEGORY_BEACONS: Int = 16
         const val STANDARD_MAX_CATEGORY_BEACONS: Int = BeaconClassifier.DEFAULT_MAX_BEACONS
 
@@ -113,6 +173,11 @@ data class RenderTierPolicy(
             maxLitBlendMaterialInstances = CONSTRAINED_MAX_LIT_BLEND_INSTANCES,
             terrainPbrArrayDimension = CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
             maxTerrainPbrSliceCacheEntries = CONSTRAINED_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
+            maxMediaTextureDimension = CONSTRAINED_MAX_MEDIA_TEXTURE_DIMENSION,
+            allowSecondaryMaterialMaps = true,
+            secondaryMapDimensionDivisor = CONSTRAINED_SECONDARY_MAP_DIMENSION_DIVISOR,
+            secondaryMapMaxDimension = CONSTRAINED_SECONDARY_MAP_MAX_DIMENSION,
+            secondaryMapMaxDistanceMeters = CONSTRAINED_SECONDARY_MAP_MAX_DISTANCE_METERS,
             maxCategoryBeacons = CONSTRAINED_MAX_CATEGORY_BEACONS,
         )
 
@@ -136,10 +201,18 @@ data class RenderTierPolicy(
             maxLitBlendMaterialInstances = STANDARD_MAX_LIT_BLEND_INSTANCES,
             terrainPbrArrayDimension = STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
             maxTerrainPbrSliceCacheEntries = STANDARD_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
+            maxMediaTextureDimension = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
+            allowSecondaryMaterialMaps = true,
+            secondaryMapDimensionDivisor = STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
+            secondaryMapMaxDimension = UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
+            secondaryMapMaxDistanceMeters = UNRESTRICTED_SECONDARY_MAP_DISTANCE_METERS,
             maxCategoryBeacons = STANDARD_MAX_CATEGORY_BEACONS,
         )
 
-        val HIGH_END: RenderTierPolicy = STANDARD.copy(tier = DeviceTier.HIGH_END)
+        val HIGH_END: RenderTierPolicy = STANDARD.copy(
+            tier = DeviceTier.HIGH_END,
+            maxMediaTextureDimension = HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION,
+        )
 
         fun forTier(tier: DeviceTier): RenderTierPolicy = when (tier) {
             DeviceTier.CONSTRAINED -> CONSTRAINED
