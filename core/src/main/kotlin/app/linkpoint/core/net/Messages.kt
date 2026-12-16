@@ -2697,18 +2697,27 @@ object Messages {
         isTemporary: Boolean,
         isPhantom: Boolean,
         castShadows: Boolean,
-    ): Outgoing = Outgoing(
-        Msg.ObjectFlagUpdate,
-        agentData(agentId, sessionId)
+        extraPhysics: app.linkpoint.core.scene.ObjectPhysicsData? = null,
+    ): Outgoing {
+        val w = agentData(agentId, sessionId)
             .u32(localId)
             .bool(usePhysics)
             .bool(isTemporary)
             .bool(isPhantom)
             .bool(castShadows)
-            .u8(0) // ExtraPhysics block count
-            .toByteArray(),
-        true,
-    )
+        if (extraPhysics == null) {
+            w.u8(0) // ExtraPhysics block count
+        } else {
+            val clamped = extraPhysics.clamped()
+            w.u8(1)
+                .u8(clamped.physicsShapeType)
+                .f32(clamped.density)
+                .f32(clamped.friction)
+                .f32(clamped.restitution)
+                .f32(clamped.gravityMultiplier)
+        }
+        return Outgoing(Msg.ObjectFlagUpdate, w.toByteArray(), true)
+    }
 
     fun objectImage(
         agentId: UUID,
