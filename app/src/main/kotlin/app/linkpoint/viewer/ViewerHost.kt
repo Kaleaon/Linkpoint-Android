@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.app.Application
+import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Intent
 import android.media.AudioDeviceInfo
 import android.os.Build
@@ -330,6 +331,8 @@ internal object ReconnectBackoff {
 }
 
 internal const val LOCAL_GRID_START_TIMEOUT_MS = 10_000L
+internal const val LOCAL_GRID_BACKGROUND_START_MESSAGE =
+    "Local Region cannot start while Linkpoint is in the background. Return to the app to resume."
 
 /**
  * Returns true when a [ViewerNotice.Error] represents expected in-progress transient recovery
@@ -348,11 +351,15 @@ internal fun shouldSuppressSessionErrorBugReport(
 internal suspend fun ensureLocalGridReady(
     statusFlow: StateFlow<LocalGridStatus> = LocalGridRuntime.status,
     timeoutMs: Long = LOCAL_GRID_START_TIMEOUT_MS,
+    canStartInForeground: Boolean = true,
     startLocalGrid: () -> Unit,
 ): LocalGridStatus {
     val current = statusFlow.value
     if (current is LocalGridStatus.Hosting) return current
     if (current is LocalGridStatus.Stopped || current is LocalGridStatus.Failed) {
+        if (!canStartInForeground) {
+            return LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE)
+        }
         startLocalGrid()
     }
     return withTimeoutOrNull(timeoutMs) {
@@ -3834,6 +3841,10 @@ class ViewerHost(
                 var effectivePassword = password
                 if (isLocalGrid) {
                     val readyStatus = ensureLocalGridReady(
+                        canStartInForeground = shouldStartLocalGridForegroundService(
+                            appInForeground = appInForeground.value,
+                            serviceRunning = LocalGridService.activeInstance != null,
+                        ),
                         startLocalGrid = { startLocalGrid(prefs.localGridShareable) },
                     )
                     if (readyStatus is LocalGridStatus.Failed) {
@@ -6505,22 +6516,19 @@ class ViewerHost(
     }
 
     fun startLocalGrid(shareable: Boolean = false) {
-        prefs.localGridEnabled = true
-        prefs.localGridShareable = shareable
-        if (LocalGridRuntime.status.value !is LocalGridStatus.Hosting) {
-            LocalGridRuntime.update(LocalGridStatus.Starting)
-        }
         val intent = Intent(app, LocalGridService::class.java)
             .putExtra(LocalGridService.EXTRA_ENABLED, true)
             .putExtra(LocalGridService.EXTRA_SHAREABLE, shareable)
-        try {
-            app.startForegroundService(intent)
-        } catch (e: Exception) {
-            prefs.localGridEnabled = false
-            LocalGridRuntime.update(
-                LocalGridStatus.Failed(e.message ?: "Could not start Local Region foreground service"),
-            )
-        }
+        startLocalGridForegroundService(
+            appInForeground = appInForeground.value,
+            serviceRunning = LocalGridService.activeInstance != null,
+            currentStatus = LocalGridRuntime.status.value,
+            currentLocalGridEnabled = prefs.localGridEnabled,
+            setLocalGridEnabled = { prefs.localGridEnabled = it },
+            setLocalGridShareable = { prefs.localGridShareable = shareable },
+            updateStatus = { LocalGridRuntime.update(it) },
+            startForegroundService = { app.startForegroundService(intent) },
+        )
     }
 
     fun stopLocalGrid() {
@@ -8102,6 +8110,59 @@ internal fun shouldSyncForegroundServiceAtLoginStart(
     appInForeground: Boolean,
     serviceRunning: Boolean,
 ): Boolean = appInForeground || serviceRunning
+
+/**
+ * Returns true when starting or updating [LocalGridService] via `startForegroundService` is safe:
+ * either the app is in the foreground (allowed on Android 12+) or [LocalGridService] is already
+ * running (safe to update in place while the app is in the background).
+ */
+internal fun shouldStartLocalGridForegroundService(
+    appInForeground: Boolean,
+    serviceRunning: Boolean,
+): Boolean = appInForeground || serviceRunning
+
+/**
+ * Guards [LocalGridService] foreground startup against Android 12+ background start restrictions,
+ * keeping `prefs.localGridEnabled` unchanged and publishing [LOCAL_GRID_BACKGROUND_START_MESSAGE]
+ * when denied from the background.
+ */
+internal fun startLocalGridForegroundService(
+    appInForeground: Boolean,
+    serviceRunning: Boolean,
+    currentStatus: LocalGridStatus,
+    currentLocalGridEnabled: Boolean,
+    setLocalGridEnabled: (Boolean) -> Unit,
+    setLocalGridShareable: () -> Unit,
+    updateStatus: (LocalGridStatus) -> Unit,
+    startForegroundService: () -> Unit,
+) {
+    if (!shouldStartLocalGridForegroundService(
+            appInForeground = appInForeground,
+            serviceRunning = serviceRunning,
+        )
+    ) {
+        updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
+        return
+    }
+    setLocalGridEnabled(true)
+    setLocalGridShareable()
+    if (currentStatus !is LocalGridStatus.Hosting) {
+        updateStatus(LocalGridStatus.Starting)
+    }
+    try {
+        startForegroundService()
+    } catch (e: Exception) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+            setLocalGridEnabled(currentLocalGridEnabled)
+            updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
+        } else {
+            setLocalGridEnabled(false)
+            updateStatus(
+                LocalGridStatus.Failed(e.message ?: "Could not start Local Region foreground service"),
+            )
+        }
+    }
+}
 
 /**
  * Polls live connectivity and wakes any scheduled auto-reconnect backoff when the app returns to
