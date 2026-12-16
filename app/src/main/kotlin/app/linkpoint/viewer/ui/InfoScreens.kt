@@ -5531,13 +5531,36 @@ private fun PostGroupNoticeDialog(
     onDismiss: () -> Unit,
 ) {
     val inv by host.session.inventory.collectAsState()
-    val attachableItems = remember(inv.items) {
-        inv.items.values.flatten().sortedBy { it.name.lowercase() }.take(100)
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
+    val hasAttachableItems = remember(inv.items) {
+        inv.items.values.any { it.isNotEmpty() }
     }
     var subject by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var selectedItem by remember { mutableStateOf<InventoryItem?>(null) }
     var pickerExpanded by remember { mutableStateOf(false) }
+    var attachableItems by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
+    var hasLoadedAttachableItems by remember { mutableStateOf(false) }
+    LaunchedEffect(pickerExpanded, inv.items) {
+        if (!pickerExpanded) {
+            hasLoadedAttachableItems = false
+            return@LaunchedEffect
+        }
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = false,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = hasLoadedAttachableItems,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        attachableItems = InventoryActionLogic.selectTopAttachableItemsOffMainThread(
+            items = inv.items,
+            limit = 100,
+            dispatcher = Dispatchers.Default,
+        )
+        hasLoadedAttachableItems = true
+    }
     var validationError by remember { mutableStateOf<String?>(null) }
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
     val cs = MaterialTheme.colorScheme
@@ -5616,7 +5639,7 @@ private fun PostGroupNoticeDialog(
                 Box {
                     ThemedButton(
                         onClick = { pickerExpanded = true },
-                        enabled = attachableItems.isNotEmpty(),
+                        enabled = hasAttachableItems,
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -5639,7 +5662,7 @@ private fun PostGroupNoticeDialog(
                     }
                 }
             }
-            if (attachableItems.isEmpty()) {
+            if (!hasAttachableItems) {
                 Text(
                     text = stringResource(R.string.group_post_notice_no_items),
                     style = MaterialTheme.typography.labelSmall,
