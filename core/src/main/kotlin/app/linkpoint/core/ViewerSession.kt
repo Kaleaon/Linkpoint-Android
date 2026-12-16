@@ -1581,6 +1581,7 @@ class ViewerSession(
     private val inventoryLinkCallbackId = java.util.concurrent.atomic.AtomicInteger(1)
     internal var udpLinkReplyTimeoutMs: Long = 3_000L
     internal var udpFolderFetchTimeoutMs: Long = 15_000L
+    internal var folderFetchCapWaitTimeoutMs: Long = 5_000L
     internal var rlvaCofSyncTimeoutMs: Long = 1_000L
     internal var udpInventoryCreateTimeoutMs: Long = 1_500L
     internal var udpInventoryUpdateTimeoutMs: Long = 1_500L
@@ -10003,10 +10004,8 @@ class ViewerSession(
         val unloadedIds = folderIds.distinct().filter { it !in loaded }
         if (unloadedIds.isEmpty()) return true
         if (_state.value != ConnectionState.CONNECTED) return false
-        if (_capabilities.value.isEmpty() && capsJob?.isActive == true) {
-            withTimeoutOrNull(3_000L) {
-                _capabilities.first { it.isNotEmpty() }
-            }
+        if (_capabilities.value.isEmpty()) {
+            awaitCapabilitiesIfPending(timeoutMs = minOf(3_000L, folderFetchCapWaitTimeoutMs))
         }
         if ("FetchInventoryDescendents2" !in _capabilities.value) return false
         return try {
@@ -20931,6 +20930,37 @@ class ViewerSession(
     }
 
     /**
+     * Wait briefly for an in-flight region capability fetch (`startCaps`) when [_capabilities] is
+     * empty (for example immediately after login/reconnect or a region teleport) so folder fetches
+     * use `FetchInventoryDescendents2` instead of prematurely falling back to UDP.
+     */
+    private suspend fun awaitCapabilitiesIfPending(timeoutMs: Long = folderFetchCapWaitTimeoutMs) {
+        if (timeoutMs <= 0L || _capabilities.value.isNotEmpty()) return
+        val _ = withTimeoutOrNull(timeoutMs) {
+            while (_capabilities.value.isEmpty()) {
+                val activeCapsJob = synchronized(capsJobLock) { capsJob } ?: break
+                if (!activeCapsJob.isActive) break
+                val ready = CompletableDeferred<Unit>()
+                val completionHandle = activeCapsJob.invokeOnCompletion {
+                    val _ = ready.complete(Unit)
+                }
+                val collectorJob = scope.launch(Dispatchers.Unconfined) {
+                    val _ = _capabilities.first { it.isNotEmpty() }
+                    val _ = ready.complete(Unit)
+                }
+                try {
+                    ready.await()
+                } finally {
+                    completionHandle.dispose()
+                    collectorJob.cancel()
+                }
+                val currentCapsJob = synchronized(capsJobLock) { capsJob }
+                if (currentCapsJob === activeCapsJob) break
+            }
+        }
+    }
+
+    /**
      * Fetch the contents of one or more inventory folders through the region's
      * `FetchInventoryDescendents2` (or `FetchLibDescendents2` for Library folders) capability,
      * batching up to [INVENTORY_FETCH_BATCH_SIZE] deduplicated folders per POST request.
@@ -20946,6 +20976,9 @@ class ViewerSession(
         val groups = listOf(false to personalIds, true to libraryIds)
         for ((isLibrary, groupIds) in groups) {
             if (groupIds.isEmpty()) continue
+            if (folderFetchCap(isLibrary) == null) {
+                awaitCapabilitiesIfPending()
+            }
             val cap = folderFetchCap(isLibrary)
             if (cap == null) {
                 for (folderId in groupIds) {
@@ -20954,8 +20987,9 @@ class ViewerSession(
                 continue
             }
             for (chunk in groupIds.chunked(INVENTORY_FETCH_BATCH_SIZE)) {
+                val chunkCap = folderFetchCap(isLibrary) ?: cap
                 val batchResult = fetchInventoryFolderBatch(
-                    cap = cap,
+                    cap = chunkCap,
                     requestedIds = chunk,
                     throwOnSingleBadFolder = chunk.size == 1,
                     isLibrary = isLibrary,
@@ -20966,8 +21000,9 @@ class ViewerSession(
                         throw java.io.IOException("Inventory service did not return the requested folder.")
                     }
                     for (missingId in missingIds) {
+                        val retryCap = folderFetchCap(isLibrary) ?: chunkCap
                         val retryResult = fetchInventoryFolderBatch(
-                            cap = cap,
+                            cap = retryCap,
                             requestedIds = listOf(missingId),
                             throwOnSingleBadFolder = true,
                             isLibrary = isLibrary,
@@ -21022,6 +21057,9 @@ class ViewerSession(
                     val (libraryIds, personalIds) = toFetch.partition { inv.isLibraryFolder(it) }
                     for ((isLibrary, groupIds) in listOf(false to personalIds, true to libraryIds)) {
                         if (groupIds.isEmpty()) continue
+                        if (folderFetchCap(isLibrary) == null) {
+                            awaitCapabilitiesIfPending()
+                        }
                         val cap = folderFetchCap(isLibrary)
                         if (cap == null) {
                             for (folderId in groupIds) {
@@ -21172,6 +21210,7 @@ class ViewerSession(
         requestedIds: List<UUID>,
         throwOnSingleBadFolder: Boolean = false,
         isLibrary: Boolean = false,
+        allowCapRefreshRetry: Boolean = true,
     ): Pair<InventoryBatchFetchResult, ParsedFolderBatch?> {
         val inv = _inventory.value
         val folderRequests = requestedIds.map { folderId ->
@@ -21198,7 +21237,21 @@ class ViewerSession(
                     requestedIds = requestedIds,
                     throwOnSingleBadFolder = throwOnSingleBadFolder,
                     isLibrary = false,
+                    allowCapRefreshRetry = allowCapRefreshRetry,
                 )
+            }
+            if (allowCapRefreshRetry) {
+                awaitCapabilitiesIfPending()
+                val refreshedCap = folderFetchCap(isLibrary)
+                if (refreshedCap != null && refreshedCap != cap) {
+                    return fetchAndParseInventoryFolderBatch(
+                        cap = refreshedCap,
+                        requestedIds = requestedIds,
+                        throwOnSingleBadFolder = throwOnSingleBadFolder,
+                        isLibrary = isLibrary,
+                        allowCapRefreshRetry = false,
+                    )
+                }
             }
             for (folderId in requestedIds) {
                 fetchInventoryFolderViaUdp(folderId)
@@ -21212,7 +21265,21 @@ class ViewerSession(
                     requestedIds = requestedIds,
                     throwOnSingleBadFolder = throwOnSingleBadFolder,
                     isLibrary = false,
+                    allowCapRefreshRetry = allowCapRefreshRetry,
                 )
+            }
+            if (allowCapRefreshRetry) {
+                awaitCapabilitiesIfPending()
+                val refreshedCap = folderFetchCap(isLibrary)
+                if (refreshedCap != null && refreshedCap != cap) {
+                    return fetchAndParseInventoryFolderBatch(
+                        cap = refreshedCap,
+                        requestedIds = requestedIds,
+                        throwOnSingleBadFolder = throwOnSingleBadFolder,
+                        isLibrary = isLibrary,
+                        allowCapRefreshRetry = false,
+                    )
+                }
             }
             for (folderId in requestedIds) {
                 fetchInventoryFolderViaUdp(folderId)
