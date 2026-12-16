@@ -239,6 +239,12 @@
     <string name="parcel_audio_stop">Stop</string>
     <string name="parcel_audio_volume_label">Parcel music volume</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
+    <string name="privacy_shield_masked_balance" translatable="false">L$ ••••</string>
+    <string name="privacy_shield_redacted_notification_body">Hidden while Privacy Shield is active</string>
+    <string name="privacy_shield_redacted_notification_title">Private notification</string>
+    <string name="privacy_shield_screenshot_banner_body">Privacy Shield is off. Enable it to mask balances, region names, and chat previews.</string>
+    <string name="privacy_shield_screenshot_banner_enable">Enable</string>
+    <string name="privacy_shield_screenshot_banner_title">Screenshot detected</string>
     <string name="qr_action_close">Close QR sheet</string>
     <string name="qr_action_scan">Scan QR</string>
     <string name="qr_action_show">Show QR</string>
