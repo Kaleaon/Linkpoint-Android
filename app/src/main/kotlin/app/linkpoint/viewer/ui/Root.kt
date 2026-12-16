@@ -250,7 +250,7 @@ fun LinkpointApp(host: ViewerHost) {
 
                     else -> Main(host, state, isInPip)
                 }
-                if (state != ConnectionState.DISCONNECTED && !isInPip) {
+                if (worldSession == null && state != ConnectionState.DISCONNECTED && !isInPip) {
                     CrashDetectedDialog(host)
                 }
                 val mcpPending by host.mcpPendingApprovals.collectAsState()
@@ -261,7 +261,7 @@ fun LinkpointApp(host: ViewerHost) {
                     (state == ConnectionState.DISCONNECTED && activeStartupOverlay == "MCP_AGENT") ||
                         (state != ConnectionState.DISCONNECTED && activeTab == "WORLD") ||
                         (state != ConnectionState.DISCONNECTED && activeTab == "MORE" && activeMore == "MCP_AGENT")
-                if (mcpPending.isNotEmpty() && !inOwnMcpCard && !isInPip) {
+                if (worldSession == null && mcpPending.isNotEmpty() && !inOwnMcpCard && !isInPip) {
                     Box(
                         modifier =
                         Modifier
@@ -280,7 +280,7 @@ fun LinkpointApp(host: ViewerHost) {
                         )
                     }
                 }
-                if (!isInPip) {
+                if (worldSession == null && !isInPip) {
                     UpdateGate(host)
                 }
             }
