@@ -133,7 +133,7 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
        libraries are present; skipped cleanly when all bundled `.so` libraries
        are pre-stripped)
      and uploads them as a versioned workflow artifact
-     (`release-apk-<run number>-<run attempt>`).
+     (`release-apk-<run number>`).
 4. **`release` job (`needs: [verify, build]`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
    - Runs in an isolated workspace **without** checking out repository code
      or build scripts.

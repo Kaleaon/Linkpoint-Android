@@ -1219,6 +1219,18 @@ else
         errors << "publish.yml (job build, #{step_label.inspect}): release actions/upload-artifact must specify a non-empty name"
       else
         release_upload_names << upload_name
+        preceding_steps = build_steps[0...idx]
+        encoded_in_output = upload_name.scan(/\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\s*\}\}/).any? do |step_id, output_key|
+          step_output_encodes_run_attempt.call(preceding_steps, step_id, output_key)
+        end
+        if upload_name.include?("github.run_attempt") || encoded_in_output
+          errors << "publish.yml (job build, #{step_label.inspect}): release actions/upload-artifact name must not include github.run_attempt (got #{upload_name.inspect}); use a run-scoped name with overwrite: true so Re-run failed jobs can download the artifact from attempt 1"
+        end
+      end
+
+      overwrite = with_cfg["overwrite"]
+      unless overwrite == true || overwrite.to_s.strip.downcase == "true"
+        errors << "publish.yml (job build, #{step_label.inspect}): release actions/upload-artifact must set overwrite: true so full workflow reruns replace the cross-job artifact cleanly"
       end
     end
   end
@@ -1278,8 +1290,17 @@ else
       download_name = with_cfg["name"].to_s.strip
       if download_name.empty?
         errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact must specify a non-empty name"
-      elsif !download_name.include?("needs.build.outputs.") && !release_upload_names.empty? && !release_upload_names.include?(download_name)
-        errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name #{download_name.inspect} must match jobs.build release upload name (#{release_upload_names.map(&:inspect).join(", ")})"
+      else
+        preceding_steps = release_steps[0...idx]
+        encoded_in_output = download_name.scan(/\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\s*\}\}/).any? do |step_id, output_key|
+          step_output_encodes_run_attempt.call(preceding_steps, step_id, output_key)
+        end
+        if download_name.include?("github.run_attempt") || encoded_in_output
+          errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name must not include github.run_attempt (got #{download_name.inspect}); use a run-scoped name so Re-run failed jobs can download the artifact from attempt 1"
+        end
+        if !download_name.include?("needs.build.outputs.") && !release_upload_names.empty? && !release_upload_names.include?(download_name)
+          errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name #{download_name.inspect} must match jobs.build release upload name (#{release_upload_names.map(&:inspect).join(", ")})"
+        end
       end
     end
   end
