@@ -41,6 +41,30 @@ object WallClockPollingScanner {
             "NoWallClockPollingGuardrailTest.kt",
         )
 
+    private val KOTLIN_TIMING_HELPER_NAMES: Set<String> =
+        setOf(
+            "measureNanoTime",
+            "measureTimeMillis",
+            "measureTime",
+        )
+
+    private val DURATION_UNIT_SUFFIXES: Set<String> =
+        setOf(
+            "nanoseconds",
+            "microseconds",
+            "milliseconds",
+            "seconds",
+            "minutes",
+        )
+
+    private enum class TimingDurationUnit {
+        NANOSECONDS,
+        MICROSECONDS,
+        MILLISECONDS,
+        SECONDS,
+        MINUTES,
+    }
+
     private val LOCAL_HELPER_NAMES: Set<String> =
         setOf(
             "eventually",
@@ -488,14 +512,24 @@ object WallClockPollingScanner {
     }
 
     private fun containsNanoTimeDelta(tokens: List<Token>): Boolean {
-        for (i in 0 until tokens.size - 3) {
+        for (i in tokens.indices) {
             if (
+                i + 3 < tokens.size &&
                 tokens[i].kind == TokenKind.IDENT &&
                 tokens[i].text == "System" &&
                 tokens[i + 1].kind == TokenKind.DOT &&
                 tokens[i + 2].kind == TokenKind.IDENT &&
                 tokens[i + 2].text == "nanoTime" &&
                 tokens[i + 3].kind == TokenKind.LPAREN
+            ) {
+                return true
+            }
+            if (
+                i + 1 < tokens.size &&
+                tokens[i].kind == TokenKind.IDENT &&
+                tokens[i].text in KOTLIN_TIMING_HELPER_NAMES &&
+                (tokens[i + 1].kind == TokenKind.LPAREN || tokens[i + 1].kind == TokenKind.LBRACE) &&
+                (i == 0 || tokens[i - 1].kind != TokenKind.IDENT || tokens[i - 1].text != "fun")
             ) {
                 return true
             }
@@ -528,7 +562,7 @@ object WallClockPollingScanner {
                             Violation(
                                 filePath = filePath,
                                 lineNumber = lineNo,
-                                reason = "Tight System.nanoTime() latency/speedup benchmark assertion",
+                                reason = "Tight System.nanoTime() / Kotlin timing helper latency/speedup benchmark assertion",
                                 line = lines.getOrElse(lineNo - 1) { "" },
                             )
                     }
@@ -593,23 +627,21 @@ object WallClockPollingScanner {
             return true
         }
 
-        // 3. Tight numeric threshold on a nanoTime-derived duration (< 100ms / < 100_000us / < 100_000_000ns)
+        // 3. Tight numeric threshold on a timing-derived duration (< 100ms / < 100_000us / < 100_000_000ns)
         if (!hasCoarseHint) {
             val numberToken = (rhs.singleOrNull { it.kind == TokenKind.NUMBER } ?: lhs.singleOrNull { it.kind == TokenKind.NUMBER })
-            val durationIdent = (lhsIdents + rhsIdents).firstOrNull(::isDurationIdent)
-            if (numberToken != null && durationIdent != null) {
+            val allDurationIdents = lhsIdents + rhsIdents
+            val hasDurationSignal = allDurationIdents.any(::isDurationIdent) || allDurationIdents.any(::isDurationUnitSuffix)
+            if (numberToken != null && hasDurationSignal) {
                 val threshold = parseNumericValue(numberToken.text)
                 if (threshold != null) {
-                    val lowerDur = durationIdent.lowercase()
                     val isTight =
-                        when {
-                            durationIdent.endsWith("Ns") || lowerDur == "ns" || lowerDur.endsWith("_ns") || lowerDur.endsWith("nanos") ->
-                                threshold < 100_000_000.0
-
-                            durationIdent.endsWith("Us") || lowerDur == "us" || lowerDur.endsWith("_us") || lowerDur.endsWith("micros") ->
-                                threshold < 100_000.0
-
-                            else -> threshold < 100.0
+                        when (detectDurationUnit(allDurationIdents)) {
+                            TimingDurationUnit.NANOSECONDS -> threshold < 100_000_000.0
+                            TimingDurationUnit.MICROSECONDS -> threshold < 100_000.0
+                            TimingDurationUnit.MILLISECONDS -> threshold < 100.0
+                            TimingDurationUnit.SECONDS -> threshold < 0.1
+                            TimingDurationUnit.MINUTES -> threshold < (0.1 / 60.0)
                         }
                     if (isTight) return true
                 }
@@ -629,17 +661,59 @@ object WallClockPollingScanner {
             lowerIdent == "ms" ||
             lowerIdent.endsWith("_ms") ||
             lowerIdent.endsWith("millis") ||
+            lowerIdent == "inwholemilliseconds" ||
             ident.endsWith("Ns") ||
             lowerIdent == "ns" ||
             lowerIdent.endsWith("_ns") ||
             lowerIdent.endsWith("nanos") ||
+            lowerIdent == "inwholenanoseconds" ||
             ident.endsWith("Us") ||
             lowerIdent == "us" ||
             lowerIdent.endsWith("_us") ||
             lowerIdent.endsWith("micros") ||
+            lowerIdent == "inwholemicroseconds" ||
+            lowerIdent == "inwholeseconds" ||
+            lowerIdent == "inwholeminutes" ||
             lowerIdent.contains("elapsed") ||
             lowerIdent.contains("latency") ||
             lowerIdent.contains("duration")
+    }
+
+    private fun isDurationUnitSuffix(ident: String): Boolean = ident.lowercase() in DURATION_UNIT_SUFFIXES
+
+    private fun detectDurationUnit(idents: List<String>): TimingDurationUnit {
+        for (ident in idents) {
+            val lower = ident.lowercase()
+            when {
+                ident.endsWith("Ns") ||
+                    lower == "ns" ||
+                    lower.endsWith("_ns") ||
+                    lower.endsWith("nanos") ||
+                    lower.endsWith("nanoseconds") ->
+                    return TimingDurationUnit.NANOSECONDS
+
+                ident.endsWith("Us") ||
+                    lower == "us" ||
+                    lower.endsWith("_us") ||
+                    lower.endsWith("micros") ||
+                    lower.endsWith("microseconds") ->
+                    return TimingDurationUnit.MICROSECONDS
+
+                ident.endsWith("Ms") ||
+                    lower == "ms" ||
+                    lower.endsWith("_ms") ||
+                    lower.endsWith("millis") ||
+                    lower.endsWith("milliseconds") ->
+                    return TimingDurationUnit.MILLISECONDS
+
+                lower == "seconds" || lower == "inwholeseconds" ->
+                    return TimingDurationUnit.SECONDS
+
+                lower == "minutes" || lower == "inwholeminutes" ->
+                    return TimingDurationUnit.MINUTES
+            }
+        }
+        return TimingDurationUnit.MILLISECONDS
     }
 
     private fun parseNumericValue(raw: String): Double? = raw.replace("_", "").trimEnd('L', 'l', 'F', 'f', 'D', 'd').toDoubleOrNull()
