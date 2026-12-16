@@ -232,7 +232,7 @@
     <string name="social_chat_group_roster_status_friend">Amigo</string>
     <string name="social_chat_group_roster_status_moderator">Moderador</string>
     <string name="social_chat_group_roster_status_nearby">Por perto</string>
-    <string name="social_chat_group_roster_status_online">Online</string>
+    <string name="social_chat_group_roster_status_online">Conectado</string>
     <string name="social_chat_group_roster_status_silent">Em silêncio na sessão</string>
     <string name="social_chat_group_roster_status_text_muted">Texto silenciado</string>
     <string name="social_chat_group_roster_status_voice_muted">Voz silenciada</string>

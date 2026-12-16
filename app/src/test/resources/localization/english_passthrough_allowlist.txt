@@ -150,6 +150,7 @@ string:shell_login_destination
 string:shell_notification_center_notifications
 string:shell_root_split_cockpit_label
 string:snapshot_preview_destination
+string:social_chat_group_roster_status_contact
 string:social_chat_local
 string:social_chat_messages
 string:social_info_inventory_sort_alpha
@@ -207,6 +208,8 @@ string:shell_more_mute_flag_text
 string:shell_notification_center_ok
 string:shell_root_split_cockpit_label
 string:shell_root_teleport
+string:social_chat_group_roster_status_moderator
+string:social_chat_group_roster_status_online
 string:social_info_chat
 string:social_info_inventory_sort_alpha
 string:social_info_teleport
@@ -263,6 +266,7 @@ string:shell_login_grid
 string:shell_login_password
 string:shell_notification_center_ok
 string:shell_root_split_cockpit_label
+string:social_chat_group_roster_status_online
 string:social_info_chat
 string:social_info_inventory_sort_alpha
 string:social_profile_extras_partner
