@@ -1941,6 +1941,11 @@ class Prefs(
         get() = ThumbstickPlacement.fromKey(sp.getString("thumbstick_placement", null))
         set(v) = sp.edit { putString("thumbstick_placement", v.name) }
 
+    /** 3D viewport double-tap land action (`NONE`, `AUTO_PILOT_WALK`, or `LOCAL_TELEPORT`). */
+    var doubleTapLandAction: DoubleTapLandAction
+        get() = DoubleTapLandAction.fromKey(sp.getString("double_tap_land_action", null))
+        set(v) = sp.edit { putString("double_tap_land_action", v.name) }
+
     /** Global HUD overlay scale (0.50..1.75) and viewport edge padding (0.00..0.30) settings. */
     var hudOverlayLayoutSettings: HudOverlayLayoutSettings
         get() = HudOverlayLayoutSettings(

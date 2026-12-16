@@ -200,6 +200,7 @@ import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputAxesState
@@ -685,6 +686,10 @@ fun WorldScreen(
     val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
+    val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
+    LaunchedEffect(renderer, doubleTapLandAction) {
+        renderer.doubleTapLandEnabled = doubleTapLandAction.isEnabled
+    }
     val performHaptic = rememberHapticPerformer()
     val xrIpdMm by host.xrIpdMm.collectAsState()
     LaunchedEffect(renderer, xrIpdMm, stereoEnabled) {
@@ -1537,6 +1542,40 @@ fun WorldScreen(
                 openPick(hit)
             }
         }
+        renderer.onWorldDoubleTap = { targetPos ->
+            val action = host.doubleTapLandAction.value
+            if (action != DoubleTapLandAction.NONE && host.session.state.value == ConnectionState.CONNECTED) {
+                when (action) {
+                    DoubleTapLandAction.LOCAL_TELEPORT -> {
+                        val teleported = host.session.teleportLocal(targetPos.x, targetPos.y, targetPos.z)
+                        if (teleported) {
+                            LinkpointHaptics.perform(
+                                view = surfaceViewRef ?: hostWindowView,
+                                effect = HapticEffect.VIEWPORT_PICK,
+                                enabled = host.hapticFeedbackEnabled.value,
+                            )
+                        }
+                    }
+
+                    DoubleTapLandAction.AUTO_PILOT_WALK -> {
+                        val started = host.startWalkToWaypoint(
+                            x = targetPos.x,
+                            y = targetPos.y,
+                            z = targetPos.z,
+                        )
+                        if (started) {
+                            LinkpointHaptics.perform(
+                                view = surfaceViewRef ?: hostWindowView,
+                                effect = HapticEffect.VIEWPORT_PICK,
+                                enabled = host.hapticFeedbackEnabled.value,
+                            )
+                        }
+                    }
+
+                    DoubleTapLandAction.NONE -> Unit
+                }
+            }
+        }
         renderer.onHudMediaPick = { hit ->
             val targetId = hit.fullId ?: hit.obj.fullId
             host.session.requestObjectProperties(hit.obj.localId, targetId)
@@ -1987,6 +2026,8 @@ fun WorldScreen(
             renderer.diagnosticPickMode = false
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
+            renderer.onWorldDoubleTap = null
+            renderer.doubleTapLandEnabled = false
             renderer.onWorldSecondaryPick = null
             renderer.onHudMediaPick = null
             renderer.onHudClickAction = null

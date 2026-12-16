@@ -177,6 +177,12 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)?
     var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?
+    var doubleTapLandEnabled: Boolean
+        get() = false
+        set(_) {}
+    var onWorldDoubleTap: ((Vec3) -> Unit)?
+        get() = null
+        set(_) {}
     var onWorldSecondaryPick: ((PickHit) -> Unit)?
         get() = null
         set(_) {}
