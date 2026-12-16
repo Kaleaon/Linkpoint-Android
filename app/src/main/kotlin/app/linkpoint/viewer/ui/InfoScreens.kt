@@ -94,11 +94,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.BulkInventoryResult
+import app.linkpoint.core.model.GroupAccountingState
+import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupBanListState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupMembersState
 import app.linkpoint.core.model.GroupNotice
+import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.model.GroupTitle
@@ -4114,6 +4117,7 @@ private enum class GroupDetailTab {
     MEMBERS,
     ROLES,
     BANS,
+    LAND_AND_MONEY,
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -4129,6 +4133,8 @@ fun GroupsScreen(host: ViewerHost) {
     val roleMembersMap by host.session.groupRoleMembers.collectAsState()
     val membersMap by host.session.groupMembers.collectAsState()
     val banListsMap by host.session.groupBanLists.collectAsState()
+    val parcelsMap by host.session.groupParcels.collectAsState()
+    val accountingMap by host.session.groupAccounting.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val noticesMap by host.session.groupNoticeSummaries.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
@@ -4351,6 +4357,7 @@ fun GroupsScreen(host: ViewerHost) {
         val canInvite = GroupPowers.hasPower(effectivePowers, GroupPowers.MEMBER_INVITE)
         val canEject = GroupPowers.hasPower(effectivePowers, GroupPowers.MEMBER_EJECT)
         val canBanAccess = GroupPowers.hasPower(effectivePowers, GroupPowers.GROUP_BAN_ACCESS)
+        val canViewAccounting = GroupPowers.hasPower(effectivePowers, GroupPowers.GP_ACCOUNTING_ACCOUNTABLE)
         val canChangeIdentity = GroupPowers.hasPower(effectivePowers, GroupPowers.GROUP_CHANGE_IDENTITY)
         val canManageMemberRoles = GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_ASSIGN_MEMBER) ||
             GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_REMOVE_MEMBER)
@@ -4359,6 +4366,15 @@ fun GroupsScreen(host: ViewerHost) {
             groupId = current.id,
             capAvailable = host.session.hasGroupBanListCap(),
         )
+        val parcelsState = parcelsMap[current.id] ?: GroupParcelsState(groupId = current.id)
+        val accountingState = accountingMap[current.id] ?: GroupAccountingState(groupId = current.id)
+        val totalContributedTier = remember(membersState) {
+            if (membersState.complete) membersState.members.sumOf { it.contribution } else null
+        }
+        val teleportFailedMsg = stringResource(R.string.group_land_teleport_failed)
+        var accountingSubView by remember(current.id) { mutableStateOf(GroupAccountingSubView.PLANNING) }
+        var accountingInterval by remember(current.id) { mutableIntStateOf(0) }
+        var landTeleportError by remember(current.id) { mutableStateOf<String?>(null) }
         val unbanFailedMsg = stringResource(R.string.group_unban_failed)
         val activeRoleTitle = groupTitles.firstOrNull { it.selected }?.title?.ifBlank { null }
             ?: profile?.memberTitle?.ifBlank { null }
@@ -4424,6 +4440,42 @@ fun GroupsScreen(host: ViewerHost) {
                     if (canBanAccess) {
                         banActionError = null
                         val _ = host.session.fetchGroupBanList(current.id)
+                    }
+                }
+
+                GroupDetailTab.LAND_AND_MONEY -> {
+                    landTeleportError = null
+                    val _ = runCatching {
+                        val _ = host.session.requestGroupParcels(current.id)
+                        if (membersState.members.isEmpty() && !membersState.loading) {
+                            host.session.requestGroupMembers(current.id)
+                        }
+                        if (canViewAccounting) {
+                            when (accountingSubView) {
+                                GroupAccountingSubView.PLANNING -> {
+                                    val _ = host.session.requestGroupAccountSummary(
+                                        groupId = current.id,
+                                        currentInterval = accountingInterval,
+                                    )
+                                }
+
+                                GroupAccountingSubView.DETAILS -> {
+                                    val _ = host.session.requestGroupAccountDetails(
+                                        groupId = current.id,
+                                        currentInterval = accountingInterval,
+                                    )
+                                }
+
+                                GroupAccountingSubView.SALES -> {
+                                    val _ = host.session.requestGroupAccountTransactions(
+                                        groupId = current.id,
+                                        currentInterval = accountingInterval,
+                                    )
+                                }
+                            }
+                        }
+                    }.onFailure { err ->
+                        if (err is kotlinx.coroutines.CancellationException) throw err
                     }
                 }
 
@@ -4494,6 +4546,7 @@ fun GroupsScreen(host: ViewerHost) {
                         SubViewEntry("members", "Members"),
                         SubViewEntry("roles", "Roles"),
                         SubViewEntry("bans", "Bans"),
+                        SubViewEntry("land_and_money", "Land & L$"),
                     )
                 }
                 ThemedSegmentedSubViewBar(
@@ -4512,7 +4565,8 @@ fun GroupsScreen(host: ViewerHost) {
                             "notices" -> stringResource(R.string.group_tab_notices)
                             "members" -> stringResource(R.string.group_tab_members)
                             "roles" -> stringResource(R.string.group_tab_roles)
-                            else -> stringResource(R.string.group_tab_bans)
+                            "bans" -> stringResource(R.string.group_tab_bans)
+                            else -> stringResource(R.string.group_tab_land_and_money)
                         }
                     },
                     testTagProvider = { entry ->
@@ -4521,7 +4575,8 @@ fun GroupsScreen(host: ViewerHost) {
                             "notices" -> "group_tab_notices"
                             "members" -> "group_tab_members"
                             "roles" -> "group_tab_roles"
-                            else -> "group_tab_bans"
+                            "bans" -> "group_tab_bans"
+                            else -> "group_tab_land_and_money"
                         }
                     },
                 )
@@ -4935,6 +4990,129 @@ fun GroupsScreen(host: ViewerHost) {
                                         if (!ok) banActionError = unbanFailedMsg
                                     }
                                 },
+                            )
+                        }
+
+                        GroupDetailTab.LAND_AND_MONEY -> {
+                            groupLandAndMoneyTabContent(
+                                groupId = current.id,
+                                personalContribution = current.contribution,
+                                totalContributed = totalContributedTier,
+                                parcelsState = parcelsState,
+                                accountingState = accountingState.copy(currentInterval = accountingInterval),
+                                canViewAccounting = canViewAccounting,
+                                activeSubView = accountingSubView,
+                                onSelectSubView = { subView ->
+                                    accountingSubView = subView
+                                    if (canViewAccounting) {
+                                        val _ = runCatching {
+                                            when (subView) {
+                                                GroupAccountingSubView.PLANNING -> {
+                                                    val _ = host.session.requestGroupAccountSummary(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.DETAILS -> {
+                                                    val _ = host.session.requestGroupAccountDetails(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.SALES -> {
+                                                    val _ = host.session.requestGroupAccountTransactions(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                onSelectInterval = { newInterval ->
+                                    val clamped = newInterval.coerceAtLeast(0)
+                                    accountingInterval = clamped
+                                    if (canViewAccounting) {
+                                        val _ = runCatching {
+                                            when (accountingSubView) {
+                                                GroupAccountingSubView.PLANNING -> {
+                                                    val _ = host.session.requestGroupAccountSummary(
+                                                        groupId = current.id,
+                                                        currentInterval = clamped,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.DETAILS -> {
+                                                    val _ = host.session.requestGroupAccountDetails(
+                                                        groupId = current.id,
+                                                        currentInterval = clamped,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.SALES -> {
+                                                    val _ = host.session.requestGroupAccountTransactions(
+                                                        groupId = current.id,
+                                                        currentInterval = clamped,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                onApplyContribution = { amount ->
+                                    runCatching {
+                                        host.session.setGroupContribution(current.id, amount)
+                                    }.getOrElse { false }
+                                },
+                                onTeleportToParcel = { parcel ->
+                                    landTeleportError = null
+                                    val _ = uiScope.launch {
+                                        val ok = try {
+                                            host.session.teleportToParcel(parcel)
+                                        } catch (err: kotlinx.coroutines.CancellationException) {
+                                            throw err
+                                        } catch (_: Exception) {
+                                            false
+                                        }
+                                        if (!ok) landTeleportError = teleportFailedMsg
+                                    }
+                                },
+                                onRefreshParcels = {
+                                    val _ = runCatching {
+                                        val _ = host.session.requestGroupParcels(current.id)
+                                    }
+                                },
+                                onRefreshAccounting = {
+                                    if (canViewAccounting) {
+                                        val _ = runCatching {
+                                            when (accountingSubView) {
+                                                GroupAccountingSubView.PLANNING -> {
+                                                    val _ = host.session.requestGroupAccountSummary(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.DETAILS -> {
+                                                    val _ = host.session.requestGroupAccountDetails(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+
+                                                GroupAccountingSubView.SALES -> {
+                                                    val _ = host.session.requestGroupAccountTransactions(
+                                                        groupId = current.id,
+                                                        currentInterval = accountingInterval,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                teleportError = landTeleportError,
                             )
                         }
                     }
