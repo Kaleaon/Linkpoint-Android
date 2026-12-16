@@ -130,6 +130,7 @@ internal class ViewerHostSettingsBackupController(
         host.thumbstickPlacement.value = prefs.thumbstickPlacement
         host.hudOverlayLayoutSettings.value = prefs.hudOverlayLayoutSettings
         host.quickTouchEnabled.value = prefs.quickTouchEnabled
+        host.radialPieMenuEnabled.value = prefs.radialPieMenuEnabled
         host.hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
         host.autoSendDictatedChat.value = prefs.autoSendDictatedChat
         host.hideSelfInMouselook.value = prefs.hideSelfInMouselook
