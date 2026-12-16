@@ -16,7 +16,10 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "linkpoint-android"
-include(":core", ":mockgrid")
+include(":core")
+if (file("mockgrid").isDirectory) {
+    include(":mockgrid")
+}
 if (providers.gradleProperty("linkpoint.jvmOnly").orNull?.toBoolean() != true) {
     include(":app")
 }
