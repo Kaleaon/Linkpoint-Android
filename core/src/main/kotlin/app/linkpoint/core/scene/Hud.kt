@@ -319,12 +319,11 @@ object HudLayout {
     }
 
     /**
-     * HUD touch coordinate conversion: the ObjectGrab SurfaceInfo position
-     * for a touch at pixel ([touchX], [touchY]) is `(0, hx, hy)`, where `hx`
-     * is the attach point's horizontal anchor plus the horizontal offset from
-     * viewport centre normalized by [viewportWidth], and `hy` is the vertical
-     * anchor plus the vertical offset from viewport centre normalized by
-     * [viewportHeight].
+     * HUD touch coordinate conversion: returns the ObjectGrab SurfaceInfo position
+     * `(0, point.anchorY + localY, point.anchorZ + localZ)` for a touch at pixel
+     * ([touchX], [touchY]) by inverting [fitMatrix] in the same orthographic view space
+     * as [pickRay]. Both axes normalize by [viewportHeight] and remain invariant under
+     * [userScale], pan offsets ([offsetH], [offsetV]), and viewport edge padding.
      */
     fun touchPosition(
         point: AttachmentPoint,
@@ -332,12 +331,41 @@ object HudLayout {
         touchY: Float,
         viewportWidth: Float,
         viewportHeight: Float = viewportWidth,
+        userScale: Float = 1f,
+        offsetH: Float = 0f,
+        offsetV: Float = 0f,
+        paddingH: Float = 0f,
+        paddingTop: Float = 0f,
+        paddingBottom: Float = 0f,
     ): Vec3 {
-        val w = if (viewportWidth > 0f) viewportWidth else 1f
-        val h = if (viewportHeight > 0f) viewportHeight else 1f
-        val hx = point.anchorY + (w / 2f - touchX) / w
-        val hy = point.anchorZ + (h / 2f - touchY) / h
-        return Vec3(0f, hx, hy)
+        val w = if (viewportWidth.isFinite() && viewportWidth > 0f) viewportWidth else 1f
+        val h = if (viewportHeight.isFinite() && viewportHeight > 0f) viewportHeight else 1f
+        val safeTouchX = if (touchX.isFinite()) touchX else w * 0.5f
+        val safeTouchY = if (touchY.isFinite()) touchY else h * 0.5f
+        val rawAspect = w / h
+        val safeAspect = if (rawAspect.isFinite()) rawAspect.coerceAtLeast(0.1f) else 1f
+        val rawNdcX = 2f * (safeTouchX / w) - 1f
+        val rawNdcY = 1f - 2f * (safeTouchY / h)
+        val safeNdcX = if (rawNdcX.isFinite()) rawNdcX else 0f
+        val safeNdcY = if (rawNdcY.isFinite()) rawNdcY else 0f
+        val safeOffsetH = if (offsetH.isFinite()) offsetH else 0f
+        val safeOffsetV = if (offsetV.isFinite()) offsetV else 0f
+        val s = nativeScale(userScale)
+        val viewX = safeNdcX * safeAspect
+        val viewY = safeNdcY
+        val (anchorViewX, anchorViewY) = anchorViewPosition(
+            anchorY = point.anchorY,
+            anchorZ = point.anchorZ,
+            aspect = safeAspect,
+            paddingH = paddingH,
+            paddingTop = paddingTop,
+            paddingBottom = paddingBottom,
+        )
+        val rawLocalY = -(viewX - anchorViewX + safeOffsetH) / s
+        val rawLocalZ = (viewY - anchorViewY - safeOffsetV) / s
+        val localY = if (rawLocalY.isFinite()) rawLocalY else 0f
+        val localZ = if (rawLocalZ.isFinite()) rawLocalZ else 0f
+        return Vec3(0f, point.anchorY + localY, point.anchorZ + localZ)
     }
 
     /** Ray-pick the HUD geometry (Möller–Trumbore per triangle); the nearest hit wins, as in Lumiya's Draw pass. */
