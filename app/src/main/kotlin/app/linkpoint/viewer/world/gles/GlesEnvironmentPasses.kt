@@ -266,6 +266,7 @@ internal class GlesEnvironmentPasses(
     private val shadowLightViewProj = FloatArray(16)
     private val shadowDepthClear = floatArrayOf(1.0f)
     private val shadowUvScratch = FloatArray(DRAW_UV_SCRATCH_SIZE)
+    private val sunShadowDrawState = GlesDrawShadowState()
     private val terrainIdentity = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
     var shadowActiveThisFrame: Boolean = false
         private set
@@ -695,8 +696,10 @@ internal class GlesEnvironmentPasses(
         GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
         GLES20.glPolygonOffset(2.0f, 4.0f)
 
+        sunShadowDrawState.beginPass()
         var activeProg: GlesProgram? = null
         var lastBoneMatrices: FloatArray? = null
+        var lastBoneCount = -1
         var boundTex = -1
         var cullEnabled = true
         GLES20.glEnable(GLES20.GL_CULL_FACE)
@@ -746,6 +749,9 @@ internal class GlesEnvironmentPasses(
             if (prog !== activeProg) {
                 prog.use()
                 activeProg = prog
+                lastBoneMatrices = null
+                lastBoneCount = -1
+                sunShadowDrawState.reset()
                 GLES20.glUniformMatrix4fv(prog.uniform("uLightViewProj"), 1, false, shadowLightViewProj, 0)
                 if (isMasked) {
                     val texLoc = prog.uniform("uTex")
@@ -764,13 +770,14 @@ internal class GlesEnvironmentPasses(
                 if (bones != null && item.boneCount > 0) {
                     val count = minOf(item.boneCount, prog.maxBones)
                     if (prog.usesBoneUbo && uboReady) {
-                        if (bones !== lastBoneMatrices) {
+                        if (bones !== lastBoneMatrices || count != lastBoneCount) {
                             uniformBuffers.uploadBones(bones, count)
                             lastBoneMatrices = bones
+                            lastBoneCount = count
                         }
                     } else {
                         val bonesLoc = if (prog.uBonesLoc >= 0) prog.uBonesLoc else prog.uniform("uBones")
-                        if (bonesLoc >= 0) {
+                        if (sunShadowDrawState.shouldUploadBones(bonesLoc, bones, count)) {
                             GLES20.glUniformMatrix4fv(bonesLoc, count, false, bones, 0)
                         }
                     }
@@ -787,61 +794,70 @@ internal class GlesEnvironmentPasses(
                 val uvRotLoc = prog.uUvRotLoc
                 if (item.textureAnim != null) {
                     evaluateDrawItemUv(item, elapsedSeconds, shadowUvScratch)
-                    if (uvTransformLoc >= 0) {
-                        GLES20.glUniform4f(
-                            uvTransformLoc,
-                            shadowUvScratch[DRAW_UV_REPEAT_U],
-                            shadowUvScratch[DRAW_UV_REPEAT_V],
-                            shadowUvScratch[DRAW_UV_OFFSET_U],
-                            shadowUvScratch[DRAW_UV_OFFSET_V],
-                        )
+                    val repU = shadowUvScratch[DRAW_UV_REPEAT_U]
+                    val repV = shadowUvScratch[DRAW_UV_REPEAT_V]
+                    val offU = shadowUvScratch[DRAW_UV_OFFSET_U]
+                    val offV = shadowUvScratch[DRAW_UV_OFFSET_V]
+                    if (sunShadowDrawState.shouldUploadUvTransform(uvTransformLoc, repU, repV, offU, offV)) {
+                        GLES20.glUniform4f(uvTransformLoc, repU, repV, offU, offV)
                     }
-                    if (uvRotLoc >= 0) {
-                        GLES20.glUniform2f(
-                            uvRotLoc,
-                            shadowUvScratch[DRAW_UV_COS_ROT],
-                            shadowUvScratch[DRAW_UV_SIN_ROT],
-                        )
+                    val cosR = shadowUvScratch[DRAW_UV_COS_ROT]
+                    val sinR = shadowUvScratch[DRAW_UV_SIN_ROT]
+                    if (sunShadowDrawState.shouldUploadUvRot(uvRotLoc, cosR, sinR)) {
+                        GLES20.glUniform2f(uvRotLoc, cosR, sinR)
                     }
                 } else {
-                    if (uvTransformLoc >= 0) {
+                    if (sunShadowDrawState.shouldUploadUvTransform(
+                            uvTransformLoc,
+                            item.repeatU,
+                            item.repeatV,
+                            item.offsetU,
+                            item.offsetV,
+                        )
+                    ) {
                         GLES20.glUniform4f(uvTransformLoc, item.repeatU, item.repeatV, item.offsetU, item.offsetV)
                     }
-                    if (uvRotLoc >= 0) {
+                    if (sunShadowDrawState.shouldUploadUvRot(uvRotLoc, item.cosRot, item.sinRot)) {
                         GLES20.glUniform2f(uvRotLoc, item.cosRot, item.sinRot)
                     }
                 }
                 val khrXformLoc = prog.uKhrBaseXformLoc
                 val khrRotLoc = prog.uKhrBaseRotLoc
                 val baseKhr = item.baseKhr
-                if (khrXformLoc >= 0) {
-                    GLES20.glUniform4f(
+                val khrOffsetU = baseKhr?.offsetU ?: 0f
+                val khrOffsetV = baseKhr?.offsetV ?: 0f
+                val khrScaleU = baseKhr?.scaleU ?: 1f
+                val khrScaleV = baseKhr?.scaleV ?: 1f
+                if (sunShadowDrawState.shouldUploadKhrXform(
+                        GlesDrawShadowState.KHR_SLOT_BASE,
                         khrXformLoc,
-                        baseKhr?.offsetU ?: 0f,
-                        baseKhr?.offsetV ?: 0f,
-                        baseKhr?.scaleU ?: 1f,
-                        baseKhr?.scaleV ?: 1f,
+                        khrOffsetU,
+                        khrOffsetV,
+                        khrScaleU,
+                        khrScaleV,
                     )
+                ) {
+                    GLES20.glUniform4f(khrXformLoc, khrOffsetU, khrOffsetV, khrScaleU, khrScaleV)
                 }
-                if (khrRotLoc >= 0) {
-                    val rot = baseKhr?.rotation ?: 0f
-                    if (rot != 0f) {
-                        GLES20.glUniform2f(khrRotLoc, cos(rot), sin(rot))
+                val khrRot = baseKhr?.rotation ?: 0f
+                if (sunShadowDrawState.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_BASE, khrRotLoc, khrRot)) {
+                    if (khrRot != 0f) {
+                        GLES20.glUniform2f(khrRotLoc, cos(khrRot), sin(khrRot))
                     } else {
                         GLES20.glUniform2f(khrRotLoc, 1f, 0f)
                     }
                 }
                 val texFlipLoc = prog.uTexFlipYLoc
-                if (texFlipLoc >= 0) {
-                    val texFlip = item.textureGlId != 0 && item.textureFlipY
+                val texFlip = item.textureGlId != 0 && item.textureFlipY
+                if (sunShadowDrawState.shouldUploadTexFlipY(texFlipLoc, texFlip)) {
                     GLES20.glUniform1f(texFlipLoc, if (texFlip) 1f else 0f)
                 }
                 val colorLoc = prog.uColorLoc
-                if (colorLoc >= 0) {
+                if (sunShadowDrawState.shouldUploadColor(colorLoc, item.colorR, item.colorG, item.colorB, item.colorA)) {
                     GLES20.glUniform4f(colorLoc, item.colorR, item.colorG, item.colorB, item.colorA)
                 }
                 val alphaCutoffLoc = prog.uAlphaCutoffLoc
-                if (alphaCutoffLoc >= 0) {
+                if (sunShadowDrawState.shouldUploadAlphaCutoff(alphaCutoffLoc, item.alphaCutoff)) {
                     GLES20.glUniform1f(alphaCutoffLoc, item.alphaCutoff)
                 }
             }
