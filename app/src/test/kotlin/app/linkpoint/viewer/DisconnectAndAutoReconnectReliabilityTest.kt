@@ -17,6 +17,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -668,6 +669,9 @@ class DisconnectAndAutoReconnectReliabilityTest {
         )
 
         val driver = launch(Dispatchers.Default) {
+            userWantsConnected.subscriptionCount.first { it > 0 }
+            connectionState.subscriptionCount.first { it > 0 }
+            loginUi.subscriptionCount.first { it > 0 }
             delay(20L)
             // HTTP login succeeds, session enters CONNECTING, loginUi resets to Idle.
             connectionState.value = ConnectionState.CONNECTING
@@ -708,6 +712,9 @@ class DisconnectAndAutoReconnectReliabilityTest {
         val timeoutCleanups = AtomicInteger(0)
 
         val driver = launch(Dispatchers.Default) {
+            userWantsConnected.subscriptionCount.first { it > 0 }
+            connectionState.subscriptionCount.first { it > 0 }
+            loginUi.subscriptionCount.first { it > 0 }
             delay(30L)
             loginUi.value = LoginUi.Working
             delay(20L)
