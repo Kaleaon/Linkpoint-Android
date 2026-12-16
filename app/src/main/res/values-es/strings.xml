@@ -445,6 +445,7 @@
     <string name="inventory_multi_select_done">Modo de selección de salida</string>
     <string name="inventory_multi_select_select_all">Seleccione todos</string>
     <string name="inventory_multi_select_toggle">Seleccione elementos</string>
+    <string name="inventory_picker_root_my_inventory">Mi inventario</string>
     <string name="inventory_properties_acquired">Adquirido</string>
     <string name="inventory_properties_asset_uuid">UUID del recurso</string>
     <string name="inventory_properties_copied_uuid">Se copió %1$s al portapapeles.</string>
@@ -703,6 +704,13 @@
     <string name="phototools_status_saved_2d">Guardado %1$s en Imágenes/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Snapshot falló</string>
     <string name="phototools_status_upload_failed">Descarga fallada: %1$s</string>
+    <string name="phototools_video_block_battery_saver">La grabación de video está desactivada mientras el ahorro de batería está activo</string>
+    <string name="phototools_video_block_conserve_budget">La grabación de video está desactivada mientras el renderizador está en modo de ahorro</string>
+    <string name="phototools_video_block_constrained_device">La grabación de video está desactivada en dispositivos con recursos limitados</string>
+    <string name="phototools_video_block_gpu_overloaded">La grabación de video está desactivada mientras la GPU está sobrecargada</string>
+    <string name="phototools_video_block_insufficient_storage">No hay suficiente espacio libre en caché para iniciar la grabación de video</string>
+    <string name="phototools_video_block_low_graphics_preset">La grabación de video está desactivada con el perfil gráfico Bajo</string>
+    <string name="phototools_video_block_thermal_throttling">La grabación de video está desactivada mientras el dispositivo reduce el rendimiento por calor</string>
     <string name="phototools_video_fps_note">MP4 H.264 sin HUD · 30 fps máx.</string>
     <string name="phototools_video_record">Grabar clip</string>
     <string name="phototools_video_share_chooser">Compartir clip de video</string>
@@ -849,6 +857,7 @@
         <item quantity="many">Se restauraron %1$d ajustes</item>
         <item quantity="other">Se restauraron %1$d ajustes</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">El archivo de copia de seguridad es demasiado grande (máximo %1$d MB).</string>
     <string name="settings_backup_security_note">Las contraseñas guardadas, los hashes de dispositivos MFA, los tokens MCP, los ID de dispositivo y los indicadores de TdS nunca se exportan, sobrescriben ni restablecen.</string>
     <string name="settings_backup_select_all">Seleccionar todo</string>
     <string name="settings_backup_select_none">Deseleccionar todo</string>

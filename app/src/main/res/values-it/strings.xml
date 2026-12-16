@@ -445,6 +445,7 @@
     <string name="inventory_multi_select_done">Esci dalla selezione</string>
     <string name="inventory_multi_select_select_all">Seleziona tutto</string>
     <string name="inventory_multi_select_toggle">Seleziona elementi</string>
+    <string name="inventory_picker_root_my_inventory">Il mio inventario</string>
     <string name="inventory_properties_acquired">Acquisito</string>
     <string name="inventory_properties_asset_uuid">UUID risorsa</string>
     <string name="inventory_properties_copied_uuid">%1$s copiato negli appunti.</string>
@@ -703,6 +704,13 @@
     <string name="phototools_status_saved_2d">%1$s salvata in Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Istantanea non riuscita</string>
     <string name="phototools_status_upload_failed">Caricamento non riuscito: %1$s</string>
+    <string name="phototools_video_block_battery_saver">La registrazione video è disattivata con il risparmio energetico attivo</string>
+    <string name="phototools_video_block_conserve_budget">La registrazione video è disattivata mentre il renderer è in modalità risparmio</string>
+    <string name="phototools_video_block_constrained_device">La registrazione video è disattivata sui dispositivi con risorse limitate</string>
+    <string name="phototools_video_block_gpu_overloaded">La registrazione video è disattivata mentre la GPU è sovraccarica</string>
+    <string name="phototools_video_block_insufficient_storage">Spazio cache libero insufficiente per avviare la registrazione video</string>
+    <string name="phototools_video_block_low_graphics_preset">La registrazione video è disattivata con il preset grafico Basso</string>
+    <string name="phototools_video_block_thermal_throttling">La registrazione video è disattivata durante la limitazione termica del dispositivo</string>
     <string name="phototools_video_fps_note">MP4 H.264 senza HUD · max 30 fps</string>
     <string name="phototools_video_record">Registra clip</string>
     <string name="phototools_video_share_chooser">Condividi clip video</string>
@@ -849,6 +857,7 @@
         <item quantity="many">Ripristinate %1$d impostazioni</item>
         <item quantity="other">Ripristinate %1$d impostazioni</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">Il file di backup è troppo grande (massimo %1$d MB).</string>
     <string name="settings_backup_security_note">Password salvate, hash MFA del dispositivo, token MCP, ID dispositivo e flag dei TdS non vengono mai esportati, sovrascritti o reimpostati.</string>
     <string name="settings_backup_select_all">Seleziona tutto</string>
     <string name="settings_backup_select_none">Deseleziona tutto</string>

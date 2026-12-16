@@ -774,6 +774,15 @@
     <string name="settings_parcel_admin_parcel_media_url">URL multimedia de parcela</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Corriente de música de Parcel URL</string>
     <string name="settings_parcel_admin_parcel_name">Nombre del Parcel</string>
+    <string name="settings_parcel_admin_pass_apply">Aplicar ajustes de pases</string>
+    <string name="settings_parcel_admin_pass_confirmed">Ajustes de pases de la parcela actualizados (confirmado por el simulador).</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">Introduce una duración positiva en horas (p. ej. 1 o 2.5).</string>
+    <string name="settings_parcel_admin_pass_hours_label">Duración del pase (horas)</string>
+    <string name="settings_parcel_admin_pass_price_invalid">Introduce un número entero mayor que 0 L$.</string>
+    <string name="settings_parcel_admin_pass_price_label">Precio del pase (L$)</string>
+    <string name="settings_parcel_admin_pass_sell_summary">Permite que los visitantes paguen una tarifa de entrada para acceder temporalmente a esta parcela.</string>
+    <string name="settings_parcel_admin_pass_sell_switch">Vender pases de entrada</string>
+    <string name="settings_parcel_admin_pass_title">Pases de entrada</string>
     <string name="settings_parcel_admin_permissions_confirmed">Permisos de paquete aplicados (confirmados por simulador).</string>
     <string name="settings_parcel_admin_readonly_notice">Solo lectura: sólo el propietario de la parcela o los oficiales autorizados del grupo pueden modificar la configuración de la parcela o devolver objetos.</string>
     <string name="settings_parcel_admin_refresh_owners">Actualizar</string>
@@ -882,6 +891,8 @@
     <string name="settings_world_haptics_title">Háptica de eventos del mundo</string>
     <string name="sound_metered_audio_paused_notice">El audio de parcela está pausado por el ahorro de datos móviles para proteger tu tarifa.</string>
     <string name="sound_metered_audio_play_anyway">Reproducir igualmente</string>
+    <string name="sound_notif_channel_app_updates_desc">Actualizaciones de la aplicación descargadas y listas para instalar</string>
+    <string name="sound_notif_channel_app_updates_title">Actualizaciones de la aplicación</string>
     <string name="sound_notif_channel_group_chat_desc">Chat y avisos de grupo</string>
     <string name="sound_notif_channel_group_chat_title">Chat y avisos de grupo</string>
     <string name="sound_notif_channel_inventory_offers_desc">Ofertas de objetos e hitos</string>
@@ -897,6 +908,8 @@
     <string name="sound_notif_channel_summary_with_tone">%1$s · Tono: %2$s</string>
     <string name="sound_notif_channel_voice_incoming_call_desc">Tono de llamada de voz entrante (en la aplicación y en segundo plano)</string>
     <string name="sound_notif_channel_voice_incoming_call_title">Llamadas de voz entrantes</string>
+    <string name="sound_notif_channel_voice_missed_call_desc">Alertas de llamadas de voz perdidas en segundo plano</string>
+    <string name="sound_notif_channel_voice_missed_call_title">Llamadas de voz perdidas</string>
     <string name="sound_notif_channel_world_alerts_desc">Invitaciones, solicitudes de amistad y diálogos</string>
     <string name="sound_notif_channel_world_alerts_title">Alertas del mundo</string>
     <string name="sound_notif_choose_tone">Elegir tono</string>

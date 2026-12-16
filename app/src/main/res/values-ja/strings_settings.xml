@@ -740,6 +740,15 @@
     <string name="settings_parcel_admin_parcel_media_url">パーセル メディア URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel ミュージックストリーム URL</string>
     <string name="settings_parcel_admin_parcel_name">小包の名前</string>
+    <string name="settings_parcel_admin_pass_apply">パス設定を適用</string>
+    <string name="settings_parcel_admin_pass_confirmed">区画パス設定を更新しました（シミュレーターで確認済み）。</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">正の時間数を入力してください（例: 1 または 2.5）。</string>
+    <string name="settings_parcel_admin_pass_hours_label">パスの有効時間（時間）</string>
+    <string name="settings_parcel_admin_pass_price_invalid">0 L$ より大きい整数を入力してください。</string>
+    <string name="settings_parcel_admin_pass_price_label">パス価格（L$）</string>
+    <string name="settings_parcel_admin_pass_sell_summary">訪問者が入場料を支払って、この区画に時間制限付きで入場できるようにします。</string>
+    <string name="settings_parcel_admin_pass_sell_switch">入場パスを販売</string>
+    <string name="settings_parcel_admin_pass_title">入場パス</string>
     <string name="settings_parcel_admin_permissions_confirmed">適用される小包の許可(シミュレータによって確認される)。</string>
     <string name="settings_parcel_admin_readonly_notice">読み取り専用: 小包所有者または認定グループ役員のみが小包の設定を変更したり、オブジェクトを返すことができます。</string>
     <string name="settings_parcel_admin_refresh_owners">更新</string>
@@ -848,6 +857,8 @@
     <string name="settings_world_haptics_title">ワールドイベント触覚フィードバック</string>
     <string name="sound_metered_audio_paused_notice">モバイルデータ節約のため区画オーディオが一時停止されています。</string>
     <string name="sound_metered_audio_play_anyway">このまま再生</string>
+    <string name="sound_notif_channel_app_updates_desc">インストール準備ができたアプリのアップデート</string>
+    <string name="sound_notif_channel_app_updates_title">アプリのアップデート</string>
     <string name="sound_notif_channel_group_chat_desc">グループチャットとグループ通知</string>
     <string name="sound_notif_channel_group_chat_title">グループチャットと通知</string>
     <string name="sound_notif_channel_inventory_offers_desc">アイテムやランドマークの提供</string>
@@ -863,6 +874,8 @@
     <string name="sound_notif_channel_summary_with_tone">%1$s · 通知音: %2$s</string>
     <string name="sound_notif_channel_voice_incoming_call_desc">着信音声通話の着信音（アプリ内およびバックグラウンド）</string>
     <string name="sound_notif_channel_voice_incoming_call_title">着信音声通話</string>
+    <string name="sound_notif_channel_voice_missed_call_desc">バックグラウンド時の不在音声通話通知</string>
+    <string name="sound_notif_channel_voice_missed_call_title">不在音声通話</string>
     <string name="sound_notif_channel_world_alerts_desc">テレポート招待、フレンド申請、ダイアログ</string>
     <string name="sound_notif_channel_world_alerts_title">ワールドアラート</string>
     <string name="sound_notif_choose_tone">通知音を選択</string>

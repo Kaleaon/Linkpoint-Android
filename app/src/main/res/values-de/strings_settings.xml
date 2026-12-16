@@ -757,6 +757,15 @@
     <string name="settings_parcel_admin_parcel_media_url">Parzellen-Medien-URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parzellen-Musikstream-URL</string>
     <string name="settings_parcel_admin_parcel_name">Name des Pakets</string>
+    <string name="settings_parcel_admin_pass_apply">Pass-Einstellungen anwenden</string>
+    <string name="settings_parcel_admin_pass_confirmed">Parzellen-Pass-Einstellungen aktualisiert (vom Simulator bestätigt).</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">Gib eine positive Dauer in Stunden ein (z. B. 1 oder 2.5).</string>
+    <string name="settings_parcel_admin_pass_hours_label">Pass-Dauer (Stunden)</string>
+    <string name="settings_parcel_admin_pass_price_invalid">Gib eine ganze Zahl größer als 0 L$ ein.</string>
+    <string name="settings_parcel_admin_pass_price_label">Pass-Preis (L$)</string>
+    <string name="settings_parcel_admin_pass_sell_summary">Besuchern erlauben, eine Eintrittsgebühr für zeitlich begrenzten Zugang zu dieser Parzelle zu zahlen.</string>
+    <string name="settings_parcel_admin_pass_sell_switch">Eintrittspässe verkaufen</string>
+    <string name="settings_parcel_admin_pass_title">Eintrittspässe</string>
     <string name="settings_parcel_admin_permissions_confirmed">Angewandte Paketberechtigungen (bestätigt vom Simulator).</string>
     <string name="settings_parcel_admin_readonly_notice">Read-only: Nur der Paketbesitzer oder autorisierte Gruppenoffiziere können Paketeinstellungen ändern oder Objekte zurückgeben.</string>
     <string name="settings_parcel_admin_refresh_owners">Aktualisieren</string>
@@ -865,6 +874,8 @@
     <string name="settings_world_haptics_title">Weltereignis-Haptik</string>
     <string name="sound_metered_audio_paused_notice">Parzellen-Audio wird vom mobilen Datensparmodus pausiert, um dein Datenvolumen zu schonen.</string>
     <string name="sound_metered_audio_play_anyway">Trotzdem abspielen</string>
+    <string name="sound_notif_channel_app_updates_desc">Heruntergeladene App-Updates bereit zur Installation</string>
+    <string name="sound_notif_channel_app_updates_title">App-Updates</string>
     <string name="sound_notif_channel_group_chat_desc">Gruppenchat und Mitteilungen</string>
     <string name="sound_notif_channel_group_chat_title">Gruppenchat &amp; Mitteilungen</string>
     <string name="sound_notif_channel_inventory_offers_desc">Objekt- und Landmarken-Angebote</string>
@@ -880,6 +891,8 @@
     <string name="sound_notif_channel_summary_with_tone">%1$s · Ton: %2$s</string>
     <string name="sound_notif_channel_voice_incoming_call_desc">Klingelton für eingehende Sprachanrufe (in der App und im Hintergrund)</string>
     <string name="sound_notif_channel_voice_incoming_call_title">Eingehende Sprachanrufe</string>
+    <string name="sound_notif_channel_voice_missed_call_desc">Hinweise zu verpassten Sprachanrufen im Hintergrund</string>
+    <string name="sound_notif_channel_voice_missed_call_title">Verpasste Sprachanrufe</string>
     <string name="sound_notif_channel_world_alerts_desc">Einladungen, Freundschaftsanfragen, Dialoge</string>
     <string name="sound_notif_channel_world_alerts_title">Welt-Hinweise</string>
     <string name="sound_notif_choose_tone">Ton wählen</string>

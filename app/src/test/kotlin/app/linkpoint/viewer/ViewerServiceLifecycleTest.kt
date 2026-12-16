@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
-import androidx.core.app.ServiceCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectState
@@ -349,7 +348,7 @@ class ViewerServiceLifecycleTest {
             listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING),
             service.startedForegroundTypes,
         )
-        assertEquals(listOf(ServiceCompat.STOP_FOREGROUND_REMOVE), service.stopForegroundFlags)
+        assertEquals(listOf(Service.STOP_FOREGROUND_REMOVE), service.stopForegroundFlags)
         assertTrue(
             "startForeground must precede stopSelf on cold null intent",
             service.events.indexOf("startForeground:${ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING}") <
@@ -382,7 +381,7 @@ class ViewerServiceLifecycleTest {
         )
         assertEquals(Service.START_NOT_STICKY, disconnectResult)
         assertEquals(listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING), disconnectService.startedForegroundTypes)
-        assertEquals(listOf(ServiceCompat.STOP_FOREGROUND_REMOVE), disconnectService.stopForegroundFlags)
+        assertEquals(listOf(Service.STOP_FOREGROUND_REMOVE), disconnectService.stopForegroundFlags)
         assertEquals(listOf(41), disconnectService.stopSelfStartIds)
         assertTrue(
             "ACTION_DISCONNECT cold start must call startForeground before stopSelf",
@@ -401,7 +400,7 @@ class ViewerServiceLifecycleTest {
         )
         assertEquals(Service.START_NOT_STICKY, muteResult)
         assertEquals(listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING), muteService.startedForegroundTypes)
-        assertEquals(listOf(ServiceCompat.STOP_FOREGROUND_REMOVE), muteService.stopForegroundFlags)
+        assertEquals(listOf(Service.STOP_FOREGROUND_REMOVE), muteService.stopForegroundFlags)
         assertEquals(listOf(42), muteService.stopSelfStartIds)
         assertTrue(
             "Inactive ACTION_TOGGLE_MASTER_MUTE cold start must call startForeground before stopSelf",
@@ -480,7 +479,7 @@ class ViewerServiceLifecycleTest {
             50,
         )
         baseTimeoutService.onTimeout(50, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
-        assertEquals(listOf(ServiceCompat.STOP_FOREGROUND_REMOVE), baseTimeoutService.stopForegroundFlags)
+        assertEquals(listOf(Service.STOP_FOREGROUND_REMOVE), baseTimeoutService.stopForegroundFlags)
         assertEquals(listOf(50), baseTimeoutService.stopSelfStartIds)
         assertEquals(0, baseTimeoutService.currentFgsType)
         assertFalse(ViewerService.isRunning)
@@ -499,7 +498,7 @@ class ViewerServiceLifecycleTest {
             51,
         )
         zeroTimeoutService.onTimeout(51, 0)
-        assertEquals(listOf(ServiceCompat.STOP_FOREGROUND_REMOVE), zeroTimeoutService.stopForegroundFlags)
+        assertEquals(listOf(Service.STOP_FOREGROUND_REMOVE), zeroTimeoutService.stopForegroundFlags)
         assertEquals(listOf(51), zeroTimeoutService.stopSelfStartIds)
         assertFalse(ViewerService.isRunning)
 
@@ -519,7 +518,7 @@ class ViewerServiceLifecycleTest {
         )
         failedPromotionService.startForegroundThrower = { IllegalStateException("FGS update denied") }
         failedPromotionService.onTimeout(52, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        assertEquals(listOf(ServiceCompat.STOP_FOREGROUND_REMOVE), failedPromotionService.stopForegroundFlags)
+        assertEquals(listOf(Service.STOP_FOREGROUND_REMOVE), failedPromotionService.stopForegroundFlags)
         assertEquals(listOf(52), failedPromotionService.stopSelfStartIds)
         assertFalse(ViewerService.isRunning)
     }
@@ -617,7 +616,7 @@ class ViewerServiceLifecycleTest {
         fallback!!.run()
         assertEquals(1, service.offlinePresenceCount)
         assertEquals(1, service.releaseLocksCount)
-        assertEquals(listOf(ServiceCompat.STOP_FOREGROUND_REMOVE), service.stopForegroundFlags)
+        assertEquals(listOf(Service.STOP_FOREGROUND_REMOVE), service.stopForegroundFlags)
         assertEquals(listOf(61), service.stopSelfStartIds)
         assertFalse(ViewerService.isRunning)
     }
