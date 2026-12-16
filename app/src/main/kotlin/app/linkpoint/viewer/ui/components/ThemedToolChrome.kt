@@ -34,6 +34,8 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -60,6 +62,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
@@ -975,6 +979,32 @@ internal fun PanelChromeHeader(
                 modifier = Modifier.padding(style.subtitleBelowPadding),
             )
         }
+    }
+}
+
+@Composable
+fun ThemedToolPanelCollapseButton(
+    collapsed: Boolean,
+    onToggle: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(
+        onClick = onToggle,
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag(testTag),
+    ) {
+        Icon(
+            imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            contentDescription = stringResource(
+                if (collapsed) {
+                    R.string.world_tool_dock_expand
+                } else {
+                    R.string.world_tool_dock_collapse
+                },
+            ),
+        )
     }
 }
 

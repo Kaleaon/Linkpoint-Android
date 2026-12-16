@@ -70,8 +70,6 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material.icons.filled.EventSeat
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -221,6 +219,7 @@ import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
@@ -4046,23 +4045,11 @@ fun WorldScreen(
                                                             Spacer(Modifier.width(4.dp))
                                                             Text(stringResource(R.string.camera_snap_reset_default))
                                                         }
-                                                        IconButton(
-                                                            onClick = ::toggleDockedPeek,
-                                                            modifier = Modifier
-                                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                .testTag("world_cam_collapse_toggle"),
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = if (dockedPeekCollapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                                                contentDescription = stringResource(
-                                                                    if (dockedPeekCollapsed) {
-                                                                        R.string.world_tool_dock_expand
-                                                                    } else {
-                                                                        R.string.world_tool_dock_collapse
-                                                                    },
-                                                                ),
-                                                            )
-                                                        }
+                                                        ThemedToolPanelCollapseButton(
+                                                            collapsed = dockedPeekCollapsed,
+                                                            onToggle = ::toggleDockedPeek,
+                                                            testTag = "world_cam_collapse_toggle",
+                                                        )
                                                     },
                                                     scrollableBody = true,
                                                     embeddedInSheet = true,
