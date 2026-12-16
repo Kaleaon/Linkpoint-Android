@@ -5116,6 +5116,11 @@ fun WorldScreen(
                                                     onSelectObject = { nextObj ->
                                                         selectBuildStudioObject(nextObj)
                                                     },
+                                                    onSelectTab = { nextTab ->
+                                                        buildStudioTarget =
+                                                            buildStudioTarget?.let { it.first to nextTab }
+                                                                ?: (null to nextTab)
+                                                    },
                                                     onLinkSelected = {
                                                         if (buildMultiSelectedIds.size >= 2) {
                                                             // Last selected prim is root; ObjectLink expects root prim first.

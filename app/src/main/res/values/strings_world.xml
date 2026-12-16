@@ -287,7 +287,15 @@
     <string name="world_build_axis_decrease_cd">Decrease %1$s by %2$s</string>
     <string name="world_build_axis_increase_cd">Increase %1$s by %2$s</string>
     <string name="world_build_axis_step_group_cd">Step size</string>
+    <string name="world_build_edit_kind_features">Features</string>
+    <string name="world_build_edit_kind_object_flags">Object flags</string>
+    <string name="world_build_edit_kind_object_sale">Sale settings</string>
+    <string name="world_build_edit_kind_shape">Shape</string>
+    <string name="world_build_edit_kind_texture">Texture</string>
+    <string name="world_build_edit_kind_transform">Transform</string>
     <string name="world_build_redo_applied">Redid object edit</string>
+    <string name="world_build_redo_kind_applied">Redid %1$s edit</string>
+    <string name="world_build_redo_kind_cd">Redo %1$s</string>
     <string name="world_build_studio_add_item">Add Item</string>
     <string name="world_build_studio_add_item_empty">No loaded inventory items match. Open folders in Inventory to load items.</string>
     <string name="world_build_studio_add_item_search">Filter loaded inventory items</string>
@@ -470,8 +478,12 @@
     <string name="world_build_studio_script_reset_status">Reset %1$s</string>
     <string name="world_build_studio_script_run">Run script</string>
     <string name="world_build_studio_script_started_status">Started %1$s</string>
+    <string name="world_build_studio_script_status_checking">Checking status…</string>
+    <string name="world_build_studio_script_status_checking_cd">Checking script status</string>
     <string name="world_build_studio_script_status_running">Running</string>
     <string name="world_build_studio_script_status_stopped">Stopped</string>
+    <string name="world_build_studio_script_status_unknown">Status unknown</string>
+    <string name="world_build_studio_script_status_unknown_cd">Script status unknown</string>
     <string name="world_build_studio_script_stop">Stop script</string>
     <string name="world_build_studio_script_stopped_status">Stopped %1$s</string>
     <string name="world_build_studio_scripts_reset_all">Reset All</string>
@@ -521,6 +533,8 @@
     <string name="world_build_studio_texture_uuid">Texture UUID</string>
     <string name="world_build_studio_update_name_description">Update Name &amp; Description</string>
     <string name="world_build_undo_applied">Undid last object edit</string>
+    <string name="world_build_undo_kind_applied">Undid %1$s edit</string>
+    <string name="world_build_undo_kind_cd">Undo %1$s</string>
     <string name="world_cam_pitch_down_cd">Pitch camera down</string>
     <string name="world_cam_pitch_up_cd">Pitch camera up</string>
     <string name="world_cam_reset_pill_cd">%1$s, return camera behind avatar</string>
