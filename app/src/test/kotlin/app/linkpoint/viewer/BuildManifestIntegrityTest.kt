@@ -5,6 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
+import java.nio.file.Files
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -34,7 +35,11 @@ import javax.xml.parsers.DocumentBuilderFactory
  *    publish.yml stamps versionName 2.0.<run-102>, versionCode
  *    1000 + <run>, tag v2.0.0.<run> without pushing README commits to
  *    main; README.md links permanently to /releases/latest; local-build
- *    defaults and the ViewerIdentity fallback agree and pin no release number.
+ *    defaults and the ViewerIdentity fallback agree and pin no release number;
+ *  - no-R8 build policy (Dec 15, 2026 directive): no Gradle script enables
+ *    R8 minification/resource shrinking or declares ProGuard files, no *.pro
+ *    files exist in the repository, and no workflow invokes audit_r8_outputs.py
+ *    or minifiedDebug.
  */
 class BuildManifestIntegrityTest {
     private fun repoRoot(): File {
@@ -346,8 +351,6 @@ class BuildManifestIntegrityTest {
     fun filesNamedDirectlyByBuildScriptsExist() {
         val root = repoRoot()
         for (rel in listOf(
-            "app/proguard-rules.pro",
-            "app/proguard-test-rules.pro",
             ".githooks/pre-commit",
             ".githooks/pre-push",
             "mockgrid/src/main/kotlin/MockGridMain.kt",
@@ -371,6 +374,130 @@ class BuildManifestIntegrityTest {
             ".gitignore must ignore *.keystore without a !debug.keystore exception",
             gitignore.lines().any { it.trim() == "*.keystore" } &&
                 gitignore.lines().none { it.trim() == "!debug.keystore" },
+        )
+    }
+
+    private fun stripGradleComments(source: String): String {
+        val tokenRegex =
+            Regex(
+                "\"\"\"[\\s\\S]*?\"\"\"" +
+                    "|\"(?:\\\\.|[^\"\\\\])*\"" +
+                    "|'(?:\\\\.|[^'\\\\])*'" +
+                    "|//[^\\n]*" +
+                    "|/\\*[\\s\\S]*?\\*/",
+            )
+        return tokenRegex.replace(source) { match ->
+            val token = match.value
+            if (token.startsWith("\"") || token.startsWith("'")) {
+                token
+            } else {
+                "\n".repeat(token.count { it == '\n' })
+            }
+        }
+    }
+
+    @Test
+    fun noR8MinificationOrProguardRulesConfigured() {
+        val root = repoRoot()
+        val skipDirs = setOf(".git", "build", ".gradle", ".idea")
+        val policyNote =
+            "R8 minification and ProGuard rules are prohibited by the no-R8 build policy (Dec 15, 2026 directive)."
+        val violations = mutableListOf<String>()
+
+        val gradleRules =
+            listOf(
+                Regex("""\b(?:is)?[Mm]inifyEnabled\s*(?:=|\s)\s*true\b|\bsetMinifyEnabled\s*\(\s*true\s*\)""") to
+                    "enables R8 minification (isMinifyEnabled = true)",
+                Regex("""\b(?:is)?[Ss]hrinkResources\s*(?:=|\s)\s*true\b|\bsetShrinkResources\s*\(\s*true\s*\)""") to
+                    "enables R8 resource shrinking (isShrinkResources = true)",
+                Regex("""\b(?:consumer)?proguardFiles?\b""") to
+                    "declares ProGuard configuration (proguardFiles)",
+                Regex("""\btestProguardFiles?\b""") to
+                    "declares test ProGuard configuration (testProguardFile)",
+                Regex("""\bminifiedDebug\b""") to
+                    "references prohibited minifiedDebug build type",
+            )
+
+        val allGradleScripts =
+            root
+                .walkTopDown()
+                .onEnter { it.name !in skipDirs }
+                .filter { it.isFile && (it.name.endsWith(".gradle") || it.name.endsWith(".gradle.kts")) }
+                .sortedBy { it.relativeTo(root).path.replace(File.separatorChar, '/') }
+                .toList()
+        assertTrue("Expected Gradle scripts to scan for no-R8 policy", allGradleScripts.isNotEmpty())
+
+        for (script in allGradleScripts) {
+            val rel = script.relativeTo(root).path.replace(File.separatorChar, '/')
+            val stripped = stripGradleComments(Files.readString(script.toPath()))
+            stripped.lines().forEachIndexed { idx, line ->
+                for ((pattern, reason) in gradleRules) {
+                    if (pattern.find(line) != null) {
+                        violations += "$rel:${idx + 1}: $reason. $policyNote"
+                    }
+                }
+            }
+        }
+
+        val proFiles = linkedSetOf<String>()
+        root
+            .walkTopDown()
+            .onEnter { it.name !in skipDirs }
+            .filter { it.isFile && it.extension == "pro" }
+            .forEach { file ->
+                proFiles += file.relativeTo(root).path.replace(File.separatorChar, '/')
+            }
+        if (File(root, ".git").exists()) {
+            val trackedProFiles =
+                runCatching {
+                    val process =
+                        ProcessBuilder("git", "ls-files", "--", "*.pro")
+                            .directory(root)
+                            .redirectErrorStream(false)
+                            .start()
+                    val out = String(process.inputStream.readAllBytes(), Charsets.UTF_8)
+                    if (process.waitFor() == 0) {
+                        out.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    } else {
+                        emptyList()
+                    }
+                }.getOrDefault(emptyList())
+            proFiles += trackedProFiles
+        }
+        for (proRel in proFiles.sorted()) {
+            violations += "$proRel: ProGuard rule file is not allowed. $policyNote"
+        }
+
+        val workflowRules =
+            listOf(
+                Regex("""\baudit_r8_outputs\.py\b""") to
+                    "invokes prohibited R8 audit script (audit_r8_outputs.py)",
+                Regex("""\bminifiedDebug\b""") to
+                    "references prohibited minifiedDebug build type",
+            )
+        val workflowsDir = File(root, ".github/workflows")
+        if (workflowsDir.isDirectory) {
+            workflowsDir
+                .listFiles { f -> f.isFile && (f.name.endsWith(".yml") || f.name.endsWith(".yaml")) }
+                ?.sortedBy { it.name }
+                ?.forEach { wf ->
+                    val rel = wf.relativeTo(root).path.replace(File.separatorChar, '/')
+                    Files.readString(wf.toPath()).lines().forEachIndexed { idx, line ->
+                        if (!line.trimStart().startsWith("#")) {
+                            for ((pattern, reason) in workflowRules) {
+                                if (pattern.find(line) != null) {
+                                    violations += "$rel:${idx + 1}: $reason. $policyNote"
+                                }
+                            }
+                        }
+                    }
+                }
+        }
+
+        assertEquals(
+            "No-R8 policy violations detected:\n${violations.joinToString("\n")}",
+            emptyList<String>(),
+            violations,
         )
     }
 }
