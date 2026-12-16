@@ -138,6 +138,8 @@
     <string name="more_grid_search_label">Recherche de grille</string>
     <string name="more_grid_search_short">Recherche en réseau</string>
     <string name="more_grid_search_subtitle">Lieux, personnes et événements</string>
+    <string name="more_groups_label">Groupes</string>
+    <string name="more_groups_subtitle">Adhésions aux groupes, rôles et avis</string>
     <string name="more_help_grid_status_label">Aide et état de la grille</string>
     <string name="more_help_grid_status_subtitle">État en direct, liens d\'assistance et infos système</string>
     <string name="more_inventory_label">Inventaire</string>
@@ -602,6 +604,9 @@
     <string name="shell_slurl_webview_default_cd">Page web intégrée de la grille</string>
     <string name="shell_slurl_webview_loading">Chargement de la page…</string>
     <string name="shell_slurl_webview_loading_progress">Chargement de la page (%1$d%%)…</string>
+    <string name="shell_split_cockpit_pane_search">Recherche</string>
+    <string name="shell_split_cockpit_pane_sound">Son</string>
+    <string name="shell_split_cockpit_pane_voice">Voix</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d non lus</item>
         <item quantity="many">%1$d non lus</item>

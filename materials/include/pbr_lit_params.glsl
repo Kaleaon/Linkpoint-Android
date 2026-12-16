@@ -28,11 +28,13 @@
         // colour). Each sampler binds white when the material supplies no
         // texture for the slot, and its use-flag stays 0.
         { type : float,  name : uUseNormalMap },
+        { type : float,  name : uNormalScale },
         { type : float,  name : uLegacyNormalUv },
         { type : float4, name : uKhrNormalXform },
         { type : float,  name : uKhrNormalRotation },
         { type : sampler2d, name : uNormalMap },
         { type : float,  name : uUseMetallicRoughnessMap },
+        { type : float,  name : uOcclusionStrength },
         { type : float,  name : uLegacySpecularMode },
         { type : float3, name : uSpecColor },
         { type : float,  name : uSpecExp },

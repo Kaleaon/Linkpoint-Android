@@ -185,6 +185,10 @@ android {
             isMinifyEnabled = false
             isShrinkResources = false
             ndk {
+                // Release APKs intentionally ship ARM ABIs only (verified by
+                // tools/ci/verify_apk_native_alignment.py); ChromeOS runs ARM
+                // binaries via binary translation.
+                //noinspection ChromeOsAbiSupport
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
                 debugSymbolLevel = "FULL"
             }
@@ -451,6 +455,22 @@ internal object DesignTokenCodegen {
         return "0xFF$clean"
     }
 
+    private fun hexAlphaToKotlinLong(hex: String): String {
+        val clean = hex.removePrefix("#").uppercase()
+        require(
+            (clean.length == 6 || clean.length == 8) &&
+                clean.all { it in '0'..'9' || it in 'A'..'F' },
+        ) {
+            "Invalid hex color: $hex"
+        }
+        return if (clean.length == 6) {
+            "0xFF$clean"
+        } else {
+            // CSS #RRGGBBAA -> Android ARGB 0xAARRGGBB
+            "0x${clean.substring(6, 8)}${clean.substring(0, 6)}"
+        }
+    }
+
     private fun formatDp(value: Number): String {
         val d = value.toDouble()
         return if (d == d.toLong().toDouble()) "${d.toLong()}.dp" else "$d.dp"
@@ -501,6 +521,7 @@ internal object DesignTokenCodegen {
             val cornerSmall = formatDp(layout["cornerSmallDp"] as Number)
             val cornerMedium = formatDp(layout["cornerMediumDp"] as Number)
             val cornerLarge = formatDp(layout["cornerLargeDp"] as Number)
+            val navr = formatDp(layout["navrDp"] as Number)
             val borderWidth = formatDp(layout["borderWidthDp"] as Number)
             val useVoidBackground = layout["useVoidBackground"] as Boolean
             val uppercaseHeaders = layout["uppercaseHeaders"] as Boolean
@@ -508,6 +529,9 @@ internal object DesignTokenCodegen {
             val bodyFont = layout["bodyFontFamily"] as String
             val spacingUnit = formatDp(layout["spacingUnitDp"] as Number)
             val headerLetterSpacing = formatFloat(layout["headerLetterSpacing"] as Number)
+            val cornerProfile = layout["cornerProfile"] as String
+            val densityProfile = layout["densityProfile"] as String
+            val motionProfile = layout["motionProfile"] as String
             val look = layout["look"] as Map<String, Any?>
             val lookHead = look["head"] as String
             val lookCard = look["card"] as String
@@ -524,6 +548,7 @@ internal object DesignTokenCodegen {
             appendLine("        cornerSmall = $cornerSmall,")
             appendLine("        cornerMedium = $cornerMedium,")
             appendLine("        cornerLarge = $cornerLarge,")
+            appendLine("        navr = $navr,")
             appendLine("        borderWidth = $borderWidth,")
             appendLine("        useVoidBackground = $useVoidBackground,")
             appendLine("        uppercaseHeaders = $uppercaseHeaders,")
@@ -531,6 +556,9 @@ internal object DesignTokenCodegen {
             appendLine("        bodyFontFamily = FontFamily.$bodyFont,")
             appendLine("        spacingUnit = $spacingUnit,")
             appendLine("        headerLetterSpacing = $headerLetterSpacing,")
+            appendLine("        cornerProfile = CornerProfile.$cornerProfile,")
+            appendLine("        densityProfile = DensityProfile.$densityProfile,")
+            appendLine("        motionProfile = MotionProfile.$motionProfile,")
             appendLine("        look = LayoutLook(")
             appendLine("            head = HeadStyle.$lookHead,")
             appendLine("            card = CardStyle.$lookCard,")
@@ -561,6 +589,76 @@ internal object DesignTokenCodegen {
     }
 
     @Suppress("UNCHECKED_CAST")
+    private fun StringBuilder.appendPaletteEffects(effects: Map<String, Any?>) {
+        val shadows = effects["shadows"] as Map<String, Any?>
+        appendLine("            effects = PaletteEffects(")
+        appendLine("                shadows = ShadowEffect(")
+        appendLine("                    enabled = ${shadows["enabled"] as Boolean},")
+        appendLine("                    elevation = ${formatFloat(shadows["elevation"] as Number)},")
+        appendLine("                    blur = ${formatFloat(shadows["blur"] as Number)},")
+        appendLine("                    color = ${hexAlphaToKotlinLong(shadows["color"] as String)},")
+        appendLine("                ),")
+        val blur = effects["blur"] as? Map<String, Any?>
+        if (blur != null) {
+            appendLine("                blur = BlurEffect(")
+            appendLine("                    enabled = ${blur["enabled"] as Boolean},")
+            appendLine("                    radius = ${formatFloat(blur["radius"] as Number)},")
+            appendLine("                ),")
+        }
+        val gradients = effects["gradients"] as? Map<String, Any?>
+        if (gradients != null) {
+            val stops = gradients["stops"] as List<Map<String, Any?>>
+            appendLine("                gradients = GradientEffect(")
+            appendLine("                    enabled = ${gradients["enabled"] as Boolean},")
+            appendLine("                    angle = ${formatFloat(gradients["angle"] as Number)},")
+            appendLine("                    stops = listOf(")
+            for (stop in stops) {
+                appendLine(
+                    "                        GradientStop(" +
+                        "offset = ${formatFloat(stop["offset"] as Number)}, " +
+                        "color = ${hexToKotlinLong(stop["color"] as String)}),",
+                )
+            }
+            appendLine("                    ),")
+            appendLine("                ),")
+        }
+        val metallic = effects["metallic"] as? Map<String, Any?>
+        if (metallic != null) {
+            val grad = metallic["gradient"] as Map<String, String>
+            appendLine("                metallic = MetallicEffect(")
+            appendLine("                    enabled = ${metallic["enabled"] as Boolean},")
+            appendLine("                    variant = MetallicVariant.${metallic["variant"] as String},")
+            appendLine("                    gradient = MetallicGradient(")
+            appendLine("                        base = ${hexToKotlinLong(grad.getValue("base"))},")
+            appendLine("                        highlight = ${hexToKotlinLong(grad.getValue("highlight"))},")
+            appendLine("                        shadow = ${hexToKotlinLong(grad.getValue("shadow"))},")
+            appendLine("                        shimmer = ${hexToKotlinLong(grad.getValue("shimmer"))},")
+            appendLine("                    ),")
+            appendLine("                    intensity = ${formatFloat(metallic["intensity"] as Number)},")
+            appendLine("                ),")
+        }
+        val overlays = effects["overlays"] as? Map<String, Any?>
+        if (overlays != null) {
+            appendLine("                overlays = OverlayEffect(")
+            appendLine("                    enabled = ${overlays["enabled"] as Boolean},")
+            appendLine("                    color = ${hexToKotlinLong(overlays["color"] as String)},")
+            appendLine("                    opacity = ${formatFloat(overlays["opacity"] as Number)},")
+            appendLine("                    blendMode = \"${escapeKotlinString(overlays["blendMode"] as String)}\",")
+            appendLine("                ),")
+        }
+        val shimmer = effects["shimmer"] as? Map<String, Any?>
+        if (shimmer != null) {
+            appendLine("                shimmer = ShimmerEffect(")
+            appendLine("                    enabled = ${shimmer["enabled"] as Boolean},")
+            appendLine("                    speed = ${formatFloat(shimmer["speed"] as Number)},")
+            appendLine("                    intensity = ${formatFloat(shimmer["intensity"] as Number)},")
+            appendLine("                    angle = ${formatFloat(shimmer["angle"] as Number)},")
+            appendLine("                ),")
+        }
+        appendLine("            ),")
+    }
+
+    @Suppress("UNCHECKED_CAST")
     private fun renderPalettes(
         palettes: List<Map<String, Any?>>,
         aliases: Map<String, String>,
@@ -582,6 +680,7 @@ internal object DesignTokenCodegen {
             val note = escapeKotlinString(palette["note"] as String)
             val colors = palette["colors"] as Map<String, String>
             val surfaceTokens = palette["surfaceTokens"] as Map<String, String>
+            val effects = palette["effects"] as? Map<String, Any?>
 
             appendLine("        PaletteDef(")
             appendLine("            key = \"$androidKey\",")
@@ -601,6 +700,9 @@ internal object DesignTokenCodegen {
                 val hex = surfaceTokens[surfaceToken]
                 val expr = if (hex != null) hexToKotlinLong(hex) else "null"
                 appendLine("            $surfaceToken = $expr,")
+            }
+            if (effects != null) {
+                appendPaletteEffects(effects)
             }
             appendLine("        ),")
         }

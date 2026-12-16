@@ -17,8 +17,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -45,6 +48,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AppearanceSyncState
@@ -53,9 +58,12 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.SliderNumericInputConfig
+import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -127,6 +135,10 @@ internal fun BodyShapeStudioContent(
     val restoredMessage = stringResource(R.string.settings_outfits_restored_shape_edits)
     val resetMessage = stringResource(R.string.settings_outfits_appearance_reset_local_shape)
     val disconnectedMessage = stringResource(R.string.settings_outfits_appearance_shape_disconnected)
+    val undidMessage = stringResource(R.string.settings_outfits_appearance_undid_edit)
+    val redidMessage = stringResource(R.string.settings_outfits_appearance_redid_edit)
+    val comparingBaselineMessage = stringResource(R.string.settings_outfits_appearance_comparing_baseline)
+    val showingCurrentEditsMessage = stringResource(R.string.settings_outfits_appearance_showing_current_edits)
 
     LaunchedEffect(selfId) {
         host.appearanceDraft.bindSelfId(selfId, host.session.scene.avatarAppearance(selfId))
@@ -147,10 +159,30 @@ internal fun BodyShapeStudioContent(
         applyShapePreviewToScene(host, selfId, next)
     }
 
+    fun handleUndo() {
+        val nextState = host.appearanceDraft.onUndo()
+        applyParamsToScene(nextState.previewParams)
+        syncError = null
+        localStatus = undidMessage
+    }
+
+    fun handleRedo() {
+        val nextState = host.appearanceDraft.onRedo()
+        applyParamsToScene(nextState.previewParams)
+        syncError = null
+        localStatus = redidMessage
+    }
+
+    fun handleToggleCompare() {
+        val nextState = host.appearanceDraft.onToggleCompareBaseline()
+        applyParamsToScene(nextState.previewParams)
+        localStatus = if (nextState.comparingBaseline) comparingBaselineMessage else showingCurrentEditsMessage
+    }
+
     fun handleRevert() {
         val previousState = host.appearanceDraft.state.value.snapshot()
         val nextState = host.appearanceDraft.onRevert()
-        applyParamsToScene(nextState.params)
+        applyParamsToScene(nextState.previewParams)
         syncError = null
         localStatus = revertedMessage
         val msg = ctx.getString(R.string.settings_outfits_revert_shape_undo)
@@ -171,8 +203,8 @@ internal fun BodyShapeStudioContent(
             ?: current.activeWearableFor(WearableType.SHAPE)
         val previousParams = current.params.copyOf()
         val wasSlotDirty = current.hasDirtyLayerInSlot(WearableType.SHAPE)
-        val nextState = host.appearanceDraft.onResetNeutral()
-        applyParamsToScene(nextState.params)
+        val nextState = host.appearanceDraft.onResetNeutral(itemId = shapeItemId)
+        applyParamsToScene(nextState.previewParams)
         syncError = null
         localStatus = resetMessage
         val msg = ctx.getString(R.string.settings_outfits_reset_shape_undo)
@@ -184,6 +216,7 @@ internal fun BodyShapeStudioContent(
                     previousWearable = previousWearable,
                     previousParams = previousParams,
                     wasSlotDirty = wasSlotDirty,
+                    itemId = shapeItemId,
                 )
                 applyParamsToScene(restored.params)
                 localStatus = revertedMessage
@@ -247,7 +280,9 @@ internal fun BodyShapeStudioContent(
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("shape_studio_list"),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (compactHeader) 8.dp else 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -261,6 +296,13 @@ internal fun BodyShapeStudioContent(
                             text = stringResource(R.string.settings_outfits_appearance_live_shape_morphs),
                             style = MaterialTheme.typography.titleMedium,
                             color = cs.onSurface,
+                        )
+                        BodyShapeHistoryBar(
+                            editorState = editorState,
+                            isSyncInProgress = isSyncInProgress,
+                            onUndo = ::handleUndo,
+                            onRedo = ::handleRedo,
+                            onToggleCompare = ::handleToggleCompare,
                         )
                         BodyShapeActionRow(
                             editorState = editorState,
@@ -288,16 +330,8 @@ internal fun BodyShapeStudioContent(
                             ThemedUndoRedoHeaderActions(
                                 canUndo = canUndoShape && !isSyncInProgress,
                                 canRedo = canRedoShape && !isSyncInProgress,
-                                onUndo = {
-                                    host.appearanceDraft.undo()?.let { restored ->
-                                        applyParamsToScene(restored.params)
-                                    }
-                                },
-                                onRedo = {
-                                    host.appearanceDraft.redo()?.let { restored ->
-                                        applyParamsToScene(restored.params)
-                                    }
-                                },
+                                onUndo = ::handleUndo,
+                                onRedo = ::handleRedo,
                                 undoTestTag = "shape_undo_button",
                                 redoTestTag = "shape_redo_button",
                             )
@@ -314,6 +348,13 @@ internal fun BodyShapeStudioContent(
                             }
                         },
                     ) {
+                        BodyShapeHistoryBar(
+                            editorState = editorState,
+                            isSyncInProgress = isSyncInProgress,
+                            onUndo = ::handleUndo,
+                            onRedo = ::handleRedo,
+                            onToggleCompare = ::handleToggleCompare,
+                        )
                         BodyShapeActionRow(
                             editorState = editorState,
                             isConnected = isConnected,
@@ -421,16 +462,30 @@ internal fun BodyShapeStudioContent(
                     }
                     items(sliders, key = { it.id }) { spec ->
                         val value = VisualParams.readSlider(editorState.params, spec)
+                        val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
+                        val isModified = editorState.isSliderModifiedFromBaseline(spec)
                         ThemedLabeledSlider(
                             label = if (trimmedQuery.isNotEmpty()) "${spec.label} (${spec.category})" else spec.label,
                             value = value,
                             onValueChange = { nextVal ->
                                 val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal, itemId = wornShapeItemId)
-                                applyShapePreviewToScene(host, selfId, nextState.params, editedSpec = spec)
+                                applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
                             },
-                            onValueChangeFinished = { host.appearanceDraft.commitSliderEdit() },
+                            onValueChangeFinished = {
+                                host.appearanceDraft.onSliderDragFinished()
+                            },
                             valueRange = 0f..1f,
-                            unit = SliderValueUnit.PERCENT,
+                            unit = if (isWearableHover) SliderValueUnit.METERS else SliderValueUnit.PERCENT,
+                            valueFormatter = if (isWearableHover) {
+                                { normalized ->
+                                    val meters = (-2.0f + normalized * 4.0f).let {
+                                        if (kotlin.math.abs(it) < 0.016f) 0f else it
+                                    }
+                                    AccessibleControlsDefaults.formatSignedMeters(meters)
+                                }
+                            } else {
+                                null
+                            },
                             enabled = editorState.hydrated,
                             precisionStep = 0.01f,
                             defaultValue = spec.defaultNormalized,
@@ -438,6 +493,33 @@ internal fun BodyShapeStudioContent(
                             worldInput = host.worldInput,
                             testTagPrefix = "shape_slider_${spec.id}",
                             sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
+                            numericInputConfig = SliderNumericInputConfig(
+                                mode = if (isWearableHover) {
+                                    SliderNumericInputMode.SIGNED_METERS_2M
+                                } else {
+                                    SliderNumericInputMode.INTEGER_0_TO_100
+                                },
+                                worldInput = host.worldInput,
+                                onNumericCommit = { committedVal ->
+                                    val nextState = host.appearanceDraft.onSliderCommitted(spec, committedVal, itemId = wornShapeItemId)
+                                    applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
+                                },
+                            ),
+                            onResetToBaseline = if (isModified) {
+                                {
+                                    val nextState = host.appearanceDraft.onResetSliderToBaseline(spec, itemId = wornShapeItemId)
+                                    applyShapePreviewToScene(host, selfId, nextState.previewParams, editedSpec = spec)
+                                    localStatus = ctx.getString(
+                                        R.string.settings_outfits_appearance_reset_slider_status,
+                                        spec.label,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            valueChipTestTag = "shape_value_chip_${spec.id}",
+                            numericFieldTestTag = "shape_numeric_input_${spec.id}",
+                            resetButtonTestTag = "shape_slider_reset_${spec.id}",
                         )
                     }
                 }
@@ -458,6 +540,99 @@ internal fun BodyShapeStudioContent(
                     showSaveAsDialog = false
                     launchShapeSync(saveAsNew = true, newShapeName = chosenName)
                 },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun BodyShapeHistoryBar(
+    editorState: BodyShapeEditorState,
+    isSyncInProgress: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onToggleCompare: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val undoStateDesc = if (editorState.canUndo) {
+        val count = editorState.undoStack.size + if (editorState.dragStartSnapshot != null) 1 else 0
+        stringResource(R.string.settings_outfits_appearance_undo_available_state, count)
+    } else {
+        stringResource(R.string.settings_outfits_appearance_undo_unavailable_state)
+    }
+    val redoStateDesc = if (editorState.canRedo) {
+        stringResource(R.string.settings_outfits_appearance_redo_available_state, editorState.redoStack.size)
+    } else {
+        stringResource(R.string.settings_outfits_appearance_redo_unavailable_state)
+    }
+    val compareStateDesc = if (editorState.comparingBaseline) {
+        stringResource(R.string.settings_outfits_appearance_compare_active_state)
+    } else {
+        stringResource(R.string.settings_outfits_appearance_compare_inactive_state)
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("shape_history_bar"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedButton(
+            onClick = onUndo,
+            variant = ThemedButtonVariant.OUTLINED,
+            enabled = editorState.canUndo && !isSyncInProgress,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics { stateDescription = undoStateDesc }
+                .testTag("shape_undo"),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.size(4.dp))
+            Text(
+                text = stringResource(R.string.settings_outfits_appearance_undo),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ThemedButton(
+            onClick = onRedo,
+            variant = ThemedButtonVariant.OUTLINED,
+            enabled = editorState.canRedo && !isSyncInProgress,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics { stateDescription = redoStateDesc }
+                .testTag("shape_redo"),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.size(4.dp))
+            Text(
+                text = stringResource(R.string.settings_outfits_appearance_redo),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ThemedButton(
+            onClick = onToggleCompare,
+            variant = if (editorState.comparingBaseline) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+            enabled = editorState.canCompare && !isSyncInProgress,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics { stateDescription = compareStateDesc }
+                .testTag("shape_compare"),
+        ) {
+            Icon(Icons.Filled.Compare, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.size(4.dp))
+            Text(
+                text = stringResource(R.string.settings_outfits_appearance_compare),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -792,12 +967,12 @@ fun BodyShapeStudioSheet(
                 canRedo = canRedoShape && !syncState.isActive,
                 onUndo = {
                     host.appearanceDraft.undo()?.let { restored ->
-                        applyShapePreviewToScene(host, selfId, restored.params)
+                        applyShapePreviewToScene(host, selfId, restored.previewParams)
                     }
                 },
                 onRedo = {
                     host.appearanceDraft.redo()?.let { restored ->
-                        applyShapePreviewToScene(host, selfId, restored.params)
+                        applyShapePreviewToScene(host, selfId, restored.previewParams)
                     }
                 },
                 undoTestTag = "shape_sheet_undo_button",

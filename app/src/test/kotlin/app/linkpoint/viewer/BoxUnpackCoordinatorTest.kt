@@ -44,7 +44,10 @@ class BoxUnpackCoordinatorTest {
         verifyMaxTimeoutMs = 1_000L,
     )
 
-    private fun sampleBoxItem(name: String = "Cyberpunk Outfit Box"): InventoryItem = InventoryItem(
+    private fun sampleBoxItem(
+        name: String = "Cyberpunk Outfit Box",
+        ownerMask: Long = InventoryItem.PERM_COPY,
+    ): InventoryItem = InventoryItem(
         id = UUID.randomUUID(),
         parentId = parentFolderId,
         name = name,
@@ -52,6 +55,7 @@ class BoxUnpackCoordinatorTest {
         invType = 6,
         description = "",
         assetId = UUID.randomUUID(),
+        ownerMask = ownerMask,
     )
 
     private fun sampleTaskItems(
@@ -90,6 +94,7 @@ class BoxUnpackCoordinatorTest {
         val copyCalls = mutableListOf<Triple<Long, UUID, UUID>>()
         val takeCalls = mutableListOf<Long>()
         val wearCalls = mutableListOf<UUID>()
+        val fetchHistory = mutableListOf<Pair<UUID, Boolean>>()
         var fetchCalls: Int = 0
 
         var onIsWritableUnpackParent: (InventoryItem) -> Boolean = { true }
@@ -129,8 +134,9 @@ class BoxUnpackCoordinatorTest {
             copyCalls += Triple(localId, folderId, itemId)
         }
 
-        override suspend fun fetchInventoryFolder(folderId: UUID) {
+        override suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean) {
             fetchCalls++
+            fetchHistory += folderId to force
             onFetchFolder(folderId, fetchCalls)
         }
 
@@ -521,6 +527,68 @@ class BoxUnpackCoordinatorTest {
             "No items arrived in \"Box\".",
             worldActionUnpackStatusMessage(UnpackProgressState.Error("Box", "No items arrived in \"Box\".")),
         )
+    }
+
+    @Test
+    fun unpackBoxItemForceRefreshesParentFolderWhenNoCopyBoxRezTimesOut() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        // onRez does not spawn any world object, simulating a no-build or full parcel rejection.
+        val coordinator = BoxUnpackCoordinator(
+            scope = this,
+            gateway = gateway,
+            timing = testTiming(),
+        )
+
+        coordinator.unpackBoxItem(sampleBoxItem(name = "No-Copy Gacha Box", ownerMask = 0x00082000L))
+        advanceUntilIdle()
+
+        assertEquals(
+            "Must force-refresh parent folder when a no-copy box fails to rez",
+            listOf(parentFolderId to true),
+            gateway.fetchHistory,
+        )
+        val state = coordinator.unpackProgress.value
+        assertTrue("Expected Error state, got $state", state is UnpackProgressState.Error)
+        assertTrue((state as UnpackProgressState.Error).reason.contains("Box did not rez here"))
+    }
+
+    @Test
+    fun unpackBoxItemDoesNotForceRefreshParentFolderWhenCopyableBoxRezTimesOut() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val coordinator = BoxUnpackCoordinator(
+            scope = this,
+            gateway = gateway,
+            timing = testTiming(),
+        )
+
+        coordinator.unpackBoxItem(sampleBoxItem(name = "Copyable Outfit Box", ownerMask = InventoryItem.PERM_COPY))
+        advanceUntilIdle()
+
+        assertTrue(
+            "Copyable box rez timeout must not unnecessarily force-refresh parent folder",
+            gateway.fetchHistory.isEmpty(),
+        )
+        val state = coordinator.unpackProgress.value
+        assertTrue("Expected Error state, got $state", state is UnpackProgressState.Error)
+    }
+
+    @Test
+    fun unpackBoxItemStillReportsRezErrorWhenNoCopyParentRefreshFails() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        gateway.onFetchFolder = { _, _ -> throw IllegalStateException("folder refresh failed") }
+        val coordinator = BoxUnpackCoordinator(
+            scope = this,
+            gateway = gateway,
+            timing = testTiming(),
+        )
+
+        coordinator.unpackBoxItem(sampleBoxItem(name = "No-Copy Rare Box", ownerMask = 0x00082000L))
+        advanceUntilIdle()
+
+        assertEquals(listOf(parentFolderId to true), gateway.fetchHistory)
+        val state = coordinator.unpackProgress.value
+        assertTrue("Expected Error state, got $state", state is UnpackProgressState.Error)
+        assertTrue((state as UnpackProgressState.Error).reason.contains("Box did not rez here"))
     }
 
     @Test
