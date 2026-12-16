@@ -5473,6 +5473,21 @@ internal fun BoxScope.WorldMinimapHud(
                 host.session.teleportLocal(x, y, selfPosVec.z)
             }
         },
+        onTeleportToAvatar = { pip ->
+            if (host.session.state.value == ConnectionState.CONNECTED) {
+                val _ = host.session.teleportToAvatar(pip.id)
+            }
+        },
+        onFocusAvatar = { pip ->
+            val scenePos = host.session.scene.findByFullId(pip.id)?.position
+            host.focusCameraTarget.value = scenePos ?: Vec3(pip.x, pip.y, pip.z)
+        },
+        onOpenProfile = { pip ->
+            host.openProfile(pip.id, pip.name)
+        },
+        onStartIm = { pip ->
+            host.imTarget.value = pip.id to pip.name.ifBlank { "—" }
+        },
         onCycleZoom = host::cycleMiniMapZoom,
         onToggleRotate = host::toggleMiniMapRotation,
         onClose = { host.setMiniMapVisible(false) },

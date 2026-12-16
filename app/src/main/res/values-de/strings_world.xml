@@ -454,6 +454,11 @@
     <string name="world_map_teleport_home">Teleport nach Hause</string>
     <string name="world_map_teleport_to">Teleportieren nach %1$s</string>
     <string name="world_map_teleport_to_region_or_slurl">Teleportieren Sie in die Region oder SLurl</string>
+    <string name="world_minimap_altitude_above">Darüber (+%1$dm)</string>
+    <string name="world_minimap_altitude_below">Darunter (-%1$dm)</string>
+    <string name="world_minimap_altitude_level">Ebene</string>
+    <string name="world_minimap_callout_dismiss_cd">Bewohner-Hinweis schließen</string>
+    <string name="world_minimap_callout_walk">Gehen</string>
     <string name="world_movement_hide_cd">Versteckte Bewegungspille</string>
     <string name="world_movement_reveal_cd">Anzeige-Bewegungs-Pad</string>
     <string name="world_phototools_atmosphere_aurora">Atmosphäre und Aurora</string>
