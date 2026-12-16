@@ -908,6 +908,156 @@ class SessionFlightStateTest {
     }
 
     @Test
+    fun setMovementAndHaltMovementPreserveReconciledSwimFlySlowPreJumpLandSoftLandAndTypingFlags() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val standUuid = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
+            val hoverUuid = UUID.fromString("4ae8016b-31b9-03bb-c401-b1ea941db41d")
+            val flySlowUuid = UUID.fromString("2b5a38b2-5e00-3a97-a495-4c826bc443e6")
+            val preJumpUuid = UUID.fromString("7a4e87fe-de39-6fcb-6223-024b00893244")
+            val landUuid = UUID.fromString("7a17b059-12b2-41b1-570a-186368b6aa6f")
+            val softLandUuid = UUID.fromString("f4f00d6e-b9fe-9292-f4cb-0ae06ea58d57")
+            val typingUuid = AvatarAnimations.TYPE_ANIM_ID
+
+            fun teleportLocal(x: Float, y: Float, z: Float) {
+                val tpLocal = WireWriter()
+                    .uuid(sim.agent)
+                    .u32(0)
+                    .vec3(x, y, z)
+                    .vec3(1f, 0f, 0f)
+                    .u32(0)
+                sim.inject(Outgoing(Msg.TeleportLocal, tpLocal.toByteArray(), reliable = true))
+            }
+
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                val _ = s.region.awaitStateValue(what = "region waterHeight") { it?.waterHeight }
+
+                // 1. Swimming + typing survive setMovement and haltMovement; sitting clears isSwimming while keeping isTyping.
+                teleportLocal(128f, 128f, 15f)
+                val _ = s.agentPosition.awaitState(what = "underwater agentPosition") { it != null && it.z < 20f }
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid, typingUuid))
+                val _ = s.locomotion.awaitState(what = "swimming and typing") { it.isSwimming && it.isTyping }
+                assertEquals(AoSlot.SWIM_IDLE, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 1, strafe = 0)
+                assertTrue("setMovement must preserve isSwimming", s.locomotion.value.isSwimming)
+                assertTrue("setMovement must preserve isTyping", s.locomotion.value.isTyping)
+                assertEquals(AoSlot.SWIM_FORWARD, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 0, strafe = 0, up = 1)
+                assertTrue(s.locomotion.value.isSwimming)
+                assertTrue(s.locomotion.value.isTyping)
+                assertEquals(AoSlot.SWIM_UP, s.locomotion.value.detectSlot())
+
+                s.haltMovement()
+                assertTrue("haltMovement must preserve isSwimming", s.locomotion.value.isSwimming)
+                assertTrue("haltMovement must preserve isTyping", s.locomotion.value.isTyping)
+                assertEquals(AoSlot.SWIM_IDLE, s.locomotion.value.detectSlot())
+
+                assertTrue(s.sitOnGround())
+                s.setMovement(forward = 0, strafe = 0)
+                assertFalse("setMovement while seated must clear isSwimming", s.locomotion.value.isSwimming)
+                assertTrue("setMovement while seated must preserve isTyping", s.locomotion.value.isTyping)
+                assertEquals(AoSlot.GROUND_SIT, s.locomotion.value.detectSlot())
+
+                teleportLocal(128f, 128f, 15f)
+                val _ = s.locomotion.awaitState(what = "standing after teleport") { !it.isGroundSitting }
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid, typingUuid))
+                val _ = s.locomotion.awaitState(what = "swimming before ground sit halt") { it.isSwimming && it.isTyping }
+                assertTrue(s.sitOnGround())
+                s.haltMovement()
+                assertFalse("haltMovement while seated must clear isSwimming", s.locomotion.value.isSwimming)
+                assertTrue("haltMovement while seated must preserve isTyping", s.locomotion.value.isTyping)
+
+                // Move above water for flight & ground posture checks.
+                teleportLocal(128f, 128f, 25f)
+                val _ = s.agentPosition.awaitState(what = "above-water agentPosition") { it != null && it.z > 20f }
+
+                // 2. isFlyingSlow survives setMovement(fly = true) and haltMovement(), and clears on flight exit.
+                s.setFlying(true)
+                sim.inject(avatarAnimationPacket(sim.agent, hoverUuid, flySlowUuid, typingUuid))
+                val _ = s.locomotion.awaitState(what = "flying slow and typing") { it.isFlying && it.isFlyingSlow && it.isTyping }
+                assertEquals(AoSlot.FLY_SLOW, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 1, strafe = 0, fly = true)
+                assertTrue("setMovement(fly=true) must preserve isFlyingSlow", s.locomotion.value.isFlyingSlow)
+                assertTrue("setMovement(fly=true) must preserve isTyping", s.locomotion.value.isTyping)
+                assertEquals(AoSlot.FLY_SLOW, s.locomotion.value.detectSlot())
+
+                s.haltMovement()
+                assertTrue("haltMovement while flying must preserve isFlyingSlow", s.locomotion.value.isFlyingSlow)
+                assertTrue("haltMovement while flying must preserve isTyping", s.locomotion.value.isTyping)
+                assertEquals(AoSlot.FLY_SLOW, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 0, strafe = 0, fly = false)
+                assertFalse("Exiting flight via setMovement must clear isFlyingSlow", s.locomotion.value.isFlyingSlow)
+                assertTrue("Exiting flight must preserve isTyping", s.locomotion.value.isTyping)
+                assertEquals(AoSlot.STAND, s.locomotion.value.detectSlot())
+
+                // 3. isPreJumping survives setMovement & haltMovement, and clears when entering flight.
+                sim.inject(avatarAnimationPacket(sim.agent, preJumpUuid, typingUuid))
+                val _ = s.locomotion.awaitState(what = "preJumping") { it.isPreJumping }
+                assertEquals(AoSlot.PRE_JUMP, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 1, strafe = 0)
+                assertTrue("setMovement must preserve isPreJumping", s.locomotion.value.isPreJumping)
+                assertEquals(AoSlot.PRE_JUMP, s.locomotion.value.detectSlot())
+
+                s.haltMovement()
+                assertTrue("haltMovement must preserve isPreJumping", s.locomotion.value.isPreJumping)
+                assertEquals(AoSlot.PRE_JUMP, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 0, strafe = 0, fly = true)
+                assertFalse("Entering flight must clear isPreJumping", s.locomotion.value.isPreJumping)
+                assertTrue("Entering flight must preserve isTyping", s.locomotion.value.isTyping)
+                assertEquals(AoSlot.HOVER, s.locomotion.value.detectSlot())
+                s.setMovement(forward = 0, strafe = 0, fly = false)
+
+                // 4. isLanding survives setMovement & haltMovement, and clears when entering flight.
+                sim.inject(avatarAnimationPacket(sim.agent, landUuid, typingUuid))
+                val _ = s.locomotion.awaitState(what = "landing") { it.isLanding }
+                assertEquals(AoSlot.LAND, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 1, strafe = 0)
+                assertTrue("setMovement must preserve isLanding", s.locomotion.value.isLanding)
+                assertEquals(AoSlot.LAND, s.locomotion.value.detectSlot())
+
+                s.haltMovement()
+                assertTrue("haltMovement must preserve isLanding", s.locomotion.value.isLanding)
+                assertEquals(AoSlot.LAND, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 0, strafe = 0, fly = true)
+                assertFalse("Entering flight must clear isLanding", s.locomotion.value.isLanding)
+                s.setMovement(forward = 0, strafe = 0, fly = false)
+
+                // 5. isSoftLanding survives setMovement & haltMovement, and clears when sitting.
+                sim.inject(avatarAnimationPacket(sim.agent, softLandUuid, typingUuid))
+                val _ = s.locomotion.awaitState(what = "softLanding") { it.isSoftLanding }
+                assertEquals(AoSlot.SOFT_LAND, s.locomotion.value.detectSlot())
+
+                s.setMovement(forward = 1, strafe = 0)
+                assertTrue("setMovement must preserve isSoftLanding", s.locomotion.value.isSoftLanding)
+                assertEquals(AoSlot.SOFT_LAND, s.locomotion.value.detectSlot())
+
+                s.haltMovement()
+                assertTrue("haltMovement must preserve isSoftLanding", s.locomotion.value.isSoftLanding)
+                assertEquals(AoSlot.SOFT_LAND, s.locomotion.value.detectSlot())
+
+                assertTrue(s.sitOnGround())
+                s.haltMovement()
+                assertFalse("haltMovement while seated must clear isSoftLanding", s.locomotion.value.isSoftLanding)
+                assertTrue("haltMovement while seated must preserve isTyping", s.locomotion.value.isTyping)
+                assertEquals(AoSlot.GROUND_SIT, s.locomotion.value.detectSlot())
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
     fun teleportLocalClearsManualMovementTransientSprintAndPrimaryFireWithoutAlteringPersistentAlwaysRun() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()

@@ -15,6 +15,7 @@ data class PlanetRenderSettings(
     val antiAliasingMode: AntiAliasingMode = GraphicsPreset.RECOMMENDED.antiAliasingMode,
     val batterySaverEnabled: Boolean = false,
     val vsyncMode: VSyncMode = VSyncMode.DEFAULT,
+    val frameRateCap: FrameRateCap = FrameRateCap.DEFAULT,
     val renderEngineBackend: RenderEngineBackend = RenderEngineBackend.DEFAULT,
     val filamentGraphicsApi: FilamentGraphicsApi = FilamentGraphicsApi.DEFAULT,
 ) {
@@ -25,6 +26,7 @@ data class PlanetRenderSettings(
             preset: GraphicsPreset,
             batterySaverEnabled: Boolean = false,
             vsyncMode: VSyncMode = VSyncMode.DEFAULT,
+            frameRateCap: FrameRateCap = FrameRateCap.DEFAULT,
             renderEngineBackend: RenderEngineBackend = RenderEngineBackend.DEFAULT,
             filamentGraphicsApi: FilamentGraphicsApi = FilamentGraphicsApi.DEFAULT,
         ): PlanetRenderSettings = PlanetRenderSettings(
@@ -35,6 +37,7 @@ data class PlanetRenderSettings(
             antiAliasingMode = preset.antiAliasingMode,
             batterySaverEnabled = batterySaverEnabled,
             vsyncMode = vsyncMode,
+            frameRateCap = frameRateCap,
             renderEngineBackend = renderEngineBackend,
             filamentGraphicsApi = filamentGraphicsApi,
         )
@@ -61,9 +64,9 @@ interface PlanetRenderSurface :
     fun updateSettings(settings: PlanetRenderSettings)
 
     /** Update Picture-in-Picture state for 30 FPS pacing and dynamic resolution scaling. */
-    fun updatePictureInPictureMode(inPip: Boolean) = Unit
+    fun updatePictureInPictureMode(inPip: Boolean)
 
-    override fun trimMemory(tier: MemoryTrimTier) = Unit
+    override fun trimMemory(tier: MemoryTrimTier)
 
     /** Release all GPU/surface resources and stop frame callbacks. Idempotent. */
     fun destroy()
