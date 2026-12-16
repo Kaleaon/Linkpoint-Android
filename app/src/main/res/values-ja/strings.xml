@@ -169,6 +169,7 @@
     <string name="group_land_accounting_panel_title">グループ L$ 会計</string>
     <string name="group_land_accounting_period_current">今週</string>
     <string name="group_land_accounting_period_weeks_ago">%1$d週間前</string>
+    <string name="group_land_accounting_planning_empty">この期間の計画サマリーは読み込まれていません。</string>
     <string name="group_land_accounting_prev_period_cd">前の期間</string>
     <string name="group_land_accounting_projected_stipend">予定配当</string>
     <string name="group_land_accounting_sales_empty">この期間の取引はありません。</string>
@@ -181,10 +182,12 @@
     <string name="group_land_apply_button">適用</string>
     <string name="group_land_area_sqm">%1$s 平方メートル</string>
     <string name="group_land_contribution_invalid">0 以上の整数（平方メートル）を入力してください。</string>
+    <string name="group_land_contribution_offline">シミュレーターに接続されていません。土地貢献を更新する前に再接続してください。</string>
     <string name="group_land_contribution_saved">土地貢献の更新をシミュレーターに送信しました。</string>
     <string name="group_land_metric_available">利用可能</string>
     <string name="group_land_metric_contributed">貢献済み</string>
     <string name="group_land_metric_in_use">使用中</string>
+    <string name="group_land_offline_error">シミュレーターに接続されていません。再接続して「更新」をタップし、もう一度お試しください。</string>
     <string name="group_land_parcels_empty">このグループが所有する区画はありません。</string>
     <string name="group_land_parcels_loading">グループ区画を読み込み中…</string>
     <string name="group_land_parcels_panel_title">グループ区画</string>
@@ -276,10 +279,17 @@
     <string name="group_roles_panel_subtitle">役職の肩書き、説明、メンバー権限を管理</string>
     <string name="group_roles_panel_title">グループ役職</string>
     <string name="group_roles_this_group">このグループ</string>
+    <string name="group_search_clear_cd">グループ検索をクリア</string>
+    <string name="group_search_empty_title">「%1$s」に一致するグループはありません。</string>
     <string name="group_search_members_generic">会員検索</string>
     <plurals name="group_search_members_hint">
         <item quantity="other">%1$dメンバーを検索する…</item>
     </plurals>
+    <string name="group_search_placeholder">グループを絞り込む…</string>
+    <string name="group_search_reset_action">フィルターをクリア</string>
+    <string name="group_sort_alphabetical">名前順</string>
+    <string name="group_sort_recent_activity">最近のアクティビティ</string>
+    <string name="group_sort_unread_first">未読を先頭に</string>
     <string name="group_tab_bans">追放リスト</string>
     <string name="group_tab_land_and_money">土地と L$</string>
     <string name="group_tab_members">メンバー紹介</string>

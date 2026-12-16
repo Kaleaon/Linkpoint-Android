@@ -169,6 +169,7 @@
     <string name="group_land_accounting_panel_title">محاسبة L$ للمجموعة</string>
     <string name="group_land_accounting_period_current">الأسبوع الحالي</string>
     <string name="group_land_accounting_period_weeks_ago">قبل %1$d أسبوع</string>
+    <string name="group_land_accounting_planning_empty">لم يتم تحميل ملخص التخطيط لهذه الفترة.</string>
     <string name="group_land_accounting_prev_period_cd">الفترة السابقة</string>
     <string name="group_land_accounting_projected_stipend">العائد المتوقع</string>
     <string name="group_land_accounting_sales_empty">لا توجد معاملات لهذه الفترة.</string>
@@ -181,10 +182,12 @@
     <string name="group_land_apply_button">تطبيق</string>
     <string name="group_land_area_sqm">%1$s م²</string>
     <string name="group_land_contribution_invalid">أدخل عدداً صحيحاً من الأمتار المربعة (0 أو أكثر).</string>
+    <string name="group_land_contribution_offline">غير متصل بالمحاكي. أعد الاتصال قبل تحديث مساهمتك.</string>
     <string name="group_land_contribution_saved">تم إرسال تحديث المساهمة إلى المحاكي.</string>
     <string name="group_land_metric_available">متاح</string>
     <string name="group_land_metric_contributed">مساهم به</string>
     <string name="group_land_metric_in_use">قيد الاستخدام</string>
+    <string name="group_land_offline_error">غير متصل بالمحاكي. أعد الاتصال واضغط على «تحديث» للمحاولة مرة أخرى.</string>
     <string name="group_land_parcels_empty">لا تملك هذه المجموعة أي قطع أراضٍ.</string>
     <string name="group_land_parcels_loading">جارٍ تحميل أراضي المجموعة…</string>
     <string name="group_land_parcels_panel_title">أراضي المجموعة</string>
@@ -301,6 +304,8 @@
     <string name="group_roles_panel_subtitle">إدارة ألقاب الأدوار والأوصاف وصلاحيات الأعضاء</string>
     <string name="group_roles_panel_title">أدوار المجموعة</string>
     <string name="group_roles_this_group">هذه المجموعة</string>
+    <string name="group_search_clear_cd">مسح بحث المجموعات</string>
+    <string name="group_search_empty_title">لا توجد مجموعات تطابق «%1$s».</string>
     <string name="group_search_members_generic">فتش الأعضاء…</string>
     <plurals name="group_search_members_hint">
         <item quantity="zero">البحث في %1$d عضو…</item>
@@ -310,6 +315,11 @@
         <item quantity="many">البحث في %1$d عضوًا…</item>
         <item quantity="other">البحث في %1$d عضو…</item>
     </plurals>
+    <string name="group_search_placeholder">تصفية المجموعات…</string>
+    <string name="group_search_reset_action">مسح التصفية</string>
+    <string name="group_sort_alphabetical">أبجديًا</string>
+    <string name="group_sort_recent_activity">النشاط الأخير</string>
+    <string name="group_sort_unread_first">غير المقروءة أولاً</string>
     <string name="group_tab_bans">المحظورون</string>
     <string name="group_tab_land_and_money">الأراضي و L$</string>
     <string name="group_tab_members">الأعضاء</string>
