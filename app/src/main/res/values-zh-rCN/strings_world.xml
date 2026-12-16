@@ -97,6 +97,8 @@
     <string name="offline_grid_cached_grids_title">已缓存的网格</string>
     <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
     <string name="outfits_avatar_health_open_button">打开</string>
+    <string name="outfits_remove_folder_failed_fallback">无法脱下 %1$s</string>
+    <string name="outfits_remove_folder_success_fallback">已脱下 %1$s</string>
     <string name="planet_action_backward_cd">后退</string>
     <string name="planet_action_fly">飞行</string>
     <string name="planet_action_fly_active">飞行 ✓</string>
@@ -606,6 +608,7 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">置顶装扮</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">更新缩略图</string>
+    <string name="world_outfit_lookbook_remove">脱下</string>
     <string name="world_outfit_lookbook_search_cd">搜索装扮</string>
     <string name="world_outfit_lookbook_thumb_unavailable">没有可用于截取缩略图的视口快照。</string>
     <string name="world_outfit_lookbook_thumb_updated">已更新「%1$s」的缩略图</string>

@@ -129,6 +129,7 @@ import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
@@ -177,9 +178,10 @@ private val UuidListSaver = listSaver<List<UUID>, String>(
     restore = { saved -> saved.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() } },
 )
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryScreen(host: ViewerHost) {
+    val ctx = LocalContext.current
     val inv by host.session.inventory.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
@@ -1401,19 +1403,23 @@ fun InventoryScreen(host: ViewerHost) {
                 }
                 val outfitFolderId = tabContext.actionFolderId
                 if (wearableCountInFolder > 0 && tabContext.canWearFolderOutfit && outfitFolderId != null) {
-                    Row(
+                    val folderFallbackName = stringResource(R.string.social_info_folder_fallback)
+                    val removeFolderChipLabel = stringResource(R.string.social_info_remove_folder_chip)
+                    val removeFolderActionLabel = stringResource(R.string.social_info_remove_from_current_outfit)
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedHudChip(
                             label = "Replace ($wearableCountInFolder)",
                             icon = Icons.Filled.Checkroom,
                             active = true,
                             onClick = {
-                                val folderName = tabContext.actionFolder?.name ?: "folder"
+                                val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = true)
@@ -1436,7 +1442,7 @@ fun InventoryScreen(host: ViewerHost) {
                             label = "Add ($wearableCountInFolder)",
                             icon = Icons.Filled.Layers,
                             onClick = {
-                                val folderName = tabContext.actionFolder?.name ?: "folder"
+                                val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = false)
@@ -1454,6 +1460,33 @@ fun InventoryScreen(host: ViewerHost) {
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inventory_add_current_folder"),
+                        )
+                        ThemedHudChip(
+                            label = removeFolderChipLabel,
+                            icon = Icons.Filled.RemoveCircleOutline,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                removeFolderActionLabel,
+                                tabContext.actionFolder?.name,
+                                fallbackEntity = folderFallbackName,
+                            ),
+                            onClick = {
+                                val folderName = tabContext.actionFolder?.name ?: folderFallbackName
+                                uiScope.launch {
+                                    outfitNotice = try {
+                                        val result = host.session.removeOutfitFolderResult(outfitFolderId)
+                                        InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                                            ok.detail?.takeIf { it.isNotBlank() }
+                                                ?: ctx.getString(R.string.social_info_remove_folder_success_fallback, ok.itemCount, folderName)
+                                        }
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        e.message?.takeIf { it.isNotBlank() }
+                                            ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, folderName)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inventory_remove_current_folder"),
                         )
                     }
                 }
@@ -1730,6 +1763,23 @@ fun InventoryScreen(host: ViewerHost) {
                                 "No wearable or attachable items found in \"${folder.name}\"."
                             }
                         }
+                    }
+                }
+            },
+            onRemoveFolderOutfit = { folder ->
+                activeSheetTarget = null
+                uiScope.launch {
+                    outfitNotice = try {
+                        val result = host.session.removeOutfitFolderResult(folder.id)
+                        InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                            ok.detail?.takeIf { it.isNotBlank() }
+                                ?: ctx.getString(R.string.social_info_remove_folder_success_fallback, ok.itemCount, folder.name)
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        e.message?.takeIf { it.isNotBlank() }
+                            ?: ctx.getString(R.string.social_info_remove_folder_failed_fallback, folder.name)
                     }
                 }
             },
@@ -3101,7 +3151,7 @@ private fun ItemRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InventoryActionBottomSheet(
+internal fun InventoryActionBottomSheet(
     target: InventoryTarget,
     inv: InventoryState,
     host: ViewerHost,
@@ -3113,6 +3163,7 @@ private fun InventoryActionBottomSheet(
     onEditNotecard: (InventoryItem) -> Unit,
     onNewNotecard: (UUID) -> Unit,
     onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
+    onRemoveFolderOutfit: (InventoryFolder) -> Unit = {},
     onOpenAttachmentPicker: (InventoryItem) -> Unit,
     onOutfitNotice: (String) -> Unit,
     onOutfitError: (String) -> Unit,
@@ -3327,6 +3378,22 @@ private fun InventoryActionBottomSheet(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clickable(role = Role.Button) { onWearFolderOutfit(target.folder, false) }
                                 .testTag("inventory_sheet_add_folder"),
+                        )
+                        val removeFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
+                        SafeListItem(
+                            headlineContent = { Text(removeFolderLabel) },
+                            supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
+                            leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                        removeFolderLabel,
+                                        target.folder.name,
+                                    )
+                                }
+                                .clickable(role = Role.Button) { onRemoveFolderOutfit(target.folder) }
+                                .testTag("inventory_sheet_remove_folder"),
                         )
                     }
                     if (caps.canCreateSubfolder) {
@@ -3653,6 +3720,22 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
                                         .testTag("inventory_sheet_add_folder"),
+                                )
+                                val removeLinkedFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
+                                SafeListItem(
+                                    headlineContent = { Text(removeLinkedFolderLabel) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
+                                    leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                removeLinkedFolderLabel,
+                                                linkedFolder.name,
+                                            )
+                                        }
+                                        .clickable(role = Role.Button) { onRemoveFolderOutfit(linkedFolder) }
+                                        .testTag("inventory_sheet_remove_folder"),
                                 )
                             }
                         }

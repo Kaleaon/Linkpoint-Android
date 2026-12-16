@@ -97,6 +97,8 @@
     <string name="offline_grid_cached_grids_title">キャッシュ済みグリッド</string>
     <string name="outfits_avatar_health_card_subtitle">止まらないアニメーションの停止、スクリプト権限の取り消し、変形したスケルトンの初期化を行います</string>
     <string name="outfits_avatar_health_open_button">開く</string>
+    <string name="outfits_remove_folder_failed_fallback">%1$s を外せませんでした</string>
+    <string name="outfits_remove_folder_success_fallback">%1$s を外しました</string>
     <string name="planet_action_backward_cd">後退</string>
     <string name="planet_action_fly">飛行</string>
     <string name="planet_action_fly_active">飛行 ✓</string>
@@ -606,6 +608,7 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">アウトフィットをピン留め</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">サムネイルを更新</string>
+    <string name="world_outfit_lookbook_remove">外す</string>
     <string name="world_outfit_lookbook_search_cd">アウトフィットを検索</string>
     <string name="world_outfit_lookbook_thumb_unavailable">サムネイルを取得できるビューポートスナップショットがありません。</string>
     <string name="world_outfit_lookbook_thumb_updated">「%1$s」のサムネイルを更新しました</string>
