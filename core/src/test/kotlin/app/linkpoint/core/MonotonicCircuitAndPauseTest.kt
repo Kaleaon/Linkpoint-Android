@@ -645,20 +645,37 @@ class MonotonicCircuitAndPauseTest {
                 session.connect(login(sim.socket.localPort, sim.agent))
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
-                // Ignore the first rebound socket so probeOrReconnectAfterHandover() enters RECONNECTING,
-                // then allow the follow-up rebound socket so it transitions RECONNECTING -> CONNECTED.
-                sim.ignoreFirstClients = 1
+                // Silence FakeSim during handover so probeOrReconnectAfterHandover() deterministically
+                // enters RECONNECTING and remains there while we background the session, then re-enable
+                // replies so the follow-up rebound socket transitions RECONNECTING -> CONNECTED.
+                sim.silent = true
                 val handoverJob = sc.launch { session.probeOrReconnectAfterHandover() }
 
                 val _ = sim.awaitState(what = "2 distinct clients") { f -> f.distinctClients.takeIf { it >= 2 } }
-                // Advance monotonic clock past the first probe deadline so handover enters RECONNECTING.
-                fakeMono.addAndGet(250L)
-                val _ = session.state.awaitState(what = "RECONNECTING") { it == ConnectionState.RECONNECTING }
+                // Advance monotonic clock past the first probe deadline even if probeOrReconnectAfterHandover()
+                // captures its deadline after the rebound socket's initial packet reaches FakeSim.
+                val clockDriver = sc.launch {
+                    while (session.state.value != ConnectionState.RECONNECTING) {
+                        fakeMono.addAndGet(50L)
+                        delay(20)
+                    }
+                }
+                try {
+                    val _ = session.state.awaitState(what = "RECONNECTING") { it == ConnectionState.RECONNECTING }
+                } finally {
+                    clockDriver.cancel()
+                }
 
                 // Background while RECONNECTING (when setForeground does not arm pauseTimerJob).
+                assertEquals(ConnectionState.RECONNECTING, session.state.value)
                 session.setForeground(false)
                 assertFalse(session.inForeground.value)
                 assertFalse(session.agentPaused.value)
+
+                // Wait for the follow-up rebound socket to reach FakeSim, then reply to restore CONNECTED.
+                val _ = sim.awaitState(what = "3 distinct clients") { f -> f.distinctClients.takeIf { it >= 3 } }
+                sim.silent = false
+                sim.inject(Outgoing(Msg.CompletePingCheck, byteArrayOf(0), reliable = false))
 
                 // Wait for the follow-up rebind to succeed and restore CONNECTED.
                 handoverJob.join()
