@@ -157,6 +157,8 @@
     <string name="social_chat_model_download_body">Translating between %1$s and %2$s requires downloading an offline language pack (~%3$d MB). Translations run privately on your device.</string>
     <string name="social_chat_model_download_cancel">Cancel</string>
     <string name="social_chat_model_download_confirm">Download</string>
+    <string name="social_chat_model_download_low_storage_body">Translating between %1$s and %2$s requires an offline language pack (~%3$d MB), but free device storage is below the safety limit. Free up space or clear cached data before downloading.</string>
+    <string name="social_chat_model_download_low_storage_title">Not enough storage for language pack</string>
     <string name="social_chat_model_download_metered_body">Translating between %1$s and %2$s requires an offline language pack (~%3$d MB). Wi-Fi-only downloads are enabled and you are currently on a metered connection.</string>
     <string name="social_chat_model_download_title">Download offline language pack?</string>
     <string name="social_chat_no_notices_received_in_during">No notices received in %1$s during this session.</string>

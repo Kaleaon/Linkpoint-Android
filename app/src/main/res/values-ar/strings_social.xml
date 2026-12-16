@@ -205,6 +205,8 @@
     <string name="social_chat_model_download_body">تتطلب الترجمة بين %1$s و%2$s تنزيل حزمة لغة غير متصلة (~%3$d ميغابايت). تعمل الترجمة بخصوصية على جهازك.</string>
     <string name="social_chat_model_download_cancel">إلغاء</string>
     <string name="social_chat_model_download_confirm">تنزيل</string>
+    <string name="social_chat_model_download_low_storage_body">تتطلب الترجمة بين %1$s و%2$s حزمة لغة غير متصلة (~%3$d ميجابايت)، لكن مساحة التخزين الحرة على الجهاز أقل من الحد الآمن. حرر بعض المساحة أو امسح البيانات المخزنة مؤقتًا قبل التنزيل.</string>
+    <string name="social_chat_model_download_low_storage_title">لا توجد مساحة تخزين كافية لحزمة اللغة</string>
     <string name="social_chat_model_download_metered_body">تتطلب الترجمة بين %1$s و%2$s حزمة لغة غير متصلة (~%3$d ميغابايت). التنزيل عبر Wi-Fi فقط مفعّل وأنت حاليًا على اتصال محدود.</string>
     <string name="social_chat_model_download_title">تنزيل حزمة لغة غير متصلة؟</string>
     <string name="social_chat_no_notices_received_in_during">لم يتم استلام أي إشعارات في %1$s خلال هذه الجلسة.</string>

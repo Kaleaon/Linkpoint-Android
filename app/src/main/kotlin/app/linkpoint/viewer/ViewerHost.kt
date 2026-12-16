@@ -24,6 +24,7 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
+import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.SupportedTranslationLanguages
@@ -156,6 +157,8 @@ import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
+import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
+import app.linkpoint.viewer.chat.TranslationModelGovernance
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CameraBookmarkCodec
@@ -189,9 +192,12 @@ import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.theme.CustomTheme
+import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.ui.AppearanceDraftController
@@ -644,6 +650,7 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "shape", label = "Shape", shortLabel = "SHP", code = "04"),
                 SubViewEntry(id = "texture", label = "Texture", shortLabel = "TEX", code = "05"),
                 SubViewEntry(id = "contents", label = "Contents", shortLabel = "CNT", code = "06"),
+                SubViewEntry(id = "features", label = "Features", shortLabel = "FTR", code = "07"),
             ),
         )
 
@@ -720,6 +727,25 @@ class ViewerHost(
     private var streamingCacheRef: StreamingCacheController? = null
     private var soundControllerRef: SoundController? = null
     private var parcelAudioRef: ParcelAudioPlayer? = null
+    private var webViewStorageRef: GridWebViewStorageManager? = null
+    private var chatTranslationControllerRef: ChatTranslationController? = null
+
+    private fun queryFreeDiskBytesFor(dir: File): Long {
+        var target: File? = dir
+        while (target != null && !target.exists()) target = target.parentFile
+        val resolved = target ?: app.cacheDir
+        val androidReported = runCatching {
+            val sm = app.getSystemService(android.os.storage.StorageManager::class.java)
+            if (sm != null) {
+                sm.getAllocatableBytes(sm.getUuidForPath(resolved))
+            } else {
+                StatFs(resolved.absolutePath).availableBytes
+            }
+        }.getOrElse {
+            runCatching { StatFs(resolved.absolutePath).availableBytes }.getOrDefault(0L)
+        }
+        return if (androidReported > 0L) androidReported else resolved.usableSpace.coerceAtLeast(0L)
+    }
 
     val caches: AssetCacheManager = AssetCacheManager(
         initialRootDir = resolveCacheRoot(prefs.cacheLocationExternal),
@@ -756,24 +782,28 @@ class ViewerHost(
                 }
             }
         },
-        freeSpaceProvider = { dir ->
-            var target: File? = dir
-            while (target != null && !target.exists()) target = target.parentFile
-            val resolved = target ?: app.cacheDir
-            runCatching {
-                val sm = app.getSystemService(android.os.storage.StorageManager::class.java)
-                if (sm != null) {
-                    sm.getAllocatableBytes(sm.getUuidForPath(resolved))
-                } else {
-                    StatFs(resolved.absolutePath).availableBytes
-                }
-            }.getOrElse {
-                runCatching { StatFs(resolved.absolutePath).availableBytes }.getOrDefault(0L)
-            }
-        },
+        freeSpaceProvider = ::queryFreeDiskBytesFor,
         initialGridKey = initialGridCacheKey,
         initialBucketEnabled = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) },
         eagerScan = false,
+        externalStorageContributors = listOf(
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
+                purgePriority = 0,
+                bytesUsedProvider = { webViewStorageRef?.cachedStorageBytes() ?: 0L },
+                reclaimer = { bytesToFree ->
+                    webViewStorageRef?.reclaimInactiveProfiles(bytesToFree) ?: PurgeResult()
+                },
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
+                purgePriority = 1,
+                bytesUsedProvider = { chatTranslationControllerRef?.cachedStorageBytes() ?: 0L },
+                reclaimer = { bytesToFree ->
+                    chatTranslationControllerRef?.reclaimUnusedLanguagePacksBlocking(bytesToFree) ?: PurgeResult()
+                },
+            ),
+        ),
     )
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
@@ -792,7 +822,11 @@ class ViewerHost(
     private val gridCacheMutex = Mutex()
 
     /** Per-grid AndroidX WebKit profile manager isolating WebView cookies, DOM storage, and HTTP cache. */
-    val webViewStorage: GridWebViewStorageManager = GridWebViewStorageManager(initialGridKey = initialGridCacheKey)
+    val webViewStorage: GridWebViewStorageManager = GridWebViewStorageManager(
+        initialGridKey = initialGridCacheKey,
+        maxProfiles = prefs.deviceTierDefaults.maxWebViewProfiles,
+        context = app,
+    ).also { webViewStorageRef = it }
 
     val streamingCache: StreamingCacheController = StreamingCacheController(
         context = app,
@@ -820,7 +854,7 @@ class ViewerHost(
         onOverviewChanged = { overview -> cacheOverview.value = overview },
     )
     val backgroundCacheTelemetry = backgroundCache.telemetry
-    val savedPasswordCount = MutableStateFlow(prefs.savedPasswordCount())
+    val savedPasswordCount = MutableStateFlow(0)
     val biometricPaymentConfirmEnabled = MutableStateFlow(prefs.biometricPaymentConfirmEnabled)
     val biometricPaymentThresholdLinden = MutableStateFlow(prefs.biometricPaymentThresholdLinden)
     val biometricSavedAccountUnlockEnabled = MutableStateFlow(prefs.biometricSavedAccountUnlockEnabled)
@@ -1294,8 +1328,21 @@ class ViewerHost(
     val chatTranslationLocalAuto = MutableStateFlow(prefs.chatTranslationLocalAuto)
     val chatTranslationAutoThreadIds = MutableStateFlow(prefs.chatTranslationAutoThreadIds)
     val chatTranslationWifiOnly = MutableStateFlow(prefs.chatTranslationWifiOnly)
+    private val translationModelGovernance = TranslationModelGovernance(
+        targetLanguageProvider = { chatTranslationTargetLanguage.value },
+        maxModelsProvider = { prefs.deviceTierDefaults.maxTranslationModels },
+        freeDiskBytesProvider = { queryFreeDiskBytesFor(app.filesDir) },
+        minFreeDiskBytesProvider = {
+            maxOf(
+                caches.diskSpacePolicy().minFreeDiskBytes,
+                prefs.deviceTierDefaults.minFreeDiskForModelDownloadMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
+            )
+        },
+        lruStore = SharedPreferencesTranslationModelLruStore.fromContext(app),
+        modelDirectoriesProvider = { TranslationModelGovernance.defaultModelDirectories(app) },
+    )
     val chatTranslationController = ChatTranslationController(
-        engine = MlKitChatTranslationEngine(),
+        engine = MlKitChatTranslationEngine(governance = translationModelGovernance),
         scope = scope,
         targetLanguageProvider = { chatTranslationTargetLanguage.value },
         wifiOnlyProvider = { chatTranslationWifiOnly.value },
@@ -1305,7 +1352,8 @@ class ViewerHost(
                 cm?.isActiveNetworkMetered ?: false
             }.getOrDefault(false)
         },
-    )
+        governance = translationModelGovernance,
+    ).also { chatTranslationControllerRef = it }
     val chatLogStore = ChatLogStore(
         rootDir = File(app.filesDir, "chat_logs"),
         maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes,
@@ -1362,6 +1410,9 @@ class ViewerHost(
     )
     val unpackProgress: StateFlow<UnpackProgressState> = boxUnpackCoordinator.unpackProgress
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
+    val customTheme: MutableStateFlow<CustomTheme?> = MutableStateFlow(
+        CustomThemeCodec.parsePersistedOrNull(prefs.customThemeJson),
+    )
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
         AppLocaleController.readInitialTag(app, prefs),
@@ -1433,8 +1484,8 @@ class ViewerHost(
     /** Configurable GPU texture VRAM budget in MB (default 256 MB). */
     val vramBudgetMb = MutableStateFlow(prefs.vramBudgetMb)
 
-    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
-    val maxTextureDimension = MutableStateFlow(prefs.maxTextureDimension)
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, capped by memory tier). */
+    val maxTextureDimension = MutableStateFlow(textures.maxDimension)
 
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
@@ -2300,8 +2351,9 @@ class ViewerHost(
     val mcpPublicEndpointUrl = MutableStateFlow(prefs.mcpPublicEndpointUrl)
     val mcpRelayUrl = MutableStateFlow(prefs.mcpRelayUrl)
     val mcpPort = MutableStateFlow(prefs.mcpPort)
-    val mcpBearerToken = MutableStateFlow(prefs.mcpBearerToken)
-    val mcpRelayToken = MutableStateFlow(prefs.mcpRelayToken)
+    internal val mcpTokensMutex = Mutex()
+    val mcpBearerToken = MutableStateFlow("")
+    val mcpRelayToken = MutableStateFlow("")
 
     /** Live UI navigation & overlay telemetry + remote automation triggers for MCP App Control. */
     val activeAppTab = MutableStateFlow("CHAT")
@@ -2336,6 +2388,12 @@ class ViewerHost(
         }
         systemAudioPolicyGate.startObserving()
         systemAudioPolicyGate.warmUpAsync()
+        val _ = scope.launch(Dispatchers.IO) {
+            savedPasswordCount.value = prefs.savedPasswordCount()
+        }
+        if (prefs.mcpEnabled) {
+            ensureMcpTokensLoadedAsync()
+        }
         val _ = scope.launch(Dispatchers.IO) {
             val activeStagedPath = (pendingInboundUpload.value as? PendingInboundUpload.StagedImage)?.filePath
             val _ = InboundShareStager.cleanupStaleFiles(app.cacheDir, keepFilePath = activeStagedPath)
@@ -3796,6 +3854,8 @@ class ViewerHost(
 
     fun refreshCacheOverview() {
         scope.launch(Dispatchers.IO) {
+            val _ = webViewStorage.refreshStorageSnapshot()
+            val _ = chatTranslationController.refreshStorageSnapshot()
             cacheOverview.value = caches.overview()
         }
     }
@@ -4036,6 +4096,8 @@ class ViewerHost(
             clearInMemoryAssetCaches(clearStagedSoundFiles = true)
             caches.clearAllGrids()
             prefs.clearAllGridSessionCaches()
+            val _ = chatTranslationController.clearNonTargetLanguagePacks()
+            val _ = webViewStorage.refreshStorageSnapshot()
             recentTeleportLocations.value = emptyList()
             lastSyncedMaturityRating.value = ""
             cachedFavoritesRevision.value += 1L
@@ -4049,7 +4111,8 @@ class ViewerHost(
      * Checks [AssetCacheManager.activeGridKey] inside [Dispatchers.IO] so UI callers never block
      * on `AssetCacheManager.lock` while another deletion is running: clears the active grid via
      * [clearActiveGridCachesOnIo] when [gridKey] matches the active grid, or deletes only the
-     * inactive grid directory and its session caches without disturbing active caches or media otherwise.
+     * inactive grid directory, its WebView profile, and its session caches without disturbing
+     * active caches or media otherwise.
      */
     fun clearGridCache(gridKey: String) {
         val targetKey = GridCacheKey.sanitize(gridKey)
@@ -4063,6 +4126,7 @@ class ViewerHost(
             }
             caches.clearGrid(targetKey)
             prefs.clearGridSessionCaches(targetKey)
+            val _ = webViewStorage.refreshStorageSnapshot()
             cacheOverview.value = caches.overview()
         }
     }
@@ -5086,7 +5150,49 @@ class ViewerHost(
         val resolved = Palettes.byKey(key).key
         prefs.paletteKey = resolved
         palette.value = resolved
+        if (customTheme.value != null || prefs.customThemeJson.isNotBlank()) {
+            prefs.customThemeJson = ""
+            customTheme.value = null
+        }
         layoutPackController.updatePalette(resolved)
+    }
+
+    /** Updates the in-memory custom theme immediately for live preview across the app. */
+    fun setCustomThemePreview(theme: CustomTheme?) {
+        customTheme.value = theme?.copy(
+            version = CustomThemeCodec.SCHEMA_VERSION,
+            active = true,
+            name = theme.name.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
+        )
+    }
+
+    /** Persists [theme] to [Prefs] as version 1 JSON and activates it immediately. */
+    fun saveCustomTheme(theme: CustomTheme) {
+        val normalized = theme.copy(
+            version = CustomThemeCodec.SCHEMA_VERSION,
+            active = true,
+            name = CustomThemeCodec.normalizeThemeName(theme.name),
+        )
+        prefs.customThemeJson = CustomThemeCodec.toJsonString(normalized, pretty = false)
+        customTheme.value = normalized
+    }
+
+    /**
+     * Validates and imports a version 1 custom theme JSON string.
+     * Fails closed on invalid/oversized/unsupported payloads, leaving the active theme intact.
+     */
+    fun importCustomThemeJson(json: String): ThemeValidationResult {
+        val validation = CustomThemeCodec.validateThemeJson(json)
+        if (validation.valid && validation.theme != null) {
+            saveCustomTheme(validation.theme)
+        }
+        return validation
+    }
+
+    /** Clears any active custom theme override and restores the selected base palette. */
+    fun resetCustomTheme() {
+        prefs.customThemeJson = ""
+        customTheme.value = null
     }
 
     fun setLayout(key: String) {
@@ -5303,10 +5409,10 @@ class ViewerHost(
     }
 
     internal fun applyMaxTextureDimension(dimension: Int) {
-        maxTextureDimension.value = dimension
         val prev = textures.maxDimension
         textures.updateMaxDimension(dimension)
         val current = textures.maxDimension
+        maxTextureDimension.value = current
         val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, current)
         if (prev != current) {
             val _ = activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
@@ -5766,6 +5872,27 @@ class ViewerHost(
     }
 
     // ---- Local & Internet MCP Server Control & Safety (delegated to ViewerHostMcpController) ----
+    suspend fun ensureMcpTokensLoaded() {
+        if (mcpBearerToken.value.isNotEmpty() && mcpRelayToken.value.isNotEmpty()) return
+        withContext(Dispatchers.IO) {
+            mcpTokensMutex.withLock {
+                if (mcpBearerToken.value.isEmpty()) {
+                    mcpBearerToken.value = prefs.mcpBearerToken
+                }
+                if (mcpRelayToken.value.isEmpty()) {
+                    mcpRelayToken.value = prefs.mcpRelayToken
+                }
+            }
+        }
+    }
+
+    fun ensureMcpTokensLoadedAsync() {
+        if (mcpBearerToken.value.isNotEmpty() && mcpRelayToken.value.isNotEmpty()) return
+        val _ = scope.launch(Dispatchers.IO) {
+            ensureMcpTokensLoaded()
+        }
+    }
+
     fun setMcpServerEnabled(enabled: Boolean) = mcpController.setMcpServerEnabled(enabled)
 
     fun setMcpAccessScope(scopeMode: McpAccessScope) = mcpController.setMcpAccessScope(scopeMode)

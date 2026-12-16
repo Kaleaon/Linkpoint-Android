@@ -41,8 +41,11 @@ import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
+import app.linkpoint.core.scene.LightImageParams
+import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaEntry
@@ -52,6 +55,9 @@ import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrameEvent
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
+import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PARAMS_LIGHT
+import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
@@ -1715,6 +1721,7 @@ class ViewerSession(
     private val inventoryLinkCallbackId = java.util.concurrent.atomic.AtomicInteger(1)
     internal var udpLinkReplyTimeoutMs: Long = 3_000L
     internal var udpFolderFetchTimeoutMs: Long = 15_000L
+    internal var folderFetchCapWaitTimeoutMs: Long = 5_000L
     internal var rlvaCofSyncTimeoutMs: Long = 1_000L
     internal var udpInventoryCreateTimeoutMs: Long = 1_500L
     internal var udpInventoryUpdateTimeoutMs: Long = 1_500L
@@ -10512,10 +10519,8 @@ class ViewerSession(
         val unloadedIds = folderIds.distinct().filter { it !in loaded }
         if (unloadedIds.isEmpty()) return true
         if (_state.value != ConnectionState.CONNECTED) return false
-        if (_capabilities.value.isEmpty() && capsJob?.isActive == true) {
-            withTimeoutOrNull(3_000L) {
-                _capabilities.first { it.isNotEmpty() }
-            }
+        if (_capabilities.value.isEmpty()) {
+            awaitCapabilitiesIfPending(timeoutMs = minOf(3_000L, folderFetchCapWaitTimeoutMs))
         }
         if ("FetchInventoryDescendents2" !in _capabilities.value) return false
         return try {
@@ -14069,15 +14074,66 @@ class ViewerSession(
                 }
             }
             val selfObj = scene.findByFullId(agentId)
+            val sceneOnlyLocalIdsToDetach = ArrayList<Long>()
+            val sceneOnlySeenLocalIds = HashSet<Long>()
+            val sceneOnlyRlvaReleaseIds = LinkedHashSet<UUID>()
+            val sceneOnlyExcludedItemIds = HashSet<UUID>()
+            val sceneOnlyDetachedTrackerIds = LinkedHashSet<UUID>()
             if (selfObj != null) {
                 val liveAttachments = scene.bodyAttachmentsOf(selfObj.localId) + scene.wornHudCandidates(selfObj.localId)
                 for (obj in liveAttachments) {
-                    val attachItemId = obj.attachItemId ?: continue
-                    if (attachItemId == Messages.NULL_UUID) continue
+                    if (obj.parentId != selfObj.localId || obj.attachmentPoint <= 0) continue
+                    val attachItemId = obj.attachItemId?.takeUnless { it == Messages.NULL_UUID }
+                    if (obj.isTemporaryOnRez || attachItemId == null) {
+                        val objFullId = obj.fullId?.takeUnless { it == Messages.NULL_UUID }
+                        if (objFullId != null) {
+                            sceneOnlyExcludedItemIds += objFullId
+                            activeInv.findItem(objFullId)?.let { sceneOnlyExcludedItemIds += activeInv.linkTargetId(it) }
+                        }
+                        if (attachItemId != null) {
+                            sceneOnlyExcludedItemIds += attachItemId
+                            activeInv.findItem(attachItemId)?.let { sceneOnlyExcludedItemIds += activeInv.linkTargetId(it) }
+                        }
+                        if (attachmentRlvaGate.canDetachSceneObject(obj.localId).isAllowed) {
+                            if (sceneOnlySeenLocalIds.add(obj.localId)) {
+                                sceneOnlyLocalIdsToDetach.add(obj.localId)
+                                sceneOnlyRlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(obj, obj))
+                                if (objFullId != null) {
+                                    sceneOnlyDetachedTrackerIds.addAll(expandAttachmentItemIds(setOf(objFullId)))
+                                }
+                                if (attachItemId != null) {
+                                    sceneOnlyDetachedTrackerIds.addAll(expandAttachmentItemIds(setOf(attachItemId)))
+                                }
+                            }
+                        }
+                        continue
+                    }
                     val targetId = activeInv.findItem(attachItemId)?.let { activeInv.linkTargetId(it) } ?: attachItemId
                     if (targetId != Messages.NULL_UUID && targetId !in incomingTargetIds) {
                         attachmentsToDetach += targetId
                     }
+                }
+            }
+            if (sceneOnlyExcludedItemIds.isNotEmpty()) {
+                attachmentsToDetach.removeAll(sceneOnlyExcludedItemIds)
+            }
+            if (sceneOnlyLocalIdsToDetach.isNotEmpty()) {
+                val c = circuit!!
+                for (chunk in chunkObjectDetachIds(sceneOnlyLocalIdsToDetach)) {
+                    c.send(Messages.objectDetach(agentId, sessionId, chunk))
+                }
+                if (sceneOnlyDetachedTrackerIds.isNotEmpty()) {
+                    attachmentStateReconciler.recordDetach(
+                        sceneOnlyDetachedTrackerIds,
+                        recordOptimisticCofRemoval = false,
+                    )
+                }
+                for (id in sceneOnlyRlvaReleaseIds) {
+                    rlva.releaseObject(id)
+                }
+                if (rlva.enabled) {
+                    _rlvaRestrictions.value = rlva.activeRestrictions()
+                    _rlvaVisionSphere.value = rlva.visionSphereState()
                 }
             }
             for (detachTargetId in attachmentsToDetach) {
@@ -16369,6 +16425,7 @@ class ViewerSession(
         val sceneLocalIdsToDetach = ArrayList<Long>()
         val sceneSeenLocalIds = HashSet<Long>()
         val sceneResolvedItemIds = HashSet<UUID>()
+        val tempSceneItemIds = HashSet<UUID>()
         val lockedItemIds = HashSet<UUID>()
         val skippedHudItemIds = HashSet<UUID>()
         val detachedTargetIds = LinkedHashSet<UUID>()
@@ -16391,13 +16448,20 @@ class ViewerSession(
                 }
                 if (sceneSeenLocalIds.add(hud.localId)) {
                     sceneLocalIdsToDetach.add(hud.localId)
-                    hud.attachItemId?.let {
-                        sceneResolvedItemIds.add(it)
-                        detachedTargetIds.add(it)
-                    }
-                    hud.fullId?.let {
-                        sceneResolvedItemIds.add(it)
-                        detachedTargetIds.add(it)
+                    if (hud.isTemporaryOnRez) {
+                        hud.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let {
+                            tempSceneItemIds.add(it)
+                            rlvaReleaseIds.add(it)
+                        }
+                    } else {
+                        hud.attachItemId?.let {
+                            sceneResolvedItemIds.add(it)
+                            detachedTargetIds.add(it)
+                        }
+                        hud.fullId?.let {
+                            sceneResolvedItemIds.add(it)
+                            detachedTargetIds.add(it)
+                        }
                     }
                     rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(hud, hud))
                 }
@@ -16414,13 +16478,20 @@ class ViewerSession(
                 }
                 if (sceneSeenLocalIds.add(obj.localId)) {
                     sceneLocalIdsToDetach.add(obj.localId)
-                    obj.attachItemId?.let {
-                        sceneResolvedItemIds.add(it)
-                        detachedTargetIds.add(it)
-                    }
-                    obj.fullId?.let {
-                        sceneResolvedItemIds.add(it)
-                        detachedTargetIds.add(it)
+                    if (obj.isTemporaryOnRez) {
+                        obj.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let {
+                            tempSceneItemIds.add(it)
+                            rlvaReleaseIds.add(it)
+                        }
+                    } else {
+                        obj.attachItemId?.let {
+                            sceneResolvedItemIds.add(it)
+                            detachedTargetIds.add(it)
+                        }
+                        obj.fullId?.let {
+                            sceneResolvedItemIds.add(it)
+                            detachedTargetIds.add(it)
+                        }
                     }
                     rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(obj, obj))
                 }
@@ -16441,6 +16512,9 @@ class ViewerSession(
                     isWearableItem(item, inv) ||
                     isBodyPartItem(item, inv)
                 ) {
+                    continue
+                }
+                if (item.id in tempSceneItemIds || targetId in tempSceneItemIds) {
                     continue
                 }
                 if (item.id in sceneResolvedItemIds || targetId in sceneResolvedItemIds) {
@@ -16486,7 +16560,12 @@ class ViewerSession(
             c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         }
 
-        attachmentStateReconciler.recordDetach(detachedTargetIds, recordOptimisticCofRemoval = cofId != null)
+        if (detachedTargetIds.isNotEmpty()) {
+            attachmentStateReconciler.recordDetach(detachedTargetIds, recordOptimisticCofRemoval = cofId != null)
+        }
+        if (tempSceneItemIds.isNotEmpty()) {
+            attachmentStateReconciler.recordDetach(tempSceneItemIds, recordOptimisticCofRemoval = false)
+        }
         for (id in rlvaReleaseIds) {
             rlva.releaseObject(id)
         }
@@ -16495,12 +16574,14 @@ class ViewerSession(
             _rlvaVisionSphere.value = rlva.visionSphereState()
         }
 
-        if (cofId != null && detachedTargetIds.isNotEmpty()) {
-            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                val _ = cofCoordinator.removeLinksMatching(cofId, detachedTargetIds)
+        if (detachedTargetIds.isNotEmpty()) {
+            if (cofId != null) {
+                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                    val _ = cofCoordinator.removeLinksMatching(cofId, detachedTargetIds)
+                }
+            } else {
+                syncAppearanceToGrid()
             }
-        } else {
-            syncAppearanceToGrid()
         }
 
         val itemWord = if (detachedCount == 1) "attachment" else "attachments"
@@ -16622,6 +16703,7 @@ class ViewerSession(
         val obj = scene.get(localId)
         val root = obj?.let { scene.attachmentRoot(it) } ?: obj
         val targetLocalId = root?.localId ?: localId
+        val isTemporary = root?.isTemporaryOnRez == true || obj?.isTemporaryOnRez == true
         val detachDecision = attachmentRlvaGate.canDetachSceneObject(localId, attachmentPointName)
         if (detachDecision is AttachmentRlvaGate.Decision.Blocked) {
             _notices.tryEmit(ViewerNotice.Error(detachDecision.reason))
@@ -16632,14 +16714,16 @@ class ViewerSession(
         attachmentRlvaGate.releaseDetachedSceneObject(obj, root)
         if (attachItemId != null) {
             val idsToClear = expandAttachmentItemIds(setOf(attachItemId))
-            attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = true)
+            attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = !isTemporary)
             for (id in idsToClear) {
                 rlva.releaseObject(id)
             }
-            val cofId = currentOutfitFolderId()
-            if (cofId != null) {
-                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                    val _ = cofCoordinator.removeLinksMatching(cofId, idsToClear)
+            if (!isTemporary) {
+                val cofId = currentOutfitFolderId()
+                if (cofId != null) {
+                    appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                        val _ = cofCoordinator.removeLinksMatching(cofId, idsToClear)
+                    }
                 }
             }
         }
@@ -16725,7 +16809,18 @@ class ViewerSession(
         for (event in events) {
             when (event) {
                 is SceneStore.AttachmentLifecycleEvent.Attached -> {
-                    val attachItemId = event.attachItemId
+                    if (event.isTemporary) {
+                        val provisionalIds = LinkedHashSet<UUID>()
+                        event.fullId?.takeUnless { it == Messages.NULL_UUID }?.let { provisionalIds.add(it) }
+                        event.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let {
+                            provisionalIds.addAll(expandAttachmentItemIds(setOf(it)))
+                        }
+                        if (provisionalIds.isNotEmpty()) {
+                            attachmentStateReconciler.onSimulatorDetached(provisionalIds)
+                        }
+                        continue
+                    }
+                    val attachItemId = event.attachItemId ?: continue
                     attachmentStateReconciler.onSimulatorAttached(
                         attachItemId = attachItemId,
                         fullId = event.fullId,
@@ -16762,7 +16857,26 @@ class ViewerSession(
 
                 is SceneStore.AttachmentLifecycleEvent.Detached -> {
                     if (!canMutateCof) continue
-                    val attachItemId = event.attachItemId
+                    if (event.isTemporary) {
+                        val stillWornBySelf = event.fullId?.let { fullId ->
+                            scene.findByFullId(fullId)?.let { it.parentId == ownerLocalId && it.attachmentPoint > 0 }
+                        } == true
+                        if (stillWornBySelf) continue
+                        val idsToClear = LinkedHashSet<UUID>()
+                        event.fullId?.takeUnless { it == Messages.NULL_UUID }?.let { idsToClear.add(it) }
+                        event.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let {
+                            idsToClear.addAll(expandAttachmentItemIds(setOf(it)))
+                        }
+                        if (idsToClear.isNotEmpty()) {
+                            attachmentStateReconciler.onSimulatorDetached(idsToClear)
+                            for (id in idsToClear) {
+                                rlva.releaseObject(id)
+                            }
+                        }
+                        rlvaChanged = true
+                        continue
+                    }
+                    val attachItemId = event.attachItemId ?: continue
                     val stillWornBySelf = scene.findByAttachItemId(attachItemId, ownerLocalId = ownerLocalId)?.let {
                         it.parentId == ownerLocalId && it.attachmentPoint > 0
                     } == true
@@ -19093,6 +19207,134 @@ class ViewerSession(
         val mediaUrl = scene.get(localId)?.mediaVersion.orEmpty()
         circuit!!.send(Messages.objectImage(agentId, sessionId, localId, textureEntry.serialize(), mediaUrl))
         scene.updateObjectLocal(localId) { it.copy(textures = textureEntry) }
+    }
+
+    /**
+     * Enable, update, or clear an object's point light (`ObjectExtraParams`, Low 99,
+     * `PARAMS_LIGHT = 0x20`) and optimistically update [SceneStore].
+     */
+    fun updateObjectLight(localId: Long, params: LightParams?) {
+        requireConnected()
+        val payload = params?.encode() ?: ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = PARAMS_LIGHT,
+                paramInUse = params != null,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(light = params) }
+    }
+
+    /**
+     * Enable, update, or clear an object's light projector (`ObjectExtraParams`, Low 99,
+     * `PARAMS_LIGHT_IMAGE = 0x40`) and optimistically update [SceneStore].
+     */
+    fun updateObjectLightImage(localId: Long, params: LightImageParams?) {
+        requireConnected()
+        val active = params?.takeIf { it.isSpotlight }
+        val payload = active?.encode() ?: ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = PARAMS_LIGHT_IMAGE,
+                paramInUse = active != null,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(lightImage = active) }
+    }
+
+    /**
+     * Enable, update, or clear an object's flexible path (`ObjectExtraParams`, Low 99,
+     * `PARAMS_FLEXIBLE = 0x10`) and optimistically update [SceneStore].
+     */
+    fun updateObjectFlexible(localId: Long, params: FlexibleParams?) {
+        requireConnected()
+        val payload = params?.encode() ?: ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = FlexibleParams.EXTRA_PARAM_FLEXIBLE,
+                paramInUse = params != null,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) {
+            it.copy(
+                hasFlexible = params != null,
+                flexible = params,
+            )
+        }
+    }
+
+    /**
+     * Fetches an object's physics shape type and physical properties via the optional
+     * `GetObjectPhysicsData` capability. Returns `null` gracefully when disconnected,
+     * when the grid/region does not expose `GetObjectPhysicsData` (e.g. OpenSim/LocalGrid),
+     * or when the request fails.
+     */
+    suspend fun requestObjectPhysicsData(objectId: UUID): ObjectPhysicsData? {
+        val capUrl = _capabilities.value["GetObjectPhysicsData"]?.takeIf { it.isNotBlank() }
+            ?: return null
+        val payload = Llsd.toXml(mapOf("object_ids" to listOf(objectId))).toByteArray(Charsets.UTF_8)
+        val resp = try {
+            http.post(
+                url = capUrl,
+                body = payload,
+                contentType = "application/llsd+xml",
+                headers = mapOf("Accept" to "application/llsd+xml"),
+                timeoutMs = 15_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        if (resp.status !in 200..299 || resp.body.isEmpty()) return null
+        val parsed = runCatching {
+            ObjectPhysicsData.parseFromLlsdResponse(Llsd.parseXml(resp.body), objectId)
+        }.getOrNull() ?: return null
+        scene.findByFullId(objectId)?.let { existing ->
+            scene.updateObjectLocal(existing.localId) { it.copy(physicsData = parsed) }
+        }
+        return parsed
+    }
+
+    /**
+     * Updates an object's physics shape type and extra physics properties via `ObjectFlagUpdate`
+     * (`Low 94`) with an `ExtraPhysics` block while preserving the object's existing
+     * `Physical`, `Temporary`, `Phantom`, and `Shadows` flags.
+     */
+    fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) {
+        requireConnected()
+        val clamped = physics.clamped()
+        val flags = scene.get(localId)?.updateFlags ?: 0L
+        val usePhysics = (flags and 0x00000001L) != 0L
+        val isTemporary = (flags and 0x00000010L) != 0L
+        val isPhantom = (flags and 0x00000400L) != 0L
+        val castShadows = (flags and 0x00800000L) != 0L
+        circuit!!.send(
+            Messages.objectFlagUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                usePhysics = usePhysics,
+                isTemporary = isTemporary,
+                isPhantom = isPhantom,
+                castShadows = castShadows,
+                extraPhysics = clamped,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(physicsData = clamped) }
     }
 
     fun requestTaskInventory(localId: Long) {
@@ -22046,6 +22288,37 @@ class ViewerSession(
     }
 
     /**
+     * Wait briefly for an in-flight region capability fetch (`startCaps`) when [_capabilities] is
+     * empty (for example immediately after login/reconnect or a region teleport) so folder fetches
+     * use `FetchInventoryDescendents2` instead of prematurely falling back to UDP.
+     */
+    private suspend fun awaitCapabilitiesIfPending(timeoutMs: Long = folderFetchCapWaitTimeoutMs) {
+        if (timeoutMs <= 0L || _capabilities.value.isNotEmpty()) return
+        val _ = withTimeoutOrNull(timeoutMs) {
+            while (_capabilities.value.isEmpty()) {
+                val activeCapsJob = synchronized(capsJobLock) { capsJob } ?: break
+                if (!activeCapsJob.isActive) break
+                val ready = CompletableDeferred<Unit>()
+                val completionHandle = activeCapsJob.invokeOnCompletion {
+                    val _ = ready.complete(Unit)
+                }
+                val collectorJob = scope.launch(Dispatchers.Unconfined) {
+                    val _ = _capabilities.first { it.isNotEmpty() }
+                    val _ = ready.complete(Unit)
+                }
+                try {
+                    ready.await()
+                } finally {
+                    completionHandle.dispose()
+                    collectorJob.cancel()
+                }
+                val currentCapsJob = synchronized(capsJobLock) { capsJob }
+                if (currentCapsJob === activeCapsJob) break
+            }
+        }
+    }
+
+    /**
      * Fetch the contents of one or more inventory folders through the region's
      * `FetchInventoryDescendents2` (or `FetchLibDescendents2` for Library folders) capability,
      * batching up to [INVENTORY_FETCH_BATCH_SIZE] deduplicated folders per POST request.
@@ -22064,6 +22337,9 @@ class ViewerSession(
             val semaphore = Semaphore(INVENTORY_FETCH_CONCURRENCY)
             for ((isLibrary, groupIds) in groups) {
                 if (groupIds.isEmpty()) continue
+                if (folderFetchCap(isLibrary) == null) {
+                    awaitCapabilitiesIfPending()
+                }
                 val cap = folderFetchCap(isLibrary)
                 if (cap == null) {
                     for (folderId in groupIds) {
@@ -22076,8 +22352,9 @@ class ViewerSession(
                     chunks.map { chunk ->
                         async {
                             semaphore.withPermit {
+                                val chunkCap = folderFetchCap(isLibrary) ?: cap
                                 chunk to fetchAndParseInventoryFolderBatch(
-                                    cap = cap,
+                                    cap = chunkCap,
                                     requestedIds = chunk,
                                     throwOnSingleBadFolder = chunk.size == 1,
                                     isLibrary = isLibrary,
@@ -22110,8 +22387,9 @@ class ViewerSession(
                         retryIds.map { missingId ->
                             async {
                                 semaphore.withPermit {
+                                    val retryCap = folderFetchCap(isLibrary) ?: cap
                                     missingId to fetchAndParseInventoryFolderBatch(
-                                        cap = cap,
+                                        cap = retryCap,
                                         requestedIds = listOf(missingId),
                                         throwOnSingleBadFolder = true,
                                         isLibrary = isLibrary,
@@ -22192,6 +22470,9 @@ class ViewerSession(
                         val semaphore = Semaphore(INVENTORY_FETCH_CONCURRENCY)
                         for ((isLibrary, groupIds) in listOf(false to personalIds, true to libraryIds)) {
                             if (groupIds.isEmpty()) continue
+                            if (folderFetchCap(isLibrary) == null) {
+                                awaitCapabilitiesIfPending()
+                            }
                             val cap = folderFetchCap(isLibrary)
                             if (cap == null) {
                                 for (folderId in groupIds) {
@@ -22204,8 +22485,9 @@ class ViewerSession(
                                     chunks.map { chunk ->
                                         async {
                                             semaphore.withPermit {
+                                                val chunkCap = folderFetchCap(isLibrary) ?: cap
                                                 fetchAndParseInventoryFolderBatch(
-                                                    cap = cap,
+                                                    cap = chunkCap,
                                                     requestedIds = chunk,
                                                     throwOnSingleBadFolder = false,
                                                     isLibrary = isLibrary,
@@ -22386,6 +22668,7 @@ class ViewerSession(
         requestedIds: List<UUID>,
         throwOnSingleBadFolder: Boolean = false,
         isLibrary: Boolean = false,
+        allowCapRefreshRetry: Boolean = true,
     ): Pair<InventoryBatchFetchResult, ParsedFolderBatch?> {
         val inv = _inventory.value
         val folderRequests = requestedIds.map { folderId ->
@@ -22412,7 +22695,21 @@ class ViewerSession(
                     requestedIds = requestedIds,
                     throwOnSingleBadFolder = throwOnSingleBadFolder,
                     isLibrary = false,
+                    allowCapRefreshRetry = allowCapRefreshRetry,
                 )
+            }
+            if (allowCapRefreshRetry) {
+                awaitCapabilitiesIfPending()
+                val refreshedCap = folderFetchCap(isLibrary)
+                if (refreshedCap != null && refreshedCap != cap) {
+                    return fetchAndParseInventoryFolderBatch(
+                        cap = refreshedCap,
+                        requestedIds = requestedIds,
+                        throwOnSingleBadFolder = throwOnSingleBadFolder,
+                        isLibrary = isLibrary,
+                        allowCapRefreshRetry = false,
+                    )
+                }
             }
             for (folderId in requestedIds) {
                 fetchInventoryFolderViaUdp(folderId)
@@ -22426,7 +22723,21 @@ class ViewerSession(
                     requestedIds = requestedIds,
                     throwOnSingleBadFolder = throwOnSingleBadFolder,
                     isLibrary = false,
+                    allowCapRefreshRetry = allowCapRefreshRetry,
                 )
+            }
+            if (allowCapRefreshRetry) {
+                awaitCapabilitiesIfPending()
+                val refreshedCap = folderFetchCap(isLibrary)
+                if (refreshedCap != null && refreshedCap != cap) {
+                    return fetchAndParseInventoryFolderBatch(
+                        cap = refreshedCap,
+                        requestedIds = requestedIds,
+                        throwOnSingleBadFolder = throwOnSingleBadFolder,
+                        isLibrary = isLibrary,
+                        allowCapRefreshRetry = false,
+                    )
+                }
             }
             for (folderId in requestedIds) {
                 fetchInventoryFolderViaUdp(folderId)

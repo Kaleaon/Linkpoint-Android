@@ -400,6 +400,7 @@
     <string name="inventory_properties_perm_copy">نسخ</string>
     <string name="inventory_properties_perm_modify">تعديل</string>
     <string name="inventory_properties_perm_transfer">التحويل</string>
+    <string name="inventory_properties_readonly_notice">للقراءة فقط: لا يمكن تعديل عناصر المكتبة.</string>
     <string name="inventory_properties_sale_contents">المحتويات</string>
     <string name="inventory_properties_sale_copy">نسخ</string>
     <string name="inventory_properties_sale_none">ليس للبيع</string>

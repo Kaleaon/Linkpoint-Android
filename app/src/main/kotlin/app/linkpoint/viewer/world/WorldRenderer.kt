@@ -1581,6 +1581,7 @@ class WorldRenderer(
 
     private var lastStructuralVersion = -1L
     private var lastMaterialCompletionVersion = -1L
+    private var lastLegacyMaterialCompletionVersion = -1L
     private var lastSync = 0L
     private var lastFrame = 0L
 
@@ -2642,7 +2643,9 @@ class WorldRenderer(
         val structuralVer = session.scene.structuralVersion
         val structuralChanged = structuralVer != lastStructuralVersion
         val materialVer = materialFetcher.completionVersion
-        val materialChanged = materialVer != lastMaterialCompletionVersion
+        val legacyMaterialVer = resolveLegacyMaterialCompletionVersion(legacyMaterialFetcher)
+        val materialChanged = materialVer != lastMaterialCompletionVersion ||
+            legacyMaterialVer != lastLegacyMaterialCompletionVersion
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
         if (motionBatch.overflowed) {
             projectorShadowSceneMotionDirty = true
@@ -2662,6 +2665,7 @@ class WorldRenderer(
         if (shouldSyncNow) {
             lastStructuralVersion = structuralVer
             lastMaterialCompletionVersion = materialVer
+            lastLegacyMaterialCompletionVersion = legacyMaterialVer
             lastSync = now
             forceSync = false
             syncObjects(now, dt)
@@ -3471,7 +3475,11 @@ class WorldRenderer(
         val hasPreviewMips = staticInstancePool.hasPreviewMips || drawn.values.any { d ->
             d.appliedPreview.any { it } || d.appliedPbrPreview.any { it }
         }
-        hasPendingStreams = pending > 0 || textureFetcherRef.pending > 0 || materialFetcher.pending > 0 || hasPreviewMips
+        hasPendingStreams = pending > 0 ||
+            textureFetcherRef.pending > 0 ||
+            materialFetcher.pending > 0 ||
+            hasPendingLegacyMaterials(legacyMaterialFetcher) ||
+            hasPreviewMips
         if (created >= budget.maxCreatePerSync || gpuTextures.uploadsDeferredThisFrame) {
             forceSync = true
         }
@@ -7543,6 +7551,7 @@ class WorldRenderer(
         cpuSkinRequiredIds.clear()
         hasPendingStreams = false
         lastMaterialCompletionVersion = -1L
+        lastLegacyMaterialCompletionVersion = -1L
         if (beaconEntity != 0) {
             if (beaconAddedToScene) scene.remove(beaconEntity)
             engine.destroyEntity(beaconEntity)
@@ -7944,3 +7953,18 @@ internal fun resolveWorldViewAntiAliasing(
         msaaSampleCount = msaaSampleCount,
     )
 }
+
+/**
+ * Pure-Kotlin helper returning the current [LegacyMaterialFetcher.completionVersion], or `0L` when
+ * legacy material fetching is disabled (null fetcher).
+ */
+internal fun resolveLegacyMaterialCompletionVersion(
+    legacyMaterialFetcher: LegacyMaterialFetcher?,
+): Long = legacyMaterialFetcher?.completionVersion ?: 0L
+
+/**
+ * Pure-Kotlin helper reporting whether [legacyMaterialFetcher] has queued or in-flight requests.
+ */
+internal fun hasPendingLegacyMaterials(
+    legacyMaterialFetcher: LegacyMaterialFetcher?,
+): Boolean = (legacyMaterialFetcher?.pending ?: 0) > 0

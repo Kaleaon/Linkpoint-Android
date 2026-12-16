@@ -37,6 +37,7 @@ class Prefs(
         DeviceHardwareTier.STANDARD
     },
     private val defaultKeepWorldSceneInBackground: Boolean = deviceTierDefaults.keepWorldSceneInBackground,
+    internal val secrets: SecretStore = SecretStore(sp),
 ) {
     constructor(
         sp: SharedPreferences,
@@ -78,6 +79,13 @@ class Prefs(
     var layoutKey: String
         get() = sp.getString("layout", "polished") ?: "polished"
         set(v) = sp.edit { putString("layout", v) }
+
+    /** Persisted version 1 custom theme JSON, or empty string when using a built-in palette directly. */
+    var customThemeJson: String
+        get() = sp.getString(KEY_CUSTOM_THEME_JSON, "") ?: ""
+        set(v) = sp.edit {
+            if (v.isBlank()) remove(KEY_CUSTOM_THEME_JSON) else putString(KEY_CUSTOM_THEME_JSON, v)
+        }
 
     /** Persisted BCP-47 language tag, or empty string for System default. */
     var appLanguageTag: String
@@ -436,7 +444,6 @@ class Prefs(
     val deviceId: String
         get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { sp.edit { putString("device", it) } }
 
-    internal val secrets = SecretStore(sp)
     fun mfaHash(grid: String, name: String): String = secrets.get(AccountKey.mfaStorageKey(grid, name))
     fun saveMfaHash(grid: String, name: String, hash: String) = secrets.put(AccountKey.mfaStorageKey(grid, name), hash)
     fun clearMfaHash(grid: String, name: String) {
@@ -526,6 +533,7 @@ class Prefs(
         internal const val KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY = "chat_translation_auto_threads"
         const val KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX = "chat_translation_auto_threads_v2_"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
+        const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
@@ -827,12 +835,12 @@ class Prefs(
         get() = sp.getInt("vram_budget_mb", deviceTierDefaults.vramBudgetMb).coerceIn(64, 1024)
         set(v) = sp.edit { putInt("vram_budget_mb", v.coerceIn(64, 1024)) }
 
-    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, tier-aware default). */
     var maxTextureDimension: Int
         get() = app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(
             sp.getInt(
                 "max_texture_dimension",
-                app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
+                deviceTierDefaults.maxTextureDimension,
             ),
         )
         set(v) = sp.edit {
