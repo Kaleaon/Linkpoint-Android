@@ -223,6 +223,15 @@ jobs:
             fi
           fi
 
+      - name: Upload release Android Lint reports
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: publish-release-lint-reports-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            app/build/reports/lint-results-*.*
+          if-no-files-found: ignore
+
       - name: Audit merged R8 outputs and release APK size
         run: |
           set -euo pipefail

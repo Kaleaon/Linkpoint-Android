@@ -14,8 +14,8 @@
 # Room instantiates generated database implementations reflectively
 # (<Database>_Impl via Room.getGeneratedImplementation), including
 # WorkManager's WorkDatabase_Impl behind the Glance Presence widget.
-# Without these keeps R8 removes the _Impl constructor and the release
-# build dies pre-splash in WorkManager's content provider, before
+# Without these keeps R8 removes the _Impl constructor and minified
+# builds die pre-splash in WorkManager's content provider, before
 # Application.onCreate (issue #577, shipped 2.0.331/2.0.332).
 -keep class * extends androidx.room.RoomDatabase { <init>(...); }
 -keep class **_Impl { <init>(...); }
@@ -23,9 +23,7 @@
 # Firebase / ML Kit ComponentDiscovery reflectively instantiates ComponentRegistrar
 # implementations declared in merged manifest metadata during MlKitInitProvider
 # startup (pre-splash, before Application.onCreate; 2.0.484 crash).
--keep class * implements com.google.firebase.components.ComponentRegistrar {
-    <init>(...);
-}
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(...); }
 -keep class com.google.mlkit.common.internal.** { *; }
 # ML Kit Language Identification & On-Device Translation JNI/registrar reflection keeps
 -keep class com.google.mlkit.nl.languageid.** { *; }

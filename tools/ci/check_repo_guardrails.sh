@@ -1350,10 +1350,12 @@ else
     end
   end
 
-  unless app_gradle_text.include?("isMinifyEnabled = true") && app_gradle_text.include?("isShrinkResources = true")
+  release_block_match = app_gradle_text.match(/^([ \t]+)release\s*\{(.*?)^\1\}/m)
+  release_block = release_block_match ? release_block_match[2] : ""
+  unless release_block.include?("isMinifyEnabled = true") && release_block.include?("isShrinkResources = true")
     errors << "app/build.gradle.kts: release buildType must enable isMinifyEnabled = true and isShrinkResources = true"
   end
-  unless app_gradle_text.include?("proguard-rules.pro")
+  unless release_block.include?("proguard-rules.pro")
     errors << "app/build.gradle.kts: release buildType must configure proguard-rules.pro"
   end
   proguard_path = File.join(repo_root, "app", "proguard-rules.pro")
