@@ -57,6 +57,7 @@ import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
+import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
@@ -964,6 +965,10 @@ class WorldRenderer(
 
     /** LocalIds whose faces are hidden because the prim is drawn as water (see [syncWaterPrims]). */
     private var waterHiddenLocalIds: Set<Long> = emptySet()
+    private val waterPrimSyncCache = SharedWaterPrimSyncCache(
+        includeDisplacers = true,
+        computeUnderwater = true,
+    )
     private val avatarRenderer = AvatarRenderer(engine, animFetcher, sharedPool)
     private val ibl = IndirectLightManager()
     private val reflections = ReflectionsManager(
@@ -2869,6 +2874,7 @@ class WorldRenderer(
         val materialChanged = materialVer != lastMaterialCompletionVersion ||
             legacyMaterialVer != lastLegacyMaterialCompletionVersion
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
+        waterPrimSyncCache.noteMotionDirty(motionBatch.localIds, motionBatch.overflowed)
         if (motionBatch.overflowed) {
             projectorShadowSceneMotionDirty = true
             forceSync = true
@@ -3203,7 +3209,7 @@ class WorldRenderer(
         val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
         lastSyncedMouselook = isMouselook
         updateWornHuds()
-        syncWaterPrims()
+        syncWaterPrims(now / 1_000_000L)
 
         val camVec = Vec3(camPos[0], camPos[1], camPos[2])
         val cullingPose = if (stereoPreviewEnabled && viewportWidth >= 2) {
@@ -3854,61 +3860,54 @@ class WorldRenderer(
      * the same supply (their cut is bounds-based, so the triangulated mesh
      * works for them too).
      */
-    private fun syncWaterPrims() {
+    private fun syncWaterPrims(nowMs: Long) {
         val sample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
         val eye = Vec3(camPos[0], camPos[1], camPos[2])
         if (!renderDebugFilter.showWater || renderDebugFilter.isolatedLocalId != null) {
+            waterPrimSyncCache.clear()
             waterHiddenLocalIds = emptySet()
             environmentRenderer.setRegionWaterDisplacers(emptyList())
             val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
             waterPrimRenderer.sync(emptyList(), emptyList(), sample, camPos, elapsedSeconds, pixelAngle, lighting)
             return
         }
-        val entries = ArrayList<WaterPrimRenderer.Entry>()
-        val displacers = ArrayList<WaterPrimRender.DisplacerCutGeometry>()
-        val hidden = HashSet<Long>()
-        for ((id, settings) in session.waterPrims.value) {
-            val o = session.scene.findByFullId(id) ?: continue
-            if (o.isAvatar) continue
-            if (session.scene.attachmentRoot(o) != null) continue
-            val wt = session.scene.worldTransform(o) ?: continue
-            val mesh = if (o.sculpt != null) {
-                // Mesh/sculpt supply: the fetched asset's faces, triangulated
-                // so the plan's per-face surface test works per triangle.
-                // While the asset is still downloading cpuFacesForPick
-                // returns null and the prim is planned on a later sync (the
-                // fetchers request each asset once).
-                val faces = cpuFacesForPick(o, (wt.first - eye).length()) ?: continue
-                PrimMesh(faces).triangulated()
-            } else {
-                PrimVolume.build(o.params)
-            }
-            when (val plan = WaterPrimRender.planFor(o, settings, mesh, sample.water, wt.first, wt.second)) {
-                is WaterPrimRender.Plan.Displacer -> {
-                    WaterPrimRender.displacerCut(o, settings, mesh, wt.first, wt.second, o.scale)?.let { displacers += it }
-                }
+        val result = waterPrimSyncCache.reconcile(
+            nowMs = nowMs,
+            waterPrims = session.waterPrims.value,
+            scene = session.scene,
+            structuralVersion = session.scene.structuralVersion,
+            meshDecodeVersion = meshes.decodeCompletionVersion,
+            sculptDecodeVersion = sculpts.completionVersion,
+            eepWater = sample.water,
+            eye = eye,
+            drawDistanceMeters = effectiveDrawDistanceMeters(),
+            frustumCuller = frustumCuller,
+            lodFactor = lodFactor,
+            deviceTier = deviceTier,
+            budgetTier = currentBudget.tier,
+            batterySaver = effectiveBatterySaver,
+            resolveAssetFaces = ::cpuFacesForPick,
+        )
+        when (result) {
+            SharedWaterPrimSyncCache.ReconcileResult.Throttled -> return
 
-                is WaterPrimRender.Plan.Water -> {
-                    val geometry = WaterPrimRender.surfaceFootprint(plan, mesh, wt.first, wt.second, o.scale)
-                    val walls = WaterPrimRender.wallGeometry(plan, mesh, wt.first, wt.second, o.scale)
-                    // "Camera inside" (spec §4, best-effort): the eye is in
-                    // this prim's water when it is inside the closed mesh
-                    // (ray parity) and below the water level — decided here
-                    // at plan time, while the mesh is in hand; the renderer
-                    // swaps this prim's surface to the underwater variant
-                    // while it holds.
-                    val underwater = WaterPrimRender.isEyeInsideVolume(mesh, eye, plan.waterLevel, wt.first, wt.second, o.scale)
-                    entries += WaterPrimRenderer.Entry(plan, geometry, wt.second, walls, underwater)
-                    hidden += o.localId
+            is SharedWaterPrimSyncCache.ReconcileResult.Updated -> {
+                val entries = ArrayList<WaterPrimRenderer.Entry>(result.waterEntries.size)
+                for (planned in result.waterEntries) {
+                    entries += WaterPrimRenderer.Entry(
+                        plan = planned.plan,
+                        geometry = planned.geometry,
+                        rotation = planned.rotation,
+                        walls = planned.walls,
+                        underwater = planned.underwater,
+                    )
                 }
-
-                WaterPrimRender.Plan.NotWater -> {}
+                waterHiddenLocalIds = result.hiddenLocalIds
+                environmentRenderer.setRegionWaterDisplacers(result.displacers)
+                val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
+                waterPrimRenderer.sync(entries, result.displacers, sample, camPos, elapsedSeconds, pixelAngle, lighting)
             }
         }
-        waterHiddenLocalIds = hidden
-        environmentRenderer.setRegionWaterDisplacers(displacers)
-        val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
-        waterPrimRenderer.sync(entries, displacers, sample, camPos, elapsedSeconds, pixelAngle, lighting)
     }
 
     /**
@@ -8345,6 +8344,7 @@ class WorldRenderer(
         appliedColorGrading = null
         engine.destroyColorGrading(neutralFallbackColorGrading)
         waterPrimRenderer.destroy()
+        waterPrimSyncCache.clear()
         refractionPass.destroy()
         refractionPassLeft?.destroy()
         refractionPassLeft = null
