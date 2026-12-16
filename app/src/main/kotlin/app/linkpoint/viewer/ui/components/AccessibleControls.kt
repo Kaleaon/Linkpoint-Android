@@ -1793,21 +1793,16 @@ fun ThemedOverflowActionMenu(
 ) {
     if (actions.isEmpty()) return
     val cs = MaterialTheme.colorScheme
-    val performUiAudio = rememberUiAudioPerformer()
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
         ThemedIconButton(
-            onClick = {
-                if (playInteractionSound) {
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
-                }
-                expanded = true
-            },
+            onClick = { expanded = true },
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .minimumInteractiveComponentSize()
                 .then(if (triggerTestTag != null) Modifier.testTag(triggerTestTag) else Modifier),
+            playInteractionSound = playInteractionSound,
         ) {
             Icon(
                 imageVector = icon,
@@ -1849,15 +1844,13 @@ fun ThemedOverflowActionMenu(
                     },
                     enabled = action.enabled,
                     onClick = {
-                        if (playInteractionSound) {
-                            performUiAudio(UiInteractionSound.BUTTON_TAP)
-                        }
                         expanded = false
                         action.onClick()
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .then(if (action.testTag != null) Modifier.testTag(action.testTag) else Modifier),
+                    playInteractionSound = playInteractionSound,
                 )
             }
         }
@@ -2885,24 +2878,19 @@ fun ThemedEntityIconButton(
     fallbackEntity: String = "",
     playInteractionSound: Boolean = true,
 ) {
-    val performUiAudio = rememberUiAudioPerformer()
     val spokenLabel = AccessibleControlsDefaults.formatEntityActionLabel(
         action = actionLabel,
         entity = entityName,
         fallbackEntity = fallbackEntity,
     )
     ThemedIconButton(
-        onClick = {
-            if (playInteractionSound) {
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
-            }
-            onClick()
-        },
+        onClick = onClick,
         enabled = enabled,
         modifier = modifier.defaultMinSize(
             minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
             minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
         ),
+        playInteractionSound = playInteractionSound,
     ) {
         Icon(
             imageVector = icon,

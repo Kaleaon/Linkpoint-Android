@@ -180,6 +180,7 @@ fun SoundScreen(host: ViewerHost) {
                                 LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
                             },
                             modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("sound_master_mute"),
+                            playInteractionSound = false,
                         ) {
                             Icon(
                                 imageVector =

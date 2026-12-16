@@ -321,6 +321,7 @@ internal fun WorldZenToggleButton(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), look.buttonShape),
+        playInteractionSound = false,
     ) {
         Icon(
             imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,

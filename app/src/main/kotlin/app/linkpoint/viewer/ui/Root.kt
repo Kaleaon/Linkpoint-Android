@@ -2000,10 +2000,7 @@ internal fun HeaderActionIcons(
 
         // Anchor 2: Theme & Layout selector
         ThemedIconButton(
-            onClick = {
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
-                onOpenAppearance()
-            },
+            onClick = onOpenAppearance,
             modifier = Modifier.testTag("topbar_appearance_button").minimumInteractiveComponentSize(),
         ) {
             Icon(Icons.Filled.Palette, contentDescription = stringResource(R.string.shell_root_theme_and_layout))
@@ -2011,10 +2008,7 @@ internal fun HeaderActionIcons(
 
         // Anchor 3: Unified Account Hub (Avatar + Presence dot -> Profile, Presence, TP History, Alts, Log Out)
         ThemedIconButton(
-            onClick = {
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
-                showAccountHub = true
-            },
+            onClick = { showAccountHub = true },
             modifier =
             Modifier
                 .testTag("topbar_account_hub_button")

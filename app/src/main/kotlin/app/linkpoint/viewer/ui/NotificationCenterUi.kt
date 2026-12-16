@@ -152,7 +152,6 @@ fun NotificationBellButton(
     val permissions by host.session.scriptPermissions.collectAsState()
     val hasCaution = permissions.any { it.requiresCaution }
     val cs = MaterialTheme.colorScheme
-    val performUiAudio = rememberUiAudioPerformer()
 
     val badgeLabel = when {
         unreadCount <= 0 -> null
@@ -201,10 +200,7 @@ fun NotificationBellButton(
 
     if (tonalFloating) {
         ThemedFilledTonalIconButton(
-            onClick = {
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
-                onClick()
-            },
+            onClick = onClick,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = if (hasCaution) cs.errorContainer.copy(alpha = 0.9f) else cs.surface.copy(alpha = 0.78f),
                 contentColor = if (hasCaution) cs.onErrorContainer else cs.onSurface,
@@ -217,10 +213,7 @@ fun NotificationBellButton(
         )
     } else {
         ThemedIconButton(
-            onClick = {
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
-                onClick()
-            },
+            onClick = onClick,
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { contentDescription = accessibilityDesc }
@@ -892,10 +885,7 @@ fun NotificationCenterDrawer(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (onOpenNotificationSettings != null) {
                                 ThemedIconButton(
-                                    onClick = {
-                                        performUiAudio(UiInteractionSound.BUTTON_TAP)
-                                        onOpenNotificationSettings()
-                                    },
+                                    onClick = onOpenNotificationSettings,
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("notification_drawer_settings"),
@@ -911,6 +901,7 @@ fun NotificationCenterDrawer(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("notification_drawer_close"),
+                                playInteractionSound = false,
                             ) {
                                 Icon(Icons.Filled.Close, contentDescription = "Close notifications")
                             }
