@@ -101,7 +101,6 @@ APP_BUILD_RE = re.compile(
     r"^("
     r"app/src/main/"
     r"|app/build\.gradle"
-    r"|app/proguard"
     r"|core/src/main/"
     r"|core/build\.gradle"
     r"|materials/"

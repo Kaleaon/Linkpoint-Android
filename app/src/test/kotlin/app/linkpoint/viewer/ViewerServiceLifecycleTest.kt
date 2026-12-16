@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.ServiceCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.AutoReconnectState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -726,6 +727,106 @@ class ViewerServiceLifecycleTest {
                 onSync = { error("Idle disconnected state must not sync") },
             ),
         )
+    }
+
+    @Test
+    fun `resolveForegroundServiceConnectionState maps DISCONNECTED to RECONNECTING during active auto-reconnect`() {
+        for (activeReconnect in listOf(
+            AutoReconnectState.WaitingForNetwork(attempt = 1, maxAttempts = 10),
+            AutoReconnectState.Scheduled(attempt = 2, maxAttempts = 10, delayMs = 4_000L),
+            AutoReconnectState.Attempting(attempt = 2, maxAttempts = 10),
+        )) {
+            assertEquals(
+                "Expected RECONNECTING for $activeReconnect when loginInProgress=false",
+                ConnectionState.RECONNECTING,
+                resolveForegroundServiceConnectionState(
+                    connectionState = ConnectionState.DISCONNECTED,
+                    loginInProgress = false,
+                    autoReconnectState = activeReconnect,
+                ),
+            )
+            assertEquals(
+                "Expected CONNECTING when loginInProgress=true even with $activeReconnect",
+                ConnectionState.CONNECTING,
+                resolveForegroundServiceConnectionState(
+                    connectionState = ConnectionState.DISCONNECTED,
+                    loginInProgress = true,
+                    autoReconnectState = activeReconnect,
+                ),
+            )
+        }
+
+        for (inactiveReconnect in listOf(
+            AutoReconnectState.Idle,
+            AutoReconnectState.Exhausted(attempts = 10),
+        )) {
+            assertEquals(
+                "Expected DISCONNECTED for $inactiveReconnect when loginInProgress=false",
+                ConnectionState.DISCONNECTED,
+                resolveForegroundServiceConnectionState(
+                    connectionState = ConnectionState.DISCONNECTED,
+                    loginInProgress = false,
+                    autoReconnectState = inactiveReconnect,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `reconcileForegroundServiceOnForegroundReturn restarts service during active auto-reconnect and stays idle when inactive`() {
+        for ((reconnectState, expectedStatus) in listOf(
+            AutoReconnectState.WaitingForNetwork(attempt = 1, maxAttempts = 10) to "Waiting for network…",
+            AutoReconnectState.Scheduled(attempt = 2, maxAttempts = 10, delayMs = 4_000L) to "Reconnecting (2/10)…",
+            AutoReconnectState.Attempting(attempt = 3, maxAttempts = 10) to "Reconnecting (3/10)…",
+        )) {
+            val startOrder = mutableListOf<String>()
+            assertTrue(
+                "Expected reconcile=true for stopped service during $reconnectState",
+                reconcileForegroundServiceOnForegroundReturn(
+                    connectionState = ConnectionState.DISCONNECTED,
+                    serviceRunning = false,
+                    loginInProgress = false,
+                    autoReconnectState = reconnectState,
+                    onStartService = { status -> startOrder += "start:$status" },
+                    onSync = { status -> startOrder += "sync:$status" },
+                ),
+            )
+            assertEquals(
+                listOf("start:$expectedStatus", "sync:$expectedStatus"),
+                startOrder,
+            )
+
+            val runningOrder = mutableListOf<String>()
+            assertTrue(
+                "Expected reconcile=true for running service during $reconnectState",
+                reconcileForegroundServiceOnForegroundReturn(
+                    connectionState = ConnectionState.DISCONNECTED,
+                    serviceRunning = true,
+                    loginInProgress = false,
+                    autoReconnectState = reconnectState,
+                    onStartService = { status -> runningOrder += "start:$status" },
+                    onSync = { status -> runningOrder += "sync:$status" },
+                ),
+            )
+            assertEquals(listOf("sync:$expectedStatus"), runningOrder)
+        }
+
+        for (inactiveReconnect in listOf(
+            AutoReconnectState.Idle,
+            AutoReconnectState.Exhausted(attempts = 10),
+        )) {
+            assertFalse(
+                "Expected reconcile=false for $inactiveReconnect",
+                reconcileForegroundServiceOnForegroundReturn(
+                    connectionState = ConnectionState.DISCONNECTED,
+                    serviceRunning = false,
+                    loginInProgress = false,
+                    autoReconnectState = inactiveReconnect,
+                    onStartService = { error("Inactive reconnect state $inactiveReconnect must not start service") },
+                    onSync = { error("Inactive reconnect state $inactiveReconnect must not sync") },
+                ),
+            )
+        }
     }
 
     @Test

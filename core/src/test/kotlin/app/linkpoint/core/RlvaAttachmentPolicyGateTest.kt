@@ -258,7 +258,7 @@ class RlvaAttachmentPolicyGateTest {
 
         MiniSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = fastTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
                     buildLogin(
@@ -348,6 +348,9 @@ class RlvaAttachmentPolicyGateTest {
                 session.scene.awaitSceneValue(what = "HUD killed") {
                     if (it.get(hudLocalId) == null) Unit else null
                 }
+                val _ = session.inventory.awaitState(what = "HUD link removed from COF") { inv ->
+                    inv.items[cofId].orEmpty().none { it.assetId == hudItemId }
+                }
 
                 // 3. detachAllAttachmentsResult does NOT abort early; it detaches unlocked watch and skips only locked collar.
                 val detachAllRes = session.detachAllAttachmentsResult(includeHuds = true)
@@ -391,7 +394,7 @@ class RlvaAttachmentPolicyGateTest {
 
         MiniSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = fastTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
                     buildLogin(
@@ -489,7 +492,7 @@ class RlvaAttachmentPolicyGateTest {
 
         MiniSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = fastTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
                 val hatItem = InventoryItem(hatItemId, rootId, "New Hat", 6, 6, "", UUID.randomUUID())
@@ -581,7 +584,7 @@ class RlvaAttachmentPolicyGateTest {
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "RLV Gate", "pw", deviceId = "rlv-gate-test"),
                 )
-                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = fastTestViewerSession(http, scope)
                 session.connect(login)
                 session.setRlvaEnabled(true)
 

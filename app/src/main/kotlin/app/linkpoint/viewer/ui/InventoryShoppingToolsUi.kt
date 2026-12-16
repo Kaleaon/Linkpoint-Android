@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
@@ -86,6 +88,7 @@ sealed interface NotecardEditMode {
         val initialText: String,
         val embeddedItemsBlock: ByteArray? = null,
         val embeddedItemCount: Int = 0,
+        val embeddedItems: List<NotecardEmbeddedItem> = emptyList(),
     ) : NotecardEditMode {
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
@@ -93,6 +96,7 @@ sealed interface NotecardEditMode {
             if (item != other.item) return false
             if (initialText != other.initialText) return false
             if (embeddedItemCount != other.embeddedItemCount) return false
+            if (embeddedItems != other.embeddedItems) return false
             if (embeddedItemsBlock != null) {
                 if (other.embeddedItemsBlock == null) return false
                 if (!embeddedItemsBlock.contentEquals(other.embeddedItemsBlock)) return false
@@ -107,6 +111,7 @@ sealed interface NotecardEditMode {
             result = 31 * result + initialText.hashCode()
             result = 31 * result + (embeddedItemsBlock?.contentHashCode() ?: 0)
             result = 31 * result + embeddedItemCount
+            result = 31 * result + embeddedItems.hashCode()
             return result
         }
     }
@@ -808,10 +813,27 @@ fun NotecardEditorDialog(
                         .testTag("notecard_editor_title_input"),
                 )
             }
-            if (mode is NotecardEditMode.Edit && mode.embeddedItemCount > 0) {
-                val itemLabel = if (mode.embeddedItemCount == 1) "1 embedded item" else "${mode.embeddedItemCount} embedded items"
+            if (mode is NotecardEditMode.Edit && (mode.embeddedItemCount > 0 || mode.embeddedItems.isNotEmpty())) {
+                val preservedCount = maxOf(mode.embeddedItemCount, mode.embeddedItems.size)
+                val preservedNames = mode.embeddedItems
+                    .map { it.name.trim() }
+                    .filter { it.isNotEmpty() }
+                val noticeText = if (preservedNames.isNotEmpty()) {
+                    pluralStringResource(
+                        R.plurals.notecard_editor_preserved_items_named,
+                        preservedCount,
+                        preservedCount,
+                        preservedNames.joinToString(", "),
+                    )
+                } else {
+                    pluralStringResource(
+                        R.plurals.notecard_editor_preserved_items_count,
+                        preservedCount,
+                        preservedCount,
+                    )
+                }
                 Text(
-                    text = "Contains $itemLabel — preserved on save.",
+                    text = noticeText,
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.testTag("notecard_editor_embedded_items_notice"),

@@ -102,6 +102,14 @@
     <string name="filament_api_opengl_es_subtitle">Erzwingt Filament die Verwendung des OpenGL ES 3.0+ Backends</string>
     <string name="filament_api_section_title">Filament Grafik-API</string>
     <string name="filament_api_vulkan_subtitle">Explizites Vulkan-Backend mit automatischem OpenGL ES-Fallback, wenn die Initialisierung fehlschlägt</string>
+    <string name="outfits_open_docked_switcher">3D-Wechsler</string>
+    <string name="outfits_open_docked_switcher_cd">Angedocktes Outfit-Lookbook über der 3D-Ansicht öffnen</string>
+    <string name="outfits_save_thumbnail_preview_cd">Outfit-Vorschaubild</string>
+    <string name="outfits_save_thumbnail_toggle">Ansichtsfenster-Vorschaubild speichern</string>
+    <string name="outfits_save_thumbnail_unavailable">Kein Ansichtsfenster-Schnappschuss verfügbar</string>
+    <string name="outfits_view_mode_grid">Raster</string>
+    <string name="outfits_view_mode_list">Liste</string>
+    <string name="outfits_view_mode_toggle_cd">Zwischen Raster- und Listenansicht wechseln</string>
     <string name="render_engine_filament_subtitle">Physikalisch basierte PBR-Materialien, Himmel IBL, kaskadierte Sonnenschatten und Blüte</string>
     <string name="render_engine_gles_subtitle">Leichtgewichtiger GLES 3.0 (mit ES 2.0 Fallback) Shader &amp; Drawlist-Motor nach Lumiya</string>
     <string name="settings_abandon_land_confirm">Land aufgeben</string>
