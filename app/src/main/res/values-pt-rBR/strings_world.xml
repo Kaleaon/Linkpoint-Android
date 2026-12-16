@@ -309,6 +309,9 @@
     <string name="world_build_studio_close">Fechar</string>
     <string name="world_build_studio_copy_all_to_inventory">Copiando tudo para o inventário.</string>
     <string name="world_build_studio_copy_and_wear">Copiar e usar</string>
+    <string name="world_build_studio_copy_position_cd">Copiar posição</string>
+    <string name="world_build_studio_copy_rotation_cd">Copiar rotação</string>
+    <string name="world_build_studio_copy_size_cd">Copiar tamanho</string>
     <string name="world_build_studio_custom_uuid">UUID Personalizado</string>
     <string name="world_build_studio_delink">Desvincular</string>
     <string name="world_build_studio_description">Descrição</string>
@@ -390,6 +393,9 @@
     <string name="world_build_studio_open_full_perms">Abra a aba Perms completa</string>
     <string name="world_build_studio_part_child_badge">Filho %1$d de %2$d</string>
     <string name="world_build_studio_part_root_badge">Raiz (1 de %1$d)</string>
+    <string name="world_build_studio_paste_position_cd">Colar posição</string>
+    <string name="world_build_studio_paste_rotation_cd">Colar rotação</string>
+    <string name="world_build_studio_paste_size_cd">Colar tamanho</string>
     <string name="world_build_studio_pbr_alpha_blend">Misturar</string>
     <string name="world_build_studio_pbr_alpha_cutoff">Corte de alfa</string>
     <string name="world_build_studio_pbr_alpha_mask">Máscara</string>
@@ -446,6 +452,8 @@
     <string name="world_build_studio_picker_title_material">Escolha o material PBR</string>
     <string name="world_build_studio_picker_title_texture">Escolha a textura</string>
     <string name="world_build_studio_picker_up">Para cima.</string>
+    <string name="world_build_studio_position_copied">Posição copiada</string>
+    <string name="world_build_studio_position_pasted">Posição colada</string>
     <string name="world_build_studio_position_section">Posição (m)</string>
     <string name="world_build_studio_prev_part">Parte anterior</string>
     <string name="world_build_studio_price_l">Preço (L$)</string>
@@ -461,6 +469,8 @@
     <string name="world_build_studio_rot_y">Rot. Y</string>
     <string name="world_build_studio_rot_z">Rot. Z</string>
     <string name="world_build_studio_rotation">Rotação</string>
+    <string name="world_build_studio_rotation_copied">Rotação copiada</string>
+    <string name="world_build_studio_rotation_pasted">Rotação colada</string>
     <string name="world_build_studio_rotation_section">Rotação (deg)</string>
     <string name="world_build_studio_script_reset">Reiniciar script</string>
     <string name="world_build_studio_script_reset_status">%1$s reiniciado</string>
@@ -507,6 +517,8 @@
         <item quantity="other">%1$d prims selecionados · Raiz #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Venda fixa</string>
+    <string name="world_build_studio_size_copied">Tamanho copiado</string>
+    <string name="world_build_studio_size_pasted">Tamanho colado</string>
     <string name="world_build_studio_size_section">Tamanho.</string>
     <string name="world_build_studio_size_x">Tamanho X</string>
     <string name="world_build_studio_size_y">Tamanho Y</string>
