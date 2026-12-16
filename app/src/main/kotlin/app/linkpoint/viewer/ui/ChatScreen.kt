@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SyncProblem
@@ -81,6 +83,10 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.data.GroupChatSilenceState
+import app.linkpoint.viewer.data.GroupSilenceDuration
+import app.linkpoint.viewer.data.GroupSilenceRule
+import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -1898,6 +1904,23 @@ private fun GroupsChat(
     val groupNoticeTarget by host.groupNoticeTarget.collectAsState()
     val unreadGroups = chatUnread.groupCounts
     val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsState()
+    val groupSilenceState by host.groupChatSilence.collectAsState()
+    var silenceClockMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(groupSilenceState) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            silenceClockMs = now
+            val nextExpiry = groupSilenceState.persisted.values
+                .filterIsInstance<PersistedGroupSilence.SnoozedUntil>()
+                .map { it.expiresAtMs }
+                .filter { it > now }
+                .minOrNull()
+                ?: break
+            val waitMs = minOf(nextExpiry - now + 50L, 30_000L).coerceAtLeast(1_000L)
+            delay(waitMs)
+        }
+    }
 
     val groupCoalescer = remember { ChatAnnouncementCoalescer() }
     var groupLiveAnnouncement by remember { mutableStateOf("") }
@@ -2037,6 +2060,7 @@ private fun GroupsChat(
                         val messages = groupChat[g.id].orEmpty()
                         val last = messages.lastOrNull()
                         val isActive = g.id in activeSessions
+                        val isSilenced = groupSilenceState.isSilenced(g.id, silenceClockMs)
                         val noticeCount = groupNotices.count { it.groupId == g.id }
                         val groupUnread = (unreadGroups[g.id] ?: 0) + (unreadGroupNotices[g.id] ?: 0)
                         val preview = when {
@@ -2074,6 +2098,16 @@ private fun GroupsChat(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false),
                                         )
+                                        if (isSilenced) {
+                                            Icon(
+                                                imageVector = Icons.Filled.NotificationsOff,
+                                                contentDescription = stringResource(R.string.group_chat_muted_cd),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier
+                                                    .size(16.dp)
+                                                    .testTag("group_chat_muted_icon_${g.id}"),
+                                            )
+                                        }
                                         LinkpointBadge(count = groupUnread)
                                     }
                                 },
@@ -2322,6 +2356,12 @@ private fun GroupsChat(
                                 checked = showRoster,
                                 onClick = { showRoster = !showRoster },
                                 modifier = Modifier.testTag("group_roster_toggle"),
+                            )
+                            GroupMuteSnoozeHeaderChip(
+                                activeRule = groupSilenceState.activeRuleFor(gid, silenceClockMs),
+                                nowMs = silenceClockMs,
+                                onSilence = { duration -> host.silenceGroup(gid, duration) },
+                                onUnmute = { host.unmuteGroup(gid) },
                             )
                             AutoTranslateHeaderChip(
                                 enabled = groupAutoTranslate,
@@ -3293,6 +3333,99 @@ private fun Composer(
                     Icon(Icons.AutoMirrored.Filled.Send, "Send")
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun GroupMuteSnoozeHeaderChip(
+    activeRule: GroupSilenceRule?,
+    nowMs: Long,
+    onSilence: (GroupSilenceDuration) -> Unit,
+    onUnmute: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val label = when (activeRule) {
+        null -> stringResource(R.string.group_mute_chip_label)
+
+        GroupSilenceRule.Indefinite -> stringResource(R.string.group_mute_status_indefinite)
+
+        GroupSilenceRule.UntilRelog -> stringResource(R.string.group_mute_status_until_relog)
+
+        is GroupSilenceRule.SnoozedUntil -> {
+            val mins = GroupChatSilenceState.remainingMinutes(activeRule.expiresAtMs, nowMs)
+            pluralStringResource(R.plurals.group_mute_status_snoozed_short, mins, mins)
+        }
+    }
+    val chipCd = stringResource(R.string.group_mute_chip_cd)
+    Box(modifier = modifier) {
+        ThemedHudChip(
+            label = label,
+            icon = if (activeRule != null) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
+            checked = activeRule != null,
+            contentDescription = "$chipCd, $label",
+            onClick = { menuExpanded = true },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("group_mute_snooze_chip"),
+        )
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            if (activeRule != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.group_mute_option_unmute)) },
+                    onClick = {
+                        menuExpanded = false
+                        onUnmute()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_mute_option_unmute"),
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_15m)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.FIFTEEN_MINUTES)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_mute_option_15m"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_1h)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.ONE_HOUR)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_mute_option_1h"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.UNTIL_RELOG)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_mute_option_until_relog"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.INDEFINITE)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_mute_option_indefinite"),
+            )
         }
     }
 }
