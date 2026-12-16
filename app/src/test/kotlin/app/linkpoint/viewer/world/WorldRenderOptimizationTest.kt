@@ -1623,13 +1623,17 @@ class WorldRenderOptimizationTest {
         assertFalse(thermalThrottled.guardBandEnabled)
     }
 
+    private fun readWorldSource(fileName: String): String {
+        val candidates = listOf(
+            java.io.File("src/main/kotlin/app/linkpoint/viewer/world/$fileName"),
+            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/$fileName"),
+        )
+        return candidates.first { it.isFile }.readText()
+    }
+
     @Test
     fun `WorldRenderer configures Filament AA, SSAO, and SSR options via syncQualityPostOptions`() {
-        val candidates = listOf(
-            java.io.File("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
-            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
-        )
-        val src = candidates.first { it.isFile }.readText()
+        val src = readWorldSource("WorldRenderer.kt")
         assertTrue("WorldRenderer must define syncQualityPostOptions", src.contains("private fun syncQualityPostOptions()"))
         assertTrue("WorldRenderer must map FSR 1.0 to View.QualityLevel.ULTRA", src.contains("FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA"))
         assertTrue("WorldRenderer must configure opts.sharpness", src.contains("opts.sharpness = profile.upscalingSharpness"))
@@ -1645,11 +1649,6 @@ class WorldRenderOptimizationTest {
 
     @Test
     fun `WorldRenderer keeps main View post-processing enabled with unified HDR ColorGrading and Generic neutral tone mapper while RefractionPass stays off`() {
-        fun readWorldSource(fileName: String): String = listOf(
-            java.io.File("src/main/kotlin/app/linkpoint/viewer/world/$fileName"),
-            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/$fileName"),
-        ).first { it.isFile }.readText()
-
         val rendererSrc = readWorldSource("WorldRenderer.kt")
         assertFalse(
             "WorldRenderer must never disable view.isPostProcessingEnabled on the main View",
@@ -1683,14 +1682,14 @@ class WorldRenderOptimizationTest {
                 "WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(" in rendererSrc,
         )
         assertTrue(
-            "WorldRenderer must forward exposure updates to planarMirrorPass, invalidate planarMirrorTargetValid, and keep localProbeCapturePass at fixed baseline exposure",
-            "planarMirrorPass.setExposure(plan)" in rendererSrc &&
-                "planarMirrorTargetValid = false" in rendererSrc &&
-                "localProbeCapturePass.setExposure(" !in rendererSrc,
-        )
-        assertTrue(
             "WorldRenderer must apply sRGB gamut mapping from ColorGradingOutputProfile regardless of grade.active",
             rendererSrc.contains(".gamutMapping(!colorGradingProfile.wideColorGamutEnabled)"),
+        )
+        assertTrue(
+            "WorldRenderer must sync planarMirrorPass exposure, invalidate cached mirror targets when exposure changes, and keep localProbeCapturePass at fixed baseline exposure",
+            "planarMirrorPass.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)" in rendererSrc &&
+                "planarMirrorTargetValid = false" in rendererSrc &&
+                "localProbeCapturePass.setExposure(" !in rendererSrc,
         )
 
         val refractionSrc = readWorldSource("RefractionPass.kt")
@@ -1699,25 +1698,14 @@ class WorldRenderOptimizationTest {
             refractionSrc.contains("view.isPostProcessingEnabled = false"),
         )
 
-        val localProbeSrc = readWorldSource("LocalProbeCapturePass.kt")
-        assertTrue(
-            "LocalProbeCapturePass must initialize camera.setExposure to normalized 1.0f baseline and keep post-processing, shadows, and MIRROR_LAYER off",
-            "camera.setExposure(" in localProbeSrc &&
-                "FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP" in localProbeSrc &&
-                "FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS" in localProbeSrc &&
-                "FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO" in localProbeSrc &&
-                "view.isPostProcessingEnabled = false" in localProbeSrc &&
-                "view.isShadowingEnabled = false" in localProbeSrc &&
-                "view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)" in localProbeSrc,
-        )
-
         val planarMirrorSrc = readWorldSource("PlanarMirrorPass.kt")
         assertTrue(
-            "PlanarMirrorPass must initialize normalized exposure, expose setExposure, apply oblique clipping via setCustomProjection with setProjection fallback, and keep offscreen view flags",
+            "PlanarMirrorPass must initialize camera.setExposure with FilamentRenderPolicy 1.0 baseline constants, expose setExposure, apply oblique clipping via setCustomProjection with setProjection fallback, and keep offscreen view flags",
             "camera.setExposure(" in planarMirrorSrc &&
                 "FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP" in planarMirrorSrc &&
                 "FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS" in planarMirrorSrc &&
                 "FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO" in planarMirrorSrc &&
+                "fun setExposure(aperture: Float, shutterSpeed: Float, sensitivity: Float)" in planarMirrorSrc &&
                 "fun setExposure(plan: FilamentCameraExposurePlan)" in planarMirrorSrc &&
                 "PlanarMirrorMath.buildPerspectiveProjectionMatrix(" in planarMirrorSrc &&
                 "PlanarMirrorMath.buildObliqueProjectionMatrix(" in planarMirrorSrc &&
@@ -1726,6 +1714,19 @@ class WorldRenderOptimizationTest {
                 "view.isPostProcessingEnabled = false" in planarMirrorSrc &&
                 "view.isShadowingEnabled = false" in planarMirrorSrc &&
                 "view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)" in planarMirrorSrc,
+        )
+
+        val localProbeSrc = readWorldSource("LocalProbeCapturePass.kt")
+        assertTrue(
+            "LocalProbeCapturePass must keep camera.setExposure fixed at FilamentRenderPolicy 1.0 baseline constants and keep post-processing, shadows, and MIRROR_LAYER off",
+            "camera.setExposure(" in localProbeSrc &&
+                "FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP" in localProbeSrc &&
+                "FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS" in localProbeSrc &&
+                "FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO" in localProbeSrc &&
+                "fun setExposure(" !in localProbeSrc &&
+                "view.isPostProcessingEnabled = false" in localProbeSrc &&
+                "view.isShadowingEnabled = false" in localProbeSrc &&
+                "view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)" in localProbeSrc,
         )
     }
 

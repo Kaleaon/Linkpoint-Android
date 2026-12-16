@@ -68,6 +68,9 @@ object Caps {
         "SendUserReportWithScreenshot",
         "GroupBanList",
         "GetObjectPhysicsData",
+        "UpdateAgentExperiences",
+        "GetExperienceInfo",
+        "AgentExperiences",
     )
 
     private val LOCAL_WANTED = listOf(
@@ -87,6 +90,9 @@ object Caps {
         "InventoryAPIv3",
         "VoiceSignalingRequest",
         "SpatialVoiceModerationRequest",
+        "UpdateAgentExperiences",
+        "GetExperienceInfo",
+        "AgentExperiences",
     )
 
     /**

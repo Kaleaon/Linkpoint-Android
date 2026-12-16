@@ -54,15 +54,16 @@ class LocalProbeCapturePass(
         get() = depthTexture != null || stagingCubemap != null || activeFaceRenderTarget != null || scheduler.cachedCount > 0
 
     init {
-        // Capture indoor cubemaps at fixed normalized 1.0f exposure (f/1.0, 1.2s, ISO 100);
-        // IndirectLight feeds scene lighting where the main camera applies adaptive exposure once.
+        view.scene = scene
+        view.camera = camera
+        // Keep the probe capture camera fixed at Linkpoint's calibrated 1.0 exposure baseline
+        // so cached cubemaps store scene-referred radiance; IndirectLightManager binds them
+        // directly and Filament applies the main camera exposure once during shading.
         camera.setExposure(
             FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP,
             FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS,
             FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO,
         )
-        view.scene = scene
-        view.camera = camera
         // Include world geometry, water, and non-shadow-casting effects/sky; exclude MIRROR_LAYER
         // so probe captures never sample an unbound or stale planar mirror target.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
@@ -128,7 +129,7 @@ class LocalProbeCapturePass(
             .levels(CUBEMAP_LEVELS)
             .sampler(Texture.Sampler.SAMPLER_CUBEMAP)
             .format(colorFormat)
-            .usage(Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.SAMPLEABLE)
+            .usage(CUBEMAP_USAGE)
             .build(engine)
     } catch (_: Exception) {
         null
@@ -299,6 +300,14 @@ class LocalProbeCapturePass(
         const val CUBEMAP_LEVELS: Int = 7
         const val MAX_CACHED_PROBES: Int = LocalProbeCaptureScheduler.MAX_CACHED_STATIC_PROBES
         private const val MIN_CAPTURE_NEAR: Float = 0.05f
+
+        /**
+         * Immutable Filament `Texture.Usage` flags for the 7-mip local reflection probe cubemap.
+         * Vulkan requires `GEN_MIPMAPPABLE` (`BLIT_SRC | BLIT_DST`) at `VkImage` creation time so
+         * `Texture.generateMipmaps(engine)` can populate mip levels 1..6 for `IndirectLight`.
+         */
+        internal const val CUBEMAP_USAGE: Int =
+            Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.SAMPLEABLE or Texture.Usage.GEN_MIPMAPPABLE
 
         private val CUBEMAP_FACES: Array<Texture.CubemapFace> = arrayOf(
             Texture.CubemapFace.POSITIVE_X,

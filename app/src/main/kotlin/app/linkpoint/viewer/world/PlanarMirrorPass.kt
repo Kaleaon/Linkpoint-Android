@@ -60,13 +60,13 @@ class PlanarMirrorPass(
     val hasViewportSize: Boolean get() = requestedWidth > 0 && requestedHeight > 0
 
     init {
+        view.scene = scene
+        view.camera = camera
         camera.setExposure(
             FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP,
             FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS,
             FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO,
         )
-        view.scene = scene
-        view.camera = camera
         // Render default world geometry, water, and non-shadow-casting effects/sky,
         // but exclude MIRROR_LAYER so planar mirrors never reflect themselves.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
@@ -80,12 +80,18 @@ class PlanarMirrorPass(
     }
 
     /**
-     * Synchronize the mirror camera's exposure with the main camera's [FilamentCameraExposurePlan]
-     * because `prim_mirror.mat` composites `uMirrorMap` into `postLightingColor` without
-     * main-camera exposure scaling.
+     * Synchronize the mirror camera's Filament exposure with the main camera so reflections
+     * composited through `prim_mirror.mat`'s `postLightingColor` match active adaptive exposure.
+     */
+    fun setExposure(aperture: Float, shutterSpeed: Float, sensitivity: Float) {
+        camera.setExposure(aperture, shutterSpeed, sensitivity)
+    }
+
+    /**
+     * Synchronize the mirror camera's exposure with the main camera's [FilamentCameraExposurePlan].
      */
     fun setExposure(plan: FilamentCameraExposurePlan) {
-        camera.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)
+        setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)
     }
 
     private fun selectColorFormat(): Texture.InternalFormat {
