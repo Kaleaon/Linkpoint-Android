@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.DirPeopleResult
+import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelBoundaryOpResult
@@ -111,6 +113,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -179,6 +182,7 @@ internal fun validateParcelAccessInput(
  */
 @Composable
 fun ParcelAdminScreen(host: ViewerHost) {
+    LocalRecompositionObserver.current?.invoke("ParcelAdminScreen")
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val parcel by host.session.parcel.collectAsState()
@@ -188,11 +192,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
     val allowedList by host.session.parcelAllowedList.collectAsState()
     val bannedList by host.session.parcelBannedList.collectAsState()
     val objectOwners by host.session.parcelObjectOwners.collectAsState()
-    val agentPosition by host.session.agentPosition.collectAsState()
     val audioState by host.parcelAudio.state.collectAsState()
     val audioSettings by host.audioSettings.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
-    val nearbyAvatars by host.session.nearby.collectAsState()
     val friends by host.session.friends.collectAsState()
     val gridSearch by host.session.gridSearch.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
@@ -806,7 +808,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ThemedButton(
                                         onClick = {
-                                            val pos = agentPosition
+                                            val pos = host.session.agentPosition.value
                                             if (pos == null) {
                                                 statusText =
                                                     ctx.getString(
@@ -980,90 +982,29 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 .linkpointFieldError(residentSearchError)
                                 .testTag("parcel_resident_search_input"),
                         )
-                        val suggestions =
-                            remember(
-                                residentQuery,
-                                gridSearch.people,
-                                nearbyAvatars,
-                                friends,
-                                knownNames,
-                                host.session.selfId,
-                            ) {
-                                buildResidentSuggestions(
-                                    query = residentQuery,
-                                    directoryPeople = gridSearch.people,
-                                    nearbyAvatars = nearbyAvatars,
-                                    friends = friends,
-                                    knownNames = knownNames,
-                                    selfId = host.session.selfId,
-                                ).take(8)
-                            }
-                        for (suggestion in suggestions) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Column(
-                                    Modifier
-                                        .weight(1f)
-                                        .clickable(role = Role.Button) {
-                                            selectedResident = suggestion
-                                            residentSearchError = null
-                                            addUuidError = null
-                                        }.testTag("parcel_resident_suggestion_${suggestion.agentId}"),
-                                ) {
-                                    Text(suggestion.name, style = MaterialTheme.typography.bodySmall)
-                                    Text(
-                                        suggestion.source,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                        ParcelAccessResidentSuggestions(
+                            host = host,
+                            residentQuery = residentQuery,
+                            directoryPeople = gridSearch.people,
+                            friends = friends,
+                            knownNames = knownNames,
+                            allowedList = allowedList,
+                            bannedList = bannedList,
+                            canManage = canManage,
+                            onSelectResident = { suggestion ->
+                                selectedResident = suggestion
+                                residentSearchError = null
+                                addUuidError = null
+                            },
+                            onAccessMutationResult = { succeeded, message ->
+                                if (succeeded) {
+                                    selectedResident = null
+                                    residentSearchError = null
+                                    addUuidError = null
                                 }
-                                ThemedButton(
-                                    onClick = {
-                                        if (host.session.updateParcelAccessList(
-                                                false,
-                                                (
-                                                    allowedList +
-                                                        ParcelAccessEntry(suggestion.agentId, name = suggestion.name)
-                                                    ).distinctBy { it.agentId },
-                                            )
-                                        ) {
-                                            selectedResident = null
-                                            residentSearchError = null
-                                            addUuidError = null
-                                            statusText = "Requested adding ${suggestion.name} to Allowed list."
-                                        } else {
-                                            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
-                                        }
-                                    },
-                                    enabled = canManage,
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
-                                ThemedButton(
-                                    onClick = {
-                                        if (host.session.updateParcelAccessList(
-                                                true,
-                                                (
-                                                    bannedList +
-                                                        ParcelAccessEntry(suggestion.agentId, name = suggestion.name)
-                                                    ).distinctBy { it.agentId },
-                                            )
-                                        ) {
-                                            selectedResident = null
-                                            residentSearchError = null
-                                            addUuidError = null
-                                            statusText = "Requested adding ${suggestion.name} to Ban list."
-                                        } else {
-                                            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
-                                        }
-                                    },
-                                    enabled = canManage,
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) { Text(stringResource(R.string.settings_parcel_admin_ban_resident)) }
-                            }
-                        }
+                                statusText = message
+                            },
+                        )
                         if (selectedResident != null) {
                             Text(
                                 stringResource(
@@ -1666,7 +1607,6 @@ internal fun ParcelBoundsSelectorSection(
     val estateCovenant by host.session.estateCovenant.collectAsState()
     val parcelOverlay by host.session.parcelOverlay.collectAsState()
     val terrainTile by host.terrainTileBitmap.collectAsState()
-    val agentPosition by host.session.agentPosition.collectAsState()
     val canDivideOrJoin = remember(parcel, groups, estateCovenant, host.session.selfId) {
         host.session.canDivideOrJoinParcel(parcel)
     }
@@ -2104,18 +2044,7 @@ internal fun ParcelBoundsSelectorSection(
                         }
                     }
 
-                    // 4. Avatar position marker
-                    val pos = agentPosition
-                    if (pos != null) {
-                        val avX = regionXToPx(pos.x.coerceIn(0f, ParcelSelectionBounds.REGION_SIZE_METERS))
-                        val avY = regionYToPx(pos.y.coerceIn(0f, ParcelSelectionBounds.REGION_SIZE_METERS))
-                        if (avX in -12f..(canvasW + 12f) && avY in -12f..(canvasH + 12f)) {
-                            drawCircle(color = avatarHalo, radius = 7.dp.toPx(), center = Offset(avX, avY))
-                            drawCircle(color = avatarColor, radius = 4.5.dp.toPx(), center = Offset(avX, avY))
-                        }
-                    }
-
-                    // 5. Selected 4m-snapped rectangle
+                    // 4. Selected 4m-snapped rectangle
                     val sel = selectedBounds
                     if (sel != null) {
                         val left = regionXToPx(sel.west)
@@ -2135,6 +2064,17 @@ internal fun ParcelBoundsSelectorSection(
                         )
                     }
                 }
+
+                // 5. Avatar position marker in a dedicated draw-phase overlay so movement does not recompose the grid
+                ParcelBoundsAvatarMarkerOverlay(
+                    agentPositionFlow = host.session.agentPosition,
+                    viewWest = viewWest,
+                    viewSouth = viewSouth,
+                    visibleSpan = visibleSpan,
+                    avatarHalo = avatarHalo,
+                    avatarColor = avatarColor,
+                    modifier = Modifier.fillMaxSize(),
+                )
 
                 // North indicator badge
                 Surface(
@@ -2305,5 +2245,123 @@ private fun ParcelLegendDot(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun ParcelAccessResidentSuggestions(
+    host: ViewerHost,
+    residentQuery: String,
+    directoryPeople: List<DirPeopleResult>,
+    friends: List<Friend>,
+    knownNames: Map<UUID, String>,
+    allowedList: List<ParcelAccessEntry>,
+    bannedList: List<ParcelAccessEntry>,
+    canManage: Boolean,
+    onSelectResident: (ResidentSuggestion) -> Unit,
+    onAccessMutationResult: (succeeded: Boolean, message: String) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val nearbyAvatars by host.session.nearby.collectAsState()
+    val suggestions =
+        remember(
+            residentQuery,
+            directoryPeople,
+            nearbyAvatars,
+            friends,
+            knownNames,
+            host.session.selfId,
+        ) {
+            buildResidentSuggestions(
+                query = residentQuery,
+                directoryPeople = directoryPeople,
+                nearbyAvatars = nearbyAvatars,
+                friends = friends,
+                knownNames = knownNames,
+                selfId = host.session.selfId,
+            ).take(8)
+        }
+    for (suggestion in suggestions) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clickable(role = Role.Button) {
+                        onSelectResident(suggestion)
+                    }.testTag("parcel_resident_suggestion_${suggestion.agentId}"),
+            ) {
+                Text(suggestion.name, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    suggestion.source,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            ThemedButton(
+                onClick = {
+                    if (host.session.updateParcelAccessList(
+                            false,
+                            (
+                                allowedList +
+                                    ParcelAccessEntry(suggestion.agentId, name = suggestion.name)
+                                ).distinctBy { it.agentId },
+                        )
+                    ) {
+                        onAccessMutationResult(true, "Requested adding ${suggestion.name} to Allowed list.")
+                    } else {
+                        onAccessMutationResult(false, ctx.getString(R.string.settings_parcel_admin_not_authorized))
+                    }
+                },
+                enabled = canManage,
+                variant = ThemedButtonVariant.OUTLINED,
+            ) { Text(stringResource(R.string.settings_parcel_admin_add_allowed)) }
+            ThemedButton(
+                onClick = {
+                    if (host.session.updateParcelAccessList(
+                            true,
+                            (
+                                bannedList +
+                                    ParcelAccessEntry(suggestion.agentId, name = suggestion.name)
+                                ).distinctBy { it.agentId },
+                        )
+                    ) {
+                        onAccessMutationResult(true, "Requested adding ${suggestion.name} to Ban list.")
+                    } else {
+                        onAccessMutationResult(false, ctx.getString(R.string.settings_parcel_admin_not_authorized))
+                    }
+                },
+                enabled = canManage,
+                variant = ThemedButtonVariant.OUTLINED,
+            ) { Text(stringResource(R.string.settings_parcel_admin_ban_resident)) }
+        }
+    }
+}
+
+@Composable
+private fun ParcelBoundsAvatarMarkerOverlay(
+    agentPositionFlow: StateFlow<Vec3?>,
+    viewWest: Float,
+    viewSouth: Float,
+    visibleSpan: Float,
+    avatarHalo: Color,
+    avatarColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val agentPositionState = agentPositionFlow.collectAsState()
+    Canvas(modifier = modifier) {
+        val canvasW = size.width
+        val canvasH = size.height
+        if (canvasW <= 0f || canvasH <= 0f) return@Canvas
+        val pos = agentPositionState.value ?: return@Canvas
+        val avX = ((pos.x.coerceIn(0f, ParcelSelectionBounds.REGION_SIZE_METERS) - viewWest) / visibleSpan) * canvasW
+        val avY = (1f - (pos.y.coerceIn(0f, ParcelSelectionBounds.REGION_SIZE_METERS) - viewSouth) / visibleSpan) * canvasH
+        if (avX in -12f..(canvasW + 12f) && avY in -12f..(canvasH + 12f)) {
+            drawCircle(color = avatarHalo, radius = 7.dp.toPx(), center = Offset(avX, avY))
+            drawCircle(color = avatarColor, radius = 4.5.dp.toPx(), center = Offset(avX, avY))
+        }
     }
 }

@@ -508,9 +508,9 @@ fun PlacesDrawer(
     var isMutatingLandmark by remember { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    LocalRecompositionObserver.current?.invoke("PlacesDrawer")
     val currentRegion by host.session.region.collectAsState()
     val currentParcel by host.session.parcel.collectAsState()
-    val currentPos by host.session.agentPosition.collectAsState()
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
     val mapBlocks by host.session.mapBlocks.collectAsState()
     val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
@@ -531,6 +531,7 @@ fun PlacesDrawer(
 
     fun openCreateLandmarkDialog(pinDefault: Boolean) {
         val regionName = currentRegion?.name?.takeIf { it.isNotBlank() } ?: return
+        val currentPos = host.session.agentPosition.value
         val sx = currentPos?.x?.toInt() ?: 128
         val sy = currentPos?.y?.toInt() ?: 128
         val sz = currentPos?.z?.toInt() ?: 30
@@ -799,6 +800,7 @@ fun PlacesDrawer(
                                 }
                                 ThemedIconButton(
                                     onClick = {
+                                        val currentPos = host.session.agentPosition.value
                                         val sx = currentPos?.x?.toInt() ?: 128
                                         val sy = currentPos?.y?.toInt() ?: 128
                                         val sz = currentPos?.z?.toInt() ?: 30

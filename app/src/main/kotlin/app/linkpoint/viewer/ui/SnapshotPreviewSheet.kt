@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +62,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.model.ConnectionState
@@ -94,6 +96,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import kotlin.math.roundToInt
 
 internal const val SNAPSHOT_MAX_NAME_LENGTH = 63
@@ -116,6 +119,66 @@ internal sealed class SnapshotUploadState {
 internal fun sanitizeSnapshotName(raw: String): String = raw.take(SNAPSHOT_MAX_NAME_LENGTH)
 
 internal fun sanitizeSnapshotDescription(raw: String): String = raw.take(SNAPSHOT_MAX_DESCRIPTION_LENGTH)
+
+/** Optional test-only hook for counting top-level recompositions in Compose tests (null in production). */
+internal val LocalRecompositionObserver = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/** Optional test-only hook for observing preview bitmap framing and postcard badge runs (null in production). */
+internal interface SnapshotPreviewRenderObserver {
+    fun onFrameBitmap() {}
+
+    fun onApplyPostcardBadge(metadata: SnapshotMetadata) {}
+}
+
+internal val LocalSnapshotPreviewRenderObserver = staticCompositionLocalOf<SnapshotPreviewRenderObserver?> { null }
+
+/** Frozen capture-time location and timestamp anchor captured once per snapshot frame. */
+internal data class SnapshotCaptureAnchor(
+    val regionName: String?,
+    val parcelName: String?,
+    val x: Int?,
+    val y: Int?,
+    val z: Int?,
+    val capturedAt: Instant,
+)
+
+internal fun captureSnapshotAnchor(
+    session: ViewerSession,
+    now: () -> Instant = Instant::now,
+): SnapshotCaptureAnchor {
+    val pos = session.agentPosition.value
+    return SnapshotCaptureAnchor(
+        regionName = session.region.value?.name,
+        parcelName = session.parcel.value?.name,
+        x = pos?.x?.roundToInt(),
+        y = pos?.y?.roundToInt(),
+        z = pos?.z?.roundToInt(),
+        capturedAt = now(),
+    )
+}
+
+/** Subset of [SnapshotMetadata] fields actually rendered by [SnapshotCapture.applyPostcardBadge]. */
+internal data class SnapshotPreviewBadgeKey(
+    val regionName: String?,
+    val parcelName: String?,
+    val slurl: String?,
+    val photographerName: String?,
+)
+
+internal fun snapshotPreviewBadgeKey(
+    showPostcardBadge: Boolean,
+    is360Panorama: Boolean,
+    metadata: SnapshotMetadata,
+): SnapshotPreviewBadgeKey? = if (showPostcardBadge && !is360Panorama) {
+    SnapshotPreviewBadgeKey(
+        regionName = metadata.effectiveRegionName(),
+        parcelName = metadata.effectiveParcelName(),
+        slurl = metadata.effectiveSlurl(),
+        photographerName = metadata.effectivePhotographerName(),
+    )
+} else {
+    null
+}
 
 /**
  * Step 1 of interactive snapshot upload: encode the framed snapshot to `.j2c` and request a
@@ -181,6 +244,8 @@ fun SnapshotPreviewSheet(
     is360Panorama: Boolean = false,
     onStatusMessage: (String) -> Unit = {},
 ) {
+    LocalRecompositionObserver.current?.invoke("SnapshotPreviewSheet")
+    val previewRenderObserver = LocalSnapshotPreviewRenderObserver.current
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -189,9 +254,6 @@ fun SnapshotPreviewSheet(
     val connState by host.session.state.collectAsState()
     val caps by host.session.capabilities.collectAsState()
     val inventory by host.session.inventory.collectAsState()
-    val currentRegion by host.session.region.collectAsState()
-    val currentParcel by host.session.parcel.collectAsState()
-    val agentPos by host.session.agentPosition.collectAsState()
     val deviceTier by host.deviceTierState.collectAsState()
     val allowedResolutions = remember(deviceTier) {
         SnapshotCapture.allowedResolutions(deviceTier)
@@ -222,31 +284,40 @@ fun SnapshotPreviewSheet(
     var inlineStatusIsError by remember { mutableStateOf(false) }
     var activeUploadJob by remember { mutableStateOf<Job?>(null) }
 
+    val captureAnchor = remember(rawBitmap) {
+        captureSnapshotAnchor(host.session)
+    }
     val snapshotMetadata = remember(
-        currentRegion?.name,
-        currentParcel?.name,
-        agentPos,
+        captureAnchor,
         host.session.selfName,
         snapshotDescription,
         includeLocationMetadata,
         includePhotographerAttribution,
     ) {
         SnapshotMetadata(
-            regionName = currentRegion?.name,
-            parcelName = currentParcel?.name,
-            x = agentPos?.x?.roundToInt(),
-            y = agentPos?.y?.roundToInt(),
-            z = agentPos?.z?.roundToInt(),
+            regionName = captureAnchor.regionName,
+            parcelName = captureAnchor.parcelName,
+            x = captureAnchor.x,
+            y = captureAnchor.y,
+            z = captureAnchor.z,
             photographerName = host.session.selfName,
             description = snapshotDescription,
             includeLocation = includeLocationMetadata,
             includePhotographer = includePhotographerAttribution,
+            capturedAt = captureAnchor.capturedAt,
+        )
+    }
+    val previewBadgeKey = remember(showPostcardBadge, is360Panorama, snapshotMetadata) {
+        snapshotPreviewBadgeKey(
+            showPostcardBadge = showPostcardBadge,
+            is360Panorama = is360Panorama,
+            metadata = snapshotMetadata,
         )
     }
 
-    // Derived framed preview bitmap computed off the main thread whenever rawBitmap, preset, framing, or postcard changes.
+    // Derived framed preview bitmap computed off the main thread whenever rawBitmap, preset, framing, or rendered postcard badge fields change.
     var framedPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(rawBitmap, effectiveResolution, framingMode, showPostcardBadge, snapshotMetadata, is360Panorama, deviceTier) {
+    LaunchedEffect(rawBitmap, effectiveResolution, framingMode, showPostcardBadge, previewBadgeKey, is360Panorama, deviceTier) {
         val src = rawBitmap
         if (src == null || src.isRecycled) {
             framedPreviewBitmap = null
@@ -259,9 +330,11 @@ fun SnapshotPreviewSheet(
                 val framed = if (is360Panorama) {
                     src
                 } else {
+                    previewRenderObserver?.onFrameBitmap()
                     SnapshotCapture.frameBitmap(src, effectiveResolution, framingMode, deviceTier)
                 }
                 if (showPostcardBadge && !is360Panorama) {
+                    previewRenderObserver?.onApplyPostcardBadge(snapshotMetadata)
                     val badged = SnapshotCapture.applyPostcardBadge(framed, snapshotMetadata)
                     if (badged !== framed && framed !== src && !framed.isRecycled) {
                         framed.recycle()
