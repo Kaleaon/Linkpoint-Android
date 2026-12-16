@@ -18400,9 +18400,9 @@ class ViewerSession(
      * Detach all currently worn attachments (optionally including HUDs when [includeHuds] is true).
      *
      * Scene-resolved attachment roots are batched via [Messages.objectDetach] in chunks of up to
-     * [MAX_OBJECT_DETACH_BATCH] (255) local IDs per packet. Unresolved COF attachment links fall
-     * back to [Messages.detachAttachmentIntoInv]. Respects RLVa `@detach=n` restrictions and
-     * performs a single [CofSyncCoordinator] sync.
+     * [MAX_OBJECT_DETACH_BATCH] (255) local IDs per packet. Unresolved COF attachment links and
+     * reconciler-tracked attachments fall back to [Messages.detachAttachmentIntoInv]. Respects RLVa
+     * `@detach=n` restrictions and performs a single [CofSyncCoordinator] sync.
      */
     fun detachAllAttachmentsResult(includeHuds: Boolean = false): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
@@ -18429,11 +18429,13 @@ class ViewerSession(
         val detachedTargetIds = LinkedHashSet<UUID>()
         val rlvaReleaseIds = LinkedHashSet<UUID>()
         var skippedRlvaCount = 0
+        var skippedHudCount = 0
 
         if (selfObj != null) {
             val hudRoots = scene.wornHudCandidates(selfObj.localId)
             for (hud in hudRoots) {
                 if (!includeHuds) {
+                    skippedHudCount++
                     hud.attachItemId?.let { skippedHudItemIds.add(it) }
                     hud.fullId?.let { skippedHudItemIds.add(it) }
                     continue
@@ -18525,10 +18527,15 @@ class ViewerSession(
 
                 val resolvedPointId = resolveAttachmentPointId(targetId) ?: resolveAttachmentPointId(item.id)
                 if (!includeHuds && resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)) {
+                    skippedHudCount++
+                    skippedHudItemIds.add(item.id)
+                    skippedHudItemIds.add(targetId)
                     continue
                 }
                 if (!attachmentRlvaGate.canDetachInventoryItem(item.id, targetId).isAllowed) {
                     skippedRlvaCount++
+                    lockedItemIds.add(item.id)
+                    lockedItemIds.add(targetId)
                     continue
                 }
                 if (fallbackSeenTargets.add(targetId)) {
@@ -18540,12 +18547,64 @@ class ViewerSession(
             }
         }
 
+        for (attachedId in attachmentStateReconciler.snapshotAttachedItemIds()) {
+            val invItem = inv.findItem(attachedId)
+            val targetId = invItem?.let { inv.linkTargetId(it) } ?: attachedId
+            if (targetId == Messages.NULL_UUID) continue
+            if (invItem?.assetType == AT_LINK_FOLDER) continue
+            if (attachedId in wornWearableIds ||
+                targetId in wornWearableIds ||
+                (
+                    invItem != null && (
+                        (invItem.assetId != null && invItem.assetId in wornWearableIds) ||
+                            isWearableItem(invItem, inv) ||
+                            isBodyPartItem(invItem, inv)
+                        )
+                    )
+            ) {
+                continue
+            }
+            if (attachedId in tempSceneItemIds || targetId in tempSceneItemIds) continue
+            if (attachedId in sceneResolvedItemIds || targetId in sceneResolvedItemIds) {
+                detachedTargetIds.add(attachedId)
+                detachedTargetIds.add(targetId)
+                continue
+            }
+            if (attachedId in lockedItemIds || targetId in lockedItemIds) continue
+            if (attachedId in skippedHudItemIds || targetId in skippedHudItemIds) continue
+            if (targetId in fallbackSeenTargets) continue
+
+            val resolvedPointId = resolveAttachmentPointId(targetId)
+                ?: if (attachedId != targetId) resolveAttachmentPointId(attachedId) else null
+            if (!includeHuds && resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)) {
+                skippedHudCount++
+                skippedHudItemIds.add(attachedId)
+                skippedHudItemIds.add(targetId)
+                continue
+            }
+            if (!attachmentRlvaGate.canDetachInventoryItem(attachedId, targetId).isAllowed) {
+                skippedRlvaCount++
+                lockedItemIds.add(attachedId)
+                lockedItemIds.add(targetId)
+                continue
+            }
+            if (fallbackSeenTargets.add(targetId)) {
+                fallbackItemIdsToDetach.add(targetId)
+                detachedTargetIds.add(attachedId)
+                detachedTargetIds.add(targetId)
+                rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForItem(attachedId, targetId, includeNameFallback = true))
+            }
+        }
+
         val detachedCount = sceneLocalIdsToDetach.size + fallbackItemIdsToDetach.size
         if (detachedCount == 0) {
             if (skippedRlvaCount > 0) {
                 val msg = "All worn attachments are restricted by RLVa ($skippedRlvaCount locked)"
                 _notices.tryEmit(ViewerNotice.Error(msg))
                 return OutfitActionResult.BlockedByRlva(msg)
+            }
+            if (skippedHudCount > 0) {
+                return OutfitActionResult.NotWorn("Only HUD attachments are currently worn.")
             }
             return OutfitActionResult.NotWorn("No attachments are currently worn.")
         }
