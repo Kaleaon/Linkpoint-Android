@@ -187,6 +187,7 @@ fragment {
         color = clamp(color, vec3(0.0), vec3(1.0));
         color *= 2.0;
         vec3 mapped = toneMapSky(color);
+        mapped *= getExposure();
         // Premultiply RGB by alpha for Filament's transparent (ONE, ONE_MINUS_SRC_ALPHA) blend mode.
         material.baseColor = vec4(mapped * alpha1, alpha1);
     }

@@ -21,9 +21,11 @@ import java.nio.ByteOrder
  *   directional and IBL lighting calculations, so normal map sampling must
  *   happen strictly before `prepareMaterial(material)`.
  * - Normal map samples are linear data and must never be sRGB-decoded.
- * - `material.emissive` uses exposure weight `0.0` so normalized glTF emissive
- *   textures and TextureEntry glow evaluate independently of Sunny-16 camera
- *   exposure and can reach Filament's bloom threshold.
+ * - `material.emissive` uses exposure weight `1.0` and `material.postLightingColor.rgb`
+ *   is scaled by `getExposure()` so glTF emissive textures, TextureEntry glow,
+ *   emissive alpha masks, spot-light projectors, analytic amblit, and underwater
+ *   fog scale in lockstep with adaptive camera exposure while preserving `1.0x`
+ *   output at `0.0 EV`.
  * - All five prim/mesh materials (`prim_lit`, `prim_lit_mask`, `prim_lit_blend`,
  *   `prim`, `prim_blend`) explicitly declare `doubleSided : false` so `matc`
  *   emits `MAT_DOSS=0x01` (`MaterialDoubleSidedSet`, enabling runtime
@@ -174,18 +176,37 @@ class LitShaderContractTest {
     }
 
     @Test
-    fun allSixLitShadersUseExposureIndependentEmissiveWeight() {
+    fun allLitShadersApplyCameraExposureToEmissiveAndPostLighting() {
         for (spec in litShaders) {
             val src = mat(spec.fileName)
             assertTrue(
-                "${spec.fileName}: must assign material.emissive with exposure weight 0.0",
-                src.contains("material.emissive = vec4(emissive, 0.0);"),
-            )
-            assertFalse(
-                "${spec.fileName}: must not assign material.emissive with exposure weight 1.0",
+                "${spec.fileName}: must assign material.emissive with exposure weight 1.0",
                 src.contains("material.emissive = vec4(emissive, 1.0);"),
             )
+            assertFalse(
+                "${spec.fileName}: must not assign material.emissive with exposure weight 0.0",
+                src.contains("material.emissive = vec4(emissive, 0.0);"),
+            )
+            val postAssignIdx = src.lastIndexOf("material.postLightingColor = vec4(")
+            val exposureIdx = src.indexOf("material.postLightingColor.rgb *= getExposure();")
+            assertTrue(
+                "${spec.fileName}: must assign material.postLightingColor",
+                postAssignIdx >= 0,
+            )
+            assertTrue(
+                "${spec.fileName}: must scale material.postLightingColor.rgb by getExposure() after assignment",
+                exposureIdx > postAssignIdx,
+            )
         }
+
+        val terrainSrc = mat("terrain.mat")
+        val terrainPostAssignIdx = terrainSrc.lastIndexOf("material.postLightingColor = vec4(")
+        val terrainExposureIdx = terrainSrc.indexOf("material.postLightingColor.rgb *= getExposure();")
+        assertTrue("terrain.mat: must assign material.postLightingColor", terrainPostAssignIdx >= 0)
+        assertTrue(
+            "terrain.mat: must scale material.postLightingColor.rgb by getExposure() after assignment",
+            terrainExposureIdx > terrainPostAssignIdx,
+        )
     }
 
     @Test

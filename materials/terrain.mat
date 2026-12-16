@@ -210,5 +210,6 @@ fragment {
                 clamp(1.0 - D, 0.0, 1.0)
             );
         }
+        material.postLightingColor.rgb *= getExposure();
     }
 }

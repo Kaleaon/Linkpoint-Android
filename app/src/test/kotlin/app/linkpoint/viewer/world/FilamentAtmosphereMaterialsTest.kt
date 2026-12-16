@@ -274,6 +274,42 @@ class FilamentAtmosphereMaterialsTest {
     }
 
     @Test
+    fun `unlit scene shaders and planar mirror apply camera exposure while HUD overlays stay unexposed`() {
+        val unlitSceneShaders = listOf(
+            "clouds.mat",
+            "underwater.mat",
+            "stars.mat",
+            "aurora_sky.mat",
+            "god_rays.mat",
+            "particle.mat",
+            "particle_add.mat",
+            "weather_precip.mat",
+        )
+        val exposureBeforePremultiply = Regex("""getExposure\(\)[\s\S]*material\.baseColor\s*=\s*vec4\(""")
+        for (name in unlitSceneShaders) {
+            val fragment = MatFileParser.parse(readCanonicalMat(name)).fragmentCode
+            assertTrue(
+                "$name must multiply linear scene RGB by getExposure() before premultiplied baseColor output",
+                exposureBeforePremultiply.find(fragment) != null,
+            )
+        }
+
+        val mirrorFragment = MatFileParser.parse(readCanonicalMat("prim_mirror.mat")).fragmentCode
+        assertTrue(
+            "prim_mirror.mat must scale reflected postAdd by getExposure() without scaling postLightingColor.a",
+            "material.postLightingColor = vec4(postAdd * getExposure(), 0.0);" in mirrorFragment,
+        )
+
+        for (hudName in listOf("flat.mat", "beacon.mat")) {
+            val hudFragment = MatFileParser.parse(readCanonicalMat(hudName)).fragmentCode
+            assertFalse(
+                "$hudName HUD/UI overlay shader must not scale output by getExposure()",
+                "getExposure()" in hudFragment,
+            )
+        }
+    }
+
+    @Test
     fun `all canonical mat vertex stages avoid fragment-only Filament helpers`() {
         val fragmentOnlyRegex = Regex(
             """\b(getUV0|getUV1|getColor|getWorldPosition|getWorldTangentFrame|getWorldViewVector|getWorldNormalVector|getNormalizedViewportCoord)\s*\(""",
