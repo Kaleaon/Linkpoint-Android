@@ -2969,6 +2969,7 @@ class GlesWorldRenderer(
             renderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null,
             sunCascadeReduction = currentBudget.sunCascadeReduction,
             gpuOverloaded = framePacing.isGpuOverloaded,
+            deviceTier = deviceTier,
         )
 
         val cubemap = cubemapPoseOverride
