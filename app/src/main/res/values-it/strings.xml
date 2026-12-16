@@ -506,10 +506,16 @@
     <string name="inventory_share_picker_folder_confirm_action">Condividi cartella</string>
     <string name="inventory_share_picker_folder_confirm_body">Inviare la cartella \"%1$s\" e il suo contenuto a %2$s?</string>
     <string name="inventory_share_picker_folder_confirm_title">Condividere la cartella?</string>
+    <string name="inventory_share_picker_folder_load_failed">Impossibile caricare il contenuto della cartella. Riprova.</string>
     <string name="inventory_share_picker_folder_share_cd">Condividi cartella %1$s</string>
     <string name="inventory_share_picker_invalid_recipient">Scegli un altro residente per ricevere le offerte di inventario.</string>
+    <string name="inventory_share_picker_item_confirm_action">Condividi oggetto</string>
+    <string name="inventory_share_picker_item_confirm_body">Inviare \"%1$s\" a %2$s?</string>
+    <string name="inventory_share_picker_item_confirm_title">Condividere l\'oggetto?</string>
+    <string name="inventory_share_picker_item_share_cd">Condividi oggetto %1$s</string>
     <string name="inventory_share_picker_open_cd">Condividi inventario con %1$s</string>
     <string name="inventory_share_picker_search_hint">Cerca elementi o cartelle dell\'inventario…</string>
+    <string name="inventory_share_picker_sending">Invio di \"%1$s\" a %2$s…</string>
     <string name="inventory_share_picker_title">Condividi con %1$s</string>
     <string name="inventory_share_search_placeholder">Filtra amici o vicini…</string>
     <string name="inventory_share_subtree_load_failed">Impossibile caricare tutto il contenuto delle sottocartelle. Riprova prima di condividere.</string>

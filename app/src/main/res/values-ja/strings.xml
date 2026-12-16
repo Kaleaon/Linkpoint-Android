@@ -474,10 +474,16 @@
     <string name="inventory_share_picker_folder_confirm_action">フォルダを共有</string>
     <string name="inventory_share_picker_folder_confirm_body">フォルダ「%1$s」とその内容を%2$sに送信しますか？</string>
     <string name="inventory_share_picker_folder_confirm_title">フォルダを共有しますか？</string>
+    <string name="inventory_share_picker_folder_load_failed">フォルダの内容を読み込めませんでした。もう一度お試しください。</string>
     <string name="inventory_share_picker_folder_share_cd">フォルダ %1$s を共有</string>
     <string name="inventory_share_picker_invalid_recipient">インベントリを送る別の住人を選択してください。</string>
+    <string name="inventory_share_picker_item_confirm_action">アイテムを共有</string>
+    <string name="inventory_share_picker_item_confirm_body">「%1$s」を%2$sに送信しますか？</string>
+    <string name="inventory_share_picker_item_confirm_title">アイテムを共有しますか？</string>
+    <string name="inventory_share_picker_item_share_cd">アイテム %1$s を共有</string>
     <string name="inventory_share_picker_open_cd">%1$s とインベントリを共有</string>
     <string name="inventory_share_picker_search_hint">インベントリアイテムやフォルダを検索…</string>
+    <string name="inventory_share_picker_sending">「%1$s」を%2$sに送信しています…</string>
     <string name="inventory_share_picker_title">%1$s と共有</string>
     <string name="inventory_share_search_placeholder">友達や近くの人にフィルターをかけます。</string>
     <string name="inventory_share_subtree_load_failed">すべてのサブフォルダの内容を読み込めませんでした。共有する前に再試行してください。</string>
