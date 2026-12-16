@@ -194,7 +194,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
 
-    def test_core_main_triggers_core_mockgrid_app_and_app_build_without_matc_or_instrumentation(self) -> None:
+    def test_core_main_triggers_core_mockgrid_app_app_build_and_instrumentation_without_matc(self) -> None:
         flags = detector.classify_changed_files(["core/src/main/kotlin/app/linkpoint/core/Protocol.kt"])
         self.assertEqual(
             flags,
@@ -208,7 +208,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app": True,
                 "filament_matc": False,
                 "app_build": True,
-                "app_instrumentation": False,
+                "app_instrumentation": True,
                 "opensim": True,
             },
         )
@@ -381,6 +381,16 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
 
+    def test_app_proguard_triggers_app_and_instrumentation(self) -> None:
+        flags = detector.classify_changed_files(["app/proguard-rules.pro"])
+        self.assertTrue(flags["code"])
+        self.assertTrue(flags["app"])
+        self.assertTrue(flags["app_instrumentation"])
+        self.assertFalse(flags["core"])
+        self.assertFalse(flags["mockgrid"])
+        self.assertFalse(flags["jvm_gradle"])
+        self.assertFalse(flags["filament_matc"])
+
     def test_manifest_jni_and_component_paths_trigger_instrumentation(self) -> None:
         instrumentation_paths = [
             "app/src/main/AndroidManifest.xml",
@@ -396,6 +406,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/tiles/LinkpointQuickSettingsTiles.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallActionReceiver.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/world/NativeTextureCompressor.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/voice/NativeVoiceApmBridge.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/voice/LinkpointAudioProcessingFactory.kt",
