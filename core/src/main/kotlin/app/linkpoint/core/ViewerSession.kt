@@ -9552,28 +9552,30 @@ class ViewerSession(
     // ---- Inventory Folder & Item Management ----------------------------------------------------
 
     private val udpInventoryPacketSender = object : UdpInventoryPacketSender {
+        private fun requireActiveCircuit(): Circuit = circuit ?: throw IllegalStateException("Not connected to simulator circuit")
+
         override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {
-            circuit?.send(Messages.createInventoryFolder(agentId, sessionId, folderId, parentId, name, folderType))
+            requireActiveCircuit().send(Messages.createInventoryFolder(agentId, sessionId, folderId, parentId, name, folderType))
         }
 
         override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {
-            circuit?.send(Messages.updateInventoryFolder(agentId, sessionId, folderId, parentId, name, folderType))
+            requireActiveCircuit().send(Messages.updateInventoryFolder(agentId, sessionId, folderId, parentId, name, folderType))
         }
 
         override fun moveFolder(folderId: UUID, targetFolderId: UUID) {
-            circuit?.send(Messages.moveInventoryFolder(agentId, sessionId, folderId, targetFolderId))
+            requireActiveCircuit().send(Messages.moveInventoryFolder(agentId, sessionId, folderId, targetFolderId))
         }
 
         override fun removeFolder(folderId: UUID) {
-            circuit?.send(Messages.removeInventoryFolder(agentId, sessionId, folderId))
+            requireActiveCircuit().send(Messages.removeInventoryFolder(agentId, sessionId, folderId))
         }
 
         override fun purgeFolder(folderId: UUID) {
-            circuit?.send(Messages.purgeInventoryDescendents(agentId, sessionId, folderId))
+            requireActiveCircuit().send(Messages.purgeInventoryDescendents(agentId, sessionId, folderId))
         }
 
         override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) {
-            circuit?.send(Messages.moveInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
+            requireActiveCircuit().send(Messages.moveInventoryItem(agentId, sessionId, itemId, targetFolderId, newName))
         }
 
         override suspend fun copyItem(
@@ -9615,11 +9617,11 @@ class ViewerSession(
         }
 
         override fun updateItem(item: InventoryItem) {
-            circuit?.send(Messages.updateInventoryItem(agentId, sessionId, item))
+            requireActiveCircuit().send(Messages.updateInventoryItem(agentId, sessionId, item))
         }
 
         override fun removeItem(itemId: UUID) {
-            circuit?.send(Messages.removeInventoryItem(agentId, sessionId, itemId))
+            requireActiveCircuit().send(Messages.removeInventoryItem(agentId, sessionId, itemId))
         }
 
         override suspend fun linkItem(
@@ -9630,7 +9632,7 @@ class ViewerSession(
             name: String,
             description: String,
         ): String? {
-            val activeCircuit = circuit ?: throw IllegalStateException("Not connected to simulator circuit")
+            val activeCircuit = requireActiveCircuit()
             val callbackId = nextInventoryLinkCallbackId()
             val transactionId = UUID.randomUUID()
             val deferred = CompletableDeferred<UUID?>()
