@@ -641,6 +641,9 @@
     <string name="outfits_detach_all_fallback_success">Accessori staccati</string>
     <string name="outfits_empty_contents">Nessun elemento indossabile o accessorio in questo abbigliamento.</string>
     <string name="outfits_expand_contents_cd">Mostra contenuti abbigliamento</string>
+    <string name="outfits_item_remove_from_outfit">Rimuovi dall\'outfit</string>
+    <string name="outfits_item_remove_from_outfit_failed">Impossibile rimuovere %1$s dall\'outfit</string>
+    <string name="outfits_item_removed_from_outfit">%1$s rimosso dall\'outfit</string>
     <string name="outfits_load_contents_failed">Impossibile caricare i contenuti dell\'abbigliamento.</string>
     <string name="outfits_loading_contents">Caricamento contenuti abbigliamento…</string>
     <string name="outfits_no_matching_saved">Nessun abbigliamento salvato corrisponde alla ricerca.</string>
@@ -701,6 +704,9 @@
     <string name="phototools_video_status_recording">Registrazione clip %1$s (%2$s)…</string>
     <string name="phototools_video_status_saved">Salvato %1$s in Movies/Linkpoint</string>
     <string name="phototools_video_status_stopped_background">Registrazione interrotta in background</string>
+    <string name="phototools_video_status_stopped_duration">Registrazione interrotta al raggiungimento della durata massima della clip</string>
+    <string name="phototools_video_status_stopped_policy">Registrazione interrotta per limiti di energia, temperatura o prestazioni</string>
+    <string name="phototools_video_status_stopped_storage">Registrazione interrotta per spazio di archiviazione insufficiente</string>
     <string name="phototools_video_status_stopped_thermal">Registrazione interrotta per raffreddare il dispositivo (surriscaldamento)</string>
     <string name="phototools_video_stop">Ferma registrazione</string>
     <string name="phototools_video_stopping">Salvataggio clip…</string>

@@ -601,6 +601,9 @@
     <string name="outfits_detach_all_fallback_success">已卸下附件</string>
     <string name="outfits_empty_contents">此服装中没有穿戴物或附件。</string>
     <string name="outfits_expand_contents_cd">显示服装内容</string>
+    <string name="outfits_item_remove_from_outfit">从装扮中移除</string>
+    <string name="outfits_item_remove_from_outfit_failed">无法从装扮中移除 %1$s</string>
+    <string name="outfits_item_removed_from_outfit">已从装扮中移除 %1$s</string>
     <string name="outfits_load_contents_failed">无法加载服装内容。</string>
     <string name="outfits_loading_contents">正在加载服装内容…</string>
     <string name="outfits_no_matching_saved">没有已保存的服装符合您的搜索。</string>
@@ -661,6 +664,9 @@
     <string name="phototools_video_status_recording">正在录制 %1$s 片段 (%2$s)…</string>
     <string name="phototools_video_status_saved">已将 %1$s 保存到 Movies/Linkpoint</string>
     <string name="phototools_video_status_stopped_background">应用切入后台，录制已自动停止</string>
+    <string name="phototools_video_status_stopped_duration">已达到片段时长上限，录制已自动停止</string>
+    <string name="phototools_video_status_stopped_policy">受电量、温控或性能策略限制，录制已自动停止</string>
+    <string name="phototools_video_status_stopped_storage">可用存储空间不足，录制已自动停止</string>
     <string name="phototools_video_status_stopped_thermal">设备过热，录制已自动停止以保护散热</string>
     <string name="phototools_video_stop">停止录制</string>
     <string name="phototools_video_stopping">正在保存片段…</string>

@@ -228,7 +228,8 @@ class RadarAlertRoutingTest {
         notifyRadar.value = true
         manager.onRadarPresenceAlert("radar:2", "Alice entered chat range (14m)", 2_000L)
         assertEquals(1, posted.size)
-        assertEquals(BackgroundNotificationChannel.RADAR_ALERTS, posted[0].channel)
+        assertEquals(BackgroundNotificationChannel.RADAR_ALERTS, posted[0].baseChannel)
+        assertEquals(BackgroundNotificationChannel.RADAR_ALERTS, posted[0].deliveryChannel)
     }
 
     @Test

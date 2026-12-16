@@ -1062,7 +1062,7 @@ fun MoreScreen(
 
                 MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
 
-                MoreScreen.CALENDAR -> CalendarScreen()
+                MoreScreen.CALENDAR -> CalendarScreen(host = host)
 
                 MoreScreen.SETTINGS -> SettingsScreen(
                     host = host,

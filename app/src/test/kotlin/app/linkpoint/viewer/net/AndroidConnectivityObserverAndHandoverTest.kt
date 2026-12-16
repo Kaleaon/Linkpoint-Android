@@ -1247,4 +1247,58 @@ class AndroidConnectivityObserverAndHandoverTest {
             }
         }
     }
+
+    @Test
+    fun `AndroidConnectivityObserver updates BasicNetworkMonitor isMetered across Wi-Fi and cellular transitions`() {
+        val monitor = BasicNetworkMonitor(initialOnline = false, initialMetered = false)
+        val capsMap = IdentityHashMap<NetworkCapabilities, Set<Int>>()
+        val wifiCaps = NetworkCapabilities()
+        val cellularCaps = NetworkCapabilities()
+        capsMap[wifiCaps] = setOf(
+            NetworkCapabilities.NET_CAPABILITY_INTERNET,
+            NetworkCapabilities.NET_CAPABILITY_VALIDATED,
+            NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
+        )
+        capsMap[cellularCaps] = setOf(
+            NetworkCapabilities.NET_CAPABILITY_INTERNET,
+            NetworkCapabilities.NET_CAPABILITY_VALIDATED,
+        )
+
+        val wifiNetwork = TestNetwork(101L)
+        val cellularNetwork = TestNetwork(202L)
+        val fakeAccess = FakeConnectivityAccess(
+            activeNetworkValue = wifiNetwork,
+            capabilitiesByHandle = mutableMapOf(
+                wifiNetwork.networkHandle to wifiCaps,
+                cellularNetwork.networkHandle to cellularCaps,
+            ),
+        )
+        val observer = AndroidConnectivityObserver(
+            connectivityAccess = fakeAccess,
+            networkMonitor = monitor,
+            registrar = null,
+            capabilityReader = { caps, cap -> capsMap[caps]?.contains(cap) == true },
+        )
+
+        // Initial refresh on unmetered Wi-Fi -> online = true, isMetered = false
+        observer.refreshNow()
+        assertTrue(monitor.isOnline.value)
+        assertFalse(monitor.isMetered.value)
+
+        // Seamless handover to metered 5G (lacks NET_CAPABILITY_NOT_METERED) -> isMetered = true
+        observer.callback.onCapabilitiesChanged(cellularNetwork, cellularCaps)
+        assertTrue(monitor.isOnline.value)
+        assertTrue(monitor.isMetered.value)
+        assertTrue(observer.isMetered.value)
+
+        // Return to unmetered Wi-Fi -> isMetered = false
+        observer.callback.onCapabilitiesChanged(wifiNetwork, wifiCaps)
+        assertTrue(monitor.isOnline.value)
+        assertFalse(monitor.isMetered.value)
+
+        // Losing active network resets online and metered state
+        observer.callback.onLost(wifiNetwork)
+        assertFalse(monitor.isOnline.value)
+        assertFalse(monitor.isMetered.value)
+    }
 }

@@ -345,7 +345,8 @@ internal fun EditDisplayNameDialog(
 
     ThemedDialog(
         title = stringResource(R.string.social_profile_display_name_dialog_title),
-        onDismissRequest = { if (!submitting) onDismiss() },
+        onDismissRequest = onDismiss,
+        canDismiss = !submitting,
         accentColor = cs.primary,
         maxWidth = 460.dp,
         modifier = Modifier.testTag("profile_edit_display_name_dialog"),
