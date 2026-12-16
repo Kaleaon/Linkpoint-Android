@@ -1815,6 +1815,12 @@ class ViewerHost(
         notifyRadarAlerts = notifyRadarAlerts,
         keywordMatcherProvider = ::currentKeywordMatcher,
         sessionScopeProvider = ::activeDirectReplySessionScope,
+        isRadarImportanceMigrated = { prefs.notifyRadarImportanceMigrated },
+        markRadarImportanceMigrated = { prefs.notifyRadarImportanceMigrated = true },
+        onChannelRevisionUpdated = { channel, nextRevision ->
+            prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+            notificationChannelRevisions.update { it + (channel to nextRevision) }
+        },
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
