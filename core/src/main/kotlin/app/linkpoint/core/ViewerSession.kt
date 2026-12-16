@@ -1046,6 +1046,7 @@ class ViewerSession(
     private val wearableSerial = AtomicLong(1L)
 
     private val wearablesSyncLock = Any()
+    private var lastAppliedWearablesSerial: Long = -1L
 
     @Volatile private var wearablesSyncedFromServer = false
     private val _wearablesSynced = MutableStateFlow(false)
@@ -3641,6 +3642,9 @@ class ViewerSession(
         clearLocalHoverHeightOverride()
         _authoritativeSelfHoverHeight.value = null
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
+        synchronized(wearablesSyncLock) {
+            lastAppliedWearablesSerial = -1L
+        }
         // Release RLVa restrictions from non-attached scene objects before wiping the old region,
         // while preserving worn attachment restrictions across region crossings and teleports.
         var releasedRlvaOnRegionChange = false
@@ -6105,8 +6109,6 @@ class ViewerSession(
 
             is Incoming.AgentWearablesUpdate -> {
                 if (m.agentId == agentId || m.agentId == Messages.NULL_UUID) {
-                    val nextSerial = m.serialNum + 1L
-                    wearableSerial.updateAndGet { cur -> if (nextSerial > cur) nextSerial else cur }
                     val existing = _wornWearables.value
                     val inv = _inventory.value
                     val updated = LinkedHashMap<WearableType, MutableList<WornWearable>>()
@@ -6134,16 +6136,23 @@ class ViewerSession(
                     }
                     val rawWearables = updated.mapValues { (_, list) -> list.toList() }
                     val triggerLegacySync = synchronized(wearablesSyncLock) {
-                        val nextWearables = reconcileWornWearablesWithCofMap(rawWearables, _inventory.value)
-                        wearablesSyncedFromServer = true
-                        _wearablesSynced.value = true
-                        _wornWearables.value = nextWearables
-                        if (circuit != null && _state.value == ConnectionState.CONNECTED) {
-                            initialWearablesSyncPending = false
-                            true
-                        } else {
-                            initialWearablesSyncPending = true
+                        if (m.serialNum < lastAppliedWearablesSerial) {
                             false
+                        } else {
+                            lastAppliedWearablesSerial = m.serialNum
+                            val nextSerial = m.serialNum + 1L
+                            wearableSerial.updateAndGet { cur -> if (nextSerial > cur) nextSerial else cur }
+                            val nextWearables = reconcileWornWearablesWithCofMap(rawWearables, _inventory.value)
+                            wearablesSyncedFromServer = true
+                            _wearablesSynced.value = true
+                            _wornWearables.value = nextWearables
+                            if (circuit != null && _state.value == ConnectionState.CONNECTED) {
+                                initialWearablesSyncPending = false
+                                true
+                            } else {
+                                initialWearablesSyncPending = true
+                                false
+                            }
                         }
                     }
                     if (triggerLegacySync) {
@@ -11600,7 +11609,7 @@ class ViewerSession(
         stopAutoPilot()
         pendingSitRequest = null
         pendingGroundSitAfterStand = false
-        standUpLatchUntilMs = 0L
+        setStandUpLatchUntilMs(0L)
         val now = monotonicClock()
         pendingSitRequest = PendingSitRequest(
             targetId = targetId,
@@ -11668,7 +11677,7 @@ class ViewerSession(
             pendingSitRequest = null
             pendingGroundSitAfterStand = false
             stopAutoPilot()
-            standUpLatchUntilMs = 0L
+            setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
             pendingSitTarget = PendingSitTarget.OBJECT
             pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
@@ -11709,7 +11718,7 @@ class ViewerSession(
             pendingSitTarget = PendingSitTarget.STAND
             pendingSitUntilMs = now + sitTransitionGraceMs
             sitOnGroundLatchUntilMs = 0L
-            standUpLatchUntilMs = monotonicLatchDeadline(STAND_UP_LATCH_MS)
+            setStandUpLatchUntilMs(monotonicLatchDeadline(STAND_UP_LATCH_MS))
             _isSeated.value = false
             _isGroundSitting.value = false
             if (_locomotion.value.isSeated || _locomotion.value.isGroundSitting) {
@@ -11762,7 +11771,7 @@ class ViewerSession(
             val now = monotonicClock()
             pendingSitTarget = PendingSitTarget.GROUND
             pendingSitUntilMs = now + sitTransitionGraceMs
-            standUpLatchUntilMs = 0L
+            setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = monotonicLatchDeadline(SIT_ON_GROUND_LATCH_MS)
             _isSeated.value = true
             _isGroundSitting.value = true
@@ -27519,6 +27528,7 @@ class ViewerSession(
             wearablesSyncedFromServer = false
             _wearablesSynced.value = false
             initialWearablesSyncPending = false
+            lastAppliedWearablesSerial = -1L
         }
         wearablesRequestSent.set(false)
         pendingLayerOrderMutations.clear()
@@ -27555,6 +27565,13 @@ class ViewerSession(
     @Volatile private var pendingSitUntilMs = 0L
 
     @Volatile private var standUpLatchUntilMs = 0L
+    private val _standUpLatchActive = MutableStateFlow(false)
+    internal val standUpLatchActive: StateFlow<Boolean> = _standUpLatchActive
+
+    private fun setStandUpLatchUntilMs(deadlineMs: Long) {
+        standUpLatchUntilMs = deadlineMs
+        _standUpLatchActive.value = deadlineMs != 0L
+    }
 
     @Volatile internal var sitOnGroundLatchUntilMs = 0L
         private set
@@ -27751,7 +27768,7 @@ class ViewerSession(
         synchronized(sitStateLock) {
             pendingSitRequest = null
             pendingGroundSitAfterStand = false
-            standUpLatchUntilMs = 0L
+            setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
             if (!clearSeatedState && (_isSeated.value || _sitCamera.value != null)) {
                 pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
@@ -28135,7 +28152,7 @@ class ViewerSession(
                     pendingSitTarget = null
                     pendingSitUntilMs = 0L
                     if (!simSeated) {
-                        standUpLatchUntilMs = 0L
+                        setStandUpLatchUntilMs(0L)
                     }
                     if (!parented) {
                         _sitCamera.value = null
@@ -28149,7 +28166,7 @@ class ViewerSession(
                     pendingSitTarget = null
                     pendingSitUntilMs = 0L
                     pendingGroundSitAfterStand = false
-                    standUpLatchUntilMs = 0L
+                    setStandUpLatchUntilMs(0L)
                     sitOnGroundLatchUntilMs = 0L
                     if (!parented) {
                         _sitCamera.value = null
@@ -28159,7 +28176,7 @@ class ViewerSession(
                 }
             } else {
                 if (!simSeated && standUpLatchUntilMs != 0L) {
-                    standUpLatchUntilMs = 0L
+                    setStandUpLatchUntilMs(0L)
                 }
                 if (sitOnGroundLatchUntilMs != 0L) {
                     sitOnGroundLatchUntilMs = 0L
