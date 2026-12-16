@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Fingerprint
@@ -136,10 +137,12 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT }
+private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -169,6 +172,7 @@ fun LoginScreen(host: ViewerHost) {
     val customGrids by host.customGrids.collectAsState()
     val savedAccounts by host.savedAccounts.collectAsState()
     val cachedFavoritesRevision by host.cachedFavoritesRevision.collectAsState()
+    val outfitThumbnailRevision by host.outfitThumbnailRevision.collectAsState()
     val hostRecentTeleports by host.recentTeleportLocations.collectAsState()
     val biometricAccountUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsState()
     val context = LocalContext.current
@@ -438,6 +442,36 @@ fun LoginScreen(host: ViewerHost) {
         }
     }
 
+    val offlineAccountCandidates = remember(savedAccounts, gridKey, name, customGrids) {
+        OfflineCompanionHubLogic.buildAccountOptions(
+            savedAccounts = savedAccounts,
+            currentGridKey = gridKey,
+            currentResidentName = name,
+            customGrids = customGrids,
+            canonicalScopeResolver = { gKey, rName ->
+                prefs.canonicalAccountScope(gKey, rName, customGrids)
+            },
+        )
+    }
+    val hasOfflineData by produceState(
+        initialValue = false,
+        keys = arrayOf(
+            offlineAccountCandidates,
+            cachedFavoritesRevision,
+            hostRecentTeleports,
+            outfitThumbnailRevision,
+        ),
+    ) {
+        value = withContext(Dispatchers.IO) {
+            OfflineCompanionHubLogic.hasAnyOfflineData(
+                accounts = offlineAccountCandidates,
+                prefs = prefs,
+                chatLogStore = host.chatLogStore,
+                outfitLookbookStore = host.outfitLookbookStore,
+            )
+        }
+    }
+
     val navigateStartupOverlayBack: () -> Unit = {
         startupOverlay = when (startupOverlay) {
             StartupOverlay.DIAGNOSTICS -> {
@@ -467,7 +501,7 @@ fun LoginScreen(host: ViewerHost) {
 
             StartupOverlay.CONTROLS, StartupOverlay.DEVELOPER_SETTINGS -> StartupOverlay.SETTINGS
 
-            StartupOverlay.SOUND, StartupOverlay.SETTINGS -> StartupOverlay.NONE
+            StartupOverlay.SOUND, StartupOverlay.SETTINGS, StartupOverlay.OFFLINE_HUB -> StartupOverlay.NONE
 
             StartupOverlay.NONE -> StartupOverlay.NONE
         }
@@ -481,6 +515,7 @@ fun LoginScreen(host: ViewerHost) {
             StartupOverlay.DEVELOPER_SETTINGS -> stringResource(R.string.shell_login_overlay_developer_settings)
             StartupOverlay.DIAGNOSTICS -> stringResource(R.string.shell_login_overlay_diagnostics)
             StartupOverlay.MCP_AGENT -> stringResource(R.string.shell_login_overlay_mcp_agent)
+            StartupOverlay.OFFLINE_HUB -> stringResource(R.string.shell_login_overlay_offline_hub)
             StartupOverlay.NONE -> ""
         }
         PredictiveBackContentHost(
@@ -499,38 +534,7 @@ fun LoginScreen(host: ViewerHost) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedIconButton(
-                        onClick = {
-                            startupOverlay = when (startupOverlay) {
-                                StartupOverlay.DIAGNOSTICS -> {
-                                    when {
-                                        openedDiagnosticsDirectly -> {
-                                            openedDiagnosticsDirectly = false
-                                            StartupOverlay.NONE
-                                        }
-
-                                        openedFromDeveloperSettings -> {
-                                            openedFromDeveloperSettings = false
-                                            StartupOverlay.DEVELOPER_SETTINGS
-                                        }
-
-                                        else -> StartupOverlay.SETTINGS
-                                    }
-                                }
-
-                                StartupOverlay.MCP_AGENT -> {
-                                    if (openedFromDeveloperSettings) {
-                                        openedFromDeveloperSettings = false
-                                        StartupOverlay.DEVELOPER_SETTINGS
-                                    } else {
-                                        StartupOverlay.NONE
-                                    }
-                                }
-
-                                StartupOverlay.SOUND, StartupOverlay.SETTINGS -> StartupOverlay.NONE
-
-                                else -> StartupOverlay.SETTINGS
-                            }
-                        },
+                        onClick = navigateStartupOverlayBack,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("startup_settings_back"),
@@ -571,6 +575,97 @@ fun LoginScreen(host: ViewerHost) {
                     StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
 
                     StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
+
+                    StartupOverlay.OFFLINE_HUB -> OfflineCompanionHubScreen(
+                        host = host,
+                        currentGridKey = gridKey,
+                        currentResidentName = name,
+                        onConnectAndTeleport = { account, item ->
+                            val targetGrid = Grid.byKey(account.gridKey, customGrids)
+                            val targetAccountKey = "${account.gridKey}|${account.residentName}"
+                            val switchingAccount = !gridKey.equals(account.gridKey, ignoreCase = true) ||
+                                !name.equals(account.residentName, ignoreCase = true)
+                            if (switchingAccount) {
+                                host.clearRetainedChat()
+                                showDisconnectChatSheet = false
+                            }
+                            gridKey = account.gridKey
+                            prefs.gridKey = account.gridKey
+                            name = account.residentName
+                            compactPane = CompactLoginPane.SIGN_IN
+                            selectedDest = item.destination
+                            start = item.startLocationUri
+                            val targetFavorites = LoginStartSelectorLogic.buildFavoriteOptions(
+                                prefs.loadCachedFavoriteLandmarks(account.gridKey, account.residentName),
+                            )
+                            val targetRecents = LoginStartSelectorLogic.buildRecentOptions(
+                                prefs.loadRecentTeleportLocations(account.gridKey),
+                            )
+                            val matchedFav = LoginStartSelectorLogic.matchFavorite(item.startLocationUri, targetFavorites)
+                            val matchedRecent = LoginStartSelectorLogic.matchRecent(item.startLocationUri, targetRecents)
+                            selectedFavoriteName = if (item.isFavorite) {
+                                matchedFav?.title ?: item.title
+                            } else {
+                                null
+                            }
+                            if (matchedFav == null && matchedRecent == null) {
+                                customStartMode = true
+                                customStartInput = item.destination.toCoordinatePath()
+                            } else {
+                                customStartMode = false
+                                customStartInput = ""
+                            }
+                            startupOverlay = StartupOverlay.NONE
+
+                            val hasStoredCred = prefs.hasSavedPassword(targetGrid.key, account.residentName)
+                            val gateDecision = BiometricGatePolicy.evaluateSavedAccountGate(
+                                enabled = biometricAccountUnlockEnabled,
+                                hasSavedCredential = hasStoredCred,
+                                capability = BiometricGate.capability(context),
+                            )
+                            val alreadyUnlocked = unlockedAccountKey == targetAccountKey
+                            val effectiveTos = !LoginMfaUiLogic.requiresTermsAcceptance(targetGrid.key) ||
+                                prefs.tosAccepted(targetGrid.key)
+                            val resolvedPassword = if (gateDecision is GateDecision.RequirePrompt && !alreadyUnlocked) {
+                                ""
+                            } else if (hasStoredCred) {
+                                prefs.savedPassword(targetGrid.key, account.residentName)
+                            } else if (!switchingAccount) {
+                                password
+                            } else {
+                                ""
+                            }
+                            if (gateDecision is GateDecision.RequirePrompt && !alreadyUnlocked) {
+                                password = ""
+                                passwordEditedManually = false
+                                biometricUnlockError = null
+                            } else if (resolvedPassword.isNotEmpty()) {
+                                password = resolvedPassword
+                                passwordEditedManually = false
+                            }
+                            val canAutoLogin = OfflineCompanionHubLogic.canAutoStartLogin(
+                                isWorking = working,
+                                grid = targetGrid,
+                                tosAccepted = effectiveTos,
+                                loginUi = ui,
+                                biometricDecision = gateDecision,
+                                isAccountAlreadyUnlocked = alreadyUnlocked,
+                                hasUsablePassword = resolvedPassword.isNotEmpty(),
+                            )
+                            if (canAutoLogin) {
+                                host.login(
+                                    targetGrid,
+                                    account.residentName,
+                                    resolvedPassword,
+                                    rememberMe,
+                                    item.startLocationUri,
+                                    "",
+                                    savePassword,
+                                    effectiveTos,
+                                )
+                            }
+                        },
+                    )
 
                     StartupOverlay.NONE -> Unit
                 }
@@ -2335,6 +2430,25 @@ fun LoginScreen(host: ViewerHost) {
                                 color = cs.onSurfaceVariant,
                             )
                         }
+                    }
+                }
+                if (hasOfflineData) {
+                    ThemedButton(
+                        onClick = { startupOverlay = StartupOverlay.OFFLINE_HUB },
+                        enabled = !working,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("login_browse_offline_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CloudOff,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.shell_login_browse_offline))
                     }
                 }
                 if (registerUrl != null || helpUrl != null) {

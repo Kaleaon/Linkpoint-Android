@@ -605,6 +605,7 @@ class Prefs(
         internal const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
         internal const val KEY_RENDER_ATTEMPT_MARKER = "render_attempt_in_progress"
         internal const val KEY_OUTFIT_PINNED_PREFIX = "outfit_pinned_v1_"
+        internal const val KEY_OUTFIT_METADATA_PREFIX = "outfit_metadata_v1_"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -706,6 +707,7 @@ class Prefs(
                 matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_OUTFIT_METADATA_PREFIX, scopes) ||
                 scopes.any { scope ->
                     storedKey == "recent_teleports_$scope" ||
                         storedKey == "avatar_overrides_v2_$scope" ||
@@ -2076,6 +2078,7 @@ class Prefs(
         val favKey = cachedFavoritesStorageKey(gridKey, residentName)
         val legacyFavKey = legacyCachedFavoritesStorageKey(gridKey, residentName)
         val pinnedOutfitsKey = pinnedOutfitsStorageKey(gridKey, residentName)
+        val outfitMetadataKey = outfitMetadataStorageKey(gridKey, residentName)
         sp.edit {
             putString("saved_account_profiles", SavedAccountCodec.encode(updated))
             if (favKey != null) {
@@ -2087,6 +2090,9 @@ class Prefs(
             if (pinnedOutfitsKey != null) {
                 remove(pinnedOutfitsKey)
             }
+            if (outfitMetadataKey != null) {
+                remove(outfitMetadataKey)
+            }
         }
         return updated
     }
@@ -2097,6 +2103,14 @@ class Prefs(
         if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
         val scope = canonicalAccountScope(cleanGrid, cleanName)
         return "$KEY_OUTFIT_PINNED_PREFIX${ChatLogStore.sanitizeKey(scope)}"
+    }
+
+    private fun outfitMetadataStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "$KEY_OUTFIT_METADATA_PREFIX${ChatLogStore.sanitizeKey(scope)}"
     }
 
     /** Per-account pinned favorite outfit folder UUIDs. */
@@ -2133,6 +2147,36 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         sp.edit { remove("$KEY_OUTFIT_PINNED_PREFIX$safeScope") }
+    }
+
+    /** Per-account cached outfit metadata index for offline lookbook browsing. */
+    fun loadCachedOutfitMetadata(accountScope: String): List<CachedOutfitMetadata> {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return emptyList()
+        return CachedOutfitMetadataCodec.decode(sp.getString("$KEY_OUTFIT_METADATA_PREFIX$safeScope", null))
+    }
+
+    fun saveCachedOutfitMetadata(
+        accountScope: String,
+        entries: List<CachedOutfitMetadata>,
+    ) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        val key = "$KEY_OUTFIT_METADATA_PREFIX$safeScope"
+        val encoded = CachedOutfitMetadataCodec.encode(entries)
+        sp.edit {
+            if (encoded.isEmpty()) {
+                remove(key)
+            } else {
+                putString(key, encoded)
+            }
+        }
+    }
+
+    fun clearCachedOutfitMetadata(accountScope: String) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        sp.edit { remove("$KEY_OUTFIT_METADATA_PREFIX$safeScope") }
     }
 
     private fun cachedFavoritesStorageKey(gridKey: String, residentName: String): String? {
