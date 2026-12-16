@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
@@ -129,6 +130,11 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.calendar.CalendarEventDraft
+import app.linkpoint.viewer.calendar.EventCalendarIntents
+import app.linkpoint.viewer.calendar.EventReminderScheduler
+import app.linkpoint.viewer.calendar.EventReminderStore
+import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
@@ -166,6 +172,8 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -192,6 +200,8 @@ fun InventoryScreen(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
+    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -1523,7 +1533,9 @@ fun InventoryScreen(host: ViewerHost) {
                             label = "Replace ($wearableCountInFolder)",
                             icon = Icons.Filled.Checkroom,
                             active = true,
+                            enabled = !isOutfitSwapBusy,
                             onClick = {
+                                if (isOutfitSwapBusy) return@ThemedHudChip
                                 val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
@@ -1546,7 +1558,9 @@ fun InventoryScreen(host: ViewerHost) {
                         ThemedHudChip(
                             label = "Add ($wearableCountInFolder)",
                             icon = Icons.Filled.Layers,
+                            enabled = !isOutfitSwapBusy,
                             onClick = {
+                                if (isOutfitSwapBusy) return@ThemedHudChip
                                 val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
@@ -1569,12 +1583,14 @@ fun InventoryScreen(host: ViewerHost) {
                         ThemedHudChip(
                             label = removeFolderChipLabel,
                             icon = Icons.Filled.RemoveCircleOutline,
+                            enabled = !isOutfitSwapBusy,
                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                 removeFolderActionLabel,
                                 tabContext.actionFolder?.name,
                                 fallbackEntity = folderFallbackName,
                             ),
                             onClick = {
+                                if (isOutfitSwapBusy) return@ThemedHudChip
                                 val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                                 uiScope.launch {
                                     outfitNotice = try {
@@ -1598,6 +1614,17 @@ fun InventoryScreen(host: ViewerHost) {
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("inventory_remove_current_folder"),
                         )
+                        if (activeOutfitOperationFolderId == outfitFolderId) {
+                            val busyFolderName = tabContext.actionFolder?.name ?: folderFallbackName
+                            CrystalLoader(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .linkpointPoliteStatus("Updating $busyFolderName…")
+                                    .testTag("inventory_folder_outfit_busy"),
+                                variant = CrystalLoaderVariant.Inline,
+                                contentDescription = null,
+                            )
+                        }
                     }
                 }
                 HorizontalDivider(
@@ -1860,6 +1887,7 @@ fun InventoryScreen(host: ViewerHost) {
                 notecardEditorMode = NotecardEditMode.Create(folderId)
             },
             onWearFolderOutfit = { folder, replace ->
+                if (isOutfitSwapBusy) return@InventoryActionBottomSheet
                 activeSheetTarget = null
                 val isLibraryFolder = inv.isLibraryFolder(folder.id)
                 uiScope.launch {
@@ -1880,6 +1908,7 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             },
             onRemoveFolderOutfit = { folder ->
+                if (isOutfitSwapBusy) return@InventoryActionBottomSheet
                 activeSheetTarget = null
                 uiScope.launch {
                     outfitNotice = try {
@@ -3333,6 +3362,8 @@ internal fun InventoryActionBottomSheet(
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val unpackProgress by host.unpackProgress.collectAsState()
     val unpackRunning = unpackProgress is UnpackProgressState.Working
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
+    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
@@ -3506,7 +3537,8 @@ internal fun InventoryActionBottomSheet(
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) { onWearFolderOutfit(target.folder, true) }
+                                .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
+                                .clickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(target.folder, true) }
                                 .testTag("inventory_sheet_wear_folder"),
                         )
                         SafeListItem(
@@ -3515,7 +3547,8 @@ internal fun InventoryActionBottomSheet(
                             leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) { onWearFolderOutfit(target.folder, false) }
+                                .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
+                                .clickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(target.folder, false) }
                                 .testTag("inventory_sheet_add_folder"),
                         )
                         val removeFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
@@ -3525,13 +3558,14 @@ internal fun InventoryActionBottomSheet(
                             leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
                                 .semantics(mergeDescendants = true) {
                                     contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
                                         removeFolderLabel,
                                         target.folder.name,
                                     )
                                 }
-                                .clickable(role = Role.Button) { onRemoveFolderOutfit(target.folder) }
+                                .clickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onRemoveFolderOutfit(target.folder) }
                                 .testTag("inventory_sheet_remove_folder"),
                         )
                     }
@@ -3848,7 +3882,8 @@ internal fun InventoryActionBottomSheet(
                                     leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .clickable(role = Role.Button) { onWearFolderOutfit(linkedFolder, true) }
+                                        .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
+                                        .clickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(linkedFolder, true) }
                                         .testTag("inventory_sheet_wear_folder"),
                                 )
                                 SafeListItem(
@@ -3857,7 +3892,8 @@ internal fun InventoryActionBottomSheet(
                                     leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .clickable(role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
+                                        .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
+                                        .clickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
                                         .testTag("inventory_sheet_add_folder"),
                                 )
                                 val removeLinkedFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
@@ -3867,13 +3903,14 @@ internal fun InventoryActionBottomSheet(
                                     leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
+                                        .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
                                         .semantics(mergeDescendants = true) {
                                             contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
                                                 removeLinkedFolderLabel,
                                                 linkedFolder.name,
                                             )
                                         }
-                                        .clickable(role = Role.Button) { onRemoveFolderOutfit(linkedFolder) }
+                                        .clickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onRemoveFolderOutfit(linkedFolder) }
                                         .testTag("inventory_sheet_remove_folder"),
                                 )
                             }
@@ -6549,9 +6586,29 @@ internal fun GroupNoticeCard(
                 }
             }
 
-            Row(
+            val reminders by remember(ctx) { EventReminderStore.observe(ctx) }.collectAsState()
+            var noticeReminderDraft by remember(notice.id) { mutableStateOf<CalendarEventDraft?>(null) }
+            var noticeReminderFeedback by remember(notice.id) { mutableStateOf<String?>(null) }
+            val existingNoticeReminder = reminders.firstOrNull { it.id == "notice_${notice.id}" }
+            val reminderScheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
+            val reminderCanceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
+            val reminderPermDeniedMsg = stringResource(R.string.event_reminder_permission_denied_notice)
+
+            noticeReminderFeedback?.let { feedback ->
+                Text(
+                    text = feedback,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("notice_reminder_feedback_${notice.id}"),
+                )
+            }
+
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val onExportIcs: () -> Unit = {
                     if (!isExportingIcs) {
@@ -6577,12 +6634,56 @@ internal fun GroupNoticeCard(
                 }
                 if (isEventLike) {
                     ThemedButton(
+                        onClick = {
+                            val draft = EventCalendarIntents.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
+                            scope.launch {
+                                val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("notice_save_calendar_${notice.id}"),
+                        variant = ThemedButtonVariant.TONAL,
+                    ) {
+                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.event_action_save_to_calendar))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            noticeReminderDraft = EventCalendarIntents.fromGroupNotice(
+                                notice = notice,
+                                defaultZone = ZoneId.systemDefault(),
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("notice_remind_me_${notice.id}"),
+                        variant = if (existingNoticeReminder != null) {
+                            ThemedButtonVariant.PRIMARY
+                        } else {
+                            ThemedButtonVariant.OUTLINED
+                        },
+                    ) {
+                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(
+                                if (existingNoticeReminder != null) {
+                                    R.string.event_action_reminder_set
+                                } else {
+                                    R.string.event_action_remind_me
+                                },
+                            ),
+                        )
+                    }
+                    ThemedButton(
                         onClick = onExportIcs,
                         enabled = !isExportingIcs,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
-                        variant = ThemedButtonVariant.TONAL,
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -6609,6 +6710,29 @@ internal fun GroupNoticeCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.linkpointAssertiveAlert().testTag("notice_export_ics_error_${notice.id}"),
+                )
+            }
+
+            noticeReminderDraft?.let { draft ->
+                EventReminderPickerDialog(
+                    draft = draft,
+                    existingReminder = existingNoticeReminder,
+                    onSelectLeadTime = { lead ->
+                        val reminder = ScheduledEventReminder.fromDraft(draft, lead)
+                        val _ = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                        noticeReminderFeedback = if (EventReminderScheduler.hasNotificationPermission(ctx)) {
+                            reminderScheduledMsg
+                        } else {
+                            reminderPermDeniedMsg
+                        }
+                        noticeReminderDraft = null
+                    },
+                    onCancelReminder = {
+                        EventReminderScheduler.cancelReminder(ctx, draft.id)
+                        noticeReminderFeedback = reminderCanceledMsg
+                        noticeReminderDraft = null
+                    },
+                    onDismiss = { noticeReminderDraft = null },
                 )
             }
         }

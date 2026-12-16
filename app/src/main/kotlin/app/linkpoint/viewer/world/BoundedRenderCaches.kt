@@ -298,6 +298,12 @@ internal class ActiveRenderEngineRegistry {
         engine.applyDeviceTier(tier)
         return true
     }
+
+    fun dispatchUpdateDeviceTier(tier: DeviceTier): Boolean {
+        val engine = current() as? WorldRenderEngine ?: return false
+        engine.updateDeviceTier(tier)
+        return true
+    }
 }
 
 /**

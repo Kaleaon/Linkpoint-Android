@@ -371,7 +371,7 @@ class RuntimeTierPropagationAppTest {
         )
         assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
 
-        gov.updateDeviceTier(DeviceTier.CONSTRAINED)
+        val _ = gov.updateDeviceTier(DeviceTier.CONSTRAINED)
         assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
 
         repeat(20) {
@@ -386,7 +386,7 @@ class RuntimeTierPropagationAppTest {
         // SharedFramePacingCoordinator propagates tier update to its internal governor.
         val pacing = SharedFramePacingCoordinator(deviceTier = DeviceTier.STANDARD)
         assertEquals(BudgetTier.FULL, pacing.currentBudget.tier)
-        pacing.updateDeviceTier(DeviceTier.CONSTRAINED)
+        val _ = pacing.updateDeviceTier(DeviceTier.CONSTRAINED)
         assertEquals(BudgetTier.BALANCED, pacing.currentBudget.tier)
     }
 }

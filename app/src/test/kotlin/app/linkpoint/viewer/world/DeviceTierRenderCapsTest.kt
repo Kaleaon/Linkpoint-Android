@@ -437,7 +437,7 @@ class DeviceTierRenderCapsTest {
         assertTrue(worldSrc.contains("WorldRenderOptimization.resolveMainViewPostProcessingEnabled("))
 
         val glesSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        assertTrue(glesSrc.contains("private var deviceTier: DeviceTier = deviceTier"))
+        assertTrue(glesSrc.contains("deviceTier: DeviceTier = DeviceTier.STANDARD"))
         assertTrue(glesSrc.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
         assertTrue(glesSrc.contains("thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure"))
         assertTrue(glesSrc.contains("gpuOverloaded = framePacing.isGpuOverloaded"))
@@ -445,7 +445,7 @@ class DeviceTierRenderCapsTest {
         assertTrue(glesSrc.contains("allowOptionalPostFx = currentBudget.allowOptionalPostFx"))
 
         val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
-        assertTrue(materialsSrc.contains("private val deviceTier: DeviceTier = DeviceTier.STANDARD"))
-        assertTrue(materialsSrc.contains("cacheCapsFor(deviceTier)"))
+        assertTrue(materialsSrc.contains("deviceTier: DeviceTier = DeviceTier.STANDARD"))
+        assertTrue(materialsSrc.contains("cacheCapsFor(activeDeviceTier)"))
     }
 }

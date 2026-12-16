@@ -601,6 +601,9 @@
     <string name="outfits_detach_all_fallback_success">アタッチメントを取り外しました</string>
     <string name="outfits_empty_contents">このアウトフィットにウェアラブルやアタッチメントはありません。</string>
     <string name="outfits_expand_contents_cd">アウトフィットの内容を表示</string>
+    <string name="outfits_item_remove_from_outfit">アウトフィットから削除</string>
+    <string name="outfits_item_remove_from_outfit_failed">アウトフィットから%1$sを削除できませんでした</string>
+    <string name="outfits_item_removed_from_outfit">アウトフィットから%1$sを削除しました</string>
     <string name="outfits_load_contents_failed">アウトフィットの内容を読み込めませんでした。</string>
     <string name="outfits_loading_contents">アウトフィットの内容を読み込み中…</string>
     <string name="outfits_no_matching_saved">検索に一致する保存済みアウトフィットはありません。</string>
@@ -661,6 +664,9 @@
     <string name="phototools_video_status_recording">%1$sクリップを録画中 (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$sをMovies/Linkpointに保存しました</string>
     <string name="phototools_video_status_stopped_background">バックグラウンド移行のため録画を停止しました</string>
+    <string name="phototools_video_status_stopped_duration">クリップの最大録画時間に達したため録画を停止しました</string>
+    <string name="phototools_video_status_stopped_policy">省電力・温度・パフォーマンス制限のため録画を停止しました</string>
+    <string name="phototools_video_status_stopped_storage">空きストレージ容量が少ないため録画を停止しました</string>
     <string name="phototools_video_status_stopped_thermal">端末の高温保護のため録画を停止しました</string>
     <string name="phototools_video_stop">録画を停止</string>
     <string name="phototools_video_stopping">クリップを保存中…</string>

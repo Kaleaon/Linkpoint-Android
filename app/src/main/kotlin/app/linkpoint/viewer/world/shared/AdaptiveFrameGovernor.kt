@@ -48,6 +48,8 @@ class AdaptiveFrameGovernor(
         val sunCascadeReduction: Int,
         val allowSpotShadows: Boolean,
         val allowWaterRefraction: Boolean,
+        val allowLocalProbeCapture: Boolean = tier == BudgetTier.FULL,
+        val allowPlanarMirrors: Boolean = tier == BudgetTier.FULL,
         val localLightScale: Float = 1.0f,
         val allowProjectorPrefetch: Boolean = true,
         val weatherDropScale: Float = 1.0f,
@@ -77,10 +79,10 @@ class AdaptiveFrameGovernor(
     }
 
     @Volatile
-    private var deviceTier: DeviceTier = deviceTier
+    private var activeDeviceTier: DeviceTier = deviceTier
 
     private val initialTier: BudgetTier
-        get() = if (deviceTier == DeviceTier.CONSTRAINED) {
+        get() = if (activeDeviceTier == DeviceTier.CONSTRAINED) {
             BudgetTier.BALANCED
         } else {
             BudgetTier.FULL
@@ -94,27 +96,31 @@ class AdaptiveFrameGovernor(
     @Volatile var currentSnapshot: BudgetSnapshot = snapshotFor(initialTier, 16.0f, 16.67f)
         private set
 
-    /**
-     * Apply a runtime [DeviceTier] change in place, immediately clamping `FULL` down to
-     * `BALANCED` when downgraded to [DeviceTier.CONSTRAINED] and refreshing [currentSnapshot].
-     */
-    fun updateDeviceTier(tier: DeviceTier): BudgetSnapshot {
-        deviceTier = tier
-        if (tier == DeviceTier.CONSTRAINED && currentTier == BudgetTier.FULL) {
-            currentTier = BudgetTier.BALANCED
-            healthyFrames = 0
-        }
-        val snap = snapshotFor(currentTier, emaFrameMs, currentSnapshot.targetFrameTimeMs)
-        currentSnapshot = snap
-        return snap
-    }
-
     fun reset() {
-        currentTier = initialTier
+        val startTier = initialTier
+        currentTier = startTier
         emaFrameMs = 16.0f
         overloadedFrames = 0
         healthyFrames = 0
-        currentSnapshot = snapshotFor(initialTier, 16.0f, 16.67f)
+        currentSnapshot = snapshotFor(startTier, 16.0f, 16.67f)
+    }
+
+    /**
+     * Updates the active [DeviceTier] at runtime (e.g., after async weak/software GPU detection).
+     * Clamps [currentTier] down to [BudgetTier.BALANCED] when transitioning to
+     * [DeviceTier.CONSTRAINED] without relaxing [BudgetTier.CONSERVE]. Unchanged tiers are no-ops.
+     */
+    fun updateDeviceTier(tier: DeviceTier): BudgetSnapshot {
+        if (tier == activeDeviceTier) return currentSnapshot
+        activeDeviceTier = tier
+        if (tier == DeviceTier.CONSTRAINED && currentTier.level < BudgetTier.BALANCED.level) {
+            currentTier = BudgetTier.BALANCED
+            healthyFrames = 0
+            val snap = snapshotFor(currentTier, emaFrameMs, currentSnapshot.targetFrameTimeMs)
+            currentSnapshot = snap
+            return snap
+        }
+        return currentSnapshot
     }
 
     /**
@@ -147,7 +153,7 @@ class AdaptiveFrameGovernor(
         }
 
         val maxAllowedTier = if (
-            deviceTier == DeviceTier.CONSTRAINED || thermalPressure == ThermalPressure.ELEVATED
+            activeDeviceTier == DeviceTier.CONSTRAINED || thermalPressure == ThermalPressure.ELEVATED
         ) {
             BudgetTier.BALANCED
         } else {
@@ -218,6 +224,8 @@ class AdaptiveFrameGovernor(
             sunCascadeReduction = 0,
             allowSpotShadows = true,
             allowWaterRefraction = true,
+            allowLocalProbeCapture = true,
+            allowPlanarMirrors = true,
             localLightScale = 1.0f,
             allowProjectorPrefetch = true,
             weatherDropScale = 1.0f,
@@ -248,6 +256,8 @@ class AdaptiveFrameGovernor(
             sunCascadeReduction = 1,
             allowSpotShadows = false,
             allowWaterRefraction = false,
+            allowLocalProbeCapture = false,
+            allowPlanarMirrors = false,
             localLightScale = 0.5f,
             allowProjectorPrefetch = true,
             weatherDropScale = 0.5f,
@@ -278,6 +288,8 @@ class AdaptiveFrameGovernor(
             sunCascadeReduction = 2,
             allowSpotShadows = false,
             allowWaterRefraction = false,
+            allowLocalProbeCapture = false,
+            allowPlanarMirrors = false,
             localLightScale = 0.25f,
             allowProjectorPrefetch = false,
             weatherDropScale = 0.0f,

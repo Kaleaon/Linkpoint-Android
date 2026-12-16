@@ -163,6 +163,7 @@ internal class ViewerHostSettingsBackupController(
         host.notifyInventoryOffers.value = prefs.notifyInventoryOffers
         host.notifyWorldAlerts.value = prefs.notifyWorldAlerts
         host.notifyRadarAlerts.value = prefs.notifyRadarAlerts
+        host.notifyMcpApprovals.value = prefs.notifyMcpApprovals
         host.radarAlertChatRange.value = prefs.radarAlertChatRange
         host.radarAlertDrawDistance.value = prefs.radarAlertDrawDistance
         host.radarAlertRegion.value = prefs.radarAlertRegion

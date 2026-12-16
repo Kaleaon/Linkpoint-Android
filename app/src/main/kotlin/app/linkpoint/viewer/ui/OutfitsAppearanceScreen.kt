@@ -748,7 +748,7 @@ private fun OutfitsAndWornTab(
     val cs = MaterialTheme.colorScheme
     var loading by remember { mutableStateOf(false) }
     var savingInPlace by remember { mutableStateOf(false) }
-    var busyOutfitId by remember { mutableStateOf<UUID?>(null) }
+    val busyOutfitId by host.session.activeOutfitOperationFolderId.collectAsState()
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
@@ -1165,6 +1165,44 @@ private fun OutfitsAndWornTab(
                 )
             }
         }
+        val onWearSavedOutfitItem: (InventoryItem, Boolean) -> Unit = { contentItem, replace ->
+            if (busyOutfitId == null && isConnected) {
+                val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
+                status = executeOutfitItemWearAction(resolvedName, replace = replace) {
+                    host.session.wearItemResult(contentItem, replace = replace)
+                }
+            }
+        }
+        val onTakeOffOrDetachSavedOutfitItem: (InventoryItem) -> Unit = { contentItem ->
+            if (busyOutfitId == null && isConnected) {
+                val itemState = InventoryActionLogic.resolveSavedOutfitItemActions(
+                    state = inv,
+                    item = contentItem,
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+                status = executeOutfitItemTakeOffOrDetachAction(
+                    itemName = itemState.resolvedName,
+                    isAttachment = itemState.isAttachment,
+                ) {
+                    host.session.takeOffOrDetachItemResult(contentItem)
+                }
+            }
+        }
+        val onRemoveSavedOutfitItem: (InventoryItem) -> Unit = { contentItem ->
+            if (busyOutfitId == null && isConnected) {
+                val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
+                scope.launch {
+                    status = executeOutfitItemRemoveFromOutfitAction(
+                        linkItem = contentItem,
+                        isConnected = isConnected,
+                        successMessage = ctx.getString(R.string.outfits_item_removed_from_outfit, resolvedName),
+                        failureMessage = ctx.getString(R.string.outfits_item_remove_from_outfit_failed, resolvedName),
+                        removeItem = host.session::removeInventoryItemAsync,
+                    )
+                }
+            }
+        }
         if (gridViewMode) {
             val rows = filteredOutfitFolders.chunked(2)
             items(rows, key = { pair -> "outfit_row_${pair.first().id}" }) { pair ->
@@ -1185,6 +1223,12 @@ private fun OutfitsAndWornTab(
                             isOutfitSwapBusy = busyOutfitId != null,
                             isThisOutfitBusy = busyOutfitId == folder.id,
                             thumbnailRevision = thumbnailRevision,
+                            wornWearables = wornWearables,
+                            wornAttachmentIds = wornAttachmentIds,
+                            isConnected = isConnected,
+                            onWearItem = onWearSavedOutfitItem,
+                            onTakeOffOrDetachItem = onTakeOffOrDetachSavedOutfitItem,
+                            onRemoveItemFromOutfit = onRemoveSavedOutfitItem,
                             onToggleExpand = {
                                 if (folder.id in expandedOutfitIds) {
                                     expandedOutfitIds = expandedOutfitIds - folder.id
@@ -1229,48 +1273,33 @@ private fun OutfitsAndWornTab(
                             },
                             onWear = {
                                 if (busyOutfitId != null) return@SavedOutfitLookbookCard
-                                busyOutfitId = folder.id
                                 scope.launch {
-                                    try {
-                                        status =
-                                            executeOutfitWearAction(folder.name, replace = true) {
-                                                host.session.wearOutfitFolderResult(folder.id, replace = true)
-                                            }
-                                    } finally {
-                                        busyOutfitId = null
-                                    }
+                                    status =
+                                        executeOutfitWearAction(folder.name, replace = true) {
+                                            host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                        }
                                 }
                             },
                             onAdd = {
                                 if (busyOutfitId != null) return@SavedOutfitLookbookCard
-                                busyOutfitId = folder.id
                                 scope.launch {
-                                    try {
-                                        status =
-                                            executeOutfitWearAction(folder.name, replace = false) {
-                                                host.session.wearOutfitFolderResult(folder.id, replace = false)
-                                            }
-                                    } finally {
-                                        busyOutfitId = null
-                                    }
+                                    status =
+                                        executeOutfitWearAction(folder.name, replace = false) {
+                                            host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                        }
                                 }
                             },
                             onRemove = {
                                 if (busyOutfitId != null) return@SavedOutfitLookbookCard
-                                busyOutfitId = folder.id
                                 scope.launch {
-                                    try {
-                                        status =
-                                            executeOutfitRemoveAction(
-                                                folderName = folder.name,
-                                                fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
-                                                fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
-                                            ) {
-                                                host.session.removeOutfitFolderResult(folder.id)
-                                            }
-                                    } finally {
-                                        busyOutfitId = null
-                                    }
+                                    status =
+                                        executeOutfitRemoveAction(
+                                            folderName = folder.name,
+                                            fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
+                                            fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
+                                        ) {
+                                            host.session.removeOutfitFolderResult(folder.id)
+                                        }
                                 }
                             },
                             onRename = { renameTarget = folder },
@@ -1300,6 +1329,12 @@ private fun OutfitsAndWornTab(
                     isOutfitSwapBusy = busyOutfitId != null,
                     isThisOutfitBusy = busyOutfitId == folder.id,
                     thumbnailRevision = thumbnailRevision,
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                    isConnected = isConnected,
+                    onWearItem = onWearSavedOutfitItem,
+                    onTakeOffOrDetachItem = onTakeOffOrDetachSavedOutfitItem,
+                    onRemoveItemFromOutfit = onRemoveSavedOutfitItem,
                     onToggleExpand = {
                         if (folder.id in expandedOutfitIds) {
                             expandedOutfitIds = expandedOutfitIds - folder.id
@@ -1344,48 +1379,33 @@ private fun OutfitsAndWornTab(
                     },
                     onWear = {
                         if (busyOutfitId != null) return@SavedOutfitLookbookCard
-                        busyOutfitId = folder.id
                         scope.launch {
-                            try {
-                                status =
-                                    executeOutfitWearAction(folder.name, replace = true) {
-                                        host.session.wearOutfitFolderResult(folder.id, replace = true)
-                                    }
-                            } finally {
-                                busyOutfitId = null
-                            }
+                            status =
+                                executeOutfitWearAction(folder.name, replace = true) {
+                                    host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                }
                         }
                     },
                     onAdd = {
                         if (busyOutfitId != null) return@SavedOutfitLookbookCard
-                        busyOutfitId = folder.id
                         scope.launch {
-                            try {
-                                status =
-                                    executeOutfitWearAction(folder.name, replace = false) {
-                                        host.session.wearOutfitFolderResult(folder.id, replace = false)
-                                    }
-                            } finally {
-                                busyOutfitId = null
-                            }
+                            status =
+                                executeOutfitWearAction(folder.name, replace = false) {
+                                    host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                }
                         }
                     },
                     onRemove = {
                         if (busyOutfitId != null) return@SavedOutfitLookbookCard
-                        busyOutfitId = folder.id
                         scope.launch {
-                            try {
-                                status =
-                                    executeOutfitRemoveAction(
-                                        folderName = folder.name,
-                                        fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
-                                        fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
-                                    ) {
-                                        host.session.removeOutfitFolderResult(folder.id)
-                                    }
-                            } finally {
-                                busyOutfitId = null
-                            }
+                            status =
+                                executeOutfitRemoveAction(
+                                    folderName = folder.name,
+                                    fallbackSuccess = ctx.getString(R.string.outfits_remove_folder_success_fallback, folder.name),
+                                    fallbackError = ctx.getString(R.string.outfits_remove_folder_failed_fallback, folder.name),
+                                ) {
+                                    host.session.removeOutfitFolderResult(folder.id)
+                                }
                         }
                     },
                     onRename = { renameTarget = folder },
@@ -1813,6 +1833,12 @@ internal fun SavedOutfitLookbookCard(
     modifier: Modifier = Modifier,
     isOutfitSwapBusy: Boolean = false,
     isThisOutfitBusy: Boolean = false,
+    wornWearables: Map<WearableType, List<app.linkpoint.core.model.WornWearable>> = emptyMap(),
+    wornAttachmentIds: Set<UUID> = emptySet(),
+    isConnected: Boolean = true,
+    onWearItem: (InventoryItem, Boolean) -> Unit = { _, _ -> },
+    onTakeOffOrDetachItem: (InventoryItem) -> Unit = {},
+    onRemoveItemFromOutfit: (InventoryItem) -> Unit = {},
     onFindOriginalItem: (InventoryItem) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1879,76 +1905,20 @@ internal fun SavedOutfitLookbookCard(
                     )
                 }
                 if (isExpanded) {
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                    if (isLoadingContents) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(vertical = 4.dp).testTag("outfit_contents_loading_${folder.id}"),
-                        ) {
-                            CrystalLoader(modifier = Modifier.size(14.dp), variant = CrystalLoaderVariant.Inline)
-                            Text(
-                                text = stringResource(R.string.outfits_loading_contents),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        val folderContents =
-                            remember(inv, folder.id) {
-                                inv.items[folder.id]
-                                    .orEmpty()
-                                    .filter { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
-                            }
-                        if (folderContents.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.outfits_empty_contents),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 2.dp),
-                            )
-                        } else {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().testTag("outfit_contents_${folder.id}"),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                folderContents.forEach { contentItem ->
-                                    val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
-                                    val resolvedTypeLabel = InventoryActionLogic.resolveOutfitContentLabel(inv, contentItem)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(
-                                            text = resolvedName,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Text(
-                                            text = resolvedTypeLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        ThemedEntityIconButton(
-                                            icon = Icons.Filled.MyLocation,
-                                            actionLabel = stringResource(R.string.inventory_action_find_original),
-                                            entityName = resolvedName,
-                                            iconSize = 18.dp,
-                                            onClick = { onFindOriginalItem(contentItem) },
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("outfit_item_find_original_${contentItem.id}"),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    SavedOutfitContentsList(
+                        folderId = folder.id,
+                        inv = inv,
+                        wornWearables = wornWearables,
+                        wornAttachmentIds = wornAttachmentIds,
+                        isLoadingContents = isLoadingContents,
+                        isConnected = isConnected,
+                        isOutfitSwapBusy = isOutfitSwapBusy,
+                        onWearItem = onWearItem,
+                        onTakeOffOrDetachItem = onTakeOffOrDetachItem,
+                        onRemoveItemFromOutfit = onRemoveItemFromOutfit,
+                        testTagPrefix = "outfit",
+                        onFindOriginalItem = onFindOriginalItem,
+                    )
                 }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),

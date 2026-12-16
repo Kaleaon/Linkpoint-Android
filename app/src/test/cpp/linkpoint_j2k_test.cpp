@@ -121,6 +121,57 @@ std::vector<uint8_t> make_jp2_box(const char type[4], const std::vector<uint8_t>
     return out;
 }
 
+void push_be16(std::vector<uint8_t>& out, uint16_t v) {
+    out.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+    out.push_back(static_cast<uint8_t>(v & 0xFF));
+}
+
+void push_be32(std::vector<uint8_t>& out, uint32_t v) {
+    out.push_back(static_cast<uint8_t>((v >> 24) & 0xFF));
+    out.push_back(static_cast<uint8_t>((v >> 16) & 0xFF));
+    out.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+    out.push_back(static_cast<uint8_t>(v & 0xFF));
+}
+
+std::vector<uint8_t> make_siz_codestream(
+    uint32_t xsiz,
+    uint32_t ysiz,
+    uint32_t xosiz,
+    uint32_t yosiz,
+    uint32_t xtsiz,
+    uint32_t ytsiz,
+    uint32_t xtosiz,
+    uint32_t ytosiz,
+    uint16_t csiz,
+    uint8_t prec,
+    uint8_t dx,
+    uint8_t dy,
+    uint16_t table_entries = 0xFFFF) {
+    const uint16_t entries = (table_entries == 0xFFFF) ? csiz : table_entries;
+    const uint16_t lsiz = static_cast<uint16_t>(38u + entries * 3u);
+    std::vector<uint8_t> out;
+    push_be16(out, 0xFF4F);  // SOC
+    push_be16(out, 0xFF51);  // SIZ
+    push_be16(out, lsiz);
+    push_be16(out, 0);       // Rsiz
+    push_be32(out, xsiz);
+    push_be32(out, ysiz);
+    push_be32(out, xosiz);
+    push_be32(out, yosiz);
+    push_be32(out, xtsiz);
+    push_be32(out, ytsiz);
+    push_be32(out, xtosiz);
+    push_be32(out, ytosiz);
+    push_be16(out, csiz);
+    for (uint16_t i = 0; i < entries; ++i) {
+        out.push_back(static_cast<uint8_t>((prec - 1u) & 0x7Fu));
+        out.push_back(dx);
+        out.push_back(dy);
+    }
+    push_be16(out, 0xFFD9);  // EOC
+    return out;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -204,6 +255,97 @@ int main(int argc, char** argv) {
         }
     }
 
+    // Crafted hostile SIZ headers must be rejected BEFORE opj_read_header() allocates memory.
+    {
+        auto expect_status = [&](const char* label, const std::vector<uint8_t>& cs,
+                                 int64_t max_pixels, linkpoint::j2k::Status expected) {
+            linkpoint::j2k::DecodedImage img;
+            const auto st = linkpoint::j2k::decode_j2k(cs.data(), cs.size(), 0, max_pixels, &img);
+            if (st != expected) {
+                std::cerr << "FAIL: " << label << " expected status=" << static_cast<int>(expected)
+                          << " got " << static_cast<int>(st) << "\n";
+                ++failures;
+            }
+        };
+
+        constexpr int64_t kDefaultMaxPixels = 16LL * 1024 * 1024;
+
+        // Tile count > 4096 (65x65 = 4225 tiles, and 128x128 with 1x1 tiles = 16384 tiles).
+        expect_status(
+            "too many tiles (65x65)",
+            make_siz_codestream(65, 65, 0, 0, 1, 1, 0, 0, 3, 8, 1, 1),
+            kDefaultMaxPixels,
+            linkpoint::j2k::Status::kUnsupported);
+        expect_status(
+            "too many tiles (128x128 1x1)",
+            make_siz_codestream(128, 128, 0, 0, 1, 1, 0, 0, 3, 8, 1, 1),
+            kDefaultMaxPixels,
+            linkpoint::j2k::Status::kUnsupported);
+
+        // Invalid component counts (0, 5, and huge 65535 with short table).
+        expect_status(
+            "0 components",
+            make_siz_codestream(64, 64, 0, 0, 64, 64, 0, 0, 0, 8, 1, 1, 0),
+            kDefaultMaxPixels,
+            linkpoint::j2k::Status::kUnsupported);
+        expect_status(
+            "5 components",
+            make_siz_codestream(64, 64, 0, 0, 64, 64, 0, 0, 5, 8, 1, 1),
+            kDefaultMaxPixels,
+            linkpoint::j2k::Status::kUnsupported);
+        expect_status(
+            "65535 components",
+            make_siz_codestream(64, 64, 0, 0, 64, 64, 0, 0, 65535, 8, 1, 1, 3),
+            kDefaultMaxPixels,
+            linkpoint::j2k::Status::kUnsupported);
+
+        // Invalid precision (> 16) and sub-sampled components (dx != 1 or dy != 1).
+        expect_status(
+            "precision 17",
+            make_siz_codestream(64, 64, 0, 0, 64, 64, 0, 0, 3, 17, 1, 1),
+            kDefaultMaxPixels,
+            linkpoint::j2k::Status::kUnsupported);
+        expect_status(
+            "subsampled dx=2",
+            make_siz_codestream(64, 64, 0, 0, 64, 64, 0, 0, 3, 8, 2, 1),
+            kDefaultMaxPixels,
+            linkpoint::j2k::Status::kUnsupported);
+        expect_status(
+            "subsampled dy=2",
+            make_siz_codestream(64, 64, 0, 0, 64, 64, 0, 0, 3, 8, 1, 2),
+            kDefaultMaxPixels,
+            linkpoint::j2k::Status::kUnsupported);
+
+        // Oversized pixel dimensions including 32-bit overflow-provoking dimensions.
+        expect_status(
+            "oversized 5000x5000",
+            make_siz_codestream(5000, 5000, 0, 0, 5000, 5000, 0, 0, 3, 8, 1, 1),
+            kDefaultMaxPixels,
+            linkpoint::j2k::Status::kImageTooLarge);
+        expect_status(
+            "32-bit overflow 65536x65536",
+            make_siz_codestream(65536, 65536, 0, 0, 65536, 65536, 0, 0, 3, 8, 1, 1),
+            kDefaultMaxPixels,
+            linkpoint::j2k::Status::kImageTooLarge);
+        expect_status(
+            "extreme 0x7FFFFFFFx0x7FFFFFFF",
+            make_siz_codestream(0x7FFFFFFFu, 0x7FFFFFFFu, 0, 0, 0x7FFFFFFFu, 0x7FFFFFFFu, 0, 0, 3, 8, 1, 1),
+            kDefaultMaxPixels,
+            linkpoint::j2k::Status::kImageTooLarge);
+
+        // Invalid SIZ geometry.
+        expect_status(
+            "zero tile size",
+            make_siz_codestream(64, 64, 0, 0, 0, 64, 0, 0, 3, 8, 1, 1),
+            kDefaultMaxPixels,
+            linkpoint::j2k::Status::kInvalidInput);
+        expect_status(
+            "xosiz >= xsiz",
+            make_siz_codestream(64, 64, 64, 0, 64, 64, 0, 0, 3, 8, 1, 1),
+            kDefaultMaxPixels,
+            linkpoint::j2k::Status::kInvalidInput);
+    }
+
     // Invalid inputs must fail cleanly without crashing.
     {
         const uint8_t bad[] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
@@ -218,6 +360,6 @@ int main(int argc, char** argv) {
         std::cerr << "linkpoint_j2k_test FAILED with " << failures << " failure(s)\n";
         return 1;
     }
-    std::cout << "linkpoint_j2k_test OK (" << checked << " corpus fixtures + reduce1/2 + JP2 + maxSourcePixels)\n";
+    std::cout << "linkpoint_j2k_test OK (" << checked << " corpus fixtures + reduce1/2 + JP2 + maxSourcePixels + SIZ validation)\n";
     return 0;
 }
