@@ -40,6 +40,8 @@ internal class CacheOperationCoordinator(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val mutex = Mutex()
+    private val transitionLock = Any()
+    private var activeToken = 0L
     private val _state = MutableStateFlow<CacheOperationState>(CacheOperationState.Idle)
     val state: StateFlow<CacheOperationState> = _state.asStateFlow()
 
@@ -48,37 +50,45 @@ internal class CacheOperationCoordinator(
      * Callers that receive `true` MUST launch a coroutine executing [runAcquired] and pass its [Job]
      * to [bindCompletion].
      */
-    fun tryBegin(runningLabel: String): Boolean {
+    fun tryBegin(runningLabel: String): Boolean = synchronized(transitionLock) {
         if (!scope.isActive) return false
         if (!mutex.tryLock()) return false
+        activeToken += 1L
         _state.value = CacheOperationState.Running(runningLabel)
-        return true
+        true
     }
 
-    /** Executes [block] under an already-acquired lock and updates [state] to Succeeded, Failed, or Idle. */
+    /** Executes [block] under an already-acquired lock and atomically updates [state] and unlocks [mutex]. */
     suspend fun runAcquired(
         failureFallback: String,
         block: suspend () -> String,
     ) {
+        val token = synchronized(transitionLock) { activeToken }
         try {
             val successMessage = block()
-            _state.value = CacheOperationState.Succeeded(successMessage)
+            completeAndUnlock(token, CacheOperationState.Succeeded(successMessage))
         } catch (e: CancellationException) {
-            _state.value = CacheOperationState.Idle
+            completeAndUnlock(token, CacheOperationState.Idle)
             throw e
         } catch (e: Exception) {
             val detail = e.message?.takeIf { it.isNotBlank() } ?: failureFallback
-            _state.value = CacheOperationState.Failed(detail)
+            completeAndUnlock(token, CacheOperationState.Failed(detail))
         }
     }
 
-    /** Releases the mutex when [job] completes, resetting stale Running state to Idle on cancellation. */
+    /** Releases the mutex if [job] completes before [runAcquired] ran, resetting stale Running state to Idle on cancellation. */
     fun bindCompletion(job: kotlinx.coroutines.Job) {
+        val token = synchronized(transitionLock) { activeToken }
         val _ = job.invokeOnCompletion { cause ->
-            if (cause is CancellationException && _state.value is CacheOperationState.Running) {
-                _state.value = CacheOperationState.Idle
+            synchronized(transitionLock) {
+                if (activeToken == token && mutex.isLocked) {
+                    activeToken += 1L
+                    if (cause is CancellationException && _state.value is CacheOperationState.Running) {
+                        _state.value = CacheOperationState.Idle
+                    }
+                    mutex.unlock()
+                }
             }
-            mutex.unlock()
         }
     }
 
@@ -94,17 +104,29 @@ internal class CacheOperationCoordinator(
         block: suspend () -> String,
     ): Boolean {
         if (!tryBegin(runningLabel)) return false
+        val token = synchronized(transitionLock) { activeToken }
         val job = try {
             scope.launch(ioDispatcher) {
                 runAcquired(failureFallback = failureFallback, block = block)
             }
         } catch (t: Throwable) {
-            _state.value = CacheOperationState.Idle
-            mutex.unlock()
+            completeAndUnlock(token, CacheOperationState.Idle)
             throw t
         }
         bindCompletion(job)
         return true
+    }
+
+    private fun completeAndUnlock(
+        expectedToken: Long,
+        nextState: CacheOperationState,
+    ) {
+        synchronized(transitionLock) {
+            if (activeToken != expectedToken || !mutex.isLocked) return
+            activeToken += 1L
+            _state.value = nextState
+            mutex.unlock()
+        }
     }
 
     internal fun setStateForTest(next: CacheOperationState) {
