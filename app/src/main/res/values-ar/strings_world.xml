@@ -275,6 +275,8 @@
         <item quantity="other">عنصر تحكم محتجز</item>
     </plurals>
     <string name="world_avatar_health_close_cd">إغلاق حالة الصورة الرمزية</string>
+    <string name="world_avatar_health_experiences_subtitle">مراجعة أو إلغاء التجارب المسموح بها التي تحرك صورتك الرمزية أو تنقلها</string>
+    <string name="world_avatar_health_experiences_title">إدارة التجارب</string>
     <string name="world_avatar_health_force_appearance_subtitle">إعادة معالجة طبقات Bakes on Mesh والملابس الكلاسيكية</string>
     <string name="world_avatar_health_force_appearance_title">فرض تحديث المظهر</string>
     <string name="world_avatar_health_full_reset_button">إعادة ضبط كاملة للصورة الرمزية</string>

@@ -3143,6 +3143,13 @@ enum class ExperiencePermissionDecision {
     BLOCK,
 }
 
+/** Management action submitted to the `UpdateAgentExperiences` capability. */
+enum class AgentExperienceAction {
+    ALLOW,
+    BLOCK,
+    FORGET,
+}
+
 /**
  * Metadata summary for a Second Life Experience fetched from the `GetExperienceInfo` capability.
  */
@@ -3157,6 +3164,30 @@ data class ExperienceSummary(
     val maturity: Int = 0,
     val properties: Int = 0,
     val slurl: String = "",
+) {
+    /** Human-readable maturity rating label derived from Second Life sim access codes (13/21/42). */
+    val maturityLabel: String
+        get() = when (maturity) {
+            13 -> "General"
+            21 -> "Moderate"
+            42 -> "Adult"
+            else -> "—"
+        }
+}
+
+/**
+ * Session-scoped state for a resident's allowed and blocked Second Life Experiences,
+ * synced lazily via `AgentExperiences` and enriched via cached `GetExperienceInfo` lookups.
+ */
+data class AgentExperiencesState(
+    val allowedIds: List<UUID> = emptyList(),
+    val blockedIds: List<UUID> = emptyList(),
+    val summaries: Map<UUID, ExperienceSummary> = emptyMap(),
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+    val capabilitiesAvailable: Boolean = false,
+    val canManage: Boolean = false,
 )
 
 /**

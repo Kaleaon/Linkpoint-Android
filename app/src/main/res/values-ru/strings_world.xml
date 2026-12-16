@@ -265,6 +265,8 @@
         <item quantity="other">Перехваченных элементов управления</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Закрыть «Здоровье аватара»</string>
+    <string name="world_avatar_health_experiences_subtitle">Просмотрите или отзовите разрешённые впечатления, анимирующие или телепортирующие ваш аватар</string>
+    <string name="world_avatar_health_experiences_title">Управление впечатлениями</string>
     <string name="world_avatar_health_force_appearance_subtitle">Перезапечь слои Bakes on Mesh и классическую одежду</string>
     <string name="world_avatar_health_force_appearance_title">Принудительно обновить внешность</string>
     <string name="world_avatar_health_full_reset_button">Полный сброс аватара</string>

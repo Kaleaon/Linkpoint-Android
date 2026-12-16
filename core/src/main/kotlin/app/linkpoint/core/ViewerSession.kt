@@ -1428,6 +1428,16 @@ class ViewerSession(
 
     /** Pending Second Life Experience permission requests (`ExperiencePermissionRequest` via `EventQueueGet`). */
     val experiencePermissions: StateFlow<List<ExperiencePermissionPrompt>> = _experiencePermissions
+    private val _agentExperiences = MutableStateFlow(AgentExperiencesState())
+
+    /**
+     * Resident's allowed and blocked Second Life Experiences, synced lazily via `AgentExperiences`
+     * and enriched through the shared session-scoped `GetExperienceInfo` metadata cache.
+     */
+    val agentExperiences: StateFlow<AgentExperiencesState> = _agentExperiences
+    private val experienceSummaryCache = java.util.concurrent.ConcurrentHashMap<UUID, ExperienceSummary>()
+    private val experienceFetchInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val agentExperiencesMutex = kotlinx.coroutines.sync.Mutex()
     private val scriptControlsLock = Any()
     private val scriptControlTracker = ScriptControlTracker()
     private val _scriptControls = MutableStateFlow(ScriptControlState.NONE)
@@ -7740,41 +7750,7 @@ class ViewerSession(
                 ev
             }
         }
-        val updatedExperiencePrompts = ArrayList<ExperiencePermissionPrompt>()
-        _experiencePermissions.update { queue ->
-            updatedExperiencePrompts.clear()
-            var changed = false
-            val next = queue.map { prompt ->
-                val resolvedPromptOwner = prompt.ownerId?.let { formattedUpdates[it] }
-                val updatedSummary = prompt.summary?.let { summary ->
-                    val summaryOwnerId = summary.ownerId ?: prompt.ownerId
-                    val resolvedSummaryOwner = summaryOwnerId?.let { formattedUpdates[it] }
-                    if (resolvedSummaryOwner != null && summary.ownerName != resolvedSummaryOwner) {
-                        summary.copy(ownerName = resolvedSummaryOwner)
-                    } else {
-                        summary
-                    }
-                }
-                val nextOwnerName = resolvedPromptOwner
-                    ?: updatedSummary?.ownerName?.takeIf { it.isNotBlank() }
-                    ?: prompt.ownerName
-                if (nextOwnerName != prompt.ownerName || updatedSummary != prompt.summary) {
-                    changed = true
-                    val updatedPrompt = prompt.copy(
-                        ownerName = nextOwnerName,
-                        summary = updatedSummary,
-                    )
-                    updatedExperiencePrompts += updatedPrompt
-                    updatedPrompt
-                } else {
-                    prompt
-                }
-            }
-            if (changed) next else queue
-        }
-        for (prompt in updatedExperiencePrompts) {
-            updateExperiencePermissionNotification(prompt)
-        }
+        applyExperienceOwnerNameUpdates(formattedUpdates)
         applyNearbyNameUpdates(formattedUpdates)
     }
 
@@ -7819,7 +7795,60 @@ class ViewerSession(
                 e
             }
         }
+        applyExperienceOwnerNameUpdates(formattedUpdates)
         applyNearbyNameUpdates(formattedUpdates)
+    }
+
+    private fun applyExperienceOwnerNameUpdates(formattedUpdates: Map<UUID, String>) {
+        if (formattedUpdates.isEmpty()) return
+        var cacheChanged = false
+        for ((expId, summary) in experienceSummaryCache.entries) {
+            val ownerId = summary.ownerId ?: continue
+            val resolved = formattedUpdates[ownerId] ?: continue
+            if (summary.ownerName != resolved) {
+                experienceSummaryCache[expId] = summary.copy(ownerName = resolved)
+                cacheChanged = true
+            }
+        }
+        if (cacheChanged) {
+            val snapshot = experienceSummaryCache.toMap()
+            _agentExperiences.update { it.copy(summaries = snapshot) }
+        }
+        val updatedExperiencePrompts = ArrayList<ExperiencePermissionPrompt>()
+        _experiencePermissions.update { queue ->
+            updatedExperiencePrompts.clear()
+            var changed = false
+            val next = queue.map { prompt ->
+                val resolvedPromptOwner = prompt.ownerId?.let { formattedUpdates[it] }
+                val updatedSummary = prompt.summary?.let { summary ->
+                    val summaryOwnerId = summary.ownerId ?: prompt.ownerId
+                    val resolvedSummaryOwner = summaryOwnerId?.let { formattedUpdates[it] }
+                    if (resolvedSummaryOwner != null && summary.ownerName != resolvedSummaryOwner) {
+                        summary.copy(ownerName = resolvedSummaryOwner)
+                    } else {
+                        summary
+                    }
+                }
+                val nextOwnerName = resolvedPromptOwner
+                    ?: updatedSummary?.ownerName?.takeIf { it.isNotBlank() }
+                    ?: prompt.ownerName
+                if (nextOwnerName != prompt.ownerName || updatedSummary != prompt.summary) {
+                    changed = true
+                    val updatedPrompt = prompt.copy(
+                        ownerName = nextOwnerName,
+                        summary = updatedSummary,
+                    )
+                    updatedExperiencePrompts += updatedPrompt
+                    updatedPrompt
+                } else {
+                    prompt
+                }
+            }
+            if (changed) next else queue
+        }
+        for (prompt in updatedExperiencePrompts) {
+            updateExperiencePermissionNotification(prompt)
+        }
     }
 
     private fun sendLegacyUuidNameRequest(wanted: List<UUID>) {
@@ -13255,8 +13284,20 @@ class ViewerSession(
     ) {
         _gridCapabilityProfile.value = profile
         refreshAccountMaturityCapability(profile.capabilities)
+        refreshExperienceCapabilities(profile.capabilities)
         _capabilities.value = profile.capabilities
         configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
+    }
+
+    private fun refreshExperienceCapabilities(caps: Map<String, String>) {
+        val hasAgentExperiences = !caps["AgentExperiences"].isNullOrBlank()
+        val hasUpdateAgentExperiences = !caps["UpdateAgentExperiences"].isNullOrBlank()
+        _agentExperiences.update {
+            it.copy(
+                capabilitiesAvailable = hasAgentExperiences && hasUpdateAgentExperiences,
+                canManage = hasUpdateAgentExperiences,
+            )
+        }
     }
 
     private fun refreshAccountMaturityCapability(caps: Map<String, String>) {
@@ -19648,6 +19689,17 @@ class ViewerSession(
         }
 
         _experiencePermissions.update { list -> list.filterNot { it.experienceId == prompt.experienceId } }
+        val managementAction = when (decision) {
+            ExperiencePermissionDecision.ALLOW -> AgentExperienceAction.ALLOW
+            ExperiencePermissionDecision.BLOCK -> AgentExperienceAction.BLOCK
+            ExperiencePermissionDecision.IGNORE -> null
+        }
+        if (prompt.summary != null) {
+            val _ = experienceSummaryCache.putIfAbsent(prompt.experienceId, prompt.summary)
+        }
+        if (managementAction != null) {
+            applyLocalExperienceDecision(prompt.experienceId, managementAction)
+        }
         val action = when (decision) {
             ExperiencePermissionDecision.ALLOW -> "Allowed"
             ExperiencePermissionDecision.BLOCK -> "Blocked"
@@ -19667,18 +19719,229 @@ class ViewerSession(
         return Result.success(Unit)
     }
 
+    /**
+     * Lazily fetches the resident's allowed and blocked Experience UUID lists from
+     * `AgentExperiences` and batch-enriches any uncached entries via `GetExperienceInfo`.
+     * Does not issue capability requests when [force] is `false` and the list is already loaded,
+     * or when the active grid does not advertise `AgentExperiences` / `UpdateAgentExperiences`.
+     */
+    suspend fun refreshAgentExperiences(force: Boolean = false): Result<Unit> = agentExperiencesMutex.withLock {
+        val current = _agentExperiences.value
+        val agentCapUrl = _capabilities.value["AgentExperiences"]?.takeIf { it.isNotBlank() }
+        val updateCapUrl = _capabilities.value["UpdateAgentExperiences"]?.takeIf { it.isNotBlank() }
+        val hasCaps = agentCapUrl != null && updateCapUrl != null
+
+        if (_state.value != ConnectionState.CONNECTED) {
+            val err = "Session is reconnecting. Try again once connected."
+            _agentExperiences.update {
+                it.copy(
+                    loading = false,
+                    error = err,
+                    capabilitiesAvailable = hasCaps,
+                    canManage = updateCapUrl != null,
+                )
+            }
+            return@withLock Result.failure(IllegalStateException(err))
+        }
+
+        if (!hasCaps) {
+            _agentExperiences.update {
+                it.copy(
+                    loading = false,
+                    error = null,
+                    capabilitiesAvailable = false,
+                    canManage = false,
+                )
+            }
+            return@withLock Result.success(Unit)
+        }
+
+        if (!force && current.loaded && current.error == null) {
+            fetchUncachedExperienceSummaries(current.allowedIds + current.blockedIds)
+            return@withLock Result.success(Unit)
+        }
+
+        _agentExperiences.update {
+            it.copy(
+                loading = true,
+                error = null,
+                capabilitiesAvailable = true,
+                canManage = true,
+            )
+        }
+
+        val response = try {
+            endpointPolicy.validateUrl(agentCapUrl, allowUnresolvedHost = true)
+            withContext(Dispatchers.IO) {
+                http.get(
+                    url = agentCapUrl,
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            }
+        } catch (e: CancellationException) {
+            _agentExperiences.update { it.copy(loading = false) }
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to load Experiences."
+            _agentExperiences.update { it.copy(loading = false, error = msg) }
+            return@withLock Result.failure(IllegalStateException(msg, e))
+        }
+
+        if (!response.ok) {
+            val msg = "Failed to load Experiences (HTTP ${response.status})."
+            _agentExperiences.update { it.copy(loading = false, error = msg) }
+            return@withLock Result.failure(HttpStatusException(response.status, msg))
+        }
+
+        val parsed = runCatching { Llsd.parseXml(response.body) }.getOrNull()
+        val lists = ExperienceProtocol.parseAgentExperiences(parsed)
+        if (lists == null) {
+            val msg = "Simulator returned an unreadable AgentExperiences response."
+            _agentExperiences.update { it.copy(loading = false, error = msg) }
+            return@withLock Result.failure(IllegalStateException(msg))
+        }
+
+        _agentExperiences.update {
+            it.copy(
+                allowedIds = lists.allowed,
+                blockedIds = lists.blocked,
+                summaries = experienceSummaryCache.toMap(),
+                loading = false,
+                loaded = true,
+                error = null,
+                capabilitiesAvailable = true,
+                canManage = true,
+            )
+        }
+
+        fetchUncachedExperienceSummaries(lists.allowed + lists.blocked)
+        Result.success(Unit)
+    }
+
+    /**
+     * Submits a management action (`ALLOW`, `BLOCK`, or `FORGET`) for [experienceId] to
+     * `UpdateAgentExperiences`. On HTTP 2xx, updates local allowed/blocked lists immediately and
+     * logs an audit line to nearby system chat. On failure, leaves existing lists untouched.
+     */
+    suspend fun updateAgentExperience(
+        experienceId: UUID,
+        action: AgentExperienceAction,
+    ): Result<Unit> {
+        if (_state.value != ConnectionState.CONNECTED) {
+            return Result.failure(IllegalStateException("Session is reconnecting. Try again once connected."))
+        }
+        val capUrl = _capabilities.value["UpdateAgentExperiences"]?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("This grid does not advertise UpdateAgentExperiences."))
+        val payload = ExperienceProtocol.encodeUpdateAgentExperiencesPayload(experienceId, action)
+
+        val response = try {
+            endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            withContext(Dispatchers.IO) {
+                http.post(
+                    url = capUrl,
+                    body = payload,
+                    contentType = "application/llsd+xml",
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to update Experience permissions."
+            return Result.failure(IllegalStateException(msg, e))
+        }
+
+        if (!response.ok) {
+            return Result.failure(
+                HttpStatusException(
+                    response.status,
+                    "Experience permission update failed (HTTP ${response.status}).",
+                ),
+            )
+        }
+
+        applyLocalExperienceDecision(experienceId, action)
+        val cached = experienceSummaryCache[experienceId]
+        val title = cached?.name?.takeIf { it.isNotBlank() } ?: experienceId.toString()
+        val owner = cached?.ownerName?.takeIf { it.isNotBlank() }
+        val verb = when (action) {
+            AgentExperienceAction.ALLOW -> "Allowed"
+            AgentExperienceAction.BLOCK -> "Blocked"
+            AgentExperienceAction.FORGET -> "Forgot"
+        }
+        val ownerSuffix = if (owner != null) " (Owner: $owner)" else ""
+        system("[Experience Permissions] $verb $title$ownerSuffix")
+
+        if (action == AgentExperienceAction.ALLOW || action == AgentExperienceAction.BLOCK) {
+            val matchingPrompts = _experiencePermissions.value.filter { it.experienceId == experienceId }
+            if (matchingPrompts.isNotEmpty()) {
+                _experiencePermissions.update { list -> list.filterNot { it.experienceId == experienceId } }
+                for (prompt in matchingPrompts) {
+                    resolveNotificationsByReference(
+                        referenceId = experiencePermissionRefId(prompt),
+                        status = NotificationStatus.RESOLVED,
+                        resolutionSummary = verb,
+                    )
+                }
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    private fun applyLocalExperienceDecision(
+        experienceId: UUID,
+        action: AgentExperienceAction,
+    ) {
+        val summarySnapshot = experienceSummaryCache.toMap()
+        _agentExperiences.update { state ->
+            val nextAllowed = when (action) {
+                AgentExperienceAction.ALLOW -> (state.allowedIds.filterNot { it == experienceId } + experienceId)
+                AgentExperienceAction.BLOCK, AgentExperienceAction.FORGET -> state.allowedIds.filterNot { it == experienceId }
+            }
+            val nextBlocked = when (action) {
+                AgentExperienceAction.BLOCK -> (state.blockedIds.filterNot { it == experienceId } + experienceId)
+                AgentExperienceAction.ALLOW, AgentExperienceAction.FORGET -> state.blockedIds.filterNot { it == experienceId }
+            }
+            state.copy(
+                allowedIds = nextAllowed,
+                blockedIds = nextBlocked,
+                summaries = summarySnapshot,
+            )
+        }
+    }
+
     private fun onExperiencePermissionRequest(rawPrompt: ExperiencePermissionPrompt) {
         if (isMuted(rawPrompt.objectId, rawPrompt.objectName) || isMuted(rawPrompt.ownerId, rawPrompt.ownerName)) {
             return
         }
+        val cachedSummary = experienceSummaryCache[rawPrompt.experienceId]?.let { cached ->
+            val resolvedCachedOwner = cached.ownerName.ifBlank {
+                cached.ownerId?.let { names[it] }.orEmpty()
+            }
+            if (resolvedCachedOwner != cached.ownerName) {
+                cached.copy(ownerName = resolvedCachedOwner).also { updated ->
+                    experienceSummaryCache[rawPrompt.experienceId] = updated
+                    _agentExperiences.update { it.copy(summaries = experienceSummaryCache.toMap()) }
+                }
+            } else {
+                cached
+            }
+        }
         val resolvedOwnerName = rawPrompt.ownerName.ifBlank {
-            rawPrompt.ownerId?.let { names[it] }.orEmpty()
+            cachedSummary?.ownerName?.takeIf { it.isNotBlank() }
+                ?: (rawPrompt.ownerId ?: cachedSummary?.ownerId)?.let { names[it] }.orEmpty()
         }
-        val prompt = if (resolvedOwnerName != rawPrompt.ownerName) {
-            rawPrompt.copy(ownerName = resolvedOwnerName)
-        } else {
-            rawPrompt
-        }
+        val prompt = rawPrompt.copy(
+            summary = cachedSummary ?: rawPrompt.summary,
+            experienceName = cachedSummary?.name?.ifBlank { rawPrompt.experienceName } ?: rawPrompt.experienceName,
+            description = cachedSummary?.description?.ifBlank { rawPrompt.description } ?: rawPrompt.description,
+            ownerId = rawPrompt.ownerId ?: cachedSummary?.ownerId,
+            ownerName = resolvedOwnerName,
+        )
         if (prompt.ownerId != null && prompt.ownerName.isBlank()) {
             requestNames(listOf(prompt.ownerId))
         }
@@ -19692,59 +19955,117 @@ class ViewerSession(
             (queue.filterNot { it.experienceId == prompt.experienceId } + merged).takeLast(16)
         }
         recordExperiencePermissionNotification(prompt)
-        enrichExperiencePermissionPrompt(prompt)
+        if (prompt.summary == null) {
+            enrichExperiencePermissionPrompt(prompt)
+        }
     }
 
     private fun enrichExperiencePermissionPrompt(prompt: ExperiencePermissionPrompt) {
+        val cached = experienceSummaryCache[prompt.experienceId]
+        if (cached != null) {
+            applyCachedSummariesToPrompts(mapOf(prompt.experienceId to cached))
+            return
+        }
+        if (_capabilities.value["GetExperienceInfo"].isNullOrBlank()) return
+        val _ = scope.launch(Dispatchers.IO) {
+            fetchUncachedExperienceSummaries(listOf(prompt.experienceId))
+        }
+    }
+
+    private suspend fun fetchUncachedExperienceSummaries(experienceIds: Collection<UUID>) {
         val capUrl = _capabilities.value["GetExperienceInfo"]?.takeIf { it.isNotBlank() } ?: return
-        scope.launch(Dispatchers.IO) {
-            try {
-                val requestUrl = ExperienceProtocol.buildGetExperienceInfoUrl(capUrl, prompt.experienceId)
-                endpointPolicy.validateUrl(requestUrl, allowUnresolvedHost = true)
-                val resp = http.get(
-                    url = requestUrl,
-                    headers = mapOf("Accept" to "application/llsd+xml"),
-                    timeoutMs = 15_000,
-                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
-                )
-                if (!resp.ok) return@launch
-                val parsed = Llsd.parseXml(resp.body)
-                val summary = ExperienceProtocol.parseExperienceSummary(parsed, prompt.experienceId) ?: return@launch
-                val resolvedOwnerName = summary.ownerName.ifBlank {
-                    summary.ownerId?.let { names[it] }.orEmpty()
-                }
-                val enrichedSummary = if (resolvedOwnerName != summary.ownerName) {
-                    summary.copy(ownerName = resolvedOwnerName)
-                } else {
-                    summary
-                }
-                if (enrichedSummary.ownerId != null && enrichedSummary.ownerName.isBlank()) {
-                    requestNames(listOf(enrichedSummary.ownerId))
-                }
-                var updatedPrompt: ExperiencePermissionPrompt? = null
-                _experiencePermissions.update { queue ->
-                    queue.map { existing ->
-                        if (existing.experienceId == prompt.experienceId) {
-                            val next = existing.copy(
-                                summary = enrichedSummary,
-                                experienceName = enrichedSummary.name.ifBlank { existing.experienceName },
-                                description = enrichedSummary.description.ifBlank { existing.description },
-                                ownerId = enrichedSummary.ownerId ?: existing.ownerId,
-                                ownerName = enrichedSummary.ownerName.ifBlank { existing.ownerName },
-                            )
-                            updatedPrompt = next
-                            next
-                        } else {
-                            existing
-                        }
-                    }
-                }
-                updatedPrompt?.let(::updateExperiencePermissionNotification)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Best-effort metadata lookup: fall back to raw object name and Experience UUID.
+        val uncached = LinkedHashSet<UUID>()
+        for (id in experienceIds) {
+            if (!experienceSummaryCache.containsKey(id) && experienceFetchInFlight.add(id)) {
+                uncached += id
             }
+        }
+        if (uncached.isEmpty()) return
+
+        val fetchedById = HashMap<UUID, ExperienceSummary>()
+        val missingOwnerIds = LinkedHashSet<UUID>()
+        try {
+            for (batch in uncached.chunked(20)) {
+                try {
+                    val requestUrl = ExperienceProtocol.buildGetExperienceInfoBatchUrl(capUrl, batch)
+                    endpointPolicy.validateUrl(requestUrl, allowUnresolvedHost = true)
+                    val resp = withContext(Dispatchers.IO) {
+                        http.get(
+                            url = requestUrl,
+                            headers = mapOf("Accept" to "application/llsd+xml"),
+                            timeoutMs = 15_000,
+                            maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                        )
+                    }
+                    if (!resp.ok) continue
+                    val parsed = Llsd.parseXml(resp.body)
+                    val summaries = ExperienceProtocol.parseExperienceSummaries(parsed, batch)
+                    for (summary in summaries) {
+                        val resolvedOwnerName = summary.ownerName.ifBlank {
+                            summary.ownerId?.let { names[it] }.orEmpty()
+                        }
+                        val enrichedSummary = if (resolvedOwnerName != summary.ownerName) {
+                            summary.copy(ownerName = resolvedOwnerName)
+                        } else {
+                            summary
+                        }
+                        if (enrichedSummary.ownerId != null && enrichedSummary.ownerName.isBlank()) {
+                            missingOwnerIds += enrichedSummary.ownerId
+                        }
+                        experienceSummaryCache[enrichedSummary.experienceId] = enrichedSummary
+                        fetchedById[enrichedSummary.experienceId] = enrichedSummary
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort metadata lookup: fall back to raw object name and Experience UUID.
+                }
+            }
+        } finally {
+            experienceFetchInFlight.removeAll(uncached)
+        }
+
+        if (missingOwnerIds.isNotEmpty()) {
+            requestNames(missingOwnerIds.toList())
+        }
+        if (fetchedById.isNotEmpty()) {
+            val snapshot = experienceSummaryCache.toMap()
+            _agentExperiences.update { it.copy(summaries = snapshot) }
+            applyCachedSummariesToPrompts(fetchedById)
+        }
+    }
+
+    private fun applyCachedSummariesToPrompts(summaries: Map<UUID, ExperienceSummary>) {
+        if (summaries.isEmpty()) return
+        val updatedPrompts = ArrayList<ExperiencePermissionPrompt>()
+        _experiencePermissions.update { queue ->
+            updatedPrompts.clear()
+            var changed = false
+            val next = queue.map { existing ->
+                val enrichedSummary = summaries[existing.experienceId]
+                if (enrichedSummary != null) {
+                    val updated = existing.copy(
+                        summary = enrichedSummary,
+                        experienceName = enrichedSummary.name.ifBlank { existing.experienceName },
+                        description = enrichedSummary.description.ifBlank { existing.description },
+                        ownerId = enrichedSummary.ownerId ?: existing.ownerId,
+                        ownerName = enrichedSummary.ownerName.ifBlank { existing.ownerName },
+                    )
+                    if (updated != existing) {
+                        changed = true
+                        updatedPrompts += updated
+                        updated
+                    } else {
+                        existing
+                    }
+                } else {
+                    existing
+                }
+            }
+            if (changed) next else queue
+        }
+        for (updatedPrompt in updatedPrompts) {
+            updateExperiencePermissionNotification(updatedPrompt)
         }
     }
 
@@ -28591,6 +28912,9 @@ class ViewerSession(
         _dialogs.value = emptyList()
         _scriptPermissions.value = emptyList()
         _experiencePermissions.value = emptyList()
+        experienceSummaryCache.clear()
+        experienceFetchInFlight.clear()
+        _agentExperiences.value = AgentExperiencesState()
         clearScriptControlState()
         clearFollowCamState()
         avatarHealthCoordinator.clearSessionState()
