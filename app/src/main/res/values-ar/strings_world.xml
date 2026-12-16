@@ -429,6 +429,60 @@
     <string name="world_build_studio_rot_z">دوران Z</string>
     <string name="world_build_studio_rotation">التناوب</string>
     <string name="world_build_studio_rotation_section">التناوب (الرقيق)</string>
+    <string name="world_build_studio_script_reset">إعادة تعيين السكربت</string>
+    <string name="world_build_studio_script_reset_status">تمت إعادة تعيين %1$s</string>
+    <string name="world_build_studio_script_run">تشغيل السكربت</string>
+    <string name="world_build_studio_script_started_status">تم تشغيل %1$s</string>
+    <string name="world_build_studio_script_status_running">قيد التشغيل</string>
+    <string name="world_build_studio_script_status_stopped">متوقف</string>
+    <string name="world_build_studio_script_stop">إيقاف السكربت</string>
+    <string name="world_build_studio_script_stopped_status">تم إيقاف %1$s</string>
+    <string name="world_build_studio_scripts_reset_all">إعادة تعيين الكل</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="zero">إعادة تعيين %1$d سكربتات في %2$s؟</item>
+        <item quantity="one">إعادة تعيين %1$d سكربت في %2$s؟</item>
+        <item quantity="two">إعادة تعيين %1$d سكربتات في %2$s؟</item>
+        <item quantity="few">إعادة تعيين %1$d سكربتات في %2$s؟</item>
+        <item quantity="many">إعادة تعيين %1$d سكربتات في %2$s؟</item>
+        <item quantity="other">إعادة تعيين %1$d سكربتات في %2$s؟</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">إعادة تعيين جميع السكربتات؟</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="zero">تمت إعادة تعيين %1$d سكربتات في %2$s</item>
+        <item quantity="one">تمت إعادة تعيين %1$d سكربت في %2$s</item>
+        <item quantity="two">تمت إعادة تعيين %1$d سكربتات في %2$s</item>
+        <item quantity="few">تمت إعادة تعيين %1$d سكربتات في %2$s</item>
+        <item quantity="many">تمت إعادة تعيين %1$d سكربتات في %2$s</item>
+        <item quantity="other">تمت إعادة تعيين %1$d سكربتات في %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">تشغيل الكل</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="zero">تم تشغيل %1$d سكربتات في %2$s</item>
+        <item quantity="one">تم تشغيل %1$d سكربت في %2$s</item>
+        <item quantity="two">تم تشغيل %1$d سكربتات في %2$s</item>
+        <item quantity="few">تم تشغيل %1$d سكربتات في %2$s</item>
+        <item quantity="many">تم تشغيل %1$d سكربتات في %2$s</item>
+        <item quantity="other">تم تشغيل %1$d سكربتات في %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">السكربتات (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">إيقاف الكل</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="zero">إيقاف %1$d سكربتات في %2$s؟</item>
+        <item quantity="one">إيقاف %1$d سكربت في %2$s؟</item>
+        <item quantity="two">إيقاف %1$d سكربتات في %2$s؟</item>
+        <item quantity="few">إيقاف %1$d سكربتات في %2$s؟</item>
+        <item quantity="many">إيقاف %1$d سكربتات في %2$s؟</item>
+        <item quantity="other">إيقاف %1$d سكربتات في %2$s؟</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">إيقاف جميع السكربتات؟</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="zero">تم إيقاف %1$d سكربتات في %2$s</item>
+        <item quantity="one">تم إيقاف %1$d سكربت في %2$s</item>
+        <item quantity="two">تم إيقاف %1$d سكربتات في %2$s</item>
+        <item quantity="few">تم إيقاف %1$d سكربتات في %2$s</item>
+        <item quantity="many">تم إيقاف %1$d سكربتات في %2$s</item>
+        <item quantity="other">تم إيقاف %1$d سكربتات في %2$s</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="zero">لم يتم تحديد أي مجسم (%1$d) · الجذر #%2$d</item>
         <item quantity="one">تم تحديد مجسم واحد (%1$d) · #%2$d</item>

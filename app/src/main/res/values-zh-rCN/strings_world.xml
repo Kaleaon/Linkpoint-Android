@@ -404,6 +404,35 @@
     <string name="world_build_studio_rot_z">烂Z</string>
     <string name="world_build_studio_rotation">旋转</string>
     <string name="world_build_studio_rotation_section">旋转( deg)</string>
+    <string name="world_build_studio_script_reset">重置脚本</string>
+    <string name="world_build_studio_script_reset_status">已重置 %1$s</string>
+    <string name="world_build_studio_script_run">运行脚本</string>
+    <string name="world_build_studio_script_started_status">已启动 %1$s</string>
+    <string name="world_build_studio_script_status_running">运行中</string>
+    <string name="world_build_studio_script_status_stopped">已停止</string>
+    <string name="world_build_studio_script_stop">停止脚本</string>
+    <string name="world_build_studio_script_stopped_status">已停止 %1$s</string>
+    <string name="world_build_studio_scripts_reset_all">全部重置</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="other">确定要重置 %2$s 中的 %1$d 个脚本吗？</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">重置全部脚本？</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="other">已重置 %2$s 中的 %1$d 个脚本</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">全部运行</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="other">已启动 %2$s 中的 %1$d 个脚本</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">脚本 (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">全部停止</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="other">确定要停止 %2$s 中的 %1$d 个脚本吗？</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">停止全部脚本？</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="other">已停止 %2$s 中的 %1$d 个脚本</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="other">已选 %1$d 个图元 · 根对象 #%2$d</item>
     </plurals>

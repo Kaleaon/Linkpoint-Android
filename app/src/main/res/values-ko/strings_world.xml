@@ -404,6 +404,35 @@
     <string name="world_build_studio_rot_z">회전 Z</string>
     <string name="world_build_studio_rotation">회전 속도</string>
     <string name="world_build_studio_rotation_section">회전 (deg)</string>
+    <string name="world_build_studio_script_reset">스크립트 재설정</string>
+    <string name="world_build_studio_script_reset_status">%1$s 재설정됨</string>
+    <string name="world_build_studio_script_run">스크립트 실행</string>
+    <string name="world_build_studio_script_started_status">%1$s 시작됨</string>
+    <string name="world_build_studio_script_status_running">실행 중</string>
+    <string name="world_build_studio_script_status_stopped">중지됨</string>
+    <string name="world_build_studio_script_stop">스크립트 중지</string>
+    <string name="world_build_studio_script_stopped_status">%1$s 중지됨</string>
+    <string name="world_build_studio_scripts_reset_all">모두 재설정</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="other">%2$s의 스크립트 %1$d개를 재설정할까요?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">모든 스크립트를 재설정할까요?</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="other">%2$s의 스크립트 %1$d개를 재설정했습니다</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">모두 실행</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="other">%2$s의 스크립트 %1$d개를 시작했습니다</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">스크립트 (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">모두 중지</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="other">%2$s의 스크립트 %1$d개를 중지할까요?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">모든 스크립트를 중지할까요?</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="other">%2$s의 스크립트 %1$d개를 중지했습니다</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="other">%1$d prims 선택 · 루트 #%2$d</item>
     </plurals>

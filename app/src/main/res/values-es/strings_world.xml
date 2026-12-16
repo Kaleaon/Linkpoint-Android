@@ -414,6 +414,45 @@
     <string name="world_build_studio_rot_z">Rot. Z</string>
     <string name="world_build_studio_rotation">Rotación</string>
     <string name="world_build_studio_rotation_section">Rotación (por ejemplo)</string>
+    <string name="world_build_studio_script_reset">Reiniciar script</string>
+    <string name="world_build_studio_script_reset_status">%1$s reiniciado</string>
+    <string name="world_build_studio_script_run">Ejecutar script</string>
+    <string name="world_build_studio_script_started_status">%1$s iniciado</string>
+    <string name="world_build_studio_script_status_running">En ejecución</string>
+    <string name="world_build_studio_script_status_stopped">Detenido</string>
+    <string name="world_build_studio_script_stop">Detener script</string>
+    <string name="world_build_studio_script_stopped_status">%1$s detenido</string>
+    <string name="world_build_studio_scripts_reset_all">Reiniciar todos</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="one">¿Reiniciar %1$d script en %2$s?</item>
+        <item quantity="many">¿Reiniciar %1$d scripts en %2$s?</item>
+        <item quantity="other">¿Reiniciar %1$d scripts en %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">¿Reiniciar todos los scripts?</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="one">Se reinició %1$d script en %2$s</item>
+        <item quantity="many">Se reiniciaron %1$d scripts en %2$s</item>
+        <item quantity="other">Se reiniciaron %1$d scripts en %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">Ejecutar todos</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="one">Se inició %1$d script en %2$s</item>
+        <item quantity="many">Se iniciaron %1$d scripts en %2$s</item>
+        <item quantity="other">Se iniciaron %1$d scripts en %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">Scripts del objeto (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">Detener todos</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="one">¿Detener %1$d script en %2$s?</item>
+        <item quantity="many">¿Detener %1$d scripts en %2$s?</item>
+        <item quantity="other">¿Detener %1$d scripts en %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">¿Detener todos los scripts?</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="one">Se detuvo %1$d script en %2$s</item>
+        <item quantity="many">Se detuvieron %1$d scripts en %2$s</item>
+        <item quantity="other">Se detuvieron %1$d scripts en %2$s</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">%1$d prim seleccionado · #%2$d</item>
         <item quantity="many">%1$d prims seleccionados · Root #%2$d</item>
