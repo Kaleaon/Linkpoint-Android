@@ -120,7 +120,6 @@ class AndroidUpdateNotificationPoster(
             .setContentIntent(UpdateNotifications.buildInstallPendingIntent(context))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
     }
 }

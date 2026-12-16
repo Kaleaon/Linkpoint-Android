@@ -279,6 +279,7 @@ fun InventoryScreen(host: ViewerHost) {
     var previewingTexture by remember { mutableStateOf<InventoryItem?>(null) }
     var previewingMedia by remember { mutableStateOf<InventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<InventoryItem?>(null) }
+    var editingGestureItem by remember { mutableStateOf<InventoryItem?>(null) }
     var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
     var addToAoItem by remember { mutableStateOf<InventoryItem?>(null) }
     var attachPickerItem by remember { mutableStateOf<InventoryItem?>(null) }
@@ -1950,6 +1951,10 @@ fun InventoryScreen(host: ViewerHost) {
                 editingNotecardError = null
                 editingNotecardItem = item
             },
+            onEditGesture = { item ->
+                activeSheetTarget = null
+                editingGestureItem = item
+            },
             onNewNotecard = { folderId ->
                 activeSheetTarget = null
                 notecardEditorMode = NotecardEditMode.Create(folderId)
@@ -2668,6 +2673,15 @@ fun InventoryScreen(host: ViewerHost) {
             inventoryItem = scriptItem,
             onDismiss = { editingScript = null },
             readOnly = inv.isLibraryItem(scriptItem),
+        )
+    }
+
+    // Inventory Gesture Editor Modal (uploads via UpdateGestureAgentInventory)
+    editingGestureItem?.let { gestureItem ->
+        GestureEditorLoaderDialog(
+            host = host,
+            item = gestureItem,
+            onDismiss = { editingGestureItem = null },
         )
     }
 
@@ -3640,6 +3654,7 @@ internal fun InventoryActionBottomSheet(
     onPreviewTexture: (InventoryItem) -> Unit,
     onPreviewMedia: (InventoryItem) -> Unit = {},
     onEditNotecard: (InventoryItem) -> Unit,
+    onEditGesture: (InventoryItem) -> Unit = {},
     onNewNotecard: (UUID) -> Unit,
     onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
     onRemoveFolderOutfit: (InventoryFolder) -> Unit = {},
@@ -4268,6 +4283,23 @@ internal fun InventoryActionBottomSheet(
 
                         InventoryActionLogic.ASSET_GESTURE -> {
                             if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = { Text("Edit Gesture") },
+                                    supportingContent = {
+                                        Text(
+                                            if (inv.isLibraryItem(resolved) || !resolved.canModify) {
+                                                "View trigger and steps (read-only)"
+                                            } else {
+                                                "Edit trigger, replacement, and steps"
+                                            },
+                                        )
+                                    },
+                                    leadingContent = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onEditGesture(resolved) }
+                                        .testTag("inventory_sheet_edit_gesture"),
+                                )
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
                                     leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
@@ -6364,7 +6396,7 @@ internal fun GroupChatSilencePreferenceRow(
             onDismissRequest = { menuExpanded = false },
         ) {
             if (activeRule != null) {
-                DropdownMenuItem(
+                ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.group_mute_option_unmute)) },
                     onClick = {
                         menuExpanded = false
@@ -6375,7 +6407,7 @@ internal fun GroupChatSilencePreferenceRow(
                         .testTag("group_pref_mute_option_unmute"),
                 )
             }
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_15m)) },
                 onClick = {
                     menuExpanded = false
@@ -6385,7 +6417,7 @@ internal fun GroupChatSilencePreferenceRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_pref_mute_option_15m"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_1h)) },
                 onClick = {
                     menuExpanded = false
@@ -6395,7 +6427,7 @@ internal fun GroupChatSilencePreferenceRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_pref_mute_option_1h"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
                 onClick = {
                     menuExpanded = false
@@ -6405,7 +6437,7 @@ internal fun GroupChatSilencePreferenceRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_pref_mute_option_until_relog"),
             )
-            DropdownMenuItem(
+            ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
                 onClick = {
                     menuExpanded = false
@@ -6823,7 +6855,7 @@ private fun InviteGroupMemberDialog(
                 ThemedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringResource(R.string.group_invite_search_hint)) },
+                    label = { Text(stringResource(R.string.group_invite_search_hint)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
                 )

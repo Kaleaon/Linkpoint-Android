@@ -80,6 +80,7 @@ import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
+import app.linkpoint.core.tools.GestureAsset
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.core.tools.LandmarkAssetParser
@@ -8492,7 +8493,12 @@ class ViewerSession(
         loadGestureAssetsBatch(pending)
     }
 
-    private suspend fun fetchAndParseGestureAsset(itemId: UUID, assetId: UUID, fallbackName: String = ""): ActiveGesture? {
+    /**
+     * Fetch and decode a gesture asset (`AT_GESTURE = 21`) by [assetId] from [assetDiskCache] or
+     * the `ViewerAsset` capability (`?gesture_id=<uuid>`). Returns `null` if unavailable or invalid.
+     */
+    suspend fun fetchGestureAsset(assetId: UUID): GestureAsset? {
+        if (assetId == Messages.NULL_UUID) return null
         val cacheKey = "gesture_$assetId"
         return try {
             val bytes = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) } ?: run {
@@ -8507,21 +8513,234 @@ class ViewerSession(
                 }
                 r.body
             }
-            val parsed = GestureEngine.parseAsset(bytes) ?: return null
-            ActiveGesture(
-                itemId = itemId,
-                assetId = assetId,
-                name = fallbackName.ifBlank { parsed.trigger.ifBlank { "Gesture" } },
-                trigger = parsed.trigger,
-                replaceWith = parsed.replaceWith,
-                steps = parsed.steps,
-                loaded = true,
-            )
+            GestureEngine.parseAsset(bytes)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
         }
+    }
+
+    private suspend fun fetchAndParseGestureAsset(itemId: UUID, assetId: UUID, fallbackName: String = ""): ActiveGesture? {
+        val parsed = fetchGestureAsset(assetId) ?: return null
+        return ActiveGesture(
+            itemId = itemId,
+            assetId = assetId,
+            name = fallbackName.ifBlank { parsed.trigger.ifBlank { "Gesture" } },
+            trigger = parsed.trigger,
+            replaceWith = parsed.replaceWith,
+            steps = parsed.steps,
+            loaded = true,
+        )
+    }
+
+    /**
+     * Upload a serialized `LLMultiGesture` v2 payload for an agent inventory gesture (`AT_GESTURE = 21`)
+     * using Second Life's two-step `UpdateGestureAgentInventory` capability.
+     *
+     * On success, updates [assetDiskCache], updates the item's `assetId` in [_inventory], and
+     * refreshes [_activeGestures] if the gesture is currently active so chat triggers and playback
+     * immediately reflect the updated asset.
+     */
+    suspend fun saveGestureAsset(
+        item: InventoryItem,
+        asset: GestureAsset,
+    ): UUID? {
+        requireConnected()
+        val resolved = _inventory.value.resolveItem(item)
+        requireNotLibraryItem(resolved, "Library gestures are read-only. Copy the gesture to your inventory before editing.")
+        if (!resolved.canModify) {
+            throw IllegalArgumentException("You do not have modify permission for \"${resolved.name}\".")
+        }
+        val cap = _capabilities.value["UpdateGestureAgentInventory"]?.takeIf { it.isNotBlank() }
+            ?: throw java.io.IOException("This region does not advertise UpdateGestureAgentInventory.")
+        val expectedDirGen = assetDiskCache?.dirGeneration()
+        val reqBody = Llsd.toXml(mapOf("item_id" to resolved.id))
+        val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
+        if (!step1.ok) {
+            throw java.io.IOException("Gesture update request failed (HTTP ${step1.status}).")
+        }
+        val m1 = Llsd.parseXml(step1.body).asLlsdMap()
+            ?: throw java.io.IOException("Malformed UpdateGestureAgentInventory response.")
+        val uploader = m1["uploader"]?.toString()
+        if (uploader.isNullOrBlank()) {
+            val err = m1["error"].asLlsdMap()?.get("message")?.toString()
+                ?: m1["state"]?.toString()
+                ?: "Gesture upload denied by region."
+            throw java.io.IOException(err)
+        }
+        val payload = GestureEngine.serializeAsset(asset)
+        val step2 = http.post(
+            uploader,
+            payload,
+            "application/octet-stream",
+            mapOf("Accept" to "application/llsd+xml"),
+            45_000,
+        )
+        if (!step2.ok) {
+            throw java.io.IOException("Gesture upload failed (HTTP ${step2.status}).")
+        }
+        val m2 = Llsd.parseXml(step2.body).asLlsdMap().orEmpty()
+        val state = m2["state"]?.toString()
+        if (state != null && state != "complete") {
+            val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Gesture save failed ($state)."
+            throw java.io.IOException(err)
+        }
+        val newAssetId = m2["new_asset"] as? UUID
+        val normalizedAsset = GestureEngine.parseAsset(payload) ?: asset
+        if (newAssetId != null) {
+            withContext(Dispatchers.IO) {
+                assetDiskCache?.put("gesture_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
+            }
+            updateInventoryState { st, _ ->
+                val list = st.items[resolved.parentId] ?: return@updateInventoryState st
+                st.copy(
+                    items = st.items + (
+                        resolved.parentId to list.map { cur ->
+                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId) else cur
+                        }
+                        ),
+                )
+            }
+        }
+        _activeGestures.update { list ->
+            if (list.none { it.itemId == resolved.id }) {
+                list
+            } else {
+                list.map { existing ->
+                    if (existing.itemId == resolved.id) {
+                        existing.copy(
+                            assetId = newAssetId ?: existing.assetId,
+                            name = resolved.name.ifBlank { normalizedAsset.trigger.ifBlank { existing.name } },
+                            trigger = normalizedAsset.trigger,
+                            replaceWith = normalizedAsset.replaceWith,
+                            steps = normalizedAsset.steps,
+                            loaded = true,
+                        )
+                    } else {
+                        existing
+                    }
+                }
+            }
+        }
+        return newAssetId
+    }
+
+    /**
+     * Create a new gesture in [folderId] via `CreateInventoryItem` (`assetType = 21`, `invType = 20`),
+     * await the server-assigned item, upload [asset] via `UpdateGestureAgentInventory`, and optionally
+     * activate it immediately.
+     */
+    suspend fun createGestureAsync(
+        folderId: UUID,
+        name: String,
+        asset: GestureAsset = GestureAsset(),
+        description: String = "",
+        activate: Boolean = false,
+    ): InventoryItem {
+        requireConnected()
+        requireNotLibraryFolder(folderId, "Cannot create gestures inside the Library.")
+        val cleanName = name.trim().ifBlank { "New Gesture" }.take(63)
+        val cleanDesc = description.trim().take(127)
+        val beforeIds = _inventory.value.items[folderId].orEmpty().map { it.id }.toSet()
+        val callbackId = nextInventoryCallbackId()
+        val txId = UUID.randomUUID()
+        val replyDeferred = CompletableDeferred<InventoryItem>()
+        val pending = PendingInventoryCreation(
+            callbackId = callbackId,
+            transactionId = txId,
+            syntheticItemId = txId,
+            folderId = folderId,
+            deferred = replyDeferred,
+        )
+        registerPendingCreation(pending)
+        recordLocalInventoryTransaction(txId)
+        recordLocalInventoryIds(txId)
+        circuit!!.send(
+            Messages.createInventoryItem(
+                agentId = agentId,
+                sessionId = sessionId,
+                folderId = folderId,
+                transactionId = txId,
+                callbackId = callbackId,
+                assetType = AT_GESTURE,
+                invType = 20,
+                wearableType = 0,
+                name = cleanName,
+                description = cleanDesc,
+            ),
+        )
+        var created: InventoryItem? = null
+        try {
+            created = withTimeoutOrNull(1_500L) { replyDeferred.await() }
+            if (created == null) {
+                for (attempt in 0 until 4) {
+                    if (replyDeferred.isCompleted) {
+                        created = try {
+                            replyDeferred.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (created != null) break
+                    }
+                    delay(if (attempt == 0) 450L else 600L)
+                    if (replyDeferred.isCompleted) {
+                        created = try {
+                            replyDeferred.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (created != null) break
+                    }
+                    try {
+                        fetchInventoryFolder(folderId, force = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Retry on the next polling attempt.
+                    }
+                    val candidates = _inventory.value.items[folderId].orEmpty()
+                        .filter { it.assetType == AT_GESTURE && it.id !in beforeIds }
+                    created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
+                        ?: candidates.firstOrNull()
+                    if (created != null) break
+                }
+            }
+        } finally {
+            pendingCreations.remove(pending)
+        }
+        val finalItem = created
+            ?: throw java.io.IOException(
+                "Timed out waiting for simulator to create gesture \"$cleanName\". Please try again.",
+            )
+        recordLocalInventoryIds(finalItem.id)
+        val newAsset = saveGestureAsset(finalItem, asset)
+        val savedItem = if (newAsset != null) finalItem.copy(assetId = newAsset) else finalItem
+        if (activate) {
+            activateGesture(savedItem)
+            val normalizedAsset = GestureEngine.parseAsset(GestureEngine.serializeAsset(asset)) ?: asset
+            _activeGestures.update { list ->
+                list.map { existing ->
+                    if (existing.itemId == savedItem.id) {
+                        existing.copy(
+                            assetId = savedItem.assetId ?: existing.assetId,
+                            name = savedItem.name.ifBlank { normalizedAsset.trigger.ifBlank { existing.name } },
+                            trigger = normalizedAsset.trigger,
+                            replaceWith = normalizedAsset.replaceWith,
+                            steps = normalizedAsset.steps,
+                            loaded = true,
+                        )
+                    } else {
+                        existing
+                    }
+                }
+            }
+        }
+        return savedItem
     }
 
     private suspend fun loadGestureAsset(itemId: UUID, assetId: UUID, fallbackName: String = ""): ActiveGesture? {
@@ -8746,7 +8965,7 @@ class ViewerSession(
         _activeGestures.value = gestures
     }
 
-    internal suspend fun executeGestureSteps(gesture: ActiveGesture) {
+    suspend fun executeGestureSteps(gesture: ActiveGesture) {
         val c = circuit ?: return
         val here = _agentPosition.value ?: Vec3(128f, 128f, 30f)
         val regionHandle = _region.value?.handle ?: 0L
@@ -9883,7 +10102,11 @@ class ViewerSession(
             allowTrash = allowTrash,
         )
         if (existing.parentId == newParentId) return
-        inventoryRepository().moveCategory(folderId.toString(), newParentId.toString())
+        inventoryRepository().moveCategory(
+            folderId = folderId.toString(),
+            targetFolderId = newParentId.toString(),
+            sourceParentFolderId = existing.parentId.toString(),
+        )
         updateInventoryState { st, _ ->
             val latest = st.folders[folderId] ?: existing
             st.copy(folders = st.folders + (folderId to latest.copy(parentId = newParentId)))
@@ -9911,8 +10134,11 @@ class ViewerSession(
 
     suspend fun removeInventoryFolderAsync(folderId: UUID) {
         requireConnected()
-        requireMutableFolder(folderId)
-        inventoryRepository().deleteFolder(folderId.toString())
+        val existing = requireMutableFolder(folderId)
+        inventoryRepository().deleteFolder(
+            folderId = folderId.toString(),
+            parentFolderId = existing.parentId.toString(),
+        )
         updateInventoryState { st, index ->
             val removedIds = st.subtreeFolderIds(folderId)
             for (fid in removedIds) {
@@ -10214,9 +10440,10 @@ class ViewerSession(
         allowTrash: Boolean,
     ) {
         requireConnected()
-        _inventory.value.findItem(itemId)?.let { source ->
+        val source = _inventory.value.findItem(itemId)
+        source?.let {
             requireNotLibraryItem(
-                source,
+                it,
                 if (allowTrash) {
                     "Library items are read-only and cannot be moved to Trash."
                 } else {
@@ -10224,7 +10451,7 @@ class ViewerSession(
                 },
             )
             requireItemNotInCurrentOutfit(
-                source,
+                it,
                 if (allowTrash) {
                     "Items in Current Outfit cannot be moved to Trash directly. Take off or detach the worn item instead."
                 } else {
@@ -10237,7 +10464,12 @@ class ViewerSession(
             allowTrash = allowTrash,
         )
         val cleanName = newName.trim().take(63)
-        inventoryRepository().moveItem(itemId.toString(), newFolderId.toString(), cleanName)
+        inventoryRepository().moveItem(
+            itemId = itemId.toString(),
+            targetFolderId = newFolderId.toString(),
+            newName = cleanName,
+            sourceParentFolderId = source?.parentId?.toString(),
+        )
         updateInventoryState { st, index ->
             var moved: InventoryItem? = null
             val stripped = st.items.mapValues { (_, list) ->
@@ -10501,17 +10733,21 @@ class ViewerSession(
 
     suspend fun removeInventoryItemAsync(itemId: UUID) {
         requireConnected()
-        _inventory.value.findItem(itemId)?.let { source ->
+        val source = _inventory.value.findItem(itemId)
+        source?.let {
             requireNotLibraryItem(
-                source,
+                it,
                 "Library items are read-only and cannot be deleted.",
             )
             requireItemNotInCurrentOutfit(
-                source,
+                it,
                 "Items in Current Outfit cannot be deleted directly. Take off or detach the worn item instead.",
             )
         }
-        inventoryRepository().deleteItem(itemId.toString())
+        inventoryRepository().deleteItem(
+            itemId = itemId.toString(),
+            parentFolderId = source?.parentId?.toString(),
+        )
         updateInventoryState { st, index ->
             index.remove(itemId)
             st.copy(items = st.items.mapValues { (_, list) -> list.filterNot { it.id == itemId } })

@@ -527,12 +527,18 @@ class CameraRig {
                 pitch = pitch.coerceIn(-1.2f, 1.2f)
             } else {
                 if (hasSitOffsets) {
+                    if (scriptedCameraSuspended) {
+                        followCam.resetIntegrator()
+                    }
                     scriptedCameraSuspended = false
                 }
                 reconcileModeWithDistanceLimits()
                 clampDistance()
             }
         } else if (hasSitOffsets) {
+            if (scriptedCameraSuspended) {
+                followCam.resetIntegrator()
+            }
             scriptedCameraSuspended = false
             mode = CameraMode.ORBIT
             focusTarget = null
@@ -552,6 +558,9 @@ class CameraRig {
 
     /** Apply an active scripted follow-camera parameter snapshot (or clear when null/inactive). */
     fun applyFollowCam(params: FollowCamParams?) {
+        if (params != null && params.active && params == followCam.activeParams) {
+            return
+        }
         val wasActive = followCam.isActive
         val prevSourceId = followCam.activeParams?.sourceObjectId
         followCam.applyParams(params)

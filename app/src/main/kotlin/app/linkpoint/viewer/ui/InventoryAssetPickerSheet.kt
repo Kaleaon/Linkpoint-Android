@@ -154,7 +154,7 @@ internal fun InventoryAssetPickerSheet(
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text(stringResource(R.string.world_build_studio_picker_search_hint)) },
+                label = { Text(stringResource(R.string.world_build_studio_picker_search_hint)) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier
