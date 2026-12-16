@@ -1,6 +1,5 @@
 package app.linkpoint.core.scene
 
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlin.math.sqrt
@@ -39,18 +38,14 @@ object PlanarMirrorMath {
     /** Maximum offscreen planar mirror render target dimension in pixels. */
     const val MAX_MIRROR_TARGET_SIZE: Int = 512
 
-    /** Minimum signed distance (metres) from reflected eye to mirror plane before falling back to symmetric projection. */
-    const val MIN_OBLIQUE_PLANE_DISTANCE: Double = 1e-3
+    /** Minimum signed distance from reflected eye to mirror plane for oblique clipping. */
+    private const val MIN_OBLIQUE_PLANE_DISTANCE: Double = 1e-4
 
-    /**
-     * Minimum cosine (`-n_view.z`) between reflected camera forward vector and mirror plane normal
-     * (~2.9 degrees from coplanar) before falling back to symmetric projection to avoid grazing-angle
-     * depth collapse.
-     */
-    const val MIN_OBLIQUE_NORMAL_Z: Double = 0.05
+    /** Minimum `-dot(viewForward, planeNormal)` magnitude before treating view as grazing. */
+    private const val MIN_OBLIQUE_NORMAL_Z: Double = 0.05
 
-    /** Minimum `C · q` denominator in Lengyel's oblique near-plane projection before falling back. */
-    const val MIN_OBLIQUE_C_DOT_Q: Double = 1e-4
+    /** Minimum Lengyel `dot(C, q)` denominator to avoid numerical instability. */
+    private const val MIN_OBLIQUE_C_DOT_Q: Double = 1e-4
 
     /**
      * Compute the half-resolution offscreen planar mirror target dimensions, capped at
@@ -127,243 +122,134 @@ object PlanarMirrorMath {
     }
 
     /**
-     * Build a column-major OpenGL right-handed symmetric perspective projection matrix (`z_ndc` in
-     * `[-1, 1]`, near mapped to `-1`, far mapped to `+1`) matching Filament's `Camera.setCustomProjection`
-     * input convention.
+     * Build a standard right-handed OpenGL column-major perspective projection matrix (`z_ndc in [-1, 1]`)
+     * matching Filament's `Camera.setProjection(fovYDegrees, aspect, near, far, Camera.Fov.VERTICAL)`.
      */
-    fun buildPerspectiveProjection(
+    fun buildPerspectiveProjectionMatrix(
         fovYDegrees: Double,
         aspect: Double,
         near: Double,
         far: Double,
         out: DoubleArray = DoubleArray(16),
     ): DoubleArray {
-        require(out.size >= 16) { "out must have at least 16 elements" }
-        val safeFov = fovYDegrees.coerceIn(1.0, 179.0)
-        val safeAspect = if (aspect.isFinite() && aspect > 1e-4) aspect else 1.0
-        val safeNear = if (near.isFinite() && near > 1e-5) near else 0.05
-        val safeFar = if (far.isFinite() && far > safeNear + 1e-3) far else safeNear + 1.0
-
-        val f = 1.0 / tan(safeFov * (PI / 360.0))
-        val invDepth = 1.0 / (safeFar - safeNear)
-        out.fill(0.0, 0, 16)
-        out[0] = f / safeAspect
+        val clampedFov = fovYDegrees.coerceIn(10.0, 150.0)
+        val clampedAspect = aspect.coerceIn(0.2, 5.0)
+        val safeNear = near.coerceAtLeast(1e-4)
+        val safeFar = maxOf(far, safeNear + 1.0)
+        val f = 1.0 / tan(Math.toRadians(clampedFov * 0.5))
+        val nf = 1.0 / (safeNear - safeFar)
+        out.fill(0.0)
+        out[0] = f / clampedAspect
         out[5] = f
-        out[10] = -(safeFar + safeNear) * invDepth
+        out[10] = (safeFar + safeNear) * nf
         out[11] = -1.0
-        out[14] = -(2.0 * safeFar * safeNear) * invDepth
+        out[14] = 2.0 * safeFar * safeNear * nf
         return out
     }
 
     /**
-     * Build a column-major OpenGL right-handed `lookAt` view matrix from [pose] (camera looking
-     * down `-Z` in view space).
-     */
-    fun buildLookAtViewMatrix(
-        pose: CameraPose,
-        out: DoubleArray = DoubleArray(16),
-    ): DoubleArray {
-        require(out.size >= 16) { "out must have at least 16 elements" }
-        var fx = (pose.center.x - pose.eye.x).toDouble()
-        var fy = (pose.center.y - pose.eye.y).toDouble()
-        var fz = (pose.center.z - pose.eye.z).toDouble()
-        val fLen = sqrt(fx * fx + fy * fy + fz * fz)
-        if (!fLen.isFinite() || fLen < 1e-6) {
-            fx = 0.0
-            fy = 0.0
-            fz = -1.0
-        } else {
-            fx /= fLen
-            fy /= fLen
-            fz /= fLen
-        }
-
-        val upX = pose.up.x.toDouble()
-        val upY = pose.up.y.toDouble()
-        val upZ = pose.up.z.toDouble()
-        var rx = fy * upZ - fz * upY
-        var ry = fz * upX - fx * upZ
-        var rz = fx * upY - fy * upX
-        var rLen = sqrt(rx * rx + ry * ry + rz * rz)
-        if (!rLen.isFinite() || rLen < 1e-6) {
-            // Forward is parallel to up; pick an orthogonal fallback axis.
-            val altX = if (abs(fx) < 0.9) 1.0 else 0.0
-            val altY = if (abs(fx) < 0.9) 0.0 else 1.0
-            rx = fy * 0.0 - fz * altY
-            ry = fz * altX - fx * 0.0
-            rz = fx * altY - fy * altX
-            rLen = sqrt(rx * rx + ry * ry + rz * rz).coerceAtLeast(1e-6)
-        }
-        rx /= rLen
-        ry /= rLen
-        rz /= rLen
-
-        val ux = ry * fz - rz * fy
-        val uy = rz * fx - rx * fz
-        val uz = rx * fy - ry * fx
-
-        val ex = pose.eye.x.toDouble()
-        val ey = pose.eye.y.toDouble()
-        val ez = pose.eye.z.toDouble()
-
-        // Column 0 (right)
-        out[0] = rx
-        out[1] = ux
-        out[2] = -fx
-        out[3] = 0.0
-        // Column 1 (up)
-        out[4] = ry
-        out[5] = uy
-        out[6] = -fy
-        out[7] = 0.0
-        // Column 2 (back = -forward)
-        out[8] = rz
-        out[9] = uz
-        out[10] = -fz
-        out[11] = 0.0
-        // Column 3 (translation)
-        out[12] = -(rx * ex + ry * ey + rz * ez)
-        out[13] = -(ux * ex + uy * ey + uz * ez)
-        out[14] = fx * ex + fy * ey + fz * ez
-        out[15] = 1.0
-        return out
-    }
-
-    /**
-     * Compute a column-major oblique near-plane projection matrix (Lengyel 2005) from
-     * [symmetricProjection] so that the near clip plane (`z_ndc = -1`) aligns with the world-space
-     * mirror plane `([planePoint], [planeNormal])` in the reflected camera's [viewMatrix] space.
+     * Build an oblique near-plane OpenGL perspective projection matrix (Eric Lengyel's method) that
+     * aligns the near clip plane with the mirror plane `([planePoint], [planeNormal])` in the
+     * reflected camera's view space.
      *
-     * Only row 2 (`out[2]`, `out[6]`, `out[10]`, `out[14]`) is modified, preserving projected
-     * `xy / w` coordinates so `prim_mirror.mat` samples the reflected render target without shader
-     * changes. Falls back cleanly to a copy of [symmetricProjection] when the camera is coplanar
-     * with the mirror, at an extreme grazing angle, behind the plane, or when inputs are
-     * degenerate/non-finite.
+     * Modifies ONLY row 3 (indices `2, 6, 10, 14` in column-major order), leaving rows 1, 2, and 4
+     * bit-identical to [standardProjection] so `prim_mirror.mat` screen-space UV projection
+     * (`mirrorClip.xy / mirrorClip.w`) is preserved unchanged.
+     *
+     * Returns `null` when the mirror plane is behind the reflected eye, nearly parallel to the view
+     * direction (grazing angle), or numerically degenerate, signaling callers to fall back to
+     * standard perspective projection.
      */
-    fun buildObliqueNearPlaneProjection(
-        symmetricProjection: DoubleArray,
-        viewMatrix: DoubleArray,
-        planePoint: Vec3,
-        planeNormal: Vec3,
-        clipPlaneOffset: Double = 0.0,
-        out: DoubleArray = DoubleArray(16),
-    ): DoubleArray {
-        require(symmetricProjection.size >= 16) { "symmetricProjection must have at least 16 elements" }
-        require(viewMatrix.size >= 16) { "viewMatrix must have at least 16 elements" }
-        require(out.size >= 16) { "out must have at least 16 elements" }
-
-        fun copyFallback(): DoubleArray {
-            if (out !== symmetricProjection) {
-                symmetricProjection.copyInto(out, destinationOffset = 0, startIndex = 0, endIndex = 16)
-            }
-            return out
-        }
-
-        // Guard projection & plane inputs against NaN / Infinity or degenerate axes.
-        val m00 = symmetricProjection[0]
-        val m11 = symmetricProjection[5]
-        val m20 = symmetricProjection[8]
-        val m21 = symmetricProjection[9]
-        val m22 = symmetricProjection[10]
-        val m23 = symmetricProjection[14]
-        if (!m00.isFinite() || abs(m00) < 1e-9 ||
-            !m11.isFinite() || abs(m11) < 1e-9 ||
-            !m20.isFinite() || !m21.isFinite() || !m22.isFinite() ||
-            !m23.isFinite() || abs(m23) < 1e-9
-        ) {
-            return copyFallback()
-        }
-        val nWorldLen = sqrt(
-            planeNormal.x.toDouble() * planeNormal.x +
-                planeNormal.y.toDouble() * planeNormal.y +
-                planeNormal.z.toDouble() * planeNormal.z,
-        )
-        if (!nWorldLen.isFinite() || nWorldLen < 1e-6) return copyFallback()
-        val wnX = planeNormal.x.toDouble() / nWorldLen
-        val wnY = planeNormal.y.toDouble() / nWorldLen
-        val wnZ = planeNormal.z.toDouble() / nWorldLen
-
-        val offset = if (clipPlaneOffset.isFinite() && clipPlaneOffset > 0.0) clipPlaneOffset else 0.0
-        val wpX = planePoint.x.toDouble() + wnX * offset
-        val wpY = planePoint.y.toDouble() + wnY * offset
-        val wpZ = planePoint.z.toDouble() + wnZ * offset
-        if (!wpX.isFinite() || !wpY.isFinite() || !wpZ.isFinite()) return copyFallback()
-
-        // Transform plane point and unit normal into reflected camera view space.
-        val pvX = viewMatrix[0] * wpX + viewMatrix[4] * wpY + viewMatrix[8] * wpZ + viewMatrix[12]
-        val pvY = viewMatrix[1] * wpX + viewMatrix[5] * wpY + viewMatrix[9] * wpZ + viewMatrix[13]
-        val pvZ = viewMatrix[2] * wpX + viewMatrix[6] * wpY + viewMatrix[10] * wpZ + viewMatrix[14]
-
-        val nvXRaw = viewMatrix[0] * wnX + viewMatrix[4] * wnY + viewMatrix[8] * wnZ
-        val nvYRaw = viewMatrix[1] * wnX + viewMatrix[5] * wnY + viewMatrix[9] * wnZ
-        val nvZRaw = viewMatrix[2] * wnX + viewMatrix[6] * wnY + viewMatrix[10] * wnZ
-        val nvLen = sqrt(nvXRaw * nvXRaw + nvYRaw * nvYRaw + nvZRaw * nvZRaw)
-        if (!nvLen.isFinite() || nvLen < 1e-6) return copyFallback()
-
-        val cx = nvXRaw / nvLen
-        val cy = nvYRaw / nvLen
-        val cz = nvZRaw / nvLen
-
-        // In reflected camera view space, the camera looks down -Z toward the mirror plane, so
-        // cz = dot(planeNormal, -forward) < 0. Guard grazing angles and backward-facing planes.
-        if (!cz.isFinite() || -cz < MIN_OBLIQUE_NORMAL_Z) return copyFallback()
-
-        // Signed distance from reflected eye (origin in view space) to the mirror plane along n_v.
-        // Reflected eye is behind the mirror plane, so d = dot(n_v, p_v) > 0 and C = (cx, cy, cz, -d)
-        // satisfies C · (v, 1) > 0 in front of the mirror and C · (v, 1) < 0 behind it.
-        val d = cx * pvX + cy * pvY + cz * pvZ
-        if (!d.isFinite() || d < MIN_OBLIQUE_PLANE_DISTANCE) return copyFallback()
-        val cw = -d
-
-        // Opposite clip-space corner q' = (sgn(cx), sgn(cy), 1, 1) transformed back into view space.
-        val qx = (sign(cx) + m20) / m00
-        val qy = (sign(cy) + m21) / m11
-        val qz = -1.0
-        val qw = (1.0 + m22) / m23
-
-        val cDotQ = cx * qx + cy * qy + cz * qz + cw * qw
-        if (!cDotQ.isFinite() || cDotQ <= MIN_OBLIQUE_C_DOT_Q) return copyFallback()
-
-        val scale = 2.0 / cDotQ
-        val r20 = cx * scale
-        val r21 = cy * scale
-        val r22 = cz * scale + 1.0
-        val r23 = cw * scale
-        if (!r20.isFinite() || !r21.isFinite() || !r22.isFinite() || !r23.isFinite()) {
-            return copyFallback()
-        }
-
-        if (out !== symmetricProjection) {
-            symmetricProjection.copyInto(out, destinationOffset = 0, startIndex = 0, endIndex = 16)
-        }
-        out[2] = r20
-        out[6] = r21
-        out[10] = r22
-        out[14] = r23
-        return out
-    }
-
-    /**
-     * Convenience overload of [buildObliqueNearPlaneProjection] that derives the reflected view
-     * matrix directly from [reflectedPose].
-     */
-    fun buildObliqueNearPlaneProjection(
-        symmetricProjection: DoubleArray,
+    fun buildObliqueProjectionMatrix(
         reflectedPose: CameraPose,
         planePoint: Vec3,
         planeNormal: Vec3,
-        clipPlaneOffset: Double = 0.0,
+        standardProjection: DoubleArray,
         out: DoubleArray = DoubleArray(16),
-    ): DoubleArray {
-        val viewMatrix = buildLookAtViewMatrix(reflectedPose)
-        return buildObliqueNearPlaneProjection(
-            symmetricProjection = symmetricProjection,
-            viewMatrix = viewMatrix,
-            planePoint = planePoint,
-            planeNormal = planeNormal,
-            clipPlaneOffset = clipPlaneOffset,
-            out = out,
-        )
+    ): DoubleArray? {
+        if (standardProjection.size < 16 || out.size < 16) return null
+        val m0 = standardProjection[0]
+        val m5 = standardProjection[5]
+        val m10 = standardProjection[10]
+        val m14 = standardProjection[14]
+        if (!m0.isFinite() || !m5.isFinite() || !m10.isFinite() || !m14.isFinite() ||
+            abs(m0) < 1e-9 || abs(m5) < 1e-9 || abs(m14) < 1e-9
+        ) {
+            return null
+        }
+
+        // Right-handed lookAt view basis (s = +X, u = +Y, -f = +Z) matching Filament Camera.lookAt.
+        var fx = reflectedPose.center.x.toDouble() - reflectedPose.eye.x.toDouble()
+        var fy = reflectedPose.center.y.toDouble() - reflectedPose.eye.y.toDouble()
+        var fz = reflectedPose.center.z.toDouble() - reflectedPose.eye.z.toDouble()
+        val fLen = sqrt(fx * fx + fy * fy + fz * fz)
+        if (!fLen.isFinite() || fLen < 1e-6) return null
+        fx /= fLen
+        fy /= fLen
+        fz /= fLen
+
+        val upX = reflectedPose.up.x.toDouble()
+        val upY = reflectedPose.up.y.toDouble()
+        val upZ = reflectedPose.up.z.toDouble()
+        var sx = fy * upZ - fz * upY
+        var sy = fz * upX - fx * upZ
+        var sz = fx * upY - fy * upX
+        val sLen = sqrt(sx * sx + sy * sy + sz * sz)
+        if (!sLen.isFinite() || sLen < 1e-6) return null
+        sx /= sLen
+        sy /= sLen
+        sz /= sLen
+
+        val ux = sy * fz - sz * fy
+        val uy = sz * fx - sx * fz
+        val uz = sx * fy - sy * fx
+
+        var nx = planeNormal.x.toDouble()
+        var ny = planeNormal.y.toDouble()
+        var nz = planeNormal.z.toDouble()
+        val nLen = sqrt(nx * nx + ny * ny + nz * nz)
+        if (!nLen.isFinite() || nLen < 1e-6) return null
+        nx /= nLen
+        ny /= nLen
+        nz /= nLen
+
+        // Transform mirror plane into reflected camera view space: C = (cx, cy, cz, cw) with C . P_v >= 0 kept.
+        val cx = sx * nx + sy * ny + sz * nz
+        val cy = ux * nx + uy * ny + uz * nz
+        val cz = -(fx * nx + fy * ny + fz * nz)
+        val dx = planePoint.x.toDouble() - reflectedPose.eye.x.toDouble()
+        val dy = planePoint.y.toDouble() - reflectedPose.eye.y.toDouble()
+        val dz = planePoint.z.toDouble() - reflectedPose.eye.z.toDouble()
+        val cw = -(nx * dx + ny * dy + nz * dz)
+
+        // Fall back if the reflected eye is on/in front of the plane or the view ray is grazing/away.
+        if (!cw.isFinite() || cw >= -MIN_OBLIQUE_PLANE_DISTANCE) return null
+        if (!cz.isFinite() || cz >= -MIN_OBLIQUE_NORMAL_Z) return null
+
+        // Opposite far-plane frustum corner q in view space (Lengyel, JGT 2005).
+        val qx = sign(cx) / m0
+        val qy = sign(cy) / m5
+        val qz = -1.0
+        val qw = (1.0 + m10) / m14
+
+        val cDotQ = cx * qx + cy * qy + cz * qz + cw * qw
+        if (!cDotQ.isFinite() || cDotQ <= MIN_OBLIQUE_C_DOT_Q) return null
+
+        val scale = 2.0 / cDotQ
+        if (!scale.isFinite() || scale <= 0.0) return null
+
+        if (out !== standardProjection) {
+            standardProjection.copyInto(out, destinationOffset = 0, startIndex = 0, endIndex = 16)
+        }
+        // Replace ONLY row 3 (OpenGL clip-space Z): M'_3 = scale * C - M_4 where M_4 = (0, 0, -1, 0).
+        out[2] = scale * cx
+        out[6] = scale * cy
+        out[10] = scale * cz + 1.0
+        out[14] = scale * cw
+        if (!out[2].isFinite() || !out[6].isFinite() || !out[10].isFinite() || !out[14].isFinite()) {
+            return null
+        }
+        return out
     }
 
     /**

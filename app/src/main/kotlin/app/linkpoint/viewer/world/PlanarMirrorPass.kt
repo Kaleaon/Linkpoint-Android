@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FilamentCameraExposurePlan
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ResolvedPlanarMirror
 import app.linkpoint.core.scene.WaterRenderLayers
@@ -42,9 +44,9 @@ class PlanarMirrorPass(
     private var targetWidth = 0
     private var targetHeight = 0
     private var resolvedColorFormat: Texture.InternalFormat? = null
-    private val projMatrixBuf = DoubleArray(16)
-    private val symmetricProjMatrixBuf = DoubleArray(16)
+    private val standardProjMatrixBuf = DoubleArray(16)
     private val obliqueProjMatrixBuf = DoubleArray(16)
+    private val projMatrixBuf = DoubleArray(16)
     private val viewMatrixBuf = DoubleArray(16)
     private val mirrorMatrixBuf = FloatArray(16)
 
@@ -60,6 +62,11 @@ class PlanarMirrorPass(
     init {
         view.scene = scene
         view.camera = camera
+        camera.setExposure(
+            FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP,
+            FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS,
+            FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO,
+        )
         // Render default world geometry, water, and non-shadow-casting effects/sky,
         // but exclude MIRROR_LAYER so planar mirrors never reflect themselves.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
@@ -70,6 +77,21 @@ class PlanarMirrorPass(
         view.isScreenSpaceRefractionEnabled = false
         view.antiAliasing = View.AntiAliasing.NONE
         view.dithering = View.Dithering.NONE
+    }
+
+    /**
+     * Synchronize the mirror camera's Filament exposure with the main camera so reflections
+     * composited through `prim_mirror.mat`'s `postLightingColor` match active adaptive exposure.
+     */
+    fun setExposure(aperture: Float, shutterSpeed: Float, sensitivity: Float) {
+        camera.setExposure(aperture, shutterSpeed, sensitivity)
+    }
+
+    /**
+     * Synchronize the mirror camera's exposure with the main camera's [FilamentCameraExposurePlan].
+     */
+    fun setExposure(plan: FilamentCameraExposurePlan) {
+        setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)
     }
 
     private fun selectColorFormat(): Texture.InternalFormat {
@@ -204,6 +226,36 @@ class PlanarMirrorPass(
         val clampedAspect = aspect.coerceIn(0.2, 5.0)
         val near = max(mirror.clipDistance, cameraNear).coerceAtLeast(MIN_MIRROR_NEAR)
         val far = max(cameraFar, near + 1f)
+        val standardProj = PlanarMirrorMath.buildPerspectiveProjectionMatrix(
+            fovYDegrees = clampedFov,
+            aspect = clampedAspect,
+            near = near.toDouble(),
+            far = far.toDouble(),
+            out = standardProjMatrixBuf,
+        )
+        val obliqueProj = PlanarMirrorMath.buildObliqueProjectionMatrix(
+            reflectedPose = reflected,
+            planePoint = mirror.planePoint,
+            planeNormal = mirror.planeNormal,
+            standardProjection = standardProj,
+            out = obliqueProjMatrixBuf,
+        )
+        if (obliqueProj != null) {
+            camera.setCustomProjection(
+                obliqueProj,
+                standardProj,
+                near.toDouble(),
+                far.toDouble(),
+            )
+        } else {
+            camera.setProjection(
+                clampedFov,
+                clampedAspect,
+                near.toDouble(),
+                far.toDouble(),
+                Camera.Fov.VERTICAL,
+            )
+        }
         camera.lookAt(
             reflected.eye.x.toDouble(),
             reflected.eye.y.toDouble(),
@@ -215,30 +267,9 @@ class PlanarMirrorPass(
             reflected.up.y.toDouble(),
             reflected.up.z.toDouble(),
         )
-        val viewMat = camera.getViewMatrix(viewMatrixBuf)
-        val symmetricProj = PlanarMirrorMath.buildPerspectiveProjection(
-            fovYDegrees = clampedFov,
-            aspect = clampedAspect,
-            near = near.toDouble(),
-            far = far.toDouble(),
-            out = symmetricProjMatrixBuf,
-        )
-        val obliqueProj = PlanarMirrorMath.buildObliqueNearPlaneProjection(
-            symmetricProjection = symmetricProj,
-            viewMatrix = viewMat,
-            planePoint = mirror.planePoint,
-            planeNormal = mirror.planeNormal,
-            clipPlaneOffset = mirror.clipDistance.coerceAtLeast(0f).toDouble(),
-            out = obliqueProjMatrixBuf,
-        )
-        camera.setCustomProjection(
-            obliqueProj,
-            symmetricProj,
-            near.toDouble(),
-            far.toDouble(),
-        )
         renderer.render(view)
         val proj = camera.getProjectionMatrix(projMatrixBuf)
+        val viewMat = camera.getViewMatrix(viewMatrixBuf)
         return ProjectorShadowPass.multiplyMatrices4x4(proj, viewMat, mirrorMatrixBuf)
     }
 
