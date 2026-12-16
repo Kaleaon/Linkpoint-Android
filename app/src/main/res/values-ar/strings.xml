@@ -21,6 +21,8 @@
     <string name="camera_snap_reset_default">التخلف عن السداد</string>
     <string name="camera_snap_set_angle">تعيين الزاوية</string>
     <string name="capture_status_dismiss_cd">إغلاق حالة الالتقاط</string>
+    <string name="chat_keyword_alert_badge">تنبيه كلمة مفتاحية</string>
+    <string name="chat_keyword_alert_state_a11y">تمت مطابقة كلمة مفتاحية</string>
     <string name="chat_link_clipboard_link_label">رابط</string>
     <string name="chat_link_clipboard_message_label">رسالة شاشة</string>
     <string name="chat_link_copy_link">وصلة نسخ</string>

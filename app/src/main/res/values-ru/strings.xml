@@ -21,6 +21,8 @@
     <string name="camera_snap_reset_default">По умолчанию</string>
     <string name="camera_snap_set_angle">Задать ракурс</string>
     <string name="capture_status_dismiss_cd">Закрыть статус съёмки</string>
+    <string name="chat_keyword_alert_badge">Оповещение по слову</string>
+    <string name="chat_keyword_alert_state_a11y">Найдено ключевое слово</string>
     <string name="chat_link_clipboard_link_label">Ссылка</string>
     <string name="chat_link_clipboard_message_label">Сообщение чата</string>
     <string name="chat_link_copy_link">Копировать ссылку</string>
