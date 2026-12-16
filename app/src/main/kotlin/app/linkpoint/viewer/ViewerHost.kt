@@ -6547,7 +6547,12 @@ class ViewerHost(
     }
 
     fun updateRenderBackendStatus(status: RenderBackendStatus) {
-        renderBackendStatus.value = status
+        renderBackendStatus.update { current ->
+            RenderBackendProbe.mergeRenderBackendStatus(
+                current = current,
+                incoming = status,
+            )
+        }
     }
 
     internal fun refreshRenderBackendCapabilityAsync(): kotlinx.coroutines.Job = scope.launch(Dispatchers.Default) {
@@ -6558,19 +6563,14 @@ class ViewerHost(
             prefs = prefs,
         )
         renderBackendStatus.update { current ->
-            if (current.vulkanCapability == vulkanCapability) {
-                current
-            } else if (current.fallbackOccurred && current.vulkanCapability.gpuRenderer.isNotBlank()) {
-                current
-            } else {
-                RenderBackendProbe.evaluatePreFlight(
-                    requested = renderEngineBackend.value,
-                    glesMajor = major,
-                    glesMinor = minor,
-                    filamentApiPreference = filamentGraphicsApi.value,
-                    vulkanCapability = vulkanCapability,
-                ).copy(noticeDismissed = current.noticeDismissed)
-            }
+            RenderBackendProbe.mergeAsyncCapabilityRefresh(
+                current = current,
+                requestedBackend = renderEngineBackend.value,
+                filamentApiPreference = filamentGraphicsApi.value,
+                glesMajor = major,
+                glesMinor = minor,
+                vulkanCapability = vulkanCapability,
+            )
         }
         val probedRenderer = vulkanCapability.gpuRenderer.trim()
         val updatedProfile = _deviceHardwareProfile.updateAndGet { current ->
