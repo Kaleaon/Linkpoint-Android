@@ -776,7 +776,7 @@ if !File.exist?(audit_script_path)
   errors << "audit_open_prs.py: required file tools/ci/audit_open_prs.py is missing"
 elsif policy.is_a?(Hash) && policy["categories"].is_a?(Hash) && !policy["categories"].empty?
   require "open3"
-  expected_merge_method = mq && mq["parameters"].is_a?(Hash) ? mq["parameters"]["merge_method"].to_s.upcase : "SQUASH"
+  expected_merge_method = mq && mq["parameters"].is_a?(Hash) ? mq["parameters"]["merge_method"].to_s.upcase : "MERGE"
   audit_parity_script = <<~PY
     import json
     import sys

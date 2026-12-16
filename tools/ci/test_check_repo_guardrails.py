@@ -512,15 +512,15 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture()
         audit_path = fixture / "tools/ci/audit_open_prs.py"
         content = audit_path.read_text(encoding="utf-8")
-        target = 'DEFAULT_MERGE_METHOD = "SQUASH"'
-        replacement = 'DEFAULT_MERGE_METHOD = "MERGE"'
+        target = 'DEFAULT_MERGE_METHOD = "MERGE"'
+        replacement = 'DEFAULT_MERGE_METHOD = "SQUASH"'
         self.assertIn(target, content)
         audit_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(
-            "audit_open_prs.py: DEFAULT_MERGE_METHOD must match main-protection.json merge_queue.merge_method ('SQUASH'), got 'MERGE'",
+            "audit_open_prs.py: DEFAULT_MERGE_METHOD must match main-protection.json merge_queue.merge_method ('MERGE'), got 'SQUASH'",
             result.stderr,
         )
 

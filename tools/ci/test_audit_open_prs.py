@@ -94,21 +94,21 @@ class RulesetConfigTest(unittest.TestCase):
         checks, merge_method = audit.load_ruleset_config(RULESET_PATH)
         self.assertEqual(set(checks), set(audit.DEFAULT_REQUIRED_CHECKS))
         self.assertEqual(len(checks), 3)
-        self.assertEqual(merge_method, "SQUASH")
+        self.assertEqual(merge_method, "MERGE")
 
-    def test_fallback_merge_method_is_squash_when_ruleset_missing_or_incomplete(self) -> None:
-        self.assertEqual(audit.DEFAULT_MERGE_METHOD, "SQUASH")
+    def test_fallback_merge_method_is_merge_when_ruleset_missing_or_incomplete(self) -> None:
+        self.assertEqual(audit.DEFAULT_MERGE_METHOD, "MERGE")
         with tempfile.TemporaryDirectory() as tmpdir:
             missing_path = Path(tmpdir) / "nonexistent.json"
             checks, merge_method = audit.load_ruleset_config(missing_path)
             self.assertEqual(checks, audit.DEFAULT_REQUIRED_CHECKS)
-            self.assertEqual(merge_method, "SQUASH")
+            self.assertEqual(merge_method, "MERGE")
 
             incomplete_path = Path(tmpdir) / "incomplete.json"
             incomplete_path.write_text('{"rules": []}\n', encoding="utf-8")
             checks2, merge_method2 = audit.load_ruleset_config(incomplete_path)
             self.assertEqual(checks2, audit.DEFAULT_REQUIRED_CHECKS)
-            self.assertEqual(merge_method2, "SQUASH")
+            self.assertEqual(merge_method2, "MERGE")
 
 
 class ParseArgsTest(unittest.TestCase):
@@ -362,13 +362,14 @@ class ClassificationTest(unittest.TestCase):
                 client=client,
                 pull_requests=[pr],
                 required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-                merge_method="SQUASH",
+                merge_method="MERGE",
                 dry_run=False,
                 sensitive_paths=malformed_policy,
             )
             self.assertEqual(results[0]["classification"], "excluded")
             self.assertEqual(results[0]["desired_labels"], [audit.LABEL_AUTO_MERGE_EXCLUDED])
-            self.assertFalse(results[0]["auto_merge_action"])
+            self.assertEqual(results[0]["auto_merge_action"], "none")
+            self.assertFalse(results[0]["enable_auto_merge"])
             self.assertFalse(any(call[0] == "enable_auto_merge" for call in client.calls))
             self.assertIn(("add_labels", 101, [audit.LABEL_AUTO_MERGE_EXCLUDED]), client.calls)
 
