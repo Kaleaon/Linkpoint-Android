@@ -169,6 +169,7 @@
     <string name="group_land_accounting_panel_title">Comptabilité L$ du groupe</string>
     <string name="group_land_accounting_period_current">Semaine en cours</string>
     <string name="group_land_accounting_period_weeks_ago">Il y a %1$d sem.</string>
+    <string name="group_land_accounting_planning_empty">Aucun résumé de planification chargé pour cette période.</string>
     <string name="group_land_accounting_prev_period_cd">Période précédente</string>
     <string name="group_land_accounting_projected_stipend">Part prévue</string>
     <string name="group_land_accounting_sales_empty">Aucune transaction pour cette période.</string>
@@ -181,10 +182,12 @@
     <string name="group_land_apply_button">Appliquer</string>
     <string name="group_land_area_sqm">%1$s m²</string>
     <string name="group_land_contribution_invalid">Saisissez un nombre entier de mètres carrés (0 ou plus).</string>
+    <string name="group_land_contribution_offline">Non connecté au simulateur. Reconnectez-vous avant de modifier votre contribution.</string>
     <string name="group_land_contribution_saved">Mise à jour de la contribution envoyée au simulateur.</string>
     <string name="group_land_metric_available">Disponible</string>
     <string name="group_land_metric_contributed">Contribué</string>
     <string name="group_land_metric_in_use">Utilisé</string>
+    <string name="group_land_offline_error">Non connecté au simulateur. Reconnectez-vous et touchez Actualiser pour réessayer.</string>
     <string name="group_land_parcels_empty">Ce groupe ne possède aucune parcelle.</string>
     <string name="group_land_parcels_loading">Chargement des parcelles du groupe…</string>
     <string name="group_land_parcels_panel_title">Parcelles du groupe</string>
@@ -286,12 +289,19 @@
     <string name="group_roles_panel_subtitle">Gérer les titres de rôle, descriptions et autorisations des membres</string>
     <string name="group_roles_panel_title">Rôles du groupe</string>
     <string name="group_roles_this_group">ce groupe</string>
+    <string name="group_search_clear_cd">Effacer la recherche de groupes</string>
+    <string name="group_search_empty_title">Aucun groupe ne correspond à « %1$s ».</string>
     <string name="group_search_members_generic">Membres de recherche…</string>
     <plurals name="group_search_members_hint">
         <item quantity="one">Rechercher un membre %1$d…</item>
         <item quantity="many">Rechercher les membres %1$d…</item>
         <item quantity="other">Rechercher les membres %1$d…</item>
     </plurals>
+    <string name="group_search_placeholder">Filtrer les groupes…</string>
+    <string name="group_search_reset_action">Effacer le filtre</string>
+    <string name="group_sort_alphabetical">Alphabétique</string>
+    <string name="group_sort_recent_activity">Activité récente</string>
+    <string name="group_sort_unread_first">Non lus en premier</string>
     <string name="group_tab_bans">Bannissements</string>
     <string name="group_tab_land_and_money">Terrain et L$</string>
     <string name="group_tab_members">Membres</string>

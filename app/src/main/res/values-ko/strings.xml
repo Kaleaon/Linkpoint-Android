@@ -169,6 +169,7 @@
     <string name="group_land_accounting_panel_title">그룹 L$ 회계</string>
     <string name="group_land_accounting_period_current">이번 주</string>
     <string name="group_land_accounting_period_weeks_ago">%1$d주 전</string>
+    <string name="group_land_accounting_planning_empty">이 기간에 불러온 계획 요약이 없습니다.</string>
     <string name="group_land_accounting_prev_period_cd">이전 기간</string>
     <string name="group_land_accounting_projected_stipend">예상 배당금</string>
     <string name="group_land_accounting_sales_empty">이 기간의 거래 내역이 없습니다.</string>
@@ -181,10 +182,12 @@
     <string name="group_land_apply_button">적용</string>
     <string name="group_land_area_sqm">%1$s 제곱미터</string>
     <string name="group_land_contribution_invalid">0 이상의 정수를 제곱미터 단위로 입력하세요.</string>
+    <string name="group_land_contribution_offline">시뮬레이터에 연결되어 있지 않습니다. 기여도를 업데이트하기 전에 다시 연결하세요.</string>
     <string name="group_land_contribution_saved">토지 기여 업데이트를 시뮬레이터로 전송했습니다.</string>
     <string name="group_land_metric_available">사용 가능</string>
     <string name="group_land_metric_contributed">기여됨</string>
     <string name="group_land_metric_in_use">사용 중</string>
+    <string name="group_land_offline_error">시뮬레이터에 연결되어 있지 않습니다. 다시 연결한 후 새로 고침을 탭하여 다시 시도하세요.</string>
     <string name="group_land_parcels_empty">이 그룹이 소유한 구획이 없습니다.</string>
     <string name="group_land_parcels_loading">그룹 구획을 불러오는 중…</string>
     <string name="group_land_parcels_panel_title">그룹 구획</string>
@@ -276,10 +279,17 @@
     <string name="group_roles_panel_subtitle">역할 칭호, 설명 및 멤버 권한 관리</string>
     <string name="group_roles_panel_title">그룹 역할</string>
     <string name="group_roles_this_group">이 그룹</string>
+    <string name="group_search_clear_cd">그룹 검색 지우기</string>
+    <string name="group_search_empty_title">“%1$s”와 일치하는 그룹이 없습니다.</string>
     <string name="group_search_members_generic">회원 정보</string>
     <plurals name="group_search_members_hint">
         <item quantity="other">%1$d 회원을 검색 …</item>
     </plurals>
+    <string name="group_search_placeholder">그룹 필터링…</string>
+    <string name="group_search_reset_action">필터 지우기</string>
+    <string name="group_sort_alphabetical">가나다순</string>
+    <string name="group_sort_recent_activity">최근 활동순</string>
+    <string name="group_sort_unread_first">읽지 않은 항목 우선</string>
     <string name="group_tab_bans">차단</string>
     <string name="group_tab_land_and_money">토지 및 L$</string>
     <string name="group_tab_members">회원정보</string>

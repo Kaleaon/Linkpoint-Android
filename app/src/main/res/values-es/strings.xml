@@ -169,6 +169,7 @@
     <string name="group_land_accounting_panel_title">Contabilidad de L$ del grupo</string>
     <string name="group_land_accounting_period_current">Semana actual</string>
     <string name="group_land_accounting_period_weeks_ago">Hace %1$d sem.</string>
+    <string name="group_land_accounting_planning_empty">No hay ningún resumen de planificación cargado para este período.</string>
     <string name="group_land_accounting_prev_period_cd">Período anterior</string>
     <string name="group_land_accounting_projected_stipend">Reparto previsto</string>
     <string name="group_land_accounting_sales_empty">No hay transacciones para este período.</string>
@@ -181,10 +182,12 @@
     <string name="group_land_apply_button">Aplicar</string>
     <string name="group_land_area_sqm">%1$s m²</string>
     <string name="group_land_contribution_invalid">Introduce un número entero de metros cuadrados (0 o más).</string>
+    <string name="group_land_contribution_offline">Sin conexión con el simulador. Vuelve a conectarte antes de actualizar tu contribución.</string>
     <string name="group_land_contribution_saved">Actualización de contribución enviada al simulador.</string>
     <string name="group_land_metric_available">Disponible</string>
     <string name="group_land_metric_contributed">Contribuido</string>
     <string name="group_land_metric_in_use">En uso</string>
+    <string name="group_land_offline_error">Sin conexión con el simulador. Vuelve a conectarte y toca Actualizar para intentarlo de nuevo.</string>
     <string name="group_land_parcels_empty">Este grupo no posee parcelas.</string>
     <string name="group_land_parcels_loading">Cargando parcelas del grupo…</string>
     <string name="group_land_parcels_panel_title">Parcelas del grupo</string>
@@ -286,12 +289,19 @@
     <string name="group_roles_panel_subtitle">Administra títulos de rol, descripciones y permisos de miembros</string>
     <string name="group_roles_panel_title">Roles del grupo</string>
     <string name="group_roles_this_group">este grupo</string>
+    <string name="group_search_clear_cd">Borrar búsqueda de grupos</string>
+    <string name="group_search_empty_title">Ningún grupo coincide con «%1$s».</string>
     <string name="group_search_members_generic">Buscar miembros…</string>
     <plurals name="group_search_members_hint">
         <item quantity="one">Buscar miembro de %1$d…</item>
         <item quantity="many">Buscar miembros de %1$d…</item>
         <item quantity="other">Buscar miembros de %1$d…</item>
     </plurals>
+    <string name="group_search_placeholder">Filtrar grupos…</string>
+    <string name="group_search_reset_action">Borrar filtro</string>
+    <string name="group_sort_alphabetical">Alfabético</string>
+    <string name="group_sort_recent_activity">Actividad reciente</string>
+    <string name="group_sort_unread_first">No leídos primero</string>
     <string name="group_tab_bans">Vetos</string>
     <string name="group_tab_land_and_money">Terreno y L$</string>
     <string name="group_tab_members">Miembros</string>

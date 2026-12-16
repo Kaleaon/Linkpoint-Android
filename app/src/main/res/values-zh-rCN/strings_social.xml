@@ -270,6 +270,7 @@
     <string name="social_chat_reply_translate_close_cd">关闭翻译预览</string>
     <string name="social_chat_reply_translate_toggle_cd">切换发送回复翻译</string>
     <string name="social_chat_roster">名册地位</string>
+    <string name="social_chat_send_im">发送私聊</string>
     <string name="social_chat_show_original">显示原文</string>
     <string name="social_chat_show_translation">显示译文</string>
     <string name="social_chat_teleport_offer">远程传送服务</string>

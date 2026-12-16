@@ -169,6 +169,7 @@
     <string name="group_land_accounting_panel_title">Gruppen-L$-Buchhaltung</string>
     <string name="group_land_accounting_period_current">Aktuelle Woche</string>
     <string name="group_land_accounting_period_weeks_ago">Vor %1$d Wo.</string>
+    <string name="group_land_accounting_planning_empty">Für diesen Zeitraum wurde keine Planungsübersicht geladen.</string>
     <string name="group_land_accounting_prev_period_cd">Vorheriger Zeitraum</string>
     <string name="group_land_accounting_projected_stipend">Geplante Ausschüttung</string>
     <string name="group_land_accounting_sales_empty">Keine Transaktionen für diesen Zeitraum.</string>
@@ -181,10 +182,12 @@
     <string name="group_land_apply_button">Übernehmen</string>
     <string name="group_land_area_sqm">%1$s qm</string>
     <string name="group_land_contribution_invalid">Gib eine ganze Zahl an Quadratmetern ein (0 oder mehr).</string>
+    <string name="group_land_contribution_offline">Nicht mit dem Simulator verbunden. Stelle die Verbindung wieder her, bevor du deinen Beitrag aktualisierst.</string>
     <string name="group_land_contribution_saved">Beitragsaktualisierung an Simulator gesendet.</string>
     <string name="group_land_metric_available">Verfügbar</string>
     <string name="group_land_metric_contributed">Beigetragen</string>
     <string name="group_land_metric_in_use">In Nutzung</string>
+    <string name="group_land_offline_error">Nicht mit dem Simulator verbunden. Stelle die Verbindung wieder her und tippe auf Aktualisieren, um es erneut zu versuchen.</string>
     <string name="group_land_parcels_empty">Diese Gruppe besitzt keine Parzellen.</string>
     <string name="group_land_parcels_loading">Gruppenparzellen werden geladen…</string>
     <string name="group_land_parcels_panel_title">Gruppenparzellen</string>
@@ -281,11 +284,18 @@
     <string name="group_roles_panel_subtitle">Rollentitel, Beschreibungen und Mitgliederrechte verwalten</string>
     <string name="group_roles_panel_title">Gruppenrollen</string>
     <string name="group_roles_this_group">diese Gruppe</string>
+    <string name="group_search_clear_cd">Gruppensuche löschen</string>
+    <string name="group_search_empty_title">Keine Gruppen stimmen mit „%1$s“ überein.</string>
     <string name="group_search_members_generic">Suchen Sie Mitglieder…</string>
     <plurals name="group_search_members_hint">
         <item quantity="one">%1$d Mitglied suchen…</item>
         <item quantity="other">%1$d Mitglieder suchen…</item>
     </plurals>
+    <string name="group_search_placeholder">Gruppen filtern…</string>
+    <string name="group_search_reset_action">Filter löschen</string>
+    <string name="group_sort_alphabetical">Alphabetisch</string>
+    <string name="group_sort_recent_activity">Letzte Aktivität</string>
+    <string name="group_sort_unread_first">Ungelesene zuerst</string>
     <string name="group_tab_bans">Sperren</string>
     <string name="group_tab_land_and_money">Land und L$</string>
     <string name="group_tab_members">Mitglieder</string>

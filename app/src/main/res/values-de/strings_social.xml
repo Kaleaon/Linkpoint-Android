@@ -284,6 +284,7 @@
     <string name="social_chat_reply_translate_close_cd">Übersetzungsvorschau schließen</string>
     <string name="social_chat_reply_translate_toggle_cd">Ausgehende Antwortübersetzung umschalten</string>
     <string name="social_chat_roster">Teilnehmerliste</string>
+    <string name="social_chat_send_im">IM senden</string>
     <string name="social_chat_show_original">Original anzeigen</string>
     <string name="social_chat_show_translation">Übersetzung anzeigen</string>
     <string name="social_chat_teleport_offer">Teleportangebot</string>

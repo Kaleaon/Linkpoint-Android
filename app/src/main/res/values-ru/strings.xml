@@ -169,6 +169,7 @@
     <string name="group_land_accounting_panel_title">Бухгалтерия L$ группы</string>
     <string name="group_land_accounting_period_current">Текущая неделя</string>
     <string name="group_land_accounting_period_weeks_ago">%1$d нед. назад</string>
+    <string name="group_land_accounting_planning_empty">Сводка планирования за этот период не загружена.</string>
     <string name="group_land_accounting_prev_period_cd">Предыдущий период</string>
     <string name="group_land_accounting_projected_stipend">Ожидаемая выплата</string>
     <string name="group_land_accounting_sales_empty">Нет операций за этот период.</string>
@@ -181,10 +182,12 @@
     <string name="group_land_apply_button">Применить</string>
     <string name="group_land_area_sqm">%1$s м²</string>
     <string name="group_land_contribution_invalid">Введите целое число квадратных метров (0 или больше).</string>
+    <string name="group_land_contribution_offline">Нет подключения к симулятору. Подключитесь снова перед обновлением вашего взноса.</string>
     <string name="group_land_contribution_saved">Обновление вклада отправлено на симулятор.</string>
     <string name="group_land_metric_available">Доступно</string>
     <string name="group_land_metric_contributed">Внесено</string>
     <string name="group_land_metric_in_use">Используется</string>
+    <string name="group_land_offline_error">Нет подключения к симулятору. Подключитесь снова и нажмите «Обновить», чтобы повторить попытку.</string>
     <string name="group_land_parcels_empty">У этой группы нет земельных участков.</string>
     <string name="group_land_parcels_loading">Загрузка участков группы…</string>
     <string name="group_land_parcels_panel_title">Участки группы</string>
@@ -291,6 +294,8 @@
     <string name="group_roles_panel_subtitle">Управление титулами, описаниями и правами участников</string>
     <string name="group_roles_panel_title">Роли группы</string>
     <string name="group_roles_this_group">этой группы</string>
+    <string name="group_search_clear_cd">Очистить поиск групп</string>
+    <string name="group_search_empty_title">Нет групп, соответствующих «%1$s».</string>
     <string name="group_search_members_generic">Поиск участников…</string>
     <plurals name="group_search_members_hint">
         <item quantity="one">Поиск %1$d участника…</item>
@@ -298,6 +303,11 @@
         <item quantity="many">Поиск %1$d участников…</item>
         <item quantity="other">Поиск %1$d участников…</item>
     </plurals>
+    <string name="group_search_placeholder">Фильтр групп…</string>
+    <string name="group_search_reset_action">Сбросить фильтр</string>
+    <string name="group_sort_alphabetical">По алфавиту</string>
+    <string name="group_sort_recent_activity">Недавняя активность</string>
+    <string name="group_sort_unread_first">Сначала непрочитанные</string>
     <string name="group_tab_bans">Баны</string>
     <string name="group_tab_land_and_money">Земля и L$</string>
     <string name="group_tab_members">Участники</string>
