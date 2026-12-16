@@ -4,8 +4,10 @@
 Inspects open non-draft pull requests against ``origin/main`` (or the configured
 base branch), classifies each PR as ``conflicting``, ``excluded``, ``waiting``,
 or ``queue-eligible``, applies/removes managed labels idempotently, maintains at
-most one bot triage comment per PR, and enables GitHub auto-merge via GraphQL
-``enablePullRequestAutoMerge`` only for eligible, non-excluded, green PRs.
+most one bot triage comment per PR, enables GitHub auto-merge via GraphQL
+``enablePullRequestAutoMerge`` only for eligible, non-excluded, green PRs with
+no blocking reviews, and disables auto-merge via ``disablePullRequestAutoMerge``
+when an auto-merge PR regresses out of ``queue-eligible``.
 
 Never rewrites Git history or pushes to any PR branch.
 """
@@ -25,6 +27,19 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+try:
+    from detect_ci_changes import (
+        DEFAULT_POLICY_REL_PATH,
+        load_sensitive_path_policy,
+        path_matches_pattern,
+    )
+except ImportError:  # pragma: no cover - fallback when imported as tools.ci.audit_open_prs
+    from tools.ci.detect_ci_changes import (
+        DEFAULT_POLICY_REL_PATH,
+        load_sensitive_path_policy,
+        path_matches_pattern,
+    )
 
 COMMENT_MARKER = "<!-- linkpoint-pr-audit -->"
 
@@ -47,19 +62,16 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
     },
 }
 
+# Baseline exclusions that supplement canonical patterns in .github/sensitive-paths.json.
 PROTECTED_PATH_PREFIXES: tuple[str, ...] = (
     "core/",
-    "materials/",
-    "app/src/main/assets/materials/",
-    "app/src/main/kotlin/app/linkpoint/viewer/security/",
-    ".github/workflows/",
-    ".github/rulesets/",
-    "tools/ci/",
 )
 
 PROTECTED_PATH_GLOBS: tuple[str, ...] = (
     "gradle/verification-*",
 )
+
+DEFAULT_SENSITIVE_PATHS = str(DEFAULT_POLICY_REL_PATH)
 
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
     "verify / Sensitive Path Gate",
@@ -67,8 +79,9 @@ DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
     "OpenSim Live Gate",
 )
 
-DEFAULT_MERGE_METHOD = "MERGE"
+DEFAULT_MERGE_METHOD = "SQUASH"
 DEFAULT_STALE_THRESHOLD = 20
+MAX_PAGINATION_PAGES = 20
 
 OPEN_PRS_GRAPHQL_QUERY = """
 query($owner: String!, $name: String!, $baseRefName: String!, $cursor: String) {
@@ -93,6 +106,7 @@ query($owner: String!, $name: String!, $baseRefName: String!, $cursor: String) {
         isCrossRepository
         mergeable
         mergeStateStatus
+        reviewDecision
         baseRefName
         baseRefOid
         headRefName
@@ -127,6 +141,18 @@ query($owner: String!, $name: String!, $baseRefName: String!, $cursor: String) {
           nodes {
             isResolved
             isOutdated
+          }
+        }
+        latestReviews(first: 100) {
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+          nodes {
+            state
+            author {
+              login
+            }
           }
         }
         comments(first: 100) {
@@ -239,6 +265,66 @@ query($id: ID!, $cursor: String!) {
 }
 """
 
+PR_LATEST_REVIEWS_PAGE_QUERY = """
+query($id: ID!, $cursor: String!) {
+  node(id: $id) {
+    ... on PullRequest {
+      latestReviews(first: 100, after: $cursor) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          state
+          author {
+            login
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+PR_CHECK_CONTEXTS_PAGE_QUERY = """
+query($id: ID!, $cursor: String!) {
+  node(id: $id) {
+    ... on PullRequest {
+      commits(last: 1) {
+        nodes {
+          commit {
+            oid
+            statusCheckRollup {
+              contexts(first: 100, after: $cursor) {
+                pageInfo {
+                  hasNextPage
+                  endCursor
+                }
+                nodes {
+                  __typename
+                  ... on CheckRun {
+                    name
+                    status
+                    conclusion
+                    startedAt
+                    completedAt
+                  }
+                  ... on StatusContext {
+                    context
+                    state
+                    createdAt
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
 ENABLE_AUTO_MERGE_MUTATION = """
 mutation($pullRequestId: ID!, $mergeMethod: PullRequestMergeMethod!) {
   enablePullRequestAutoMerge(
@@ -255,12 +341,42 @@ mutation($pullRequestId: ID!, $mergeMethod: PullRequestMergeMethod!) {
 }
 """
 
+DISABLE_AUTO_MERGE_MUTATION = """
+mutation($pullRequestId: ID!) {
+  disablePullRequestAutoMerge(
+    input: { pullRequestId: $pullRequestId }
+  ) {
+    pullRequest {
+      number
+      autoMergeRequest {
+        enabledAt
+      }
+    }
+  }
+}
+"""
+
+IGNORABLE_DISABLE_AUTO_MERGE_ERRORS: tuple[str, ...] = (
+    "auto merge is not enabled",
+    "auto-merge is not enabled",
+    "auto merge is already disabled",
+    "auto-merge is already disabled",
+    "already merged",
+    "pull request is closed",
+)
+
 
 @dataclass(frozen=True)
 class ExistingComment:
     database_id: int
     body: str
     author_login: str = ""
+
+
+@dataclass(frozen=True)
+class PullRequestReview:
+    author_login: str
+    state: str
 
 
 @dataclass(frozen=True)
@@ -288,6 +404,10 @@ class PullRequestSnapshot:
     comments: tuple[ExistingComment, ...]
     behind_by: int | None = None
     conflicting_files: tuple[str, ...] = ()
+    review_decision: str = ""
+    latest_reviews: tuple[PullRequestReview, ...] = ()
+    reviews_complete: bool = True
+    check_contexts_complete: bool = True
 
 
 @dataclass(frozen=True)
@@ -307,6 +427,10 @@ class AuditDecision:
     desired_labels: frozenset[str]
     should_enable_auto_merge: bool
     waiting_reasons: tuple[str, ...] = ()
+    review_decision: str = ""
+    changes_requested_by: tuple[str, ...] = ()
+    has_blocking_review: bool = False
+    should_disable_auto_merge: bool = False
 
 
 @dataclass(frozen=True)
@@ -317,6 +441,7 @@ class AuditActionPlan:
     comment_id: int | None = None
     comment_body: str | None = None
     enable_auto_merge: bool = False
+    disable_auto_merge: bool = False
 
 
 def load_ruleset_config(ruleset_path: Path) -> tuple[tuple[str, ...], str]:
@@ -356,8 +481,30 @@ def normalize_repo_path(path: str) -> str:
     return cleaned.lstrip("/")
 
 
-def is_protected_path(path: str) -> bool:
-    """Return True if path falls under any auto-merge-excluded sensitive path."""
+def load_protected_path_patterns(
+    repo_root: str = ".",
+    sensitive_paths: str | Path | None = None,
+) -> tuple[str, ...]:
+    """Load canonical sensitive path patterns from .github/sensitive-paths.json."""
+    policy = load_sensitive_path_policy(repo_root=repo_root, policy_path=sensitive_paths)
+    seen: set[str] = set()
+    patterns: list[str] = []
+    for category_patterns in policy.values():
+        for pattern in category_patterns:
+            if pattern not in seen:
+                seen.add(pattern)
+                patterns.append(pattern)
+    return tuple(patterns)
+
+
+def is_protected_path(
+    path: str,
+    sensitive_patterns: Sequence[str] | None = None,
+    *,
+    repo_root: str = ".",
+    sensitive_paths: str | Path | None = None,
+) -> bool:
+    """Return True if path falls under any auto-merge-excluded sensitive or baseline path."""
     normalized = normalize_repo_path(path)
     if not normalized:
         return False
@@ -367,15 +514,31 @@ def is_protected_path(path: str) -> bool:
     for pattern in PROTECTED_PATH_GLOBS:
         if fnmatch.fnmatch(normalized, pattern):
             return True
-    return False
+    patterns = (
+        sensitive_patterns
+        if sensitive_patterns is not None
+        else load_protected_path_patterns(repo_root=repo_root, sensitive_paths=sensitive_paths)
+    )
+    return any(path_matches_pattern(normalized, pattern) for pattern in patterns)
 
 
-def find_protected_paths(changed_files: Iterable[str]) -> tuple[str, ...]:
+def find_protected_paths(
+    changed_files: Iterable[str],
+    sensitive_patterns: Sequence[str] | None = None,
+    *,
+    repo_root: str = ".",
+    sensitive_paths: str | Path | None = None,
+) -> tuple[str, ...]:
     """Return sorted unique changed file paths that match protected path rules."""
+    patterns = (
+        sensitive_patterns
+        if sensitive_patterns is not None
+        else load_protected_path_patterns(repo_root=repo_root, sensitive_paths=sensitive_paths)
+    )
     matches = {
         normalize_repo_path(path)
         for path in changed_files
-        if is_protected_path(path)
+        if is_protected_path(path, sensitive_patterns=patterns)
     }
     return tuple(sorted(matches))
 
@@ -478,6 +641,30 @@ def detect_conflicting_files_git(
     if not base_sha or not head_sha:
         return ()
     try:
+        shallow_check = subprocess.run(
+            ["git", "rev-parse", "--is-shallow-repository"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if shallow_check.returncode == 0 and shallow_check.stdout.strip() == "true":
+            unshallow = subprocess.run(
+                ["git", "fetch", "--unshallow", "--no-tags", "origin"],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=60,
+            )
+            if unshallow.returncode != 0:
+                print(
+                    f"[audit_open_prs] warning: git fetch --unshallow failed for PR #{pr_number} "
+                    f"(exit={unshallow.returncode}): {unshallow.stderr.strip()}",
+                    file=sys.stderr,
+                )
+                return ()
+
         fetch_base = subprocess.run(
             ["git", "cat-file", "-e", f"{base_sha}^{{commit}}"],
             cwd=repo_root,
@@ -522,8 +709,19 @@ def detect_conflicting_files_git(
             check=False,
             timeout=30,
         )
+        if merge_tree.returncode not in (0, 1):
+            print(
+                f"[audit_open_prs] warning: git merge-tree failed for PR #{pr_number} "
+                f"(exit={merge_tree.returncode}): {merge_tree.stderr.strip()}",
+                file=sys.stderr,
+            )
+            return ()
         return parse_merge_tree_conflicts(merge_tree.returncode, merge_tree.stdout)
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(
+            f"[audit_open_prs] warning: conflict detection failed for PR #{pr_number}: {exc}",
+            file=sys.stderr,
+        )
         return ()
 
 
@@ -531,6 +729,10 @@ def classify_pr(
     pr: PullRequestSnapshot,
     required_checks: Sequence[str],
     stale_threshold: int = DEFAULT_STALE_THRESHOLD,
+    sensitive_patterns: Sequence[str] | None = None,
+    sensitive_paths: str | Path | None = None,
+    repo_root: str = ".",
+    policy_error: str | None = None,
 ) -> AuditDecision:
     """Classify an open non-draft PR and compute desired labels and auto-merge eligibility."""
     mergeable = pr.mergeable.upper()
@@ -543,10 +745,28 @@ def classify_pr(
     )
     is_stale = pr.behind_by is not None and pr.behind_by >= stale_threshold
 
-    protected_paths = find_protected_paths(pr.changed_files)
     exclusion_reasons: list[str] = []
+    effective_policy_error = policy_error
+    if effective_policy_error is None:
+        try:
+            protected_paths = find_protected_paths(
+                pr.changed_files,
+                sensitive_patterns=sensitive_patterns,
+                repo_root=repo_root,
+                sensitive_paths=sensitive_paths,
+            )
+        except (OSError, ValueError) as exc:
+            effective_policy_error = str(exc) or exc.__class__.__name__
+            protected_paths = find_protected_paths(pr.changed_files, sensitive_patterns=())
+    else:
+        protected_paths = find_protected_paths(pr.changed_files, sensitive_patterns=())
+
     if pr.is_cross_repository:
         exclusion_reasons.append("PR originates from an external fork")
+    if effective_policy_error is not None:
+        exclusion_reasons.append(
+            f"Failed to load sensitive-paths policy ({effective_policy_error}); failing closed for safety"
+        )
     if protected_paths:
         exclusion_reasons.append(
             f"PR modifies protected path(s): {', '.join(protected_paths)}"
@@ -572,6 +792,8 @@ def classify_pr(
     waiting_reasons: list[str] = []
     if mergeable != "MERGEABLE":
         waiting_reasons.append(f"GitHub mergeability is {mergeable or 'UNKNOWN'}")
+    if not pr.check_contexts_complete:
+        waiting_reasons.append("Status check context list was truncated; failing closed")
     if failing_checks:
         waiting_reasons.append(f"Failing required check(s): {', '.join(failing_checks)}")
     if pending_checks:
@@ -582,6 +804,30 @@ def classify_pr(
         waiting_reasons.append(
             f"{pr.unresolved_thread_count} unresolved review thread(s)"
         )
+
+    review_decision = pr.review_decision.upper()
+    changes_requested_by = tuple(
+        sorted(
+            {
+                f"@{review.author_login}" if review.author_login else "unknown reviewer"
+                for review in pr.latest_reviews
+                if review.state.upper() == "CHANGES_REQUESTED"
+            }
+        )
+    )
+    has_blocking_review = (
+        not pr.reviews_complete
+        or bool(changes_requested_by)
+        or review_decision == "CHANGES_REQUESTED"
+    )
+    if not pr.reviews_complete:
+        waiting_reasons.append("Review list was truncated; failing closed")
+    if changes_requested_by:
+        waiting_reasons.append(
+            f"Changes requested by: {', '.join(changes_requested_by)}"
+        )
+    elif review_decision == "CHANGES_REQUESTED":
+        waiting_reasons.append("GitHub review decision is CHANGES_REQUESTED")
 
     if is_conflicting:
         classification = "conflicting"
@@ -596,6 +842,10 @@ def classify_pr(
         classification == "queue-eligible"
         and not pr.auto_merge_enabled
         and not pr.in_merge_queue
+    )
+    should_disable_auto_merge = (
+        classification != "queue-eligible"
+        and pr.auto_merge_enabled
     )
 
     return AuditDecision(
@@ -614,6 +864,10 @@ def classify_pr(
         desired_labels=frozenset(desired_labels),
         should_enable_auto_merge=should_enable_auto_merge,
         waiting_reasons=tuple(waiting_reasons),
+        review_decision=review_decision,
+        changes_requested_by=changes_requested_by,
+        has_blocking_review=has_blocking_review,
+        should_disable_auto_merge=should_disable_auto_merge,
     )
 
 
@@ -670,7 +924,7 @@ def render_triage_comment(decision: AuditDecision, pr: PullRequestSnapshot) -> s
             lines.append("This PR is currently in the GitHub Merge Queue.")
         elif pr.auto_merge_enabled or decision.should_enable_auto_merge:
             lines.append(
-                "All required checks passed with zero unresolved review threads; auto-merge is enabled for Merge Queue."
+                "All required checks passed with zero unresolved review threads and no blocking reviews; auto-merge is enabled for Merge Queue."
             )
 
     return "\n".join(lines) + "\n"
@@ -693,7 +947,11 @@ def plan_actions(
         c for c in pr.comments if COMMENT_MARKER in c.body
     ]
     needs_triage_comment = (
-        decision.is_conflicting or decision.is_stale or decision.is_excluded
+        decision.is_conflicting
+        or decision.is_stale
+        or decision.is_excluded
+        or decision.has_blocking_review
+        or decision.should_disable_auto_merge
     )
 
     comment_action = "none"
@@ -718,6 +976,7 @@ def plan_actions(
         comment_id=comment_id,
         comment_body=comment_body,
         enable_auto_merge=decision.should_enable_auto_merge,
+        disable_auto_merge=decision.should_disable_auto_merge,
     )
 
 
@@ -775,17 +1034,52 @@ class GitHubClient:
         query: str,
         field_name: str,
         initial_conn: dict[str, Any],
+        max_pages: int = MAX_PAGINATION_PAGES,
     ) -> tuple[list[dict[str, Any]], bool]:
         nodes = list(initial_conn.get("nodes") or [])
         page_info = initial_conn.get("pageInfo") or {}
         has_next = bool(page_info.get("hasNextPage"))
         cursor = page_info.get("endCursor")
         pages = 0
-        while has_next and cursor and pages < 20:
+        while has_next and cursor and pages < max_pages:
             data = self.graphql(query, {"id": pr_id, "cursor": cursor})
             node = data.get("node") or {}
             conn = node.get(field_name) or {}
             nodes.extend(conn.get("nodes") or [])
+            page_info = conn.get("pageInfo") or {}
+            has_next = bool(page_info.get("hasNextPage"))
+            cursor = page_info.get("endCursor")
+            pages += 1
+        return nodes, not has_next
+
+    def _paginate_check_contexts(
+        self,
+        pr_id: str,
+        initial_conn: dict[str, Any],
+        expected_commit_oid: str = "",
+        max_pages: int = MAX_PAGINATION_PAGES,
+    ) -> tuple[list[dict[str, Any]], bool]:
+        nodes = [c for c in (initial_conn.get("nodes") or []) if isinstance(c, dict)]
+        page_info = initial_conn.get("pageInfo") or {}
+        has_next = bool(page_info.get("hasNextPage"))
+        cursor = page_info.get("endCursor")
+        pages = 0
+        while has_next and cursor and pages < max_pages:
+            data = self.graphql(
+                PR_CHECK_CONTEXTS_PAGE_QUERY,
+                {"id": pr_id, "cursor": cursor},
+            )
+            node = data.get("node") or {}
+            commits_nodes = (node.get("commits") or {}).get("nodes") or []
+            if not commits_nodes:
+                return nodes, False
+            commit = commits_nodes[-1].get("commit") or {}
+            page_oid = str(commit.get("oid") or "")
+            if expected_commit_oid and page_oid and page_oid != expected_commit_oid:
+                return nodes, False
+            rollup = commit.get("statusCheckRollup") or {}
+            conn = rollup.get("contexts") or {}
+            nodes.extend(c for c in (conn.get("nodes") or []) if isinstance(c, dict))
             page_info = conn.get("pageInfo") or {}
             has_next = bool(page_info.get("hasNextPage"))
             cursor = page_info.get("endCursor")
@@ -837,22 +1131,39 @@ class GitHubClient:
                 thread_nodes, threads_complete = self._paginate_pr_connection(
                     pr_id, PR_THREADS_PAGE_QUERY, "reviewThreads", node.get("reviewThreads") or {}
                 )
+                review_nodes, reviews_complete = self._paginate_pr_connection(
+                    pr_id, PR_LATEST_REVIEWS_PAGE_QUERY, "latestReviews", node.get("latestReviews") or {}
+                )
                 comment_nodes, _ = self._paginate_pr_connection(
                     pr_id, PR_COMMENTS_PAGE_QUERY, "comments", node.get("comments") or {}
                 )
 
+                head_oid = str(node.get("headRefOid") or "")
                 commits_nodes = (node.get("commits") or {}).get("nodes") or []
-                rollup = (
-                    (commits_nodes[-1].get("commit") or {}).get("statusCheckRollup")
+                latest_commit = (
+                    (commits_nodes[-1].get("commit") or {})
                     if commits_nodes
-                    else None
-                ) or {}
-                check_contexts = tuple(
-                    c for c in ((rollup.get("contexts") or {}).get("nodes") or []) if isinstance(c, dict)
+                    else {}
                 )
+                latest_commit_oid = str(latest_commit.get("oid") or head_oid)
+                rollup = latest_commit.get("statusCheckRollup") or {}
+                check_context_nodes, check_contexts_complete = self._paginate_check_contexts(
+                    pr_id,
+                    rollup.get("contexts") or {},
+                    expected_commit_oid=latest_commit_oid,
+                )
+                check_contexts = tuple(check_context_nodes)
 
                 unresolved_count = sum(
                     1 for t in thread_nodes if isinstance(t, dict) and not bool(t.get("isResolved"))
+                )
+                latest_reviews = tuple(
+                    PullRequestReview(
+                        author_login=str((r.get("author") or {}).get("login") or ""),
+                        state=str(r.get("state") or ""),
+                    )
+                    for r in review_nodes
+                    if isinstance(r, dict) and r.get("state")
                 )
                 comments = tuple(
                     ExistingComment(
@@ -874,7 +1185,6 @@ class GitHubClient:
                     if isinstance(f, dict) and f.get("path")
                 )
 
-                head_oid = str(node.get("headRefOid") or "")
                 behind_by = self.fetch_compare_behind_by(base_branch, head_oid) if head_oid else None
 
                 snapshots.append(
@@ -901,6 +1211,10 @@ class GitHubClient:
                         check_contexts=check_contexts,
                         comments=comments,
                         behind_by=behind_by,
+                        review_decision=str(node.get("reviewDecision") or ""),
+                        latest_reviews=latest_reviews,
+                        reviews_complete=reviews_complete,
+                        check_contexts_complete=check_contexts_complete,
                     )
                 )
 
@@ -975,6 +1289,17 @@ class GitHubClient:
             {"pullRequestId": pull_request_id, "mergeMethod": merge_method},
         )
 
+    def disable_auto_merge(self, pull_request_id: str) -> None:
+        try:
+            self.graphql(
+                DISABLE_AUTO_MERGE_MUTATION,
+                {"pullRequestId": pull_request_id},
+            )
+        except RuntimeError as exc:
+            lowered = str(exc).lower()
+            if not any(msg in lowered for msg in IGNORABLE_DISABLE_AUTO_MERGE_ERRORS):
+                raise
+
 
 def apply_actions(
     client: Any,
@@ -1010,6 +1335,11 @@ def apply_actions(
             client.update_comment(plan.comment_id, plan.comment_body)
         executed.append(f"{prefix}update triage comment #{plan.comment_id}")
 
+    if plan.disable_auto_merge:
+        if not dry_run:
+            client.disable_auto_merge(pr.node_id)
+        executed.append(f"{prefix}disable auto-merge")
+
     if plan.enable_auto_merge:
         if not dry_run:
             client.enable_auto_merge(pr.node_id, merge_method)
@@ -1026,8 +1356,19 @@ def audit_pull_requests(
     stale_threshold: int = DEFAULT_STALE_THRESHOLD,
     dry_run: bool = False,
     repo_root: str | None = None,
+    sensitive_paths: str | Path | None = None,
 ) -> list[dict[str, Any]]:
     """Audit a sequence of open non-draft PRs deterministically."""
+    sensitive_patterns: tuple[str, ...] | None = None
+    policy_error: str | None = None
+    try:
+        sensitive_patterns = load_protected_path_patterns(
+            repo_root=repo_root or ".",
+            sensitive_paths=sensitive_paths,
+        )
+    except (OSError, ValueError) as exc:
+        policy_error = str(exc) or exc.__class__.__name__
+
     results: list[dict[str, Any]] = []
     for pr in sorted(pull_requests, key=lambda item: item.number):
         enriched = pr
@@ -1051,6 +1392,8 @@ def audit_pull_requests(
             enriched,
             required_checks=required_checks,
             stale_threshold=stale_threshold,
+            sensitive_patterns=sensitive_patterns,
+            policy_error=policy_error,
         )
         plan = plan_actions(enriched, decision)
         actions = apply_actions(
@@ -1060,6 +1403,13 @@ def audit_pull_requests(
             merge_method=merge_method,
             dry_run=dry_run,
         )
+        if plan.enable_auto_merge:
+            auto_merge_action = "enable"
+        elif plan.disable_auto_merge:
+            auto_merge_action = "disable"
+        else:
+            auto_merge_action = "none"
+
         results.append(
             {
                 "number": enriched.number,
@@ -1072,7 +1422,12 @@ def audit_pull_requests(
                 "failing_checks": list(decision.failing_checks),
                 "pending_checks": list(decision.pending_checks),
                 "unresolved_threads": decision.unresolved_thread_count,
-                "auto_merge_action": plan.enable_auto_merge,
+                "review_decision": decision.review_decision,
+                "changes_requested_by": list(decision.changes_requested_by),
+                "waiting_reasons": list(decision.waiting_reasons),
+                "auto_merge_action": auto_merge_action,
+                "enable_auto_merge": plan.enable_auto_merge,
+                "disable_auto_merge": plan.disable_auto_merge,
                 "actions": actions,
             }
         )
@@ -1094,16 +1449,18 @@ def format_step_summary(results: Sequence[dict[str, Any]], dry_run: bool) -> str
 
     lines.extend(
         [
-            "| PR | Classification | Behind `main` | Labels | Actions |",
-            "| --- | --- | ---: | --- | --- |",
+            "| PR | Classification | Behind `main` | Auto-Merge | Labels | Actions |",
+            "| --- | --- | ---: | --- | --- | --- |",
         ]
     )
     for item in results:
         behind = "—" if item["behind_by"] is None else str(item["behind_by"])
+        auto_merge_raw = item.get("auto_merge_action", "none")
+        auto_merge = f"`{auto_merge_raw}`" if auto_merge_raw in ("enable", "disable") else "—"
         labels = ", ".join(f"`{lbl}`" for lbl in item["desired_labels"]) or "—"
         actions = "; ".join(item["actions"]) or "no changes"
         lines.append(
-            f"| #{item['number']} | `{item['classification']}` | {behind} | {labels} | {actions} |"
+            f"| #{item['number']} | `{item['classification']}` | {behind} | {auto_merge} | {labels} | {actions} |"
         )
     return "\n".join(lines) + "\n"
 
@@ -1126,6 +1483,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--ruleset",
         default=".github/rulesets/main-protection.json",
         help="Path to main-protection.json ruleset file.",
+    )
+    parser.add_argument(
+        "--sensitive-paths",
+        default=DEFAULT_SENSITIVE_PATHS,
+        help=f"Path to sensitive-paths.json policy file (default: {DEFAULT_SENSITIVE_PATHS}).",
     )
     parser.add_argument(
         "--stale-threshold",
@@ -1181,6 +1543,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         stale_threshold=args.stale_threshold,
         dry_run=args.dry_run,
         repo_root=args.repo_root,
+        sensitive_paths=args.sensitive_paths,
     )
 
     if args.json:

@@ -4785,62 +4785,7 @@ object Messages {
                 val simApproved = r.bool()
                 val transactionId = r.uuid()
                 val count = if (r.remaining >= 1) r.u8() else 0
-                val items = ArrayList<InventoryItem>(count)
-                val callbackIds = ArrayList<Long>(count)
-                for (i in 0 until count) {
-                    if (r.remaining <= 0) break
-                    try {
-                        val itemId = r.uuid()
-                        val folderId = r.uuid()
-                        val callbackId = r.u32()
-                        val creatorId = r.uuid()
-                        val ownerId = r.uuid()
-                        val groupId = r.uuid()
-                        val baseMask = r.u32()
-                        val ownerMask = r.u32()
-                        val groupMask = r.u32()
-                        val everyoneMask = r.u32()
-                        val nextOwnerMask = r.u32()
-                        val groupOwned = r.bool()
-                        val assetId = r.uuid().takeIf { it != NULL_UUID }
-                        val assetType = r.s8()
-                        val invType = r.s8()
-                        val flags = r.u32().toInt()
-                        val saleType = r.u8()
-                        val salePrice = r.s32()
-                        val name = r.str1()
-                        val description = r.str1()
-                        val creationDate = r.s32()
-                        val crc = r.u32()
-                        items += InventoryItem(
-                            id = itemId,
-                            parentId = folderId,
-                            name = name,
-                            assetType = assetType,
-                            invType = invType,
-                            description = description,
-                            assetId = assetId,
-                            flags = flags,
-                            creatorId = creatorId,
-                            ownerId = ownerId,
-                            groupId = groupId,
-                            groupOwned = groupOwned,
-                            baseMask = baseMask,
-                            ownerMask = ownerMask,
-                            groupMask = groupMask,
-                            everyoneMask = everyoneMask,
-                            nextOwnerMask = nextOwnerMask,
-                            saleType = saleType,
-                            salePrice = salePrice,
-                            creationDate = creationDate,
-                            crc32 = crc,
-                        )
-                        callbackIds += callbackId
-                    } catch (_: IllegalArgumentException) {
-                        // Tolerate truncated trailing item blocks without crashing the UDP loop.
-                        break
-                    }
-                }
+                val (items, callbackIds) = readInventoryItemBlocks(r, count, callbackBeforeFolder = false)
                 Incoming.UpdateCreateInventoryItem(
                     agentId = agentId,
                     simApproved = simApproved,
@@ -4879,62 +4824,7 @@ object Messages {
                     }
                 }
                 val itemCount = if (!foldersTruncated && r.remaining >= 1) r.u8() else 0
-                val items = ArrayList<InventoryItem>(itemCount)
-                val callbackIds = ArrayList<Long>(itemCount)
-                for (i in 0 until itemCount) {
-                    if (r.remaining <= 0) break
-                    try {
-                        val itemId = r.uuid()
-                        val callbackId = r.u32() // CallbackID precedes FolderID in BulkUpdateInventory.ItemData
-                        val folderId = r.uuid()
-                        val creatorId = r.uuid()
-                        val ownerId = r.uuid()
-                        val groupId = r.uuid()
-                        val baseMask = r.u32()
-                        val ownerMask = r.u32()
-                        val groupMask = r.u32()
-                        val everyoneMask = r.u32()
-                        val nextOwnerMask = r.u32()
-                        val groupOwned = r.bool()
-                        val assetId = r.uuid().takeIf { it != NULL_UUID }
-                        val assetType = r.s8()
-                        val invType = r.s8()
-                        val flags = r.u32().toInt()
-                        val saleType = r.u8()
-                        val salePrice = r.s32()
-                        val name = r.str1()
-                        val description = r.str1()
-                        val creationDate = r.s32()
-                        val crc = r.u32()
-                        items += InventoryItem(
-                            id = itemId,
-                            parentId = folderId,
-                            name = name,
-                            assetType = assetType,
-                            invType = invType,
-                            description = description,
-                            assetId = assetId,
-                            flags = flags,
-                            creatorId = creatorId,
-                            ownerId = ownerId,
-                            groupId = groupId,
-                            groupOwned = groupOwned,
-                            baseMask = baseMask,
-                            ownerMask = ownerMask,
-                            groupMask = groupMask,
-                            everyoneMask = everyoneMask,
-                            nextOwnerMask = nextOwnerMask,
-                            saleType = saleType,
-                            salePrice = salePrice,
-                            creationDate = creationDate,
-                            crc32 = crc,
-                        )
-                        callbackIds += callbackId
-                    } catch (_: IllegalArgumentException) {
-                        // Tolerate truncated trailing item blocks without crashing the UDP loop.
-                        break
-                    }
-                }
+                val (items, callbackIds) = readInventoryItemBlocks(r, itemCount, callbackBeforeFolder = true)
                 Incoming.BulkUpdateInventory(
                     agentId = agentId,
                     transactionId = transactionId,
@@ -5240,6 +5130,77 @@ object Messages {
 
             else -> Incoming.Unhandled(id)
         }
+    }
+
+    private fun readInventoryItemBlocks(
+        r: WireReader,
+        count: Int,
+        callbackBeforeFolder: Boolean,
+    ): Pair<List<InventoryItem>, List<Long>> {
+        val items = ArrayList<InventoryItem>(count)
+        val callbackIds = ArrayList<Long>(count)
+        for (i in 0 until count) {
+            if (r.remaining <= 0) break
+            try {
+                val itemId = r.uuid()
+                val folderId: UUID
+                val callbackId: Long
+                if (callbackBeforeFolder) {
+                    callbackId = r.u32() // CallbackID precedes FolderID in BulkUpdateInventory.ItemData
+                    folderId = r.uuid()
+                } else {
+                    folderId = r.uuid()
+                    callbackId = r.u32()
+                }
+                val creatorId = r.uuid()
+                val ownerId = r.uuid()
+                val groupId = r.uuid()
+                val baseMask = r.u32()
+                val ownerMask = r.u32()
+                val groupMask = r.u32()
+                val everyoneMask = r.u32()
+                val nextOwnerMask = r.u32()
+                val groupOwned = r.bool()
+                val assetId = r.uuid().takeIf { it != NULL_UUID }
+                val assetType = r.s8()
+                val invType = r.s8()
+                val flags = r.u32().toInt()
+                val saleType = r.u8()
+                val salePrice = r.s32()
+                val name = r.str1()
+                val description = r.str1()
+                val creationDate = r.s32()
+                val crc = r.u32()
+                items += InventoryItem(
+                    id = itemId,
+                    parentId = folderId,
+                    name = name,
+                    assetType = assetType,
+                    invType = invType,
+                    description = description,
+                    assetId = assetId,
+                    flags = flags,
+                    creatorId = creatorId,
+                    ownerId = ownerId,
+                    groupId = groupId,
+                    groupOwned = groupOwned,
+                    baseMask = baseMask,
+                    ownerMask = ownerMask,
+                    groupMask = groupMask,
+                    everyoneMask = everyoneMask,
+                    nextOwnerMask = nextOwnerMask,
+                    saleType = saleType,
+                    salePrice = salePrice,
+                    creationDate = creationDate,
+                    crc32 = crc,
+                )
+                callbackIds += callbackId
+            } catch (_: IllegalArgumentException) {
+                // Tolerate truncated trailing item blocks without crashing the UDP loop.
+                break
+            }
+        }
+        return items to callbackIds
     }
 
     /**
