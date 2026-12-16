@@ -89,6 +89,11 @@ class VoiceSessionTest {
         var micEnabled: Boolean? = null
         var micCaptureAttached: Boolean = true
 
+        @Volatile var focusSuspended: Boolean = false
+
+        @Volatile var reacquireSucceeds: Boolean = true
+        var resumeFocusCalls: Int = 0
+
         @Volatile var closed = false
         var onClose: (() -> Unit)? = null
         var restartIceCount = 0
@@ -135,6 +140,25 @@ class VoiceSessionTest {
         }
         override fun setMicrophoneEnabled(enabled: Boolean) {
             micEnabled = enabled
+        }
+        override fun resumeAudioFocus(): Boolean {
+            resumeFocusCalls++
+            if (closed) return false
+            if (reacquireSucceeds) {
+                focusSuspended = false
+                listener?.onAudioFocusSuspendedChanged(false)
+                return true
+            }
+            focusSuspended = true
+            listener?.onAudioFocusSuspendedChanged(true)
+            return false
+        }
+        fun simulateFocusSuspended(suspended: Boolean) {
+            focusSuspended = suspended
+            if (suspended) {
+                micEnabled = false
+            }
+            listener?.onAudioFocusSuspendedChanged(suspended)
         }
         override fun restartIce() {
             calls += "restartIce"
@@ -3337,6 +3361,62 @@ class VoiceSessionTest {
         assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
         assertEquals(2, engine.peers.size)
         assertTrue(controller.voiceContinuityActive.value)
+        sc.cancel()
+    }
+
+    @Test fun resumeAudioFocusRestoresFocusForListenOnlyAndModeratorMutedWithoutEnablingMic() = runBlocking {
+        val http = modHttp()
+        val engine = FakeEngine().apply {
+            configure = { it.micCaptureAttached = false }
+        }
+        val sc = scope()
+        val listenOnlySession = modSession(http, engine, sc)
+        // Before connecting, resumeAudioFocus returns false safely.
+        assertFalse(listenOnlySession.resumeAudioFocus())
+
+        listenOnlySession.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val listenOnlyPeer = engine.peers.last()
+        assertTrue(listenOnlySession.listenOnly.value)
+        assertEquals(false, listenOnlyPeer.micEnabled)
+
+        listenOnlyPeer.simulateFocusSuspended(true)
+        assertTrue(listenOnlySession.audioFocusSuspended.value)
+
+        // Denied focus keeps audioFocusSuspended true.
+        listenOnlyPeer.reacquireSucceeds = false
+        assertFalse(listenOnlySession.resumeAudioFocus())
+        assertTrue(listenOnlySession.audioFocusSuspended.value)
+        assertEquals(false, listenOnlyPeer.micEnabled)
+
+        // Granted focus clears audioFocusSuspended without enabling mic or leaving listen-only.
+        listenOnlyPeer.reacquireSucceeds = true
+        assertTrue(listenOnlySession.resumeAudioFocus())
+        assertFalse(listenOnlySession.audioFocusSuspended.value)
+        assertTrue(listenOnlySession.listenOnly.value)
+        assertEquals(false, listenOnlyPeer.micEnabled)
+        assertEquals(2, listenOnlyPeer.resumeFocusCalls)
+        listenOnlySession.leave()
+
+        // Moderator-muted session can also resume audio focus while staying muted.
+        val self = UUID(61, 62)
+        engine.configure = { it.micCaptureAttached = true }
+        val modMutedSession = modSession(http, engine, sc, local = self)
+        modMutedSession.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val modPeer = engine.peers.last()
+        modPeer.channel.open()
+        modPeer.channel.incoming("""{"$self":{"j":{"p":true}}}""")
+        val _ = modMutedSession.participants.awaitState(what = "self joined") { self in it }
+        modPeer.channel.incoming("""{"m":{"$self":true}}""")
+        val _ = modMutedSession.moderatorMuted.awaitState(what = "moderator muted") { it }
+        assertEquals(false, modPeer.micEnabled)
+
+        modPeer.simulateFocusSuspended(true)
+        assertTrue(modMutedSession.audioFocusSuspended.value)
+        assertTrue(modMutedSession.resumeAudioFocus())
+        assertFalse(modMutedSession.audioFocusSuspended.value)
+        assertTrue(modMutedSession.moderatorMuted.value)
+        assertEquals(false, modPeer.micEnabled)
+        modMutedSession.leave()
         sc.cancel()
     }
     companion object {

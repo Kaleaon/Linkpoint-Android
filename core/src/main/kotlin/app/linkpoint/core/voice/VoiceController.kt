@@ -206,7 +206,7 @@ class VoiceController(
 
     private val _audioFocusSuspended = MutableStateFlow(false)
 
-    /** Whether platform audio focus has currently suspended local microphone capture. */
+    /** Whether platform audio focus has currently suspended local microphone capture and remote voice audio. */
     val audioFocusSuspended: StateFlow<Boolean> = _audioFocusSuspended
 
     private val _hasMicrophoneCapture = MutableStateFlow(false)
@@ -1152,6 +1152,9 @@ class VoiceController(
 
     private fun reconcileMicrophoneMutedForFocus(suspended: Boolean) {
         if (suspended) {
+            if (_pttEnabled.value && _pttActive.value) {
+                session?.setMicrophoneEnabled(false)
+            }
             _pttActive.value = false
             _microphoneMuted.value = true
             return
@@ -1171,6 +1174,26 @@ class VoiceController(
             else -> openMicMuted
         }
         _microphoneMuted.value = effectiveMuted
+        if (effectiveMuted) {
+            currentSession?.setMicrophoneEnabled(false)
+        }
+    }
+
+    /**
+     * Re-acquire platform audio focus and unmute remote voice audio for the active
+     * connected session without changing microphone mute, PTT, listen-only, or
+     * moderator-mute state.
+     *
+     * @return `true` if audio focus is active (or was successfully reacquired), `false` if
+     *   no connected voice session exists or the platform denied the focus request.
+     */
+    fun resumeAudioFocus(): Boolean {
+        val currentSession = session ?: return false
+        if (currentSession.state.value != VoiceSessionState.CONNECTED) return false
+        val resumed = currentSession.resumeAudioFocus()
+        _audioFocusSuspended.value = !resumed
+        reconcileMicrophoneMutedForFocus(suspended = !resumed)
+        return resumed
     }
 
     fun setMicrophoneMuted(muted: Boolean) {

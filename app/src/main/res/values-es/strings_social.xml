@@ -575,11 +575,15 @@
     <string name="social_voice_action_join_spatial">Únase a Voz Espacial</string>
     <string name="social_voice_action_leave">Vete.</string>
     <string name="social_voice_action_mute_mic">Silenciar micrófono</string>
+    <string name="social_voice_action_resume_audio">Reanudar audio</string>
     <string name="social_voice_action_unmute_mic">Activar micrófono</string>
     <string name="social_voice_active_speakers_header">Altavoces activos (%1$d)</string>
     <string name="social_voice_aec_title">Cancelación Ecológica (AEC)</string>
     <string name="social_voice_agc_title">Control automático de ganancia (AGC)</string>
     <string name="social_voice_audio_output_title">Salida de audio</string>
+    <string name="social_voice_audio_paused_body">Otra aplicación está usando el audio. Toca Reanudar audio para volver a escuchar a los participantes.</string>
+    <string name="social_voice_audio_paused_state">Audio pausado por otra aplicación</string>
+    <string name="social_voice_audio_paused_title">Audio de voz en pausa</string>
     <string name="social_voice_audio_processing_title">Procesamiento de audio</string>
     <string name="social_voice_call_accept">Aceptar</string>
     <string name="social_voice_call_decline">Declin</string>
@@ -641,6 +645,7 @@
     <string name="social_voice_ns_max">Máx.</string>
     <string name="social_voice_ns_med">Media</string>
     <string name="social_voice_ns_off">Fuera.</string>
+    <string name="social_voice_pill_audio_paused">Audio en pausa</string>
     <string name="social_voice_pill_error">Error voz</string>
     <string name="social_voice_pill_idle">Voz</string>
     <string name="social_voice_pill_joining">Unirse…</string>
@@ -661,6 +666,7 @@
     <string name="social_voice_ptt_tap_to_mute">Transmitir · Toca a Mute</string>
     <string name="social_voice_ptt_tap_to_talk">Pulsa para hablar</string>
     <string name="social_voice_ptt_transmitting">Transmitiendo…</string>
+    <string name="social_voice_resume_audio_cd">Audio de voz pausado por otra aplicación. Toca para reanudar el audio de voz.</string>
     <string name="social_voice_route_bluetooth">Auriculares Bluetooth</string>
     <string name="social_voice_route_earpiece">Auricular</string>
     <string name="social_voice_route_speaker">Altavoz</string>
@@ -690,6 +696,7 @@
         <item quantity="many">Voz espacial conectada · %1$d activo</item>
         <item quantity="other">Voz espacial conectada · %1$d activo</item>
     </plurals>
+    <string name="social_voice_status_suffix_audio_paused"> · Audio en pausa</string>
     <string name="social_voice_status_suffix_listen_only">· Solo escucha</string>
     <string name="social_voice_status_suffix_mod_muted">· Moderador mutilado</string>
     <string name="social_voice_status_unavailable">Voz no disponible: %1$s</string>

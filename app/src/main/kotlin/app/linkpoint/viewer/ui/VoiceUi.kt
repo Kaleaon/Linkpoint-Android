@@ -152,11 +152,13 @@ internal fun shouldUseDirectHoldToTalkPill(
     pttToggleMode: Boolean,
     listenOnly: Boolean,
     moderatorMuted: Boolean,
+    audioFocusSuspended: Boolean = false,
 ): Boolean = voiceState == VoiceSessionState.CONNECTED &&
     pttEnabled &&
     !pttToggleMode &&
     !listenOnly &&
-    !moderatorMuted
+    !moderatorMuted &&
+    !audioFocusSuspended
 
 /**
  * Compact theme-adapted WebRTC voice pill for the 3D HUD cockpit.
@@ -173,6 +175,7 @@ fun VoiceCockpitPill(
     val voiceState by voice.state.collectAsState()
     val participants by voice.participants.collectAsState()
     val micMuted by voice.microphoneMuted.collectAsState()
+    val audioFocusSuspended by voice.audioFocusSuspended.collectAsState()
     val listenOnly by voice.listenOnly.collectAsState()
     val moderatorMuted by voice.moderatorMuted.collectAsState()
     val pttEnabled by voice.pttEnabled.collectAsState()
@@ -180,6 +183,7 @@ fun VoiceCockpitPill(
     val pttActive by voice.pttActive.collectAsState()
     val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsState()
     val cs = MaterialTheme.colorScheme
+    val isAudioFocusSuspended = voiceState == VoiceSessionState.CONNECTED && audioFocusSuspended
 
     fun joinVoice(listenOnlyJoin: Boolean) {
         if (listenOnlyJoin) {
@@ -225,6 +229,7 @@ fun VoiceCockpitPill(
         VoiceSessionState.FAILED -> stringResource(R.string.social_voice_pill_error)
 
         VoiceSessionState.CONNECTED -> when {
+            audioFocusSuspended -> stringResource(R.string.social_voice_pill_audio_paused)
             !activeCallLabel.isNullOrBlank() -> activeCallLabel.orEmpty()
             moderatorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
             listenOnly -> stringResource(R.string.social_voice_pill_listen_only)
@@ -236,6 +241,7 @@ fun VoiceCockpitPill(
     }
     val icon = when (voiceState) {
         VoiceSessionState.CONNECTED -> when {
+            audioFocusSuspended -> Icons.AutoMirrored.Filled.VolumeOff
             !activeCallLabel.isNullOrBlank() -> Icons.Filled.Call
             micMuted || listenOnly || moderatorMuted -> Icons.Filled.MicOff
             else -> Icons.Filled.Mic
@@ -252,6 +258,7 @@ fun VoiceCockpitPill(
         pttToggleMode = pttToggleMode,
         listenOnly = listenOnly,
         moderatorMuted = moderatorMuted,
+        audioFocusSuspended = audioFocusSuspended,
     )
 
     Row(
@@ -355,21 +362,39 @@ fun VoiceCockpitPill(
                 }
             }
         } else {
+            val pausedStateDesc = stringResource(R.string.social_voice_audio_paused_state)
+            val pausedResumeCd = stringResource(R.string.social_voice_resume_audio_cd)
             ThemedHudChip(
                 label = label,
                 icon = icon,
-                checked = voiceState == VoiceSessionState.CONNECTED,
+                checked = voiceState == VoiceSessionState.CONNECTED && !audioFocusSuspended,
+                contentDescription = if (isAudioFocusSuspended) pausedResumeCd else null,
                 stateDescription = when (voiceState) {
-                    VoiceSessionState.CONNECTED -> if (micMuted) "Connected, muted" else "Connected, live"
+                    VoiceSessionState.CONNECTED -> when {
+                        audioFocusSuspended -> pausedStateDesc
+                        micMuted -> "Connected, muted"
+                        else -> "Connected, live"
+                    }
+
                     VoiceSessionState.CONNECTING -> "Connecting"
+
                     VoiceSessionState.FAILED -> "Failed"
+
                     else -> "Disconnected"
                 },
-                accent = if (voiceState == VoiceSessionState.FAILED) cs.error else cs.primary,
+                accent = when {
+                    voiceState == VoiceSessionState.FAILED -> cs.error
+                    isAudioFocusSuspended -> cs.tertiary
+                    else -> cs.primary
+                },
                 onClick = {
                     when (voiceState) {
                         VoiceSessionState.CONNECTED -> {
                             when {
+                                audioFocusSuspended -> {
+                                    val _ = voice.resumeAudioFocus()
+                                }
+
                                 listenOnly -> {
                                     micPermRequester.request(
                                         onGranted = {
@@ -588,6 +613,84 @@ fun IncomingVoiceCallBanner(
 }
 
 /**
+ * Accessible banner shown in [VoiceControlsSheet] when platform audio focus is suspended
+ * (for example after another app takes audio focus), offering one-tap audio recovery
+ * without altering microphone mute, listen-only, or moderator-mute state.
+ */
+@Composable
+internal fun VoiceAudioFocusSuspendedBanner(
+    onResumeAudio: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val resumeCd = stringResource(R.string.social_voice_resume_audio_cd)
+    Surface(
+        color = cs.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.6f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("voice_audio_focus_suspended_banner"),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.linkpointPoliteStatus(),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.VolumeOff,
+                    contentDescription = null,
+                    tint = cs.tertiary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.social_voice_audio_paused_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.social_voice_audio_paused_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+            ThemedButton(
+                onClick = onResumeAudio,
+                variant = ThemedButtonVariant.PRIMARY,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cs.tertiaryContainer,
+                    contentColor = cs.onTertiaryContainer,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = resumeCd }
+                    .testTag("voice_resume_audio_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.social_voice_action_resume_audio),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
  * Full WebRTC Voice Controls & Participant Mixer sheet styled with [ThemedToolPanel].
  * Can be shown as an overlay in `WorldScreen` or embedded inside `SoundScreen`.
  */
@@ -609,6 +712,7 @@ fun VoiceControlsSheet(
     val isSpatialChannel by voice.isSpatialChannel.collectAsState()
     val processing by host.session.voiceProcessingSettings.collectAsState()
     val micMuted by voice.microphoneMuted.collectAsState()
+    val audioFocusSuspended by voice.audioFocusSuspended.collectAsState()
     val listenOnly by voice.listenOnly.collectAsState()
     val moderatorMuted by voice.moderatorMuted.collectAsState()
     val pttEnabled by voice.pttEnabled.collectAsState()
@@ -692,6 +796,7 @@ fun VoiceControlsSheet(
         }
     }
 
+    val audioPausedSuffix = stringResource(R.string.social_voice_status_suffix_audio_paused)
     val listenOnlySuffix = stringResource(R.string.social_voice_status_suffix_listen_only)
     val modMutedSuffix = stringResource(R.string.social_voice_status_suffix_mod_muted)
     val statusSubtitle = when (state) {
@@ -708,6 +813,7 @@ fun VoiceControlsSheet(
                         pluralStringResource(R.plurals.social_voice_status_spatial_connected, participants.size, participants.size)
                 },
             )
+            if (audioFocusSuspended) append(audioPausedSuffix)
             if (listenOnly) append(listenOnlySuffix)
             if (moderatorMuted) append(modMutedSuffix)
         }
@@ -840,6 +946,15 @@ fun VoiceControlsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("voice_join_button"),
+            )
+        }
+
+        // Suspended Audio Focus Banner & One-Tap Resume Control
+        if (state == VoiceSessionState.CONNECTED && audioFocusSuspended) {
+            VoiceAudioFocusSuspendedBanner(
+                onResumeAudio = {
+                    val _ = voice.resumeAudioFocus()
+                },
             )
         }
 

@@ -132,7 +132,7 @@ class VoiceChannelSession(
 
     private val _audioFocusSuspended = MutableStateFlow(false)
 
-    /** True while platform audio focus has suspended local microphone capture. */
+    /** True while platform audio focus has suspended local microphone capture and remote voice audio. */
     val audioFocusSuspended: StateFlow<Boolean> = _audioFocusSuspended
 
     @Volatile
@@ -421,6 +421,21 @@ class VoiceChannelSession(
         }
         microphoneEnabled = enabled
         currentPeer?.setMicrophoneEnabled(enabled)
+    }
+
+    /**
+     * Re-acquire platform audio focus and unmute remote speaker playback without
+     * changing local microphone mute, listen-only, or moderator-mute state.
+     *
+     * @return `true` if audio focus is active (or was successfully reacquired), `false` if
+     *   the session is not connected or the platform denied the focus request.
+     */
+    fun resumeAudioFocus(): Boolean {
+        val currentPeer = peer ?: return false
+        if (_state.value != VoiceSessionState.CONNECTED) return false
+        val resumed = currentPeer.resumeAudioFocus()
+        _audioFocusSuspended.value = !resumed
+        return resumed
     }
 
     /**

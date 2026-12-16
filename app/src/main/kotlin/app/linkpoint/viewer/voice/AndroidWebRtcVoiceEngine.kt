@@ -849,6 +849,23 @@ private class AndroidPeerConnection(
         }
     }
 
+    override fun resumeAudioFocus(): Boolean {
+        if (closed.get()) return false
+        if (!focusSuspended && audioLease.isAcquired && !audioLease.isFocusMuted) {
+            return true
+        }
+        val granted = audioLease.reacquire()
+        if (granted) {
+            setFocusSuspended(false)
+            return true
+        }
+        setFocusSuspended(true)
+        if (!closed.get()) {
+            listener?.onAudioFocusSuspendedChanged(true)
+        }
+        return false
+    }
+
     override fun restartIce() {
         if (closed.get()) return
         synchronized(peerLock) {
