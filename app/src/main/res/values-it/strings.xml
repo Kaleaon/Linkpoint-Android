@@ -753,8 +753,10 @@
     <string name="uri_parcel_inspector_title">Info lotto</string>
     <string name="uri_parcel_inspector_unavailable">Impossibile caricare i dettagli del lotto.</string>
     <string name="voice_action_call_back">Richiama</string>
+    <string name="voice_action_earpiece">Auricolare</string>
     <string name="voice_action_hang_up">Riaggancia</string>
     <string name="voice_action_mute">Silenzia</string>
+    <string name="voice_action_speaker">Altoparlante</string>
     <string name="voice_action_unmute">Riattiva audio</string>
     <string name="voice_active_call_default_title">Chiamata vocale attiva</string>
     <string name="voice_active_channel">Chiamate vocali attive</string>

@@ -801,8 +801,10 @@
     <string name="uri_parcel_inspector_title">معلومات القطعة</string>
     <string name="uri_parcel_inspector_unavailable">لا يمكن تحميل تفاصيل (بارسيل)</string>
     <string name="voice_action_call_back">معاودة الاتصال</string>
+    <string name="voice_action_earpiece">سماعة الأذن</string>
     <string name="voice_action_hang_up">إنهاء المكالمة</string>
     <string name="voice_action_mute">كتم الصوت</string>
+    <string name="voice_action_speaker">مكبر الصوت</string>
     <string name="voice_action_unmute">إلغاء الكتم</string>
     <string name="voice_active_call_default_title">نداء صوتي نشط</string>
     <string name="voice_active_channel">أصوات نشطة</string>

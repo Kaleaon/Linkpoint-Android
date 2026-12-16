@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.app.Application
 import android.content.Intent
+import android.media.AudioDeviceInfo
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
@@ -142,6 +143,8 @@ import app.linkpoint.core.worlds.PlanetParams
 import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.HeadTrackingHub
+import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
@@ -195,6 +198,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.voice.IncomingCallRingtoneController
+import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
@@ -975,12 +979,24 @@ class ViewerHost(
     /** Centralized Android audio focus arbitration across voice, ringtone, previews, UI chimes, and parcel media. */
     val audioFocusCoordinator = AppAudioFocusCoordinator(app)
 
+    /** Shared Android 13+ head-tracking hub feeding both 3D binaural SFX and WebRTC spatial voice. */
+    val headTrackingHub = HeadTrackingHub(app)
+
+    /** Live status of the shared Android 13+ head-tracking hub. */
+    val headTrackingStatus: StateFlow<HeadTrackingStatus>
+        get() = headTrackingHub.status
+
     /** Native Android WebRTC voice engine wired into `session.voice.engine`. */
     val voiceEngine = AndroidWebRtcVoiceEngine(
         context = app,
         audioFocusCoordinator = audioFocusCoordinator,
         onAudioModeChanged = { systemAudioPolicyGate.warmUpAsync() },
+        defaultHandheldSpeaker = prefs.voiceHandheldSpeakerDefault,
     )
+
+    /** Live available and active voice communication audio routes. */
+    val voiceAudioRoutingState: StateFlow<VoiceAudioRoutingState>
+        get() = voiceEngine.audioRoutingState
 
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
     val worldInput = WorldInputController(
@@ -999,6 +1015,8 @@ class ViewerHost(
         soundStageDir = File(caches.rootDirectory(), "sound_stage"),
         powerProfile = session.powerProfile,
         maxPcmCacheBytes = memoryBudgetProfile.soundPcmCacheBytes,
+        headTrackingHub = headTrackingHub,
+        voiceAudioRoutingState = voiceEngine.audioRoutingState,
     ).also { soundControllerRef = it }
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
@@ -1729,6 +1747,7 @@ class ViewerHost(
             voiceState = session.voice.state.value,
             voiceContinuityActive = session.voice.voiceContinuityActive.value,
             microphoneMuted = session.voice.microphoneMuted.value,
+            voiceSpeakerOn = voiceEngine.audioRoutingState.value.isSpeakerActive,
             activeCallLabel = session.voice.activeCallLabel.value,
             musicName = pa.music.name,
             mediaActive = pa.isAnyStreamActive,
@@ -1766,6 +1785,7 @@ class ViewerHost(
                         voiceActive = voiceActive,
                         voiceConnecting = snapshot.voiceState == VoiceSessionState.CONNECTING,
                         voiceMuted = snapshot.microphoneMuted,
+                        voiceSpeakerOn = snapshot.voiceSpeakerOn,
                         voiceCallLabel = snapshot.activeCallLabel,
                         mediaActive = snapshot.mediaActive,
                         nowPlaying = snapshot.nowPlayingBanner,
@@ -1820,6 +1840,7 @@ class ViewerHost(
                     masterMuted = audioSettings.value.masterMuted,
                     voiceConnecting = vs == VoiceSessionState.CONNECTING,
                     voiceMuted = session.voice.microphoneMuted.value,
+                    voiceSpeakerOn = voiceEngine.audioRoutingState.value.isSpeakerActive,
                     voiceCallLabel = resolvedVoiceCallLabel,
                     clearVoiceCallLabel = resolvedVoiceCallLabel == null,
                 )
@@ -1834,6 +1855,7 @@ class ViewerHost(
             .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
             .putExtra(ViewerService.EXTRA_VOICE_CONNECTING, vs == VoiceSessionState.CONNECTING)
             .putExtra(ViewerService.EXTRA_VOICE_MUTED, session.voice.microphoneMuted.value)
+            .putExtra(ViewerService.EXTRA_VOICE_SPEAKER_ON, voiceEngine.audioRoutingState.value.isSpeakerActive)
             .putExtra(ViewerService.EXTRA_VOICE_CALL_LABEL, session.voice.activeCallLabel.value)
             .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
             .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
@@ -2967,11 +2989,13 @@ class ViewerHost(
                 session.voice.voiceContinuityActive,
                 session.voice.microphoneMuted,
                 session.voice.activeCallLabel,
-            ) { vs, continuityActive, muted, callLabel ->
+                voiceEngine.audioRoutingState,
+            ) { vs, continuityActive, muted, callLabel, routing ->
                 VoiceStateSync(
                     voiceState = vs,
                     voiceContinuityActive = continuityActive,
                     microphoneMuted = muted,
+                    voiceSpeakerOn = routing.isSpeakerActive,
                     activeCallLabel = callLabel,
                 )
             }
@@ -2984,6 +3008,7 @@ class ViewerHost(
                     voiceState = voice.voiceState,
                     voiceContinuityActive = voice.voiceContinuityActive,
                     microphoneMuted = voice.microphoneMuted,
+                    voiceSpeakerOn = voice.voiceSpeakerOn,
                     activeCallLabel = voice.activeCallLabel,
                     musicName = pa.music.name,
                     mediaActive = pa.isAnyStreamActive,
@@ -2993,7 +3018,7 @@ class ViewerHost(
             }.collect { snap ->
                 bugReporter.recordBreadcrumb(
                     "voice",
-                    "Voice=${snap.voiceState.name} Continuity=${snap.voiceContinuityActive} Muted=${snap.microphoneMuted} Music=${snap.musicName} MasterMuted=${snap.masterMuted}",
+                    "Voice=${snap.voiceState.name} Continuity=${snap.voiceContinuityActive} Muted=${snap.microphoneMuted} Speaker=${snap.voiceSpeakerOn} Music=${snap.musicName} MasterMuted=${snap.masterMuted}",
                 )
                 if (snap.voiceState == VoiceSessionState.CONNECTING || snap.voiceState == VoiceSessionState.CONNECTED) {
                     notificationTonePreview.stop()
@@ -3011,6 +3036,7 @@ class ViewerHost(
                             voiceActive = voiceActive,
                             voiceConnecting = snap.voiceState == VoiceSessionState.CONNECTING,
                             voiceMuted = snap.microphoneMuted,
+                            voiceSpeakerOn = snap.voiceSpeakerOn,
                             voiceCallLabel = snap.activeCallLabel,
                             mediaActive = snap.mediaActive,
                             nowPlaying = snap.nowPlayingBanner,
@@ -3204,6 +3230,7 @@ class ViewerHost(
         val voiceState: VoiceSessionState,
         val voiceContinuityActive: Boolean,
         val microphoneMuted: Boolean,
+        val voiceSpeakerOn: Boolean,
         val activeCallLabel: String?,
     )
 
@@ -3211,6 +3238,7 @@ class ViewerHost(
         val voiceState: VoiceSessionState,
         val voiceContinuityActive: Boolean,
         val microphoneMuted: Boolean,
+        val voiceSpeakerOn: Boolean,
         val activeCallLabel: String?,
         val musicName: String,
         val mediaActive: Boolean,
@@ -3271,6 +3299,39 @@ class ViewerHost(
     fun toggleVoiceMute() {
         val current = session.voice.microphoneMuted.value
         session.voice.setMicrophoneMuted(!current)
+    }
+
+    /** Routes WebRTC voice output to [deviceType] and remembers Speaker vs Earpiece handheld preference. */
+    fun selectVoiceAudioRoute(deviceType: Int): Boolean {
+        val applied = voiceEngine.selectAudioRoute(deviceType)
+        if (applied && (deviceType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER || deviceType == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)) {
+            val preferSpeaker = deviceType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+            prefs.voiceHandheldSpeakerDefault = preferSpeaker
+            voiceEngine.setDefaultHandheldSpeaker(preferSpeaker)
+        }
+        return applied
+    }
+
+    /** Toggles WebRTC voice output between built-in Speakerphone and Earpiece. */
+    fun toggleVoiceSpeakerphone(): Boolean {
+        val applied = voiceEngine.toggleSpeakerphone()
+        val activeType = voiceEngine.audioRoutingState.value.activeRoute?.deviceType
+        if (applied && (activeType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER || activeType == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)) {
+            val preferSpeaker = activeType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+            prefs.voiceHandheldSpeakerDefault = preferSpeaker
+            voiceEngine.setDefaultHandheldSpeaker(preferSpeaker)
+        }
+        return applied
+    }
+
+    /** Refreshes the list of available voice audio routes for the route picker UI. */
+    fun refreshVoiceAudioRoutes() {
+        voiceEngine.refreshAudioRoutes()
+    }
+
+    /** Re-zeros the shared Android 13+ head tracker orientation to face forward. */
+    fun recenterHeadTracking() {
+        headTrackingHub.recenter()
     }
 
     fun hangUpVoiceCall() {

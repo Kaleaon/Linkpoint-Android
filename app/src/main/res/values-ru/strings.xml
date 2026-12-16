@@ -769,8 +769,10 @@
     <string name="uri_parcel_inspector_title">Инфо участка</string>
     <string name="uri_parcel_inspector_unavailable">Не удалось загрузить сведения об участке.</string>
     <string name="voice_action_call_back">Перезвонить</string>
+    <string name="voice_action_earpiece">Разговорный динамик</string>
     <string name="voice_action_hang_up">Завершить</string>
     <string name="voice_action_mute">Выкл. микрофон</string>
+    <string name="voice_action_speaker">Динамик</string>
     <string name="voice_action_unmute">Вкл. микрофон</string>
     <string name="voice_active_call_default_title">Голосовой вызов активен</string>
     <string name="voice_active_channel">Активные голосовые вызовы</string>
