@@ -27,6 +27,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaStyleNotificationHelper
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.audio.ParcelMediaDisplayMetadata
 import app.linkpoint.viewer.data.Prefs
@@ -43,6 +44,7 @@ internal data class ViewerForegroundState(
     val muteActionLabel: String?,
     val contentTitle: String,
     val contentText: String,
+    val speakerActionLabel: String? = null,
 )
 
 /**
@@ -157,6 +159,9 @@ open class ViewerService : Service() {
     internal var lastVoiceMuted: Boolean = false
 
     @Volatile
+    internal var lastVoiceSpeakerOn: Boolean = false
+
+    @Volatile
     internal var lastVoiceCallLabel: String? = null
 
     @Volatile
@@ -176,6 +181,9 @@ open class ViewerService : Service() {
 
     @Volatile
     internal var lastPresenceStatus: PresenceStatus = PresenceStatus.ONLINE
+
+    @Volatile
+    internal var lastTeleportState: TeleportLiveUpdateState? = null
 
     inner class LocalBinder : Binder() {
         fun getService(): ViewerService = this@ViewerService
@@ -254,6 +262,7 @@ open class ViewerService : Service() {
             activeInstance = null
         }
         currentFgsType = 0
+        lastTeleportState = null
         stopForegroundCompat(STOP_FOREGROUND_REMOVE)
         requestStopSelf(startId)
     }
@@ -272,6 +281,7 @@ open class ViewerService : Service() {
             activeInstance = null
         }
         currentFgsType = 0
+        lastTeleportState = null
         publishOfflinePresence()
         releaseLocks()
         fallbackLockManager = null
@@ -333,6 +343,8 @@ open class ViewerService : Service() {
     internal open fun currentSdkInt(): Int = Build.VERSION.SDK_INT
 
     internal open fun hasRecordAudioPermission(): Boolean = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    internal open fun canPostPromotedNotifications(): Boolean = LiveUpdateNotificationSupport.canPostPromotedNotifications(this, currentSdkInt())
 
     internal open fun startForegroundCompat(notification: Notification, fgsType: Int) {
         startForegroundCompat(NOTIFICATION_ID, notification, fgsType)
@@ -439,9 +451,12 @@ open class ViewerService : Service() {
         masterMuted = lastMasterMuted,
         voiceConnecting = lastVoiceConnecting,
         voiceMuted = lastVoiceMuted,
+        voiceSpeakerOn = lastVoiceSpeakerOn,
         voiceCallLabel = lastVoiceCallLabel,
         hasRecordAudioPermission = hasRecordAudioPermission(),
         sdkInt = currentSdkInt(),
+        teleportState = lastTeleportState,
+        canPostPromoted = canPostPromotedNotifications(),
     )
 
     internal fun applyForegroundNotification(
@@ -586,6 +601,7 @@ open class ViewerService : Service() {
             activeInstance = null
         }
         currentFgsType = 0
+        lastTeleportState = null
         stopForegroundCompat(STOP_FOREGROUND_REMOVE)
         requestStopSelf(startId)
     }
@@ -599,12 +615,14 @@ open class ViewerService : Service() {
         masterMuted: Boolean? = null,
         voiceConnecting: Boolean = false,
         voiceMuted: Boolean = false,
+        voiceSpeakerOn: Boolean = false,
         voiceCallLabel: String? = null,
     ) {
         lastStatusText = statusText
         lastVoiceActive = voiceActive
         lastVoiceConnecting = voiceConnecting
         lastVoiceMuted = voiceMuted
+        lastVoiceSpeakerOn = voiceSpeakerOn
         lastVoiceCallLabel = voiceCallLabel
         lastMediaActive = mediaActive
         lastNowPlaying = nowPlaying
@@ -716,6 +734,7 @@ open class ViewerService : Service() {
             lastVoiceConnecting = false
             lastMediaActive = false
             lastNowPlaying = null
+            lastTeleportState = null
             val notification = buildNotification(
                 context = this,
                 statusText = DISCONNECTING_STATUS,
@@ -817,6 +836,7 @@ open class ViewerService : Service() {
         val voiceActive = safeIntent.getBooleanExtra(EXTRA_VOICE_ACTIVE, false)
         val voiceConnecting = safeIntent.getBooleanExtra(EXTRA_VOICE_CONNECTING, false)
         val voiceMuted = safeIntent.getBooleanExtra(EXTRA_VOICE_MUTED, false)
+        val voiceSpeakerOn = safeIntent.getBooleanExtra(EXTRA_VOICE_SPEAKER_ON, false)
         val voiceCallLabel = safeIntent.getStringExtra(EXTRA_VOICE_CALL_LABEL)?.takeIf { it.isNotBlank() }
         val mediaActive = safeIntent.getBooleanExtra(EXTRA_MEDIA_ACTIVE, false)
         val nowPlaying = safeIntent.getStringExtra(EXTRA_NOW_PLAYING)?.takeIf { it.isNotBlank() }
@@ -835,6 +855,7 @@ open class ViewerService : Service() {
         lastVoiceActive = voiceActive
         lastVoiceConnecting = voiceConnecting
         lastVoiceMuted = voiceMuted
+        lastVoiceSpeakerOn = voiceSpeakerOn
         lastVoiceCallLabel = voiceCallLabel
         lastMediaActive = mediaActive
         lastNowPlaying = nowPlaying
@@ -899,6 +920,7 @@ open class ViewerService : Service() {
         const val EXTRA_VOICE_ACTIVE = "voice_active"
         const val EXTRA_VOICE_CONNECTING = "voice_connecting"
         const val EXTRA_VOICE_MUTED = "voice_muted"
+        const val EXTRA_VOICE_SPEAKER_ON = "voice_speaker_on"
         const val EXTRA_VOICE_CALL_LABEL = "voice_call_label"
         const val EXTRA_MEDIA_ACTIVE = "media_active"
         const val EXTRA_NOW_PLAYING = "now_playing"
@@ -1038,6 +1060,9 @@ open class ViewerService : Service() {
             muteActionLabel: String = "Mute",
             unmuteActionLabel: String = "Unmute",
             musicPlayingText: String = "Music playing",
+            voiceSpeakerOn: Boolean = false,
+            speakerActionLabel: String = "Speaker",
+            earpieceActionLabel: String = "Earpiece",
         ): ViewerForegroundState {
             val fgsType = resolveForegroundServiceType(
                 sdkInt = sdkInt,
@@ -1065,6 +1090,7 @@ open class ViewerService : Service() {
                     muteActionLabel = if (voiceMuted) unmuteActionLabel else muteActionLabel,
                     contentTitle = title,
                     contentText = parts.joinToString(" • "),
+                    speakerActionLabel = if (voiceSpeakerOn) earpieceActionLabel else speakerActionLabel,
                 )
             }
             val statusParts = buildList {
@@ -1078,6 +1104,7 @@ open class ViewerService : Service() {
                 muteActionLabel = null,
                 contentTitle = defaultServiceTitle,
                 contentText = statusParts.joinToString(" • "),
+                speakerActionLabel = null,
             )
         }
 
@@ -1223,12 +1250,24 @@ open class ViewerService : Service() {
             masterMuted: Boolean = false,
             voiceConnecting: Boolean = false,
             voiceMuted: Boolean = false,
+            voiceSpeakerOn: Boolean = false,
             voiceCallLabel: String? = null,
             hasRecordAudioPermission: Boolean = true,
             sdkInt: Int = Build.VERSION.SDK_INT,
+            teleportState: TeleportLiveUpdateState? = null,
+            canPostPromoted: Boolean = LiveUpdateNotificationSupport.canPostPromotedNotifications(context, sdkInt),
         ): Notification {
             val localized = LocalizedContextProvider.wrap(context)
             ensureNotificationChannel(localized)
+            val liveUpdateSpec = LiveUpdateNotificationSupport.resolveSpec(
+                sdkInt = sdkInt,
+                canPostPromoted = canPostPromoted,
+                voiceActive = voiceActive,
+                voiceConnecting = voiceConnecting,
+                voiceMuted = voiceMuted,
+                hasRecordAudioPermission = hasRecordAudioPermission,
+                teleportState = teleportState,
+            )
             if (voiceActive) {
                 val state = computeForegroundState(
                     sdkInt = sdkInt,
@@ -1249,8 +1288,11 @@ open class ViewerService : Service() {
                     muteActionLabel = localized.getString(R.string.voice_action_mute),
                     unmuteActionLabel = localized.getString(R.string.voice_action_unmute),
                     musicPlayingText = localized.getString(R.string.service_status_music_playing),
+                    voiceSpeakerOn = voiceSpeakerOn,
+                    speakerActionLabel = localized.getString(R.string.voice_action_speaker),
+                    earpieceActionLabel = localized.getString(R.string.voice_action_earpiece),
                 )
-                return NotificationCompat.Builder(localized, VoiceCallNotifications.CHANNEL_ACTIVE_CALL)
+                val builder = NotificationCompat.Builder(localized, VoiceCallNotifications.CHANNEL_ACTIVE_CALL)
                     .setContentTitle(state.contentTitle)
                     .setContentText(state.contentText)
                     .setSmallIcon(android.R.drawable.stat_sys_headset)
@@ -1265,11 +1307,17 @@ open class ViewerService : Service() {
                         VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_TOGGLE_MUTE),
                     )
                     .addAction(
+                        if (voiceSpeakerOn) android.R.drawable.stat_sys_headset else android.R.drawable.stat_sys_speakerphone,
+                        state.speakerActionLabel ?: localized.getString(R.string.voice_action_speaker),
+                        VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_TOGGLE_SPEAKER),
+                    )
+                    .addAction(
                         android.R.drawable.ic_menu_close_clear_cancel,
                         localized.getString(R.string.voice_action_hang_up),
                         VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_HANG_UP),
                     )
-                    .build()
+                LiveUpdateNotificationSupport.applyLiveUpdate(builder, liveUpdateSpec)
+                return builder.build()
             }
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -1318,9 +1366,11 @@ open class ViewerService : Service() {
                 statusOverride = statusOverride,
                 masterMuted = masterMuted,
             )
-            return NotificationCompat.Builder(localized, CHANNEL)
+            val contentText = teleportState?.formatContentText(localized)
+                ?: info.formatContentText(connStrings)
+            val builder = NotificationCompat.Builder(localized, CHANNEL)
                 .setContentTitle(info.formatTitle(connStrings))
-                .setContentText(info.formatContentText(connStrings))
+                .setContentText(contentText)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setContentIntent(openPending)
                 .setOngoing(true)
@@ -1337,7 +1387,8 @@ open class ViewerService : Service() {
                     localized.getString(R.string.service_action_disconnect),
                     disconnectPending,
                 )
-                .build()
+            LiveUpdateNotificationSupport.applyLiveUpdate(builder, liveUpdateSpec)
+            return builder.build()
         }
 
         /**
@@ -1357,6 +1408,7 @@ open class ViewerService : Service() {
             masterMuted: Boolean? = null,
             voiceConnecting: Boolean? = null,
             voiceMuted: Boolean? = null,
+            voiceSpeakerOn: Boolean? = null,
             voiceCallLabel: String? = null,
             clearStatusText: Boolean = false,
             clearNowPlaying: Boolean = false,
@@ -1372,6 +1424,7 @@ open class ViewerService : Service() {
             val resolvedVoice = voiceActive ?: instance?.lastVoiceActive ?: false
             val resolvedVoiceConnecting = voiceConnecting ?: instance?.lastVoiceConnecting ?: false
             val resolvedVoiceMuted = voiceMuted ?: instance?.lastVoiceMuted ?: false
+            val resolvedVoiceSpeakerOn = voiceSpeakerOn ?: instance?.lastVoiceSpeakerOn ?: false
             val resolvedVoiceCallLabel = when {
                 clearVoiceCallLabel -> null
                 voiceCallLabel != null -> voiceCallLabel.takeIf { it.isNotBlank() }
@@ -1396,6 +1449,7 @@ open class ViewerService : Service() {
                 instance.lastVoiceActive = resolvedVoice
                 instance.lastVoiceConnecting = resolvedVoiceConnecting
                 instance.lastVoiceMuted = resolvedVoiceMuted
+                instance.lastVoiceSpeakerOn = resolvedVoiceSpeakerOn
                 instance.lastVoiceCallLabel = resolvedVoiceCallLabel
                 instance.lastMediaActive = resolvedMedia
                 instance.lastNowPlaying = resolvedNowPlaying
@@ -1428,7 +1482,47 @@ open class ViewerService : Service() {
                 masterMuted = resolvedMasterMuted,
                 voiceConnecting = resolvedVoiceConnecting,
                 voiceMuted = resolvedVoiceMuted,
+                voiceSpeakerOn = resolvedVoiceSpeakerOn,
                 voiceCallLabel = resolvedVoiceCallLabel,
+            )
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
+            return true
+        }
+
+        /**
+         * Synchronizes cross-region teleport progress with the running [ViewerService] notification
+         * so Android 16+ devices surface a Live Update progress chip during teleports and collapse
+         * cleanly to the standard ongoing notification when the teleport completes or cancels.
+         */
+        fun syncTeleportState(
+            context: Context,
+            teleportSession: TeleportSessionState?,
+        ): Boolean {
+            if (!isRunning) return false
+            val resolvedTeleport = TeleportLiveUpdateState.fromSessionState(teleportSession)
+            val instance = activeInstance
+            if (instance != null) {
+                if (instance.lastTeleportState == resolvedTeleport) return true
+                instance.lastTeleportState = resolvedTeleport
+                if (instance.incomingCallRinging) return true
+                val notification = instance.buildNotification(
+                    context = instance,
+                    statusText = instance.lastStatusText,
+                    voiceActive = instance.lastVoiceActive,
+                    mediaActive = instance.lastMediaActive,
+                    nowPlaying = instance.lastNowPlaying,
+                )
+                instance.postNotificationInPlace(notification)
+                return true
+            }
+            val notification = createSessionNotification(
+                context = context,
+                statusText = DEFAULT_STATUS,
+                voiceActive = false,
+                mediaActive = false,
+                nowPlaying = null,
+                teleportState = resolvedTeleport,
             )
             val nm = context.getSystemService(NotificationManager::class.java)
             val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
@@ -1452,6 +1546,7 @@ open class ViewerService : Service() {
             masterMuted: Boolean? = null,
             voiceConnecting: Boolean = false,
             voiceMuted: Boolean = false,
+            voiceSpeakerOn: Boolean = false,
             voiceCallLabel: String? = null,
         ): Boolean {
             if (!isRunning) return false
@@ -1471,6 +1566,7 @@ open class ViewerService : Service() {
                     masterMuted = masterMuted,
                     voiceConnecting = voiceConnecting,
                     voiceMuted = voiceMuted,
+                    voiceSpeakerOn = voiceSpeakerOn,
                     voiceCallLabel = voiceCallLabel,
                 )
                 return true
@@ -1486,6 +1582,7 @@ open class ViewerService : Service() {
                 masterMuted = masterMuted,
                 voiceConnecting = voiceConnecting,
                 voiceMuted = voiceMuted,
+                voiceSpeakerOn = voiceSpeakerOn,
                 voiceCallLabel = voiceCallLabel,
                 clearVoiceCallLabel = voiceCallLabel.isNullOrBlank(),
             )

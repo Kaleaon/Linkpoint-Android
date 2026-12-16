@@ -430,15 +430,6 @@ jobs:
             --expected-abis arm64-v8a,armeabi-v7a \
             "$APK_SRC"
 
-      - name: Upload R8 configuration
-        if: failure()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: app-build-reports-${{ github.run_attempt }}
-          path: |
-            app/build/outputs/mapping/release/configuration.txt
-          if-no-files-found: ignore
-
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
     needs: [preflight]

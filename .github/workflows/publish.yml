@@ -223,15 +223,6 @@ jobs:
             fi
           fi
 
-      - name: Upload release build failure reports
-        if: failure()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: publish-failure-reports-${{ github.run_number }}-${{ github.run_attempt }}
-          path: |
-            app/build/outputs/mapping/release/configuration.txt
-          if-no-files-found: ignore
-
       - name: Verify release APK signature and prepare APK, symbol archives, and SHA-256 checksums
         id: apk
         env:
