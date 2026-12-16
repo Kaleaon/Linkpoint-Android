@@ -619,7 +619,7 @@ fun PlanetScreen(
                                 ) { inputController.consumeForTick() }
                                 renderer.updatePictureInPictureMode(isInPip)
                                 host.registerActiveRenderEngine(renderer)
-                                sv.holder.addCallback(renderer)
+                                renderer.attachSurface(sv)
                                 sv.tag = renderer
                                 activeRenderer = renderer
                             } catch (t: Throwable) {
@@ -635,6 +635,7 @@ fun PlanetScreen(
                     },
                     update = { sv ->
                         sv.contentDescription = viewportDescription
+                        (sv.tag as? PlanetRenderSurface)?.updateDisplay(sv.display)
                     },
                     onRelease = { sv ->
                         if (surfaceViewRef === sv) {
