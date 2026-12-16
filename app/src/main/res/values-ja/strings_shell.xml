@@ -3,7 +3,7 @@
     <string name="blacklist_clear_temporary">明確な一時的な</string>
     <string name="blacklist_empty">オブジェクト、アバター、またはアセットがブラックリストされていない。</string>
     <string name="blacklist_empty_filtered">現在のフィルターにブラックリストされたエントリがマッチしません。</string>
-    <string name="blacklist_filter_all">すべて すべて</string>
+    <string name="blacklist_filter_all">すべて</string>
     <string name="blacklist_filter_permanent">パーカー</string>
     <string name="blacklist_filter_temporary">定休日:無休</string>
     <string name="blacklist_restore">店舗情報</string>
@@ -23,7 +23,7 @@
     <plurals name="dest_grid_console_copied_notice">
         <item quantity="other">クリップボードに%1$dログエントリをコピー</item>
     </plurals>
-    <string name="dest_grid_console_copy">COPY(COPY) COPY(COPY) COPY(COPY)</string>
+    <string name="dest_grid_console_copy">コピー</string>
     <string name="dest_grid_console_download">ダウンロード</string>
     <string name="dest_grid_console_download_failed_notice">ログのエクスポートに失敗しました: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">%1$s にログをエクスポート</string>
@@ -331,7 +331,7 @@
     <string name="shell_grid_splash_start_destination_selected">選択した目的地の開始</string>
     <string name="shell_grid_splash_status">ステータス: %1$s</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">任意の宛先またはSLurlリンクをタップして、ログイン領域を設定します。</string>
-    <string name="shell_grid_splash_tap_visit_this_location_or">「この場所を訪れる」または「第2次」/「ホップ://」リンクをタップして、ログインを開始してください。</string>
+    <string name="shell_grid_splash_tap_visit_this_location_or">「この場所を訪れる」または任意の secondlife:// / hop:// リンクをタップして、ログイン時にその場所から開始します。</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">このグリッドは、Webスプラッシュページを公開しません。 ライブグリッドエンドポイントのグリッド情報タブを確認してください。</string>
     <string name="shell_grid_splash_web_dialog_subtitle">任意のSLurlリンクをタップして開始位置を選択してください</string>
     <string name="shell_grid_splash_webview_cd">%1$s スプラッシュページ</string>
@@ -359,7 +359,7 @@
     <string name="shell_login_add_grid_failed_error">カスタムグリッドを追加できませんでした</string>
     <string name="shell_login_aero_glass_grid_access">エアロガラス・グリッドアクセス</string>
     <string name="shell_login_agree_tos_checkbox">ログインするグリッドの利用規約に同意します</string>
-    <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 または 2 ndlife://…</string>
+    <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 または secondlife://…</string>
     <string name="shell_login_avatar_name">アバター名</string>
     <string name="shell_login_back_cd">戻る</string>
     <string name="shell_login_before_logging_in_read_the">ログインする前に、%1$s が公開するサービスの利用規約をウェブサイトでお読みください。</string>

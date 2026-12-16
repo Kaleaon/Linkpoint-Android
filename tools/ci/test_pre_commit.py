@@ -460,6 +460,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             ":app:checkDebugAarMetadata",
             ":app:checkReleaseAarMetadata",
             ":app:lintDebug",
+            ":app:lintRelease",
             "--dependency-verification=strict",
             "--build-cache",
         ):

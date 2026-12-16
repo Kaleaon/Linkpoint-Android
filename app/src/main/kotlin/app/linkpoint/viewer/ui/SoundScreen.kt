@@ -84,6 +84,7 @@ import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -97,6 +98,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
 import kotlin.math.roundToInt
 
@@ -115,7 +117,9 @@ fun SoundScreen(host: ViewerHost) {
     val audio by host.parcelAudio.state.collectAsState()
     val parcel by host.session.parcel.collectAsState()
     val playback by host.session.mediaPlayback.collectAsState()
+    val notificationToneUris by host.notificationToneUris.collectAsState()
     val ctx = LocalContext.current
+    val performUiAudio = rememberUiAudioPerformer()
 
     var customUrlDraft by remember(audio.customMusicUrl) { mutableStateOf(audio.customMusicUrl) }
     var videoPlayerUrl by remember { mutableStateOf<String?>(null) }
@@ -170,7 +174,11 @@ fun SoundScreen(host: ViewerHost) {
                     },
                     headerActions = {
                         ThemedIconButton(
-                            onClick = { host.setAudio { it.copy(masterMuted = !it.masterMuted) } },
+                            onClick = {
+                                val nextMuted = !cfg.masterMuted
+                                host.setAudio { it.copy(masterMuted = nextMuted) }
+                                LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
+                            },
                             modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("sound_master_mute"),
                         ) {
                             Icon(
@@ -608,6 +616,16 @@ fun SoundScreen(host: ViewerHost) {
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     ThemedSectionTitle(stringResource(R.string.sound_ui_preview_section))
+                    val silentToneLabel = stringResource(R.string.sound_notif_tone_silent)
+                    val chatToneSilent = Prefs.isSilentNotificationTone(
+                        notificationToneUris[BackgroundNotificationChannel.LOCAL_CHAT],
+                    )
+                    val imToneSilent = Prefs.isSilentNotificationTone(
+                        notificationToneUris[BackgroundNotificationChannel.PRIVATE_IM],
+                    )
+                    val offerToneSilent = Prefs.isSilentNotificationTone(
+                        notificationToneUris[BackgroundNotificationChannel.INVENTORY_OFFERS],
+                    )
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -615,25 +633,28 @@ fun SoundScreen(host: ViewerHost) {
                     ) {
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_chat),
-                            icon = Icons.Filled.PlayArrow,
+                            icon = if (chatToneSilent) Icons.AutoMirrored.Filled.VolumeOff else Icons.Filled.PlayArrow,
                             onClick = { host.uiSounds.playPreview(UiSoundEffect.CHAT_MESSAGE) },
-                            enabled = cfg.effectiveUiOn,
+                            enabled = cfg.effectiveUiOn && !chatToneSilent,
+                            stateDescription = if (chatToneSilent) silentToneLabel else null,
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_chat"),
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_im),
-                            icon = Icons.Filled.PlayArrow,
+                            icon = if (imToneSilent) Icons.AutoMirrored.Filled.VolumeOff else Icons.Filled.PlayArrow,
                             onClick = { host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED) },
-                            enabled = cfg.effectiveUiOn,
+                            enabled = cfg.effectiveUiOn && !imToneSilent,
+                            stateDescription = if (imToneSilent) silentToneLabel else null,
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_im"),
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_offer),
-                            icon = Icons.Filled.PlayArrow,
+                            icon = if (offerToneSilent) Icons.AutoMirrored.Filled.VolumeOff else Icons.Filled.PlayArrow,
                             onClick = { host.uiSounds.playPreview(UiSoundEffect.OFFER_RECEIVED) },
-                            enabled = cfg.effectiveUiOn,
+                            enabled = cfg.effectiveUiOn && !offerToneSilent,
+                            stateDescription = if (offerToneSilent) silentToneLabel else null,
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_offer"),
                         )
@@ -1256,6 +1277,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                         enabled = spec.enabled && !isSilent,
                         variant = ThemedButtonVariant.OUTLINED,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        playInteractionSound = false,
                         modifier = Modifier.testTag("sound_notif_${spec.channel.channelId}_preview"),
                     ) {
                         Icon(

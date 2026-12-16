@@ -288,6 +288,26 @@ else:
                 self.assertIn(f"pull_request.{flag} must be true", result.stderr)
                 self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
 
+    def test_verify_effective_fails_when_pull_request_parameter_drifts(self) -> None:
+        base_pr = next(r for r in _build_matching_effective_rules() if r["type"] == "pull_request")
+        mutations = {
+            "required_approving_review_count": base_pr["parameters"]["required_approving_review_count"] + 1,
+            "dismiss_stale_reviews_on_push": False,
+            "require_code_owner_review": False,
+            "require_last_push_approval": not base_pr["parameters"]["require_last_push_approval"],
+            "required_review_thread_resolution": False,
+        }
+        for key, bad_value in mutations.items():
+            with self.subTest(parameter=key):
+                payload = _build_matching_effective_rules()
+                for rule in payload:
+                    if rule["type"] == "pull_request":
+                        rule["parameters"][key] = bad_value
+                result, _ = self._run_verify_effective(payload)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"pull_request.{key}", result.stderr)
+                self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
+
     def test_verify_effective_fails_when_pull_request_parameters_missing(self) -> None:
         payload = _build_matching_effective_rules()
         for rule in payload:
@@ -301,6 +321,26 @@ else:
             "required_review_thread_resolution",
         ):
             self.assertIn(f"pull_request.{flag} must be true", result.stderr)
+        for key in (
+            "required_approving_review_count",
+            "require_last_push_approval",
+        ):
+            self.assertIn(f"pull_request.{key} mismatch", result.stderr)
+
+    def test_verify_effective_fails_when_pull_request_parameters_split_across_rules(self) -> None:
+        payload = _build_matching_effective_rules()
+        pr_rule = next(r for r in payload if r["type"] == "pull_request")
+        second_pr = copy.deepcopy(pr_rule)
+        pr_rule["parameters"]["required_approving_review_count"] = (
+            pr_rule["parameters"]["required_approving_review_count"] + 1
+        )
+        second_pr["parameters"]["require_last_push_approval"] = not second_pr["parameters"][
+            "require_last_push_approval"
+        ]
+        payload.append(second_pr)
+        result, _ = self._run_verify_effective(payload)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no effective pull_request rule matches all expected parameters", result.stderr)
 
     def test_verify_effective_fails_when_merge_queue_parameter_drifts(self) -> None:
         base_mq = next(r for r in _build_matching_effective_rules() if r["type"] == "merge_queue")
@@ -356,8 +396,10 @@ else:
                     "type": "pull_request",
                     "ruleset_source_type": "Organization",
                     "parameters": {
+                        "required_approving_review_count": 2,
                         "dismiss_stale_reviews_on_push": False,
                         "require_code_owner_review": False,
+                        "require_last_push_approval": True,
                         "required_review_thread_resolution": False,
                     },
                 },

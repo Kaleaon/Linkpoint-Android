@@ -54,6 +54,7 @@ import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
@@ -75,6 +76,8 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.io.ByteArrayInputStream
+import java.net.URI
 
 enum class GridSplashTab(val label: String) {
     SPLASH("Splash"),
@@ -82,13 +85,54 @@ enum class GridSplashTab(val label: String) {
     INFO("Grid Info"),
 }
 
-/** Returns the first candidate URL that is a valid `https://` URL without userinfo, or empty string. */
+/** Returns the first candidate URL that is a valid public `https://` URL without userinfo, or empty string. */
 internal fun selectHttpsSplashUrl(vararg candidates: String?): String = candidates.firstNotNullOfOrNull { raw ->
     raw?.let { LoginClient.sanitizeOptionalHttpsUrl(it) }?.takeIf { it.isNotEmpty() }
 }.orEmpty()
 
-/** Returns true when a WebView navigation target must be blocked (anything other than valid `https://`). */
+/** Returns true when a WebView navigation target must be blocked (anything other than a valid public `https://` URL). */
 internal fun shouldBlockSplashNavigation(target: String): Boolean = LoginClient.sanitizeOptionalHttpsUrl(target).isEmpty()
+
+/**
+ * Validates a WebView request URL on a background I/O thread (inside `shouldInterceptRequest`),
+ * rejecting non-HTTPS URLs, non-public literals, DNS resolution failures, and any host resolving
+ * to a non-public IP address under [endpointPolicy].
+ */
+internal fun shouldBlockSplashSubresource(
+    url: String?,
+    endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+): Boolean {
+    val sanitized = url?.let { LoginClient.sanitizeOptionalHttpsUrl(it) }.orEmpty()
+    if (sanitized.isEmpty()) return true
+    val host = runCatching { URI(sanitized).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: return true
+    return try {
+        val _ = endpointPolicy.resolveAndValidate(host)
+        false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        true
+    }
+}
+
+/**
+ * Returns an empty HTTP 403 [WebResourceResponse] when [url] is blocked by the public-only SSRF
+ * policy, or `null` to allow WebView to load the request normally.
+ */
+internal fun interceptSplashWebViewRequest(
+    url: String?,
+    endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+): WebResourceResponse? {
+    if (!shouldBlockSplashSubresource(url, endpointPolicy)) return null
+    return WebResourceResponse(
+        "text/plain",
+        "UTF-8",
+        403,
+        "Forbidden",
+        emptyMap(),
+        ByteArrayInputStream(ByteArray(0)),
+    )
+}
 
 /** Shared live-grid status loader state for both login splash and in-session Help & Grid Status. */
 internal data class GridLiveInfoState(
@@ -978,6 +1022,11 @@ internal fun SlurlWebView(
                                 }
                                 return shouldBlockSplashNavigation(target)
                             }
+
+                            override fun shouldInterceptRequest(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                            ): WebResourceResponse? = interceptSplashWebViewRequest(request?.url?.toString())
 
                             override fun onReceivedError(
                                 view: WebView?,

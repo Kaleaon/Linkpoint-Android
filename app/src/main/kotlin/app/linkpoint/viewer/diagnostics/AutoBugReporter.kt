@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.diagnostics
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -1513,31 +1515,23 @@ class AutoBugReporter(
                 null
             }
 
-        val intent =
-            if (snapUri != null) {
-                val uris = arrayListOf(mdUri, snapUri)
-                Intent(Intent.ACTION_SEND_MULTIPLE)
-                    .setType("*/*")
-                    .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/markdown", "image/jpeg"))
-                    .putExtra(Intent.EXTRA_SUBJECT, "[Linkpoint Bug] ${clean.title}")
-                    .putExtra(Intent.EXTRA_TEXT, markdown.take(2000))
-                    .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    .apply {
-                        clipData =
-                            ClipData.newUri(ctx.contentResolver, "Linkpoint Bug Report", mdUri).apply {
-                                addItem(ClipData.Item(snapUri))
-                            }
-                    }
-            } else {
-                Intent(Intent.ACTION_SEND)
-                    .setType("text/markdown")
-                    .putExtra(Intent.EXTRA_SUBJECT, "[Linkpoint Bug] ${clean.title}")
-                    .putExtra(Intent.EXTRA_TEXT, markdown.take(2000))
-                    .putExtra(Intent.EXTRA_STREAM, mdUri)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val activity = ctx.findActivity()
+        val launchCtx = activity ?: ctx
+        val chooser =
+            buildShareReportChooserIntent(
+                ctx = launchCtx,
+                title = clean.title,
+                markdownPreview = markdown.take(2000),
+                mdUri = mdUri,
+                snapUri = snapUri,
+                addNewTaskFlag = activity == null,
+            )
+        val _ =
+            runCatching {
+                launchCtx.startActivity(chooser)
+            }.onFailure { err ->
+                Log.w(TAG, "Failed to launch bug report share chooser", err)
             }
-        ctx.startActivity(Intent.createChooser(intent, "Share Bug Report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         markReviewed(clean.id)
     }
 
@@ -1580,8 +1574,10 @@ class AutoBugReporter(
         ctx: Context,
         url: String,
     ): Boolean = runCatching {
-        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        ctx.startActivity(intent)
+        val activity = ctx.findActivity()
+        val launchCtx = activity ?: ctx
+        val intent = buildBrowserViewIntent(url = url, addNewTaskFlag = activity == null)
+        launchCtx.startActivity(intent)
         true
     }.getOrDefault(false)
 
@@ -2490,6 +2486,64 @@ class AutoBugReporter(
         private fun isLoopbackEndpoint(raw: String): Boolean {
             val host = runCatching { URI(raw.trim()).host?.lowercase() }.getOrNull() ?: return false
             return host == "127.0.0.1" || host == "localhost"
+        }
+
+        internal tailrec fun Context.findActivity(): Activity? = when (this) {
+            is Activity -> this
+            is ContextWrapper -> baseContext.findActivity()
+            else -> null
+        }
+
+        internal fun buildBrowserViewIntent(
+            url: String,
+            addNewTaskFlag: Boolean,
+        ): Intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
+            if (addNewTaskFlag) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+
+        internal fun buildShareReportChooserIntent(
+            ctx: Context,
+            title: String,
+            markdownPreview: String,
+            mdUri: Uri,
+            snapUri: Uri?,
+            addNewTaskFlag: Boolean,
+        ): Intent {
+            val intent =
+                if (snapUri != null) {
+                    val uris = arrayListOf(mdUri, snapUri)
+                    Intent(Intent.ACTION_SEND_MULTIPLE)
+                        .setType("*/*")
+                        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/markdown", "image/jpeg"))
+                        .putExtra(Intent.EXTRA_SUBJECT, "[Linkpoint Bug] $title")
+                        .putExtra(Intent.EXTRA_TEXT, markdownPreview)
+                        .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        .apply {
+                            clipData =
+                                ClipData.newUri(ctx.contentResolver, "Linkpoint Bug Report", mdUri).apply {
+                                    addItem(ClipData.Item(snapUri))
+                                }
+                        }
+                } else {
+                    Intent(Intent.ACTION_SEND)
+                        .setType("text/markdown")
+                        .putExtra(Intent.EXTRA_SUBJECT, "[Linkpoint Bug] $title")
+                        .putExtra(Intent.EXTRA_TEXT, markdownPreview)
+                        .putExtra(Intent.EXTRA_STREAM, mdUri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        .apply {
+                            clipData = ClipData.newUri(ctx.contentResolver, "Linkpoint Bug Report", mdUri)
+                        }
+                }
+            return Intent.createChooser(intent, "Share Bug Report").apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (addNewTaskFlag) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
         }
     }
 }

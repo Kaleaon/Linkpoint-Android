@@ -15,8 +15,13 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -32,6 +37,20 @@ class SystemAudioPolicyGate internal constructor(
     private val bridge: PolicyBridge,
 ) {
     constructor(context: Context) : this(AndroidPolicyBridge(context.applicationContext))
+
+    /** Snapshot of audio policy cache readiness and monotonic update revision. */
+    data class PolicyState(
+        val isCacheWarm: Boolean,
+        val revision: Long,
+    )
+
+    /**
+     * Reactive stream of policy cache readiness and revision updates.
+     * Emits whenever background warmup commits a snapshot, a live audio-mode listener updates the
+     * cached mode, or cached state is invalidated.
+     */
+    val policyState: StateFlow<PolicyState>
+        get() = bridge.policyState
 
     /** Current Android audio mode, falling back safely to [AudioManager.MODE_NORMAL]. */
     fun audioMode(): Int = runCatching { bridge.getAudioMode() }.getOrDefault(AudioManager.MODE_NORMAL)
@@ -112,6 +131,9 @@ class SystemAudioPolicyGate internal constructor(
     }
 
     internal interface PolicyBridge {
+        val policyState: StateFlow<PolicyState>
+            get() = ALWAYS_WARM_POLICY_STATE
+
         fun getAudioMode(): Int
         fun getRingerMode(): Int
         fun getCurrentInterruptionFilter(): Int
@@ -349,6 +371,10 @@ class SystemAudioPolicyGate internal constructor(
 
         private val cachedState = AtomicReference<CachedAudioState?>(null)
         private val cacheGeneration = AtomicLong(0L)
+        private val audioModeGeneration = AtomicLong(0L)
+        private val latestObservedAudioMode = AtomicInteger(UNSET_AUDIO_MODE)
+        private val _policyState = MutableStateFlow(PolicyState(isCacheWarm = false, revision = 0L))
+        override val policyState: StateFlow<PolicyState> = _policyState.asStateFlow()
         private val refreshInFlight = AtomicBoolean(false)
         private val refreshPending = AtomicBoolean(false)
         private val observerLock = Any()
@@ -392,14 +418,27 @@ class SystemAudioPolicyGate internal constructor(
 
         override fun invalidateCachedState() {
             val _ = cacheGeneration.incrementAndGet()
+            latestObservedAudioMode.set(UNSET_AUDIO_MODE)
             cachedState.set(null)
+            _policyState.update { current ->
+                if (current.isCacheWarm) current.copy(isCacheWarm = false) else current
+            }
         }
 
         private fun onAudioModeChanged(mode: Int) {
+            latestObservedAudioMode.set(mode)
+            val _ = audioModeGeneration.incrementAndGet()
             val updated = cachedState.updateAndGet { current ->
                 current?.copy(audioMode = mode)
             }
-            if (updated == null) {
+            if (updated != null) {
+                _policyState.update { current ->
+                    PolicyState(
+                        isCacheWarm = cachedState.get() != null,
+                        revision = current.revision + 1L,
+                    )
+                }
+            } else {
                 triggerBackgroundRefresh()
             }
         }
@@ -432,9 +471,30 @@ class SystemAudioPolicyGate internal constructor(
                     try {
                         while (refreshPending.getAndSet(false)) {
                             val generation = cacheGeneration.get()
+                            val modeGeneration = audioModeGeneration.get()
                             val snapshot = querySnapshot(clockMs())
                             if (cacheGeneration.get() == generation) {
-                                cachedState.set(snapshot)
+                                val committed = cachedState.updateAndGet { current ->
+                                    if (cacheGeneration.get() != generation) {
+                                        current
+                                    } else if (audioModeGeneration.get() != modeGeneration) {
+                                        val preservedAudioMode = current?.audioMode
+                                            ?: latestObservedAudioMode.get().takeIf { it != UNSET_AUDIO_MODE }
+                                            ?: snapshot.audioMode
+                                        snapshot.copy(audioMode = preservedAudioMode)
+                                    } else {
+                                        snapshot
+                                    }
+                                }
+                                if (committed != null && cacheGeneration.get() == generation) {
+                                    _policyState.update { current ->
+                                        if (cacheGeneration.get() == generation && cachedState.get() != null) {
+                                            PolicyState(isCacheWarm = true, revision = current.revision + 1L)
+                                        } else {
+                                            current.copy(isCacheWarm = cachedState.get() != null)
+                                        }
+                                    }
+                                }
                             }
                         }
                     } finally {
@@ -460,6 +520,8 @@ class SystemAudioPolicyGate internal constructor(
         )
 
         private companion object {
+            const val UNSET_AUDIO_MODE: Int = Int.MIN_VALUE
+
             val FAIL_CLOSED_STATE = CachedAudioState(
                 audioMode = AudioManager.MODE_IN_COMMUNICATION,
                 ringerMode = AudioManager.RINGER_MODE_SILENT,
@@ -472,5 +534,8 @@ class SystemAudioPolicyGate internal constructor(
 
     companion object {
         const val DEFAULT_STATE_CACHE_TTL_MS: Long = 2_000L
+        private val ALWAYS_WARM_POLICY_STATE: StateFlow<PolicyState> = MutableStateFlow(
+            PolicyState(isCacheWarm = true, revision = 0L),
+        ).asStateFlow()
     }
 }
