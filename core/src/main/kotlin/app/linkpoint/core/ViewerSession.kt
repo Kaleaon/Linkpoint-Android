@@ -69,6 +69,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.Vec4
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.core.scene.WaterPrimSettings
@@ -1379,6 +1380,10 @@ class ViewerSession(
 
     /** Active scripted follow-camera parameter snapshot from `SetFollowCamProperties`, or null when inactive. */
     val followCam: StateFlow<FollowCamParams?> = _followCam
+    private val _cameraConstraintPlane = MutableStateFlow<Vec4?>(null)
+
+    /** Active simulator camera collide plane `(nx, ny, nz, d)` from `CameraConstraint`, or null when unconstrained. */
+    val cameraConstraintPlane: StateFlow<Vec4?> = _cameraConstraintPlane
     private val _isFlying = MutableStateFlow(false)
 
     /** Authoritative avatar flight state reconciled with simulator `AvatarAnimation` packets. */
@@ -3763,6 +3768,7 @@ class ViewerSession(
         _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
         clearScriptControlState()
         clearFollowCamState()
+        _cameraConstraintPlane.value = null
         mediaImpls.clear()
         mediaFrameQueue.clear()
         startedGroupSessions.clear()
@@ -6665,6 +6671,12 @@ class ViewerSession(
                 synchronized(followCamLock) {
                     _followCam.value = followCamStack.clearObject(m.objectId)
                 }
+            }
+
+            is Incoming.CameraConstraint -> {
+                val plane = m.plane
+                val normalLen = plane.normalLength()
+                _cameraConstraintPlane.value = if (normalLen.isFinite() && normalLen > 1e-6f) plane else null
             }
 
             is Incoming.Unhandled -> Unit
@@ -27696,6 +27708,7 @@ class ViewerSession(
         _experiencePermissions.value = emptyList()
         clearScriptControlState()
         clearFollowCamState()
+        _cameraConstraintPlane.value = null
         avatarHealthCoordinator.clearSessionState()
         _activeGestures.value = emptyList()
         gestureFetchInFlight.clear()

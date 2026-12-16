@@ -46,6 +46,7 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.Vec4
 import app.linkpoint.core.scene.VisualParams
 import java.util.UUID
 
@@ -369,6 +370,11 @@ sealed class Incoming {
     /** ClearFollowCamProperties (Low 160): clears scripted follow-camera overrides for a specific object. */
     data class ClearFollowCamProperties(
         val objectId: UUID,
+    ) : Incoming()
+
+    /** CameraConstraint (High 22): simulator camera collide plane `(nx, ny, nz, d)` where `n · p + d >= 0`. */
+    data class CameraConstraint(
+        val plane: Vec4,
     ) : Incoming()
 
     /** AlertMessage (Low 134): simulator broadcast or region alert with optional AlertInfo pairs. */
@@ -5715,6 +5721,19 @@ object Messages {
                     Incoming.Unhandled(id)
                 } else {
                     Incoming.ClearFollowCamProperties(objectId = r.uuid())
+                }
+            }
+
+            Msg.CameraConstraint -> {
+                if (r.remaining < 16) {
+                    Incoming.Unhandled(id)
+                } else {
+                    val v = r.vec4()
+                    if (v[0].isFinite() && v[1].isFinite() && v[2].isFinite() && v[3].isFinite()) {
+                        Incoming.CameraConstraint(Vec4(v[0], v[1], v[2], v[3]))
+                    } else {
+                        Incoming.Unhandled(id)
+                    }
                 }
             }
 
