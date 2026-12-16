@@ -361,6 +361,7 @@ class ViewerSession(
     private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     initialDisplayNameFormat: DisplayNameFormat = DisplayNameFormat.DEFAULT,
     private val objectMetadataFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
+    private val groupRosterFlushWindowMs: Long = OBJECT_METADATA_FLUSH_WINDOW_MS,
     private val settleDelay: suspend (Long) -> Unit = { delay(it) },
     private val udpUploadTimeoutMs: Long = UdpAssetUploader.DEFAULT_UPLOAD_TIMEOUT_MS,
     private val udpXferRetryIntervalMs: Long = UdpAssetUploader.DEFAULT_XFER_RETRY_INTERVAL_MS,
@@ -1354,19 +1355,37 @@ class ViewerSession(
         },
         onMembersBanned = { gid, bannedIds ->
             val bannedSet = bannedIds.toSet()
-            _groupMembers.update { map ->
-                val state = map[gid] ?: return@update map
-                val remaining = state.members.filterNot { it.agentId in bannedSet }
-                map + (
-                    gid to state.copy(
-                        totalCount = (state.totalCount - bannedSet.size).coerceAtLeast(remaining.size),
-                        members = remaining,
-                    )
-                    )
+            synchronized(memberRosterPublishLock) {
+                activeMemberRequests[gid]?.let { activeReqId ->
+                    memberBuffers[activeReqId]?.let { buf ->
+                        synchronized(buf) {
+                            var removed = 0
+                            for (id in bannedSet) {
+                                if (buf.entries.remove(id) != null) removed++
+                                val _ = buf.pendingNameRequests.remove(id)
+                            }
+                            if (removed > 0) {
+                                buf.totalCount = (buf.totalCount - removed).coerceAtLeast(buf.entries.size)
+                            }
+                        }
+                    }
+                }
+                _groupMembers.update { map ->
+                    val state = map[gid] ?: return@update map
+                    val remaining = state.members.filterNot { it.agentId in bannedSet }
+                    map + (
+                        gid to state.copy(
+                            totalCount = (state.totalCount - bannedSet.size).coerceAtLeast(remaining.size),
+                            members = remaining,
+                        )
+                        )
+                }
             }
         },
         onSystemMessage = { msg -> system(msg) },
         onErrorNotice = { msg -> val _ = _notices.tryEmit(ViewerNotice.Error(msg)) },
+        scope = scope,
+        roleMembersFlushWindowMs = groupRosterFlushWindowMs,
     )
 
     /** Per-group ban list state fetched from the `GroupBanList` capability. */
@@ -1565,11 +1584,38 @@ class ViewerSession(
     private val joinGroupWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Boolean>>()
     private val groupProfileWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<GroupProfile>>()
     private val ejectGroupWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Boolean>>()
+    private class MemberRosterBuffer(
+        val groupId: UUID,
+        val requestId: UUID,
+    ) {
+        val entries = LinkedHashMap<UUID, GroupMember>()
+        val pendingNameRequests = LinkedHashSet<UUID>()
+        var totalCount: Int = 0
+    }
+
+    private class RoleRosterBuffer(
+        val groupId: UUID,
+        val requestId: UUID,
+    ) {
+        val entries = LinkedHashMap<UUID, GroupRoleData>()
+        var totalCount: Int = 0
+    }
+
     private val activeTitleRequests = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
     private val activeMemberRequests = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
-    private val memberBuffers = java.util.concurrent.ConcurrentHashMap<UUID, LinkedHashMap<UUID, GroupMember>>()
+    private val memberBuffers = java.util.concurrent.ConcurrentHashMap<UUID, MemberRosterBuffer>()
+    private val dirtyMemberGroups = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
+    private val memberRosterFlushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val memberRosterFlushLock = Any()
+    private val memberRosterPublishLock = Any()
+    private var memberRosterFlushJob: Job? = null
     private val activeRoleRequests = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
-    private val roleBuffers = java.util.concurrent.ConcurrentHashMap<UUID, LinkedHashMap<UUID, GroupRoleData>>()
+    private val roleBuffers = java.util.concurrent.ConcurrentHashMap<UUID, RoleRosterBuffer>()
+    private val dirtyRoleGroups = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
+    private val roleRosterFlushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val roleRosterFlushLock = Any()
+    private val roleRosterPublishLock = Any()
+    private var roleRosterFlushJob: Job? = null
     private data class PendingLinkRequest(
         val callbackId: Long,
         val transactionId: UUID,
@@ -5756,54 +5802,9 @@ class ViewerSession(
                 }
             }
 
-            is Incoming.GroupMembersReply -> {
-                val expectedReq = activeMemberRequests[m.groupId]
-                if (expectedReq == null || expectedReq == m.requestId) {
-                    val buf = memberBuffers.computeIfAbsent(m.requestId) { LinkedHashMap() }
-                    val newIds = ArrayList<UUID>(m.members.size)
-                    val snapshot = synchronized(buf) {
-                        for (member in m.members) {
-                            if (!buf.containsKey(member.agentId)) newIds += member.agentId
-                            buf[member.agentId] = member
-                        }
-                        buf.values.toList()
-                    }
-                    val total = maxOf(m.totalMemberCount, snapshot.size)
-                    val isComplete = m.members.isEmpty() || snapshot.size >= total
-                    _groupMembers.update {
-                        it + (
-                            m.groupId to GroupMembersState(
-                                groupId = m.groupId,
-                                totalCount = total,
-                                members = snapshot,
-                                loading = !isComplete,
-                                complete = isComplete,
-                            )
-                            )
-                    }
-                    if (newIds.isNotEmpty()) requestNames(newIds)
-                    if (isComplete) {
-                        memberBuffers.remove(m.requestId)
-                    }
-                }
-            }
+            is Incoming.GroupMembersReply -> handleGroupMembersReply(m)
 
-            is Incoming.GroupRoleDataReply -> {
-                val expectedReq = activeRoleRequests[m.groupId]
-                if (expectedReq == null || expectedReq == m.requestId) {
-                    val buf = roleBuffers.computeIfAbsent(m.requestId) { LinkedHashMap() }
-                    val snapshot = synchronized(buf) {
-                        for (role in m.roles) {
-                            buf[role.roleId] = role
-                        }
-                        buf.values.toList()
-                    }
-                    _groupRoles.update { it + (m.groupId to snapshot) }
-                    if (m.roles.isEmpty() || snapshot.size >= m.totalRoleCount) {
-                        roleBuffers.remove(m.requestId)
-                    }
-                }
-            }
+            is Incoming.GroupRoleDataReply -> handleGroupRoleDataReply(m)
 
             is Incoming.GroupRoleMembersReply -> groupAdmin.onGroupRoleMembersReply(m)
 
@@ -5848,11 +5849,20 @@ class ViewerSession(
                     _groupProfiles.update { it - m.groupId }
                     _groupNoticeSummaries.update { it - m.groupId }
                     _groupTitles.update { it - m.groupId }
-                    _groupRoles.update { it - m.groupId }
-                    _groupMembers.update { it - m.groupId }
                     activeTitleRequests.remove(m.groupId)
-                    activeMemberRequests.remove(m.groupId)?.let { memberBuffers.remove(it) }
-                    activeRoleRequests.remove(m.groupId)?.let { roleBuffers.remove(it) }
+                    synchronized(memberRosterPublishLock) {
+                        val _ = dirtyMemberGroups.remove(m.groupId)
+                        activeMemberRequests.remove(m.groupId)?.let { val _ = memberBuffers.remove(it) }
+                        _groupMembers.update { it - m.groupId }
+                    }
+                    cancelGroupMembersFlushIfIdle()
+                    synchronized(roleRosterPublishLock) {
+                        val _ = dirtyRoleGroups.remove(m.groupId)
+                        activeRoleRequests.remove(m.groupId)?.let { val _ = roleBuffers.remove(it) }
+                        _groupRoles.update { it - m.groupId }
+                    }
+                    cancelGroupRolesFlushIfIdle()
+                    groupAdmin.clearGroup(m.groupId)
                     if (_activeGroupId.value == m.groupId) _activeGroupId.value = null
                     system("Left group")
                 } else {
@@ -15026,22 +15036,26 @@ class ViewerSession(
     fun requestGroupMembers(groupId: UUID) {
         requireConnected()
         val reqId = UUID.randomUUID()
-        activeMemberRequests.put(groupId, reqId)?.let { oldReqId ->
-            memberBuffers.remove(oldReqId)
-        }
-        memberBuffers[reqId] = LinkedHashMap()
         val expectedTotal = _groupProfiles.value[groupId]?.memberCount ?: 0
-        _groupMembers.update {
-            it + (
-                groupId to GroupMembersState(
-                    groupId = groupId,
-                    totalCount = expectedTotal,
-                    members = emptyList(),
-                    loading = true,
-                    complete = false,
-                )
-                )
+        synchronized(memberRosterPublishLock) {
+            val _ = dirtyMemberGroups.remove(groupId)
+            activeMemberRequests.put(groupId, reqId)?.let { oldReqId ->
+                val _ = memberBuffers.remove(oldReqId)
+            }
+            memberBuffers[reqId] = MemberRosterBuffer(groupId = groupId, requestId = reqId)
+            _groupMembers.update {
+                it + (
+                    groupId to GroupMembersState(
+                        groupId = groupId,
+                        totalCount = expectedTotal,
+                        members = emptyList(),
+                        loading = true,
+                        complete = false,
+                    )
+                    )
+            }
         }
+        cancelGroupMembersFlushIfIdle()
         circuit!!.send(Messages.groupMembersRequest(agentId, sessionId, groupId, reqId))
     }
 
@@ -15049,10 +15063,14 @@ class ViewerSession(
     fun requestGroupRoles(groupId: UUID) {
         requireConnected()
         val reqId = UUID.randomUUID()
-        activeRoleRequests.put(groupId, reqId)?.let { oldReqId ->
-            roleBuffers.remove(oldReqId)
+        synchronized(roleRosterPublishLock) {
+            val _ = dirtyRoleGroups.remove(groupId)
+            activeRoleRequests.put(groupId, reqId)?.let { oldReqId ->
+                val _ = roleBuffers.remove(oldReqId)
+            }
+            roleBuffers[reqId] = RoleRosterBuffer(groupId = groupId, requestId = reqId)
         }
-        roleBuffers[reqId] = LinkedHashMap()
+        cancelGroupRolesFlushIfIdle()
         circuit!!.send(Messages.groupRoleDataRequest(agentId, sessionId, groupId, reqId))
     }
 
@@ -15092,15 +15110,27 @@ class ViewerSession(
             ejectGroupWaits.remove(groupId, wait)
         }
         if (ok) {
-            _groupMembers.update { map ->
-                val state = map[groupId] ?: return@update map
-                val remaining = state.members.filterNot { it.agentId == ejecteeId }
-                map + (
-                    groupId to state.copy(
-                        totalCount = (state.totalCount - 1).coerceAtLeast(remaining.size),
-                        members = remaining,
-                    )
-                    )
+            synchronized(memberRosterPublishLock) {
+                activeMemberRequests[groupId]?.let { activeReqId ->
+                    memberBuffers[activeReqId]?.let { buf ->
+                        synchronized(buf) {
+                            if (buf.entries.remove(ejecteeId) != null) {
+                                buf.totalCount = (buf.totalCount - 1).coerceAtLeast(buf.entries.size)
+                            }
+                            val _ = buf.pendingNameRequests.remove(ejecteeId)
+                        }
+                    }
+                }
+                _groupMembers.update { map ->
+                    val state = map[groupId] ?: return@update map
+                    val remaining = state.members.filterNot { it.agentId == ejecteeId }
+                    map + (
+                        groupId to state.copy(
+                            totalCount = (state.totalCount - 1).coerceAtLeast(remaining.size),
+                            members = remaining,
+                        )
+                        )
+                }
             }
             val targetName = names[ejecteeId] ?: "member"
             system("Ejected $targetName from group")
@@ -22981,6 +23011,246 @@ class ViewerSession(
         }
     }
 
+    internal fun handleGroupMembersReply(m: Incoming.GroupMembersReply) {
+        val expectedReq = activeMemberRequests[m.groupId]
+        if (expectedReq != null && expectedReq != m.requestId) return
+        val buf = memberBuffers.computeIfAbsent(m.requestId) {
+            MemberRosterBuffer(groupId = m.groupId, requestId = m.requestId)
+        }
+        val isComplete = synchronized(buf) {
+            for (member in m.members) {
+                if (!buf.entries.containsKey(member.agentId)) {
+                    val _ = buf.pendingNameRequests.add(member.agentId)
+                }
+                buf.entries[member.agentId] = member
+            }
+            val total = maxOf(buf.totalCount, m.totalMemberCount, buf.entries.size)
+            buf.totalCount = total
+            m.members.isEmpty() || buf.entries.size >= total
+        }
+        if (isComplete) {
+            var nameBatch: List<UUID> = emptyList()
+            synchronized(memberRosterPublishLock) {
+                val currentExpected = activeMemberRequests[m.groupId]
+                if (currentExpected != null && currentExpected != m.requestId) return
+                val _ = dirtyMemberGroups.remove(m.groupId, m.requestId)
+                val _ = memberBuffers.remove(m.requestId)
+                val (snapshot, total, drainedNames) = synchronized(buf) {
+                    val membersSnapshot = ArrayList(buf.entries.values)
+                    val finalTotal = maxOf(buf.totalCount, membersSnapshot.size)
+                    val names = if (buf.pendingNameRequests.isNotEmpty()) {
+                        ArrayList(buf.pendingNameRequests).also { buf.pendingNameRequests.clear() }
+                    } else {
+                        emptyList()
+                    }
+                    Triple(membersSnapshot, finalTotal, names)
+                }
+                nameBatch = drainedNames
+                _groupMembers.update {
+                    it + (
+                        m.groupId to GroupMembersState(
+                            groupId = m.groupId,
+                            totalCount = total,
+                            members = snapshot,
+                            loading = false,
+                            complete = true,
+                        )
+                        )
+                }
+            }
+            if (nameBatch.isNotEmpty()) requestNames(nameBatch)
+            cancelGroupMembersFlushIfIdle()
+        } else {
+            val currentExpected = activeMemberRequests[m.groupId]
+            if (currentExpected == null || currentExpected == m.requestId) {
+                dirtyMemberGroups[m.groupId] = m.requestId
+                scheduleGroupMembersFlush()
+            }
+        }
+    }
+
+    internal fun handleGroupRoleDataReply(m: Incoming.GroupRoleDataReply) {
+        val expectedReq = activeRoleRequests[m.groupId]
+        if (expectedReq != null && expectedReq != m.requestId) return
+        val buf = roleBuffers.computeIfAbsent(m.requestId) {
+            RoleRosterBuffer(groupId = m.groupId, requestId = m.requestId)
+        }
+        val isComplete = synchronized(buf) {
+            for (role in m.roles) {
+                buf.entries[role.roleId] = role
+            }
+            buf.totalCount = maxOf(buf.totalCount, m.totalRoleCount)
+            m.roles.isEmpty() || buf.entries.size >= m.totalRoleCount
+        }
+        if (isComplete) {
+            synchronized(roleRosterPublishLock) {
+                val currentExpected = activeRoleRequests[m.groupId]
+                if (currentExpected != null && currentExpected != m.requestId) return
+                val _ = dirtyRoleGroups.remove(m.groupId, m.requestId)
+                val _ = roleBuffers.remove(m.requestId)
+                val snapshot = synchronized(buf) { ArrayList(buf.entries.values) }
+                _groupRoles.update { it + (m.groupId to snapshot) }
+            }
+            cancelGroupRolesFlushIfIdle()
+        } else {
+            val currentExpected = activeRoleRequests[m.groupId]
+            if (currentExpected == null || currentExpected == m.requestId) {
+                dirtyRoleGroups[m.groupId] = m.requestId
+                scheduleGroupRolesFlush()
+            }
+        }
+    }
+
+    private fun scheduleGroupMembersFlush() {
+        if (!memberRosterFlushScheduled.compareAndSet(false, true)) return
+        synchronized(memberRosterFlushLock) {
+            if (!memberRosterFlushScheduled.get()) return
+            memberRosterFlushJob?.cancel()
+            memberRosterFlushJob = scope.launch {
+                delay(groupRosterFlushWindowMs)
+                flushPendingGroupMembers(fromScheduledJob = true)
+            }
+        }
+    }
+
+    private fun cancelGroupMembersFlushIfIdle() {
+        if (dirtyMemberGroups.isNotEmpty()) return
+        synchronized(memberRosterFlushLock) {
+            if (dirtyMemberGroups.isEmpty()) {
+                memberRosterFlushScheduled.set(false)
+                memberRosterFlushJob?.cancel()
+                memberRosterFlushJob = null
+            }
+        }
+    }
+
+    private fun flushPendingGroupMembers(fromScheduledJob: Boolean) {
+        synchronized(memberRosterFlushLock) {
+            if (fromScheduledJob && !memberRosterFlushScheduled.get()) return
+            memberRosterFlushScheduled.set(false)
+            if (!fromScheduledJob) {
+                memberRosterFlushJob?.cancel()
+            }
+            memberRosterFlushJob = null
+        }
+        if (dirtyMemberGroups.isEmpty()) return
+        val pending = dirtyMemberGroups.entries.map { it.key to it.value }
+        val pendingNames = ArrayList<UUID>()
+        for ((groupId, reqId) in pending) {
+            synchronized(memberRosterPublishLock) {
+                if (!dirtyMemberGroups.remove(groupId, reqId)) return@synchronized
+                val expected = activeMemberRequests[groupId]
+                if (expected != null && expected != reqId) return@synchronized
+                val buf = memberBuffers[reqId] ?: return@synchronized
+                val (snapshot, total) = synchronized(buf) {
+                    val membersSnapshot = ArrayList(buf.entries.values)
+                    val currentTotal = maxOf(buf.totalCount, membersSnapshot.size)
+                    if (buf.pendingNameRequests.isNotEmpty()) {
+                        val _ = pendingNames.addAll(buf.pendingNameRequests)
+                        buf.pendingNameRequests.clear()
+                    }
+                    membersSnapshot to currentTotal
+                }
+                _groupMembers.update {
+                    it + (
+                        groupId to GroupMembersState(
+                            groupId = groupId,
+                            totalCount = total,
+                            members = snapshot,
+                            loading = true,
+                            complete = false,
+                        )
+                        )
+                }
+            }
+        }
+        if (pendingNames.isNotEmpty()) {
+            requestNames(pendingNames)
+        }
+    }
+
+    private fun scheduleGroupRolesFlush() {
+        if (!roleRosterFlushScheduled.compareAndSet(false, true)) return
+        synchronized(roleRosterFlushLock) {
+            if (!roleRosterFlushScheduled.get()) return
+            roleRosterFlushJob?.cancel()
+            roleRosterFlushJob = scope.launch {
+                delay(groupRosterFlushWindowMs)
+                flushPendingGroupRoles(fromScheduledJob = true)
+            }
+        }
+    }
+
+    private fun cancelGroupRolesFlushIfIdle() {
+        if (dirtyRoleGroups.isNotEmpty()) return
+        synchronized(roleRosterFlushLock) {
+            if (dirtyRoleGroups.isEmpty()) {
+                roleRosterFlushScheduled.set(false)
+                roleRosterFlushJob?.cancel()
+                roleRosterFlushJob = null
+            }
+        }
+    }
+
+    private fun flushPendingGroupRoles(fromScheduledJob: Boolean) {
+        synchronized(roleRosterFlushLock) {
+            if (fromScheduledJob && !roleRosterFlushScheduled.get()) return
+            roleRosterFlushScheduled.set(false)
+            if (!fromScheduledJob) {
+                roleRosterFlushJob?.cancel()
+            }
+            roleRosterFlushJob = null
+        }
+        if (dirtyRoleGroups.isEmpty()) return
+        val pending = dirtyRoleGroups.entries.map { it.key to it.value }
+        for ((groupId, reqId) in pending) {
+            synchronized(roleRosterPublishLock) {
+                if (!dirtyRoleGroups.remove(groupId, reqId)) return@synchronized
+                val expected = activeRoleRequests[groupId]
+                if (expected != null && expected != reqId) return@synchronized
+                val buf = roleBuffers[reqId] ?: return@synchronized
+                val snapshot = synchronized(buf) { ArrayList(buf.entries.values) }
+                _groupRoles.update { it + (groupId to snapshot) }
+            }
+        }
+    }
+
+    /**
+     * Immediately publish any coalesced group member, group role, and group role-member snapshots
+     * and dispatch batched member name lookups. Invoked automatically on the coalescing window;
+     * also callable from deterministic unit tests.
+     */
+    fun flushPendingGroupRosters() {
+        flushPendingGroupMembers(fromScheduledJob = false)
+        flushPendingGroupRoles(fromScheduledJob = false)
+        groupAdmin.flushPendingRoleMembers()
+    }
+
+    private fun resetGroupRosterCoalescingState() {
+        synchronized(memberRosterFlushLock) {
+            memberRosterFlushScheduled.set(false)
+            memberRosterFlushJob?.cancel()
+            memberRosterFlushJob = null
+        }
+        synchronized(roleRosterFlushLock) {
+            roleRosterFlushScheduled.set(false)
+            roleRosterFlushJob?.cancel()
+            roleRosterFlushJob = null
+        }
+        synchronized(memberRosterPublishLock) {
+            dirtyMemberGroups.clear()
+            activeMemberRequests.clear()
+            memberBuffers.clear()
+            _groupMembers.value = emptyMap()
+        }
+        synchronized(roleRosterPublishLock) {
+            dirtyRoleGroups.clear()
+            activeRoleRequests.clear()
+            roleBuffers.clear()
+            _groupRoles.value = emptyMap()
+        }
+    }
+
     fun refreshBalance() {
         requireConnected()
         circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
@@ -23716,13 +23986,8 @@ class ViewerSession(
         _groupNoticeSummaries.value = emptyMap()
         _receivedGroupNotices.value = emptyList()
         _groupTitles.value = emptyMap()
-        _groupRoles.value = emptyMap()
-        _groupMembers.value = emptyMap()
         activeTitleRequests.clear()
-        activeMemberRequests.clear()
-        memberBuffers.clear()
-        activeRoleRequests.clear()
-        roleBuffers.clear()
+        resetGroupRosterCoalescingState()
         taskInventoriesBacking.clear()
         taskInventoryStatesBacking.clear()
         _taskInventories.value = emptyMap()
