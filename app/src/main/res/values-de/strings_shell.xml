@@ -257,6 +257,11 @@
     <string name="report_abuse_title">Missbrauch melden</string>
     <string name="service_action_mute_audio">Weltaudio stummschalten</string>
     <string name="service_action_unmute_audio">Weltaudio aktivieren</string>
+    <string name="service_live_update_chip_teleport">Telep…</string>
+    <string name="service_live_update_chip_voice">Sprache</string>
+    <string name="service_live_update_chip_voice_connecting">Sprach…</string>
+    <string name="service_live_update_chip_voice_listen_only">Zuhören</string>
+    <string name="service_live_update_chip_voice_muted">Stumm</string>
     <string name="service_status_audio_muted">Weltaudio stummgeschaltet</string>
     <string name="service_status_connected">Verbunden</string>
     <string name="service_status_connecting_grid">Verbinde mit Grid…</string>
@@ -648,6 +653,12 @@
     <string name="shell_update_retry">Erneut versuchen</string>
     <string name="shell_update_skip_version">Skip diese Version</string>
     <string name="shell_update_up_to_date">Sie sind auf der neuesten Version - v%1$s</string>
+    <string name="system_dialog_experience_allow">Zulassen</string>
+    <string name="system_dialog_experience_block">Blockieren</string>
+    <string name="system_dialog_experience_id_label">Erlebnis-ID: %1$s</string>
+    <string name="system_dialog_experience_ignore">Ignorieren</string>
+    <string name="system_dialog_experience_object_label">Objekt: %1$s</string>
+    <string name="system_dialog_experience_permission_explanation">Wenn Sie dieses Erlebnis zulassen, können dessen Skripte Ihren Avatar animieren, temporäre Objekte anlegen, Ihre Kamera steuern und Sie ohne erneute Nachfrage teleportieren.</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_friends">Freunde</string>
     <string name="tab_inventory">Inventar</string>

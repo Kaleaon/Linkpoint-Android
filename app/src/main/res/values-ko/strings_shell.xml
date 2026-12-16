@@ -252,6 +252,11 @@
     <string name="report_abuse_title">Abuse를 보고하십시오</string>
     <string name="service_action_mute_audio">월드 오디오 음소거</string>
     <string name="service_action_unmute_audio">월드 오디오 음소거 해제</string>
+    <string name="service_live_update_chip_teleport">텔레포트…</string>
+    <string name="service_live_update_chip_voice">음성</string>
+    <string name="service_live_update_chip_voice_connecting">음성…</string>
+    <string name="service_live_update_chip_voice_listen_only">듣기 전용</string>
+    <string name="service_live_update_chip_voice_muted">음소거</string>
     <string name="service_status_audio_muted">월드 오디오 음소거됨</string>
     <string name="service_status_connected">연결됨</string>
     <string name="service_status_connecting_grid">그리드에 연결 중…</string>
@@ -638,6 +643,12 @@
     <string name="shell_update_retry">다시 시도</string>
     <string name="shell_update_skip_version">이 버전의 건너뛰기</string>
     <string name="shell_update_up_to_date">최신 버전에 있습니다 — v%1$s</string>
+    <string name="system_dialog_experience_allow">허용</string>
+    <string name="system_dialog_experience_block">차단</string>
+    <string name="system_dialog_experience_id_label">경험 ID: %1$s</string>
+    <string name="system_dialog_experience_ignore">무시</string>
+    <string name="system_dialog_experience_object_label">오브젝트: %1$s</string>
+    <string name="system_dialog_experience_permission_explanation">이 경험을 허용하면 스크립트가 다시 묻지 않고 아바타 애니메이션, 임시 오브젝트 부착, 카메라 제어 및 텔레포트를 수행할 수 있습니다.</string>
     <string name="tab_chat">채팅</string>
     <string name="tab_friends">친구</string>
     <string name="tab_inventory">인벤토리</string>
