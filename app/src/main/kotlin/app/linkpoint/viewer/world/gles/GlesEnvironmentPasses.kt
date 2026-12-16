@@ -30,6 +30,7 @@ import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.blurHappySize
+import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.sunShadowsEnabled
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
@@ -1693,7 +1694,8 @@ internal class GlesHudPass(
                 for (i in m.faces.indices) {
                     val buf = m.faces[i]
                     val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
-                    val texId = GlesHudDrawPlanner.preloadTextureId(app) ?: continue
+                    val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                    val texId = GlesHudDrawPlanner.preloadTextureId(app, mediaId) ?: continue
                     if (!textures.isResidentFull(texId)) {
                         textures.enqueuePriority(
                             id = texId,
@@ -1738,6 +1740,7 @@ internal class GlesHudPass(
                 for (i in m.faces.indices) {
                     val buf = m.faces[i]
                     val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
+                    val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
                     candidates += GlesHudFaceCandidate(
                         orderIndex = orderIndex,
                         viewZ = viewZ,
@@ -1746,6 +1749,7 @@ internal class GlesHudPass(
                         appearance = app,
                         faceIndex = buf.faceIndex,
                         textureAnim = liveObj.textureAnim,
+                        mediaTextureId = mediaId,
                     )
                 }
             }
@@ -1755,7 +1759,7 @@ internal class GlesHudPass(
             candidates = candidates,
             whiteTextureId = textures.whiteTextureId,
             resolveTexture = { texId ->
-                textures.peekResident(texId) ?: textures.get(texId, highPriority = true)
+                textures.get(texId, highPriority = true)
             },
             elapsedSeconds = elapsedSeconds,
         )
@@ -1995,6 +1999,7 @@ internal data class GlesHudFaceCandidate<T>(
     val appearance: FaceAppearance?,
     val faceIndex: Int = 0,
     val textureAnim: TextureAnimParams? = null,
+    val mediaTextureId: UUID? = null,
 )
 
 internal data class GlesHudDrawCommand<T>(
@@ -2047,10 +2052,11 @@ internal object GlesHudDrawPlanner {
     private val DEFAULT_WHITE = floatArrayOf(1f, 1f, 1f, 1f)
     private val DEFAULT_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, DEFAULT_WHITE, 1f, 1f, 0f)
 
-    /** Returns the texture UUID to pre-upload for [app], skipping unset and invisible sentinel textures. */
-    fun preloadTextureId(app: FaceAppearance?): UUID? {
-        if (app?.hasTexture != true) return null
-        val texId = app.textureId
+    /** Returns the texture UUID to pre-upload for [app] / [mediaTextureId], skipping unset and invisible sentinel textures. */
+    fun preloadTextureId(app: FaceAppearance?, mediaTextureId: UUID? = null): UUID? {
+        val rawTexId = if (app?.hasTexture == true) app.textureId else null
+        val sanitizedMediaId = mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
+        val texId = effectiveBaseColorTexture(null, rawTexId, sanitizedMediaId) ?: return null
         return if (AvatarTextureSlots.isInvisibleTexture(texId)) null else texId
     }
 
@@ -2077,7 +2083,9 @@ internal object GlesHudDrawPlanner {
             }
             val c = app?.color ?: DEFAULT_WHITE
             if (c[3] < 0.01f) continue
-            val texId = if (app?.hasTexture == true) app.textureId else null
+            val rawTexId = if (app?.hasTexture == true) app.textureId else null
+            val sanitizedMediaId = candidate.mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
+            val texId = effectiveBaseColorTexture(null, rawTexId, sanitizedMediaId)
             if (AvatarTextureSlots.isInvisibleTexture(texId)) continue
             val tex = texId?.let(resolveTexture)
             if (tex?.isFullyTransparent == true) continue
