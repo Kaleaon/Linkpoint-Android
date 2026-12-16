@@ -146,8 +146,41 @@ class NotificationPermissionAndMissedVoiceCallTest {
         assertFalse(shouldShowIncomingVoiceCallNotification(null, doNotDisturb = false))
         assertFalse(shouldShowIncomingVoiceCallNotification(null, doNotDisturb = true))
 
-        assertTrue(shouldPostMissedVoiceCallNotification(doNotDisturb = false))
-        assertFalse(shouldPostMissedVoiceCallNotification(doNotDisturb = true))
+        assertTrue(
+            shouldPostMissedVoiceCallNotification(
+                doNotDisturb = false,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = false,
+            ),
+        )
+        assertFalse(
+            shouldPostMissedVoiceCallNotification(
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = false,
+            ),
+        )
+        assertFalse(
+            shouldPostMissedVoiceCallNotification(
+                doNotDisturb = false,
+                notifyIncomingVoiceCalls = false,
+                appInForeground = false,
+            ),
+        )
+        assertFalse(
+            shouldPostMissedVoiceCallNotification(
+                doNotDisturb = false,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = true,
+            ),
+        )
+        assertFalse(
+            shouldPostMissedVoiceCallNotification(
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = false,
+                appInForeground = true,
+            ),
+        )
     }
 
     @Test

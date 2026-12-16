@@ -267,6 +267,31 @@ internal class ViewerHostSettingsBackupController(
                 )
             }
         }
+        val defaultRingtoneUri = runCatching {
+            android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)?.toString()
+        }.getOrNull()
+        val previousVoiceTone = normalizeNotificationToneUri(
+            toneUri = host.incomingVoiceCallRingtoneUri.value,
+            systemDefaultUri = defaultRingtoneUri,
+        )
+        val reloadedVoiceTone = normalizeNotificationToneUri(
+            toneUri = prefs.incomingVoiceCallRingtoneUri,
+            systemDefaultUri = defaultRingtoneUri,
+        )
+        host.incomingVoiceCallRingtoneUri.value = reloadedVoiceTone
+        if (previousVoiceTone != reloadedVoiceTone) {
+            val previousRevision = host.incomingVoiceCallChannelRevision.value
+                .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+            val nextRevision = previousRevision + 1
+            prefs.incomingVoiceCallChannelRevision = nextRevision
+            host.incomingVoiceCallChannelRevision.value = nextRevision
+            val _ = app.linkpoint.viewer.voice.VoiceCallNotifications.rotateIncomingCallChannel(
+                context = host.app,
+                previousRevision = previousRevision,
+                newRevision = nextRevision,
+                toneUri = reloadedVoiceTone,
+            )
+        }
     }
 
     fun exportSettingsBackupJson(

@@ -15,10 +15,12 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -62,6 +64,7 @@ class ForegroundAlertRouterTest {
         val scriptPermissions = MutableStateFlow(initialScriptPermissions)
         val paymentNotices = MutableStateFlow(initialPaymentNotices)
         val groupNotices = MutableStateFlow(initialGroupNotices)
+        val scriptTeleportRequests = MutableSharedFlow<ScriptTeleportRequestEvent>(extraBufferCapacity = 8)
         val played = mutableListOf<SoundCall>()
         val playedChannels = mutableListOf<AlertBackgroundChannel?>()
 
@@ -75,6 +78,7 @@ class ForegroundAlertRouterTest {
             scriptPermissions = scriptPermissions,
             paymentNotices = paymentNotices,
             groupNotices = groupNotices,
+            scriptTeleportRequests = scriptTeleportRequests,
             playSound = { effect, senderId, respectDnd, channel, cooldownBucket ->
                 val allowed = policy?.shouldPlay(
                     effect = effect,
@@ -583,5 +587,38 @@ class ForegroundAlertRouterTest {
         assertEquals(4, fixture.played.size)
         assertEquals(UiSoundEffect.KEYWORD_ALERT, fixture.played[2].effect)
         assertEquals(UiSoundEffect.ALERT, fixture.played[3].effect)
+    }
+
+    @Test
+    fun `live script teleport requests emit ALERT on WORLD_ALERTS and respect Do Not Disturb`() = runTest {
+        var now = 10_000L
+        val policy = UiSoundPolicy(clockMs = { now })
+        val fixture = RouterFixture(
+            scope = this,
+            policy = policy,
+        )
+        fixture.router.start()
+        runCurrent()
+
+        val request = ScriptTeleportRequestEvent(
+            objectName = "Teleporter Pad",
+            simName = "Ahern",
+            x = 128,
+            y = 128,
+            z = 24,
+        )
+        assertTrue(fixture.scriptTeleportRequests.tryEmit(request))
+        runCurrent()
+
+        assertEquals(listOf(SoundCall(UiSoundEffect.ALERT, null, true)), fixture.played)
+        assertEquals(listOf(AlertBackgroundChannel.WORLD_ALERTS), fixture.playedChannels)
+
+        // Do Not Disturb suppresses foreground script teleport request chime.
+        now += 5_000L
+        fixture.doNotDisturb.value = true
+        assertTrue(fixture.scriptTeleportRequests.tryEmit(request.copy(objectName = "Second Pad")))
+        runCurrent()
+
+        assertEquals(1, fixture.played.size)
     }
 }

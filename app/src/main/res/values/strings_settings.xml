@@ -757,6 +757,8 @@
     <string name="sound_notif_channel_private_im_desc">Direct and object IMs</string>
     <string name="sound_notif_channel_private_im_title">Private IMs</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · Tone: %2$s</string>
+    <string name="sound_notif_channel_voice_incoming_call_desc">Incoming voice call ringtone (in-app and background)</string>
+    <string name="sound_notif_channel_voice_incoming_call_title">Incoming Voice Calls</string>
     <string name="sound_notif_channel_world_alerts_desc">Lures, friend requests, dialogs</string>
     <string name="sound_notif_channel_world_alerts_title">World Alerts</string>
     <string name="sound_notif_choose_tone">Choose Tone</string>

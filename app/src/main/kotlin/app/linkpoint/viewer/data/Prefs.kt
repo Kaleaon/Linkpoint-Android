@@ -584,6 +584,8 @@ class Prefs(
         internal const val KEY_RADAR_ALERT_SOUND = "radar_alert_sound"
         internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
+        const val INCOMING_VOICE_CALL_TONE_CHANNEL_ID = "voice_incoming_call"
+        const val DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION = 2
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
         internal const val KEY_KEYWORD_ALERTS_ENABLED = "keyword_alerts_enabled"
         internal const val KEY_KEYWORD_ALERTS_LIST = "keyword_alerts_list"
@@ -1516,6 +1518,36 @@ class Prefs(
     fun setNotificationChannelRevision(channelId: String, revision: Int) {
         sp.edit { putInt("$KEY_NOTIFY_REVISION_PREFIX$channelId", revision.coerceAtLeast(1)) }
     }
+
+    /**
+     * Tri-state incoming voice call ringtone URI (`null` = system default `TYPE_RINGTONE`,
+     * [NOTIFICATION_TONE_SILENT] = silent, or custom URI string).
+     * Stored under `notify_tone_voice_incoming_call` so settings backup/restore covers it via
+     * [KEY_NOTIFY_TONE_PREFIX].
+     */
+    var incomingVoiceCallRingtoneUri: String?
+        get() = notificationToneUri(INCOMING_VOICE_CALL_TONE_CHANNEL_ID)
+        set(v) = setNotificationToneUri(INCOMING_VOICE_CALL_TONE_CHANNEL_ID, v)
+
+    /**
+     * Device-local active Android `NotificationChannel` revision counter for incoming voice calls
+     * (`voice_incoming_call_v<revision>`), defaulting to `2` to match `voice_incoming_call_v2`.
+     * Stored under `notify_channel_rev_voice_incoming_call` and excluded from backup via
+     * [KEY_NOTIFY_REVISION_PREFIX].
+     */
+    var incomingVoiceCallChannelRevision: Int
+        get() = sp.getInt(
+            "$KEY_NOTIFY_REVISION_PREFIX$INCOMING_VOICE_CALL_TONE_CHANNEL_ID",
+            DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION,
+        ).coerceAtLeast(DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION)
+        set(v) {
+            sp.edit {
+                putInt(
+                    "$KEY_NOTIFY_REVISION_PREFIX$INCOMING_VOICE_CALL_TONE_CHANNEL_ID",
+                    v.coerceAtLeast(DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION),
+                )
+            }
+        }
 
     /** Publish Android Conversation Shortcuts and BubbleMetadata for Private IM and Group Chat notifications (API 30+). */
     var notifyChatBubbles: Boolean
