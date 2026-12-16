@@ -7,6 +7,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -14,21 +15,26 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.HudOption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -471,5 +477,167 @@ class SharedMediaSheetAccessibilityComposeTest {
 
         assertNull(SharedMediaLogic.findFirstLinksetMediaFace(scene, 710L))
         assertNull(SharedMediaLogic.findFirstLinksetMediaFace(scene, 999L))
+    }
+
+    @Test
+    fun buildHudMenuMediaPickHitTransformsCenterUvFromFaceTextureEntry() {
+        val defaultAppearance = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            offsetU = 0f,
+            offsetV = 0f,
+            rotation = 0f,
+        )
+        val transformedFace = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 2.5f,
+            repeatV = 0.5f,
+            glow = 0f,
+            offsetU = 0.25f,
+            offsetV = -0.15f,
+            rotation = 0.75f,
+        )
+        val textures = TextureEntry(
+            default = defaultAppearance,
+            faces = mapOf(2 to transformedFace),
+        )
+        val primWithTextures = SimObject(
+            localId = 800L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            textures = textures,
+        )
+
+        val identityHit = SharedMediaLogic.buildHudMenuMediaPickHit(primWithTextures, faceIndex = 0)
+        assertEquals(Vec3(0.5f, 0.5f, 0f), identityHit.st)
+        assertEquals(Vec3(0.5f, 0.5f, 0f), identityHit.uv)
+
+        val transformedHit = SharedMediaLogic.buildHudMenuMediaPickHit(primWithTextures, faceIndex = 2)
+        val expectedUv = HudLayout.stCoords(0.5f, 0.5f, transformedFace)
+        assertEquals(2, transformedHit.faceIndex)
+        assertEquals(Vec3(0.5f, 0.5f, 0f), transformedHit.st)
+        assertEquals(expectedUv.x, transformedHit.uv.x, 1e-6f)
+        assertEquals(expectedUv.y, transformedHit.uv.y, 1e-6f)
+        assertEquals(expectedUv.z, transformedHit.uv.z, 1e-6f)
+
+        val primWithoutTextures = SimObject(
+            localId = 801L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            textures = null,
+        )
+        val fallbackHit = SharedMediaLogic.buildHudMenuMediaPickHit(primWithoutTextures, faceIndex = 1)
+        assertEquals(Vec3(0.5f, 0.5f, 0f), fallbackHit.st)
+        assertEquals(Vec3(0.5f, 0.5f, 0f), fallbackHit.uv)
+    }
+
+    @Test
+    fun hudMenuDropdownReactsToLateArrivingMediaAndBuildsTransformedUvPickHit() {
+        val scene = SceneStore()
+        val rootId = 900L
+        val childFullId = UUID.randomUUID()
+        val transformedFace = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 2f,
+            repeatV = 3f,
+            glow = 0f,
+            offsetU = 0.2f,
+            offsetV = -0.1f,
+            rotation = 0.5f,
+        )
+        val defaultFace = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val hudRoot = SimObject(
+            localId = rootId,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+        )
+        val hudChild = SimObject(
+            localId = 901L,
+            fullId = childFullId,
+            parentId = rootId,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(default = defaultFace, faces = mapOf(1 to transformedFace)),
+        )
+        scene.putForTest(hudRoot)
+        scene.putForTest(hudChild)
+
+        val wornHuds = listOf(
+            HudOption(
+                localId = rootId,
+                pointId = AttachmentPoint.HUD_TOP_LEFT,
+                label = "Wardrobe HUD",
+                pointName = "HUD Top Left",
+                fullId = hudRoot.fullId,
+            ),
+        )
+        var capturedHit: PickHit? = null
+        var capturedFace = -1
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldHudMenuDropdown(
+                    expanded = true,
+                    onDismissRequest = {},
+                    scene = scene,
+                    wornHuds = wornHuds,
+                    visibleHudIds = setOf(rootId),
+                    onShowAll = {},
+                    onHideAll = {},
+                    onOpenLayoutSettings = {},
+                    onToggleHud = {},
+                    onOpenHudMedia = { _, faceIndex, hit ->
+                        capturedFace = faceIndex
+                        capturedHit = hit
+                    },
+                    onAdjustHud = {},
+                    onDetachHud = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_media_$rootId").assertDoesNotExist()
+
+        // Media metadata arrives asynchronously while the HUD menu is already open.
+        val lateMedia = MediaEntry(
+            homeUrl = "https://example.com/hud-media",
+            currentUrl = "https://example.com/hud-media",
+            firstClickInteract = true,
+        )
+        scene.applyObjectMedia(
+            fullId = childFullId,
+            entries = listOf(null, lateMedia),
+            version = "x-mv:0000000001/$childFullId",
+        )
+        composeRule.waitForIdle()
+
+        val mediaButton = composeRule.onNodeWithTag("world_hud_media_$rootId")
+        val _ = mediaButton.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = mediaButton.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, capturedFace)
+        assertNotNull(capturedHit)
+        val hit = capturedHit!!
+        val expectedUv = HudLayout.stCoords(0.5f, 0.5f, transformedFace)
+        assertEquals(901L, hit.obj.localId)
+        assertEquals(1, hit.faceIndex)
+        assertEquals(Vec3(0.5f, 0.5f, 0f), hit.st)
+        assertEquals(expectedUv.x, hit.uv.x, 1e-6f)
+        assertEquals(expectedUv.y, hit.uv.y, 1e-6f)
+        assertEquals(expectedUv.z, hit.uv.z, 1e-6f)
     }
 }

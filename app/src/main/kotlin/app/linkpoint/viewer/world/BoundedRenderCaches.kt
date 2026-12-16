@@ -304,6 +304,8 @@ internal class ActiveRenderEngineRegistry {
         engine.updateDeviceTier(tier)
         return true
     }
+
+    fun currentCameraEyePosition(): app.linkpoint.core.scene.Vec3? = (current() as? WorldRenderEngine)?.currentEyePosition()
 }
 
 /**
@@ -639,4 +641,42 @@ internal class BoundedMaterialCache<K, MI>(
             onEvict(k, v)
         }
     }
+}
+
+/**
+ * Recompute [MemoryBudgetProfile] for [nextTier] while preserving the active heap, RAM, low-RAM,
+ * and VRAM budget inputs from [current].
+ */
+internal fun recomputeMemoryBudgetForDeviceTier(
+    current: MemoryBudgetProfile,
+    nextTier: DeviceTier,
+): MemoryBudgetProfile = MemoryBudgetProfile.forDevice(
+    maxHeapBytes = current.maxHeapBytes,
+    totalDeviceRamBytes = current.totalDeviceRamBytes,
+    vramBudgetMb = current.vramBudgetMb,
+    isLowRamDevice = current.isLowRamDevice,
+    deviceTier = nextTier,
+)
+
+/**
+ * Resize and sweep all four GPU geometry caches to [budget] while keeping every resource in
+ * [activeEntries] alive.
+ */
+internal fun <KP, KM, KR, KS, F> resizeAndSweepGpuGeometryCaches(
+    budget: MemoryBudgetProfile,
+    primCache: BoundedGpuGeometryCache<KP, F>,
+    meshCache: BoundedGpuGeometryCache<KM, F>,
+    riggedMeshCache: BoundedGpuGeometryCache<KR, F>,
+    sculptCache: BoundedGpuGeometryCache<KS, F>,
+    activeEntries: Set<F>,
+    destroyEntry: (F) -> Unit,
+) {
+    primCache.resize(budget.gpuPrimCacheEntries, budget.gpuPrimCacheBytes, activeEntries)
+    meshCache.resize(budget.gpuMeshCacheEntries, budget.gpuMeshCacheBytes, activeEntries)
+    riggedMeshCache.resize(budget.gpuRiggedMeshCacheEntries, budget.gpuRiggedMeshCacheBytes, activeEntries)
+    sculptCache.resize(budget.gpuSculptCacheEntries, budget.gpuSculptCacheBytes, activeEntries)
+    val _ = primCache.sweepPending(activeEntries, destroyEntry)
+    val _ = meshCache.sweepPending(activeEntries, destroyEntry)
+    val _ = riggedMeshCache.sweepPending(activeEntries, destroyEntry)
+    val _ = sculptCache.sweepPending(activeEntries, destroyEntry)
 }
