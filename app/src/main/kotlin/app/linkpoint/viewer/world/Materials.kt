@@ -1414,7 +1414,7 @@ class Materials(
     }
 
     /**
-     * Resize all four Filament [MaterialInstance] caches to match a new [app.linkpoint.viewer.world.shared.RenderMemoryBudget]
+     * Resize all four Filament [MaterialInstance] caches to match a new [app.linkpoint.viewer.MemoryBudgetProfile]
      * and retire excess oldest instances for safe reclamation by [reclaimUnusedRetired].
      *
      * Must be invoked on the Filament render thread.
