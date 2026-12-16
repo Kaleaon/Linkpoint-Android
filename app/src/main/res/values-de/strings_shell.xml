@@ -228,6 +228,11 @@
     <string name="report_abuse_title">Missbrauch melden</string>
     <string name="service_action_mute_audio">Weltaudio stummschalten</string>
     <string name="service_action_unmute_audio">Weltaudio aktivieren</string>
+    <string name="service_live_update_chip_teleport">Telep…</string>
+    <string name="service_live_update_chip_voice">Sprache</string>
+    <string name="service_live_update_chip_voice_connecting">Sprach…</string>
+    <string name="service_live_update_chip_voice_listen_only">Zuhören</string>
+    <string name="service_live_update_chip_voice_muted">Stumm</string>
     <string name="service_status_audio_muted">Weltaudio stummgeschaltet</string>
     <string name="service_status_connected">Verbunden</string>
     <string name="service_status_connecting_grid">Verbinde mit Grid…</string>

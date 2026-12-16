@@ -248,6 +248,11 @@
     <string name="report_abuse_title">الإساءات</string>
     <string name="service_action_mute_audio">كتم صوت العالم</string>
     <string name="service_action_unmute_audio">إلغاء كتم صوت العالم</string>
+    <string name="service_live_update_chip_teleport">انتقال…</string>
+    <string name="service_live_update_chip_voice">صوت</string>
+    <string name="service_live_update_chip_voice_connecting">صوت…</string>
+    <string name="service_live_update_chip_voice_listen_only">استماع</string>
+    <string name="service_live_update_chip_voice_muted">مكتوم</string>
     <string name="service_status_audio_muted">صوت العالم مكتوم</string>
     <string name="service_status_connected">متصل</string>
     <string name="service_status_connecting_grid">جارٍ الاتصال بالشبكة…</string>

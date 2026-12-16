@@ -647,6 +647,7 @@
     <string name="world_phototools_atmosphere_aurora">Атмосфера и сияние</string>
     <string name="world_phototools_aurora_dynamic_weather">Динамическая погода Aurora</string>
     <string name="world_phototools_bloom_strength">Сила свечения (Bloom)</string>
+    <string name="world_phototools_camera_preset_name">Название пресета камеры</string>
     <string name="world_phototools_camera_roll">Крен камеры</string>
     <string name="world_phototools_cinematic_look_studio">Кинообраз и студия</string>
     <string name="world_phototools_delete_look">Удалить образ</string>
@@ -659,6 +660,7 @@
     <string name="world_phototools_lightning_activity">Активность молний</string>
     <string name="world_phototools_look_name">Название образа</string>
     <string name="world_phototools_midtones">Средние тона</string>
+    <string name="world_phototools_overwrite_preset">Перезаписать пресет</string>
     <string name="world_phototools_precipitation_intensity">Интенсивность осадков</string>
     <string name="world_phototools_quality_aa_label">Сглаживание</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA и SSR приостановлены при активной экономии батареи.</string>

@@ -628,6 +628,7 @@
     <string name="world_phototools_atmosphere_aurora">Atmosphere &amp; Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Aurora Dynamic Weather</string>
     <string name="world_phototools_bloom_strength">Bloom Strength</string>
+    <string name="world_phototools_camera_preset_name">Camera Preset Name</string>
     <string name="world_phototools_camera_roll">Camera Roll</string>
     <string name="world_phototools_cinematic_look_studio">Cinematic Look &amp; Studio</string>
     <string name="world_phototools_delete_look">Delete Look</string>
@@ -640,6 +641,7 @@
     <string name="world_phototools_lightning_activity">Lightning Activity</string>
     <string name="world_phototools_look_name">Look Name</string>
     <string name="world_phototools_midtones">Midtones</string>
+    <string name="world_phototools_overwrite_preset">Overwrite Preset</string>
     <string name="world_phototools_precipitation_intensity">Precipitation Intensity</string>
     <string name="world_phototools_quality_aa_label">Anti-Aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>

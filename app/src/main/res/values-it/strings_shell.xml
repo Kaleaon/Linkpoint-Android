@@ -233,6 +233,11 @@
     <string name="report_abuse_title">Segnala abuso</string>
     <string name="service_action_mute_audio">Silenzia audio del mondo</string>
     <string name="service_action_unmute_audio">Riattiva audio del mondo</string>
+    <string name="service_live_update_chip_teleport">Telep…</string>
+    <string name="service_live_update_chip_voice">Voce</string>
+    <string name="service_live_update_chip_voice_connecting">Voce…</string>
+    <string name="service_live_update_chip_voice_listen_only">Ascolta</string>
+    <string name="service_live_update_chip_voice_muted">Muto</string>
     <string name="service_status_audio_muted">Audio del mondo silenziato</string>
     <string name="service_status_connected">Connesso</string>
     <string name="service_status_connecting_grid">Connessione alla grid…</string>

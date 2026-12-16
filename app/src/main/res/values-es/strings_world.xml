@@ -637,6 +637,7 @@
     <string name="world_phototools_atmosphere_aurora">Atmósfera y aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Tiempo dinámico de Aurora</string>
     <string name="world_phototools_bloom_strength">Intensidad de resplandor</string>
+    <string name="world_phototools_camera_preset_name">Nombre del preajuste de cámara</string>
     <string name="world_phototools_camera_roll">Cámara Roll</string>
     <string name="world_phototools_cinematic_look_studio">Aspecto cinematográfico y estudio</string>
     <string name="world_phototools_delete_look">Eliminar estilo</string>
@@ -649,6 +650,7 @@
     <string name="world_phototools_lightning_activity">Actividad de relámpago</string>
     <string name="world_phototools_look_name">Nombre del estilo</string>
     <string name="world_phototools_midtones">Medios tonos</string>
+    <string name="world_phototools_overwrite_preset">Sobrescribir preajuste</string>
     <string name="world_phototools_precipitation_intensity">Precipitación Intensidad</string>
     <string name="world_phototools_quality_aa_label">Antialiasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA y SSR se detienen mientras que el Guardabosques está activo.</string>

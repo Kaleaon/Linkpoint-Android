@@ -617,6 +617,7 @@
     <string name="world_phototools_atmosphere_aurora">대기권 &amp; 오로라</string>
     <string name="world_phototools_aurora_dynamic_weather">오로라 동적인 날씨</string>
     <string name="world_phototools_bloom_strength">Bloom 강도</string>
+    <string name="world_phototools_camera_preset_name">카메라 프리셋 이름</string>
     <string name="world_phototools_camera_roll">카메라 롤</string>
     <string name="world_phototools_cinematic_look_studio">영화 보기 &amp; 스튜디오</string>
     <string name="world_phototools_delete_look">룩 삭제</string>
@@ -629,6 +630,7 @@
     <string name="world_phototools_lightning_activity">Lightning 활동</string>
     <string name="world_phototools_look_name">룩 이름</string>
     <string name="world_phototools_midtones">중간 톤</string>
+    <string name="world_phototools_overwrite_preset">프리셋 덮어쓰기</string>
     <string name="world_phototools_precipitation_intensity">감사의 인사</string>
     <string name="world_phototools_quality_aa_label">안티 - 알로이징</string>
     <string name="world_phototools_quality_battery_saver_note">배터리 절약 모드가 활성화되어 있는 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
