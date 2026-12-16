@@ -60,8 +60,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import java.util.UUID
 
 internal enum class PostDisconnectChatTab {
@@ -449,6 +451,7 @@ private fun PostDisconnectTabButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
     val bgColor = if (selected) cs.primaryContainer.copy(alpha = 0.22f) else Color.Transparent
     val border = if (selected) BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)) else null
     val contentColor = if (selected) cs.primary else cs.onSurfaceVariant
@@ -464,7 +467,12 @@ private fun PostDisconnectTabButton(
             .selectable(
                 selected = selected,
                 role = Role.Tab,
-                onClick = onClick,
+                onClick = {
+                    if (!selected) {
+                        performUiAudio(UiInteractionSound.TAB_SWITCH)
+                    }
+                    onClick()
+                },
             )
             .testTag(testTag),
     ) {

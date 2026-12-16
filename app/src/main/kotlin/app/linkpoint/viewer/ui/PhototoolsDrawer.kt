@@ -278,6 +278,7 @@ fun PhototoolsDrawer(
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
+        playCloseSound = false,
         modifier = modifier.testTag("phototools_drawer"),
     ) {
         Column(

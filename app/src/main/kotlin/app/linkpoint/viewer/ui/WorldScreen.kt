@@ -211,6 +211,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
@@ -290,6 +291,40 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
     AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
+}
+
+@Composable
+internal fun WorldZenToggleButton(
+    zenMode: Boolean,
+    onToggleZen: () -> Unit,
+    modifier: Modifier = Modifier,
+    hapticsEnabled: Boolean = true,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val hostWindowView = LocalView.current
+    val performUiAudio = rememberUiAudioPerformer()
+    FilledTonalIconButton(
+        onClick = {
+            val nextZen = !zenMode
+            LinkpointHaptics.performToggle(hostWindowView, nextZen, hapticsEnabled)
+            LinkpointUiAudio.performToggle(performUiAudio, nextZen)
+            onToggleZen()
+        },
+        shape = look.buttonShape,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = cs.surface.copy(alpha = 0.78f),
+            contentColor = cs.onSurface,
+        ),
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), look.buttonShape),
+    ) {
+        Icon(
+            imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+            contentDescription = if (zenMode) "Exit Zen 3D mode" else "Enter Zen 3D mode",
+        )
+    }
 }
 
 @Composable
@@ -2680,26 +2715,12 @@ fun WorldScreen(
                             testTagName = "world_zen_notifications_button",
                         )
                     }
-                    FilledTonalIconButton(
-                        onClick = {
-                            LinkpointHaptics.performToggle(hostWindowView, !zenMode, hapticsEnabled)
-                            onToggleZen()
-                        },
-                        shape = look.buttonShape,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.surface.copy(alpha = 0.78f),
-                            contentColor = cs.onSurface,
-                        ),
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), look.buttonShape)
-                            .testTag("world_zen_toggle"),
-                    ) {
-                        Icon(
-                            imageVector = if (zenMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                            contentDescription = if (zenMode) "Exit Zen 3D mode" else "Enter Zen 3D mode",
-                        )
-                    }
+                    WorldZenToggleButton(
+                        zenMode = zenMode,
+                        hapticsEnabled = hapticsEnabled,
+                        onToggleZen = onToggleZen,
+                        modifier = Modifier.testTag("world_zen_toggle"),
+                    )
                 }
 
                 // Non-interactive safe-margin guide when adjusting a 3D HUD attachment
