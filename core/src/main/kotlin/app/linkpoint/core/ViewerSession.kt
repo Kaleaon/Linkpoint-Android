@@ -11664,7 +11664,7 @@ class ViewerSession(
         val hashId: UUID,
         val layer: BakedTextureLayer,
         val emptyBom: Boolean = false,
-        val preservePrior: Boolean = false,
+        val clearToDefault: Boolean = false,
         val uploadedId: UUID? = null,
     )
 
@@ -11872,7 +11872,7 @@ class ViewerSession(
                         }
 
                         var emptyBom = false
-                        var preservePrior = false
+                        var clearToDefault = false
                         val j2kBytes: ByteArray? = cpuCompositeSemaphore.withPermit {
                             currentCoroutineContext().ensureActive()
                             val collection = assembleWearableLayerInputs(
@@ -11898,7 +11898,7 @@ class ViewerSession(
 
                                     collection.inputs.isEmpty() -> {
                                         // Never composite or upload flat 256x256 baseRgba placeholders when no textures contributed.
-                                        preservePrior = true
+                                        clearToDefault = true
                                         null
                                     }
 
@@ -11912,7 +11912,7 @@ class ViewerSession(
                                 hashId = pending.hashId,
                                 layer = layer,
                                 emptyBom = emptyBom,
-                                preservePrior = preservePrior,
+                                clearToDefault = clearToDefault,
                                 uploadedId = null,
                             )
                         } else {
@@ -11969,9 +11969,9 @@ class ViewerSession(
                 resolvedBaked[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
                 lastBakedTextures[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
                 lastBakeCacheHashes[bakeIdx] = hashId
-            } else if (outcome.preservePrior) {
-                preservePriorBaked(layer)
-                lastBakeCacheHashes[bakeIdx] = hashId
+            } else if (outcome.clearToDefault) {
+                lastBakedTextures.remove(bakeIdx)
+                lastBakeCacheHashes.remove(bakeIdx)
             } else if (outcome.uploadedId != null) {
                 resolvedBaked[bakeIdx] = outcome.uploadedId
                 lastBakedTextures[bakeIdx] = outcome.uploadedId
