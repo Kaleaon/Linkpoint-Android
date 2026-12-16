@@ -9,6 +9,7 @@ import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.viewer.MemoryTrimTier
@@ -38,6 +39,19 @@ internal class GlesTexture(
 /** Pure-JVM upload plan for a compressed GLES 2D texture mip chain. */
 internal data class GlesCompressedUploadPlan(
     val levelsToUpload: Int,
+    val wrapMode: Int,
+    val useMipmapFilter: Boolean,
+    val maxLevelToSet: Int?,
+)
+
+/** Pure-JVM upload plan for a pre-renormalized tangent-space normal mip chain (RG8 or RGBA8). */
+internal data class GlesNormalMipUploadPlan(
+    val startLevel: Int,
+    val levelsToUpload: Int,
+    val uploadWidth: Int,
+    val uploadHeight: Int,
+    val isRg8: Boolean,
+    val bytesPerPixel: Int,
     val wrapMode: Int,
     val useMipmapFilter: Boolean,
     val maxLevelToSet: Int?,
@@ -172,20 +186,20 @@ internal class GlesTextureCache(
         }
         val effectiveCap = fetcher.maxDimension
         val _ = sharedPool?.purgeTexturesWhere {
-            !supportsFormat(compressionProfile, it.pixelFormat) ||
+            !supportsFormat(compressionProfile, it.pixelFormat, isEs3 = isEs3) ||
                 maxOf(it.width, it.height) > this.maxTextureSize ||
                 (effectiveCap < prevCap && (maxOf(it.width, it.height) > effectiveCap || it.targetMaxDimension > effectiveCap))
         }
     }
 
-    internal fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format)
+    internal fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format, isEs3 = isEs3)
 
     internal fun isTopDownGlId(glId: Int): Boolean = glId != 0 && glId in topDownGlIds
 
     private val backend = object : TextureCacheBackend<GlesTexture> {
         override fun isPreviewMip(texture: GlesTexture): Boolean = texture.isPreviewMip
         override fun targetMaxDimension(texture: GlesTexture): Int = texture.targetMaxDimension
-        override fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format)
+        override fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format, isEs3 = isEs3)
         override fun isValid(texture: GlesTexture): Boolean = texture.glId != 0
         override fun estimateBytes(data: TextureData): Long = estimatedGlBytes(data)
         override fun estimateBytes(
@@ -194,7 +208,13 @@ internal class GlesTextureCache(
             allowCompactRgb565: Boolean,
         ): Long = estimatedGlBytes(data, allowCompactRgb565)
 
-        override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): GlesTexture = uploadOverride?.invoke(id, data) ?: uploadTexture(id, data, allowCompactRgb565 = true)
+        override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): GlesTexture {
+            val uploaded = uploadOverride?.invoke(id, data) ?: uploadTexture(id, data, allowCompactRgb565 = true)
+            if (uploaded.glId != 0 && uploaded.isTopDown) {
+                val _ = topDownGlIds.add(uploaded.glId)
+            }
+            return uploaded
+        }
 
         override fun upload(
             id: UUID,
@@ -202,7 +222,13 @@ internal class GlesTextureCache(
             entry: SharedTextureEntry?,
             colorSpace: TextureColorSpace,
             allowCompactRgb565: Boolean,
-        ): GlesTexture = uploadOverride?.invoke(id, data) ?: uploadTexture(id, data, allowCompactRgb565)
+        ): GlesTexture {
+            val uploaded = uploadOverride?.invoke(id, data) ?: uploadTexture(id, data, allowCompactRgb565)
+            if (uploaded.glId != 0 && uploaded.isTopDown) {
+                val _ = topDownGlIds.add(uploaded.glId)
+            }
+            return uploaded
+        }
         override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GlesTexture = createGlMediaTexture(width, height, backgroundColorArgb)
 
         override fun uploadMediaSubRect(texture: GlesTexture, frame: MediaFrame) {
@@ -333,6 +359,7 @@ internal class GlesTextureCache(
         targetMaxDimension: Int = fetcher.maxDimension,
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
         allowCompactRgb565: Boolean = true,
+        usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ) {
         coordinator.enqueuePriorityLocal(
             id = id,
@@ -341,6 +368,7 @@ internal class GlesTextureCache(
             targetMaxDimension = targetMaxDimension,
             highPriority = highPriority,
             allowCompactRgb565 = allowCompactRgb565,
+            usage = usage,
         )
         sharedPool?.requestTextureAsync(
             fetcher = fetcher,
@@ -350,6 +378,7 @@ internal class GlesTextureCache(
             targetMaxDimension = targetMaxDimension,
             highPriority = highPriority,
             enqueueGpuUploadIfPooled = false,
+            usage = usage,
         )
     }
 
@@ -369,12 +398,16 @@ internal class GlesTextureCache(
         id: UUID,
         @Suppress("UNUSED_PARAMETER") colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
         allowCompactRgb565: Boolean = true,
-    ) = coordinator.recordHint(id, TextureColorSpace.LINEAR, allowCompactRgb565)
+        usage: TextureUsage = TextureUsage.LINEAR_DATA,
+    ) = coordinator.recordHint(id, TextureColorSpace.LINEAR, allowCompactRgb565, usage)
 
     /** Warm already-decoded predictive preview mipmaps onto GL strictly within spare preload budget. */
     fun warmReadyPrefetches(maxItems: Int = MAX_PRELOAD_UPLOADS_PER_FRAME): Int = coordinator.warmReadyPrefetches(maxItems, TextureColorSpace.LINEAR)
 
-    fun peekResident(id: UUID): GlesTexture? = coordinator.peekResident(id)
+    fun peekResident(
+        id: UUID,
+        usage: TextureUsage = TextureUsage.LINEAR_DATA,
+    ): GlesTexture? = coordinator.peekResident(id, TextureColorSpace.LINEAR, usage)
 
     /** True when this texture is already resident on GL at full resolution (not a preview mip). Thread-safe. */
     fun isResidentFull(id: UUID): Boolean = coordinator.isResidentFull(id)
@@ -403,18 +436,21 @@ internal class GlesTextureCache(
         highPriority: Boolean = false,
         targetMaxDimension: Int = fetcher.maxDimension,
         allowCompactRgb565: Boolean = true,
+        usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ): GlesTexture? = coordinator.get(
         id = id,
         highPriority = highPriority,
         targetMaxDimension = targetMaxDimension,
         allowCompactRgb565 = allowCompactRgb565,
+        usage = usage,
     )
 
     private fun shouldUseCompactRgb565(
         d: TextureData,
         allowCompactRgb565: Boolean = true,
     ): Boolean = preferCompactOpaqueRgb565 && allowCompactRgb565 && !d.hasAlpha && !d.isPreviewMip && !d.isFullyTransparent &&
-        !d.pixelFormat.isCompressed && d.levels.isNotEmpty() &&
+        d.pixelFormat == TexturePixelFormat.RGBA8 && d.usage != TextureUsage.TANGENT_NORMAL &&
+        d.levels.isNotEmpty() &&
         d.width > 0 && d.height > 0 && d.levels[0].size == d.width * d.height * 4
 
     internal fun estimatedGlBytes(
@@ -517,6 +553,9 @@ internal class GlesTextureCache(
         if (d.pixelFormat.isCompressed) {
             return uploadCompressedTexture(id, d)
         }
+        if (d.pixelFormat == TexturePixelFormat.RG8 || (d.usage == TextureUsage.TANGENT_NORMAL && d.isTopDown)) {
+            return uploadNormalMipChainTexture(id, d)
+        }
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val texId = ids[0]
@@ -581,11 +620,92 @@ internal class GlesTextureCache(
         )
     }
 
+    private fun uploadNormalMipChainTexture(
+        id: UUID,
+        d: TextureData,
+    ): GlesTexture {
+        val plan = planNormalMipChainUpload(
+            data = d,
+            maxTextureSize = maxTextureSize,
+            isEs3 = isEs3,
+        ) ?: return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        val texId = ids[0]
+        if (texId == 0) return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
+
+        val internalFormat = when {
+            plan.isRg8 -> GLES30.GL_RG8
+            isEs3 -> GLES30.GL_RGBA8
+            else -> GLES20.GL_RGBA
+        }
+        val pixelFormat = if (plan.isRg8) GLES30.GL_RG else GLES20.GL_RGBA
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+        try {
+            // Pre-renormalized top-down normal mip chain (RG8 for opaque normals, RGBA8 for
+            // alpha-bearing legacy specular glossiness normals). Upload every mip level directly
+            // without glGenerateMipmap so hardware box filtering never corrupts unit-length normals.
+            GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, plan.wrapMode)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, plan.wrapMode)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(
+                GLES20.GL_TEXTURE_2D,
+                GLES20.GL_TEXTURE_MIN_FILTER,
+                if (plan.useMipmapFilter) GLES20.GL_LINEAR_MIPMAP_LINEAR else GLES20.GL_LINEAR,
+            )
+            if (isEs3 && plan.maxLevelToSet != null) {
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, plan.maxLevelToSet)
+            }
+            var mipW = plan.uploadWidth
+            var mipH = plan.uploadHeight
+            for (dstLevel in 0 until plan.levelsToUpload) {
+                val levelBytes = d.levels[plan.startLevel + dstLevel]
+                uploadPool.withScratch(levelBytes.size) { buf ->
+                    buf.put(levelBytes).flip()
+                    GLES20.glTexImage2D(
+                        GLES20.GL_TEXTURE_2D,
+                        dstLevel,
+                        internalFormat,
+                        mipW,
+                        mipH,
+                        0,
+                        pixelFormat,
+                        GLES20.GL_UNSIGNED_BYTE,
+                        buf,
+                    )
+                }
+                mipW = (mipW / 2).coerceAtLeast(1)
+                mipH = (mipH / 2).coerceAtLeast(1)
+            }
+        } finally {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        }
+        if (d.isTopDown) {
+            val _ = topDownGlIds.add(texId)
+        }
+        if (!d.isPreviewMip) {
+            sharedPool?.consumeAfterGpuUpload(id)
+        }
+        return GlesTexture(
+            glId = texId,
+            hasAlpha = d.hasAlpha,
+            width = plan.uploadWidth,
+            height = plan.uploadHeight,
+            isFullyTransparent = d.isFullyTransparent,
+            isPreviewMip = d.isPreviewMip,
+            targetMaxDimension = minOf(d.targetMaxDimension, maxTextureSize),
+            isTopDown = d.isTopDown,
+        )
+    }
+
     private fun uploadCompressedTexture(
         id: UUID,
         d: TextureData,
     ): GlesTexture {
-        if (!supportsFormat(compressionProfile, d.pixelFormat)) {
+        if (!supportsFormat(compressionProfile, d.pixelFormat, isEs3 = isEs3)) {
             return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
         }
         val glFormat = GlesTextureCompressionPolicy.glCompressedInternalFormat(d.pixelFormat)
@@ -721,9 +841,77 @@ internal class GlesTextureCache(
         internal fun supportsFormat(
             profile: TextureCompressionProfile,
             format: TexturePixelFormat,
+            isEs3: Boolean = false,
         ): Boolean = format == TexturePixelFormat.RGBA8 ||
+            (isEs3 && format == TexturePixelFormat.RG8) ||
             format == profile.opaqueFormat ||
             format == profile.alphaFormat
+
+        /**
+         * Plan direct upload of a pre-renormalized tangent-space normal mip chain (`RG8` or `RGBA8`).
+         * Returns `null` if [data] uses `RG8` on an OpenGL ES 2.0 context or has malformed mip buffers.
+         */
+        internal fun planNormalMipChainUpload(
+            data: TextureData,
+            maxTextureSize: Int,
+            isEs3: Boolean,
+        ): GlesNormalMipUploadPlan? {
+            if (data.width <= 0 || data.height <= 0 || data.levels.isEmpty()) return null
+            val isRg8 = data.pixelFormat == TexturePixelFormat.RG8
+            if (isRg8 && !isEs3) return null
+            if (!isRg8 && data.pixelFormat != TexturePixelFormat.RGBA8) return null
+            val bytesPerPixel = if (isRg8) 2 else 4
+            val safeLimit = maxTextureSize.coerceAtLeast(1)
+
+            var startLevel = 0
+            var uploadW = data.width
+            var uploadH = data.height
+            while ((uploadW > safeLimit || uploadH > safeLimit) && startLevel + 1 < data.levels.size) {
+                uploadW = (uploadW / 2).coerceAtLeast(1)
+                uploadH = (uploadH / 2).coerceAtLeast(1)
+                startLevel++
+            }
+            if (uploadW > safeLimit || uploadH > safeLimit) return null
+
+            val availableLevels = data.levels.size - startLevel
+            if (availableLevels <= 0) return null
+            val pot = isPowerOfTwo(uploadW) && isPowerOfTwo(uploadH)
+            val expectedFull = fullMipLevelCount(uploadW, uploadH)
+            val wrapMode = if (isEs3 || pot) GL_REPEAT_ENUM else GL_CLAMP_TO_EDGE_ENUM
+            val levelsToUpload: Int
+            val useMipmapFilter: Boolean
+            val maxLevelToSet: Int?
+            if (!isEs3) {
+                val canMipmap = pot && availableLevels >= expectedFull && availableLevels > 1
+                levelsToUpload = if (canMipmap) availableLevels else 1
+                useMipmapFilter = canMipmap
+                maxLevelToSet = null
+            } else {
+                levelsToUpload = availableLevels
+                useMipmapFilter = levelsToUpload > 1
+                maxLevelToSet = if (levelsToUpload < expectedFull) levelsToUpload - 1 else null
+            }
+
+            var mipW = uploadW
+            var mipH = uploadH
+            for (dstLevel in 0 until levelsToUpload) {
+                val expectedBytes = mipW.toLong() * mipH.toLong() * bytesPerPixel.toLong()
+                if (data.levels[startLevel + dstLevel].size.toLong() != expectedBytes) return null
+                mipW = (mipW / 2).coerceAtLeast(1)
+                mipH = (mipH / 2).coerceAtLeast(1)
+            }
+            return GlesNormalMipUploadPlan(
+                startLevel = startLevel,
+                levelsToUpload = levelsToUpload,
+                uploadWidth = uploadW,
+                uploadHeight = uploadH,
+                isRg8 = isRg8,
+                bytesPerPixel = bytesPerPixel,
+                wrapMode = wrapMode,
+                useMipmapFilter = useMipmapFilter,
+                maxLevelToSet = maxLevelToSet,
+            )
+        }
 
         internal fun fullMipLevelCount(width: Int, height: Int): Int {
             var levels = 1

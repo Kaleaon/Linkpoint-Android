@@ -17,6 +17,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RULESET_FILE = REPO_ROOT / ".github/rulesets/main-protection.json"
 SHARED_RULESET_FILE = REPO_ROOT / ".github/rulesets/shared-branches-protection.json"
+SYNC_RULESET_FILE = REPO_ROOT / ".github/rulesets/sync-branches-protection.json"
 APPLY_SCRIPT = REPO_ROOT / "tools/ci/apply_main_ruleset.sh"
 MERGE_CHECK_SCRIPT = REPO_ROOT / "tools/ci/check_main_merge_commit.sh"
 
@@ -25,6 +26,7 @@ class RulesetAndMainGuardrailTest(unittest.TestCase):
     def _run_verify_with_stub_gh(self, live_ruleset: dict) -> subprocess.CompletedProcess[str]:
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         shared_ruleset = json.loads(SHARED_RULESET_FILE.read_text(encoding="utf-8"))
+        sync_ruleset = json.loads(SYNC_RULESET_FILE.read_text(encoding="utf-8"))
         list_payload = json.dumps(
             [
                 {
@@ -39,14 +41,22 @@ class RulesetAndMainGuardrailTest(unittest.TestCase):
                     "target": shared_ruleset["target"],
                     "enforcement": shared_ruleset["enforcement"],
                 },
+                {
+                    "id": 4244,
+                    "name": sync_ruleset["name"],
+                    "target": sync_ruleset["target"],
+                    "enforcement": sync_ruleset["enforcement"],
+                },
             ]
         )
         detail_payload = json.dumps({**live_ruleset, "id": 4242})
         shared_detail_payload = json.dumps({**shared_ruleset, "id": 4243})
+        sync_detail_payload = json.dumps({**sync_ruleset, "id": 4244})
         repo_payload = json.dumps({"delete_branch_on_merge": True})
         (tmpdir / "list.json").write_text(list_payload, encoding="utf-8")
         (tmpdir / "detail.json").write_text(detail_payload, encoding="utf-8")
         (tmpdir / "shared_detail.json").write_text(shared_detail_payload, encoding="utf-8")
+        (tmpdir / "sync_detail.json").write_text(sync_detail_payload, encoding="utf-8")
         (tmpdir / "repo.json").write_text(repo_payload, encoding="utf-8")
 
         stub_gh = tmpdir / "gh"
@@ -65,6 +75,10 @@ for arg in "$@"; do
       ;;
     /repos/*/rulesets/4243)
       cat "{tmpdir}/shared_detail.json"
+      exit 0
+      ;;
+    /repos/*/rulesets/4244)
+      cat "{tmpdir}/sync_detail.json"
       exit 0
       ;;
     /repos/Kaleaon/Linkpoint-Android)
@@ -100,6 +114,8 @@ exit 2
             msg=f"Expected exit 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
         self.assertIn("Verified active ruleset #4242 (Protect main)", result.stdout)
+        self.assertIn("Verified active ruleset #4243 (Protect shared branches)", result.stdout)
+        self.assertIn("Verified active ruleset #4244 (Protect sync branches)", result.stdout)
 
     def test_apply_main_ruleset_verify_fails_when_pull_request_rule_missing(self) -> None:
         drifted = copy.deepcopy(json.loads(RULESET_FILE.read_text(encoding="utf-8")))
@@ -714,6 +730,44 @@ exit 2
         self.assertIn("python3 -m unittest discover -s tools/ci", push_guard_text)
         self.assertIn("if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}", push_guard_text)
 
+        # Verify concurrency cancellation and push path filtering via parsed YAML
+        parsed_workflows = json.loads(
+            subprocess.run(
+                [
+                    "ruby",
+                    "-ryaml",
+                    "-rjson",
+                    "-e",
+                    (
+                        'drift = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+                        'drift_on = drift.key?("on") ? drift["on"] : drift[true]; '
+                        'puts JSON.generate({'
+                        '  "drift_cancel" => drift.dig("concurrency", "cancel-in-progress"),'
+                        '  "drift_push_paths" => drift_on.dig("push", "paths")'
+                        '})'
+                    ),
+                    str(REPO_ROOT / ".github/workflows/ruleset-drift-check.yml"),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+        )
+        self.assertIs(
+            parsed_workflows["drift_cancel"],
+            True,
+            "ruleset-drift-check.yml must set concurrency.cancel-in-progress: true",
+        )
+        self.assertEqual(
+            parsed_workflows["drift_push_paths"],
+            [
+                ".github/rulesets/**",
+                "tools/ci/apply_main_ruleset.sh",
+                ".github/workflows/ruleset-drift-check.yml",
+            ],
+            "ruleset-drift-check.yml must path-filter push triggers to ruleset files",
+        )
+
     def test_drift_workflow_optional_admin_step_behavior(self) -> None:
         wf_path = REPO_ROOT / ".github/workflows/ruleset-drift-check.yml"
         ruby_extract = subprocess.run(
@@ -802,6 +856,111 @@ exit 2
         self.assertIn("GH_TOKEN=admin-audit-secret", logged)
         self.assertIn("GITHUB_TOKEN=\n", logged)
         self.assertIn("Full Admin Ruleset Verification Passed", summary_set.read_text(encoding="utf-8"))
+
+    def test_ruleset_sync_workflow_contracts(self) -> None:
+        sync_text = (REPO_ROOT / ".github/workflows/ruleset-sync.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", sync_text)
+        self.assertIn("default: true", sync_text)
+        self.assertIn("contents: read", sync_text)
+        self.assertNotIn("contents: write", sync_text)
+        self.assertIn("github.ref == 'refs/heads/main'", sync_text)
+        self.assertIn("inputs.dry_run == false", sync_text)
+        self.assertIn("environment: ruleset-admin", sync_text)
+        self.assertIn("RULESET_ADMIN_TOKEN: ${{ secrets.RULESET_ADMIN_TOKEN }}", sync_text)
+        self.assertNotIn("RULESET_AUDIT_TOKEN", sync_text)
+        self.assertNotIn("secrets.RULESET_ADMIN_TOKEN || github.token", sync_text)
+        self.assertNotIn("secrets.RULESET_ADMIN_TOKEN || secrets.GITHUB_TOKEN", sync_text)
+
+    def test_ruleset_sync_apply_step_behavior(self) -> None:
+        wf_path = REPO_ROOT / ".github/workflows/ruleset-sync.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+                    'step = wf.dig("jobs", "apply-rulesets", "steps").find { |s| s["name"].to_s.include?("Apply and verify live rulesets") }; '
+                    'puts JSON.generate(step || {})'
+                ),
+                str(wf_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        step = json.loads(ruby_extract.stdout)
+        self.assertIn("run", step, "Apply and verify step must exist in ruleset-sync.yml")
+        self.assertEqual(
+            step.get("env", {}).get("RULESET_ADMIN_TOKEN"),
+            "${{ secrets.RULESET_ADMIN_TOKEN }}",
+        )
+        script = step["run"]
+
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        runner_temp = tmpdir / "runner_temp"
+        runner_temp.mkdir()
+        fake_repo = tmpdir / "repo"
+        fake_ci = fake_repo / "tools/ci"
+        fake_ci.mkdir(parents=True)
+        invocations_log = tmpdir / "invocations.log"
+        fake_apply = fake_ci / "apply_main_ruleset.sh"
+        fake_apply.write_text(
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            f'printf "ARGS=%s|GH_TOKEN=%s|GITHUB_TOKEN=%s\\n" "$*" "${{GH_TOKEN:-}}" "${{GITHUB_TOKEN:-}}" >> "{invocations_log}"\n',
+            encoding="utf-8",
+        )
+        fake_apply.chmod(fake_apply.stat().st_mode | stat.S_IXUSR)
+
+        # Case 1: RULESET_ADMIN_TOKEN unset -> fails closed without invoking apply_main_ruleset.sh
+        summary_unset = tmpdir / "summary_unset.md"
+        env_unset = os.environ.copy()
+        env_unset.pop("RULESET_ADMIN_TOKEN", None)
+        env_unset["GITHUB_TOKEN"] = "read-only-default-token"
+        env_unset["GITHUB_REPOSITORY"] = "Kaleaon/Linkpoint-Android"
+        env_unset["GITHUB_STEP_SUMMARY"] = str(summary_unset)
+        env_unset["RUNNER_TEMP"] = str(runner_temp)
+
+        res_unset = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_unset,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(res_unset.returncode, 0)
+        self.assertFalse(invocations_log.exists(), "apply_main_ruleset.sh must not run when RULESET_ADMIN_TOKEN is unset")
+        self.assertIn("Missing RULESET_ADMIN_TOKEN", res_unset.stdout)
+        self.assertIn("RULESET_ADMIN_TOKEN", summary_unset.read_text(encoding="utf-8"))
+
+        # Case 2: RULESET_ADMIN_TOKEN set -> runs apply then --verify with GH_TOKEN=admin-token and GITHUB_TOKEN unset
+        summary_set = tmpdir / "summary_set.md"
+        env_set = env_unset.copy()
+        env_set["RULESET_ADMIN_TOKEN"] = "admin-sync-secret"
+        env_set["GITHUB_STEP_SUMMARY"] = str(summary_set)
+
+        res_set = subprocess.run(
+            ["bash", "-c", script],
+            cwd=fake_repo,
+            env=env_set,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_set.returncode, 0, msg=f"stdout:\n{res_set.stdout}\nstderr:\n{res_set.stderr}")
+        self.assertTrue(invocations_log.exists())
+        lines = invocations_log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            lines,
+            [
+                "ARGS=--repo Kaleaon/Linkpoint-Android|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+                "ARGS=--repo Kaleaon/Linkpoint-Android --verify|GH_TOKEN=admin-sync-secret|GITHUB_TOKEN=",
+            ],
+        )
+        self.assertIn("Ruleset Sync Applied & Verified", summary_set.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

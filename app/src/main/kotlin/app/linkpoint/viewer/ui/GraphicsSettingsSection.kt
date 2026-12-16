@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -52,6 +50,7 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -457,12 +456,9 @@ internal fun GraphicsSettingsPanel(
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ThemedSectionTitle("V-Sync & Frame Pacing")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
             ) {
                 for (mode in VSyncMode.entries) {
                     ThemedHudChip(
@@ -525,12 +521,9 @@ internal fun GraphicsSettingsPanel(
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ThemedSectionTitle(stringResource(R.string.frame_rate_cap_title))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
             ) {
                 for (cap in FrameRateCap.entries) {
                     ThemedHudChip(
@@ -585,12 +578,9 @@ internal fun GraphicsSettingsPanel(
             sliderModifier = Modifier.testTag("settings_graphics_quality_slider"),
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
         ) {
             for (preset in GraphicsPreset.entries) {
                 ThemedHudChip(
@@ -683,12 +673,8 @@ internal fun GraphicsSettingsPanel(
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
         ThemedSectionTitle("Custom Graphics Settings")
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
         ) {
             for (tab in GraphicsSettingsTab.entries) {
                 ThemedHudChip(
@@ -731,12 +717,9 @@ internal fun GraphicsSettingsPanel(
                 if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         ThemedSectionTitle(stringResource(R.string.filament_api_section_title))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ThemedFlowActionRow(
+                            modifier = Modifier.selectableGroup(),
+                            horizontalSpacing = 6.dp,
                         ) {
                             for (api in FilamentGraphicsApi.entries) {
                                 ThemedHudChip(
@@ -1060,12 +1043,9 @@ internal fun GraphicsSettingsPanel(
                             BackendCapabilityBadge(badgeKey.localizedLabel())
                         }
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ThemedFlowActionRow(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalSpacing = 6.dp,
                     ) {
                         val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode)
                         for (mode in AntiAliasingMode.entries) {
@@ -1104,12 +1084,9 @@ internal fun GraphicsSettingsPanel(
                             BackendCapabilityBadge(badgeKey.localizedLabel())
                         }
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ThemedFlowActionRow(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalSpacing = 6.dp,
                     ) {
                         val effectiveSsao = controlCap.effectiveSsaoQuality(ssaoQuality)
                         for (quality in SsaoQuality.entries) {
@@ -1262,12 +1239,9 @@ internal fun GraphicsSettingsPanel(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ThemedSectionTitle(stringResource(R.string.settings_graphics_max_texture_res_title))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ThemedFlowActionRow(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalSpacing = 6.dp,
                     ) {
                         for (dim in WorldRenderOptimization.TEXTURE_RESOLUTION_TIERS) {
                             ThemedHudChip(

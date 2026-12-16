@@ -5,7 +5,6 @@ import android.view.View
 import android.view.ViewParent
 import android.view.Window
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gamepad
@@ -64,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.CapturedInput
 import app.linkpoint.viewer.input.GamepadButtonCatalog
@@ -77,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -121,6 +121,7 @@ private data class PendingConflict(
 @Composable
 fun ControlsSettingsScreen(host: ViewerHost) {
     val config by host.worldInput.config.collectAsState()
+    val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     val gamepads by host.worldInput.connectedGamepads.collectAsState()
     val gamepadLive by host.worldInput.gamepadLive.collectAsState()
     val ctx = LocalContext.current
@@ -220,14 +221,8 @@ fun ControlsSettingsScreen(host: ViewerHost) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "controls_section_filter") {
-                Row(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                ThemedFlowActionRow(
+                    modifier = Modifier.selectableGroup(),
                 ) {
                     for (tab in ControlsSectionFilter.entries) {
                         ThemedChip(
@@ -297,6 +292,35 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             }
                             .testTag("controls_gamepad_toggle"),
                     )
+                }
+            }
+
+            item(key = "controls_double_tap_land") {
+                ThemedToolPanel(
+                    title = stringResource(R.string.world_quick_prefs_double_tap_land_section),
+                    subtitle = stringResource(R.string.world_quick_prefs_double_tap_land_summary),
+                ) {
+                    Row(
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        for (action in DoubleTapLandAction.entries) {
+                            ThemedChip(
+                                selected = doubleTapLandAction == action,
+                                onClick = { host.setDoubleTapLandAction(action) },
+                                label = { Text(action.label) },
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("controls_double_tap_land_${action.name.lowercase()}"),
+                            )
+                        }
+                    }
                 }
             }
 

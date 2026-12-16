@@ -408,6 +408,18 @@ class DynamicSHTest {
         assertTrue("daylight sample should be bright overhead", sample.shIrradiance[0] > 0.02)
     }
 
+    @Test fun fallbackSampleReturnsCachedInstanceAndShArray() {
+        val env = app.linkpoint.core.env.RegionEnvironment.FALLBACK
+        assertTrue("FALLBACK must remain estimated", env.estimated)
+        assertFalse("FALLBACK must not be marked fixed", env.isFixed)
+        val s1 = env.sample(0.0)
+        val s2 = env.sample(7200.0)
+        val s3 = env.sample(14399.5)
+        assertSame("FALLBACK.sample must return the same cached EnvSample instance", s1, s2)
+        assertSame("FALLBACK.sample must return the same cached EnvSample instance", s1, s3)
+        assertSame("FALLBACK.sample must reuse the same shIrradiance array", s1.shIrradiance, s2.shIrradiance)
+    }
+
     @Test fun injectBounceTintL0OnlyAndLinearized() {
         val sky = Env.DEFAULT_SKY
         val base = DynamicSH.computeSH(sky, Env.skyState(sky))
