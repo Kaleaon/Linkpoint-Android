@@ -43,6 +43,7 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -102,7 +103,7 @@ class CacheAndCredentialsTest {
 
         val sumLimits = CacheBucket.entries.sumOf { manager.bucketLimitBytes(it) }
         assertEquals(manager.totalLimitBytes().toDouble(), sumLimits.toDouble(), 1024.0)
-        assertEquals("100 GB", AssetCacheManager.formatMbBudget(AssetCacheManager.MAX_TOTAL_CACHE_MB))
+        assertEquals("100 GB", AssetCacheManager.formatMbBudget(AssetCacheManager.MAX_TOTAL_CACHE_MB, Locale.US))
     }
 
     @Test
@@ -971,6 +972,44 @@ class CacheAndCredentialsTest {
             deletedCalls.toSet(),
         )
         assertFalse(initialRoot.exists())
+    }
+
+    @Test
+    fun formatBytesAndFormatMbBudgetRespectLocaleAcrossGermanFrenchAndArabic() {
+        val arLocale = Locale.forLanguageTag("ar")
+        val arEgLocale = Locale.forLanguageTag("ar-EG")
+        val oneAndHalfGiB = AssetCacheManager.BYTES_PER_GIB + (AssetCacheManager.BYTES_PER_GIB / 2L)
+        val oneAndHalfMiB = AssetCacheManager.BYTES_PER_MIB + (AssetCacheManager.BYTES_PER_MIB / 2L)
+
+        assertEquals("1.50 GB", AssetCacheManager.formatBytes(oneAndHalfGiB, Locale.US))
+        assertEquals("1,50 GB", AssetCacheManager.formatBytes(oneAndHalfGiB, Locale.GERMANY))
+        assertEquals("1,50 GB", AssetCacheManager.formatBytes(oneAndHalfGiB, Locale.FRANCE))
+        assertEquals("1,5 MB", AssetCacheManager.formatBytes(oneAndHalfMiB, Locale.GERMANY))
+        assertEquals("1,5 MB", AssetCacheManager.formatBytes(oneAndHalfMiB, Locale.FRANCE))
+        assertEquals("2 KB", AssetCacheManager.formatBytes(2048L, Locale.GERMANY))
+        assertEquals("512 B", AssetCacheManager.formatBytes(512L, Locale.GERMANY))
+        assertEquals(String.format(arLocale, "%.2f GB", 1.5), AssetCacheManager.formatBytes(oneAndHalfGiB, arLocale))
+        assertEquals(String.format(arEgLocale, "%.1f MB", 1.5), AssetCacheManager.formatBytes(oneAndHalfMiB, arEgLocale))
+
+        assertEquals("1.5 GB", AssetCacheManager.formatMbBudget(1536, Locale.US))
+        assertEquals("1,5 GB", AssetCacheManager.formatMbBudget(1536, Locale.GERMANY))
+        assertEquals("1,5 GB", AssetCacheManager.formatMbBudget(1536, Locale.FRANCE))
+        assertEquals("2 GB", AssetCacheManager.formatMbBudget(2048, Locale.GERMANY))
+        assertEquals("512 MB", AssetCacheManager.formatMbBudget(512, Locale.FRANCE))
+        assertEquals(String.format(arLocale, "%.1f GB", 1.5), AssetCacheManager.formatMbBudget(1536, arLocale))
+        assertEquals(String.format(arEgLocale, "%d GB", 2), AssetCacheManager.formatMbBudget(2048, arEgLocale))
+
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            assertEquals("1,50 GB", AssetCacheManager.formatBytes(oneAndHalfGiB))
+            assertEquals("1,5 GB", AssetCacheManager.formatMbBudget(1536))
+            Locale.setDefault(Locale.FRANCE)
+            assertEquals("1,5 MB", AssetCacheManager.formatBytes(oneAndHalfMiB))
+            assertEquals("1,5 GB", AssetCacheManager.formatMbBudget(1536))
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     private fun minimalOggVorbisBytes(): ByteArray {

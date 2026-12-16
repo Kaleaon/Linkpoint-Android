@@ -1830,20 +1830,26 @@ class AssetCacheManager(
         const val MAX_TOTAL_CACHE_MB: Int = 100 * 1024 // 100 GiB = 102,400 MiB
         const val MAX_TOTAL_CACHE_BYTES: Long = 100L * BYTES_PER_GIB // 107,374,182,400 bytes
 
-        fun formatBytes(bytes: Long): String {
+        fun formatBytes(
+            bytes: Long,
+            locale: Locale = Locale.getDefault(),
+        ): String {
             val v = bytes.coerceAtLeast(0L)
             return when {
-                v >= BYTES_PER_GIB -> String.format(Locale.US, "%.2f GB", v.toDouble() / BYTES_PER_GIB.toDouble())
-                v >= BYTES_PER_MIB -> String.format(Locale.US, "%.1f MB", v.toDouble() / BYTES_PER_MIB.toDouble())
-                v >= 1024L -> String.format(Locale.US, "%.0f KB", v.toDouble() / 1024.0)
-                else -> "$v B"
+                v >= BYTES_PER_GIB -> String.format(locale, "%.2f GB", v.toDouble() / BYTES_PER_GIB.toDouble())
+                v >= BYTES_PER_MIB -> String.format(locale, "%.1f MB", v.toDouble() / BYTES_PER_MIB.toDouble())
+                v >= 1024L -> String.format(locale, "%.0f KB", v.toDouble() / 1024.0)
+                else -> String.format(locale, "%d B", v)
             }
         }
 
-        fun formatMbBudget(mb: Int): String = when {
-            mb >= 1024 && mb % 1024 == 0 -> "${mb / 1024} GB"
-            mb >= 1024 -> String.format(Locale.US, "%.1f GB", mb / 1024.0)
-            else -> "$mb MB"
+        fun formatMbBudget(
+            mb: Int,
+            locale: Locale = Locale.getDefault(),
+        ): String = when {
+            mb >= 1024 && mb % 1024 == 0 -> String.format(locale, "%d GB", mb / 1024)
+            mb >= 1024 -> String.format(locale, "%.1f GB", mb / 1024.0)
+            else -> String.format(locale, "%d MB", mb)
         }
     }
 }

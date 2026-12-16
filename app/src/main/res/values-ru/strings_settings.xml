@@ -465,6 +465,13 @@
     <string name="settings_maturity_synced">Возрастной рейтинг аккаунта синхронизирован: %1$s.</string>
     <string name="settings_maturity_syncing">Синхронизация возрастного рейтинга аккаунта с гридом…</string>
     <string name="settings_maturity_title">Возрастной рейтинг аккаунта</string>
+    <string name="settings_mcp_category_app_control">Управление приложением и навигация</string>
+    <string name="settings_mcp_category_creative">Погода и фотография</string>
+    <string name="settings_mcp_category_navigation">Навигация и камера</string>
+    <string name="settings_mcp_category_read_only">Проверка только для чтения</string>
+    <string name="settings_mcp_category_social">Общение и аватар</string>
+    <string name="settings_mcp_category_testing">Тестирование приложения и QA</string>
+    <string name="settings_mcp_category_world_build">Строительство мира</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="one">Безвозвратно удаляет %1$d запись аудита вызовов MCP.</item>
         <item quantity="few">Безвозвратно удаляет %1$d записи аудита вызовов MCP.</item>
