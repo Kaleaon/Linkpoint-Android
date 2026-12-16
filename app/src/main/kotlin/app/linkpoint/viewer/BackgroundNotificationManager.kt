@@ -127,6 +127,14 @@ enum class BackgroundNotificationChannel(
         descriptionRes = R.string.notif_channel_keyword_alerts_desc,
         importance = NotificationManager.IMPORTANCE_HIGH,
     ),
+    MCP_APPROVALS(
+        channelId = "mcp_approvals",
+        displayName = "MCP Approvals",
+        description = "High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture",
+        displayNameRes = R.string.notif_channel_mcp_approvals_name,
+        descriptionRes = R.string.notif_channel_mcp_approvals_desc,
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
     ;
 
     /** Versioned Android NotificationChannel ID (e.g. `private_im_v1`) supporting API 26+ sound rotation. */
@@ -233,6 +241,7 @@ enum class NotificationDestination(val wireValue: String) {
     GROUP_CHAT("group_chat"),
     LOCAL_CHAT("local_chat"),
     WORLD_ALERTS("world_alerts"),
+    MCP_CONTROL_CENTER("mcp_control_center"),
     ;
 
     companion object {
@@ -357,6 +366,7 @@ internal class NotificationIdAllocator {
         const val WORLD_ALERTS_NOTIFICATION_ID = 2002
         const val INVENTORY_OFFERS_NOTIFICATION_ID = 2003
         const val RADAR_ALERTS_NOTIFICATION_ID = 2004
+        const val MCP_APPROVAL_NOTIFICATION_ID = 2005
         const val DYNAMIC_START_ID = 2100
 
         const val KEY_SUMMARY = "__summary__"
@@ -588,6 +598,8 @@ internal class UnreadNotificationStore(
                 BackgroundNotificationChannel.LOCAL_CHAT,
                 BackgroundNotificationChannel.RADAR_ALERTS,
                 -> NotificationDestination.LOCAL_CHAT
+
+                BackgroundNotificationChannel.MCP_APPROVALS -> NotificationDestination.MCP_CONTROL_CENTER
             }
             NotificationDeepLink(destination = destination, targetId = null)
         }
@@ -639,6 +651,7 @@ internal class UnreadNotificationStore(
     }
 
     private fun channelPriority(channel: BackgroundNotificationChannel): Int = when (channel) {
+        BackgroundNotificationChannel.MCP_APPROVALS -> 7
         BackgroundNotificationChannel.KEYWORD_ALERTS -> 6
         BackgroundNotificationChannel.WORLD_ALERTS -> 5
         BackgroundNotificationChannel.INVENTORY_OFFERS -> 4
