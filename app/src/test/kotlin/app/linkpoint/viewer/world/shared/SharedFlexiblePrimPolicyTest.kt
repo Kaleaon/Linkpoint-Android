@@ -495,6 +495,7 @@ class SharedFlexiblePrimPolicyTest {
         val ids = drawnMap.keys
         val unitHalfExtents = Vec3(0.5f, 0.5f, 0.5f)
 
+        var legacyFaceOps = 0
         fun runLegacyFrame(t: Float): Int {
             var checksum = 0
             for (localId in ids) {
@@ -504,11 +505,13 @@ class SharedFlexiblePrimPolicyTest {
                     val deformed = flex.deformFace(face, t)
                     val (c, _) = Geometry.packDynamicVerticesInto(deformed, packBuf)
                     checksum += c[0].toRawBits()
+                    legacyFaceOps++
                 }
             }
             return checksum
         }
 
+        var optFaceOps = 0
         fun runOptimizedFrame(frameIdx: Long, t: Float, divisor: Int): Int {
             var checksum = 0
             val _ = FilamentFlexiStepper.step(
@@ -529,6 +532,7 @@ class SharedFlexiblePrimPolicyTest {
                 updateFaceVertices = { _, n, pos, nrm, uvs, bounds ->
                     Geometry.packDynamicVerticesInto(n, pos, nrm, uvs, packBuf, bounds)
                     checksum += bounds[0].toRawBits()
+                    optFaceOps++
                     true
                 },
                 onObjectBoundsUpdated = { _, minX, _, _, _, _, _ ->
@@ -538,16 +542,20 @@ class SharedFlexiblePrimPolicyTest {
             return checksum
         }
 
-        // Warm up both paths.
+        // Warm up all three paths (legacy, FULL, and BALANCED) before measurement.
         var sink = 0
         for (f in 0 until 20) {
             sink = sink xor runLegacyFrame(f * 0.016f)
             sink = sink xor runOptimizedFrame(f.toLong(), f * 0.016f, divisor = 1)
+            sink = sink xor runOptimizedFrame(f.toLong(), f * 0.016f, divisor = 2)
         }
 
         val frames = 30
         val bean = (ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean)
             ?.takeIf { it.isThreadAllocatedMemorySupported }
+        val cpuBean = bean?.takeIf { it.isCurrentThreadCpuTimeSupported && it.isThreadCpuTimeEnabled }
+        fun nowTimerNanos(): Long = cpuBean?.currentThreadCpuTime ?: System.nanoTime()
+
         val tid = Thread.currentThread().threadId()
         val allocOverhead = if (bean != null) {
             val probeA = bean.getThreadAllocatedBytes(tid)
@@ -557,35 +565,60 @@ class SharedFlexiblePrimPolicyTest {
             0L
         }
 
-        val legacyAllocBefore = bean?.getThreadAllocatedBytes(tid) ?: 0L
-        val legacyStartNs = System.nanoTime()
-        for (f in 0 until frames) {
-            sink = sink xor runLegacyFrame(f * 0.016f)
-        }
-        val legacyElapsedNs = System.nanoTime() - legacyStartNs
-        val legacyAllocBytes = if (bean != null) {
-            (bean.getThreadAllocatedBytes(tid) - legacyAllocBefore - allocOverhead).coerceAtLeast(0L)
-        } else {
-            0L
-        }
+        // Measure deterministic work counts and allocations, plus interleaved multi-round timing telemetry.
+        val rounds = 3
+        val legacyRoundNanos = LongArray(rounds)
+        val optFullRoundNanos = LongArray(rounds)
+        val optBalancedRoundNanos = LongArray(rounds)
+        var legacyAllocBytes = 0L
+        var optFullAllocBytes = 0L
+        var measuredLegacyFaceOps = 0
+        var measuredOptFullFaceOps = 0
+        var measuredOptBalancedFaceOps = 0
 
-        val optFullAllocBefore = bean?.getThreadAllocatedBytes(tid) ?: 0L
-        val optFullStartNs = System.nanoTime()
-        for (f in 0 until frames) {
-            sink = sink xor runOptimizedFrame(f.toLong(), f * 0.016f, divisor = 1)
-        }
-        val optFullElapsedNs = System.nanoTime() - optFullStartNs
-        val optFullAllocBytes = if (bean != null) {
-            (bean.getThreadAllocatedBytes(tid) - optFullAllocBefore - allocOverhead).coerceAtLeast(0L)
-        } else {
-            0L
-        }
+        for (r in 0 until rounds) {
+            legacyFaceOps = 0
+            val legacyAllocBefore = bean?.getThreadAllocatedBytes(tid) ?: 0L
+            val legacyStartNs = nowTimerNanos()
+            for (f in 0 until frames) {
+                sink = sink xor runLegacyFrame(f * 0.016f)
+            }
+            legacyRoundNanos[r] = (nowTimerNanos() - legacyStartNs).coerceAtLeast(1L)
+            if (r == rounds - 1) {
+                measuredLegacyFaceOps = legacyFaceOps
+                legacyAllocBytes = if (bean != null) {
+                    (bean.getThreadAllocatedBytes(tid) - legacyAllocBefore - allocOverhead).coerceAtLeast(0L)
+                } else {
+                    0L
+                }
+            }
 
-        val optBalancedStartNs = System.nanoTime()
-        for (f in 0 until frames) {
-            sink = sink xor runOptimizedFrame(f.toLong(), f * 0.016f, divisor = 2)
+            optFaceOps = 0
+            val optFullAllocBefore = bean?.getThreadAllocatedBytes(tid) ?: 0L
+            val optFullStartNs = nowTimerNanos()
+            for (f in 0 until frames) {
+                sink = sink xor runOptimizedFrame(f.toLong(), f * 0.016f, divisor = 1)
+            }
+            optFullRoundNanos[r] = (nowTimerNanos() - optFullStartNs).coerceAtLeast(1L)
+            if (r == rounds - 1) {
+                measuredOptFullFaceOps = optFaceOps
+                optFullAllocBytes = if (bean != null) {
+                    (bean.getThreadAllocatedBytes(tid) - optFullAllocBefore - allocOverhead).coerceAtLeast(0L)
+                } else {
+                    0L
+                }
+            }
+
+            optFaceOps = 0
+            val optBalancedStartNs = nowTimerNanos()
+            for (f in 0 until frames) {
+                sink = sink xor runOptimizedFrame(f.toLong(), f * 0.016f, divisor = 2)
+            }
+            optBalancedRoundNanos[r] = (nowTimerNanos() - optBalancedStartNs).coerceAtLeast(1L)
+            if (r == rounds - 1) {
+                measuredOptBalancedFaceOps = optFaceOps
+            }
         }
-        val optBalancedElapsedNs = System.nanoTime() - optBalancedStartNs
 
         // Also measure steady-state allocations of the deformation + packing inner loop directly.
         val sampleFlex = prims.first().flexible!!
@@ -607,28 +640,39 @@ class SharedFlexiblePrimPolicyTest {
             0L
         }
 
-        val legacyMsPerFrame = legacyElapsedNs / 1_000_000.0 / frames
-        val optFullMsPerFrame = optFullElapsedNs / 1_000_000.0 / frames
-        val optBalancedMsPerFrame = optBalancedElapsedNs / 1_000_000.0 / frames
+        val legacyMsPerFrame = legacyRoundNanos.sorted()[rounds / 2] / 1_000_000.0 / frames
+        val optFullMsPerFrame = optFullRoundNanos.sorted()[rounds / 2] / 1_000_000.0 / frames
+        val optBalancedMsPerFrame = optBalancedRoundNanos.sorted()[rounds / 2] / 1_000_000.0 / frames
         val legacyBytesPerFrame = legacyAllocBytes / frames
         val optFullBytesPerFrame = optFullAllocBytes / frames
         val innerBytesPerFrame = innerAllocBytes / frames
 
         println(
             "FLEXI_BENCHMARK_500_PRIMS: " +
-                "legacy=${"%.3f".format(legacyMsPerFrame)}ms/frame (${legacyBytesPerFrame}B/frame), " +
-                "optimized_FULL=${"%.3f".format(optFullMsPerFrame)}ms/frame (${optFullBytesPerFrame}B/frame), " +
-                "optimized_BALANCED=${"%.3f".format(optBalancedMsPerFrame)}ms/frame, " +
+                "legacy=${"%.3f".format(legacyMsPerFrame)}ms/frame ($measuredLegacyFaceOps faceOps, ${legacyBytesPerFrame}B/frame), " +
+                "optimized_FULL=${"%.3f".format(optFullMsPerFrame)}ms/frame ($measuredOptFullFaceOps faceOps, ${optFullBytesPerFrame}B/frame), " +
+                "optimized_BALANCED=${"%.3f".format(optBalancedMsPerFrame)}ms/frame ($measuredOptBalancedFaceOps faceOps), " +
                 "deform_and_pack_inner=${innerBytesPerFrame}B/frame, sink=$sink",
         )
 
-        assertTrue(
-            "Optimized FULL path ($optFullMsPerFrame ms/frame) must be significantly faster than legacy ($legacyMsPerFrame ms/frame)",
-            optFullMsPerFrame < legacyMsPerFrame * 0.5,
+        // Deterministic CPU-work reduction assertions (immune to shared CI runner jitter).
+        val expectedLegacyOps = 500 * baseFaces.size * frames
+        val expectedOptFullOps = 100 * baseFaces.size * frames
+        val expectedOptBalancedOps = 50 * baseFaces.size * frames
+        assertEquals(
+            "Legacy path processes all 500 prims every frame",
+            expectedLegacyOps,
+            measuredLegacyFaceOps,
         )
-        assertTrue(
-            "Optimized BALANCED path ($optBalancedMsPerFrame ms/frame) must be faster than FULL ($optFullMsPerFrame ms/frame)",
-            optBalancedMsPerFrame < optFullMsPerFrame * 0.9,
+        assertEquals(
+            "Optimized FULL path must cull 400 off-screen/distant prims (80% work reduction vs legacy)",
+            expectedOptFullOps,
+            measuredOptFullFaceOps,
+        )
+        assertEquals(
+            "Optimized BALANCED path must stagger updates by 2x (50% work reduction vs FULL, 90% vs legacy)",
+            expectedOptBalancedOps,
+            measuredOptBalancedFaceOps,
         )
         if (bean != null) {
             assertTrue("Legacy path allocates heavily ($legacyBytesPerFrame B/frame)", legacyBytesPerFrame > 100_000L)

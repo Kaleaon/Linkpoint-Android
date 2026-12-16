@@ -2858,7 +2858,9 @@ class BackgroundNotificationManager internal constructor(
 
             NotificationKind.SCRIPT_DIALOG -> record.referenceId ?: "notif:${record.id}"
 
-            NotificationKind.SCRIPT_PERMISSION -> record.referenceId ?: "notif:${record.id}"
+            NotificationKind.SCRIPT_PERMISSION,
+            NotificationKind.EXPERIENCE_PERMISSION,
+            -> record.referenceId ?: "notif:${record.id}"
 
             NotificationKind.GROUP_NOTICE -> "notice:${record.referenceId ?: record.id}"
 
