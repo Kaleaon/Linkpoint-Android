@@ -989,6 +989,7 @@ required_ci_tasks = %w[
   :mockgrid:runOar
   :app:verifyDesignTokensParity
   :app:testNativeTexcomp
+  :app:testNativeJ2k
 ]
 required_ci_tasks.each do |task|
   unless ci_run_scripts.include?(task)

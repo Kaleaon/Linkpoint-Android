@@ -77,6 +77,7 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"app/"
     r"|core/src/main/"
     r"|core/src/testFixtures/"
+    r"|core/src/test/resources/j2k/"
     r"|core/build\.gradle"
     r"|materials/"
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
