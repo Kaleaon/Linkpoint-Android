@@ -3316,46 +3316,21 @@ class GlesWorldRenderer(
                 val rot = app?.rotation ?: 0f
                 val glowVal = if (glowOn) (app?.glow ?: 0f) else 0f
 
-                val (r, g, b) =
-                    when {
-                        isJelly -> {
-                            Triple(0.55f, 0.62f, 0.72f)
-                        }
-
-                        pbr != null -> {
-                            Triple(
-                                rgba[0] * pbr.baseColor.getOrElse(0) { 1f },
-                                rgba[1] * pbr.baseColor.getOrElse(1) { 1f },
-                                rgba[2] * pbr.baseColor.getOrElse(2) { 1f },
-                            )
-                        }
-
-                        else -> {
-                            Triple(rgba[0], rgba[1], rgba[2])
-                        }
-                    }
+                val drawColor = GlesPbrColorSpace.resolveDrawColor(app, pbr, isJelly)
                 val effectiveAlpha = if (resolvedAlpha.isOpaque) 1f else alpha
                 val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
                 val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
                 val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
-                val shaderLabel =
-                    when {
-                        canDrawRigged -> "gles_rigged_mesh"
-                        fullbright -> "gles_prim_unlit"
-                        pbr != null -> "gles_prim_pbr"
-                        else -> "gles_prim_lit"
-                    }
-                d.appliedShaderPath[i] = shaderLabel
 
-                scratchDrawItems +=
+                val drawItem =
                     GlesDrawItem(
                         localId = localId,
                         mesh = buf,
                         modelMatrix = d.tx,
                         textureGlId = glesTex?.glId ?: tex.whiteTextureId,
-                        colorR = r,
-                        colorG = g,
-                        colorB = b,
+                        colorR = drawColor[0],
+                        colorG = drawColor[1],
+                        colorB = drawColor[2],
                         colorA = effectiveAlpha,
                         repeatU = app?.repeatU ?: 1f,
                         repeatV = app?.repeatV ?: 1f,
@@ -3394,6 +3369,8 @@ class GlesWorldRenderer(
                         mrKhr = pbr?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS),
                         emissiveKhr = pbr?.transforms?.get(TextureSlot.EMISSIVE),
                     )
+                d.appliedShaderPath[i] = GlesDrawListPlanner.resolveShaderPathLabel(drawItem)
+                scratchDrawItems += drawItem
             }
         }
         return anyPendingTextures
@@ -3485,6 +3462,8 @@ class GlesWorldRenderer(
         val uboReady = isEs3 && uniformBuffers.isReady
         val shadowActive = isEs3 && env.shadowActiveThisFrame && env.shadowMapTexId != 0
         val shadowTexel = if (env.shadowMapSize > 0) 1f / env.shadowMapSize.toFloat() else 0.001f
+        val colorUniformBuf = FloatArray(4)
+        val emissiveUniformBuf = FloatArray(3)
 
         for (item in items) {
             val progId = GlesDrawListPlanner.resolveProgramId(item)
@@ -3646,12 +3625,21 @@ class GlesWorldRenderer(
                 uploadKhrUniform(prog, "uKhrMrXform", "uKhrMrRot", item.mrKhr)
                 uploadKhrUniform(prog, "uKhrEmissiveXform", "uKhrEmissiveRot", item.emissiveKhr)
             }
+            val itemUsesEs3Shader = isEs3 && prog.glslVersionLabel == "gles30"
             val emissiveLoc = prog.uniform("uEmissiveFactor")
             if (emissiveLoc >= 0) {
-                GLES20.glUniform3f(emissiveLoc, item.emissiveR, item.emissiveG, item.emissiveB)
+                GlesPbrColorSpace.resolveEmissiveUniform(item, itemUsesEs3Shader, emissiveUniformBuf)
+                GLES20.glUniform3f(emissiveLoc, emissiveUniformBuf[0], emissiveUniformBuf[1], emissiveUniformBuf[2])
             }
             GLES20.glUniformMatrix4fv(prog.uniform("uModel"), 1, false, item.modelMatrix, 0)
-            GLES20.glUniform4f(prog.uniform("uColor"), item.colorR, item.colorG, item.colorB, item.colorA)
+            GlesPbrColorSpace.resolveColorUniform(item, itemUsesEs3Shader, colorUniformBuf)
+            GLES20.glUniform4f(
+                prog.uniform("uColor"),
+                colorUniformBuf[0],
+                colorUniformBuf[1],
+                colorUniformBuf[2],
+                colorUniformBuf[3],
+            )
             GLES20.glUniform4f(prog.uniform("uUvTransform"), item.repeatU, item.repeatV, item.offsetU, item.offsetV)
             GLES20.glUniform2f(prog.uniform("uUvRot"), item.cosRot, item.sinRot)
             val texFlipLoc = prog.uniform("uTexFlipY")
