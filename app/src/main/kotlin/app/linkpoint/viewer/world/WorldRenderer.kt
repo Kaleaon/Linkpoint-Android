@@ -1266,7 +1266,7 @@ class WorldRenderer(
 
     private val predictivePreloadCoordinator = SharedPredictivePreloadCoordinator(
         bgPrepWorker, predictivePreloader, session.scene, { session.selfId }, sharedPool,
-        textureFetcherRef, materialFetcher::peek, prepareTopDownSlab = true, maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
+        textureFetcherRef, materialFetcher::peek, maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
         useSrgbForColorTextures = true,
     )
 
@@ -2727,7 +2727,7 @@ class WorldRenderer(
     private fun syncObjects(now: Long, dt: Float = 0f) {
         val budget = currentBudget
         // Pump any completed/pending async texture streams into RAM & GPU before creating or binding visible objects.
-        sharedPool.pumpAsyncStreams(textureFetcherRef, prepareTopDownSlab = true)
+        sharedPool.pumpAsyncStreams(textureFetcherRef)
         gpuTextures.drainPriorityQueueAndCollectUploaded(budget.maxUploadsPerFrame)
 
         val me = session.selfId
@@ -3166,7 +3166,7 @@ class WorldRenderer(
             )
         }
         staticInstancePool.syncBatches(instancedBatches)
-        sharedPool.pumpAsyncStreams(textureFetcherRef, prepareTopDownSlab = true)
+        sharedPool.pumpAsyncStreams(textureFetcherRef)
         val newlyUploaded = gpuTextures.drainPriorityQueueAndCollectUploaded(budget.maxUploadsPerFrame)
         val it = drawn.entries.iterator()
         while (it.hasNext()) {
@@ -6388,12 +6388,34 @@ class WorldRenderer(
     }
 
     /**
+     * Synchronize Filament texture-sampler hardware anisotropic filtering (`0f..8f`) from the
+     * active [GraphicsPreset], Battery Saver toggle, and thermal headroom tier, rebinding terrain
+     * detail slots and water normal maps whenever the anisotropy level changes.
+     */
+    private fun syncAnisotropy() {
+        val powerPolicy = currentPowerLoadPolicy()
+        val preset = currentGraphicsPreset()
+        val targetAnisotropy = WorldRenderOptimization.resolveAnisotropyLevel(
+            preset = preset,
+            batterySaverEnabled = powerPolicy.batterySaverEnabled,
+            thermalTier = appliedThermalTier,
+            thermalThrottling = powerPolicy.thermalThrottling,
+        )
+        if (materials.setAnisotropy(targetAnisotropy)) {
+            terrain.rebindDetailSamplers()
+            environmentRenderer.rebindWaterSamplers()
+            waterPrimRenderer.rebindWaterSamplers()
+        }
+    }
+
+    /**
      * Dirty-tracked synchronization of Filament 1.81.1 anti-aliasing (`FXAA`/`TAA`/`MSAA`),
      * temporal dithering, shadow filtering (`PCF`/`DPCF`/`PCSS`), Screen-Space Ambient Occlusion
      * (`AmbientOcclusionOptions`), and Screen-Space Reflections (`ScreenSpaceReflectionsOptions`),
      * respecting Battery Saver, GPU load step-down, and thermal throttling.
      */
     private fun syncQualityPostOptions() {
+        syncAnisotropy()
         val powerPolicy = currentPowerLoadPolicy()
         val effectiveTier = WorldRenderOptimization.nearestPresetLevel(
             GraphicsQualitySnapshot(
@@ -6463,38 +6485,28 @@ class WorldRenderer(
             FilamentShadowType.PCSS -> View.ShadowType.PCSS
         }
 
-        val useFxaa = profile.fxaaEnabled || (
-            !profile.taaEnabled &&
-                antiAliasingMode != AntiAliasingMode.NONE &&
-                viewQuality.antiAliasing == FilamentAntiAliasing.FXAA
-            )
-        view.antiAliasing = if (useFxaa) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
+        val resolvedAa = resolveWorldViewAntiAliasing(
+            profile = profile,
+            powerPolicy = powerPolicy,
+            deviceTier = deviceTier,
+        )
+        view.antiAliasing = if (resolvedAa.fxaaEnabled) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
 
         val taa = View.TemporalAntiAliasingOptions()
-        taa.enabled = profile.taaEnabled
-        if (profile.taaEnabled) {
+        taa.enabled = resolvedAa.taaEnabled
+        if (resolvedAa.taaEnabled) {
             taa.feedback = 0.04f
             // Filament 1.81.1 exposes TemporalAntiAliasingOptions.upscaling as a float factor
             // (1.0f = off, > 1.0f = active TAA upscaling).
-            taa.upscaling = profile.taaUpscalingFactor
+            taa.upscaling = resolvedAa.taaUpscalingFactor
         } else {
             taa.upscaling = WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR
         }
         view.temporalAntiAliasingOptions = taa
 
-        val throttled = !powerPolicy.allowHighViewQuality ||
-            !RenderTierPolicy.forTier(deviceTier).allowHeavyPostAndAa
-        val effectiveMsaaSamples = if (throttled) {
-            1
-        } else {
-            maxOf(
-                profile.msaaSampleCount,
-                if (antiAliasingMode != AntiAliasingMode.NONE) viewQuality.msaaSampleCount else 1,
-            )
-        }
         val msaa = View.MultiSampleAntiAliasingOptions()
-        msaa.enabled = effectiveMsaaSamples > 1
-        msaa.sampleCount = effectiveMsaaSamples
+        msaa.enabled = resolvedAa.msaaEnabled
+        msaa.sampleCount = resolvedAa.msaaSampleCount
         view.multiSampleAntiAliasingOptions = msaa
 
         val ao = View.AmbientOcclusionOptions()
@@ -6612,7 +6624,7 @@ class WorldRenderer(
             particleBatches[key] = ParticleBatch(engine, scene, mi) to mi
         }
         if (groups.isNotEmpty()) {
-            sharedPool.pumpAsyncStreams(textureFetcherRef, prepareTopDownSlab = true)
+            sharedPool.pumpAsyncStreams(textureFetcherRef)
             gpuTextures.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
         }
         for ((key, pair) in particleBatches) {
@@ -7519,4 +7531,43 @@ internal fun computeWorldObjectSignature(
     // Texture animation transitions a prim between shared (0L) and per-object isolated materials.
     h = h * 31 + textureAnimSignaturePart(o.textureAnim)
     return h
+}
+
+/**
+ * Resolved Filament `View` anti-aliasing configuration derived solely from
+ * [WorldRenderOptimization.QualityPostOptionsProfile] (keeping FXAA, TAA, and MSAA mutually
+ * exclusive) with power/thermal/tier throttling guards.
+ */
+internal data class ResolvedWorldViewAntiAliasing(
+    val fxaaEnabled: Boolean,
+    val taaEnabled: Boolean,
+    val taaUpscalingFactor: Float,
+    val msaaEnabled: Boolean,
+    val msaaSampleCount: Int,
+)
+
+/**
+ * Resolve Filament `View` anti-aliasing options (`FXAA`, `TAA`, `MSAA`) for [WorldRenderer]
+ * using [WorldRenderOptimization.resolveQualityPostOptions] as the single anti-aliasing owner.
+ */
+internal fun resolveWorldViewAntiAliasing(
+    profile: WorldRenderOptimization.QualityPostOptionsProfile,
+    powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): ResolvedWorldViewAntiAliasing {
+    val throttled = !powerPolicy.allowHighViewQuality ||
+        !RenderTierPolicy.forTier(deviceTier).allowHeavyPostAndAa
+    val taaEnabled = !throttled && profile.taaEnabled
+    val msaaSampleCount = if (throttled) 1 else profile.msaaSampleCount.coerceAtLeast(1)
+    return ResolvedWorldViewAntiAliasing(
+        fxaaEnabled = profile.fxaaEnabled,
+        taaEnabled = taaEnabled,
+        taaUpscalingFactor = if (taaEnabled) {
+            profile.taaUpscalingFactor
+        } else {
+            WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR
+        },
+        msaaEnabled = msaaSampleCount > 1,
+        msaaSampleCount = msaaSampleCount,
+    )
 }
