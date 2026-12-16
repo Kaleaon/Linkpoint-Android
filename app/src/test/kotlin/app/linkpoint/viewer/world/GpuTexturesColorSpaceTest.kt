@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -53,11 +54,19 @@ class GpuTexturesColorSpaceTest {
             ),
         )
         assertEquals(
-            Texture.InternalFormat.SRGB8_A8,
+            Texture.InternalFormat.RGB565,
             GpuTextures.resolveUncompressedInternalFormat(
                 colorSpace = TextureColorSpace.SRGB,
                 useCompactRgb565 = true,
                 supportsSrgb8A8 = true,
+            ),
+        )
+        assertEquals(
+            Texture.InternalFormat.RGB565,
+            GpuTextures.resolveUncompressedInternalFormat(
+                colorSpace = TextureColorSpace.SRGB,
+                useCompactRgb565 = true,
+                supportsSrgb8A8 = false,
             ),
         )
         assertEquals(
@@ -119,11 +128,39 @@ class GpuTexturesColorSpaceTest {
                 supportsRgb565 = true,
             ),
         )
-        // sRGB uploads must stay SRGB8_A8/RGBA8 for hardware sRGB decode and linear mipmap filtering.
+        // sRGB uploads are eligible for RGB565 compaction when allowCompactRgb565 is true
+        // (lit shaders decode sRGB in-shader via uUseTexture = 2f / uUseEmissiveMap = 2f).
+        assertTrue(
+            GpuTextures.shouldUseCompactRgb565(
+                data = opaque,
+                colorSpace = TextureColorSpace.SRGB,
+                preferCompactOpaqueRgb565 = true,
+                allowCompactRgb565 = true,
+                supportsRgb565 = true,
+            ),
+        )
+        // sRGB uploads that opt out (projectors, terrain details) stay SRGB8_A8/RGBA8.
         assertFalse(
             GpuTextures.shouldUseCompactRgb565(
                 data = opaque,
                 colorSpace = TextureColorSpace.SRGB,
+                preferCompactOpaqueRgb565 = true,
+                allowCompactRgb565 = false,
+                supportsRgb565 = true,
+            ),
+        )
+        // Tangent-space normal maps are always excluded even if allowCompactRgb565 were true.
+        val tangentNormal = TextureData(
+            width = 64,
+            height = 64,
+            hasAlpha = false,
+            levels = opaque.levels,
+            usage = TextureUsage.TANGENT_NORMAL,
+        )
+        assertFalse(
+            GpuTextures.shouldUseCompactRgb565(
+                data = tangentNormal,
+                colorSpace = TextureColorSpace.LINEAR,
                 preferCompactOpaqueRgb565 = true,
                 allowCompactRgb565 = true,
                 supportsRgb565 = true,

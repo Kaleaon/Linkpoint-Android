@@ -423,6 +423,19 @@ object AccessibleControlsDefaults {
         }
     }
 
+    /**
+     * Exposes a persistent TalkBack accessible name via `SemanticsProperties.ContentDescription`
+     * when [accessibilityLabel] is non-blank (WCAG 2.2 SC 4.1.2 Name, Role, Value, Technique
+     * G10 / G135, avoiding failures F68 and F111).
+     */
+    fun buildFieldLabelSemantics(
+        accessibilityLabel: String?,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        if (!accessibilityLabel.isNullOrBlank()) {
+            contentDescription = accessibilityLabel
+        }
+    }
+
     fun buildDeterminateProgressSemantics(
         percent: Int,
         description: String = "Teleport progress",
@@ -1264,6 +1277,20 @@ fun Modifier.linkpointFieldError(
 }
 
 /**
+ * Attaches a persistent TalkBack accessible name (`SemanticsProperties.ContentDescription`) when
+ * [accessibilityLabel] is non-blank (WCAG 2.2 SC 4.1.2, Technique G10 / G135).
+ */
+fun Modifier.linkpointFieldLabel(
+    accessibilityLabel: String?,
+): Modifier = if (accessibilityLabel.isNullOrBlank()) {
+    this
+} else {
+    semantics(
+        properties = AccessibleControlsDefaults.buildFieldLabelSemantics(accessibilityLabel),
+    )
+}
+
+/**
  * Polite TalkBack live-region modifier (`LiveRegionMode.Polite`) for non-urgent status, filter
  * counts, validation feedback, and progress notices (WCAG 2.2 SC 4.1.3).
  */
@@ -1881,9 +1908,10 @@ fun ThemedFlowActionRow(
 
 /**
  * Shared theme-aware inline status banner applying [Modifier.linkpointPoliteStatus]
- * (`LiveRegionMode.Polite`) per WCAG 2.2 SC 4.1.3 (Techniques ARIA19 & ARIA22), with optional
- * [trailingAction] (for inline refresh buttons) and [bottomAction] (for full-width retry buttons)
- * slots.
+ * (`LiveRegionMode.Polite`, default) or [Modifier.linkpointAssertiveAlert]
+ * (`LiveRegionMode.Assertive`) per WCAG 2.2 SC 4.1.3 (Techniques ARIA19 & ARIA22), with optional
+ * [trailingAction] (for inline refresh buttons) and [bottomAction] (for full-width retry or
+ * override buttons) slots.
  */
 @Composable
 fun ThemedInlineStatusBanner(
@@ -1892,6 +1920,7 @@ fun ThemedInlineStatusBanner(
     tone: StatusBadgeTone = StatusBadgeTone.ERROR,
     icon: ImageVector? = Icons.Filled.ErrorOutline,
     textStyle: TextStyle = MaterialTheme.typography.bodySmall,
+    liveRegionMode: LiveRegionMode = LiveRegionMode.Polite,
     trailingAction: (@Composable () -> Unit)? = null,
     bottomAction: (@Composable () -> Unit)? = null,
 ) {
@@ -1935,6 +1964,10 @@ fun ThemedInlineStatusBanner(
         else -> contentColor
     }
     val verticalPad = if (trailingAction != null && bottomAction == null) 6.dp else 10.dp
+    val liveRegionModifier = when (liveRegionMode) {
+        LiveRegionMode.Assertive -> Modifier.linkpointAssertiveAlert(mergeDescendants = true)
+        else -> Modifier.linkpointPoliteStatus(mergeDescendants = true)
+    }
 
     Surface(
         shape = look.tileShape,
@@ -1942,7 +1975,7 @@ fun ThemedInlineStatusBanner(
         border = BorderStroke(look.controlBorderWidth, borderColor),
         modifier = modifier
             .fillMaxWidth()
-            .linkpointPoliteStatus(),
+            .then(liveRegionModifier),
     ) {
         Column(
             modifier = Modifier
@@ -2597,9 +2630,6 @@ fun ThemedLabeledSlider(
                             false
                         }
                     }
-                    .semantics {
-                        contentDescription = inputCd
-                    }
                     .then(numericFieldTestTag?.let { Modifier.testTag(it) } ?: Modifier)
 
                 ThemedTextField(
@@ -2607,6 +2637,7 @@ fun ThemedLabeledSlider(
                     onValueChange = { next ->
                         draftText = AccessibleControlsDefaults.filterSliderNumericInput(next, numericInputConfig.mode)
                     },
+                    accessibilityLabel = inputCd,
                     singleLine = true,
                     textStyle = MaterialTheme.typography.labelMedium.copy(
                         textAlign = TextAlign.Center,

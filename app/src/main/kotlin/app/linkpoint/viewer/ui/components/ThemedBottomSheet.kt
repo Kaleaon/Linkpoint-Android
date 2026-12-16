@@ -255,14 +255,20 @@ fun ThemedDockedSheetSurface(
         glassAlpha = 0.88f,
     )
 
+    val elevation = chromeElevationFor(
+        shadowPolicy = tokens.panelStyle.shadowPolicy,
+        elevatedShadow = 10.dp,
+        bevelShadow = 2.dp,
+    )
+
     Surface(
         modifier = decoratedSurfaceModifier,
         shape = sheetShape,
         color = tokens.surfaceColor,
         contentColor = tokens.contentColor,
         border = tokens.border,
-        tonalElevation = if (tokens.panelStyle.elevatedChrome) 6.dp else 0.dp,
-        shadowElevation = if (tokens.panelStyle.elevatedChrome) 10.dp else 2.dp,
+        tonalElevation = elevation.tonal,
+        shadowElevation = elevation.shadow,
     ) {
         Column(
             modifier = Modifier

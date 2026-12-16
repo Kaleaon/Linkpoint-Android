@@ -50,6 +50,8 @@ data class RenderTierPolicy(
     val maxLitBlendMaterialInstances: Int,
     /** Maximum media texture dimension (px) permitted on this tier. */
     val maxMediaTextureDimension: Int = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
+    /** Maximum active diagnostic category beacons permitted on this tier. */
+    val maxCategoryBeacons: Int = STANDARD_MAX_CATEGORY_BEACONS,
 ) {
     /** Total bounded `MaterialInstance` slots across all four `Materials` caches. */
     val totalMaterialCacheSlots: Int
@@ -84,6 +86,9 @@ data class RenderTierPolicy(
         const val STANDARD_MAX_MEDIA_TEXTURE_DIMENSION: Int = 1024
         const val HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION: Int = 2048
 
+        const val CONSTRAINED_MAX_CATEGORY_BEACONS: Int = 16
+        const val STANDARD_MAX_CATEGORY_BEACONS: Int = BeaconClassifier.DEFAULT_MAX_BEACONS
+
         val CONSTRAINED: RenderTierPolicy = RenderTierPolicy(
             tier = DeviceTier.CONSTRAINED,
             dynamicResMaxScale = CONSTRAINED_DYNAMIC_RES_MAX_SCALE,
@@ -103,6 +108,7 @@ data class RenderTierPolicy(
             maxLitMaskedMaterialInstances = CONSTRAINED_MAX_LIT_MASKED_INSTANCES,
             maxLitBlendMaterialInstances = CONSTRAINED_MAX_LIT_BLEND_INSTANCES,
             maxMediaTextureDimension = CONSTRAINED_MAX_MEDIA_TEXTURE_DIMENSION,
+            maxCategoryBeacons = CONSTRAINED_MAX_CATEGORY_BEACONS,
         )
 
         val STANDARD: RenderTierPolicy = RenderTierPolicy(
@@ -124,6 +130,7 @@ data class RenderTierPolicy(
             maxLitMaskedMaterialInstances = STANDARD_MAX_LIT_MASKED_INSTANCES,
             maxLitBlendMaterialInstances = STANDARD_MAX_LIT_BLEND_INSTANCES,
             maxMediaTextureDimension = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
+            maxCategoryBeacons = STANDARD_MAX_CATEGORY_BEACONS,
         )
 
         val HIGH_END: RenderTierPolicy = STANDARD.copy(
