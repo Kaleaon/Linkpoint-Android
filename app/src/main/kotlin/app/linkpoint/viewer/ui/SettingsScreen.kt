@@ -215,11 +215,12 @@ private fun AccountMaturitySettingsPanel(
     val sessionState by host.session.state.collectAsState()
     val isConnected = sessionState == app.linkpoint.core.model.ConnectionState.CONNECTED
     val maturityState by host.session.accountMaturity.collectAsState()
+    val cachedMaturityCode by host.lastSyncedMaturityRating.collectAsState()
     val scope = rememberCoroutineScope()
     var confirmationMessage by remember { mutableStateOf<String?>(null) }
 
-    val fallbackCached = remember(host.prefs.lastSyncedMaturityRating) {
-        app.linkpoint.core.model.MaturityRating.fromWire(host.prefs.lastSyncedMaturityRating)
+    val fallbackCached = remember(cachedMaturityCode) {
+        app.linkpoint.core.model.MaturityRating.fromWire(cachedMaturityCode)
     }
     val displayCurrent = maturityState.current ?: fallbackCached
     val maxAllowed = maturityState.maxAllowed
