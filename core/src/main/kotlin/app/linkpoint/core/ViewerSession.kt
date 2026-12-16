@@ -17343,6 +17343,17 @@ class ViewerSession(
                 detail = detail,
             )
         }
+        val selfLocalId = scene.findByFullId(agentId)?.localId
+        val liveSceneObj =
+            if (selfLocalId != null) {
+                scene.findByAttachItemId(targetId, selfLocalId)
+                    ?: (if (itemId != targetId) scene.findByAttachItemId(itemId, selfLocalId) else null)
+            } else {
+                null
+            }
+        if (liveSceneObj?.isTemporaryOnRez == true) {
+            return detachSceneObjectInternal(liveSceneObj.localId, attachmentPointName)
+        }
         val detachDecision = attachmentRlvaGate.canDetachInventoryItem(
             itemId = itemId,
             targetId = targetId,

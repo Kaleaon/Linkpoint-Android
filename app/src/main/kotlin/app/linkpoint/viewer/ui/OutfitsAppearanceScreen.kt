@@ -204,6 +204,7 @@ internal data class MergedWornAttachment(
     val localId: Long? = null,
     val attachmentPoint: Int = 0,
     val testTagId: String,
+    val isTemporary: Boolean = false,
 )
 
 /**
@@ -290,6 +291,7 @@ internal fun mergeWornAttachments(
                 localId = matchedScene?.localId,
                 attachmentPoint = matchedScene?.attachmentPoint ?: 0,
                 testTagId = item.id.toString(),
+                isTemporary = matchedScene?.isTemporaryOnRez == true,
             ),
         )
     }
@@ -328,6 +330,7 @@ internal fun mergeWornAttachments(
                     localId = matchedScene?.localId,
                     attachmentPoint = matchedScene?.attachmentPoint ?: 0,
                     testTagId = resolved.id.toString(),
+                    isTemporary = matchedScene?.isTemporaryOnRez == true,
                 ),
             )
         } else {
@@ -354,6 +357,7 @@ internal fun mergeWornAttachments(
                     localId = matchedScene?.localId,
                     attachmentPoint = pt,
                     testTagId = attachmentId.toString(),
+                    isTemporary = matchedScene?.isTemporaryOnRez == true,
                 ),
             )
         }
@@ -393,6 +397,7 @@ internal fun mergeWornAttachments(
                     localId = obj.localId,
                     attachmentPoint = obj.attachmentPoint,
                     testTagId = resolved.id.toString(),
+                    isTemporary = obj.isTemporaryOnRez,
                 ),
             )
             continue
@@ -415,6 +420,7 @@ internal fun mergeWornAttachments(
                 localId = obj.localId,
                 attachmentPoint = pt,
                 testTagId = attachId?.toString() ?: "scene_${obj.localId}",
+                isTemporary = obj.isTemporaryOnRez,
             ),
         )
     }
@@ -1576,6 +1582,10 @@ private fun OutfitsAndWornTab(
                             val localId = entry.localId
                             val res =
                                 when {
+                                    entry.isTemporary && localId != null -> {
+                                        host.session.detachWornObjectResult(localId, resolvedPointName)
+                                    }
+
                                     detachId != null -> {
                                         val pointName =
                                             resolvedPointName.ifEmpty {
