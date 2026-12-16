@@ -3125,6 +3125,18 @@ class ViewerHost(
         }
         scope.launch {
             var reconnectWakeLockHeld = false
+            combine(session.state, networkMonitor.isOnline) { state, isOnline ->
+                state to isOnline
+            }.distinctUntilChanged().collect { (state, isOnline) ->
+                reconnectWakeLockHeld = syncReconnectWakeLockForState(
+                    state = state,
+                    isOnline = isOnline,
+                    currentlyHeld = reconnectWakeLockHeld,
+                    locks = powerAndWifiLocks,
+                )
+            }
+        }
+        scope.launch {
             var seenNonDisconnectedState = false
             session.state.collect { st ->
                 if (st != ConnectionState.DISCONNECTED) {
@@ -3134,11 +3146,6 @@ class ViewerHost(
                 if (st != ConnectionState.DISCONNECTED) {
                     syncPowerWifiLock(state = st)
                 }
-                reconnectWakeLockHeld = syncReconnectWakeLockForState(
-                    state = st,
-                    currentlyHeld = reconnectWakeLockHeld,
-                    locks = powerAndWifiLocks,
-                )
                 if (st == ConnectionState.CONNECTING) {
                     connectivityObserver.start()
                     syncForegroundService()

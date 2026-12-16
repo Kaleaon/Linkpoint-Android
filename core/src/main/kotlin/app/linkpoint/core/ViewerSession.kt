@@ -4502,14 +4502,14 @@ class ViewerSession(
             }
             _state.value = ConnectionState.RECONNECTING
             if (!recovery.isOnline.value) {
-                val onlineDeadline = monotonicClock() + silenceTimeoutMs
-                while (
-                    !recovery.isOnline.value &&
-                    !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
-                    monotonicClock() < onlineDeadline &&
-                    _state.value == ConnectionState.RECONNECTING
-                ) {
-                    delay(50)
+                val _ = withTimeoutOrNull(silenceTimeoutMs.coerceAtLeast(0L)) {
+                    combine(
+                        recovery.isOnline,
+                        _state,
+                        transportRecoveryCoordinator.interruptActiveProbeFlow,
+                    ) { online, state, interrupted ->
+                        online || state != ConnectionState.RECONNECTING || interrupted
+                    }.first { it }
                 }
             }
             if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
