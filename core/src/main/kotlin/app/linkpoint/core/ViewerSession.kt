@@ -3875,6 +3875,7 @@ class ViewerSession(
         initialLookAt: FloatArray? = null,
         circuitCode: Int = login!!.circuitCode,
         clearFlight: Boolean = true,
+        isRegionCrossing: Boolean = !clearFlight,
         startCapabilities: Boolean = true,
         restorePreviousOnCancel: Boolean = false,
     ) = switchLock.withLock {
@@ -3914,11 +3915,13 @@ class ViewerSession(
             selfId = selfId,
             expandIds = ::expandAttachmentItemIds,
         )
-        synchronized(sitStateLock) {
+        val survivingFollowCamIds = synchronized(sitStateLock) {
+            val keepIds = if (isRegionCrossing) collectSurvivingFollowCamObjectIds() else emptySet()
             scene.clear()
             _selfAnimationSources.value = emptyList()
             _selfActiveAnimations.value = emptySet()
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
+            keepIds
         }
         resetObjectMetadataState(clearKnownNames = false)
         requestedObjectProps.clear()
@@ -3941,8 +3944,12 @@ class ViewerSession(
         clearLandStatState()
         _parcelAllowsFly.value = true
         _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
-        clearScriptControlState()
-        clearFollowCamState()
+        if (isRegionCrossing) {
+            retainFollowCamObjects(survivingFollowCamIds)
+        } else {
+            clearScriptControlState()
+            clearFollowCamState()
+        }
         mediaImpls.clear()
         mediaFrameQueue.clear()
         startedGroupSessions.clear()
@@ -19618,6 +19625,57 @@ class ViewerSession(
         }
     }
 
+    private fun retainFollowCamObjects(keepIds: Set<UUID>) {
+        synchronized(followCamLock) {
+            _followCam.value = followCamStack.retainObjects(keepIds)
+        }
+    }
+
+    /**
+     * Collect object UUIDs whose FollowCam state should survive a seamless region border crossing:
+     * worn attachments on our avatar and, when seated, the seated linkset root and child prims.
+     * Must be called while holding [sitStateLock] before [scene.clear] wipes the old region.
+     */
+    private fun collectSurvivingFollowCamObjectIds(): Set<UUID> {
+        val keepIds = HashSet<UUID>()
+        val selfAvatar = selfId?.let { scene.findByFullId(it) }
+        scene.forEachObject { obj ->
+            val attachRoot = scene.attachmentRoot(obj)
+            val isOwnAttachment = if (attachRoot != null) {
+                selfAvatar == null || attachRoot.parentId == selfAvatar.localId
+            } else {
+                val rootObj = scene.root(obj)
+                (obj.attachmentPoint != 0 && (selfAvatar == null || obj.parentId == 0L || obj.parentId == selfAvatar.localId)) ||
+                    (
+                        rootObj != null &&
+                            rootObj.attachmentPoint != 0 &&
+                            (selfAvatar == null || rootObj.parentId == 0L || rootObj.parentId == selfAvatar.localId)
+                        )
+            }
+            if (isOwnAttachment) {
+                obj.fullId?.let { keepIds += it }
+            }
+        }
+        if (_isSeated.value) {
+            val seatParent = selfAvatar?.parentId?.takeIf { it != 0L }?.let { scene.get(it) }
+            if (seatParent != null) {
+                for (member in scene.linksetMembers(seatParent)) {
+                    member.fullId?.let { keepIds += it }
+                }
+            }
+            val sitTargetId = _sitCamera.value?.targetId
+            if (sitTargetId != null) {
+                keepIds += sitTargetId
+                scene.findByFullId(sitTargetId)?.let { targetObj ->
+                    for (member in scene.linksetMembers(targetObj)) {
+                        member.fullId?.let { keepIds += it }
+                    }
+                }
+            }
+        }
+        return keepIds
+    }
+
     private fun activeFollowCamObjectIds(): Set<UUID> = synchronized(followCamLock) {
         followCamStack.objectIds()
     }
@@ -28545,6 +28603,7 @@ class ViewerSession(
                     initialPosition = initialPosition,
                     initialLookAt = initialLookAt,
                     clearFlight = false,
+                    isRegionCrossing = true,
                     restorePreviousOnCancel = true,
                 )
             } catch (ce: CancellationException) {
