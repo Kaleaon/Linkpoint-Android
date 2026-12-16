@@ -128,7 +128,7 @@ class AmblitMaterialTest {
 
     @Test
     fun unlitMaterialsCarryNoAmblitTerm() {
-        for (name in listOf("prim.mat", "prim_blend.mat")) {
+        for (name in listOf("prim.mat", "prim_mask.mat", "prim_blend.mat")) {
             val src = mat(name)
             assertFalse("$name: the unlit path must not carry the amblit term", src.contains("uAmblit"))
         }
