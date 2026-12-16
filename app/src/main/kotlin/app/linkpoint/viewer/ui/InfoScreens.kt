@@ -99,6 +99,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.model.BulkInventoryResult
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupBanListState
@@ -4415,6 +4416,10 @@ fun GroupsScreen(host: ViewerHost) {
     val parcelsMap by host.session.groupParcels.collectAsState()
     val accountingMap by host.session.groupAccounting.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
+    val friends by host.session.friends.collectAsState()
+    val connectionState by host.session.state.collectAsState()
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val friendIds = remember(friends) { friends.mapTo(HashSet(friends.size)) { it.id } }
     val noticesMap by host.session.groupNoticeSummaries.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GROUPS] ?: "groups"
@@ -4435,6 +4440,14 @@ fun GroupsScreen(host: ViewerHost) {
     var showAddBanFor by remember { mutableStateOf<GroupInfo?>(null) }
     var confirmBanTarget by remember { mutableStateOf<Triple<GroupInfo, UUID, String>?>(null) }
     val uiScope = rememberCoroutineScope()
+    val hostSnack = LocalSnackbarHostState.current
+    val ctx = LocalContext.current
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val showMemberSnackbar: (String) -> Unit = { message ->
+        val _ = uiScope.launch {
+            val _ = hostSnack?.showSnackbar(message)
+        }
+    }
     val cs = MaterialTheme.colorScheme
 
     if (groups.isEmpty() && liveNotices.isEmpty()) {
@@ -5204,13 +5217,17 @@ fun GroupsScreen(host: ViewerHost) {
                                 }
                             } else {
                                 items(displayedMembers, key = { "member_${it.agentId}" }) { member ->
-                                    val resolvedName = knownNames[member.agentId]?.ifBlank { null } ?: "—"
+                                    val (resolvedName, profileNameArg) = resolveGroupMemberTargetNames(
+                                        knownNames[member.agentId],
+                                    )
                                     val roleDisplay = member.title.ifBlank {
                                         if (member.isOwner) stringResource(R.string.group_member_owner_badge) else "—"
                                     }
                                     val statusDisplay = member.onlineStatus.ifBlank {
                                         stringResource(R.string.group_member_status_unknown)
                                     }
+                                    val isSelfMember = member.agentId == host.session.selfId
+                                    val isFriendMember = member.agentId in friendIds
                                     val canEjectThisMember = canEject && !member.isOwner && member.agentId != host.session.selfId
                                     val canBanThisMember = canBanAccess &&
                                         banListState.capAvailable &&
@@ -5218,11 +5235,65 @@ fun GroupsScreen(host: ViewerHost) {
                                         member.agentId != host.session.selfId
                                     val canAssignRolesToMember = canManageMemberRoles
                                     GroupMemberCard(
+                                        agentId = member.agentId,
                                         displayName = resolvedName,
                                         subtitle = "$roleDisplay · $statusDisplay",
+                                        isSelf = isSelfMember,
+                                        isFriend = isFriendMember,
+                                        isConnected = isConnected,
                                         canAssignRoles = canAssignRolesToMember,
                                         canEject = canEjectThisMember,
                                         canBan = canBanThisMember,
+                                        onOpenProfile = { host.openProfile(member.agentId, profileNameArg) },
+                                        onSendIm = { host.imTarget.value = member.agentId to resolvedName },
+                                        onOfferTeleport = {
+                                            var failed = false
+                                            val dispatched = runConnectedSessionAction(
+                                                session = host.session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = showMemberSnackbar,
+                                            ) {
+                                                val _ = runCatching { host.session.offerTeleport(member.agentId) }
+                                                    .onFailure { err ->
+                                                        if (err is CancellationException || err is IllegalStateException) {
+                                                            throw err
+                                                        }
+                                                        failed = true
+                                                        val msg = err.message?.takeIf { it.isNotBlank() }
+                                                            ?: ctx.getString(R.string.group_member_teleport_offer_failed)
+                                                        showMemberSnackbar(msg)
+                                                    }
+                                            }
+                                            if (dispatched && !failed) {
+                                                showMemberSnackbar(
+                                                    ctx.getString(R.string.group_member_teleport_offer_sent, resolvedName),
+                                                )
+                                            }
+                                        },
+                                        onAddFriend = {
+                                            var failed = false
+                                            val dispatched = runConnectedSessionAction(
+                                                session = host.session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = showMemberSnackbar,
+                                            ) {
+                                                val _ = runCatching { host.session.sendFriendRequest(member.agentId) }
+                                                    .onFailure { err ->
+                                                        if (err is CancellationException || err is IllegalStateException) {
+                                                            throw err
+                                                        }
+                                                        failed = true
+                                                        val msg = err.message?.takeIf { it.isNotBlank() }
+                                                            ?: ctx.getString(R.string.group_member_friend_request_failed)
+                                                        showMemberSnackbar(msg)
+                                                    }
+                                            }
+                                            if (dispatched && !failed) {
+                                                showMemberSnackbar(
+                                                    ctx.getString(R.string.group_member_friend_request_sent, resolvedName),
+                                                )
+                                            }
+                                        },
                                         onAssignRoles = {
                                             val _ = runCatching {
                                                 if (groupRoles.isEmpty()) host.session.requestGroupRoles(current.id)
@@ -6009,20 +6080,35 @@ internal fun GroupChatSilencePreferenceRow(
     }
 }
 
+internal fun resolveGroupMemberTargetNames(knownName: String?): Pair<String, String> {
+    val normalized = knownName?.ifBlank { null }
+    val displayName = normalized ?: "—"
+    val profileNameArg = normalized.orEmpty()
+    return displayName to profileNameArg
+}
+
 @Composable
-private fun GroupMemberCard(
+internal fun GroupMemberCard(
+    agentId: UUID,
     displayName: String,
     subtitle: String,
+    isSelf: Boolean,
+    isFriend: Boolean,
+    isConnected: Boolean,
     canAssignRoles: Boolean,
     canEject: Boolean,
     canBan: Boolean,
+    onOpenProfile: () -> Unit,
+    onSendIm: () -> Unit,
+    onOfferTeleport: () -> Unit,
+    onAddFriend: () -> Unit,
     onAssignRoles: () -> Unit,
     onEject: () -> Unit,
     onBan: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
-    val hasActions = canAssignRoles || canEject || canBan
+    val hasOfficerActions = canAssignRoles || canEject || canBan
     val initials = remember(displayName) {
         val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         when {
@@ -6032,7 +6118,10 @@ private fun GroupMemberCard(
         }
     }
     ThemedCard(
-        modifier = Modifier.fillMaxWidth(),
+        onClick = onOpenProfile,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("group_member_card_$agentId"),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -6067,48 +6156,95 @@ private fun GroupMemberCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (hasActions) {
-                Box {
-                    ThemedIconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    ) {
-                        Icon(
-                            Icons.Filled.MoreVert,
-                            contentDescription = stringResource(R.string.group_member_actions_cd),
+            Box {
+                ThemedIconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("group_member_menu_btn_$agentId"),
+                ) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.group_member_actions_cd),
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.group_member_action_view_profile)) },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenProfile()
+                        },
+                        modifier = Modifier.testTag("group_member_action_view_profile_$agentId"),
+                    )
+                    if (!isSelf) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.group_member_action_send_im)) },
+                            onClick = {
+                                menuExpanded = false
+                                onSendIm()
+                            },
+                            modifier = Modifier.testTag("group_member_action_send_im_$agentId"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.social_people_offer_teleport)) },
+                            enabled = isConnected,
+                            onClick = {
+                                menuExpanded = false
+                                onOfferTeleport()
+                            },
+                            modifier = Modifier.testTag("group_member_action_offer_teleport_$agentId"),
+                        )
+                        if (!isFriend) {
+                            ThemedDropdownMenuItem(
+                                text = { Text(stringResource(R.string.social_profile_extras_add_friend)) },
+                                enabled = isConnected,
+                                onClick = {
+                                    menuExpanded = false
+                                    onAddFriend()
+                                },
+                                modifier = Modifier.testTag("group_member_action_add_friend_$agentId"),
+                            )
+                        }
+                    }
+                    if (hasOfficerActions) {
+                        HorizontalDivider(
+                            modifier = Modifier.testTag("group_member_menu_divider_$agentId"),
+                            color = cs.outlineVariant.copy(alpha = 0.6f),
                         )
                     }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        if (canAssignRoles) {
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.group_action_assign_roles)) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onAssignRoles()
-                                },
-                            )
-                        }
-                        if (canEject) {
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.group_action_eject), color = cs.error) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onEject()
-                                },
-                            )
-                        }
-                        if (canBan) {
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.group_action_ban), color = cs.error) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onBan()
-                                },
-                            )
-                        }
+                    if (canAssignRoles) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.group_action_assign_roles)) },
+                            onClick = {
+                                menuExpanded = false
+                                onAssignRoles()
+                            },
+                            modifier = Modifier.testTag("group_member_action_assign_roles_$agentId"),
+                        )
+                    }
+                    if (canEject) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.group_action_eject), color = cs.error) },
+                            onClick = {
+                                menuExpanded = false
+                                onEject()
+                            },
+                            modifier = Modifier.testTag("group_member_action_eject_$agentId"),
+                        )
+                    }
+                    if (canBan) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.group_action_ban), color = cs.error) },
+                            onClick = {
+                                menuExpanded = false
+                                onBan()
+                            },
+                            modifier = Modifier.testTag("group_member_action_ban_$agentId"),
+                        )
                     }
                 }
             }

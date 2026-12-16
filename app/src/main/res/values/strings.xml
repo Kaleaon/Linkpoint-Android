@@ -194,13 +194,19 @@
     <string name="group_land_teleport_failed">Could not teleport to this parcel.</string>
     <string name="group_land_tier_panel_title">Land &amp; Tier Contribution</string>
     <string name="group_land_your_contribution_label">Your Contribution (m²)</string>
+    <string name="group_member_action_send_im">Send IM</string>
+    <string name="group_member_action_view_profile">View Profile</string>
     <string name="group_member_actions_cd">Member actions</string>
     <plurals name="group_member_count">
         <item quantity="one">%1$d member</item>
         <item quantity="other">%1$d members</item>
     </plurals>
+    <string name="group_member_friend_request_failed">Could not send friend request.</string>
+    <string name="group_member_friend_request_sent">Friend request sent to %1$s.</string>
     <string name="group_member_owner_badge">Owner</string>
     <string name="group_member_status_unknown">Offline</string>
+    <string name="group_member_teleport_offer_failed">Could not send teleport offer.</string>
+    <string name="group_member_teleport_offer_sent">Teleport offer sent to %1$s.</string>
     <string name="group_members_empty">No members match your filter.</string>
     <string name="group_members_load_more">Load more members (%1$d of %2$d)</string>
     <string name="group_members_loading">Loading member roster…</string>

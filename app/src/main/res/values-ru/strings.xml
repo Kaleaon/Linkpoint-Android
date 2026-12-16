@@ -194,6 +194,8 @@
     <string name="group_land_teleport_failed">Не удалось телепортироваться на этот участок.</string>
     <string name="group_land_tier_panel_title">Земля и вклад в лимит</string>
     <string name="group_land_your_contribution_label">Ваш вклад (м²)</string>
+    <string name="group_member_action_send_im">Отправить ЛС</string>
+    <string name="group_member_action_view_profile">Открыть профиль</string>
     <string name="group_member_actions_cd">Действия с участником</string>
     <plurals name="group_member_count">
         <item quantity="one">%1$d участник</item>
@@ -201,8 +203,12 @@
         <item quantity="many">%1$d участников</item>
         <item quantity="other">%1$d участника</item>
     </plurals>
+    <string name="group_member_friend_request_failed">Не удалось отправить запрос в друзья.</string>
+    <string name="group_member_friend_request_sent">Запрос в друзья отправлен: %1$s.</string>
     <string name="group_member_owner_badge">Владелец</string>
     <string name="group_member_status_unknown">Не в сети</string>
+    <string name="group_member_teleport_offer_failed">Не удалось отправить приглашение на телепорт.</string>
+    <string name="group_member_teleport_offer_sent">Приглашение на телепорт отправлено: %1$s.</string>
     <string name="group_members_empty">Нет участников, соответствующих фильтру.</string>
     <string name="group_members_load_more">Загрузить ещё (%1$d из %2$d)</string>
     <string name="group_members_loading">Загрузка списка участников…</string>
