@@ -17925,24 +17925,46 @@ class ViewerSession(
             assetId = uploadedAssetId,
             name = cleanName,
         )
-        val updatedWearables = WearableLayerOrderPlanner.planReplacement(
+        val preSyncWearables = WearableLayerOrderPlanner.planReplacement(
             currentWearables = _wornWearables.value,
             slot = wearableType,
             newWorn = newWorn,
             replacedItemId = existingInSlot?.itemId,
         )
-        val layerPlan = WearableLayerOrderPlanner.plan(updatedWearables)
+        val preSyncLayerPlan = WearableLayerOrderPlanner.plan(preSyncWearables)
+        val preSyncSlotOrder = preSyncLayerPlan.orderedTargetIdsBySlot[wearableType]
         val replacedIds = existingInSlot?.itemId?.takeIf { it != newItem.id }?.let { setOf(it) } ?: emptySet()
         syncWearableCofLinks(
             newItem = newItem,
             replacedIds = replacedIds,
-            wearableOrderDescriptions = layerPlan.descriptionsByTargetId,
+            wearableOrderDescriptions = preSyncLayerPlan.descriptionsByTargetId,
             slotOrderToNormalize = wearableType.takeIf { it.allowsMultipleLayers }?.let { slot ->
-                layerPlan.orderedTargetIdsBySlot[slot]?.let { slot to it }
+                preSyncSlotOrder?.let { slot to it }
             },
         )
-        _wornWearables.value = updatedWearables
+        val updatedWearables = _wornWearables.updateAndGet { current ->
+            WearableLayerOrderPlanner.planReplacement(
+                currentWearables = current,
+                slot = wearableType,
+                newWorn = newWorn,
+                replacedItemId = existingInSlot?.itemId,
+            )
+        }
         transmitWornWearables(updatedWearables)
+        if (wearableType.allowsMultipleLayers) {
+            val postSyncSlotOrder = WearableLayerOrderPlanner.plan(updatedWearables).orderedTargetIdsBySlot[wearableType]
+            if (postSyncSlotOrder != null && postSyncSlotOrder != preSyncSlotOrder) {
+                val mutationToken = Any()
+                pendingLayerOrderMutations.add(mutationToken)
+                try {
+                    val _ = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                        cofCoordinator.syncWearableLayerOrder(wearableType, postSyncSlotOrder)
+                    }
+                } finally {
+                    pendingLayerOrderMutations.remove(mutationToken)
+                }
+            }
+        }
 
         val effectiveVisualParams = visualParams
             ?: prepared.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
