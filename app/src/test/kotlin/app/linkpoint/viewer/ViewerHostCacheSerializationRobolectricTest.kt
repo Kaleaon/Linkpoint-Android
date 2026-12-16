@@ -1,0 +1,440 @@
+package app.linkpoint.viewer
+
+import android.webkit.WebView
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestSignal
+import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.viewer.data.WebViewProfileBackend
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+import java.io.File
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = TestLinkpointApp::class)
+class ViewerHostCacheSerializationRobolectricTest {
+
+    private class ControllableWebViewBackend : WebViewProfileBackend {
+        val profiles: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
+        val clearedProfiles = CopyOnWriteArrayList<String>()
+        val deletedProfiles = CopyOnWriteArrayList<String>()
+
+        @Volatile
+        var defaultProfileClearCount: Int = 0
+        val changed = TestSignal()
+
+        private val pauseOnClearProfile = AtomicReference<String?>(null)
+        private val clearEntered = AtomicReference<CountDownLatch?>(null)
+        private val clearRelease = AtomicReference<CountDownLatch?>(null)
+
+        private val pauseOnMultiProfileCheck = AtomicReference<CountDownLatch?>(null)
+        private val multiProfileEntered = AtomicReference<CountDownLatch?>(null)
+
+        fun armPauseOnClearProfile(profileName: String): Pair<CountDownLatch, CountDownLatch> {
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            clearEntered.set(entered)
+            clearRelease.set(release)
+            pauseOnClearProfile.set(profileName)
+            return entered to release
+        }
+
+        fun armPauseOnNextMultiProfileCheck(): Pair<CountDownLatch, CountDownLatch> {
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            multiProfileEntered.set(entered)
+            pauseOnMultiProfileCheck.set(release)
+            return entered to release
+        }
+
+        override fun isMultiProfileSupported(): Boolean {
+            val release = pauseOnMultiProfileCheck.getAndSet(null)
+            if (release != null) {
+                multiProfileEntered.getAndSet(null)?.countDown()
+                val _ = release.await(10, TimeUnit.SECONDS)
+            }
+            return true
+        }
+
+        override fun setProfile(webView: WebView, profileName: String) {
+            val _ = profiles.add(profileName)
+            changed.signal()
+        }
+
+        override fun getAllProfileNames(): List<String> = profiles.toList()
+
+        override fun clearProfileData(profileName: String) {
+            val armed = pauseOnClearProfile.get()
+            if (armed == profileName && pauseOnClearProfile.compareAndSet(armed, null)) {
+                clearEntered.getAndSet(null)?.countDown()
+                val _ = clearRelease.getAndSet(null)?.await(10, TimeUnit.SECONDS)
+            }
+            val _ = clearedProfiles.add(profileName)
+            changed.signal()
+        }
+
+        override fun deleteProfile(profileName: String): Boolean {
+            val _ = deletedProfiles.add(profileName)
+            val removed = profiles.remove(profileName)
+            changed.signal()
+            return removed
+        }
+
+        override fun clearDefaultProfileData() {
+            defaultProfileClearCount++
+            changed.signal()
+        }
+
+        override fun clearWebViewHttpCache(webView: WebView) {
+            changed.signal()
+        }
+    }
+
+    private fun switchOnIoBlocking(host: ViewerHost, grid: Grid) {
+        val done = CompletableDeferred<Unit>()
+        val _ = CoroutineScope(Dispatchers.IO).launch {
+            host.switchActiveGridCache(grid)
+            done.complete(Unit)
+        }
+        runBlocking { withTimeout(10_000L) { done.await() } }
+    }
+
+    private fun awaitIdleBlocking(host: ViewerHost) {
+        val done = CompletableDeferred<Unit>()
+        val _ = CoroutineScope(Dispatchers.IO).launch {
+            host.awaitGridCacheIdle()
+            done.complete(Unit)
+        }
+        runBlocking { withTimeout(10_000L) { done.await() } }
+    }
+
+    private fun awaitCacheOperationNotRunning(host: ViewerHost) {
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.cacheOperationState.first { it !is CacheOperationState.Running }
+            }
+        }
+    }
+
+    private fun seedGridData(host: ViewerHost, grid: Grid, textureKey: String, payload: ByteArray) {
+        host.caches.setDiskSpacePolicy(host.caches.diskSpacePolicy().copy(autoPurgeEnabled = false))
+        switchOnIoBlocking(host, grid)
+        assertTrue(
+            "Seeded texture must be written synchronously to disk",
+            host.caches.textures.putImmediate(textureKey, payload),
+        )
+        host.prefs.saveRecentTeleportLocations(
+            grid.key,
+            listOf(
+                TeleportHistoryEntry(
+                    regionName = "Region_${grid.key}",
+                    regionHandle = 123456L,
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    timestampMs = 1_700_000_000_000L,
+                ),
+            ),
+        )
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun overlappingClearAllCachesAndSwitchActiveGridNeverSplitsWipe() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            val agniPayload = "agni-texture-bytes".toByteArray()
+            val osgridPayload = "osgrid-texture-bytes".toByteArray()
+
+            // Case A: clearAllCaches acquires gridCacheMutex first and pauses during Main-thread
+            // WebView clearing while switchActiveGridCache(OSGRID) arrives concurrently.
+            seedGridData(host, Grid.OSGRID, "tex_osgrid", osgridPayload)
+            seedGridData(host, Grid.AGNI, "tex_agni", agniPayload)
+            backend.profiles.addAll(listOf("grid_agni", "grid_osgrid"))
+            backend.clearedProfiles.clear()
+
+            val (clearEntered, releaseClear) = backend.armPauseOnClearProfile("grid_agni")
+            host.clearAllCaches()
+            assertTrue(
+                "clearAllCaches must enter clearProfileData for grid_agni (active=${host.caches.activeGridKey()}, flow=${host.activeGridCacheKey.value}, cleared=${backend.clearedProfiles})",
+                clearEntered.await(10, TimeUnit.SECONDS),
+            )
+
+            val switchDone = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                host.switchActiveGridCache(Grid.OSGRID)
+                switchDone.complete(Unit)
+            }
+            assertFalse(
+                "switchActiveGridCache must wait on gridCacheMutex while clearAllCaches holds it",
+                switchDone.isCompleted,
+            )
+            assertEquals(Grid.AGNI.key, host.caches.activeGridKey())
+
+            releaseClear.countDown()
+            runBlocking { withTimeout(10_000L) { switchDone.await() } }
+            awaitIdleBlocking(host)
+
+            assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
+            assertEquals(listOf("grid_agni"), backend.clearedProfiles)
+            assertTrue("grid_osgrid profile must stay intact", "grid_osgrid" in backend.profiles)
+            assertArrayEquals(
+                "osgrid disk cache must survive agni clearAllCaches",
+                osgridPayload,
+                host.caches.textures.get("tex_osgrid"),
+            )
+            assertEquals(
+                "osgrid session prefs must survive agni clearAllCaches",
+                1,
+                host.prefs.loadRecentTeleportLocations(Grid.OSGRID.key).size,
+            )
+            assertTrue(
+                "agni session prefs must be cleared",
+                host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).isEmpty(),
+            )
+            switchOnIoBlocking(host, Grid.AGNI)
+            assertNull("agni disk cache must be cleared", host.caches.textures.get("tex_agni"))
+
+            // Case B: switchActiveGridCache(OSGRID) acquires gridCacheMutex first while
+            // activeGridCacheKey is still AGNI, and clearAllCaches() is called before the switch finishes.
+            seedGridData(host, Grid.OSGRID, "tex_osgrid_b", osgridPayload)
+            seedGridData(host, Grid.AGNI, "tex_agni_b", agniPayload)
+            backend.profiles.addAll(listOf("grid_agni", "grid_osgrid"))
+            backend.clearedProfiles.clear()
+
+            val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
+            val switchB = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                host.switchActiveGridCache(Grid.OSGRID)
+                switchB.complete(Unit)
+            }
+            assertTrue("switchActiveGridCache must enter onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
+            assertEquals(Grid.AGNI.key, host.activeGridCacheKey.value)
+
+            // Snapshots AGNI at call time; must clear only AGNI as inactive after switch completes.
+            host.clearAllCaches()
+
+            releaseSwitch.countDown()
+            runBlocking { withTimeout(10_000L) { switchB.await() } }
+            awaitIdleBlocking(host)
+
+            assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
+            assertFalse("osgrid WebView profile must not be cleared", "grid_osgrid" in backend.clearedProfiles)
+            assertArrayEquals(
+                "osgrid disk cache must stay intact when snapshotted AGNI clear runs after switch",
+                osgridPayload,
+                host.caches.textures.get("tex_osgrid_b"),
+            )
+            assertEquals(
+                "osgrid session prefs must stay intact",
+                1,
+                host.prefs.loadRecentTeleportLocations(Grid.OSGRID.key).size,
+            )
+            assertTrue(
+                "snapshotted AGNI session prefs must be cleared as inactive",
+                host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).isEmpty(),
+            )
+            switchOnIoBlocking(host, Grid.AGNI)
+            assertNull("snapshotted AGNI disk cache must be cleared as inactive", host.caches.textures.get("tex_agni_b"))
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun overlappingClearGridCacheAndSwitchActiveGridRunsFullActiveTeardown() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            val agniPayload = "agni-keep".toByteArray()
+            val osgridPayload = "osgrid-wipe".toByteArray()
+            seedGridData(host, Grid.OSGRID, "tex_osgrid_target", osgridPayload)
+            seedGridData(host, Grid.AGNI, "tex_agni_keep", agniPayload)
+            backend.profiles.addAll(listOf("grid_agni", "grid_osgrid"))
+            backend.clearedProfiles.clear()
+
+            // Start switching to OSGRID and pause while gridCacheMutex is held.
+            val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
+            val switchDone = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                host.switchActiveGridCache(Grid.OSGRID)
+                switchDone.complete(Unit)
+            }
+            assertTrue("switchActiveGridCache must reach onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
+
+            // Request clearGridCache(osgrid) while OSGRID is becoming active.
+            host.clearGridCache(Grid.OSGRID.key)
+
+            releaseSwitch.countDown()
+            runBlocking { withTimeout(10_000L) { switchDone.await() } }
+
+            // Because clearGridCache checks activeGridKey inside gridCacheMutex, it must run the
+            // full active-grid teardown (including WebView storage clear) instead of falling back
+            // to an uncoordinated AssetCacheManager.clearGrid -> clearAll().
+            backend.changed.awaitConditionBlocking(what = "grid_osgrid cleared via full active teardown") {
+                "grid_osgrid" in backend.clearedProfiles
+            }
+            awaitIdleBlocking(host)
+
+            assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
+            assertTrue("grid_osgrid must be cleared via WebView active teardown", "grid_osgrid" in backend.clearedProfiles)
+            assertFalse("grid_agni must not be cleared", "grid_agni" in backend.clearedProfiles)
+            assertNull("osgrid disk cache must be cleared", host.caches.textures.get("tex_osgrid_target"))
+            assertTrue(
+                "osgrid session prefs must be cleared",
+                host.prefs.loadRecentTeleportLocations(Grid.OSGRID.key).isEmpty(),
+            )
+
+            // Verify agni remained untouched.
+            switchOnIoBlocking(host, Grid.AGNI)
+            assertArrayEquals(agniPayload, host.caches.textures.get("tex_agni_keep"))
+            assertEquals(1, host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).size)
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun clearCacheBucketAbortsWhenActiveGridChangesBeforeLock() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            val osgridPayload = "osgrid-bucket-keep".toByteArray()
+            val agniPayload = "agni-bucket-stale".toByteArray()
+            seedGridData(host, Grid.OSGRID, "tex_osgrid_bucket", osgridPayload)
+            seedGridData(host, Grid.AGNI, "tex_agni_bucket", agniPayload)
+
+            val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
+            val switchDone = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                host.switchActiveGridCache(Grid.OSGRID)
+                switchDone.complete(Unit)
+            }
+            assertTrue("switchActiveGridCache must reach onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
+            assertEquals(Grid.AGNI.key, host.activeGridCacheKey.value)
+
+            // Snapshots AGNI before locking; once switch completes and OSGRID is active, this must abort.
+            host.clearCacheBucket(CacheBucket.TEXTURES)
+
+            releaseSwitch.countDown()
+            runBlocking { withTimeout(10_000L) { switchDone.await() } }
+            awaitIdleBlocking(host)
+
+            assertEquals(Grid.OSGRID.key, host.caches.activeGridKey())
+            assertArrayEquals(
+                "Stale AGNI clearCacheBucket must not wipe OSGRID's texture bucket",
+                osgridPayload,
+                host.caches.textures.get("tex_osgrid_bucket"),
+            )
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun interleavedCacheConfigAndClearsWithGridSwitchesKeepControllersAligned() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            switchOnIoBlocking(host, Grid.AGNI)
+            host.caches.downloads.put("dl_seed", "seed-bytes".toByteArray())
+
+            val switchesDone = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                host.switchActiveGridCache(Grid.OSGRID)
+                host.switchActiveGridCache(Grid.AGNI)
+                host.switchActiveGridCache(Grid.ADITI)
+                switchesDone.complete(Unit)
+            }
+
+            // Interleave all cache configuration & clear operations concurrently with grid switches.
+            // Wait for each busy-guarded cache mutation to leave Running before starting the next
+            // so CacheOperationCoordinator's non-queueing guard accepts each step while grid
+            // switches continue running concurrently on Dispatchers.IO.
+            host.setCacheLocationExternal(true)
+            host.setCacheBucketEnabled(CacheBucket.TEXTURES, false)
+            host.setCacheTotalLimitMb(512)
+            awaitCacheOperationNotRunning(host)
+            host.clearCacheBucket(CacheBucket.DOWNLOADS)
+            awaitCacheOperationNotRunning(host)
+            host.clearAllGridCaches()
+            host.setCacheBucketEnabled(CacheBucket.TEXTURES, true)
+            awaitCacheOperationNotRunning(host)
+            host.setCacheLocationExternal(false)
+            awaitCacheOperationNotRunning(host)
+
+            runBlocking { withTimeout(15_000L) { switchesDone.await() } }
+            backend.changed.awaitConditionBlocking(what = "clearAllGridCaches completed") {
+                backend.defaultProfileClearCount >= 1
+            }
+            // Run a final switch to a deterministic grid after all queued operations to ensure all
+            // prior coroutines have drained through gridCacheMutex and controllers are synchronized.
+            switchOnIoBlocking(host, Grid.ADITI)
+            awaitIdleBlocking(host)
+
+            val finalKey = GridCacheKey.fromGrid(Grid.ADITI)
+            val expectedRoot = host.caches.rootDirectory()
+            assertEquals(finalKey, host.caches.activeGridKey())
+            assertEquals(finalKey, host.activeGridCacheKey.value)
+            assertTrue("Final active grid root directory must exist: $expectedRoot", expectedRoot.exists())
+            assertEquals(finalKey, expectedRoot.name)
+            assertEquals(
+                "SoundController cache directory must match final active grid root",
+                File(expectedRoot, "sound_stage").absolutePath,
+                host.soundController.currentCacheDirectory().absolutePath,
+            )
+            assertEquals(
+                "StreamingCacheController root directory must match final active grid root",
+                expectedRoot.absolutePath,
+                host.streamingCache.currentRootDir().absolutePath,
+            )
+            assertNotNull(host.caches.overview())
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+}

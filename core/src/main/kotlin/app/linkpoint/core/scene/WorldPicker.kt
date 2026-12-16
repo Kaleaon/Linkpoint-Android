@@ -27,6 +27,10 @@ data class PickHit(
     val normal: Vec3 = Vec3.ZERO,
     /** Surface binormal in region (world) space (unit vector along increasing t, or [Vec3.ZERO] when unavailable). */
     val binormal: Vec3 = Vec3.ZERO,
+    /** Viewport tap X coordinate in pixels, or null when not triggered by a pointer tap. */
+    val screenX: Float? = null,
+    /** Viewport tap Y coordinate in pixels, or null when not triggered by a pointer tap. */
+    val screenY: Float? = null,
 )
 
 /**
