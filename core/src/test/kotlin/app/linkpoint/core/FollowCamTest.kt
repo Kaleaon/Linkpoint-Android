@@ -543,6 +543,182 @@ class FollowCamTest {
         assertEquals(CameraRig.DEFAULT_DISTANCE, (defaultPose.eye - defaultPose.center).length(), 1e-3f)
     }
 
+    @Test
+    fun resetIntegratorDoesNotReplayConsumedUnlockedExplicitCoordsWhileRetainingLockedCoords() {
+        val eyeHeight = 1.62f
+        val objId = UUID.randomUUID()
+        val oneShotPos = Vec3(10f, 20f, 30f)
+        val oneShotFocus = Vec3(15f, 25f, 28f)
+
+        // 1. Unlocked one-shot explicit coordinates apply once initially, then must not replay on reset.
+        val unlockedRig = CameraRig()
+        val unlockedParams = FollowCamParams(
+            sourceObjectId = objId,
+            active = true,
+            distance = 6f,
+            pitchDegrees = 0f,
+            explicitPosition = oneShotPos,
+            explicitPositionSeq = 1L,
+            explicitFocus = oneShotFocus,
+            explicitFocusSeq = 1L,
+            positionLocked = false,
+            focusLocked = false,
+            positionLag = 2.0f,
+            focusLag = 2.0f,
+            positionThreshold = 0f,
+            focusThreshold = 0f,
+        )
+        unlockedRig.applyFollowCam(unlockedParams)
+        val initialAvatarPos = Vec3(50f, 50f, 20f)
+        unlockedRig.stepFollowCam(0.016f, initialAvatarPos, eyeHeight, 0f)
+        val initialPose = unlockedRig.resolveMono(initialAvatarPos, eyeHeight)
+        assertEquals(oneShotPos.x, initialPose.eye.x, 1e-4f)
+        assertEquals(oneShotFocus.x, initialPose.center.x, 1e-4f)
+
+        // Suspend, move avatar far away, then resetToDefault: must anchor to movedAvatarPos, not stale one-shot coords.
+        unlockedRig.orbit(deltaYaw = 0.5f, deltaPitch = 0f)
+        assertTrue(unlockedRig.scriptedCameraSuspended)
+        val movedAvatarPos = Vec3(220f, 180f, 24f)
+        unlockedRig.resetToDefault(avatarYaw = 0f)
+        assertFalse(unlockedRig.scriptedCameraSuspended)
+        val resetPose = unlockedRig.resolveMono(movedAvatarPos, eyeHeight)
+        assertEquals(movedAvatarPos.x, resetPose.center.x, 1e-3f)
+        assertEquals(movedAvatarPos.y, resetPose.center.y, 1e-3f)
+        assertEquals(movedAvatarPos.z + eyeHeight, resetPose.center.z, 1e-3f)
+        assertEquals(movedAvatarPos.x - 6f, resetPose.eye.x, 1e-3f)
+        assertEquals(movedAvatarPos.y, resetPose.eye.y, 1e-3f)
+
+        // A fresh one-shot update (incremented seq) still applies once.
+        val nextOneShotPos = Vec3(300f, 310f, 40f)
+        val nextOneShotFocus = Vec3(305f, 310f, 40f)
+        unlockedRig.applyFollowCam(
+            unlockedParams.copy(
+                explicitPosition = nextOneShotPos,
+                explicitPositionSeq = 2L,
+                explicitFocus = nextOneShotFocus,
+                explicitFocusSeq = 2L,
+            ),
+        )
+        unlockedRig.stepFollowCam(0.016f, movedAvatarPos, eyeHeight, 0f)
+        val freshOneShotPose = unlockedRig.resolveMono(movedAvatarPos, eyeHeight)
+        assertEquals(nextOneShotPos.x, freshOneShotPose.eye.x, 1e-4f)
+        assertEquals(nextOneShotFocus.x, freshOneShotPose.center.x, 1e-4f)
+
+        // 2. Locked explicit coordinates are retained across resetToDefault even when already consumed.
+        val lockedRig = CameraRig()
+        val lockedPos = Vec3(12f, 34f, 56f)
+        val lockedFocus = Vec3(22f, 34f, 56f)
+        lockedRig.applyFollowCam(
+            FollowCamParams(
+                sourceObjectId = objId,
+                active = true,
+                explicitPosition = lockedPos,
+                explicitPositionSeq = 1L,
+                explicitFocus = lockedFocus,
+                explicitFocusSeq = 1L,
+                positionLocked = true,
+                focusLocked = true,
+            ),
+        )
+        lockedRig.stepFollowCam(0.016f, initialAvatarPos, eyeHeight, 0f)
+        lockedRig.orbit(deltaYaw = 0.5f, deltaPitch = 0f)
+        lockedRig.resetToDefault(avatarYaw = 0f)
+        val lockedRestored = lockedRig.resolveMono(movedAvatarPos, eyeHeight)
+        assertEquals(lockedPos.x, lockedRestored.eye.x, 1e-4f)
+        assertEquals(lockedPos.y, lockedRestored.eye.y, 1e-4f)
+        assertEquals(lockedPos.z, lockedRestored.eye.z, 1e-4f)
+        assertEquals(lockedFocus.x, lockedRestored.center.x, 1e-4f)
+        assertEquals(lockedFocus.y, lockedRestored.center.y, 1e-4f)
+        assertEquals(lockedFocus.z, lockedRestored.center.z, 1e-4f)
+    }
+
+    @Test
+    fun applySitCameraResetsSuspendedFollowCamIntegratorBeforeResuming() {
+        val eyeHeight = 1.62f
+        val objId = UUID.randomUUID()
+        val rig = CameraRig()
+        rig.applyFollowCam(
+            FollowCamParams(
+                sourceObjectId = objId,
+                active = true,
+                distance = 6f,
+                pitchDegrees = 0f,
+                positionLag = 2.0f,
+                focusLag = 2.0f,
+                positionThreshold = 0f,
+                focusThreshold = 0f,
+            ),
+        )
+
+        val initialPos = Vec3(10f, 15f, 20f)
+        rig.stepFollowCam(0.016f, initialPos, eyeHeight, 0f)
+        rig.orbit(deltaYaw = 0.4f, deltaPitch = 0f)
+        assertTrue(rig.scriptedCameraSuspended)
+
+        // Avatar moves elsewhere while follow-cam is suspended, then sits on an object with sit camera offsets.
+        val seatPos = Vec3(210f, 160f, 25f)
+        rig.stepFollowCam(0.05f, seatPos, eyeHeight, 0f)
+        rig.applySitCamera(eyeOffset = Vec3(-3f, 0f, 1.5f), atOffset = Vec3(0f, 0f, 1f), forceMouselook = false)
+        assertFalse(rig.scriptedCameraSuspended)
+
+        // Resumed FollowCam must re-anchor cleanly at seatPos instead of resuming the frozen initialPos view.
+        val resumed = rig.resolveMono(seatPos, eyeHeight)
+        assertEquals(seatPos.x, resumed.center.x, 1e-3f)
+        assertEquals(seatPos.y, resumed.center.y, 1e-3f)
+        assertEquals(seatPos.z + eyeHeight, resumed.center.z, 1e-3f)
+        assertEquals(seatPos.x - 6f * cos(0.4f), resumed.eye.x, 1e-3f)
+        assertEquals(seatPos.y - 6f * sin(0.4f), resumed.eye.y, 1e-3f)
+    }
+
+    @Test
+    fun copyFromFollowedByRedundantApplyFollowCamPreservesSuspensionAndIntegrator() {
+        val eyeHeight = 1.62f
+        val objId = UUID.randomUUID()
+        val lockedPos = Vec3(12f, 34f, 56f)
+        val lockedFocus = Vec3(22f, 34f, 56f)
+        val params = FollowCamParams(
+            sourceObjectId = objId,
+            active = true,
+            distance = 6f,
+            explicitPosition = lockedPos,
+            explicitPositionSeq = 1L,
+            explicitFocus = lockedFocus,
+            explicitFocusSeq = 1L,
+            positionLocked = true,
+            focusLocked = true,
+        )
+        val avatarPos = Vec3(100f, 100f, 20f)
+
+        // Suspend active FollowCam on old rig, swap to new rig via copyFrom, then replay unchanged params.
+        val oldRig = CameraRig()
+        oldRig.applyFollowCam(params)
+        oldRig.stepFollowCam(0.016f, avatarPos, eyeHeight, 0f)
+        oldRig.orbit(deltaYaw = 0.5f, deltaPitch = 0.1f)
+        assertTrue(oldRig.scriptedCameraSuspended)
+
+        val newRig = CameraRig()
+        newRig.copyFrom(oldRig)
+        newRig.applyFollowCam(params.copy())
+        assertTrue("Redundant active applyFollowCam must preserve scriptedCameraSuspended", newRig.scriptedCameraSuspended)
+        assertTrue(newRig.isFollowCamActive)
+        val manualPose = newRig.resolveMono(avatarPos, eyeHeight)
+        assertTrue(
+            "Manual camera pose must remain active after redundant applyFollowCam",
+            abs(manualPose.eye.x - lockedPos.x) > 1f,
+        )
+
+        // A genuinely changed FollowCamParams snapshot still clears suspension and resumes FollowCam.
+        newRig.applyFollowCam(params.copy(distance = 9f))
+        assertFalse(newRig.scriptedCameraSuspended)
+        val resumedPose = newRig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(lockedPos.x, resumedPose.eye.x, 1e-4f)
+        assertEquals(lockedFocus.x, resumedPose.center.x, 1e-4f)
+
+        // applyFollowCam(null) still clears the active FollowCam.
+        newRig.applyFollowCam(null)
+        assertFalse(newRig.isFollowCamActive)
+    }
+
     // ---- ViewerSession integration --------------------------------------------------------------
 
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
