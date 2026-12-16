@@ -2908,4 +2908,89 @@ class WorldRenderOptimizationTest {
         assertEquals("Steady-state profiles must compare equal to avoid redundant JNI writes", highProfileA, highProfileB)
         assertTrue("HIGH -> HIGH_ULTRA SSCT transition must break equality so dirty tracking re-syncs", highProfileA != highUltraProfile)
     }
+
+    @Test
+    fun `resolveSsctLightDirection negates and normalizes active sun and moon vectors`() {
+        val overhead = resolveSsctLightDirection(floatArrayOf(0f, 0f, 1f))
+        assertEquals(0f, overhead[0], 1e-6f)
+        assertEquals(0f, overhead[1], 1e-6f)
+        assertEquals(-1f, overhead[2], 1e-6f)
+
+        val scaledSun = resolveSsctLightDirection(floatArrayOf(3f, 4f, 0f))
+        assertEquals(-0.6f, scaledSun[0], 1e-5f)
+        assertEquals(-0.8f, scaledSun[1], 1e-5f)
+        assertEquals(0f, scaledSun[2], 1e-5f)
+        val scaledLen = kotlin.math.sqrt(
+            scaledSun[0] * scaledSun[0] + scaledSun[1] * scaledSun[1] + scaledSun[2] * scaledSun[2],
+        )
+        assertEquals(1f, scaledLen, 1e-5f)
+
+        val angledMoon = resolveSsctLightDirection(floatArrayOf(-0.4f, 0.3f, 0.85f))
+        val expectedLen = kotlin.math.sqrt(0.4 * 0.4 + 0.3 * 0.3 + 0.85 * 0.85).toFloat()
+        assertEquals(0.4f / expectedLen, angledMoon[0], 1e-5f)
+        assertEquals(-0.3f / expectedLen, angledMoon[1], 1e-5f)
+        assertEquals(-0.85f / expectedLen, angledMoon[2], 1e-5f)
+    }
+
+    @Test
+    fun `resolveSsctLightDirection falls back to downward Z for degenerate vectors`() {
+        val degenerateInputs = listOf(
+            "empty" to floatArrayOf(),
+            "short" to floatArrayOf(1f, 0f),
+            "zero" to floatArrayOf(0f, 0f, 0f),
+            "near-zero" to floatArrayOf(1e-8f, -1e-8f, 1e-8f),
+            "NaN" to floatArrayOf(Float.NaN, 0f, 1f),
+            "positive-infinity" to floatArrayOf(Float.POSITIVE_INFINITY, 0f, 1f),
+            "negative-infinity" to floatArrayOf(0f, Float.NEGATIVE_INFINITY, 1f),
+        )
+        for ((label, input) in degenerateInputs) {
+            val resolved = resolveSsctLightDirection(input)
+            assertEquals("$label fallback X", 0f, resolved[0], 1e-6f)
+            assertEquals("$label fallback Y", 0f, resolved[1], 1e-6f)
+            assertEquals("$label fallback Z", -1f, resolved[2], 1e-6f)
+        }
+    }
+
+    @Test
+    fun `shouldUpdateSsctLightDirection applies hysteresis around 0_999 dot threshold`() {
+        val base = floatArrayOf(0f, 0f, -1f)
+
+        assertTrue("Null applied vector must trigger update", shouldUpdateSsctLightDirection(null, base))
+        assertTrue("Short applied vector must trigger update", shouldUpdateSsctLightDirection(floatArrayOf(0f, 0f), base))
+        assertTrue("Short candidate vector must trigger update", shouldUpdateSsctLightDirection(base, floatArrayOf(0f, 0f)))
+        assertTrue("Non-finite vector must trigger update", shouldUpdateSsctLightDirection(base, floatArrayOf(Float.NaN, 0f, -1f)))
+
+        assertFalse("Identical unit vector must not trigger update", shouldUpdateSsctLightDirection(base, floatArrayOf(0f, 0f, -1f)))
+
+        // ~1 degree tilt: cos(1 deg) ~= 0.99985 >= 0.999 -> skip update.
+        val smallAngleRad = Math.toRadians(1.0)
+        val smallDrift = floatArrayOf(
+            kotlin.math.sin(smallAngleRad).toFloat(),
+            0f,
+            -kotlin.math.cos(smallAngleRad).toFloat(),
+        )
+        assertFalse(
+            "Small 1-degree drift above 0.999 dot threshold must not trigger update",
+            shouldUpdateSsctLightDirection(base, smallDrift),
+        )
+
+        // ~3 degree tilt: cos(3 deg) ~= 0.99863 < 0.999 -> trigger update.
+        val largeAngleRad = Math.toRadians(3.0)
+        val largeDrift = floatArrayOf(
+            kotlin.math.sin(largeAngleRad).toFloat(),
+            0f,
+            -kotlin.math.cos(largeAngleRad).toFloat(),
+        )
+        assertTrue(
+            "3-degree movement below 0.999 dot threshold must trigger update",
+            shouldUpdateSsctLightDirection(base, largeDrift),
+        )
+
+        // Opposite hemisphere flip (e.g. sun setting and moon rising) must trigger update.
+        val opposite = floatArrayOf(0f, 0f, 1f)
+        assertTrue(
+            "Sun-to-moon direction flip must trigger update",
+            shouldUpdateSsctLightDirection(base, opposite),
+        )
+    }
 }
