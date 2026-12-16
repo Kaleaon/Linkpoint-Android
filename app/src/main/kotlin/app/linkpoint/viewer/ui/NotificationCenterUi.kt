@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -382,13 +380,16 @@ fun AlertToastHost(
     modifier: Modifier = Modifier,
 ) {
     val toasts by host.activeAlertToasts.collectAsState()
+    val privacyShield by host.privacyShieldState.collectAsState()
     if (toasts.isEmpty()) return
     val cs = MaterialTheme.colorScheme
+    val redactedTitle = stringResource(R.string.privacy_shield_redacted_notification_title)
+    val redactedBody = stringResource(R.string.privacy_shield_redacted_notification_body)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .safeTopBarPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .widthIn(max = 460.dp)
             .testTag("alert_toast_host"),
@@ -399,12 +400,13 @@ fun AlertToastHost(
             val isGroupNotice = item.kind == NotificationKind.GROUP_NOTICE
             val isFriendPresence = item.kind == NotificationKind.FRIEND_PRESENCE
             val isFriendOnline = isFriendPresence && item.referenceId != NotificationRecord.FRIEND_PRESENCE_OFFLINE
-            val friendUuid = if (isFriendPresence) {
+            val friendUuid = if (isFriendPresence && !privacyShield.isActive) {
                 item.senderId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             } else {
                 null
             }
             val toastClickLabel = when {
+                privacyShield.isActive -> stringResource(R.string.shell_notification_center_dismiss)
                 isGroupNotice -> stringResource(R.string.shell_notification_center_notifications)
                 isFriendPresence && friendUuid != null -> stringResource(R.string.friend_presence_open_profile)
                 else -> stringResource(R.string.shell_notification_center_dismiss)
@@ -433,6 +435,8 @@ fun AlertToastHost(
                             onClickLabel = toastClickLabel,
                             onClick = {
                                 when {
+                                    privacyShield.isActive -> host.dismissAlertToast(item.id)
+
                                     isGroupNotice -> {
                                         host.dismissAlertToast(item.id, markRead = false)
                                         host.openNotificationDrawer()
@@ -470,6 +474,9 @@ fun AlertToastHost(
                             .padding(top = 2.dp)
                             .size(20.dp),
                     )
+                    val displayTitle = if (privacyShield.isActive) redactedTitle else item.title
+                    val displaySubtitle = if (privacyShield.isActive) "" else item.subtitle
+                    val displayBody = if (privacyShield.isActive) redactedBody else item.body
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -477,25 +484,25 @@ fun AlertToastHost(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = item.title,
+                            text = displayTitle,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = cs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (item.subtitle.isNotBlank()) {
+                        if (displaySubtitle.isNotBlank()) {
                             Text(
-                                text = item.subtitle,
+                                text = displaySubtitle,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (item.body.isNotBlank()) {
+                        if (displayBody.isNotBlank()) {
                             Text(
-                                text = item.body,
+                                text = displayBody,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 4,
@@ -858,7 +865,7 @@ fun NotificationCenterDrawer(
                 tonalElevation = 8.dp,
                 modifier = Modifier
                     .fillMaxSize()
-                    .systemBarsPadding()
+                    .safeAreaChromePadding()
                     .accessibleOverlayPane(drawerTitle)
                     .testTag("notification_center_drawer"),
             ) {
@@ -1502,6 +1509,21 @@ private fun NotificationCard(
                                     }
                                 }
                             }
+                            val allowDescription = stringResource(
+                                R.string.system_dialog_experience_allow_cd,
+                                liveExperiencePermission.displayTitle,
+                                liveExperiencePermission.displayOwner,
+                            )
+                            val ignoreDescription = stringResource(
+                                R.string.system_dialog_experience_ignore_cd,
+                                liveExperiencePermission.displayTitle,
+                                liveExperiencePermission.displayOwner,
+                            )
+                            val blockDescription = stringResource(
+                                R.string.system_dialog_experience_block_cd,
+                                liveExperiencePermission.displayTitle,
+                                liveExperiencePermission.displayOwner,
+                            )
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1513,7 +1535,7 @@ private fun NotificationCard(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .semantics {
-                                            contentDescription = "Allow Experience ${liveExperiencePermission.displayTitle}"
+                                            contentDescription = allowDescription
                                         }
                                         .testTag("notif_experience_allow_${item.id}"),
                                 ) {
@@ -1526,7 +1548,7 @@ private fun NotificationCard(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .semantics {
-                                            contentDescription = "Ignore Experience ${liveExperiencePermission.displayTitle}"
+                                            contentDescription = ignoreDescription
                                         }
                                         .testTag("notif_experience_ignore_${item.id}"),
                                 ) {
@@ -1539,7 +1561,7 @@ private fun NotificationCard(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .semantics {
-                                            contentDescription = "Block Experience ${liveExperiencePermission.displayTitle}"
+                                            contentDescription = blockDescription
                                         }
                                         .testTag("notif_experience_block_${item.id}"),
                                 ) {

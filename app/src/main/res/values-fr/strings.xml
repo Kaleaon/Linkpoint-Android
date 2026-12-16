@@ -195,14 +195,20 @@
     <string name="group_land_teleport_failed">Impossible de se téléporter vers cette parcelle.</string>
     <string name="group_land_tier_panel_title">Terrain et contribution</string>
     <string name="group_land_your_contribution_label">Votre contribution (m²)</string>
+    <string name="group_member_action_send_im">Envoyer un MP</string>
+    <string name="group_member_action_view_profile">Voir le profil</string>
     <string name="group_member_actions_cd">Actions du membre</string>
     <plurals name="group_member_count">
         <item quantity="one">Membre %1$d</item>
         <item quantity="many">Membres %1$d</item>
         <item quantity="other">Membres %1$d</item>
     </plurals>
+    <string name="group_member_friend_request_failed">Impossible d\'envoyer la demande d\'ami.</string>
+    <string name="group_member_friend_request_sent">Demande d\'ami envoyée à %1$s.</string>
     <string name="group_member_owner_badge">Propriétaire</string>
     <string name="group_member_status_unknown">Hors ligne</string>
+    <string name="group_member_teleport_offer_failed">Impossible d\'envoyer l\'offre de téléportation.</string>
+    <string name="group_member_teleport_offer_sent">Offre de téléportation envoyée à %1$s.</string>
     <string name="group_members_empty">Aucun membre ne correspond à votre filtre.</string>
     <string name="group_members_load_more">Charger plus de membres (%1$d de %2$d)</string>
     <string name="group_members_loading">Chargement de la liste des membres…</string>
@@ -485,6 +491,7 @@
     <string name="inventory_settings_use_shared">Utiliser l\'environnement partagé</string>
     <string name="inventory_settings_use_shared_desc">Effacer le remplacement local et restaurer l\'éclairage de la région ou de la parcelle</string>
     <string name="inventory_share_action_short">Partager</string>
+    <string name="inventory_share_clear_search_cd">Effacer la recherche</string>
     <string name="inventory_share_dialog_title">Partager \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Rechercher dans l\'annuaire par nom ou UUID…</string>
     <string name="inventory_share_empty_friends">Aucun ami ne correspond à votre filtre.</string>
@@ -742,6 +749,10 @@
     <string name="qs_tile_away_label">Linkpoint loin</string>
     <string name="qs_tile_busy_label">Linkpoint Occupé</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_privacy_shield_label">Bouclier de confidentialité</string>
+    <string name="qs_tile_privacy_shield_off">Désactivé</string>
+    <string name="qs_tile_privacy_shield_on">Protégé</string>
+    <string name="qs_tile_privacy_shield_recording">Auto (Enregistrement)</string>
     <string name="qs_tile_voice_mic_live">Micro actif</string>
     <string name="qs_tile_voice_mute_label">Voix Linkpoint</string>
     <string name="qs_tile_voice_off">Voix désactivée</string>

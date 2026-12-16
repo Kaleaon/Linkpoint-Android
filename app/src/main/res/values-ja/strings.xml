@@ -195,12 +195,18 @@
     <string name="group_land_teleport_failed">この区画へテレポートできませんでした。</string>
     <string name="group_land_tier_panel_title">土地とティア貢献</string>
     <string name="group_land_your_contribution_label">あなたの貢献 (m²)</string>
+    <string name="group_member_action_send_im">IMを送信</string>
+    <string name="group_member_action_view_profile">プロフィールを表示</string>
     <string name="group_member_actions_cd">メンバー操作</string>
     <plurals name="group_member_count">
         <item quantity="other">%1$d会員</item>
     </plurals>
+    <string name="group_member_friend_request_failed">フレンド申請を送信できませんでした。</string>
+    <string name="group_member_friend_request_sent">%1$sにフレンド申請を送信しました。</string>
     <string name="group_member_owner_badge">スタッフ</string>
     <string name="group_member_status_unknown">オフライン</string>
+    <string name="group_member_teleport_offer_failed">テレポートの招待を送信できませんでした。</string>
+    <string name="group_member_teleport_offer_sent">%1$sにテレポートの招待を送信しました。</string>
     <string name="group_members_empty">会員はフィルターにマッチしません。</string>
     <string name="group_members_load_more">より多くのメンバーをロード (%2$dの%1$d)</string>
     <string name="group_members_loading">ロードメンバーのロスター…</string>
@@ -453,6 +459,7 @@
     <string name="inventory_settings_use_shared">共有環境を使用</string>
     <string name="inventory_settings_use_shared_desc">ローカル上書きを解除し、リージョン／区画の照明に戻します</string>
     <string name="inventory_share_action_short">共有</string>
+    <string name="inventory_share_clear_search_cd">検索をクリア</string>
     <string name="inventory_share_dialog_title">共有 \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">名前またはUUIDでディレクトリを検索…</string>
     <string name="inventory_share_empty_friends">友達はフィルターにマッチしません。</string>
@@ -700,6 +707,10 @@
     <string name="qs_tile_away_label">Linkpoint とにかく</string>
     <string name="qs_tile_busy_label">Linkpoint 取り込み中</string>
     <string name="qs_tile_content_description">%1$s、%2$s</string>
+    <string name="qs_tile_privacy_shield_label">プライバシーシールド</string>
+    <string name="qs_tile_privacy_shield_off">オフ</string>
+    <string name="qs_tile_privacy_shield_on">保護中</string>
+    <string name="qs_tile_privacy_shield_recording">自動（録画中）</string>
     <string name="qs_tile_voice_mic_live">マイク有効</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 音声</string>
     <string name="qs_tile_voice_off">ボイスオフ</string>

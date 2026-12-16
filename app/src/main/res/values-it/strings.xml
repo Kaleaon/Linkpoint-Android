@@ -195,14 +195,20 @@
     <string name="group_land_teleport_failed">Impossibile teletrasportarsi in questa parcella.</string>
     <string name="group_land_tier_panel_title">Terreno e contributo tier</string>
     <string name="group_land_your_contribution_label">Il tuo contributo (m²)</string>
+    <string name="group_member_action_send_im">Invia IM</string>
+    <string name="group_member_action_view_profile">Visualizza profilo</string>
     <string name="group_member_actions_cd">Azioni membro</string>
     <plurals name="group_member_count">
         <item quantity="one">%1$d membro</item>
         <item quantity="many">%1$d membri</item>
         <item quantity="other">%1$d membri</item>
     </plurals>
+    <string name="group_member_friend_request_failed">Impossibile inviare la richiesta di amicizia.</string>
+    <string name="group_member_friend_request_sent">Richiesta di amicizia inviata a %1$s.</string>
     <string name="group_member_owner_badge">Proprietario</string>
     <string name="group_member_status_unknown">Offline</string>
+    <string name="group_member_teleport_offer_failed">Impossibile inviare l\'offerta di teletrasporto.</string>
+    <string name="group_member_teleport_offer_sent">Offerta di teletrasporto inviata a %1$s.</string>
     <string name="group_members_empty">Nessun membro corrisponde al filtro.</string>
     <string name="group_members_load_more">Carica altri membri (%1$d di %2$d)</string>
     <string name="group_members_loading">Caricamento elenco membri…</string>
@@ -485,6 +491,7 @@
     <string name="inventory_settings_use_shared">Usa ambiente condiviso</string>
     <string name="inventory_settings_use_shared_desc">Cancella la sovrascrittura locale e ripristina l\'illuminazione di regione/lotto</string>
     <string name="inventory_share_action_short">Condividi</string>
+    <string name="inventory_share_clear_search_cd">Cancella ricerca</string>
     <string name="inventory_share_dialog_title">Condividi \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Cerca nella directory per nome o UUID…</string>
     <string name="inventory_share_empty_friends">Nessun amico corrisponde al filtro.</string>
@@ -742,6 +749,10 @@
     <string name="qs_tile_away_label">Linkpoint Assente</string>
     <string name="qs_tile_busy_label">Linkpoint Occupato</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_privacy_shield_label">Scudo privacy</string>
+    <string name="qs_tile_privacy_shield_off">Disattivo</string>
+    <string name="qs_tile_privacy_shield_on">Protetto</string>
+    <string name="qs_tile_privacy_shield_recording">Auto (Registrazione)</string>
     <string name="qs_tile_voice_mic_live">Mic attivo</string>
     <string name="qs_tile_voice_mute_label">Voce Linkpoint</string>
     <string name="qs_tile_voice_off">Voce spenta</string>

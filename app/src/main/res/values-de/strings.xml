@@ -195,13 +195,19 @@
     <string name="group_land_teleport_failed">Teleport zu dieser Parzelle fehlgeschlagen.</string>
     <string name="group_land_tier_panel_title">Land- &amp; Kontingentbeitrag</string>
     <string name="group_land_your_contribution_label">Dein Beitrag (m²)</string>
+    <string name="group_member_action_send_im">IM senden</string>
+    <string name="group_member_action_view_profile">Profil anzeigen</string>
     <string name="group_member_actions_cd">Mitgliederaktionen</string>
     <plurals name="group_member_count">
         <item quantity="one">%1$d Mitglied</item>
         <item quantity="other">%1$d Mitglieder</item>
     </plurals>
+    <string name="group_member_friend_request_failed">Freundschaftsanfrage konnte nicht gesendet werden.</string>
+    <string name="group_member_friend_request_sent">Freundschaftsanfrage an %1$s gesendet.</string>
     <string name="group_member_owner_badge">Eigentümer</string>
     <string name="group_member_status_unknown">Offline</string>
+    <string name="group_member_teleport_offer_failed">Teleport-Angebot konnte nicht gesendet werden.</string>
+    <string name="group_member_teleport_offer_sent">Teleport-Angebot an %1$s gesendet.</string>
     <string name="group_members_empty">Keine mitglieder passen zu ihrem filter.</string>
     <string name="group_members_load_more">Laden Sie mehr Mitglieder (%1$d von %2$d)</string>
     <string name="group_members_loading">Mitgliedslisten laden…</string>
@@ -469,6 +475,7 @@
     <string name="inventory_settings_use_shared">Geteilte Umgebung verwenden</string>
     <string name="inventory_settings_use_shared_desc">Lokale Überschreibung aufheben und Regions-/Parzellenbeleuchtung wiederherstellen</string>
     <string name="inventory_share_action_short">Teilen</string>
+    <string name="inventory_share_clear_search_cd">Suche löschen</string>
     <string name="inventory_share_dialog_title">Teilen Sie \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Verzeichnis nach Name oder UUID durchsuchen…</string>
     <string name="inventory_share_empty_friends">Keine Freunde passen zu Ihrem Filter.</string>
@@ -721,6 +728,10 @@
     <string name="qs_tile_away_label">Linkpoint Auswärts</string>
     <string name="qs_tile_busy_label">Linkpoint Beschäftigt</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_privacy_shield_label">Datenschutzschild</string>
+    <string name="qs_tile_privacy_shield_off">Aus</string>
+    <string name="qs_tile_privacy_shield_on">Geschützt</string>
+    <string name="qs_tile_privacy_shield_recording">Auto (Aufnahme)</string>
     <string name="qs_tile_voice_mic_live">Mikrofon aktiv</string>
     <string name="qs_tile_voice_mute_label">Linkpoint-Sprache</string>
     <string name="qs_tile_voice_off">Sprache aus</string>

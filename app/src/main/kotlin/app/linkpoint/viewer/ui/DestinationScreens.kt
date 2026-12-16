@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Upload
@@ -89,6 +90,7 @@ import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.theme.ColorContrast
@@ -105,6 +107,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -146,19 +149,61 @@ internal data class SessionTotals(
     val outflow: Int,
 )
 
+internal enum class TransactionsTimeWindow {
+    SESSION,
+    TODAY,
+    DAYS_7,
+    DAYS_30,
+    ALL,
+}
+
+internal data class TopRecipientTotal(
+    val name: String,
+    val totalOutflow: Int,
+    val count: Int,
+)
+
 internal object TransactionsLogic {
     const val LINDEX_BUY_URL = "https://secondlife.com/my/lindex/buy.php"
 
     private val receiptTimeFmt: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
 
+    private val csvFileDateFmt: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
+
     fun filterNotices(
         notices: List<PaymentNotice>,
         subView: String,
         query: String,
+        timeWindow: TransactionsTimeWindow = TransactionsTimeWindow.ALL,
+        sessionNoticeIds: Set<Long>? = null,
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
     ): List<PaymentNotice> {
         val q = query.trim()
+        val today = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
+        val cutoff7d = today.minusDays(6)
+        val cutoff30d = today.minusDays(29)
         return notices.filter { notice ->
+            val matchesWindow = when (timeWindow) {
+                TransactionsTimeWindow.ALL -> true
+
+                TransactionsTimeWindow.SESSION -> sessionNoticeIds == null || notice.id in sessionNoticeIds
+
+                TransactionsTimeWindow.TODAY -> {
+                    Instant.ofEpochMilli(notice.timestampMs).atZone(zoneId).toLocalDate() == today
+                }
+
+                TransactionsTimeWindow.DAYS_7 -> {
+                    !Instant.ofEpochMilli(notice.timestampMs).atZone(zoneId).toLocalDate().isBefore(cutoff7d)
+                }
+
+                TransactionsTimeWindow.DAYS_30 -> {
+                    !Instant.ofEpochMilli(notice.timestampMs).atZone(zoneId).toLocalDate().isBefore(cutoff30d)
+                }
+            }
+            if (!matchesWindow) return@filter false
             val matchesTab = when (subView.lowercase(Locale.ROOT)) {
                 "payments" -> notice.direction == PaymentDirection.OUTGOING
                 "receipts" -> notice.direction == PaymentDirection.INCOMING
@@ -189,6 +234,70 @@ internal object TransactionsLogic {
             }
         }
         return SessionTotals(inflow = inflow, outflow = outflow)
+    }
+
+    fun computeTodayOutflow(
+        notices: List<PaymentNotice>,
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Int = LindenSpendGuardrailEvaluator.computeTodayOutflow(notices, nowMs = nowMs, zoneId = zoneId)
+
+    fun computeRollingDaysOutflow(
+        notices: List<PaymentNotice>,
+        days: Long,
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Int {
+        if (days <= 0L) return 0
+        val cutoff = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate().minusDays(days - 1L)
+        var total = 0L
+        for (notice in notices) {
+            if (notice.direction != PaymentDirection.OUTGOING) continue
+            if (notice.status == PaymentStatus.FAILED) continue
+            val noticeDate = Instant.ofEpochMilli(notice.timestampMs).atZone(zoneId).toLocalDate()
+            if (!noticeDate.isBefore(cutoff)) {
+                total += notice.amount.coerceAtLeast(0).toLong()
+            }
+        }
+        return total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    fun computeTopRecipients(
+        notices: List<PaymentNotice>,
+        limit: Int = 5,
+    ): List<TopRecipientTotal> {
+        if (limit <= 0) return emptyList()
+        val totals = LinkedHashMap<String, Pair<Int, Int>>()
+        val displayNames = HashMap<String, String>()
+        for (notice in notices) {
+            if (notice.direction != PaymentDirection.OUTGOING) continue
+            if (notice.status == PaymentStatus.FAILED) continue
+            val amt = notice.amount.coerceAtLeast(0)
+            if (amt <= 0) continue
+            val display = notice.targetName.trim().ifBlank { "—" }
+            val key = display.lowercase(Locale.ROOT)
+            displayNames.putIfAbsent(key, display)
+            val prev = totals[key]
+            totals[key] = if (prev == null) amt to 1 else (prev.first + amt) to (prev.second + 1)
+        }
+        return totals.entries
+            .map { (key, agg) ->
+                TopRecipientTotal(
+                    name = displayNames[key] ?: key,
+                    totalOutflow = agg.first,
+                    count = agg.second,
+                )
+            }
+            .sortedWith(compareByDescending<TopRecipientTotal> { it.totalOutflow }.thenBy { it.name.lowercase(Locale.ROOT) })
+            .take(limit)
+    }
+
+    fun defaultCsvFilename(
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        val dateStr = Instant.ofEpochMilli(nowMs).atZone(zoneId).format(csvFileDateFmt)
+        return "linkpoint-linden-ledger-$dateStr.csv"
     }
 
     fun formatReceiptText(notice: PaymentNotice): String {
@@ -235,20 +344,61 @@ fun TransactionsScreen(
     val sessionState by session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val balance by session.balance.collectAsState()
-    val notices by session.paymentNotices.collectAsState()
+    val notices by host.lindenLedger.ledgerEntries.collectAsState()
+    val sessionNoticeIds by host.lindenLedger.currentSessionNoticeIds.collectAsState()
+    val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_TRANSACTIONS] ?: "all"
+    var activeWindow by remember { mutableStateOf(TransactionsTimeWindow.ALL) }
     var searchQuery by remember { mutableStateOf("") }
     var showRecipientPicker by remember { mutableStateOf(false) }
+    var showGuardrailsDialog by remember { mutableStateOf(false) }
+    var showClearConfirm by remember { mutableStateOf(false) }
     var selectedReceipt by remember { mutableStateOf<PaymentNotice?>(null) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
 
-    val totals = remember(notices) { TransactionsLogic.computeTotals(notices) }
-    val filtered = remember(notices, activeSubView, searchQuery) {
-        TransactionsLogic.filterNotices(notices, activeSubView, searchQuery)
+    val filtered = remember(notices, activeSubView, activeWindow, sessionNoticeIds, searchQuery) {
+        TransactionsLogic.filterNotices(
+            notices = notices,
+            subView = activeSubView,
+            query = searchQuery,
+            timeWindow = activeWindow,
+            sessionNoticeIds = sessionNoticeIds,
+        )
     }
+    val totals = remember(filtered) { TransactionsLogic.computeTotals(filtered) }
+    val todayOutflow = remember(notices) { TransactionsLogic.computeTodayOutflow(notices) }
+    val sevenDayOutflow = remember(notices) { TransactionsLogic.computeRollingDaysOutflow(notices, days = 7L) }
+    val topRecipients = remember(filtered) { TransactionsLogic.computeTopRecipients(filtered, limit = 3) }
+
     val lindexErrorText = stringResource(R.string.transactions_buy_lindex_error)
     val receiptCopiedText = stringResource(R.string.transactions_receipt_copied)
+    val clearDoneText = stringResource(R.string.transactions_clear_history_done)
+    val guardrailsSavedText = stringResource(R.string.transactions_guardrails_saved)
+
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val snapshot = filtered
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                SafDocumentWriter.writeStream(
+                    context = ctx,
+                    uri = uri,
+                    openErrorMessage = "Unable to open CSV destination",
+                ) { output ->
+                    host.lindenLedger.exportCsv(snapshot, output)
+                }
+            }
+            statusBanner = result.fold(
+                onSuccess = { count -> ctx.getString(R.string.transactions_export_csv_success, count) },
+                onFailure = { err ->
+                    ctx.getString(R.string.transactions_export_csv_failed, err.message ?: "unknown error")
+                },
+            )
+        }
+    }
 
     LaunchedEffect(isConnected) {
         if (isConnected) {
@@ -294,6 +444,29 @@ fun TransactionsScreen(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("transactions_tab_$id"),
+                    )
+                }
+            }
+            ThemedFlowActionRow(
+                modifier = Modifier.fillMaxWidth().testTag("transactions_time_window_chips"),
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 6.dp,
+            ) {
+                val windows = listOf(
+                    Triple(TransactionsTimeWindow.SESSION, R.string.transactions_window_session, "session"),
+                    Triple(TransactionsTimeWindow.TODAY, R.string.transactions_window_today, "today"),
+                    Triple(TransactionsTimeWindow.DAYS_7, R.string.transactions_window_7d, "7d"),
+                    Triple(TransactionsTimeWindow.DAYS_30, R.string.transactions_window_30d, "30d"),
+                    Triple(TransactionsTimeWindow.ALL, R.string.transactions_window_all, "all"),
+                )
+                windows.forEach { (window, labelRes, tagSuffix) ->
+                    ThemedChip(
+                        selected = activeWindow == window,
+                        onClick = { activeWindow = window },
+                        label = { Text(stringResource(labelRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("transactions_window_$tagSuffix"),
                     )
                 }
             }
@@ -464,6 +637,186 @@ fun TransactionsScreen(
                 }
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedCard(
+                    contentPadding = compactCardPadding,
+                    modifier = Modifier.weight(1f).testTag("transactions_today_outflow_card"),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.transactions_today_outflow),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "-L$ $todayOutflow",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                ThemedCard(
+                    contentPadding = compactCardPadding,
+                    modifier = Modifier.weight(1f).testTag("transactions_7d_outflow_card"),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.transactions_7d_outflow),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "-L$ $sevenDayOutflow",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            if (spendGuardrails.dailyCapLinden > 0) {
+                val cap = spendGuardrails.dailyCapLinden
+                val ratio = (todayOutflow.toFloat() / cap.toFloat()).coerceIn(0f, 1f)
+                val overBy = (todayOutflow - cap).coerceAtLeast(0)
+                ThemedCard(
+                    accentBarColor = if (overBy > 0) cs.error else cs.primary,
+                    contentPadding = compactCardPadding,
+                    modifier = Modifier.fillMaxWidth().testTag("transactions_daily_budget_card"),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.transactions_daily_budget_title),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, cap),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = if (overBy > 0) cs.error else cs.onSurface,
+                            )
+                        }
+                        ThemedLinearTrack(
+                            progress = ratio,
+                            fillColor = if (overBy > 0) cs.error else cs.primary,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (overBy > 0) {
+                            Text(
+                                text = stringResource(R.string.transactions_daily_budget_over, overBy),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.error,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (topRecipients.isNotEmpty()) {
+                ThemedCard(
+                    contentPadding = compactCardPadding,
+                    modifier = Modifier.fillMaxWidth().testTag("transactions_top_recipients_card"),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = stringResource(R.string.transactions_top_recipients_title),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        topRecipients.forEach { recipient ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "${recipient.name} (${recipient.count})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "-L$ ${recipient.totalOutflow}",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = cs.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            ThemedFlowActionRow(
+                modifier = Modifier.fillMaxWidth().testTag("transactions_ledger_actions"),
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 6.dp,
+            ) {
+                ThemedButton(
+                    onClick = { showGuardrailsDialog = true },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("transactions_guardrails_button"),
+                ) {
+                    Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.transactions_guardrails_button))
+                }
+                ThemedButton(
+                    enabled = filtered.isNotEmpty(),
+                    onClick = { exportCsvLauncher.launch(TransactionsLogic.defaultCsvFilename()) },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("transactions_export_csv_button"),
+                ) {
+                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.transactions_export_csv))
+                }
+                ThemedButton(
+                    enabled = notices.isNotEmpty(),
+                    onClick = { showClearConfirm = true },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("transactions_clear_history_button"),
+                ) {
+                    Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.transactions_clear_history))
+                }
+            }
+
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -540,6 +893,54 @@ fun TransactionsScreen(
             onConfirmShare = { recipientId, recipientName ->
                 showRecipientPicker = false
                 host.openPaymentModal(PaymentTarget.Resident(recipientId, recipientName))
+            },
+        )
+    }
+
+    if (showGuardrailsDialog) {
+        SpendGuardrailsConfigDialog(
+            host = host,
+            initialConfig = spendGuardrails,
+            onDismiss = { showGuardrailsDialog = false },
+            onSave = { updated ->
+                host.updateLindenSpendGuardrails(updated)
+                statusBanner = guardrailsSavedText
+                showGuardrailsDialog = false
+            },
+        )
+    }
+
+    if (showClearConfirm) {
+        ThemedAlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            shape = MaterialTheme.shapes.large,
+            icon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = cs.error) },
+            title = { Text(stringResource(R.string.transactions_clear_history_title)) },
+            text = { Text(stringResource(R.string.transactions_clear_history_message)) },
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        showClearConfirm = false
+                        scope.launch {
+                            host.clearLindenLedger()
+                            statusBanner = clearDoneText
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("transactions_clear_history_confirm_button"),
+                ) {
+                    Text(stringResource(R.string.transactions_clear_history_confirm))
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { showClearConfirm = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(R.string.commerce_grid_search_cancel))
+                }
             },
         )
     }

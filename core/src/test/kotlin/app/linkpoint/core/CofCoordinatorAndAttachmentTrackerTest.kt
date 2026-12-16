@@ -102,7 +102,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         val r = WireReader(p.body)
                         val reqAgent = r.uuid()
                         val reqSession = r.uuid()
-                        send(simAgentWearablesUpdate(reqAgent, reqSession, serialNum = 1L, wearables = emptyList()))
+                        send(simAgentWearablesUpdate(reqAgent, reqSession, serialNum = 0L, wearables = emptyList()))
                     }
 
                     Msg.DetachAttachmentIntoInv -> {
@@ -2918,6 +2918,79 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     "Already-linked simulator attach must not trigger unnecessary appearance sync: ${sim.events}",
                     sim.events.none { it.startsWith("UDP:APPEARANCE:") },
                 )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun staleAgentWearablesUpdateWithLowerSerialDoesNotOverwriteWornWearables(): Unit = runBlocking {
+        FakeGridSim().use { sim ->
+            val rootId = UUID.randomUUID()
+            val cofId = UUID.randomUUID()
+            val myOutfitsId = UUID.randomUUID()
+            val outfitId = UUID.randomUUID()
+            val shapeId = UUID.randomUUID()
+            val shirtId = UUID.randomUUID()
+            val jacketId = UUID.randomUUID()
+
+            val http = FakeHttp { _, _ ->
+                HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8))
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
+
+                val shape = WornWearable(WearableType.SHAPE, shapeId, UUID.randomUUID())
+                val shirt = WornWearable(WearableType.SHIRT, shirtId, UUID.randomUUID())
+                val jacket = WornWearable(WearableType.JACKET, jacketId, UUID.randomUUID())
+
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 5L,
+                        wearables = listOf(shape, shirt),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "serial 5 wearables applied") {
+                    it[WearableType.SHIRT]?.singleOrNull()?.itemId == shirtId
+                }
+
+                // A stale out-of-order reply with a lower serialNum must not clobber newer wearables.
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 2L,
+                        wearables = emptyList(),
+                    ),
+                )
+                // Inject a subsequent packet on the same circuit so we know the stale update has been processed.
+                val sentinelLocalId = 777L
+                sim.inject(Outgoing(Msg.ObjectUpdate, buildFullObjectUpdate(sentinelLocalId, sim.agent, 0L, 0, PCode.AVATAR), true))
+                val _ = session.scene.awaitObject(sentinelLocalId)
+
+                assertEquals(shapeId, session.wornWearables.value[WearableType.SHAPE]?.singleOrNull()?.itemId)
+                assertEquals(shirtId, session.wornWearables.value[WearableType.SHIRT]?.singleOrNull()?.itemId)
+
+                // An equal-serial simulator resend remains accepted.
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 5L,
+                        wearables = listOf(shape, jacket),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "equal-serial wearables refresh applied") {
+                    it[WearableType.JACKET]?.singleOrNull()?.itemId == jacketId
+                }
+                assertNull(session.wornWearables.value[WearableType.SHIRT])
             } finally {
                 session.logout()
                 scope.cancel()

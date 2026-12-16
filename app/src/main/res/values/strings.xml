@@ -170,6 +170,7 @@
     <string name="group_land_accounting_panel_title">Group L$ Accounting</string>
     <string name="group_land_accounting_period_current">Current week</string>
     <string name="group_land_accounting_period_weeks_ago">%1$d wk ago</string>
+    <string name="group_land_accounting_planning_empty">No planning summary loaded for this period.</string>
     <string name="group_land_accounting_prev_period_cd">Previous period</string>
     <string name="group_land_accounting_projected_stipend">Projected Stipend</string>
     <string name="group_land_accounting_sales_empty">No transactions for this period.</string>
@@ -182,10 +183,12 @@
     <string name="group_land_apply_button">Apply</string>
     <string name="group_land_area_sqm">%1$s m²</string>
     <string name="group_land_contribution_invalid">Enter a whole number of square meters (0 or more).</string>
+    <string name="group_land_contribution_offline">Not connected to simulator. Reconnect before updating your contribution.</string>
     <string name="group_land_contribution_saved">Contribution update sent to simulator.</string>
     <string name="group_land_metric_available">Available</string>
     <string name="group_land_metric_contributed">Contributed</string>
     <string name="group_land_metric_in_use">In Use</string>
+    <string name="group_land_offline_error">Not connected to simulator. Reconnect and tap Refresh to try again.</string>
     <string name="group_land_parcels_empty">This group does not own any parcels.</string>
     <string name="group_land_parcels_loading">Loading group parcels…</string>
     <string name="group_land_parcels_panel_title">Group Parcels</string>
@@ -195,13 +198,19 @@
     <string name="group_land_teleport_failed">Could not teleport to this parcel.</string>
     <string name="group_land_tier_panel_title">Land &amp; Tier Contribution</string>
     <string name="group_land_your_contribution_label">Your Contribution (m²)</string>
+    <string name="group_member_action_send_im">Send IM</string>
+    <string name="group_member_action_view_profile">View Profile</string>
     <string name="group_member_actions_cd">Member actions</string>
     <plurals name="group_member_count">
         <item quantity="one">%1$d member</item>
         <item quantity="other">%1$d members</item>
     </plurals>
+    <string name="group_member_friend_request_failed">Could not send friend request.</string>
+    <string name="group_member_friend_request_sent">Friend request sent to %1$s.</string>
     <string name="group_member_owner_badge">Owner</string>
     <string name="group_member_status_unknown">Offline</string>
+    <string name="group_member_teleport_offer_failed">Could not send teleport offer.</string>
+    <string name="group_member_teleport_offer_sent">Teleport offer sent to %1$s.</string>
     <string name="group_members_empty">No members match your filter.</string>
     <string name="group_members_load_more">Load more members (%1$d of %2$d)</string>
     <string name="group_members_loading">Loading member roster…</string>
@@ -276,11 +285,18 @@
     <string name="group_roles_panel_subtitle">Manage role titles, descriptions, and member abilities</string>
     <string name="group_roles_panel_title">Group Roles</string>
     <string name="group_roles_this_group">this group</string>
+    <string name="group_search_clear_cd">Clear group search</string>
+    <string name="group_search_empty_title">No groups match “%1$s”.</string>
     <string name="group_search_members_generic">Search members…</string>
     <plurals name="group_search_members_hint">
         <item quantity="one">Search %1$d member…</item>
         <item quantity="other">Search %1$d members…</item>
     </plurals>
+    <string name="group_search_placeholder">Filter groups…</string>
+    <string name="group_search_reset_action">Clear filter</string>
+    <string name="group_sort_alphabetical">Alphabetical</string>
+    <string name="group_sort_recent_activity">Recent Activity</string>
+    <string name="group_sort_unread_first">Unread First</string>
     <string name="group_tab_bans">Bans</string>
     <string name="group_tab_land_and_money">Land &amp; L$</string>
     <string name="group_tab_members">Members</string>
@@ -469,6 +485,7 @@
     <string name="inventory_settings_use_shared">Use Shared Environment</string>
     <string name="inventory_settings_use_shared_desc">Clear local override and restore region/parcel lighting</string>
     <string name="inventory_share_action_short">Share</string>
+    <string name="inventory_share_clear_search_cd">Clear search</string>
     <string name="inventory_share_dialog_title">Share \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Search directory by name or UUID…</string>
     <string name="inventory_share_empty_friends">No friends match your filter.</string>
@@ -721,6 +738,10 @@
     <string name="qs_tile_away_label">Linkpoint Away</string>
     <string name="qs_tile_busy_label">Linkpoint Busy</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_privacy_shield_label">Privacy Shield</string>
+    <string name="qs_tile_privacy_shield_off">Off</string>
+    <string name="qs_tile_privacy_shield_on">Protected</string>
+    <string name="qs_tile_privacy_shield_recording">Auto (Recording)</string>
     <string name="qs_tile_voice_mic_live">Mic live</string>
     <string name="qs_tile_voice_mute_label">Linkpoint Voice</string>
     <string name="qs_tile_voice_off">Voice off</string>
