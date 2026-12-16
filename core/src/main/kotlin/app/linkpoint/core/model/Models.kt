@@ -690,8 +690,10 @@ data class OutfitLinkDiff(
  *
  * - Ignores `AT_LINK_FOLDER` (`assetType == 25`) entries.
  * - Unwraps `AT_LINK` (`assetType == 24`) entries to their target `assetId` when present.
- * - Marks entries whose target UUID is not in [desiredTargetIds] — as well as duplicate links
- *   to the same target UUID — as [OutfitLinkDiff.staleLinkIds].
+ * - Marks `AT_LINK` (`assetType == 24`) entries whose target UUID is not in [desiredTargetIds] — as
+ *   well as duplicate links to the same target UUID — as [OutfitLinkDiff.staleLinkIds]. Non-link
+ *   items (`assetType != 24`) are never marked stale, though worn non-link items still satisfy
+ *   [desiredTargetIds] so duplicate links are not created for them.
  * - For kept `AT_LINK` entries (`assetType == 24`, non-null `assetId`, `id != assetId`) whose target
  *   UUID has an entry in [desiredDescriptions] that differs from the existing link's description,
  *   records an in-place [OutfitLinkDescriptionUpdate] in [OutfitLinkDiff.descriptionUpdates] instead
@@ -728,7 +730,9 @@ fun computeOutfitLinkDiff(
             }
             continue
         }
-        staleLinkIds += item.id
+        if (item.assetType == 24) {
+            staleLinkIds += item.id
+        }
     }
     val missingTargetIds = ArrayList<UUID>()
     for (desiredId in desiredUnique) {
