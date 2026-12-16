@@ -29,6 +29,15 @@
     <string name="chat_group_session_active_preview">Session active — tap to send a message</string>
     <string name="chat_group_session_starting">Starting group session…</string>
     <string name="chat_group_tap_to_join_preview">Tap to join group chat on demand</string>
+    <string name="chat_jump_to_bottom_cd">Jump to latest messages</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="one">%1$d new message</item>
+        <item quantity="other">%1$d new messages</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="one">%1$d new message below. Jump to latest.</item>
+        <item quantity="other">%1$d new messages below. Jump to latest.</item>
+    </plurals>
     <string name="chat_message_hint">Message %1$s</string>
     <string name="chat_open_profile_cd">Open profile</string>
     <string name="chat_previous_session_divider">Previous session</string>
@@ -428,11 +437,19 @@
     <string name="social_voice_active_speakers_header">Active Speakers (%1$d)</string>
     <string name="social_voice_aec_title">Echo Cancellation (AEC)</string>
     <string name="social_voice_agc_title">Automatic Gain Control (AGC)</string>
+    <string name="social_voice_audio_output_title">Audio Output</string>
     <string name="social_voice_audio_processing_title">Audio Processing</string>
     <string name="social_voice_call_accept">Accept</string>
     <string name="social_voice_call_decline">Decline</string>
     <string name="social_voice_call_silence">Silence</string>
     <string name="social_voice_channel_nearby_spatial">Nearby Spatial</string>
+    <string name="social_voice_head_tracking_active">Active on spatial earbuds</string>
+    <string name="social_voice_head_tracking_disabled">Disabled in Sound settings</string>
+    <string name="social_voice_head_tracking_no_sensor">Connect head-tracking earbuds</string>
+    <string name="social_voice_head_tracking_paused_handheld">Paused on handheld output</string>
+    <string name="social_voice_head_tracking_recenter">Recenter</string>
+    <string name="social_voice_head_tracking_requires_android_13">Requires Android 13 or newer</string>
+    <string name="social_voice_head_tracking_title">Head Tracking</string>
     <string name="social_voice_incoming_call_from">From %1$s</string>
     <string name="social_voice_incoming_call_title">Incoming Voice Call</string>
     <string name="social_voice_incoming_group_call_title">Incoming Group Voice Call</string>
@@ -472,6 +489,11 @@
     <string name="social_voice_ptt_tap_to_mute">Transmitting · Tap to Mute</string>
     <string name="social_voice_ptt_tap_to_talk">Tap to Talk</string>
     <string name="social_voice_ptt_transmitting">Transmitting…</string>
+    <string name="social_voice_route_bluetooth">Bluetooth Headset</string>
+    <string name="social_voice_route_earpiece">Earpiece</string>
+    <string name="social_voice_route_speaker">Speaker</string>
+    <string name="social_voice_route_usb_headset">USB Headset</string>
+    <string name="social_voice_route_wired_headset">Wired Headset</string>
     <string name="social_voice_speaker_audio_level_cd">%1$s audio level</string>
     <string name="social_voice_speaker_mute_cd">Mute %1$s</string>
     <string name="social_voice_speaker_unmute_cd">Unmute %1$s</string>

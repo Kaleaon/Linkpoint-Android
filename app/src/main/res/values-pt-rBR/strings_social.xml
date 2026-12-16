@@ -33,6 +33,17 @@
     <string name="chat_group_session_active_preview">Sessão ativa - toque para enviar uma mensagem</string>
     <string name="chat_group_session_starting">Iniciando sessão de grupo…</string>
     <string name="chat_group_tap_to_join_preview">Toque para entrar no chat do grupo sob demanda.</string>
+    <string name="chat_jump_to_bottom_cd">Ir para as mensagens mais recentes</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="one">%1$d nova mensagem</item>
+        <item quantity="many">%1$d novas mensagens</item>
+        <item quantity="other">%1$d novas mensagens</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="one">%1$d nova mensagem abaixo. Ir para as mais recentes.</item>
+        <item quantity="many">%1$d novas mensagens abaixo. Ir para as mais recentes.</item>
+        <item quantity="other">%1$d novas mensagens abaixo. Ir para as mais recentes.</item>
+    </plurals>
     <string name="chat_message_hint">Mensagem %1$s</string>
     <string name="chat_open_profile_cd">Abrir perfil.</string>
     <string name="chat_previous_session_divider">Sessão anterior</string>
@@ -441,11 +452,19 @@
     <string name="social_voice_active_speakers_header">Alto-falantes ativos (%1$d)</string>
     <string name="social_voice_aec_title">Echo Cancelation (AEC)</string>
     <string name="social_voice_agc_title">Controle automático de ganho (AGC)</string>
+    <string name="social_voice_audio_output_title">Saída de áudio</string>
     <string name="social_voice_audio_processing_title">Processamento de Áudio</string>
     <string name="social_voice_call_accept">Aceitar</string>
     <string name="social_voice_call_decline">Declínio</string>
     <string name="social_voice_call_silence">Silenciar</string>
     <string name="social_voice_channel_nearby_spatial">Perto do espaço</string>
+    <string name="social_voice_head_tracking_active">Ativo em fones espaciais</string>
+    <string name="social_voice_head_tracking_disabled">Desativado nas configurações de som</string>
+    <string name="social_voice_head_tracking_no_sensor">Conecte fones com rastreamento</string>
+    <string name="social_voice_head_tracking_paused_handheld">Pausado na saída do aparelho</string>
+    <string name="social_voice_head_tracking_recenter">Recentralizar</string>
+    <string name="social_voice_head_tracking_requires_android_13">Requer Android 13 ou superior</string>
+    <string name="social_voice_head_tracking_title">Rastreamento de cabeça</string>
     <string name="social_voice_incoming_call_from">De %1$s</string>
     <string name="social_voice_incoming_call_title">Chamada de voz chegando</string>
     <string name="social_voice_incoming_group_call_title">Chamada de voz do grupo chegando.</string>
@@ -485,6 +504,11 @@
     <string name="social_voice_ptt_tap_to_mute">Transmitindo… toque em Mudo.</string>
     <string name="social_voice_ptt_tap_to_talk">Toque em Falar</string>
     <string name="social_voice_ptt_transmitting">Transmitindo…</string>
+    <string name="social_voice_route_bluetooth">Fone Bluetooth</string>
+    <string name="social_voice_route_earpiece">Fone auricular</string>
+    <string name="social_voice_route_speaker">Alto-falante</string>
+    <string name="social_voice_route_usb_headset">Fone USB</string>
+    <string name="social_voice_route_wired_headset">Fone com fio</string>
     <string name="social_voice_speaker_audio_level_cd">Nível de áudio %1$s</string>
     <string name="social_voice_speaker_mute_cd">Mudo %1$s</string>
     <string name="social_voice_speaker_unmute_cd">Reativar som de %1$s</string>

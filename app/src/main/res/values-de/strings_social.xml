@@ -30,6 +30,15 @@
     <string name="chat_group_session_active_preview">Sitzung aktiv — Tippen Sie auf das Senden einer Nachricht</string>
     <string name="chat_group_session_starting">Gruppensitzung starten…</string>
     <string name="chat_group_tap_to_join_preview">Tippen sie auf anfrage an gruppenchat.</string>
+    <string name="chat_jump_to_bottom_cd">Zu den neuesten Nachrichten springen</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="one">%1$d neue Nachricht</item>
+        <item quantity="other">%1$d neue Nachrichten</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="one">%1$d neue Nachricht weiter unten. Zu den neuesten springen.</item>
+        <item quantity="other">%1$d neue Nachrichten weiter unten. Zu den neuesten springen.</item>
+    </plurals>
     <string name="chat_message_hint">Meldung %1$s</string>
     <string name="chat_open_profile_cd">Offenes Profil</string>
     <string name="chat_previous_session_divider">Vorherige Sitzung</string>
@@ -428,11 +437,19 @@
     <string name="social_voice_active_speakers_header">Aktive Lautsprecher (%1$d)</string>
     <string name="social_voice_aec_title">Echounterdrückung (AEC)</string>
     <string name="social_voice_agc_title">Automatische Gain Control (AGC)</string>
+    <string name="social_voice_audio_output_title">Audioausgabe</string>
     <string name="social_voice_audio_processing_title">Audioverarbeitung</string>
     <string name="social_voice_call_accept">Annehmen</string>
     <string name="social_voice_call_decline">Rückgang</string>
     <string name="social_voice_call_silence">Stummschalten</string>
     <string name="social_voice_channel_nearby_spatial">In der Nähe von Spatial</string>
+    <string name="social_voice_head_tracking_active">Aktiv mit Raumklang-Ohrhörern</string>
+    <string name="social_voice_head_tracking_disabled">In den Toneinstellungen deaktiviert</string>
+    <string name="social_voice_head_tracking_no_sensor">Kopfhörer mit Kopfverfolgung verbinden</string>
+    <string name="social_voice_head_tracking_paused_handheld">Pausiert bei Geräteausgabe</string>
+    <string name="social_voice_head_tracking_recenter">Neu zentrieren</string>
+    <string name="social_voice_head_tracking_requires_android_13">Erfordert Android 13 oder neuer</string>
+    <string name="social_voice_head_tracking_title">Kopfverfolgung</string>
     <string name="social_voice_incoming_call_from">von %1$s</string>
     <string name="social_voice_incoming_call_title">Eingehender Sprachanruf</string>
     <string name="social_voice_incoming_group_call_title">Ankommender Gruppen-Voice Call</string>
@@ -472,6 +489,11 @@
     <string name="social_voice_ptt_tap_to_mute">Übertragen · Tap to Mute</string>
     <string name="social_voice_ptt_tap_to_talk">Tap to Talk Ubersetzungen</string>
     <string name="social_voice_ptt_transmitting">Übermittlung…</string>
+    <string name="social_voice_route_bluetooth">Bluetooth-Headset</string>
+    <string name="social_voice_route_earpiece">Hörmuschel</string>
+    <string name="social_voice_route_speaker">Lautsprecher</string>
+    <string name="social_voice_route_usb_headset">USB-Headset</string>
+    <string name="social_voice_route_wired_headset">Kabel-Headset</string>
     <string name="social_voice_speaker_audio_level_cd">%1$s Audio-Level</string>
     <string name="social_voice_speaker_mute_cd">%1$s stummschalten</string>
     <string name="social_voice_speaker_unmute_cd">%1$s lautschalten</string>
