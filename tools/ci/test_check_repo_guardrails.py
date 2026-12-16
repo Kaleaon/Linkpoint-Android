@@ -38,6 +38,7 @@ FIXTURE_FILES = (
     "app/src/main/AndroidManifest.xml",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
+    "gradle.properties",
     "gradle/libs.versions.toml",
     "gradle/verification-metadata.xml",
     "gradlew",
@@ -1512,6 +1513,199 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(expected_fragment, result.stderr)
                 self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
 
+    def test_no_r8_guardrail_rejects_postprocessing_flags_and_allows_false_or_comments(self) -> None:
+        positive_cases = (
+            "isRemoveUnusedCode = true",
+            "isObfuscate = true",
+            "isRemoveUnusedResources = true",
+            "isOptimizeCode = true",
+            "removeUnusedCode true",
+            "obfuscate true",
+            "removeUnusedResources true",
+            "optimizeCode true",
+            "isObfuscate =\n                true",
+            "isRemoveUnusedCode\n                = true",
+            "isOptimizeCode =\n                /* comment */\n                true",
+            "setObfuscate(\n                true\n            )",
+        )
+        for snippet in positive_cases:
+            with self.subTest(positive=snippet):
+                fixture = self._create_repo_fixture()
+                gradle_path = fixture / "app/build.gradle.kts"
+                content = gradle_path.read_text(encoding="utf-8")
+                target = "            isMinifyEnabled = false\n"
+                self.assertIn(target, content)
+                gradle_path.write_text(
+                    content.replace(target, f"{target}            {snippet}\n", 1),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("app/build.gradle.kts:", result.stderr)
+                self.assertIn("postprocessing", result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+        fixture = self._create_repo_fixture()
+        gradle_path = fixture / "app/build.gradle.kts"
+        content = gradle_path.read_text(encoding="utf-8")
+        safe_probe = (
+            "\n// Never set isObfuscate = true or isRemoveUnusedCode = true\n"
+            "/* removeUnusedResources = true; optimizeCode = true */\n"
+            "val postprocessingFalse = \"\"\"\n"
+            "    isRemoveUnusedCode = false\n"
+            "    isObfuscate = false\n"
+            "    isRemoveUnusedResources = false\n"
+            "    isOptimizeCode = false\n"
+            "    removeUnusedCode false\n"
+            "    obfuscate false\n"
+            "    removeUnusedResources false\n"
+            "    optimizeCode false\n"
+            "\"\"\"\n"
+        )
+        gradle_path.write_text(content + safe_probe, encoding="utf-8")
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected false/commented postprocessing flags to pass.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("no-R8 policy verified", result.stdout)
+
+    def test_no_r8_guardrail_rejects_standalone_get_default_proguard_file(self) -> None:
+        positive_cases = (
+            'val rules = getDefaultProguardFile("proguard-android-optimize.txt")',
+            'val rules = getDefaultProguardFile(\n                "proguard-android.txt"\n            )',
+        )
+        for snippet in positive_cases:
+            with self.subTest(positive=snippet):
+                fixture = self._create_repo_fixture()
+                gradle_path = fixture / "app/build.gradle.kts"
+                content = gradle_path.read_text(encoding="utf-8")
+                target = "            isMinifyEnabled = false\n"
+                self.assertIn(target, content)
+                gradle_path.write_text(
+                    content.replace(target, f"{target}            {snippet}\n", 1),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("app/build.gradle.kts:", result.stderr)
+                self.assertIn("getDefaultProguardFile", result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+        fixture = self._create_repo_fixture()
+        gradle_path = fixture / "app/build.gradle.kts"
+        content = gradle_path.read_text(encoding="utf-8")
+        comment_probe = (
+            '\n// Do not call getDefaultProguardFile("proguard-android-optimize.txt")\n'
+            '/* getDefaultProguardFile("proguard-android.txt") */\n'
+        )
+        gradle_path.write_text(content + comment_probe, encoding="utf-8")
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected commented getDefaultProguardFile to pass.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("no-R8 policy verified", result.stdout)
+
+    def test_no_r8_guardrail_rejects_mapping_and_retrace_in_workflows(self) -> None:
+        positive_cases = (
+            (
+                ".github/workflows/publish.yml",
+                "      - name: Upload mapping\n        run: cp app/build/outputs/mapping/release/mapping.txt dist/\n",
+                "mapping.txt",
+            ),
+            (
+                ".github/workflows/publish.yml",
+                "      - name: Upload mapping archive\n        run: zip -j mapping.zip dist/out\n",
+                "mapping.zip",
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                "      - name: Deobfuscate\n        run: retrace stacktrace.txt\n",
+                "retrace",
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                "      - name: Deobfuscate uppercase\n        run: ReTrace.sh stacktrace.txt\n",
+                "retrace",
+            ),
+        )
+        for rel_wf, snippet, expected_fragment in positive_cases:
+            with self.subTest(workflow=rel_wf, fragment=expected_fragment):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / rel_wf
+                content = wf_path.read_text(encoding="utf-8")
+                wf_path.write_text(content + "\n" + snippet, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{rel_wf}:", result.stderr)
+                self.assertIn(expected_fragment, result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        wf_path = fixture / ".github/workflows/publish.yml"
+        content = wf_path.read_text(encoding="utf-8")
+        safe_snippet = (
+            "\n      # Do not upload mapping.txt, mapping.zip, or invoke retrace\n"
+            "      - name: Check retraceable diagnostics\n"
+            "        run: echo \"retracing disabled for unminified builds\"\n"
+        )
+        wf_path.write_text(content + safe_snippet, encoding="utf-8")
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected workflow comments and non-word-bounded retrace words to pass.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("no-R8 policy verified", result.stdout)
+
+    def test_no_r8_guardrail_rejects_enable_r8_in_gradle_properties_and_ignores_comments(self) -> None:
+        positive_cases = (
+            ("gradle.properties", "android.enableR8=true\n", "android.enableR8"),
+            ("gradle.properties", "android.enableR8.fullMode=true\n", "android.enableR8.fullMode"),
+            (
+                "gradle.properties",
+                "  android.enableR8.optimizedResourceShrinking = true\n",
+                "android.enableR8.optimizedResourceShrinking",
+            ),
+            ("app/gradle.properties", "android.enableR8.fullMode: false\n", "android.enableR8.fullMode"),
+        )
+        for rel_prop, line, expected_prop in positive_cases:
+            with self.subTest(prop_file=rel_prop, prop=expected_prop):
+                fixture = self._create_repo_fixture()
+                prop_path = fixture / rel_prop
+                existing = prop_path.read_text(encoding="utf-8") if prop_path.exists() else ""
+                prop_path.write_text(existing + "\n" + line, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{rel_prop}:", result.stderr)
+                self.assertIn(expected_prop, result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+        fixture = self._create_repo_fixture()
+        prop_path = fixture / "gradle.properties"
+        existing = prop_path.read_text(encoding="utf-8")
+        comment_probe = (
+            "\n# android.enableR8.fullMode=true\n"
+            "  # android.enableR8=true\n"
+            "! android.enableR8.optimizedResourceShrinking=true\n"
+            "  !android.enableR8.fullMode=false\n"
+        )
+        prop_path.write_text(existing + comment_probe, encoding="utf-8")
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected # and ! comments in gradle.properties to be ignored.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("no-R8 policy verified", result.stdout)
+
     def test_fails_when_install_libgdiplus_script_is_not_executable(self) -> None:
         fixture = self._create_repo_fixture()
         script_path = fixture / "tools/opensim/install_libgdiplus.sh"
@@ -1568,6 +1762,79 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             0,
             msg=f"Expected exit code 0 when apt-get appears only in a shell comment.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
+
+    def test_fails_when_import_build_budget_script_is_not_executable(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        script_path = fixture / "tools/ci/check_import_build_budget.py"
+        script_path.chmod(script_path.stat().st_mode & ~(stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("'tools/ci/check_import_build_budget.py' is not executable on disk", result.stderr)
+
+    def test_import_build_budget_below_threshold_passes_without_warning(self) -> None:
+        fixture = self._create_repo_fixture()
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("[check_import_build_budget] OK: import-build file count is", result.stdout)
+        self.assertIn("/ 999", result.stdout)
+        self.assertNotIn("::warning title=Import-build file budget warning::", result.stdout)
+
+    def test_import_build_budget_warns_at_900_files_and_exits_zero(self) -> None:
+        fixture = self._create_repo_fixture()
+        # Fixture already contains a handful of import-build files; add enough Kotlin files to land at 900.
+        baseline = self._run_guardrails(fixture)
+        self.assertEqual(baseline.returncode, 0)
+        kt_dir = fixture / "app/src/main/kotlin"
+        kt_dir.mkdir(parents=True, exist_ok=True)
+        # Count existing import-build files in the fixture via the script helper.
+        import sys
+        tools_ci = str(REPO_ROOT / "tools/ci")
+        if tools_ci not in sys.path:
+            sys.path.insert(0, tools_ci)
+        import check_import_build_budget as budget
+
+        existing = len(budget.enumerate_import_build_files(fixture))
+        needed = 900 - existing
+        self.assertGreater(needed, 0)
+        for i in range(needed):
+            (kt_dir / f"BudgetWarn{i:04d}.kt").write_text("", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0 at 900 files.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("::warning title=Import-build file budget warning::", result.stdout)
+        self.assertIn("[check_import_build_budget] WARNING: import-build file count is 900 / 999", result.stdout)
+        self.assertIn("99 files of headroom remaining", result.stdout)
+
+    def test_import_build_budget_fails_above_999_files(self) -> None:
+        fixture = self._create_repo_fixture()
+        kt_dir = fixture / "app/src/main/kotlin"
+        kt_dir.mkdir(parents=True, exist_ok=True)
+        import sys
+        tools_ci = str(REPO_ROOT / "tools/ci")
+        if tools_ci not in sys.path:
+            sys.path.insert(0, tools_ci)
+        import check_import_build_budget as budget
+
+        existing = len(budget.enumerate_import_build_files(fixture))
+        needed = 1000 - existing
+        self.assertGreater(needed, 0)
+        for i in range(needed):
+            (kt_dir / f"BudgetFail{i:04d}.kt").write_text("", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("::error title=Import-build file budget exceeded::", result.stderr)
+        self.assertIn("import-build file count is 1000 / 999", result.stderr)
+        self.assertIn("exceeded by 1 file", result.stderr)
 
 
 class _SynchronizedTestResult:
