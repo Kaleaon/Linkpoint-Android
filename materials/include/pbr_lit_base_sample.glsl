@@ -13,7 +13,9 @@
             vec2 nuv = materialParams.uLegacyNormalUv > 0.5
                 ? teUv(rawUv, materialParams.uKhrNormalXform.zw, materialParams.uKhrNormalXform.xy, materialParams.uKhrNormalRotation)
                 : khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
-            material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
+            vec3 n = texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0;
+            n.xy *= materialParams.uNormalScale;
+            material.normal = normalize(n);
         }
         prepareMaterial(material);
         // Material KHR_texture_transform, applied after the TE transform (design §6,

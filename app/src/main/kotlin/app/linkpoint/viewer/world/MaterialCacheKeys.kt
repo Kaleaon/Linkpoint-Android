@@ -100,6 +100,9 @@ internal data class LitMaterialKey(
     val doubleSided: Boolean,
     val emissiveMask: Boolean = false,
     val legacyNormalUv: Boolean = false,
+    val normalScale: Float = 1f,
+    val occlusionStrength: Float = 1f,
+    val emissiveStrength: Float = 1f,
     override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
     companion object {
@@ -150,6 +153,9 @@ internal data class LitMaterialKey(
             doubleSided = resolved.doubleSided,
             emissiveMask = emissiveMask,
             legacyNormalUv = legacyNormalUv,
+            normalScale = resolved.normalScale,
+            occlusionStrength = resolved.occlusionStrength,
+            emissiveStrength = resolved.emissiveStrength,
             isolationKey = isolationKey,
         )
 
@@ -201,6 +207,9 @@ internal data class LitMaterialKey(
             doubleSided = resolved.doubleSided,
             emissiveMask = emissiveMask,
             legacyNormalUv = legacyNormalUv,
+            normalScale = resolved.normalScale,
+            occlusionStrength = resolved.occlusionStrength,
+            emissiveStrength = resolved.emissiveStrength,
             isolationKey = isolationKey,
         )
 
@@ -252,6 +261,9 @@ internal data class LitMaterialKey(
             doubleSided = resolved.doubleSided,
             emissiveMask = emissiveMask,
             legacyNormalUv = legacyNormalUv,
+            normalScale = resolved.normalScale,
+            occlusionStrength = resolved.occlusionStrength,
+            emissiveStrength = resolved.emissiveStrength,
             isolationKey = isolationKey,
         )
     }

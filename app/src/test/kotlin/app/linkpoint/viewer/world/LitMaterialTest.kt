@@ -470,4 +470,88 @@ class LitMaterialTest {
             assertTrue("$name: emissive mask additive precedes material.emissive assignment", addIdx < assignIdx)
         }
     }
+
+    @Test
+    fun litMaterialKeysSeparateDistinctNormalOcclusionAndEmissiveScalars() {
+        val face = app()
+        val xform = TextureTransform()
+        val basePbr = ResolvedPbr.resolve(null, null)
+        val scaledNormal = basePbr.copy(normalScale = 0.25f)
+        val scaledOcclusion = basePbr.copy(occlusionStrength = 0.4f)
+        val scaledEmissive = basePbr.copy(emissiveStrength = 3.0f)
+
+        assertNotEquals(
+            LitMaterialKey.ofOpaque(face, 1L, basePbr, xform, 2L, xform, 3L, xform, 4L, xform),
+            LitMaterialKey.ofOpaque(face, 1L, scaledNormal, xform, 2L, xform, 3L, xform, 4L, xform),
+        )
+        assertNotEquals(
+            LitMaterialKey.ofOpaque(face, 1L, basePbr, xform, 2L, xform, 3L, xform, 4L, xform),
+            LitMaterialKey.ofOpaque(face, 1L, scaledOcclusion, xform, 2L, xform, 3L, xform, 4L, xform),
+        )
+        assertNotEquals(
+            LitMaterialKey.ofOpaque(face, 1L, basePbr, xform, 2L, xform, 3L, xform, 4L, xform),
+            LitMaterialKey.ofOpaque(face, 1L, scaledEmissive, xform, 2L, xform, 3L, xform, 4L, xform),
+        )
+
+        assertNotEquals(
+            LitMaterialKey.ofMasked(face, 1L, basePbr, xform, 2L, xform, 3L, xform, 4L, xform, cutoff = 0.5f),
+            LitMaterialKey.ofMasked(face, 1L, scaledNormal, xform, 2L, xform, 3L, xform, 4L, xform, cutoff = 0.5f),
+        )
+        assertNotEquals(
+            LitMaterialKey.ofMasked(face, 1L, basePbr, xform, 2L, xform, 3L, xform, 4L, xform, cutoff = 0.5f),
+            LitMaterialKey.ofMasked(face, 1L, scaledOcclusion, xform, 2L, xform, 3L, xform, 4L, xform, cutoff = 0.5f),
+        )
+        assertNotEquals(
+            LitMaterialKey.ofMasked(face, 1L, basePbr, xform, 2L, xform, 3L, xform, 4L, xform, cutoff = 0.5f),
+            LitMaterialKey.ofMasked(face, 1L, scaledEmissive, xform, 2L, xform, 3L, xform, 4L, xform, cutoff = 0.5f),
+        )
+
+        assertNotEquals(
+            LitMaterialKey.ofBlend(face, 1L, basePbr, xform, 2L, xform, 3L, xform, 4L, xform),
+            LitMaterialKey.ofBlend(face, 1L, scaledNormal, xform, 2L, xform, 3L, xform, 4L, xform),
+        )
+        assertNotEquals(
+            LitMaterialKey.ofBlend(face, 1L, basePbr, xform, 2L, xform, 3L, xform, 4L, xform),
+            LitMaterialKey.ofBlend(face, 1L, scaledOcclusion, xform, 2L, xform, 3L, xform, 4L, xform),
+        )
+        assertNotEquals(
+            LitMaterialKey.ofBlend(face, 1L, basePbr, xform, 2L, xform, 3L, xform, 4L, xform),
+            LitMaterialKey.ofBlend(face, 1L, scaledEmissive, xform, 2L, xform, 3L, xform, 4L, xform),
+        )
+    }
+
+    @Test
+    fun resolveLitEmissiveAppliesHdrEmissiveStrengthOnCpu() {
+        val pbr = ResolvedPbr.resolve(null, null).copy(
+            emissive = floatArrayOf(0.5f, 0.25f, 1.0f),
+            emissiveStrength = 4.0f,
+        )
+        val uEmissive = LitMaterial.resolveLitEmissive(pbr)
+        assertEquals(2.0f, uEmissive[0], 1e-6f)
+        assertEquals(1.0f, uEmissive[1], 1e-6f)
+        assertEquals(4.0f, uEmissive[2], 1e-6f)
+
+        val negativeStrength = pbr.copy(emissiveStrength = -2.0f)
+        val clamped = LitMaterial.resolveLitEmissive(negativeStrength)
+        assertEquals(0f, clamped[0], 1e-6f)
+        assertEquals(0f, clamped[1], 1e-6f)
+        assertEquals(0f, clamped[2], 1e-6f)
+    }
+
+    @Test
+    fun litShadersApplyNormalScaleBeforeNormalizeAndMixOcclusionStrength() {
+        for (name in listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat")) {
+            val src = mat(name)
+            assertTrue("$name: uNormalScale parameter", src.contains("{ type : float,  name : uNormalScale }"))
+            assertTrue("$name: uOcclusionStrength parameter", src.contains("{ type : float,  name : uOcclusionStrength }"))
+            val scaleIdx = src.indexOf("n.xy *= materialParams.uNormalScale;")
+            val normIdx = src.indexOf("material.normal = normalize(n);")
+            assertTrue("$name: normal XY scaling present", scaleIdx >= 0)
+            assertTrue("$name: normal XY scaling precedes normalize(n)", normIdx > scaleIdx)
+            assertTrue(
+                "$name: occlusion mixes with uOcclusionStrength",
+                src.contains("material.ambientOcclusion = mix(1.0, mr.r, materialParams.uOcclusionStrength);"),
+            )
+        }
+    }
 }
