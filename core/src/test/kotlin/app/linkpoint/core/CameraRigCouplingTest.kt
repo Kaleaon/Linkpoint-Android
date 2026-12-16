@@ -384,7 +384,7 @@ class CameraRigCouplingTest {
         rig.pan(deltaRight = 1.5f, deltaUp = 0.8f)
         assertEquals(CameraMode.FREE_PAN, rig.mode)
 
-        // Activating @camdistmax:0 forces immediate entry into MOUSELOOK and clears pan/sit/focus offsets.
+        // Activating @camdistmax:0 forces immediate entry into MOUSELOOK, clears pan/focus, and preserves sit offsets.
         rig.applyDistanceLimits(minMeters = null, maxMeters = 0f)
         assertTrue(rig.isMouselookForced())
         assertTrue(rig.isMouselookAllowed())
@@ -392,8 +392,8 @@ class CameraRigCouplingTest {
         assertEquals(0f, rig.distance, 1e-5f)
         assertEquals(Vec3.ZERO, rig.freeOffset)
         assertEquals(null, rig.focusTarget)
-        assertEquals(null, rig.sitEyeOffset)
-        assertEquals(null, rig.sitAtOffset)
+        assertEquals(Vec3(0f, -2f, 1f), rig.sitEyeOffset)
+        assertEquals(Vec3(0f, 2f, 0f), rig.sitAtOffset)
 
         // When both @camdistmax:0 and @camdistmin:2 are active, forced mouselook takes precedence without oscillation.
         repeat(3) {
@@ -469,8 +469,8 @@ class CameraRigCouplingTest {
 
         rig.applySitCamera(eyeOffset = Vec3(0f, -3f, 1f), atOffset = Vec3(0f, 2f, 0f), forceMouselook = false)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
-        assertEquals(null, rig.sitEyeOffset)
-        assertEquals(null, rig.sitAtOffset)
+        assertEquals(Vec3(0f, -3f, 1f), rig.sitEyeOffset)
+        assertEquals(Vec3(0f, 2f, 0f), rig.sitAtOffset)
 
         rig.applyBookmark(
             CameraBookmark(
@@ -1099,22 +1099,46 @@ class CameraRigCouplingTest {
         assertMatchesFreshOrbitPose(followRig, "enterMovementFollow")
         assertResetRestoresSitPose(followRig, "enterMovementFollow")
 
-        // toggleMouselook enter and exit
+        // toggleMouselook enter and exit suspend sit camera without erasing offsets; reset restores sit pose
         val mouselookRig = seatedRig()
         mouselookRig.toggleMouselook(avatarYaw = 0.4f)
         assertEquals(CameraMode.MOUSELOOK, mouselookRig.mode)
-        assertSitCleared(mouselookRig, "toggleMouselook(enter)")
+        assertSitSuspended(mouselookRig, "toggleMouselook(enter)")
         mouselookRig.toggleMouselook(avatarYaw = 0.4f)
         assertEquals(CameraMode.ORBIT, mouselookRig.mode)
-        assertSitCleared(mouselookRig, "toggleMouselook(exit)")
+        assertSitSuspended(mouselookRig, "toggleMouselook(exit)")
         assertMatchesFreshOrbitPose(mouselookRig, "toggleMouselook(exit)")
+        assertResetRestoresSitPose(mouselookRig, "toggleMouselook")
 
         // Direct toggleMouselook exit when sit offsets were present while in MOUSELOOK
         val directExitRig = seatedRig().apply { mode = CameraMode.MOUSELOOK }
         directExitRig.toggleMouselook()
         assertEquals(CameraMode.ORBIT, directExitRig.mode)
-        assertSitCleared(directExitRig, "toggleMouselook(direct exit)")
+        assertSitSuspended(directExitRig, "toggleMouselook(direct exit)")
         assertMatchesFreshOrbitPose(directExitRig, "toggleMouselook(direct exit)")
+        assertResetRestoresSitPose(directExitRig, "toggleMouselook(direct exit)")
+
+        // Forced-mouselook sit with non-zero offsets enters MOUSELOOK, preserves offsets, exits to manual ORBIT, and restores on reset
+        val forcedMlSitRig = CameraRig().apply {
+            applySitCamera(eyeOffset, atOffset, forceMouselook = true)
+            updateSitFrame(seatOrigin, seatRot)
+        }
+        assertEquals(CameraMode.MOUSELOOK, forcedMlSitRig.mode)
+        assertEquals(eyeOffset, forcedMlSitRig.sitEyeOffset)
+        assertEquals(atOffset, forcedMlSitRig.sitAtOffset)
+        forcedMlSitRig.toggleMouselook(avatarYaw = 0.4f)
+        assertEquals(CameraMode.ORBIT, forcedMlSitRig.mode)
+        assertSitSuspended(forcedMlSitRig, "forceMouselook->toggleMouselook(exit)")
+        assertMatchesFreshOrbitPose(forcedMlSitRig, "forceMouselook->toggleMouselook(exit)")
+        assertResetRestoresSitPose(forcedMlSitRig, "forceMouselook->resetToDefault")
+
+        // Direct resetToDefault from forced-mouselook sit also restores sit pose
+        val forcedMlResetRig = CameraRig().apply {
+            applySitCamera(eyeOffset, atOffset, forceMouselook = true)
+            updateSitFrame(seatOrigin, seatRot)
+        }
+        assertEquals(CameraMode.MOUSELOOK, forcedMlResetRig.mode)
+        assertResetRestoresSitPose(forcedMlResetRig, "forceMouselook->direct resetToDefault")
 
         // cycleMode suspends sit camera immediately and stays suspended when cycling back to ORBIT
         val cycleRig = seatedRig()
