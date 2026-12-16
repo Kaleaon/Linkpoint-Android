@@ -29,7 +29,7 @@ object LocaleRefreshCoordinator {
         val app = appContext as? LinkpointApp
         refreshInternal(
             refreshBackgroundNotifications = {
-                val manager = app?.let { runCatching { it.host.backgroundNotifications }.getOrNull() }
+                val manager = app?.hostOrNull?.backgroundNotifications
                 if (manager != null) {
                     manager.ensureChannelsRegistered(context)
                 } else {
@@ -51,11 +51,11 @@ object LocaleRefreshCoordinator {
                 ViewerService.refreshActiveNotification(context)
             },
             refreshParcelAudioMedia = {
-                val host = app?.let { runCatching { it.host }.getOrNull() }
+                val host = app?.hostOrNull
                 host?.refreshParcelAudioLocale()
             },
             refreshVoiceLiveCaptions = {
-                val host = app?.let { runCatching { it.host }.getOrNull() }
+                val host = app?.hostOrNull
                 host?.refreshVoiceLiveCaptionsLocale()
             },
             refreshLocalGridService = {
@@ -73,7 +73,7 @@ object LocaleRefreshCoordinator {
                 requestQuickSettingsTilesRefresh(context)
             },
             refreshLauncherShortcuts = {
-                val host = app?.let { runCatching { it.host }.getOrNull() }
+                val host = app?.hostOrNull
                 if (host != null) {
                     LauncherShortcutPublisher.publish(
                         context = context,
