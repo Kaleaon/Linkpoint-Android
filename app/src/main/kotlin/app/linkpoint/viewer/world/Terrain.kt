@@ -363,8 +363,10 @@ class TerrainRenderer(
     private val compositionUploadBuffers = TerrainCompositionUploadBuffers()
     private val defaultNormalArray: Texture
     private val defaultMrArray: Texture
+    private val defaultOcclusionArray: Texture
     private var normalArrayTex: Texture? = null
     private var mrArrayTex: Texture? = null
+    private var occlusionArrayTex: Texture? = null
     private val sliceUploadPool = TerrainSliceUploadBufferPool()
     private val chunkUpdateScratch = HashMap<Int, MeshFace>(3)
     private val instance: MaterialInstance = materials.terrain.createInstance()
@@ -399,6 +401,7 @@ class TerrainRenderer(
     init {
         defaultNormalArray = createSolidLayerArrayTexture(128, 128, 255, 255)
         defaultMrArray = createSolidLayerArrayTexture(255, 255, 255, 255)
+        defaultOcclusionArray = createSolidLayerArrayTexture(255, 255, 255, 255)
         instance.setParameter("uComposition", materials.white, clampSampler)
         for (i in 0..3) {
             instance.setParameter("uDetail$i", materials.white, materials.sampler)
@@ -408,12 +411,15 @@ class TerrainRenderer(
             instance.setParameter("uBaseXform$i", 1f, 0f, 0f, 1f)
             instance.setParameter("uNormalXform$i", 1f, 0f, 0f, 1f)
             instance.setParameter("uMrXform$i", 1f, 0f, 0f, 1f)
+            instance.setParameter("uOcclusionXform$i", 1f, 0f, 0f, 1f)
         }
         instance.setParameter("uNormalArray", defaultNormalArray, materials.sampler)
         instance.setParameter("uMrArray", defaultMrArray, materials.sampler)
+        instance.setParameter("uOcclusionArray", defaultOcclusionArray, materials.sampler)
         instance.setParameter("uDetailUse", 0f, 0f, 0f, 0f)
         instance.setParameter("uNormalUse", 0f, 0f, 0f, 0f)
         instance.setParameter("uMrUse", 0f, 0f, 0f, 0f)
+        instance.setParameter("uOcclusionUse", 0f, 0f, 0f, 0f)
         instance.setParameter(
             "uRoughnessFactors",
             TERRAIN_LEGACY_ROUGHNESS,
@@ -436,6 +442,8 @@ class TerrainRenderer(
         instance.setParameter("uNormalOffset23", 0f, 0f, 0f, 0f)
         instance.setParameter("uMrOffset01", 0f, 0f, 0f, 0f)
         instance.setParameter("uMrOffset23", 0f, 0f, 0f, 0f)
+        instance.setParameter("uOcclusionOffset01", 0f, 0f, 0f, 0f)
+        instance.setParameter("uOcclusionOffset23", 0f, 0f, 0f, 0f)
         instance.setParameter("uTileScale", 256f / TerrainComposition.DETAIL_TILE_METRES)
         materials.registerTerrainInstance(instance)
     }
@@ -551,6 +559,12 @@ class TerrainRenderer(
         uploadArraySlice(tex, slot, rgba)
     }
 
+    private fun uploadOcclusionArraySlice(slot: Int, rgba: ByteArray) {
+        val tex = ensureArrayTexture(occlusionArrayTex, 255, 255, 255, 255, "uOcclusionArray")
+        occlusionArrayTex = tex
+        uploadArraySlice(tex, slot, rgba)
+    }
+
     /** Record all texture UUIDs currently bound to terrain detail and PBR material channels. */
     fun collectActiveTextures(out: MutableSet<UUID>) {
         pbrState.collectActiveTextures(out)
@@ -574,9 +588,11 @@ class TerrainRenderer(
             },
             resolveNormalSlice = { id -> sliceCache.requestOrGet(id, textureFetcher) },
             resolveMrSlice = { id -> sliceCache.requestOrGet(id, textureFetcher) },
+            resolveOcclusionSlice = { id -> sliceCache.requestOrGet(id, textureFetcher) },
             bindDetailSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
             uploadNormalSlice = { slot, rgba -> uploadNormalArraySlice(slot, rgba) },
             uploadMrSlice = { slot, rgba -> uploadMrArraySlice(slot, rgba) },
+            uploadOcclusionSlice = { slot, rgba -> uploadOcclusionArraySlice(slot, rgba) },
             updateDetailUse = { applied ->
                 instance.setParameter(
                     "uDetailUse",
@@ -610,6 +626,7 @@ class TerrainRenderer(
             updateMetallicFactors = { f -> instance.setParameter("uMetallicFactors", f[0], f[1], f[2], f[3]) },
             updateNormalScales = { f -> instance.setParameter("uNormalScales", f[0], f[1], f[2], f[3]) },
             updateOcclusionStrengths = { f -> instance.setParameter("uOcclusionStrengths", f[0], f[1], f[2], f[3]) },
+            updateOcclusionUse = { f -> instance.setParameter("uOcclusionUse", f[0], f[1], f[2], f[3]) },
             updateBaseTransform = { slot, xf -> instance.setParameter("uBaseXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
             updateBaseOffsets = { xfs ->
                 instance.setParameter("uBaseOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
@@ -624,6 +641,11 @@ class TerrainRenderer(
             updateMrOffsets = { xfs ->
                 instance.setParameter("uMrOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
                 instance.setParameter("uMrOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
+            },
+            updateOcclusionTransform = { slot, xf -> instance.setParameter("uOcclusionXform$slot", xf.m00, xf.m01, xf.m10, xf.m11) },
+            updateOcclusionOffsets = { xfs ->
+                instance.setParameter("uOcclusionOffset01", xfs[0].offsetU, xfs[0].offsetV, xfs[1].offsetU, xfs[1].offsetV)
+                instance.setParameter("uOcclusionOffset23", xfs[2].offsetU, xfs[2].offsetV, xfs[3].offsetU, xfs[3].offsetV)
             },
             onUnbindTexture = { textures.touch(it) },
         )
@@ -645,6 +667,10 @@ class TerrainRenderer(
         val activeMr = mrArrayTex?.takeIf { safeTextureNativeObject(it) != 0L } ?: defaultMrArray
         if (safeTextureNativeObject(activeMr) != 0L) {
             instance.setParameter("uMrArray", activeMr, materials.sampler)
+        }
+        val activeOcclusion = occlusionArrayTex?.takeIf { safeTextureNativeObject(it) != 0L } ?: defaultOcclusionArray
+        if (safeTextureNativeObject(activeOcclusion) != 0L) {
+            instance.setParameter("uOcclusionArray", activeOcclusion, materials.sampler)
         }
     }
 
@@ -864,8 +890,11 @@ class TerrainRenderer(
         normalArrayTex = null
         mrArrayTex?.let { engine.destroyTexture(it) }
         mrArrayTex = null
+        occlusionArrayTex?.let { engine.destroyTexture(it) }
+        occlusionArrayTex = null
         engine.destroyTexture(defaultNormalArray)
         engine.destroyTexture(defaultMrArray)
+        engine.destroyTexture(defaultOcclusionArray)
         sliceUploadPool.clear()
         sliceCache.clear()
         lastTextureCapabilityUrl = null
@@ -1081,6 +1110,9 @@ internal class TerrainPbrLayerState<T : Any>(
     val mrApplied = BooleanArray(4)
     val mrIds = arrayOfNulls<UUID>(4)
 
+    val occlusionApplied = BooleanArray(4)
+    val occlusionIds = arrayOfNulls<UUID>(4)
+
     val activeMaterialIds = arrayOfNulls<UUID>(4)
     val resolvedMaterials = arrayOfNulls<GltfMaterial>(4)
 
@@ -1090,9 +1122,11 @@ internal class TerrainPbrLayerState<T : Any>(
     val appliedMetallic = FloatArray(4) { TERRAIN_LEGACY_METALLIC }
     val appliedNormalScale = FloatArray(4) { 1f }
     val appliedOcclusionStrength = FloatArray(4) { 0f }
+    val appliedOcclusionUse = FloatArray(4) { 0f }
     val appliedBaseTransforms = Array(4) { TerrainAffineTransform.IDENTITY }
     val appliedNormalTransforms = Array(4) { TerrainAffineTransform.IDENTITY }
     val appliedMrTransforms = Array(4) { TerrainAffineTransform.IDENTITY }
+    val appliedOcclusionTransforms = Array(4) { TerrainAffineTransform.IDENTITY }
     val appliedRegionTransforms = Array(4) { TERRAIN_IDENTITY_TRANSFORM }
     val appliedTransformMaterials = arrayOfNulls<GltfMaterial>(4)
 
@@ -1109,6 +1143,9 @@ internal class TerrainPbrLayerState<T : Any>(
             if (mrApplied[i]) {
                 mrIds[i]?.let { out += it }
             }
+            if (occlusionApplied[i]) {
+                occlusionIds[i]?.let { out += it }
+            }
         }
     }
 
@@ -1117,6 +1154,7 @@ internal class TerrainPbrLayerState<T : Any>(
             if (detailApplied[i]) detailIds[i]?.let(onUnbindTexture)
             if (normalApplied[i]) normalIds[i]?.let(onUnbindTexture)
             if (mrApplied[i]) mrIds[i]?.let(onUnbindTexture)
+            if (occlusionApplied[i]) occlusionIds[i]?.let(onUnbindTexture)
             detailTex[i] = null
             detailApplied[i] = false
             detailIds[i] = null
@@ -1125,6 +1163,10 @@ internal class TerrainPbrLayerState<T : Any>(
             normalIds[i] = null
             mrApplied[i] = false
             mrIds[i] = null
+            occlusionApplied[i] = false
+            occlusionIds[i] = null
+            appliedOcclusionUse[i] = 0f
+            appliedOcclusionTransforms[i] = TerrainAffineTransform.IDENTITY
             activeMaterialIds[i] = null
             resolvedMaterials[i] = null
             appliedRegionTransforms[i] = TERRAIN_IDENTITY_TRANSFORM
@@ -1162,9 +1204,15 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
     updateMrTransform: (slot: Int, transform: TerrainAffineTransform) -> Unit,
     updateMrOffsets: (Array<TerrainAffineTransform>) -> Unit,
     onUnbindTexture: (UUID) -> Unit = {},
+    resolveOcclusionSlice: (UUID) -> ByteArray? = { null },
+    uploadOcclusionSlice: (slot: Int, rgba: ByteArray) -> Unit = { _, _ -> },
+    updateOcclusionUse: (FloatArray) -> Unit = {},
+    updateOcclusionTransform: (slot: Int, transform: TerrainAffineTransform) -> Unit = { _, _ -> },
+    updateOcclusionOffsets: (Array<TerrainAffineTransform>) -> Unit = {},
 ) {
     var normalUseChanged = false
     var mrUseChanged = false
+    var occlusionUseChanged = false
     var roughnessChanged = false
     var metallicChanged = false
     var normalScaleChanged = false
@@ -1172,6 +1220,7 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
     var baseOffsetsChanged = false
     var normalOffsetsChanged = false
     var mrOffsetsChanged = false
+    var occlusionOffsetsChanged = false
 
     for (i in 0..3) {
         val rawMatId = info.materialIds.getOrNull(i)?.takeIf { it != FaceAppearance.NULL_ID }
@@ -1202,9 +1251,11 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
         val desiredOcclusion: Float
         val desiredNormalId: UUID?
         val desiredMrId: UUID?
+        val desiredOccId: UUID?
         val desiredBaseXform: TerrainAffineTransform
         val desiredNormalXform: TerrainAffineTransform
         val desiredMrXform: TerrainAffineTransform
+        val desiredOccXform: TerrainAffineTransform
 
         if (mat != null) {
             val matBaseTex = mat.textures[TextureSlot.BASE_COLOR]?.takeIf { it != FaceAppearance.NULL_ID }
@@ -1229,19 +1280,22 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
             desiredRoughness = mat.roughnessFactor
             desiredMetallic = mat.metallicFactor
             desiredNormalScale = mat.normalScale
-            desiredOcclusion = mat.occlusionStrength
             desiredNormalId = mat.textures[TextureSlot.NORMAL]?.takeIf { it != FaceAppearance.NULL_ID }
             desiredMrId = mat.textures[TextureSlot.METALLIC_ROUGHNESS]?.takeIf { it != FaceAppearance.NULL_ID }
+            desiredOccId = mat.textures[TextureSlot.OCCLUSION]?.takeIf { it != FaceAppearance.NULL_ID }
+            desiredOcclusion = if (desiredOccId != null) mat.occlusionStrength else 0f
             if (state.appliedTransformMaterials[i] !== mat || state.appliedRegionTransforms[i] != regionXform) {
                 desiredBaseXform = composeTerrainTransform(regionXform, mat.transforms[TextureSlot.BASE_COLOR] ?: TERRAIN_IDENTITY_TRANSFORM)
                 desiredNormalXform = composeTerrainTransform(regionXform, mat.transforms[TextureSlot.NORMAL] ?: TERRAIN_IDENTITY_TRANSFORM)
                 desiredMrXform = composeTerrainTransform(regionXform, mat.transforms[TextureSlot.METALLIC_ROUGHNESS] ?: TERRAIN_IDENTITY_TRANSFORM)
+                desiredOccXform = composeTerrainTransform(regionXform, mat.transforms[TextureSlot.OCCLUSION] ?: TERRAIN_IDENTITY_TRANSFORM)
                 state.appliedTransformMaterials[i] = mat
                 state.appliedRegionTransforms[i] = regionXform
             } else {
                 desiredBaseXform = state.appliedBaseTransforms[i]
                 desiredNormalXform = state.appliedNormalTransforms[i]
                 desiredMrXform = state.appliedMrTransforms[i]
+                desiredOccXform = state.appliedOcclusionTransforms[i]
             }
         } else {
             desiredBaseColorId = info.detailTextureIds.getOrNull(i) ?: FaceAppearance.NULL_ID
@@ -1258,9 +1312,11 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
             desiredOcclusion = 0f
             desiredNormalId = null
             desiredMrId = null
+            desiredOccId = null
             desiredBaseXform = TerrainAffineTransform.IDENTITY
             desiredNormalXform = TerrainAffineTransform.IDENTITY
             desiredMrXform = TerrainAffineTransform.IDENTITY
+            desiredOccXform = TerrainAffineTransform.IDENTITY
             state.appliedTransformMaterials[i] = null
             state.appliedRegionTransforms[i] = TERRAIN_IDENTITY_TRANSFORM
         }
@@ -1321,6 +1377,14 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
             state.appliedMrTransforms[i] = desiredMrXform
             updateMrTransform(i, desiredMrXform)
         }
+        if (state.appliedOcclusionTransforms[i] != desiredOccXform) {
+            val prev = state.appliedOcclusionTransforms[i]
+            if (prev.offsetU != desiredOccXform.offsetU || prev.offsetV != desiredOccXform.offsetV) {
+                occlusionOffsetsChanged = true
+            }
+            state.appliedOcclusionTransforms[i] = desiredOccXform
+            updateOcclusionTransform(i, desiredOccXform)
+        }
 
         // Reconcile linear normal map slice for layer i.
         if (desiredNormalId == null) {
@@ -1375,6 +1439,46 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
                 }
             }
         }
+
+        // Reconcile ambient occlusion for layer i:
+        // 0 = none, 1 = packed ORM (reuses uMrArray mr.r), 2 = separate uOcclusionArray slice.
+        val isPackedOrm = desiredOccId != null &&
+            desiredMrId != null &&
+            desiredOccId == desiredMrId &&
+            desiredOccXform == desiredMrXform
+        val separateOccId = if (desiredOccId != null && !isPackedOrm) desiredOccId else null
+        if (separateOccId == null) {
+            if (state.occlusionApplied[i]) {
+                state.occlusionIds[i]?.let(onUnbindTexture)
+                state.occlusionApplied[i] = false
+            }
+            state.occlusionIds[i] = null
+        } else {
+            if (state.occlusionIds[i] != separateOccId) {
+                if (state.occlusionApplied[i]) {
+                    state.occlusionIds[i]?.let(onUnbindTexture)
+                    state.occlusionApplied[i] = false
+                }
+                state.occlusionIds[i] = separateOccId
+            }
+            if (!state.occlusionApplied[i]) {
+                val slice = resolveOcclusionSlice(separateOccId)
+                if (slice != null) {
+                    uploadOcclusionSlice(i, slice)
+                    state.occlusionApplied[i] = true
+                }
+            }
+        }
+        val desiredOcclusionUse = when {
+            desiredOcclusion <= 0f || desiredOccId == null -> 0f
+            isPackedOrm && state.mrApplied[i] -> 1f
+            !isPackedOrm && state.occlusionApplied[i] -> 2f
+            else -> 0f
+        }
+        if (state.appliedOcclusionUse[i] != desiredOcclusionUse) {
+            state.appliedOcclusionUse[i] = desiredOcclusionUse
+            occlusionUseChanged = true
+        }
     }
 
     reconcileTerrainDetailSlots(
@@ -1392,6 +1496,7 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
 
     if (normalUseChanged) updateNormalUse(state.normalApplied)
     if (mrUseChanged) updateMrUse(state.mrApplied)
+    if (occlusionUseChanged) updateOcclusionUse(state.appliedOcclusionUse)
     if (roughnessChanged) updateRoughnessFactors(state.appliedRoughness)
     if (metallicChanged) updateMetallicFactors(state.appliedMetallic)
     if (normalScaleChanged) updateNormalScales(state.appliedNormalScale)
@@ -1399,6 +1504,7 @@ internal inline fun <T : Any> reconcileTerrainPbrLayers(
     if (baseOffsetsChanged) updateBaseOffsets(state.appliedBaseTransforms)
     if (normalOffsetsChanged) updateNormalOffsets(state.appliedNormalTransforms)
     if (mrOffsetsChanged) updateMrOffsets(state.appliedMrTransforms)
+    if (occlusionOffsetsChanged) updateOcclusionOffsets(state.appliedOcclusionTransforms)
 }
 
 internal fun linearizeTerrainFallbackColor(srgb: FloatArray): FloatArray = floatArrayOf(

@@ -107,6 +107,8 @@ internal data class LitMaterialKey(
     val khrNormal: TextureTransform,
     val mrNative: Long,
     val khrMr: TextureTransform,
+    val occlusionNative: Long = 0L,
+    val khrOcclusion: TextureTransform = TextureTransform(),
     val emissiveNative: Long,
     val khrEmissive: TextureTransform,
     val doubleSided: Boolean,
@@ -140,6 +142,8 @@ internal data class LitMaterialKey(
             legacyNormalUv: Boolean = false,
             normalMapIsRg8: Boolean = false,
             isolationKey: Long = 0L,
+            occlusionNative: Long = 0L,
+            khrOcclusion: TextureTransform = TextureTransform(),
         ): LitMaterialKey {
             val legacySpec = resolved.legacySpecular
             return LitMaterialKey(
@@ -170,6 +174,8 @@ internal data class LitMaterialKey(
                 khrNormal = khrNormal,
                 mrNative = mrNative,
                 khrMr = khrMr,
+                occlusionNative = occlusionNative,
+                khrOcclusion = khrOcclusion,
                 emissiveNative = emissiveNative,
                 khrEmissive = khrEmissive,
                 doubleSided = resolved.doubleSided,
@@ -205,6 +211,8 @@ internal data class LitMaterialKey(
             legacyNormalUv: Boolean = false,
             normalMapIsRg8: Boolean = false,
             isolationKey: Long = 0L,
+            occlusionNative: Long = 0L,
+            khrOcclusion: TextureTransform = TextureTransform(),
         ): LitMaterialKey {
             val legacySpec = resolved.legacySpecular
             return LitMaterialKey(
@@ -235,6 +243,8 @@ internal data class LitMaterialKey(
                 khrNormal = khrNormal,
                 mrNative = mrNative,
                 khrMr = khrMr,
+                occlusionNative = occlusionNative,
+                khrOcclusion = khrOcclusion,
                 emissiveNative = emissiveNative,
                 khrEmissive = khrEmissive,
                 doubleSided = resolved.doubleSided,
@@ -269,6 +279,8 @@ internal data class LitMaterialKey(
             legacyNormalUv: Boolean = false,
             normalMapIsRg8: Boolean = false,
             isolationKey: Long = 0L,
+            occlusionNative: Long = 0L,
+            khrOcclusion: TextureTransform = TextureTransform(),
         ): LitMaterialKey {
             val legacySpec = resolved.legacySpecular
             return LitMaterialKey(
@@ -300,6 +312,8 @@ internal data class LitMaterialKey(
                 khrNormal = khrNormal,
                 mrNative = mrNative,
                 khrMr = khrMr,
+                occlusionNative = occlusionNative,
+                khrOcclusion = khrOcclusion,
                 emissiveNative = emissiveNative,
                 khrEmissive = khrEmissive,
                 doubleSided = resolved.doubleSided,

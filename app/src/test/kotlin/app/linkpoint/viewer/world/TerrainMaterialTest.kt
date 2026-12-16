@@ -48,6 +48,8 @@ class TerrainMaterialTest {
         val pbrRequired = listOf(
             "{ type : sampler2dArray, name : uNormalArray }",
             "{ type : sampler2dArray, name : uMrArray }",
+            "{ type : sampler2dArray, name : uOcclusionArray }",
+            "{ type : float4, name : uOcclusionUse }",
             "material.normal = normalize(mix(lowerNormal, upperNormal, f));",
             "material.roughness = clamp(mrAo.x, 0.04, 1.0);",
             "material.metallic = clamp(mrAo.y, 0.0, 1.0);",
@@ -58,6 +60,8 @@ class TerrainMaterialTest {
             "{ type : float4, name : uNormalOffset23 }",
             "{ type : float4, name : uMrOffset01 }",
             "{ type : float4, name : uMrOffset23 }",
+            "{ type : float4, name : uOcclusionOffset01 }",
+            "{ type : float4, name : uOcclusionOffset23 }",
         )
         for (snippet in pbrRequired) {
             assertTrue("terrain.mat missing PBR snippet: $snippet", snippet in src)
@@ -231,6 +235,16 @@ class TerrainMaterialTest {
             }
         }
 
+        for (bundleName in listOf("prim_lit.filamat", "prim_lit_mask.filamat", "prim_lit_blend.filamat")) {
+            val litFilamat = File(assetDir, bundleName).readBytes().toString(Charsets.ISO_8859_1)
+            for (occUniform in listOf("uUseOcclusionMap", "uOcclusionMap", "uKhrOcclusionXform", "uKhrOcclusionRotation")) {
+                assertTrue(
+                    "$bundleName is stale or missing occlusion uniform '$occUniform'",
+                    litFilamat.contains(occUniform),
+                )
+            }
+        }
+
         val terrainFilamat = File(assetDir, "terrain.filamat").readBytes().toString(Charsets.ISO_8859_1)
         for (fogUniform in listOf("uWaterFogColor", "uWaterFogDensity", "uWaterFogKS", "uWaterHeight")) {
             assertTrue(
@@ -242,8 +256,10 @@ class TerrainMaterialTest {
         pbrUniform in listOf(
             "uNormalArray",
             "uMrArray",
+            "uOcclusionArray",
             "uNormalUse",
             "uMrUse",
+            "uOcclusionUse",
             "uRoughnessFactors",
             "uMetallicFactors",
             "uNormalScales",
@@ -253,6 +269,9 @@ class TerrainMaterialTest {
             "uBaseOffset23",
             "uNormalOffset01",
             "uMrOffset01",
+            "uOcclusionXform0",
+            "uOcclusionOffset01",
+            "uOcclusionOffset23",
         )
         ) {
             assertTrue(

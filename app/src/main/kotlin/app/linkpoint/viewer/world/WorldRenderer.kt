@@ -675,12 +675,14 @@ class WorldRenderer(
          * has no texture (or it has not bound yet). */
         val appliedNormal = arrayOfNulls<UUID>(faces.size)
         val appliedMr = arrayOfNulls<UUID>(faces.size)
+        val appliedOcclusion = arrayOfNulls<UUID>(faces.size)
         val appliedEmissive = arrayOfNulls<UUID>(faces.size)
 
         /** Pending replacement texture UUIDs per face requested while the previous texture stays bound. */
         val desiredBase = arrayOfNulls<UUID>(faces.size)
         val desiredNormal = arrayOfNulls<UUID>(faces.size)
         val desiredMr = arrayOfNulls<UUID>(faces.size)
+        val desiredOcclusion = arrayOfNulls<UUID>(faces.size)
         val desiredEmissive = arrayOfNulls<UUID>(faces.size)
 
         /** True when face `i` currently binds a predictive low-res preview mipmap awaiting full-res promotion. */
@@ -3774,6 +3776,8 @@ class WorldRenderer(
         appliedPreview = d.appliedPreview,
         appliedPbrPreview = d.appliedPbrPreview,
         uploaded = uploaded,
+        appliedOcclusion = d.appliedOcclusion,
+        desiredOcclusion = d.desiredOcclusion,
     )
 
     private fun schedulePredictiveTexturePreloadAsync(nowNanos: Long) = predictivePreloadCoordinator.scheduleAsync(
@@ -4993,6 +4997,7 @@ class WorldRenderer(
         hud: Boolean = false,
         isBom: Boolean = false,
         legacyMaterial: LegacyMaterial? = null,
+        occlusionTex: GpuTexture? = null,
     ): Pair<MaterialInstance, String> {
         if (o.isAvatar) {
             val baseApp = if (tex != null) WHITE_APPEARANCE else avatarFallbackAppearance(f.faceIndex)
@@ -5072,6 +5077,7 @@ class WorldRenderer(
                 effectivePbr.legacySpecular?.specTransform
             }
         }
+        val occlusionKhr = occlusionTex?.let { resolved?.transforms?.get(TextureSlot.OCCLUSION) }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
         val normalMapIsRg8 = normalTex?.pixelFormat == TexturePixelFormat.RG8
         val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
@@ -5090,6 +5096,8 @@ class WorldRenderer(
                     legacyNormalUv = legacyNormalUv,
                     normalMapIsRg8 = normalMapIsRg8,
                     isolationKey = isolationKey,
+                    occlusionTexture = occlusionTex?.texture,
+                    occlusionKhr = occlusionKhr,
                 ) to "prim_lit_mask"
 
             WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
@@ -5102,6 +5110,8 @@ class WorldRenderer(
                     legacyNormalUv = legacyNormalUv,
                     normalMapIsRg8 = normalMapIsRg8,
                     isolationKey = isolationKey,
+                    occlusionTexture = occlusionTex?.texture,
+                    occlusionKhr = occlusionKhr,
                 ) to "prim_lit"
 
             WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
@@ -5114,6 +5124,8 @@ class WorldRenderer(
                     legacyNormalUv = legacyNormalUv,
                     normalMapIsRg8 = normalMapIsRg8,
                     isolationKey = isolationKey,
+                    occlusionTexture = occlusionTex?.texture,
+                    occlusionKhr = occlusionKhr,
                 ) to "prim_lit_blend"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND ->
@@ -5313,6 +5325,7 @@ class WorldRenderer(
                 val effectiveId = rawEffectiveId?.takeUnless { invisible }
                 val normalId = resolveEffectiveNormalTextureId(pbr, legacyMat, null)
                 val mrId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, null, hud = false)
+                val occlusionId = effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, null)
                 val emissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, null)
                 val allowLitBlend = isLitBlendAllowed()
                 val initialBaseColorSpace = baseColorSpaceForFace(
@@ -5432,6 +5445,28 @@ class WorldRenderer(
                     }
                     res
                 }
+                val _ = occlusionId?.takeIf { it != mrId }?.let { id ->
+                    referencedTextures += id
+                    val res = gpuTextures.get(
+                        id = id,
+                        highPriority = false,
+                        targetMaxDimension = targetDim,
+                        colorSpace = TextureColorSpace.LINEAR,
+                        allowCompactRgb565 = false,
+                    )
+                    if (res == null || res.isPreviewMip) {
+                        gpuTextures.enqueuePriority(
+                            id = id,
+                            priorityTier = prioTier,
+                            distanceSq = distMeters * distMeters,
+                            targetMaxDimension = targetDim,
+                            highPriority = false,
+                            colorSpace = TextureColorSpace.LINEAR,
+                            allowCompactRgb565 = false,
+                        )
+                    }
+                    res
+                }
                 val _ = emissiveId?.let { id ->
                     referencedTextures += id
                     val res = gpuTextures.get(
@@ -5457,9 +5492,11 @@ class WorldRenderer(
                 val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) }
                 val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL) }
                 val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
+                val liveOcclusionTex = occlusionId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
                 val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) }
                 if (liveTex?.isPreviewMip == true || liveNormalTex?.isPreviewMip == true ||
-                    liveMrTex?.isPreviewMip == true || liveEmissiveTex?.isPreviewMip == true
+                    liveMrTex?.isPreviewMip == true || liveOcclusionTex?.isPreviewMip == true ||
+                    liveEmissiveTex?.isPreviewMip == true
                 ) {
                     hasPreviewMip = true
                 }
@@ -5473,6 +5510,7 @@ class WorldRenderer(
                     mrTex = liveMrTex,
                     emissiveTex = liveEmissiveTex,
                     legacyMaterial = legacyMat,
+                    occlusionTex = liveOcclusionTex,
                 )
                 mi = resolvedPair.first
                 shaderLabel = resolvedPair.second
@@ -6073,6 +6111,8 @@ class WorldRenderer(
                     d.appliedNormal[i] = null
                     touchIfUnbound(d.appliedMr[i], null)
                     d.appliedMr[i] = null
+                    touchIfUnbound(d.appliedOcclusion[i], null)
+                    d.appliedOcclusion[i] = null
                     touchIfUnbound(d.appliedEmissive[i], null)
                     d.appliedEmissive[i] = null
                     d.pbrFp[i] = Int.MIN_VALUE
@@ -6095,6 +6135,7 @@ class WorldRenderer(
             val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
             val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMat, mediaId)
             val rawMrId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, mediaId, hud = hud)
+            val rawOcclusionId = effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, mediaId)
             val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
 
             val resolvedBase = if (ownerAvatar != null) {
@@ -6128,6 +6169,7 @@ class WorldRenderer(
             val effectiveId = if (staticHidden || hudInvisible) null else resolvedBase.textureId
             val normalId = if (ownerAvatar != null) AvatarAppearanceResolver.resolveTexture(rawNormalId, ownerAppearance, ownerAvatar.textures).textureId else rawNormalId
             val mrId = if (ownerAvatar != null) AvatarAppearanceResolver.resolveTexture(rawMrId, ownerAppearance, ownerAvatar.textures).textureId else rawMrId
+            val occlusionId = if (ownerAvatar != null) AvatarAppearanceResolver.resolveTexture(rawOcclusionId, ownerAppearance, ownerAvatar.textures).textureId else rawOcclusionId
             val emissiveId = if (ownerAvatar != null) AvatarAppearanceResolver.resolveTexture(rawEmissiveId, ownerAppearance, ownerAvatar.textures).textureId else rawEmissiveId
             val fp = (pbr?.fingerprint() ?: 0) * 31 + (legacyMat?.fingerprint() ?: 0)
 
@@ -6135,12 +6177,14 @@ class WorldRenderer(
             if (d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible) && !wantStaticHighlight) &&
                 d.appliedHighlightTransparent[i] == wantStaticHighlight && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
+                d.appliedOcclusion[i] == occlusionId &&
                 d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp &&
                 !d.appliedPreview[i] && !d.appliedPbrPreview[i]
             ) {
                 d.desiredBase[i] = null
                 d.desiredNormal[i] = null
                 d.desiredMr[i] = null
+                d.desiredOcclusion[i] = null
                 d.desiredEmissive[i] = null
                 continue
             }
@@ -6172,10 +6216,13 @@ class WorldRenderer(
                 d.appliedNormal[i] = normalId
                 touchIfUnbound(d.appliedMr[i], mrId)
                 d.appliedMr[i] = mrId
+                touchIfUnbound(d.appliedOcclusion[i], occlusionId)
+                d.appliedOcclusion[i] = occlusionId
                 touchIfUnbound(d.appliedEmissive[i], emissiveId)
                 d.appliedEmissive[i] = emissiveId
                 d.desiredNormal[i] = null
                 d.desiredMr[i] = null
+                d.desiredOcclusion[i] = null
                 d.desiredEmissive[i] = null
                 d.appliedPreview[i] = false
                 d.appliedPbrPreview[i] = false
@@ -6308,6 +6355,7 @@ class WorldRenderer(
                 d.desiredBase[i] = effectiveId
                 d.desiredNormal[i] = if (normalId != null && normalId != d.appliedNormal[i]) normalId else null
                 d.desiredMr[i] = if (mrId != null && mrId != d.appliedMr[i]) mrId else null
+                d.desiredOcclusion[i] = if (occlusionId != null && occlusionId != d.appliedOcclusion[i]) occlusionId else null
                 d.desiredEmissive[i] = if (emissiveId != null && emissiveId != d.appliedEmissive[i]) emissiveId else null
                 continue // still downloading; retry next sync
             }
@@ -6364,6 +6412,31 @@ class WorldRenderer(
                     }
                 }
             }
+            val occlusionTex = if (occlusionId != null && occlusionId == mrId) {
+                mrTex
+            } else {
+                occlusionId?.let { id ->
+                    gpuTextures.get(
+                        id = id,
+                        highPriority = prioritize,
+                        targetMaxDimension = targetDim,
+                        colorSpace = TextureColorSpace.LINEAR,
+                        allowCompactRgb565 = false,
+                    ).also { res ->
+                        if (res == null || res.isPreviewMip) {
+                            gpuTextures.enqueuePriority(
+                                id = id,
+                                priorityTier = prioTier,
+                                distanceSq = distMeters * distMeters,
+                                targetMaxDimension = targetDim,
+                                highPriority = prioritize,
+                                colorSpace = TextureColorSpace.LINEAR,
+                                allowCompactRgb565 = false,
+                            )
+                        }
+                    }
+                }
+            }
             val emissiveTex = emissiveId?.let { id ->
                 gpuTextures.get(
                     id = id,
@@ -6388,6 +6461,7 @@ class WorldRenderer(
             val baseIsPreview = tex?.isPreviewMip == true
             val pbrIsPreview = (normalTex?.isPreviewMip == true) ||
                 (mrTex?.isPreviewMip == true) ||
+                (occlusionTex?.isPreviewMip == true) ||
                 (emissiveTex?.isPreviewMip == true)
             val blendTierChanged = d.appliedLitBlendAllowed[i] != allowLitBlend &&
                 isBlendShaderPath(d.appliedShaderPath[i])
@@ -6395,6 +6469,7 @@ class WorldRenderer(
             if (d.applied[i] == effectiveId && d.appliedHidden[i] == (texHidden && !wantHighlightForFace) &&
                 d.appliedHighlightTransparent[i] == wantHighlightForFace && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
+                d.appliedOcclusion[i] == occlusionId &&
                 d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp &&
                 d.appliedPreview[i] == baseIsPreview && d.appliedPbrPreview[i] == pbrIsPreview &&
                 !blendTierChanged
@@ -6403,6 +6478,7 @@ class WorldRenderer(
                 d.desiredBase[i] = null
                 d.desiredNormal[i] = if (normalId != null && normalTex == null) normalId else null
                 d.desiredMr[i] = if (mrId != null && mrTex == null) mrId else null
+                d.desiredOcclusion[i] = if (occlusionId != null && occlusionTex == null) occlusionId else null
                 d.desiredEmissive[i] = if (emissiveId != null && emissiveTex == null) emissiveId else null
                 continue
             }
@@ -6432,10 +6508,13 @@ class WorldRenderer(
                 d.appliedNormal[i] = normalId
                 touchIfUnbound(d.appliedMr[i], mrId)
                 d.appliedMr[i] = mrId
+                touchIfUnbound(d.appliedOcclusion[i], occlusionId)
+                d.appliedOcclusion[i] = occlusionId
                 touchIfUnbound(d.appliedEmissive[i], emissiveId)
                 d.appliedEmissive[i] = emissiveId
                 d.desiredNormal[i] = null
                 d.desiredMr[i] = null
+                d.desiredOcclusion[i] = null
                 d.desiredEmissive[i] = null
                 d.appliedPreview[i] = baseIsPreview
                 d.appliedPbrPreview[i] = pbrIsPreview
@@ -6454,15 +6533,17 @@ class WorldRenderer(
             val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) }
             val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL) }
             val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
+            val liveOcclusionTex = occlusionId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
             val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) }
             if (effectiveId != null && liveTex == null) {
                 d.desiredBase[i] = effectiveId
                 d.desiredNormal[i] = if (normalId != null && liveNormalTex == null) normalId else null
                 d.desiredMr[i] = if (mrId != null && liveMrTex == null) mrId else null
+                d.desiredOcclusion[i] = if (occlusionId != null && liveOcclusionTex == null) occlusionId else null
                 d.desiredEmissive[i] = if (emissiveId != null && liveEmissiveTex == null) emissiveId else null
                 continue
             }
-            val (resolvedMi, resolvedShaderLabel) = instanceForWithLabel(o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud, isBom = isBom, legacyMaterial = legacyMat)
+            val (resolvedMi, resolvedShaderLabel) = instanceForWithLabel(o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud, isBom = isBom, legacyMaterial = legacyMat, occlusionTex = liveOcclusionTex)
             val applyHighlight = highlightTransparent && (isBlendShaderPath(resolvedShaderLabel) || faceAlpha < 0.99f)
             val mi = if (applyHighlight) {
                 materials.face(
@@ -6499,6 +6580,13 @@ class WorldRenderer(
             } else {
                 d.desiredMr[i] = mrId
             }
+            if (occlusionId == null || liveOcclusionTex != null) {
+                touchIfUnbound(d.appliedOcclusion[i], occlusionId)
+                d.appliedOcclusion[i] = occlusionId
+                d.desiredOcclusion[i] = null
+            } else {
+                d.desiredOcclusion[i] = occlusionId
+            }
             if (emissiveId == null || liveEmissiveTex != null) {
                 touchIfUnbound(d.appliedEmissive[i], emissiveId)
                 d.appliedEmissive[i] = emissiveId
@@ -6509,6 +6597,7 @@ class WorldRenderer(
             d.appliedPreview[i] = liveTex?.isPreviewMip == true
             d.appliedPbrPreview[i] = (liveNormalTex?.isPreviewMip == true) ||
                 (liveMrTex?.isPreviewMip == true) ||
+                (liveOcclusionTex?.isPreviewMip == true) ||
                 (liveEmissiveTex?.isPreviewMip == true)
             d.pbrFp[i] = fp
             d.appliedShaderPath[i] = shaderLabel
@@ -6556,6 +6645,7 @@ class WorldRenderer(
                     d.desiredBase[i] = null
                     d.desiredNormal[i] = null
                     d.desiredMr[i] = null
+                    d.desiredOcclusion[i] = null
                     d.desiredEmissive[i] = null
                     d.appliedHidden[i] = false
                     d.appliedPreview[i] = false
@@ -6675,6 +6765,7 @@ class WorldRenderer(
         for (id in d.applied) if (id != null) gpuTextures.touch(id)
         for (id in d.appliedNormal) if (id != null) gpuTextures.touch(id)
         for (id in d.appliedMr) if (id != null) gpuTextures.touch(id)
+        for (id in d.appliedOcclusion) if (id != null) gpuTextures.touch(id)
         for (id in d.appliedEmissive) if (id != null) gpuTextures.touch(id)
     }
 
@@ -7568,6 +7659,11 @@ class WorldRenderer(
                     d.appliedPbrPreview[i] = false
                     anyCleared = true
                 }
+                if (d.appliedOcclusion[i] == textureId) {
+                    d.appliedOcclusion[i] = null
+                    d.appliedPbrPreview[i] = false
+                    anyCleared = true
+                }
                 if (d.appliedEmissive[i] == textureId) {
                     d.appliedEmissive[i] = null
                     d.appliedPbrPreview[i] = false
@@ -7791,6 +7887,7 @@ class WorldRenderer(
             for (id in d.applied) if (id != null) active += id
             for (id in d.appliedNormal) if (id != null) active += id
             for (id in d.appliedMr) if (id != null) active += id
+            for (id in d.appliedOcclusion) if (id != null) active += id
             for (id in d.appliedEmissive) if (id != null) active += id
         }
         staticInstancePool.collectActiveTextures(active)
@@ -8579,15 +8676,19 @@ internal fun drawnFacesNeedTextureRefresh(
     appliedPreview: BooleanArray,
     appliedPbrPreview: BooleanArray,
     uploaded: Set<UUID>,
+    appliedOcclusion: Array<UUID?> = emptyArray(),
+    desiredOcclusion: Array<UUID?> = emptyArray(),
 ): Boolean {
     for (i in 0 until faceCount) {
         if (applied[i] in uploaded ||
             appliedNormal[i] in uploaded ||
             appliedMr[i] in uploaded ||
+            appliedOcclusion.getOrNull(i) in uploaded ||
             appliedEmissive[i] in uploaded ||
             desiredBase[i] in uploaded ||
             desiredNormal[i] in uploaded ||
             desiredMr[i] in uploaded ||
+            desiredOcclusion.getOrNull(i) in uploaded ||
             desiredEmissive[i] in uploaded
         ) {
             return true

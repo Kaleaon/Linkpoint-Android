@@ -529,6 +529,7 @@ class TerrainDetailLifecycleTest {
                 TextureSlot.BASE_COLOR to baseTex0Id,
                 TextureSlot.NORMAL to normalTex0Id,
                 TextureSlot.METALLIC_ROUGHNESS to mrTex0Id,
+                TextureSlot.OCCLUSION to mrTex0Id,
             ),
             transforms = mapOf(
                 TextureSlot.BASE_COLOR to TextureTransform(0.1f, 0.2f, 2f, 2f, 0.5f),
@@ -689,6 +690,150 @@ class TerrainDetailLifecycleTest {
         assertTrue(normalTex0Id in unboundIds)
         assertTrue(mrTex0Id in unboundIds)
         assertTrue(baseTex0Id in unboundIds)
+    }
+
+    @Test
+    fun filamentPbrTerrainOcclusionDistinguishesNonOrmPackedOrmAndSeparateSlices() {
+        val white = FakeTex("white")
+        val matNonOrmId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000001")
+        val matPackedId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000002")
+        val matSeparateId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000003")
+        val matStandaloneId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000004")
+
+        val mrNonOrmTex = UUID.fromString("ffffffff-0000-0000-0000-000000000001")
+        val mrPackedTex = UUID.fromString("ffffffff-0000-0000-0000-000000000002")
+        val mrSeparateTex = UUID.fromString("ffffffff-0000-0000-0000-000000000003")
+        val occSeparateTex = UUID.fromString("ffffffff-0000-0000-0000-000000000004")
+        val occStandaloneTex = UUID.fromString("ffffffff-0000-0000-0000-000000000005")
+
+        val slice = ByteArray(16) { 0x55 }
+        val mrSlices = mapOf(
+            mrNonOrmTex to slice,
+            mrPackedTex to slice,
+            mrSeparateTex to slice,
+        )
+        val occSlices = mapOf(
+            occSeparateTex to slice,
+            occStandaloneTex to slice,
+        )
+
+        val materials = mapOf(
+            // Layer 0: non-ORM MR texture (no OCCLUSION slot) -> uOcclusionUse = 0, strength = 0.
+            matNonOrmId to GltfMaterial(
+                textures = mapOf(TextureSlot.METALLIC_ROUGHNESS to mrNonOrmTex),
+                occlusionStrength = 0.9f,
+            ),
+            // Layer 1: packed ORM (same texture + transform) -> uOcclusionUse = 1, zero extra occlusion upload.
+            matPackedId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.METALLIC_ROUGHNESS to mrPackedTex,
+                    TextureSlot.OCCLUSION to mrPackedTex,
+                ),
+                occlusionStrength = 0.75f,
+            ),
+            // Layer 2: separate occlusionTexture -> uOcclusionUse = 2, slice uploaded to slot 2.
+            matSeparateId to GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.METALLIC_ROUGHNESS to mrSeparateTex,
+                    TextureSlot.OCCLUSION to occSeparateTex,
+                ),
+                transforms = mapOf(TextureSlot.OCCLUSION to TextureTransform(0.25f, 0.5f, 2f, 2f, 0f)),
+                occlusionStrength = 0.6f,
+            ),
+            // Layer 3: standalone occlusionTexture (no MR texture) -> uOcclusionUse = 2, slice uploaded to slot 3.
+            matStandaloneId to GltfMaterial(
+                textures = mapOf(TextureSlot.OCCLUSION to occStandaloneTex),
+                occlusionStrength = 0.5f,
+            ),
+        )
+
+        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
+        val uploadedOccSlots = mutableListOf<Int>()
+        val lastOccUse = FloatArray(4)
+        val lastOccStrength = FloatArray(4)
+        val lastOccXforms = Array(4) { TerrainAffineTransform.IDENTITY }
+        val unboundIds = mutableListOf<UUID>()
+
+        fun tick(info: TerrainInfo) {
+            reconcileTerrainPbrLayers(
+                info = info,
+                state = state,
+                fallbackTexture = white,
+                requestMaterial = {},
+                peekMaterial = { materials[it] },
+                resolveBaseColorTexture = { null },
+                resolveNormalSlice = { null },
+                resolveMrSlice = { mrSlices[it] },
+                bindDetailSlot = { _, _ -> },
+                uploadNormalSlice = { _, _ -> },
+                uploadMrSlice = { _, _ -> },
+                updateDetailUse = {},
+                updateNormalUse = {},
+                updateMrUse = {},
+                updateFallbackColor = { _, _, _, _ -> },
+                updateBaseColorFactor = { _, _, _, _ -> },
+                updateRoughnessFactors = {},
+                updateMetallicFactors = {},
+                updateNormalScales = {},
+                updateOcclusionStrengths = { it.copyInto(lastOccStrength) },
+                updateBaseTransform = { _, _ -> },
+                updateBaseOffsets = {},
+                updateNormalTransform = { _, _ -> },
+                updateNormalOffsets = {},
+                updateMrTransform = { _, _ -> },
+                updateMrOffsets = {},
+                onUnbindTexture = { unboundIds += it },
+                resolveOcclusionSlice = { occSlices[it] },
+                uploadOcclusionSlice = { slot, _ -> uploadedOccSlots += slot },
+                updateOcclusionUse = { it.copyInto(lastOccUse) },
+                updateOcclusionTransform = { slot, xf -> lastOccXforms[slot] = xf },
+                updateOcclusionOffsets = {},
+            )
+        }
+
+        val info = TerrainInfo(
+            detailTextureIds = listOf(uuidA, uuidB, uuidC, uuidD),
+            startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+            heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+            materialIds = listOf(matNonOrmId, matPackedId, matSeparateId, matStandaloneId),
+        )
+        tick(info)
+
+        assertEquals(0f, lastOccUse[0], 0f)
+        assertEquals(0f, lastOccStrength[0], 0f)
+
+        assertEquals(1f, lastOccUse[1], 0f)
+        assertEquals(0.75f, lastOccStrength[1], 1e-6f)
+
+        assertEquals(2f, lastOccUse[2], 0f)
+        assertEquals(0.6f, lastOccStrength[2], 1e-6f)
+        assertEquals(0.25f, lastOccXforms[2].offsetU, 1e-6f)
+        assertEquals(0.5f, lastOccXforms[2].offsetV, 1e-6f)
+
+        assertEquals(2f, lastOccUse[3], 0f)
+        assertEquals(0.5f, lastOccStrength[3], 1e-6f)
+
+        // Only layers 2 and 3 uploaded separate slices to uOcclusionArray.
+        assertEquals(listOf(2, 3), uploadedOccSlots)
+
+        val active = LinkedHashSet<UUID>()
+        state.collectActiveTextures(active)
+        assertTrue(occSeparateTex in active)
+        assertTrue(occStandaloneTex in active)
+
+        // Switching layers 2 and 3 back to legacy unbinds the separate occlusion textures.
+        tick(
+            TerrainInfo(
+                detailTextureIds = info.detailTextureIds,
+                startHeights = info.startHeights,
+                heightRanges = info.heightRanges,
+                materialIds = listOf(matNonOrmId, matPackedId, null, null),
+            ),
+        )
+        assertEquals(0f, lastOccUse[2], 0f)
+        assertEquals(0f, lastOccUse[3], 0f)
+        assertTrue(occSeparateTex in unboundIds)
+        assertTrue(occStandaloneTex in unboundIds)
     }
 
     @Test
