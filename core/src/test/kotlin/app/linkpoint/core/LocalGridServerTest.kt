@@ -7,6 +7,7 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.XmlRpc
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
@@ -2214,6 +2215,214 @@ class LocalGridServerTest {
         } finally {
             val _ = runCatching { session.logout() }
             scope.cancel()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun udpInventoryHandlersRequireVerifiedPeerAndRejectBogusOrTruncatedPackets() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-inv-auth").toFile()
+        val server = LocalGridServer(
+            dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            bindAddress = "127.0.0.1",
+        ).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+        try {
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "inv-auth"))
+            val agentId = UUID.fromString(login.agentId)
+            val sessionId = UUID.fromString(login.sessionId)
+            val rootFolderId = UUID.fromString(login.inventoryRootId)
+            val target = InetAddress.getByName(login.simIp)
+
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 1_500
+                var seq = 1
+                fun sendMsg(message: Outgoing): Int {
+                    val sentSeq = seq++
+                    val flags = if (message.reliable) PacketFlags.RELIABLE else 0
+                    val bytes = PacketCodec.encode(sentSeq, flags, message.id, message.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, target, login.simPort))
+                    return sentSeq
+                }
+                fun sendRaw(msgId: Int, body: ByteArray, reliable: Boolean = true): Int {
+                    val sentSeq = seq++
+                    val flags = if (reliable) PacketFlags.RELIABLE else 0
+                    val bytes = PacketCodec.encode(sentSeq, flags, msgId, body)
+                    socket.send(DatagramPacket(bytes, bytes.size, target, login.simPort))
+                    return sentSeq
+                }
+
+                val buf = ByteArray(65_507)
+                fun awaitPacketAck(expectedSeq: Int) {
+                    val deadline = System.currentTimeMillis() + 3_000L
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.PacketAck) {
+                            val r = WireReader(p.body)
+                            repeat(r.u8()) {
+                                if (r.u32().toInt() == expectedSeq) return
+                            }
+                        }
+                    }
+                    throw AssertionError("Timed out waiting for PacketAck($expectedSeq)")
+                }
+
+                fun awaitInventoryDescendents(expectedFolderId: UUID): Incoming.InventoryDescendents {
+                    val deadline = System.currentTimeMillis() + 3_000L
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.InventoryDescendents) {
+                            val decoded = Messages.parse(p.messageId, p.body) as Incoming.InventoryDescendents
+                            if (decoded.folderId == expectedFolderId) return decoded
+                        }
+                    }
+                    throw AssertionError("Timed out waiting for InventoryDescendents($expectedFolderId)")
+                }
+
+                // 1. Establish legitimate UDP circuit.
+                val circuitSeq = sendMsg(Messages.useCircuitCode(login.circuitCode, sessionId, agentId))
+                awaitPacketAck(circuitSeq)
+
+                // Read baseline root and Notecards folders with valid credentials.
+                val _ = sendMsg(Messages.fetchInventoryDescendents(agentId, sessionId, rootFolderId, ownerId = agentId))
+                val baselineRoot = awaitInventoryDescendents(rootFolderId)
+                val notecardsFolder = baselineRoot.folders.first { it.name == "Notecards" }
+                val spoofTargetFolderId = UUID.randomUUID()
+
+                val _ = sendMsg(Messages.fetchInventoryDescendents(agentId, sessionId, notecardsFolder.id, ownerId = agentId))
+                val baselineNotecards = awaitInventoryDescendents(notecardsFolder.id)
+                val starterNote = baselineNotecards.items.first { it.name == "Welcome" }
+
+                // Drain any pending PacketAcks from the baseline fetches using a StartPingCheck fence.
+                val _ = sendMsg(Messages.startPingCheck(pingId = 11))
+                val preFenceDeadline = System.currentTimeMillis() + 3_000L
+                var preFenceAcked = false
+                while (System.currentTimeMillis() < preFenceDeadline && !preFenceAcked) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    socket.receive(dp)
+                    val p = PacketCodec.decode(buf, dp.length)
+                    if (p.messageId == Msg.CompletePingCheck && p.body.isNotEmpty() && (p.body[0].toInt() and 0xFF) == 11) {
+                        preFenceAcked = true
+                    }
+                }
+                assertTrue("StartPingCheck must still answer CompletePingCheck", preFenceAcked)
+
+                // 2. Send all ten UDP inventory messages with bogus AgentID/SessionID, plus truncated and unknown packets.
+                val bogusAgentId = UUID.randomUUID()
+                val bogusSessionId = UUID.randomUUID()
+                val canaryFolderId = UUID.randomUUID()
+
+                val rejectedSeqs = mutableSetOf<Int>()
+                rejectedSeqs += sendMsg(Messages.createInventoryFolder(bogusAgentId, bogusSessionId, canaryFolderId, rootFolderId, "CANARY_UNVERIFIED_FOLDER"))
+                rejectedSeqs += sendMsg(Messages.createInventoryFolder(agentId, bogusSessionId, UUID.randomUUID(), rootFolderId, "CANARY_WRONG_SESSION"))
+                rejectedSeqs += sendMsg(Messages.createInventoryFolder(bogusAgentId, sessionId, UUID.randomUUID(), rootFolderId, "CANARY_WRONG_AGENT"))
+                rejectedSeqs += sendMsg(Messages.updateInventoryFolder(bogusAgentId, bogusSessionId, notecardsFolder.id, rootFolderId, "RENAMED_BY_SPOOF"))
+                rejectedSeqs += sendMsg(Messages.moveInventoryFolder(bogusAgentId, bogusSessionId, notecardsFolder.id, spoofTargetFolderId))
+                rejectedSeqs += sendMsg(Messages.removeInventoryFolder(bogusAgentId, bogusSessionId, notecardsFolder.id))
+                rejectedSeqs += sendMsg(Messages.purgeInventoryDescendents(bogusAgentId, bogusSessionId, notecardsFolder.id))
+                rejectedSeqs += sendMsg(Messages.moveInventoryItem(bogusAgentId, bogusSessionId, starterNote.id, spoofTargetFolderId, "MOVED_BY_SPOOF"))
+                rejectedSeqs += sendMsg(Messages.copyInventoryItem(bogusAgentId, bogusSessionId, starterNote.id, notecardsFolder.id, "COPIED_BY_SPOOF"))
+                rejectedSeqs += sendMsg(Messages.removeInventoryItem(bogusAgentId, bogusSessionId, starterNote.id))
+                rejectedSeqs += sendMsg(
+                    Messages.linkInventoryItem(
+                        agentId = bogusAgentId,
+                        sessionId = bogusSessionId,
+                        folderId = notecardsFolder.id,
+                        oldItemId = starterNote.id,
+                        assetType = 24,
+                        invType = 7,
+                        name = "LINKED_BY_SPOOF",
+                    ),
+                )
+                rejectedSeqs += sendMsg(Messages.fetchInventoryDescendents(bogusAgentId, bogusSessionId, rootFolderId, ownerId = agentId))
+                rejectedSeqs += sendMsg(
+                    Messages.fetchInventoryDescendents(
+                        agentId = bogusAgentId,
+                        sessionId = bogusSessionId,
+                        folderId = LocalGridServer.LIBRARY_ROOT_ID,
+                        ownerId = LocalGridServer.LIBRARY_OWNER_ID,
+                    ),
+                )
+                // Truncated payloads (< 32 bytes) must drop cleanly without PacketAck or crashing serveUdp.
+                rejectedSeqs += sendRaw(Msg.CreateInventoryFolder, ByteArray(0))
+                rejectedSeqs += sendRaw(Msg.FetchInventoryDescendents, ByteArray(16))
+                // Unknown/unhandled message ID must be dropped by else -> null without PacketAck.
+                rejectedSeqs += sendRaw(Msg.EstateCovenantRequest, ByteArray(32))
+
+                // Use StartPingCheck as a FIFO fence: every preceding packet has been processed once CompletePingCheck arrives.
+                val _ = sendMsg(Messages.startPingCheck(pingId = 42))
+                val fenceDeadline = System.currentTimeMillis() + 3_000L
+                var sawFenceReply = false
+                val unexpectedAcks = mutableListOf<Int>()
+                var sawUnexpectedInventoryReply = false
+                while (System.currentTimeMillis() < fenceDeadline && !sawFenceReply) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    socket.receive(dp)
+                    val p = PacketCodec.decode(buf, dp.length)
+                    when (p.messageId) {
+                        Msg.PacketAck -> {
+                            val r = WireReader(p.body)
+                            repeat(r.u8()) {
+                                val acked = r.u32().toInt()
+                                if (acked in rejectedSeqs) unexpectedAcks += acked
+                            }
+                        }
+
+                        Msg.InventoryDescendents -> sawUnexpectedInventoryReply = true
+
+                        Msg.CompletePingCheck -> {
+                            if (p.body.isNotEmpty() && (p.body[0].toInt() and 0xFF) == 42) {
+                                sawFenceReply = true
+                            }
+                        }
+                    }
+                }
+                assertTrue("Expected CompletePingCheck(42) after rejected packets", sawFenceReply)
+                assertEquals("Rejected inventory/truncated/unknown packets must not receive PacketAck", emptyList<Int>(), unexpectedAcks)
+                assertFalse("Unverified FetchInventoryDescendents must not receive InventoryDescendents reply", sawUnexpectedInventoryReply)
+
+                // 3. Legitimate CreateInventoryFolder and FetchInventoryDescendents still succeed.
+                val validFolderId = UUID.randomUUID()
+                val validCreateSeq = sendMsg(Messages.createInventoryFolder(agentId, sessionId, validFolderId, rootFolderId, "Legit Folder"))
+                awaitPacketAck(validCreateSeq)
+
+                val _ = sendMsg(Messages.fetchInventoryDescendents(agentId, sessionId, rootFolderId, ownerId = agentId))
+                val afterRoot = awaitInventoryDescendents(rootFolderId)
+                assertTrue("Legitimate folder should be created", afterRoot.folders.any { it.id == validFolderId && it.name == "Legit Folder" })
+                assertFalse("Bogus canary folder must not exist", afterRoot.folders.any { it.id == canaryFolderId || it.name.startsWith("CANARY_") })
+                assertTrue("Notecards folder must remain unmutated in root", afterRoot.folders.any { it.id == notecardsFolder.id && it.name == "Notecards" })
+
+                val _ = sendMsg(Messages.fetchInventoryDescendents(agentId, sessionId, notecardsFolder.id, ownerId = agentId))
+                val afterNotecards = awaitInventoryDescendents(notecardsFolder.id)
+                assertEquals(
+                    "Notecards items must be unchanged after spoofed mutations",
+                    baselineNotecards.items.map { it.id to it.name }.toSet(),
+                    afterNotecards.items.map { it.id to it.name }.toSet(),
+                )
+
+                // Legitimate library FetchInventoryDescendents with valid caller AgentID/SessionID still succeeds.
+                val _ = sendMsg(
+                    Messages.fetchInventoryDescendents(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        folderId = LocalGridServer.LIBRARY_ROOT_ID,
+                        ownerId = LocalGridServer.LIBRARY_OWNER_ID,
+                    ),
+                )
+                val libraryDescendents = awaitInventoryDescendents(LocalGridServer.LIBRARY_ROOT_ID)
+                assertEquals(LocalGridServer.LIBRARY_OWNER_ID, libraryDescendents.ownerId)
+                assertTrue("Library root should still return folders for verified caller", libraryDescendents.folders.isNotEmpty())
+            }
+        } finally {
             server.close()
             val _ = dir.deleteRecursively()
         }
