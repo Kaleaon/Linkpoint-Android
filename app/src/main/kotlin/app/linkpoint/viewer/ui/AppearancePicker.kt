@@ -58,12 +58,15 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -77,6 +80,7 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.LinkpointCrystal
 import kotlinx.coroutines.Dispatchers
@@ -101,6 +105,27 @@ private enum class ThemeStudioTab(
     LAYOUTS(R.string.theme_studio_tab_layouts, Icons.Filled.GridView, "appearance_tab_layouts"),
 }
 
+internal fun isCustomThemeDraftDirty(
+    draftTheme: CustomTheme,
+    persistedTheme: CustomTheme?,
+    activePalette: PaletteDef,
+): Boolean {
+    val fallbackColors = CustomThemeCodec.fallbackColorsForPalette(activePalette)
+    val baseline = persistedTheme
+        ?: CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name)
+    if (draftTheme.name != baseline.name) return true
+    for (token in CustomThemeCodec.EDITABLE_THEME_TOKENS) {
+        val draftHex = CustomThemeCodec.normalizeHexColor(
+            draftTheme.colors[token.key] ?: fallbackColors[token.key] ?: "#FFFFFF",
+        )
+        val baseHex = CustomThemeCodec.normalizeHexColor(
+            baseline.colors[token.key] ?: fallbackColors[token.key] ?: "#FFFFFF",
+        )
+        if (draftHex != baseHex) return true
+    }
+    return false
+}
+
 /**
  * Reusable three-tab Theme Studio (`Customize`, `Palettes`, `Layouts`) rendered inside a
  * [ModalBottomSheet], accessible from both the Login screen and Settings / viewer header.
@@ -121,10 +146,13 @@ fun AppearanceBottomSheet(
     val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     var activeTab by rememberSaveable { mutableStateOf(ThemeStudioTab.CUSTOMIZE) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val activePalette = Palettes.byKey(paletteKey)
     val fallbackColors = remember(activePalette.key) {
         CustomThemeCodec.fallbackColorsForPalette(activePalette)
+    }
+    var persistedRevision by remember { mutableIntStateOf(0) }
+    val persistedCustomTheme = remember(savedCustomTheme, paletteKey, persistedRevision) {
+        CustomThemeCodec.parsePersistedOrNull(host.prefs.customThemeJson)
     }
     var draftTheme by remember(activePalette.key) {
         mutableStateOf(
@@ -140,7 +168,20 @@ fun AppearanceBottomSheet(
         }
     }
 
+    val isDirty = remember(draftTheme, persistedCustomTheme, activePalette.key) {
+        isCustomThemeDraftDirty(
+            draftTheme = draftTheme,
+            persistedTheme = persistedCustomTheme,
+            activePalette = activePalette,
+        )
+    }
+    val latestIsDirty by rememberUpdatedState(isDirty)
+
+    var showUnsavedChangesDialog by remember { mutableStateOf(false) }
+    var showResetConfirmDialog by remember { mutableStateOf(false) }
     var editingToken by remember { mutableStateOf<EditableThemeToken?>(null) }
+    var editingTokenPreEditDraft by remember { mutableStateOf<CustomTheme?>(null) }
+    var editingTokenPreEditLiveTheme by remember { mutableStateOf<CustomTheme?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var validationErrors by remember { mutableStateOf<List<ThemeValidationError>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
@@ -148,8 +189,73 @@ fun AppearanceBottomSheet(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     val performUiAudio = rememberUiAudioPerformer()
     val performHaptic = rememberHapticPerformer()
+
+    val requestDismiss: () -> Unit = {
+        if (latestIsDirty) {
+            showUnsavedChangesDialog = true
+        } else {
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            onDismiss()
+        }
+    }
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { targetValue ->
+            if (targetValue == SheetValue.Hidden && latestIsDirty) {
+                showUnsavedChangesDialog = true
+                false
+            } else {
+                true
+            }
+        },
+    )
+
+    fun applyPaletteSelection(
+        nextPaletteKey: String,
+        nextLayoutKey: String? = null,
+    ) {
+        val prevPaletteKey = host.palette.value
+        val prevLayoutKey = host.layout.value
+        val prevSavedTheme = CustomThemeCodec.parsePersistedOrNull(host.prefs.customThemeJson)
+        val prevLiveTheme = host.customTheme.value
+        val prevDraftTheme = draftTheme
+        val hadCustomTheme = prevSavedTheme != null || prevLiveTheme != null
+        val nextPaletteName = Palettes.byKey(nextPaletteKey).name
+
+        if (nextLayoutKey != null) {
+            host.setLayout(nextLayoutKey)
+        }
+        host.setPalette(nextPaletteKey)
+        persistedRevision++
+
+        if (hadCustomTheme) {
+            scope.launch {
+                val _ = showUndoSnackbar(
+                    hostState = snackbarHostState,
+                    message = context.getString(R.string.theme_studio_palette_switched_snackbar, nextPaletteName),
+                    undoLabel = context.getString(R.string.theme_studio_action_undo),
+                ) {
+                    if (nextLayoutKey != null) {
+                        host.setLayout(prevLayoutKey)
+                    }
+                    host.setPalette(prevPaletteKey)
+                    if (prevSavedTheme != null) {
+                        host.saveCustomTheme(prevSavedTheme)
+                    }
+                    if (prevLiveTheme != null && prevLiveTheme != prevSavedTheme) {
+                        host.setCustomThemePreview(prevLiveTheme)
+                        draftTheme = prevDraftTheme
+                    } else if (prevSavedTheme != null) {
+                        draftTheme = prevSavedTheme
+                    }
+                    persistedRevision++
+                }
+            }
+        }
+    }
 
     val contrastWarnings = remember(draftTheme.colors, fallbackColors) {
         CustomThemeCodec.auditCustomThemeContrast(draftTheme.colors, fallbackColors)
@@ -197,6 +303,7 @@ fun AppearanceBottomSheet(
                         val validation = host.importCustomThemeJson(raw)
                         if (validation.valid && validation.theme != null) {
                             draftTheme = validation.theme
+                            persistedRevision++
                             errorMessage = null
                             validationErrors = emptyList()
                             statusMessage = context.getString(R.string.theme_studio_status_imported, validation.theme.name)
@@ -227,320 +334,444 @@ fun AppearanceBottomSheet(
         ?.joinToString("; ")
 
     ThemedBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestDismiss,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 640.dp)
                 .navigationBarsPadding()
                 .fillMaxHeight(0.88f),
         ) {
-            val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
-            val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 14.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.35f))
-                    .padding(horizontal = sheetPad, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LinkpointCrystal(
+            Column(modifier = Modifier.fillMaxSize()) {
+                val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
+                val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 14.dp)
+                Row(
                     modifier = Modifier
-                        .size(40.dp)
-                        .testTag("appearance_sheet_crystal"),
-                    animated = true,
-                    contentDescription = null,
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = sheetTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        text = "${activeLayout.name} · $subtitlePaletteName",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedIconButton(
-                    onClick = {
-                        performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-                        onDismiss()
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("appearance_sheet_close"),
-                    playInteractionSound = false,
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.35f))
+                        .padding(horizontal = sheetPad, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = sheetPad)
-                    .selectableGroup(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                for (tab in ThemeStudioTab.entries) {
-                    val selected = activeTab == tab
-                    val tabColor = if (selected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    Column(
+                    LinkpointCrystal(
                         modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .selectable(
-                                selected = selected,
-                                role = Role.Tab,
-                                onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    if (!selected) {
-                                        performUiAudio(UiInteractionSound.TAB_SWITCH)
-                                    }
-                                    activeTab = tab
-                                },
-                            )
-                            .testTag(tab.tag),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceBetween,
+                            .size(40.dp)
+                            .testTag("appearance_sheet_crystal"),
+                        animated = true,
+                        contentDescription = null,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = sheetTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = "${activeLayout.name} · $subtitlePaletteName",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = {
+                            requestDismiss()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("appearance_sheet_close"),
+                        playInteractionSound = false,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = null,
-                                tint = tabColor,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = stringResource(tab.labelRes),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = tabColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                ),
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
                         )
                     }
                 }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            when (activeTab) {
-                ThemeStudioTab.CUSTOMIZE -> {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentPadding = PaddingValues(sheetPad),
-                        verticalArrangement = Arrangement.spacedBy(sheetGap),
-                    ) {
-                        item(key = "custom_theme_studio_body") {
-                            CustomThemeStudioTabContent(
-                                draftTheme = draftTheme,
-                                fallbackColors = fallbackColors,
-                                contrastWarnings = contrastWarnings,
-                                errorMessage = resolvedErrorMessage,
-                                statusMessage = statusMessage,
-                                onDismissError = {
-                                    errorMessage = null
-                                    validationErrors = emptyList()
-                                },
-                                onRenameTheme = { nextName ->
-                                    val updated = draftTheme.copy(
-                                        active = true,
-                                        name = nextName.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
-                                    )
-                                    draftTheme = updated
-                                    statusMessage = null
-                                    host.setCustomThemePreview(updated)
-                                },
-                                onSelectToken = { token ->
-                                    editingToken = token
-                                },
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = sheetPad)
+                        .selectableGroup(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (tab in ThemeStudioTab.entries) {
+                        val selected = activeTab == tab
+                        val tabColor = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .selectable(
+                                    selected = selected,
+                                    role = Role.Tab,
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        if (!selected) {
+                                            performUiAudio(UiInteractionSound.TAB_SWITCH)
+                                        }
+                                        activeTab = tab
+                                    },
+                                )
+                                .testTag(tab.tag),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = null,
+                                    tint = tabColor,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(tab.labelRes),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = tabColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.dp)
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    ),
                             )
                         }
                     }
-                    CustomThemeStudioFooter(
-                        onSave = {
-                            val toSave = draftTheme.copy(
-                                version = CustomThemeCodec.SCHEMA_VERSION,
-                                active = true,
-                                name = CustomThemeCodec.normalizeThemeName(draftTheme.name),
-                            )
-                            draftTheme = toSave
-                            host.saveCustomTheme(toSave)
-                            errorMessage = null
-                            validationErrors = emptyList()
-                            statusMessage = context.getString(R.string.theme_studio_status_saved)
-                        },
-                        onShareLink = {
-                            val link = CustomThemeCodec.encodeShareLink(
-                                draftTheme.copy(
-                                    version = CustomThemeCodec.SCHEMA_VERSION,
-                                    active = true,
-                                ),
-                            )
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cm?.setPrimaryClip(
-                                ClipData.newPlainText(
-                                    context.getString(R.string.theme_studio_clipboard_label),
-                                    link,
-                                ),
-                            )
-                            errorMessage = null
-                            validationErrors = emptyList()
-                            statusMessage = context.getString(R.string.theme_studio_status_share_copied)
-                        },
-                        onExportJson = {
-                            val toExport = draftTheme.copy(
-                                version = CustomThemeCodec.SCHEMA_VERSION,
-                                active = true,
-                            )
-                            pendingExportJson = CustomThemeCodec.toJsonString(toExport, pretty = true)
-                            exportDocLauncher.launch(CustomThemeCodec.exportFileName(toExport))
-                        },
-                        onImportJson = {
-                            errorMessage = null
-                            validationErrors = emptyList()
-                            importDocLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                        },
-                        onReset = {
-                            host.resetCustomTheme()
-                            draftTheme = CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name)
-                            errorMessage = null
-                            validationErrors = emptyList()
-                            statusMessage = context.getString(R.string.theme_studio_status_reset, activePalette.name)
-                        },
-                    )
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                ThemeStudioTab.PALETTES -> {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentPadding = PaddingValues(sheetPad),
-                        verticalArrangement = Arrangement.spacedBy(sheetGap),
-                    ) {
-                        item(key = "palettes_live_preview") {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                LiveDesignPreviewCard(
-                                    activeLayout = activeLayout,
-                                    activePalette = activePalette,
-                                    crtEffectsEnabled = crtEffectsEnabled && !uiEffects.crtPausedByPowerPolicy,
-                                    glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
-                                    crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
-                                    glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
-                                    largeTypeEnabled = largeTypeEnabled,
-                                )
-                                FeaturedDesignCombosStrip(
-                                    currentLayoutKey = layoutKey,
-                                    currentPaletteKey = paletteKey,
-                                    onSelectCombo = { combo ->
-                                        host.setLayout(combo.layoutKey)
-                                        host.setPalette(combo.paletteKey)
+                when (activeTab) {
+                    ThemeStudioTab.CUSTOMIZE -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentPadding = PaddingValues(sheetPad),
+                            verticalArrangement = Arrangement.spacedBy(sheetGap),
+                        ) {
+                            item(key = "custom_theme_studio_body") {
+                                CustomThemeStudioTabContent(
+                                    draftTheme = draftTheme,
+                                    fallbackColors = fallbackColors,
+                                    contrastWarnings = contrastWarnings,
+                                    errorMessage = resolvedErrorMessage,
+                                    statusMessage = statusMessage,
+                                    onDismissError = {
+                                        errorMessage = null
+                                        validationErrors = emptyList()
+                                    },
+                                    onRenameTheme = { nextName ->
+                                        val updated = draftTheme.copy(
+                                            active = true,
+                                            name = nextName.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
+                                        )
+                                        draftTheme = updated
+                                        statusMessage = null
+                                        host.setCustomThemePreview(updated)
+                                    },
+                                    onSelectToken = { token ->
+                                        editingTokenPreEditDraft = draftTheme
+                                        editingTokenPreEditLiveTheme = host.customTheme.value
+                                        editingToken = token
                                     },
                                 )
                             }
                         }
-                        item(key = "section_colour_packs") {
-                            AppearanceColourPackSection(
-                                currentPaletteKey = paletteKey,
-                                selectedFamily = family,
-                                onSelectFamily = { family = it },
-                                onSelectPalette = host::setPalette,
-                            )
-                        }
-                    }
-                }
-
-                ThemeStudioTab.LAYOUTS -> {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentPadding = PaddingValues(sheetPad),
-                        verticalArrangement = Arrangement.spacedBy(sheetGap),
-                    ) {
-                        item(key = "layouts_live_preview") {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                LiveDesignPreviewCard(
-                                    activeLayout = activeLayout,
-                                    activePalette = activePalette,
-                                    crtEffectsEnabled = crtEffectsEnabled && !uiEffects.crtPausedByPowerPolicy,
-                                    glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
-                                    crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
-                                    glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
-                                    largeTypeEnabled = largeTypeEnabled,
+                        CustomThemeStudioFooter(
+                            onSave = {
+                                val toSave = draftTheme.copy(
+                                    version = CustomThemeCodec.SCHEMA_VERSION,
+                                    active = true,
+                                    name = CustomThemeCodec.normalizeThemeName(draftTheme.name),
                                 )
-                                Surface(
-                                    shape = MaterialTheme.shapes.small,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.settings_large_type_title),
-                                        summary = stringResource(
-                                            if (largeTypeEnabled) {
-                                                R.string.settings_large_type_summary_on
-                                            } else {
-                                                R.string.settings_large_type_summary_off
-                                            },
-                                        ),
-                                        checked = largeTypeEnabled,
-                                        onCheckedChange = {
-                                            performHaptic(HapticEffect.CHIP_TAP)
-                                            host.setLargeTypeEnabled(it)
+                                draftTheme = toSave
+                                host.saveCustomTheme(toSave)
+                                persistedRevision++
+                                errorMessage = null
+                                validationErrors = emptyList()
+                                statusMessage = context.getString(R.string.theme_studio_status_saved)
+                            },
+                            onShareLink = {
+                                val link = CustomThemeCodec.encodeShareLink(
+                                    draftTheme.copy(
+                                        version = CustomThemeCodec.SCHEMA_VERSION,
+                                        active = true,
+                                    ),
+                                )
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(
+                                    ClipData.newPlainText(
+                                        context.getString(R.string.theme_studio_clipboard_label),
+                                        link,
+                                    ),
+                                )
+                                errorMessage = null
+                                validationErrors = emptyList()
+                                statusMessage = context.getString(R.string.theme_studio_status_share_copied)
+                            },
+                            onExportJson = {
+                                val toExport = draftTheme.copy(
+                                    version = CustomThemeCodec.SCHEMA_VERSION,
+                                    active = true,
+                                )
+                                pendingExportJson = CustomThemeCodec.toJsonString(toExport, pretty = true)
+                                exportDocLauncher.launch(CustomThemeCodec.exportFileName(toExport))
+                            },
+                            onImportJson = {
+                                errorMessage = null
+                                validationErrors = emptyList()
+                                importDocLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            },
+                            onReset = {
+                                val hasThemeToReset = persistedCustomTheme != null || isDirty || savedCustomTheme != null
+                                if (hasThemeToReset) {
+                                    showResetConfirmDialog = true
+                                } else {
+                                    host.resetCustomTheme()
+                                    persistedRevision++
+                                    draftTheme = CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name)
+                                    errorMessage = null
+                                    validationErrors = emptyList()
+                                    statusMessage = context.getString(R.string.theme_studio_status_reset, activePalette.name)
+                                }
+                            },
+                        )
+                    }
+
+                    ThemeStudioTab.PALETTES -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag("appearance_palettes_list"),
+                            contentPadding = PaddingValues(sheetPad),
+                            verticalArrangement = Arrangement.spacedBy(sheetGap),
+                        ) {
+                            item(key = "palettes_live_preview") {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    LiveDesignPreviewCard(
+                                        activeLayout = activeLayout,
+                                        activePalette = activePalette,
+                                        crtEffectsEnabled = crtEffectsEnabled && !uiEffects.crtPausedByPowerPolicy,
+                                        glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
+                                        crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                        glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                                        largeTypeEnabled = largeTypeEnabled,
+                                    )
+                                    FeaturedDesignCombosStrip(
+                                        currentLayoutKey = layoutKey,
+                                        currentPaletteKey = paletteKey,
+                                        onSelectCombo = { combo ->
+                                            applyPaletteSelection(
+                                                nextPaletteKey = combo.paletteKey,
+                                                nextLayoutKey = combo.layoutKey,
+                                            )
                                         },
-                                        modifier = Modifier
-                                            .padding(horizontal = 8.dp)
-                                            .testTag("appearance_large_type_switch"),
                                     )
                                 }
                             }
+                            item(key = "section_colour_packs") {
+                                AppearanceColourPackSection(
+                                    currentPaletteKey = paletteKey,
+                                    selectedFamily = family,
+                                    onSelectFamily = { family = it },
+                                    onSelectPalette = { nextKey ->
+                                        applyPaletteSelection(nextPaletteKey = nextKey)
+                                    },
+                                )
+                            }
                         }
-                        item(key = "section_layout_packs") {
-                            AppearanceLayoutPackSection(
-                                currentLayoutKey = layoutKey,
-                                crtEffectsEnabled = crtEffectsEnabled,
-                                glassEffectsEnabled = glassEffectsEnabled,
-                                crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
-                                glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
-                                onSelectLayout = host::setLayout,
-                                onToggleCrtEffects = host::setCrtEffectsEnabled,
-                                onToggleGlassEffects = host::setGlassEffectsEnabled,
-                            )
+                    }
+
+                    ThemeStudioTab.LAYOUTS -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentPadding = PaddingValues(sheetPad),
+                            verticalArrangement = Arrangement.spacedBy(sheetGap),
+                        ) {
+                            item(key = "layouts_live_preview") {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    LiveDesignPreviewCard(
+                                        activeLayout = activeLayout,
+                                        activePalette = activePalette,
+                                        crtEffectsEnabled = crtEffectsEnabled && !uiEffects.crtPausedByPowerPolicy,
+                                        glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
+                                        crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                        glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                                        largeTypeEnabled = largeTypeEnabled,
+                                    )
+                                    Surface(
+                                        shape = MaterialTheme.shapes.small,
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        ThemedSwitchRow(
+                                            title = stringResource(R.string.settings_large_type_title),
+                                            summary = stringResource(
+                                                if (largeTypeEnabled) {
+                                                    R.string.settings_large_type_summary_on
+                                                } else {
+                                                    R.string.settings_large_type_summary_off
+                                                },
+                                            ),
+                                            checked = largeTypeEnabled,
+                                            onCheckedChange = {
+                                                performHaptic(HapticEffect.CHIP_TAP)
+                                                host.setLargeTypeEnabled(it)
+                                            },
+                                            modifier = Modifier
+                                                .padding(horizontal = 8.dp)
+                                                .testTag("appearance_large_type_switch"),
+                                        )
+                                    }
+                                }
+                            }
+                            item(key = "section_layout_packs") {
+                                AppearanceLayoutPackSection(
+                                    currentLayoutKey = layoutKey,
+                                    crtEffectsEnabled = crtEffectsEnabled,
+                                    glassEffectsEnabled = glassEffectsEnabled,
+                                    crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                    glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                                    onSelectLayout = host::setLayout,
+                                    onToggleCrtEffects = host::setCrtEffectsEnabled,
+                                    onToggleGlassEffects = host::setGlassEffectsEnabled,
+                                )
+                            }
                         }
                     }
                 }
             }
+            LinkpointSnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .testTag("appearance_sheet_snackbar_host"),
+            )
         }
+    }
+
+    if (showUnsavedChangesDialog) {
+        ThemedDialog(
+            title = stringResource(R.string.theme_studio_unsaved_title),
+            onDismissRequest = { showUnsavedChangesDialog = false },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { showUnsavedChangesDialog = false },
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("theme_studio_unsaved_keep_editing"),
+                ) {
+                    Text(stringResource(R.string.theme_studio_unsaved_keep_editing))
+                }
+                ThemedButton(
+                    onClick = {
+                        showUnsavedChangesDialog = false
+                        host.discardCustomThemePreview()
+                        persistedRevision++
+                        performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                        onDismiss()
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("theme_studio_unsaved_discard"),
+                ) {
+                    Text(stringResource(R.string.theme_studio_unsaved_discard))
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        val toSave = draftTheme.copy(
+                            version = CustomThemeCodec.SCHEMA_VERSION,
+                            active = true,
+                            name = CustomThemeCodec.normalizeThemeName(draftTheme.name),
+                        )
+                        draftTheme = toSave
+                        host.saveCustomTheme(toSave)
+                        persistedRevision++
+                        showUnsavedChangesDialog = false
+                        performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                        onDismiss()
+                    },
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("theme_studio_unsaved_save"),
+                ) {
+                    Text(stringResource(R.string.theme_studio_unsaved_save))
+                }
+            },
+        ) {
+            Text(
+                text = stringResource(R.string.theme_studio_unsaved_message),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+
+    if (showResetConfirmDialog) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.theme_studio_reset_confirm_title),
+            message = stringResource(R.string.theme_studio_reset_confirm_message, activePalette.name),
+            confirmLabel = stringResource(R.string.theme_studio_action_reset),
+            dismissLabel = stringResource(R.string.theme_studio_color_picker_cancel),
+            confirmTestTag = "theme_studio_reset_confirm",
+            dismissTestTag = "theme_studio_reset_cancel",
+            onConfirm = {
+                val prevSavedTheme = CustomThemeCodec.parsePersistedOrNull(host.prefs.customThemeJson)
+                val prevLiveTheme = host.customTheme.value
+                val prevDraftTheme = draftTheme
+                val resetStatus = context.getString(R.string.theme_studio_status_reset, activePalette.name)
+                showResetConfirmDialog = false
+                host.resetCustomTheme()
+                persistedRevision++
+                draftTheme = CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name)
+                errorMessage = null
+                validationErrors = emptyList()
+                statusMessage = resetStatus
+                scope.launch {
+                    val _ = showUndoSnackbar(
+                        hostState = snackbarHostState,
+                        message = resetStatus,
+                        undoLabel = context.getString(R.string.theme_studio_action_undo),
+                    ) {
+                        if (prevSavedTheme != null) {
+                            host.saveCustomTheme(prevSavedTheme)
+                        }
+                        if (prevLiveTheme != null && prevLiveTheme != prevSavedTheme) {
+                            host.setCustomThemePreview(prevLiveTheme)
+                        }
+                        draftTheme = prevDraftTheme
+                        statusMessage = null
+                        persistedRevision++
+                    }
+                }
+            },
+            onDismiss = { showResetConfirmDialog = false },
+        )
     }
 
     val tokenBeingEdited = editingToken
@@ -565,7 +796,22 @@ fun AppearanceBottomSheet(
                 statusMessage = null
                 host.setCustomThemePreview(updated)
             },
-            onDismiss = { editingToken = null },
+            onCancel = {
+                val preEditDraft = editingTokenPreEditDraft
+                val preEditLive = editingTokenPreEditLiveTheme
+                if (preEditDraft != null) {
+                    draftTheme = preEditDraft
+                }
+                host.setCustomThemePreview(preEditLive)
+                editingToken = null
+                editingTokenPreEditDraft = null
+                editingTokenPreEditLiveTheme = null
+            },
+            onDismiss = {
+                editingToken = null
+                editingTokenPreEditDraft = null
+                editingTokenPreEditLiveTheme = null
+            },
         )
     }
 }

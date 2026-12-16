@@ -194,6 +194,8 @@
     <string name="group_land_teleport_failed">تعذر الانتقال الفوري إلى هذه القطعة.</string>
     <string name="group_land_tier_panel_title">مساهمة الأراضي والمستوى</string>
     <string name="group_land_your_contribution_label">مساهمتك (م²)</string>
+    <string name="group_member_action_send_im">إرسال رسالة فورية</string>
+    <string name="group_member_action_view_profile">عرض الملف الشخصي</string>
     <string name="group_member_actions_cd">إجراءات العضو</string>
     <plurals name="group_member_count">
         <item quantity="zero">لا يوجد أعضاء (%1$d)</item>
@@ -203,8 +205,12 @@
         <item quantity="many">%1$d عضوًا</item>
         <item quantity="other">%1$d عضو</item>
     </plurals>
+    <string name="group_member_friend_request_failed">تعذر إرسال طلب الصداقة.</string>
+    <string name="group_member_friend_request_sent">تم إرسال طلب صداقة إلى %1$s.</string>
     <string name="group_member_owner_badge">المالك</string>
     <string name="group_member_status_unknown">المبلغ النهائي</string>
+    <string name="group_member_teleport_offer_failed">تعذر إرسال عرض الانتقال.</string>
+    <string name="group_member_teleport_offer_sent">تم إرسال عرض انتقال إلى %1$s.</string>
     <string name="group_members_empty">لا يوجد أعضاء يتطابقون مع مرشحك</string>
     <string name="group_members_load_more">عدد أكبر من الأعضاء (%1$d of %2$d)</string>
     <string name="group_members_loading">قائمة أعضاء تحديد الموقع</string>
@@ -532,6 +538,7 @@
     <string name="inventory_settings_use_shared">استخدام البيئة المشتركة</string>
     <string name="inventory_settings_use_shared_desc">مسح التجاوز المحلي واستعادة إضاءة المنطقة/القطعة</string>
     <string name="inventory_share_action_short">مشاركة</string>
+    <string name="inventory_share_clear_search_cd">مسح البحث</string>
     <string name="inventory_share_dialog_title">مشاركة \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">ابحث في الدليل بالاسم أو UUID…</string>
     <string name="inventory_share_empty_friends">لا أصدقاء يطابقون مرشحك</string>

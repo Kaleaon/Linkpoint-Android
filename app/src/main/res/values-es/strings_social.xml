@@ -164,11 +164,25 @@
         <item quantity="many">Avatares %1$d · %2$d en el campo de chat</item>
         <item quantity="other">Avatares %1$d · %2$d en el campo de chat</item>
     </plurals>
+    <plurals name="radar_avatar_census_filtered">
+        <item quantity="one">%1$d de %2$d avatar · %3$d en rango de chat</item>
+        <item quantity="many">%1$d de %2$d avatares · %3$d en rango de chat</item>
+        <item quantity="other">%1$d de %2$d avatares · %3$d en rango de chat</item>
+    </plurals>
+    <string name="radar_avatars_filtered_empty">Ningún avatar coincide con la búsqueda o el filtro actual.</string>
     <string name="radar_band_chat">charla</string>
     <string name="radar_band_far">fuera de alcance</string>
     <string name="radar_band_shout">grito</string>
     <string name="radar_band_whisper">susurro</string>
+    <string name="radar_clear_filters">Borrar filtros</string>
     <string name="radar_elevation_level">MISMO NIVEL</string>
+    <string name="radar_filter_all">Todos</string>
+    <string name="radar_filter_attachments">Adjuntos</string>
+    <string name="radar_filter_chat_range">En chat ≤20 m</string>
+    <string name="radar_filter_friends">Amigos</string>
+    <string name="radar_filter_lights">Luces</string>
+    <string name="radar_filter_same_altitude">Misma altitud</string>
+    <string name="radar_filter_scripted">Con script</string>
     <string name="radar_moderation_avatar_header">MODERADOR — PULSACIÓN LARGA</string>
     <string name="radar_moderation_no_land_permission">Requiere permisos de moderación de parcela o finca</string>
     <string name="radar_moderation_object_header">OBJETO — PULSACIÓN LARGA</string>
@@ -181,15 +195,30 @@
         <item quantity="many">Objetos %1$d · %2$d en el campo de chat</item>
         <item quantity="other">Objetos %1$d · %2$d en el campo de chat</item>
     </plurals>
+    <plurals name="radar_object_census_filtered">
+        <item quantity="one">%1$d de %2$d objeto · %3$d en rango de chat</item>
+        <item quantity="many">%1$d de %2$d objetos · %3$d en rango de chat</item>
+        <item quantity="other">%1$d de %2$d objetos · %3$d en rango de chat</item>
+    </plurals>
     <string name="radar_object_focus">Enfocar</string>
     <string name="radar_object_light">Luz</string>
     <string name="radar_object_scripted">Con scripts</string>
     <string name="radar_object_static">Objeto</string>
     <string name="radar_object_unnamed">Objeto no llamado</string>
     <string name="radar_objects_empty">No se detectan objetos cercanos.</string>
+    <string name="radar_objects_filtered_empty">Ningún objeto coincide con la búsqueda o el filtro actual.</string>
     <string name="radar_ring_chat_label">CHARLA 20m</string>
     <string name="radar_ring_shout_label">GRITO 100m</string>
     <string name="radar_ring_whisper_label">SUSURRO 10m</string>
+    <string name="radar_search_avatars_hidden_placeholder">Nombres ocultos por RLVa</string>
+    <string name="radar_search_avatars_placeholder">Buscar avatares…</string>
+    <string name="radar_search_clear_cd">Borrar búsqueda</string>
+    <string name="radar_search_objects_placeholder">Buscar objetos…</string>
+    <string name="radar_sort_altitude">Altitud</string>
+    <string name="radar_sort_chip_label">Ordenar: %1$s</string>
+    <string name="radar_sort_distance">Distancia</string>
+    <string name="radar_sort_friends_first">Amigos primero</string>
+    <string name="radar_sort_name">Nombre</string>
     <string name="radar_toggle_moderation_action">Alternar acciones de moderación</string>
     <string name="region_restart_dismiss">DESCARTAR</string>
     <string name="region_restart_stay">QUEDARSE</string>
@@ -327,6 +356,9 @@
     <string name="social_info_dismiss">Sueldo</string>
     <string name="social_info_edit">Editar</string>
     <string name="social_info_edit_notecard">Editar la tarjeta de notas</string>
+    <string name="social_info_empty_lost_and_found">¿Vaciar Objetos perdidos?</string>
+    <string name="social_info_empty_lost_and_found_2">Vaciar Objetos perdidos</string>
+    <string name="social_info_empty_lost_and_found_3">Vaciar Objetos perdidos…</string>
     <string name="social_info_empty_trash">¿Basura vacía?</string>
     <string name="social_info_empty_trash_2">Traty Trash</string>
     <string name="social_info_empty_trash_3">Trash vacía…</string>
@@ -361,6 +393,7 @@
     <string name="social_info_no_matching_destination_folders">No hay carpetas de destino iguales.</string>
     <string name="social_info_open_theme_layout_studio">Abrir estudio de temas y diseño</string>
     <string name="social_info_permanently_delete_all_folders_and">Eliminar permanentemente todas las carpetas y elementos dentro de la carpeta Trash?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">¿Eliminar permanentemente todas las carpetas y elementos dentro de la carpeta Objetos perdidos?</string>
     <string name="social_info_permanently_delete_named">¿Erradicar permanentemente \"%1$s\"? Esto no puede ser deshecho.</string>
     <string name="social_info_play_gesture">Jugar Gesture</string>
     <string name="social_info_preview_texture">Previsualización de la textura</string>
@@ -399,6 +432,14 @@
     <string name="social_info_wear_replace_desc">Reemplazar el apego existente en el punto predeterminado</string>
     <string name="social_info_you_will_forfeit_your_group">Se perderá su papel y título de grupo a menos que vuelva a ser invitado.</string>
     <string name="social_outfit_attach_item_title">Acoplamiento %1$s</string>
+    <string name="social_people_friends_search_clear">Borrar búsqueda de amigos</string>
+    <string name="social_people_friends_search_empty">Ningún amigo coincide con tu búsqueda.</string>
+    <string name="social_people_friends_search_label">Buscar amigos</string>
+    <string name="social_people_friends_search_placeholder">Filtrar por nombre o UUID</string>
+    <string name="social_people_friends_sort_button">Ordenar: %1$s</string>
+    <string name="social_people_friends_sort_name_asc">Nombre (A–Z)</string>
+    <string name="social_people_friends_sort_name_desc">Nombre (Z–A)</string>
+    <string name="social_people_friends_sort_status">Estado en línea</string>
     <string name="social_people_hub_tab_contacts">Contactos</string>
     <string name="social_people_hub_tab_friends">Amigos</string>
     <string name="social_people_hub_tab_groups">Grupos</string>

@@ -175,11 +175,26 @@
         <item quantity="many">%1$d аватаров · %2$d в радиусе чата</item>
         <item quantity="other">%1$d аватара · %2$d в радиусе чата</item>
     </plurals>
+    <plurals name="radar_avatar_census_filtered">
+        <item quantity="one">%1$d из %2$d аватара · %3$d в радиусе чата</item>
+        <item quantity="few">%1$d из %2$d аватаров · %3$d в радиусе чата</item>
+        <item quantity="many">%1$d из %2$d аватаров · %3$d в радиусе чата</item>
+        <item quantity="other">%1$d из %2$d аватаров · %3$d в радиусе чата</item>
+    </plurals>
+    <string name="radar_avatars_filtered_empty">Нет аватаров, соответствующих текущему поиску или фильтру.</string>
     <string name="radar_band_chat">чат</string>
     <string name="radar_band_far">вне зоны</string>
     <string name="radar_band_shout">крик</string>
     <string name="radar_band_whisper">шёпот</string>
+    <string name="radar_clear_filters">Сбросить фильтры</string>
     <string name="radar_elevation_level">НА ОДНОМ УРОВНЕ</string>
+    <string name="radar_filter_all">Все</string>
+    <string name="radar_filter_attachments">Вложения</string>
+    <string name="radar_filter_chat_range">Чат ≤20м</string>
+    <string name="radar_filter_friends">Друзья</string>
+    <string name="radar_filter_lights">Источники света</string>
+    <string name="radar_filter_same_altitude">Та же высота</string>
+    <string name="radar_filter_scripted">Со скриптом</string>
     <string name="radar_moderation_avatar_header">МОДЕРАТОР — ДОЛГОЕ НАЖАТИЕ</string>
     <string name="radar_moderation_no_land_permission">Требуются права модерации участка или имения</string>
     <string name="radar_moderation_object_header">ОБЪЕКТ — ДОЛГОЕ НАЖАТИЕ</string>
@@ -193,15 +208,31 @@
         <item quantity="many">%1$d объектов · %2$d в радиусе чата</item>
         <item quantity="other">%1$d объекта · %2$d в радиусе чата</item>
     </plurals>
+    <plurals name="radar_object_census_filtered">
+        <item quantity="one">%1$d из %2$d объекта · %3$d в радиусе чата</item>
+        <item quantity="few">%1$d из %2$d объектов · %3$d в радиусе чата</item>
+        <item quantity="many">%1$d из %2$d объектов · %3$d в радиусе чата</item>
+        <item quantity="other">%1$d из %2$d объектов · %3$d в радиусе чата</item>
+    </plurals>
     <string name="radar_object_focus">Фокус</string>
     <string name="radar_object_light">Свет</string>
     <string name="radar_object_scripted">Со скриптом</string>
     <string name="radar_object_static">Объект</string>
     <string name="radar_object_unnamed">Безымянный объект</string>
     <string name="radar_objects_empty">Поблизости не обнаружено объектов сцены.</string>
+    <string name="radar_objects_filtered_empty">Нет объектов, соответствующих текущему поиску или фильтру.</string>
     <string name="radar_ring_chat_label">ЧАТ 20м</string>
     <string name="radar_ring_shout_label">КРИК 100м</string>
     <string name="radar_ring_whisper_label">ШЁПОТ 10м</string>
+    <string name="radar_search_avatars_hidden_placeholder">Имена скрыты RLVa</string>
+    <string name="radar_search_avatars_placeholder">Поиск аватаров…</string>
+    <string name="radar_search_clear_cd">Очистить поиск</string>
+    <string name="radar_search_objects_placeholder">Поиск объектов…</string>
+    <string name="radar_sort_altitude">Высота</string>
+    <string name="radar_sort_chip_label">Сортировка: %1$s</string>
+    <string name="radar_sort_distance">Дистанция</string>
+    <string name="radar_sort_friends_first">Сначала друзья</string>
+    <string name="radar_sort_name">Имя</string>
     <string name="radar_toggle_moderation_action">Переключить действия модерации</string>
     <string name="region_restart_dismiss">СКРЫТЬ</string>
     <string name="region_restart_stay">ОСТАТЬСЯ</string>
@@ -339,6 +370,9 @@
     <string name="social_info_dismiss">Закрыть</string>
     <string name="social_info_edit">Изменить</string>
     <string name="social_info_edit_notecard">Редактировать заметку</string>
+    <string name="social_info_empty_lost_and_found">Очистить папку «Потерянное и найденное»?</string>
+    <string name="social_info_empty_lost_and_found_2">Очистить «Потерянное и найденное»</string>
+    <string name="social_info_empty_lost_and_found_3">Очистить «Потерянное и найденное»…</string>
     <string name="social_info_empty_trash">Очистить корзину?</string>
     <string name="social_info_empty_trash_2">Очистить корзину</string>
     <string name="social_info_empty_trash_3">Очистить корзину…</string>
@@ -374,6 +408,7 @@
     <string name="social_info_no_matching_destination_folders">Подходящие целевые папки не найдены.</string>
     <string name="social_info_open_theme_layout_studio">Открыть студию тем и макетов</string>
     <string name="social_info_permanently_delete_all_folders_and">Удалить навсегда все папки и предметы в корзине?</string>
+    <string name="social_info_permanently_delete_all_lost_and_found">Удалить навсегда все папки и объекты в папке «Потерянное и найденное»?</string>
     <string name="social_info_permanently_delete_named">Удалить \"%1$s\" навсегда? Это действие нельзя отменить.</string>
     <string name="social_info_play_gesture">Воспроизвести жест</string>
     <string name="social_info_preview_texture">Предпросмотр текстуры</string>
@@ -413,6 +448,14 @@
     <string name="social_info_wear_replace_desc">Заменить существующее вложение в точке по умолчанию</string>
     <string name="social_info_you_will_forfeit_your_group">Вы потеряете свою роль и титул в группе, пока вас не пригласят снова.</string>
     <string name="social_outfit_attach_item_title">Прикрепить %1$s</string>
+    <string name="social_people_friends_search_clear">Очистить поиск друзей</string>
+    <string name="social_people_friends_search_empty">Нет друзей, соответствующих запросу.</string>
+    <string name="social_people_friends_search_label">Поиск друзей</string>
+    <string name="social_people_friends_search_placeholder">Фильтр по имени или UUID</string>
+    <string name="social_people_friends_sort_button">Сортировка: %1$s</string>
+    <string name="social_people_friends_sort_name_asc">По имени (А–Я / A–Z)</string>
+    <string name="social_people_friends_sort_name_desc">По имени (Я–А / Z–A)</string>
+    <string name="social_people_friends_sort_status">Статус в сети</string>
     <string name="social_people_hub_tab_contacts">Контакты</string>
     <string name="social_people_hub_tab_friends">Друзья</string>
     <string name="social_people_hub_tab_groups">Группы</string>

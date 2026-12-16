@@ -114,6 +114,7 @@ import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
@@ -190,6 +191,8 @@ import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.LindenLedgerStore
+import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.PersistedGroupSilence
@@ -232,7 +235,11 @@ import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
+import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.WorldHapticEngine
+import app.linkpoint.viewer.ui.components.WorldHapticSessionBridge
+import app.linkpoint.viewer.ui.components.WorldHapticSettings
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.voice.IncomingCallRingtoneController
@@ -1578,6 +1585,14 @@ class ViewerHost(
         rootDir = File(app.filesDir, "chat_logs"),
         maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes,
     )
+    val lindenLedgerStore = LindenLedgerStore(
+        rootDir = File(app.filesDir, "linden_ledger"),
+    )
+    val lindenLedger = LindenLedgerController(
+        store = lindenLedgerStore,
+        prefs = prefs,
+        scope = scope,
+    )
     val outfitLookbookStore = OutfitLookbookStore(
         rootDir = File(app.filesDir, "outfit_lookbook"),
         prefs = prefs,
@@ -2026,7 +2041,10 @@ class ViewerHost(
     fun onActivityStarted() = lifecycleTracker.onActivityStarted()
 
     /** Called from Activity.onStop() to start the ~10s AgentPause debounce once no UI is visible. */
-    fun onActivityStopped() = lifecycleTracker.onActivityStopped()
+    fun onActivityStopped() {
+        worldHaptics.cancelAll()
+        lifecycleTracker.onActivityStopped()
+    }
 
     /** Called from MainActivity.onPictureInPictureModeChanged() to sync PiP UI and AgentPause state. */
     fun setPictureInPictureMode(inPip: Boolean) {
@@ -2419,6 +2437,9 @@ class ViewerHost(
     /** Active 3D in-world Area Search beacon, or null when cleared. */
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
 
+    /** Live non-destructive 3D diagnostic filter (category beacons, Highlight Transparent, and visibility overrides). */
+    val renderDebugFilter = MutableStateFlow(RenderDebugFilter(hideSelfInMouselook = prefs.hideSelfInMouselook))
+
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
     val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
 
@@ -2433,6 +2454,47 @@ class ViewerHost(
 
     /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
     val hapticFeedbackEnabled = MutableStateFlow(prefs.hapticFeedbackEnabled)
+
+    /** Textured phone LRA waveforms for Second Life world events (collisions, teleports, payments, sit, landing). */
+    val worldHapticsEnabled = MutableStateFlow(prefs.worldHapticsEnabled)
+
+    /** Dual-motor Bluetooth gamepad rumble routed to the active physical controller on API 31+. */
+    val gamepadRumbleEnabled = MutableStateFlow(prefs.gamepadRumbleEnabled)
+
+    /** Intensity multiplier (`0.0f..1.0f`) for world event phone haptics and gamepad rumble. */
+    val worldHapticsIntensity = MutableStateFlow(prefs.worldHapticsIntensity)
+
+    /** Quiet mode immediately silences world event vibrations without disabling UI touch haptics. */
+    val worldHapticsQuietMode = MutableStateFlow(prefs.worldHapticsQuietMode)
+
+    /** Unified world-event haptic engine (phone LRA composition/waveform + dual-motor gamepad rumble). */
+    val worldHaptics: WorldHapticEngine = WorldHapticEngine(
+        backend = AndroidWorldHapticBackend(app),
+        settingsProvider = {
+            WorldHapticSettings(
+                masterHapticsEnabled = hapticFeedbackEnabled.value,
+                worldHapticsEnabled = worldHapticsEnabled.value,
+                gamepadRumbleEnabled = gamepadRumbleEnabled.value,
+                intensityScale = worldHapticsIntensity.value,
+                quietMode = worldHapticsQuietMode.value,
+            )
+        },
+        doNotDisturbProvider = { session.doNotDisturb.value },
+        activeGamepadIdProvider = { worldInput.activeGamepadDeviceId.value },
+        isAppInForeground = { appInForeground.value },
+    )
+
+    private val worldHapticSessionBridge = WorldHapticSessionBridge(
+        scope = scope,
+        engine = worldHaptics,
+        connectionState = session.state,
+        meanCollisions = session.meanCollisions,
+        teleportSession = session.teleportSession,
+        paymentNotices = session.paymentNotices,
+        isSeated = session.isSeated,
+        isFlying = session.isFlying,
+        doNotDisturb = session.doNotDisturb,
+    )
 
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
@@ -3041,6 +3103,7 @@ class ViewerHost(
                     val legacyAccount = legacyActiveAccountKey()
                     chatDrafts.bindAccount(accountKey)
                     dismissedImThreads.bindAccount(accountKey)
+                    lindenLedger.bindAccount(accountKey)
                     pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                     aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                     assetBlacklistStore.loadPermanent(
@@ -3199,7 +3262,7 @@ class ViewerHost(
                 }
             }
         }
-        // Restore persisted Away/Busy auto-response messages into ViewerSession.
+        // Restore persisted Away/Busy, auto-away, and granular auto-response settings into ViewerSession.
         session.updatePresenceConfig(
             PresenceConfig(
                 status = PresenceStatus.ONLINE,
@@ -3207,6 +3270,14 @@ class ViewerHost(
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
+                autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
+                autoAwayOnBackground = prefs.autoAwayOnBackground,
+                autoResponseEnabled = prefs.autoResponseEnabled,
+                autoResponseMessage = prefs.autoResponseMessage,
+                autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabled,
+                autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
+                autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
+                autoResponseMutedMessage = prefs.autoResponseMutedMessage,
             ),
         )
         // Delegate local chat typing animation to client AO TYPING slot when enabled and active.
@@ -3387,6 +3458,12 @@ class ViewerHost(
             }
         }
         // Persist group chat transcripts into the same per-account app-private log store.
+        lindenLedger.bindAccount(activeAccountKey())
+        scope.launch {
+            session.paymentNotices.collect { notices ->
+                lindenLedger.onSessionNoticesChanged(activeAccountKey(), notices)
+            }
+        }
         scope.launch(Dispatchers.IO) {
             val lastRecordedGroupIds = HashMap<UUID, Long>()
             session.groupChat.collect { byGroup ->
@@ -3630,6 +3707,8 @@ class ViewerHost(
                 val _ = pruneExpiredOutboundChat()
             }
         }
+        // Subscribe WorldHapticEngine to live Second Life world event streams.
+        worldHapticSessionBridge.start()
         // Keep ViewerService Live Updates teleport progress chip synchronized with cross-region teleports.
         scope.launch {
             session.teleportSession.collect { tp ->
@@ -4403,7 +4482,7 @@ class ViewerHost(
         }
     }
 
-    private fun reloadGridScopedPrefs(targetKey: String) {
+    private fun reloadGridScopedPrefs(targetKey: String, gridKey: String) {
         avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
         contacts.value = prefs.loadContacts(targetKey)
         chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(targetKey)
@@ -4413,7 +4492,7 @@ class ViewerHost(
         val reloadedLovenseConfig = prefs.loadLovenseConfig(targetKey)
         lovenseConfig.value = reloadedLovenseConfig
         lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(targetKey)
-        recentTeleportLocations.value = prefs.loadRecentTeleportLocations(targetKey)
+        recentTeleportLocations.value = prefs.loadRecentTeleportLocations(gridKey)
         session.setRlvaTrustedOwners(reloadedRlvaOwners)
         session.configureLovense(reloadedLovenseConfig)
     }
@@ -4432,7 +4511,7 @@ class ViewerHost(
     ) {
         val targetKey = GridCacheKey.fromGrid(grid)
         prefs.activeGridCacheKey = targetKey
-        reloadGridScopedPrefs(targetKey)
+        reloadGridScopedPrefs(targetKey, grid.key)
         activeGridDisplayLabel.value = grid.label
         if (updateLindenSession) {
             session.setActiveGrid(grid)
@@ -5092,6 +5171,7 @@ class ViewerHost(
         quickRoutineRunner.stop("Session ended")
         outboundChatQueue.clear()
         activeBeacon.value = null
+        clearDiagnosticOverlays()
         paymentTarget.value = null
         profileTarget.value = null
         inventoryShareTarget.value = null
@@ -6003,6 +6083,11 @@ class ViewerHost(
             active = true,
             name = theme.name.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
         )
+    }
+
+    /** Reverts any unsaved in-memory custom theme preview back to the last persisted theme. */
+    fun discardCustomThemePreview() {
+        customTheme.value = CustomThemeCodec.parsePersistedOrNull(prefs.customThemeJson)
     }
 
     /** Persists [theme] to [Prefs] as version 1 JSON and activates it immediately. */
@@ -7432,8 +7517,7 @@ class ViewerHost(
         savedPasswordCount.value = prefs.savedPasswordCount()
         cachedFavoritesRevision.value += 1L
         if (wasActiveGrid) {
-            reloadGridScopedPrefs(prefs.activeGridCacheKey)
-            recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
+            reloadGridScopedPrefs(prefs.activeGridCacheKey, prefs.gridKey)
         }
         scope.launch(Dispatchers.IO) {
             gridCacheMutex.withLock {
@@ -7451,6 +7535,7 @@ class ViewerHost(
                 val _ = outfitLookbookStore.clearGrid(removedCacheKey)
                 refreshOutfitLookbookState()
                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
+                lindenLedger.clearGrid(removedCacheKey)
                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                 cacheOverview.value = caches.overview()
             }
@@ -7459,6 +7544,38 @@ class ViewerHost(
 
     fun setActiveBeacon(beacon: WorldBeacon?) {
         activeBeacon.value = beacon
+    }
+
+    fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
+        renderDebugFilter.value = transform(renderDebugFilter.value)
+    }
+
+    fun setBeaconCategoryEnabled(category: BeaconCategory, enabled: Boolean) {
+        renderDebugFilter.value = renderDebugFilter.value.withBeaconCategory(category, enabled)
+    }
+
+    fun setHighlightTransparent(enabled: Boolean) {
+        renderDebugFilter.value = renderDebugFilter.value.copy(highlightTransparent = enabled)
+    }
+
+    fun setBeaconRangeMeters(rangeMeters: Float) {
+        val clamped = rangeMeters.coerceIn(
+            RenderDebugFilter.MIN_BEACON_RANGE_METERS,
+            RenderDebugFilter.MAX_BEACON_RANGE_METERS,
+        )
+        renderDebugFilter.value = renderDebugFilter.value.copy(beaconRangeMeters = clamped)
+    }
+
+    fun setBeaconWidthMeters(widthMeters: Float) {
+        val clamped = widthMeters.coerceIn(
+            RenderDebugFilter.MIN_BEACON_WIDTH_METERS,
+            RenderDebugFilter.MAX_BEACON_WIDTH_METERS,
+        )
+        renderDebugFilter.value = renderDebugFilter.value.copy(beaconWidthMeters = clamped)
+    }
+
+    fun clearDiagnosticOverlays() {
+        renderDebugFilter.value = renderDebugFilter.value.clearDiagnosticOverlays()
     }
 
     fun setQuickTouchEnabled(enabled: Boolean) {
@@ -7474,6 +7591,32 @@ class ViewerHost(
     fun setHapticFeedbackEnabled(enabled: Boolean) {
         prefs.hapticFeedbackEnabled = enabled
         hapticFeedbackEnabled.value = enabled
+        if (!enabled) worldHaptics.cancelAll()
+    }
+
+    fun setWorldHapticsEnabled(enabled: Boolean) {
+        prefs.worldHapticsEnabled = enabled
+        worldHapticsEnabled.value = enabled
+        if (!enabled) worldHaptics.cancelAll()
+    }
+
+    fun setGamepadRumbleEnabled(enabled: Boolean) {
+        prefs.gamepadRumbleEnabled = enabled
+        gamepadRumbleEnabled.value = enabled
+        if (!enabled) worldHaptics.cancelAll()
+    }
+
+    fun setWorldHapticsIntensity(intensity: Float) {
+        val clamped = intensity.coerceIn(0f, 1f)
+        prefs.worldHapticsIntensity = clamped
+        worldHapticsIntensity.value = clamped
+        if (clamped <= 0f) worldHaptics.cancelAll()
+    }
+
+    fun setWorldHapticsQuietMode(enabled: Boolean) {
+        prefs.worldHapticsQuietMode = enabled
+        worldHapticsQuietMode.value = enabled
+        if (enabled) worldHaptics.cancelAll()
     }
 
     fun setReduceMotionEnabled(enabled: Boolean) {
@@ -7502,6 +7645,7 @@ class ViewerHost(
     fun setHideSelfInMouselook(enabled: Boolean) {
         prefs.hideSelfInMouselook = enabled
         hideSelfInMouselook.value = enabled
+        renderDebugFilter.value = renderDebugFilter.value.copy(hideSelfInMouselook = enabled)
     }
 
     /**
@@ -7992,22 +8136,59 @@ class ViewerHost(
         session.setPresence(status)
     }
 
+    fun recordUserActivity() {
+        session.recordUserActivity()
+    }
+
+    fun setAutoResponseEnabled(enabled: Boolean) {
+        prefs.autoResponseEnabled = enabled
+        session.updatePresenceConfig(
+            session.presenceConfig.value.copy(
+                autoResponseEnabled = prefs.autoResponseEnabled,
+            ),
+        )
+    }
+
     fun updatePresenceSettings(
         awayMessage: String,
         busyMessage: String,
         busyAutoDeclineTp: Boolean,
         busyAutoDeclineInventory: Boolean = prefs.busyAutoDeclineInventory,
+        autoAwayTimeoutSeconds: Int = prefs.autoAwayTimeoutSeconds,
+        autoAwayOnBackground: Boolean = prefs.autoAwayOnBackground,
+        autoResponseEnabled: Boolean = prefs.autoResponseEnabled,
+        autoResponseMessage: String = prefs.autoResponseMessage,
+        autoResponseNonFriendsEnabled: Boolean = prefs.autoResponseNonFriendsEnabled,
+        autoResponseNonFriendsMessage: String = prefs.autoResponseNonFriendsMessage,
+        autoResponseMutedEnabled: Boolean = prefs.autoResponseMutedEnabled,
+        autoResponseMutedMessage: String = prefs.autoResponseMutedMessage,
     ) {
         prefs.awayMessage = awayMessage
         prefs.busyMessage = busyMessage
         prefs.busyAutoDeclineTp = busyAutoDeclineTp
         prefs.busyAutoDeclineInventory = busyAutoDeclineInventory
+        prefs.autoAwayTimeoutSeconds = autoAwayTimeoutSeconds
+        prefs.autoAwayOnBackground = autoAwayOnBackground
+        prefs.autoResponseEnabled = autoResponseEnabled
+        prefs.autoResponseMessage = autoResponseMessage
+        prefs.autoResponseNonFriendsEnabled = autoResponseNonFriendsEnabled
+        prefs.autoResponseNonFriendsMessage = autoResponseNonFriendsMessage
+        prefs.autoResponseMutedEnabled = autoResponseMutedEnabled
+        prefs.autoResponseMutedMessage = autoResponseMutedMessage
         session.updatePresenceConfig(
             session.presenceConfig.value.copy(
                 awayMessage = prefs.awayMessage,
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
+                autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
+                autoAwayOnBackground = prefs.autoAwayOnBackground,
+                autoResponseEnabled = prefs.autoResponseEnabled,
+                autoResponseMessage = prefs.autoResponseMessage,
+                autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabled,
+                autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
+                autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
+                autoResponseMutedMessage = prefs.autoResponseMutedMessage,
             ),
         )
     }
@@ -8277,6 +8458,14 @@ class ViewerHost(
         chatHydrationJob = null
         chatLogStore.clear(activeAccountKey(), legacyActiveAccountKey())
         session.clearHistoricalChat()
+    }
+
+    fun updateLindenSpendGuardrails(config: LindenSpendGuardrailConfig) {
+        lindenLedger.updateSpendGuardrails(activeAccountKey(), config)
+    }
+
+    suspend fun clearLindenLedger() {
+        lindenLedger.clearHistory(activeAccountKey())
     }
 
     // ---- Built-In Client-Side Animation Overrider (AO) -----------------------------------------

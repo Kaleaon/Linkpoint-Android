@@ -165,21 +165,20 @@ class Prefs(
         }
 
     /**
-     * Resolves a grid key (preset key, legacy `"mock"`, or custom grid key) into its canonical
-     * [GridCacheKey] namespace, preferring loaded custom grid definitions when available.
+     * Resolves a grid key (preset key, legacy `"mock"`, custom grid key, [GridCacheKey.DEFAULT],
+     * or an already-derived custom [GridCacheKey]) into its canonical [GridCacheKey] namespace,
+     * preferring loaded custom grid definitions when available.
      */
     fun canonicalGridCacheKey(
         gridKey: String,
         customGrids: List<Grid> = loadCustomGrids(),
     ): String {
         val clean = gridKey.trim().lowercase(Locale.US)
-        if (clean.isEmpty()) return GridCacheKey.DEFAULT
+        if (clean.isEmpty() || clean == GridCacheKey.DEFAULT) return GridCacheKey.DEFAULT
         val custom = customGrids.firstOrNull { it.key.trim().lowercase(Locale.US) == clean }
-        return if (custom != null) {
-            GridCacheKey.fromGrid(custom)
-        } else {
-            GridCacheKey.fromIdentity(clean)
-        }
+        if (custom != null) return GridCacheKey.fromGrid(custom)
+        if (customGrids.any { GridCacheKey.fromGrid(it) == clean }) return clean
+        return GridCacheKey.fromIdentity(clean)
     }
 
     /**
@@ -546,6 +545,27 @@ class Prefs(
         get() = sp.getBoolean(KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, false)
         set(v) = sp.edit { putBoolean(KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, v) }
 
+    /** Loads per-account L$ spend guardrail configuration for [accountKey]. */
+    fun loadLindenSpendGuardrails(accountKey: String): LindenSpendGuardrailConfig {
+        val clean = accountKey.trim()
+        if (clean.isEmpty()) return LindenSpendGuardrailConfig()
+        return LindenSpendGuardrailConfig.fromJson(
+            sp.getString("$KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX$clean", null),
+        )
+    }
+
+    /** Persists per-account L$ spend guardrail configuration for [accountKey]. */
+    fun saveLindenSpendGuardrails(
+        accountKey: String,
+        config: LindenSpendGuardrailConfig,
+    ) {
+        val clean = accountKey.trim()
+        if (clean.isEmpty()) return
+        sp.edit {
+            putString("$KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX$clean", config.clamped().toJson())
+        }
+    }
+
     companion object {
         private const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
@@ -575,6 +595,7 @@ class Prefs(
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
+        const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
         const val KEY_AUTOMATION_CUSTOM_ROUTINES = "automation_custom_routines_v1"
         const val KEY_AUTOMATION_RULES = "automation_rules_v1"
         internal const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
@@ -1165,6 +1186,26 @@ class Prefs(
     var hapticFeedbackEnabled: Boolean
         get() = sp.getBoolean("haptic_feedback_enabled", true)
         set(v) = sp.edit { putBoolean("haptic_feedback_enabled", v) }
+
+    /** Textured phone LRA waveforms for Second Life world events (collisions, teleports, payments, sit, landing). */
+    var worldHapticsEnabled: Boolean
+        get() = sp.getBoolean("world_haptics_enabled", true)
+        set(v) = sp.edit { putBoolean("world_haptics_enabled", v) }
+
+    /** Dual-motor Bluetooth gamepad rumble routed to the active controller on API 31+. */
+    var gamepadRumbleEnabled: Boolean
+        get() = sp.getBoolean("gamepad_rumble_enabled", true)
+        set(v) = sp.edit { putBoolean("gamepad_rumble_enabled", v) }
+
+    /** Intensity multiplier (`0.0f..1.0f`) for world event phone haptics and gamepad rumble. */
+    var worldHapticsIntensity: Float
+        get() = sp.getFloat("world_haptics_intensity", 0.8f).coerceIn(0f, 1f)
+        set(v) = sp.edit { putFloat("world_haptics_intensity", v.coerceIn(0f, 1f)) }
+
+    /** Quiet mode immediately suppresses world event vibrations without disabling UI touch haptics. */
+    var worldHapticsQuietMode: Boolean
+        get() = sp.getBoolean("world_haptics_quiet_mode", false)
+        set(v) = sp.edit { putBoolean("world_haptics_quiet_mode", v) }
 
     /** In-app reduced motion toggle (supplements Android Settings.Global.ANIMATOR_DURATION_SCALE). */
     var reduceMotionEnabled: Boolean
@@ -1989,6 +2030,63 @@ class Prefs(
     var busyAutoDeclineInventory: Boolean
         get() = sp.getBoolean("presence_busy_auto_decline_inventory", true)
         set(v) = sp.edit { putBoolean("presence_busy_auto_decline_inventory", v) }
+
+    /** Inactivity timeout in seconds before automatically entering Away (0 disables auto-away). */
+    var autoAwayTimeoutSeconds: Int
+        get() = sp.getInt(
+            "presence_auto_away_timeout_seconds",
+            app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_AWAY_TIMEOUT_SECONDS,
+        ).coerceIn(0, app.linkpoint.core.tools.PresenceConfig.MAX_AUTO_AWAY_TIMEOUT_SECONDS)
+        set(v) = sp.edit {
+            putInt(
+                "presence_auto_away_timeout_seconds",
+                v.coerceIn(0, app.linkpoint.core.tools.PresenceConfig.MAX_AUTO_AWAY_TIMEOUT_SECONDS),
+            )
+        }
+
+    /** Automatically enter Away when the app moves to the background while Online. */
+    var autoAwayOnBackground: Boolean
+        get() = sp.getBoolean("presence_auto_away_on_background", false)
+        set(v) = sp.edit { putBoolean("presence_auto_away_on_background", v) }
+
+    /** Send standalone IM auto-responses while remaining Online. */
+    var autoResponseEnabled: Boolean
+        get() = sp.getBoolean("presence_auto_response_enabled", false)
+        set(v) = sp.edit { putBoolean("presence_auto_response_enabled", v) }
+
+    /** Custom standalone IM auto-response text. */
+    var autoResponseMessage: String
+        get() = sp.getString(
+            "presence_auto_response_message",
+            app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
+        ) ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE
+        set(v) = sp.edit { putString("presence_auto_response_message", v.take(500)) }
+
+    /** Send IM auto-responses to non-friends while Online. */
+    var autoResponseNonFriendsEnabled: Boolean
+        get() = sp.getBoolean("presence_auto_response_non_friends_enabled", false)
+        set(v) = sp.edit { putBoolean("presence_auto_response_non_friends_enabled", v) }
+
+    /** Custom non-friend IM auto-response text. */
+    var autoResponseNonFriendsMessage: String
+        get() = sp.getString(
+            "presence_auto_response_non_friends_message",
+            app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+        ) ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE
+        set(v) = sp.edit { putString("presence_auto_response_non_friends_message", v.take(500)) }
+
+    /** Send IM auto-responses to muted residents while keeping their messages suppressed. */
+    var autoResponseMutedEnabled: Boolean
+        get() = sp.getBoolean("presence_auto_response_muted_enabled", false)
+        set(v) = sp.edit { putBoolean("presence_auto_response_muted_enabled", v) }
+
+    /** Custom muted resident IM auto-response text. */
+    var autoResponseMutedMessage: String
+        get() = sp.getString(
+            "presence_auto_response_muted_message",
+            app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+        ) ?: app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE
+        set(v) = sp.edit { putString("presence_auto_response_muted_message", v.take(500)) }
 
     /** Per-account client-side Animation Overrider (AO) sets & toggle. */
     fun loadAoProfile(

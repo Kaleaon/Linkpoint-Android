@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
+import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -52,6 +55,7 @@ import kotlin.math.roundToInt
  * directly accessible from the World HUD cockpit bar without duplicating movement, flight, hover,
  * or camera controls owned by the thumb-zone HUD and Cam bottom sheet.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickPrefsDrawer(
     host: ViewerHost,
@@ -77,6 +81,7 @@ fun QuickPrefsDrawer(
     val showHoverText by host.showHoverText.collectAsState()
     val showAvatarNameplates by host.showAvatarNameplates.collectAsState()
     val privacyShield by host.privacyShieldState.collectAsState()
+    val renderDebugFilter by host.renderDebugFilter.collectAsState()
     val presenceCfg by host.session.presenceConfig.collectAsState()
     val phototoolsSky by host.phototoolsSkyState.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
@@ -175,6 +180,14 @@ fun QuickPrefsDrawer(
                     )
                 }
             }
+            ThemedChip(
+                selected = presenceCfg.autoResponseEnabled,
+                onClick = { host.setAutoResponseEnabled(!presenceCfg.autoResponseEnabled) },
+                label = { Text("Auto-Response") },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("quick_prefs_presence_auto_response"),
+            )
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
@@ -443,6 +456,52 @@ fun QuickPrefsDrawer(
                 onCheckedChange = host::setShowAvatarNameplates,
                 modifier = Modifier.testTag("quick_prefs_avatar_nameplates"),
             )
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
+            ThemedSectionTitle(stringResource(R.string.world_beacons_highlights_section))
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_highlight_transparent_title),
+                summary = stringResource(R.string.world_highlight_transparent_summary),
+                checked = renderDebugFilter.highlightTransparent,
+                onCheckedChange = host::setHighlightTransparent,
+                modifier = Modifier.testTag("quick_prefs_highlight_transparent"),
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val beaconCategories = listOf(
+                    BeaconCategory.SCRIPTED to R.string.world_beacon_scripted,
+                    BeaconCategory.TOUCH_SCRIPTED to R.string.world_beacon_touch_scripted,
+                    BeaconCategory.PHYSICAL to R.string.world_beacon_physical,
+                    BeaconCategory.SOUND to R.string.world_beacon_sound,
+                    BeaconCategory.PARTICLE to R.string.world_beacon_particle,
+                    BeaconCategory.MEDIA to R.string.world_beacon_media,
+                )
+                for ((category, labelRes) in beaconCategories) {
+                    val enabled = renderDebugFilter.isBeaconCategoryEnabled(category)
+                    ThemedChip(
+                        selected = enabled,
+                        onClick = { host.setBeaconCategoryEnabled(category, !enabled) },
+                        label = { Text(stringResource(labelRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("quick_prefs_beacon_${category.name.lowercase()}"),
+                    )
+                }
+            }
+            if (renderDebugFilter.hasActiveDiagnosticOverlays) {
+                ThemedChip(
+                    selected = false,
+                    onClick = { host.clearDiagnosticOverlays() },
+                    label = { Text(stringResource(R.string.world_clear_overlays_chip)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("quick_prefs_clear_overlays"),
+                )
+            }
         }
     }
 }
