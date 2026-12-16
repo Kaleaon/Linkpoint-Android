@@ -118,6 +118,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -1447,7 +1448,7 @@ fun LoginScreen(host: ViewerHost) {
                         .fillMaxWidth()
                         .testTag("login_grid_selector"),
                 )
-                ExposedDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                ThemedExposedDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     for (g in presetGrids) {
                         ThemedDropdownMenuItem(
                             text = { Text(g.label) },
@@ -1774,7 +1775,7 @@ fun LoginScreen(host: ViewerHost) {
                             .fillMaxWidth()
                             .testTag("login_start_selector"),
                     )
-                    ExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
+                    ThemedExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
                         val isLastSelected = startSelectionKind == StartSelectionKind.LAST
                         ThemedDropdownMenuItem(
                             leadingIcon = {

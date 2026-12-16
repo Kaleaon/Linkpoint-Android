@@ -161,6 +161,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -5253,7 +5254,7 @@ fun GroupsScreen(host: ViewerHost) {
                                                         tint = if (selectedRoleFilter != null) cs.primary else cs.onSurfaceVariant,
                                                     )
                                                 }
-                                                DropdownMenu(
+                                                ThemedDropdownMenu(
                                                     expanded = roleFilterExpanded,
                                                     onDismissRequest = { roleFilterExpanded = false },
                                                 ) {
@@ -6099,7 +6100,7 @@ internal fun GroupChatSilencePreferenceRow(
                 tint = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
             )
         }
-        DropdownMenu(
+        ThemedDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
@@ -6247,7 +6248,7 @@ internal fun GroupMemberCard(
                         contentDescription = stringResource(R.string.group_member_actions_cd),
                     )
                 }
-                DropdownMenu(
+                ThemedDropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
@@ -6453,7 +6454,7 @@ private fun PostGroupNoticeDialog(
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.group_post_notice_pick_attachment))
                     }
-                    DropdownMenu(
+                    ThemedDropdownMenu(
                         expanded = pickerExpanded,
                         onDismissRequest = { pickerExpanded = false },
                     ) {
@@ -6594,7 +6595,7 @@ private fun InviteGroupMemberDialog(
                     ThemedButton(onClick = { roleMenuExpanded = true }, variant = ThemedButtonVariant.OUTLINED) {
                         Text(selectedRoleLabel)
                     }
-                    DropdownMenu(
+                    ThemedDropdownMenu(
                         expanded = roleMenuExpanded,
                         onDismissRequest = { roleMenuExpanded = false },
                     ) {

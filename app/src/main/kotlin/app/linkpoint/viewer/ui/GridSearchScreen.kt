@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -647,7 +648,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("grid_search_category_chip"),
                             )
-                            DropdownMenu(
+                            ThemedDropdownMenu(
                                 expanded = categoryMenuOpen,
                                 onDismissRequest = { categoryMenuOpen = false },
                             ) {

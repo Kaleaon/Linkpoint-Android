@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -241,12 +239,9 @@ fun LinkifiedMessageText(
             overflow = overflow,
         )
 
-        DropdownMenu(
+        ThemedDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
-            containerColor = cs.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.small,
-            border = BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.1f)),
             modifier = Modifier.testTag("chat_link_copy_menu"),
         ) {
             if (parsed.links.size == 1) {

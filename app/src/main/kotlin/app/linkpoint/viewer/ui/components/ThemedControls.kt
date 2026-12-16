@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -25,7 +27,10 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBoxScope
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -64,6 +69,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -72,15 +80,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.PopupProperties
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
@@ -942,6 +953,116 @@ fun ThemedFilledTonalIconButton(
             content = content,
         )
     }
+}
+
+/**
+ * Resolved container tokens applied by [ThemedDropdownMenu] and [ThemedExposedDropdownMenu].
+ *
+ * Consumes WCAG 2.2 AA contrast-verified [ResolvedLook] panel tokens so popup menus match
+ * sharp, beveled, framed, tonal, and translucent layout packs instead of default Material 3 chrome.
+ */
+internal data class ThemedDropdownContainerStyle(
+    val shape: Shape,
+    val containerColor: Color,
+    val tonalElevation: Dp,
+    val shadowElevation: Dp,
+    val border: BorderStroke?,
+)
+
+internal fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDropdownContainerStyle = ThemedDropdownContainerStyle(
+    shape = look.panelShape,
+    containerColor = look.panelSurface,
+    tonalElevation = 0.dp,
+    shadowElevation = if (look.elevatedChrome) look.cardElevation else 0.dp,
+    border = look.panelBorder,
+)
+
+/**
+ * Look-driven wrapper around Material 3 [DropdownMenu].
+ *
+ * Defaults [shape], [containerColor], [border], [tonalElevation], and [shadowElevation] from
+ * [LocalLinkpointLook] so popup menus inherit the active layout pack's corner profile,
+ * contrast-verified border, surface color, and pack-conditional shadow.
+ */
+@Composable
+fun ThemedDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    offset: DpOffset = DpOffset(0.dp, 0.dp),
+    scrollState: ScrollState = rememberScrollState(),
+    properties: PopupProperties = PopupProperties(focusable = true),
+    shape: Shape = LocalLinkpointLook.current.panelShape,
+    containerColor: Color = LocalLinkpointLook.current.panelSurface,
+    tonalElevation: Dp = 0.dp,
+    shadowElevation: Dp = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).shadowElevation,
+    border: BorderStroke? = LocalLinkpointLook.current.panelBorder,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier.onPreviewKeyEvent { keyEvent ->
+            if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, properties.dismissOnBackPress)) {
+                onDismissRequest()
+                true
+            } else {
+                false
+            }
+        },
+        offset = offset,
+        scrollState = scrollState,
+        properties = properties,
+        shape = shape,
+        containerColor = containerColor,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        border = border,
+        content = content,
+    )
+}
+
+/**
+ * Look-driven wrapper around Material 3 [ExposedDropdownMenuBoxScope.ExposedDropdownMenu].
+ *
+ * Applies the same [LocalLinkpointLook] panel shape, surface, border, and elevation tokens as
+ * [ThemedDropdownMenu] so exposed dropdown popups match their styled trigger fields.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
+    matchTextFieldWidth: Boolean = true,
+    shape: Shape = LocalLinkpointLook.current.panelShape,
+    containerColor: Color = LocalLinkpointLook.current.panelSurface,
+    tonalElevation: Dp = 0.dp,
+    shadowElevation: Dp = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).shadowElevation,
+    border: BorderStroke? = LocalLinkpointLook.current.panelBorder,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ExposedDropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier.onPreviewKeyEvent { keyEvent ->
+            if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
+                onDismissRequest()
+                true
+            } else {
+                false
+            }
+        },
+        scrollState = scrollState,
+        matchTextFieldWidth = matchTextFieldWidth,
+        shape = shape,
+        containerColor = containerColor,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        border = border,
+        content = content,
+    )
 }
 
 /**
