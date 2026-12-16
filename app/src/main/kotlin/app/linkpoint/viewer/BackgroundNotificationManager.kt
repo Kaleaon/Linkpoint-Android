@@ -26,6 +26,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import app.linkpoint.core.ChatSessionScope
+import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -39,18 +40,13 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
-import app.linkpoint.core.net.AutoReconnectState
-import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.notifications.ChatDirectReply
 import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -394,6 +390,8 @@ internal data class UnreadLine(
     val entryKey: String? = null,
     val senderName: String? = null,
     val outgoing: Boolean = false,
+    val queued: Boolean = false,
+    val queuedClientId: String? = null,
 )
 
 /** Immutable snapshot of a conversation's unread state ready for `InboxStyle` or `MessagingStyle` rendering. */
@@ -519,6 +517,8 @@ internal class UnreadNotificationStore(
         senderName: String,
         text: String,
         timestampMs: Long,
+        queued: Boolean = false,
+        queuedClientId: String? = null,
     ): UnreadConversationSnapshot? {
         val convo = conversations[conversationKey] ?: return null
         val cleanText = text.trim().take(MAX_LINE_LENGTH)
@@ -531,12 +531,56 @@ internal class UnreadNotificationStore(
                 timestampMs = timestampMs,
                 senderName = cleanSender,
                 outgoing = true,
+                queued = queued,
+                queuedClientId = if (queued) queuedClientId else null,
             ),
         )
         while (convo.lines.size > MAX_INBOX_LINES) {
             convo.lines.removeFirst()
         }
         return convo.toSnapshot()
+    }
+
+    /**
+     * Marks a previously queued outgoing reply matching [clientId] as sent in place, preserving
+     * surrounding conversation history. Returns the updated snapshot if the entry was found.
+     */
+    @Synchronized
+    fun markQueuedOutgoingReplySent(
+        conversationKey: String,
+        clientId: String,
+        timestampMs: Long,
+    ): UnreadConversationSnapshot? {
+        val convo = conversations[conversationKey] ?: return null
+        val idx = convo.lines.indexOfFirst { it.queued && it.queuedClientId == clientId }
+        if (idx < 0) return null
+        val existing = convo.lines[idx]
+        convo.lines[idx] = existing.copy(
+            timestampMs = timestampMs,
+            queued = false,
+            queuedClientId = null,
+        )
+        return convo.toSnapshot()
+    }
+
+    /**
+     * Removes a queued outgoing reply matching [clientId] from [conversationKey]. Returns
+     * `notificationId to null` if the conversation became empty, `null to snapshot` if lines
+     * remain, or `null to null` if no matching line was found.
+     */
+    @Synchronized
+    fun removeQueuedOutgoingReply(
+        conversationKey: String,
+        clientId: String,
+    ): Pair<Int?, UnreadConversationSnapshot?> {
+        val convo = conversations[conversationKey] ?: return null to null
+        val removed = convo.lines.removeAll { it.queued && it.queuedClientId == clientId }
+        if (!removed) return null to null
+        if (convo.lines.isEmpty()) {
+            conversations.remove(conversationKey)
+            return convo.notificationId to null
+        }
+        return null to convo.toSnapshot()
     }
 
     /**
@@ -857,7 +901,12 @@ internal interface BackgroundNotificationPoster {
     fun cancel(notificationId: Int)
     fun activeBubbleNotificationIds(): Set<Int> = emptySet()
     fun postDirectReplySent(request: DirectReplyRequest, senderName: String, timestampMs: Long) = Unit
-    fun postDirectReplyQueued(request: DirectReplyRequest, senderName: String, timestampMs: Long) = Unit
+    fun postDirectReplyQueued(
+        request: DirectReplyRequest,
+        senderName: String,
+        timestampMs: Long,
+        snapshot: UnreadConversationSnapshot? = null,
+    ) = Unit
     fun postDirectReplyDisconnected(request: DirectReplyRequest) = Unit
     fun postDirectReplyStaleSession(request: DirectReplyRequest) = Unit
 }
@@ -1091,10 +1140,22 @@ internal class AndroidBackgroundNotificationPoster(
         }
 
         val activeChannelId = activeChannelId(snapshot.channel)
+        val hasQueuedOutgoing = snapshot.messages.any { it.queued }
+        val latestMessage = snapshot.messages.lastOrNull()
+        val queuedStatus = if (hasQueuedOutgoing) {
+            localized.getString(R.string.notif_direct_reply_queued_status)
+        } else {
+            null
+        }
+        val contentText = if (latestMessage != null && latestMessage.queued && queuedStatus != null) {
+            localized.getString(R.string.notif_direct_reply_queued_message, latestMessage.text, queuedStatus)
+        } else {
+            snapshot.latestLine
+        }
         val builder = NotificationCompat.Builder(localized, activeChannelId)
             .setSmallIcon(icon)
             .setContentTitle(snapshot.title)
-            .setContentText(snapshot.latestLine)
+            .setContentText(contentText)
             .setStyle(style)
             .setNumber(snapshot.totalUnreadCount)
             .setWhen(snapshot.latestTimestampMs)
@@ -1105,6 +1166,9 @@ internal class AndroidBackgroundNotificationPoster(
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+        if (queuedStatus != null) {
+            builder.setSubText(queuedStatus)
+        }
 
         if (bubbleSpec != null && conversationIcon != null) {
             val bubbleIntent = buildBubblePendingIntent(bubbleSpec)
@@ -1206,26 +1270,70 @@ internal class AndroidBackgroundNotificationPoster(
         safeNotify(nm, request.notificationId, builder.build())
     }
 
-    override fun postDirectReplyQueued(request: DirectReplyRequest, senderName: String, timestampMs: Long) {
+    override fun postDirectReplyQueued(
+        request: DirectReplyRequest,
+        senderName: String,
+        timestampMs: Long,
+        snapshot: UnreadConversationSnapshot?,
+    ) {
         if (!canPostNotifications()) return
         ensureChannelsRegistered()
         val localized = LocalizedContextProvider.wrap(context)
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
 
-        val pendingIntent = buildContentIntent(request.notificationId, request.target.toDeepLink())
+        val pendingIntent = buildContentIntent(
+            request.notificationId,
+            snapshot?.deepLink ?: request.target.toDeepLink(),
+        )
         val selfPerson = Person.Builder()
             .setName(senderName.ifBlank { resolveSelfReplyLabel(localized) })
             .build()
         val isGroup = request.target is DirectReplyTarget.GroupChat
-        val conversationTitle = request.target.resolveConversationTitle(localized)
+        val conversationTitle = snapshot?.title ?: request.target.resolveConversationTitle(localized)
         val queuedStatus = localized.getString(R.string.notif_direct_reply_queued_status)
         val queuedMessage = localized.getString(R.string.notif_direct_reply_queued_message, request.replyText, queuedStatus)
-        val style = NotificationCompat.MessagingStyle(selfPerson)
-            .setConversationTitle(conversationTitle)
-            .setGroupConversation(isGroup)
-            .addMessage(queuedMessage, timestampMs, selfPerson)
 
-        val targetChannelId = activeChannelId(request.target.toNotificationChannel())
+        val bubbleSpec = snapshot?.let {
+            ConversationBubblePolicy.resolve(
+                snapshot = it,
+                bubblesEnabled = isChatBubblesEnabled(),
+                sdkInt = sdkIntProvider(),
+            )
+        } ?: ConversationBubblePolicy.resolveForDirectReply(
+            target = request.target,
+            bubblesEnabled = isChatBubblesEnabled(),
+            sdkInt = sdkIntProvider(),
+        )
+        val conversationIcon = bubbleSpec?.let { createConversationIcon(it.shortcutId, it.displayTitle) }
+        val conversationPerson = if (bubbleSpec != null && conversationIcon != null) {
+            Person.Builder()
+                .setName(bubbleSpec.displayTitle)
+                .setKey(bubbleSpec.shortcutId)
+                .setIcon(conversationIcon)
+                .setImportant(true)
+                .build()
+        } else {
+            null
+        }
+        if (bubbleSpec != null && conversationPerson != null && conversationIcon != null) {
+            pushConversationShortcut(bubbleSpec, conversationPerson, conversationIcon)
+        }
+
+        val style = if (snapshot != null && snapshot.messages.isNotEmpty()) {
+            buildMessagingStyle(
+                localized = localized,
+                snapshot = snapshot,
+                isGroup = isGroup,
+                conversationPerson = conversationPerson,
+            )
+        } else {
+            NotificationCompat.MessagingStyle(selfPerson)
+                .setConversationTitle(conversationTitle)
+                .setGroupConversation(isGroup)
+                .addMessage(queuedMessage, timestampMs, selfPerson)
+        }
+
+        val targetChannelId = activeChannelId(snapshot?.channel ?: request.target.toNotificationChannel())
         val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(conversationTitle)
@@ -1240,6 +1348,17 @@ internal class AndroidBackgroundNotificationPoster(
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+
+        if (bubbleSpec != null && conversationIcon != null) {
+            val bubbleIntent = buildBubblePendingIntent(bubbleSpec)
+            builder
+                .setShortcutId(bubbleSpec.shortcutId)
+                .setBubbleMetadata(
+                    NotificationCompat.BubbleMetadata.Builder(bubbleIntent, conversationIcon)
+                        .setDesiredHeight(bubbleSpec.desiredHeightDp)
+                        .build(),
+                )
+        }
 
         val queuedScope = request.sessionScope ?: sessionScopeProvider()
         ChatDirectReply.buildReplyAction(
@@ -1331,6 +1450,11 @@ internal class AndroidBackgroundNotificationPoster(
             .setConversationTitle(snapshot.title)
             .setGroupConversation(isGroup)
         if (snapshot.messages.isNotEmpty()) {
+            val queuedStatus = if (snapshot.messages.any { it.queued }) {
+                localized.getString(R.string.notif_direct_reply_queued_status)
+            } else {
+                null
+            }
             for (msg in snapshot.messages) {
                 val person = if (msg.outgoing) {
                     selfPerson
@@ -1341,7 +1465,12 @@ internal class AndroidBackgroundNotificationPoster(
                         .setName(msg.senderName?.takeIf { it.isNotBlank() } ?: snapshot.title)
                         .build()
                 }
-                style.addMessage(msg.text, msg.timestampMs, person)
+                val messageText = if (msg.queued && queuedStatus != null) {
+                    localized.getString(R.string.notif_direct_reply_queued_message, msg.text, queuedStatus)
+                } else {
+                    msg.text
+                }
+                style.addMessage(messageText, msg.timestampMs, person)
             }
         } else {
             val sender = conversationPerson ?: Person.Builder().setName(snapshot.title).build()
@@ -1620,33 +1749,7 @@ class BackgroundNotificationManager internal constructor(
     private val notifyRadarAlerts: StateFlow<Boolean> = MutableStateFlow(false),
     private val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
     private val mutedIdsProvider: () -> Set<UUID> = { session.mutedIds.value },
-    private val autoReconnectState: StateFlow<AutoReconnectState> = MutableStateFlow(AutoReconnectState.Idle),
     private val sessionStateFlow: StateFlow<ConnectionState> = session.state,
-    private val willAutoReconnect: () -> Boolean = { false },
-    private val resolvePeerIdForSession: (UUID) -> UUID? = { sessionId ->
-        val chat = session.chat.value
-        chat.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sessionId && !it.outgoing }?.fromId
-            ?: chat.lastOrNull { it.kind == ChatKind.IM && it.sessionId == sessionId }?.fromId
-    },
-    private val sendPrivateIm: (peerId: UUID, text: String, peerName: String?) -> Unit = { peerId, text, peerName ->
-        session.sendInstantMessage(peerId, text, peerName = peerName)
-    },
-    private val sendGroupChat: (groupId: UUID, text: String) -> Unit = { groupId, text ->
-        session.sendGroupChat(groupId, text)
-    },
-    private val markImRead: (peerId: UUID, sessionId: UUID?) -> Unit = { peerId, sessionId ->
-        val computedSessionId = session.selfId?.let { Messages.imSessionId(it, peerId) }
-        val primarySessionId = sessionId ?: computedSessionId ?: peerId
-        session.markImSessionRead(primarySessionId)
-        if (computedSessionId != null && computedSessionId != primarySessionId) {
-            session.markImSessionRead(computedSessionId)
-        }
-    },
-    private val markGroupRead: (groupId: UUID) -> Unit = { groupId ->
-        session.markGroupChatRead(groupId)
-    },
-    private val pendingReplyTtlMs: Long = PENDING_DIRECT_REPLY_TTL_MS,
-    private val maxPendingReplies: Int = MAX_PENDING_DIRECT_REPLIES,
 ) {
     constructor(
         context: Context,
@@ -1665,8 +1768,6 @@ class BackgroundNotificationManager internal constructor(
         notifyRadarAlerts: StateFlow<Boolean> = MutableStateFlow(false),
         keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
         sessionScopeProvider: () -> ChatSessionScope? = { null },
-        autoReconnectState: StateFlow<AutoReconnectState> = MutableStateFlow(AutoReconnectState.Idle),
-        willAutoReconnect: () -> Boolean = { false },
     ) : this(
         session = session,
         scope = scope,
@@ -1686,11 +1787,10 @@ class BackgroundNotificationManager internal constructor(
         notifyChatBubbles = notifyChatBubbles,
         notifyRadarAlerts = notifyRadarAlerts,
         keywordMatcherProvider = keywordMatcherProvider,
-        autoReconnectState = autoReconnectState,
-        willAutoReconnect = willAutoReconnect,
     )
 
-    private data class PendingDirectReply(
+    private data class TrackedQueuedDirectReply(
+        val clientId: String,
         val request: DirectReplyRequest,
         val senderName: String,
         val enqueuedAtMs: Long,
@@ -1699,8 +1799,7 @@ class BackgroundNotificationManager internal constructor(
     private val seenWorldAlertKeys = LinkedHashSet<String>()
     private val lastAlertTimeByConversation = HashMap<String, Long>()
     private val openBubbleConversationsByToken = LinkedHashMap<Any, String>()
-    private val pendingDirectReplies = ArrayDeque<PendingDirectReply>()
-    private var pendingReplyTtlJob: Job? = null
+    private val trackedQueuedReplies = LinkedHashMap<String, TrackedQueuedDirectReply>()
 
     @Volatile
     private var started = false
@@ -1760,7 +1859,7 @@ class BackgroundNotificationManager internal constructor(
         observeDialogs()
         observeScriptPermissions()
         observeNotifications()
-        observeConnectionForPendingReplies()
+        observeLogoutForTrackedReplies()
     }
 
     /**
@@ -1830,7 +1929,7 @@ class BackgroundNotificationManager internal constructor(
             lastAlertTimeByConversation.clear()
         }
         if (clearPendingReplies) {
-            clearPendingDirectReplies()
+            clearTrackedDirectReplies()
         }
     }
 
@@ -1891,69 +1990,29 @@ class BackgroundNotificationManager internal constructor(
         return true
     }
 
+    /** Clears all tracked queued direct replies silently without posting disconnected error alerts (e.g. on logout). */
+    fun clearTrackedDirectReplies() {
+        synchronized(trackedQueuedReplies) {
+            trackedQueuedReplies.clear()
+        }
+    }
+
     /**
-     * Buffers an inline direct reply in a bounded FIFO queue while the session is reconnecting,
-     * re-posting the conversation notification silently so Android clears the inline reply spinner
-     * immediately. Evicts the oldest entry with a failure alert if the queue exceeds [maxPendingReplies].
+     * Atomically extracts tracked direct replies matching [clientIds] (drained from
+     * `ViewerHost.outboundChatQueue`), executes [cleanup] (such as clearing all existing
+     * background notifications), and then posts disconnected failure alerts for each extracted
+     * reply so the alerts are not immediately cancelled by [cleanup].
      */
-    fun enqueuePendingDirectReply(
-        request: DirectReplyRequest,
-        senderName: String = "You",
-        enqueuedAtMs: Long = clock(),
+    fun failTrackedDirectRepliesAfter(
+        clientIds: Collection<String>,
+        cleanup: () -> Unit,
     ) {
-        val resolvedRequest = resolvePeerIdBeforeQueue(request)
-        val evicted = mutableListOf<PendingDirectReply>()
-        synchronized(pendingDirectReplies) {
-            while (pendingDirectReplies.size >= maxPendingReplies) {
-                evicted += pendingDirectReplies.removeFirst()
+        val failed = synchronized(trackedQueuedReplies) {
+            val matched = mutableListOf<TrackedQueuedDirectReply>()
+            for (id in clientIds) {
+                trackedQueuedReplies.remove(id)?.let { matched += it }
             }
-            pendingDirectReplies.addLast(
-                PendingDirectReply(
-                    request = resolvedRequest,
-                    senderName = senderName,
-                    enqueuedAtMs = enqueuedAtMs,
-                ),
-            )
-        }
-        for (dropped in evicted) {
-            onDirectReplyDisconnected(dropped.request)
-        }
-        findConversationSnapshot(resolvedRequest.target)?.let { snapshot ->
-            poster.postConversation(snapshot, onlyAlertOnce = true)
-        }
-        if (sessionStateFlow.value == ConnectionState.CONNECTED) {
-            flushPendingDirectReplies()
-        } else {
-            schedulePendingReplyTtlCheck()
-        }
-    }
-
-    /** Clears all queued direct replies silently without posting disconnected error alerts (e.g. on logout). */
-    fun clearPendingDirectReplies() {
-        synchronized(pendingDirectReplies) {
-            pendingDirectReplies.clear()
-            pendingReplyTtlJob?.cancel()
-            pendingReplyTtlJob = null
-        }
-    }
-
-    /** Drains all queued direct replies and posts disconnected failure alerts for each one. */
-    fun failAllPendingDirectReplies() {
-        failPendingDirectRepliesAfter {}
-    }
-
-    /**
-     * Atomically drains any queued direct replies, executes [cleanup] (such as clearing all
-     * existing background notifications), and then posts disconnected failure alerts for the
-     * drained replies so alerts are not immediately cancelled by [cleanup].
-     */
-    fun failPendingDirectRepliesAfter(cleanup: () -> Unit) {
-        val failed = synchronized(pendingDirectReplies) {
-            pendingReplyTtlJob?.cancel()
-            pendingReplyTtlJob = null
-            val drained = pendingDirectReplies.toList()
-            pendingDirectReplies.clear()
-            drained
+            matched
         }
         cleanup()
         for (entry in failed) {
@@ -1961,151 +2020,113 @@ class BackgroundNotificationManager internal constructor(
         }
     }
 
-    internal fun pendingDirectReplyCount(): Int = synchronized(pendingDirectReplies) {
-        pendingDirectReplies.size
-    }
+    /**
+     * Reconciles an [OutboundChatFlushReport] from `ViewerHost.flushOutboundChatQueueOnConnect`
+     * against notification-originated queued replies:
+     * - [OutboundChatFlushReport.sentIds]: updates the queued line to sent and refreshes the notification.
+     * - [OutboundChatFlushReport.failedIds] / [OutboundChatFlushReport.expiredIds]: posts a disconnected failure alert.
+     * - [OutboundChatFlushReport.discardedScopeMismatchIds]: posts a stale-session alert.
+     */
+    fun onOutboundChatFlushed(
+        report: OutboundChatFlushReport,
+        timestampMs: Long = clock(),
+    ) {
+        val sentEntries = removeTrackedReplies(report.sentIds)
+        val failedEntries = removeTrackedReplies(report.failedIds) + removeTrackedReplies(report.expiredIds)
+        val staleEntries = removeTrackedReplies(report.discardedScopeMismatchIds)
+        val _ = removeTrackedReplies(report.discardedRegionMismatchIds)
 
-    internal fun flushPendingDirectReplies() {
-        val toFlush = synchronized(pendingDirectReplies) {
-            pendingReplyTtlJob?.cancel()
-            pendingReplyTtlJob = null
-            if (pendingDirectReplies.isEmpty()) return
-            val drained = pendingDirectReplies.toList()
-            pendingDirectReplies.clear()
-            drained
-        }
-        val nowMs = clock()
-        for (index in toFlush.indices) {
-            val entry = toFlush[index]
-            if (nowMs - entry.enqueuedAtMs >= pendingReplyTtlMs) {
-                onDirectReplyDisconnected(entry.request)
-                continue
-            }
-            val sendResult = try {
-                when (val target = entry.request.target) {
-                    is DirectReplyTarget.PrivateIm -> {
-                        val resolvedPeerId = target.peerId
-                            ?: target.sessionId?.let(resolvePeerIdForSession)
-                        if (resolvedPeerId == null) {
-                            onDirectReplyDisconnected(entry.request)
-                            continue
-                        }
-                        sendPrivateIm(resolvedPeerId, entry.request.replyText, target.peerName.ifBlank { null })
-                        markImRead(resolvedPeerId, target.sessionId)
-                        true
-                    }
-
-                    is DirectReplyTarget.GroupChat -> {
-                        sendGroupChat(target.groupId, entry.request.replyText)
-                        markGroupRead(target.groupId)
-                        true
-                    }
-                }
-            } catch (_: IllegalStateException) {
-                false
-            }
-            if (sendResult) {
-                val handled = onDirectReplySent(
-                    request = entry.request,
-                    senderName = entry.senderName,
-                    timestampMs = nowMs,
-                )
-                if (!handled && !appInForeground.value) {
-                    poster.postDirectReplySent(
-                        request = entry.request,
+        for (entry in sentEntries) {
+            val key = findConversationKey(entry.request.target)
+            val updated = key?.let { store.markQueuedOutgoingReplySent(it, entry.clientId, timestampMs) }
+                ?: key?.let {
+                    store.recordOutgoingReply(
+                        conversationKey = it,
                         senderName = entry.senderName,
-                        timestampMs = nowMs,
+                        text = entry.request.replyText,
+                        timestampMs = timestampMs,
                     )
                 }
-            } else if (isReconnectInProgress()) {
-                val remaining = toFlush.subList(index, toFlush.size)
-                val evicted = mutableListOf<PendingDirectReply>()
-                synchronized(pendingDirectReplies) {
-                    for (i in remaining.indices.reversed()) {
-                        pendingDirectReplies.addFirst(remaining[i])
-                    }
-                    while (pendingDirectReplies.size > maxPendingReplies) {
-                        evicted += pendingDirectReplies.removeFirst()
-                    }
-                }
-                for (dropped in evicted) {
-                    onDirectReplyDisconnected(dropped.request)
-                }
-                schedulePendingReplyTtlCheck()
-                break
-            } else {
-                onDirectReplyDisconnected(entry.request)
+            if (updated != null) {
+                poster.postConversation(updated, onlyAlertOnce = true)
+                syncSummary()
+            } else if (!appInForeground.value) {
+                poster.postDirectReplySent(
+                    request = entry.request,
+                    senderName = entry.senderName,
+                    timestampMs = timestampMs,
+                )
             }
         }
-    }
 
-    internal fun expireStalePendingDirectReplies() {
-        val nowMs = clock()
-        val expired = mutableListOf<PendingDirectReply>()
-        var hasRemaining = false
-        synchronized(pendingDirectReplies) {
-            val iterator = pendingDirectReplies.iterator()
-            while (iterator.hasNext()) {
-                val entry = iterator.next()
-                if (nowMs - entry.enqueuedAtMs >= pendingReplyTtlMs) {
-                    expired += entry
-                    iterator.remove()
-                }
-            }
-            hasRemaining = pendingDirectReplies.isNotEmpty()
-            if (!hasRemaining) {
-                pendingReplyTtlJob?.cancel()
-                pendingReplyTtlJob = null
-            }
-        }
-        for (entry in expired) {
+        for (entry in failedEntries) {
+            removeQueuedLineFromStore(entry.request.target, entry.clientId, repostIfRemaining = false)
             onDirectReplyDisconnected(entry.request)
         }
-        if (hasRemaining) {
-            schedulePendingReplyTtlCheck()
+
+        for (entry in staleEntries) {
+            removeQueuedLineFromStore(entry.request.target, entry.clientId, repostIfRemaining = false)
+            onDirectReplyStaleSession(entry.request)
         }
     }
 
-    private fun schedulePendingReplyTtlCheck() {
-        val delayMs = synchronized(pendingDirectReplies) {
-            pendingReplyTtlJob?.cancel()
-            val oldest = pendingDirectReplies.firstOrNull()
-            if (oldest == null) {
-                pendingReplyTtlJob = null
-                return
-            }
-            (pendingReplyTtlMs - (clock() - oldest.enqueuedAtMs)).coerceAtLeast(1L)
-        }
-        val job = scope.launch {
-            delay(delayMs)
-            expireStalePendingDirectReplies()
-        }
-        synchronized(pendingDirectReplies) {
-            if (pendingDirectReplies.isEmpty()) {
-                job.cancel()
-                pendingReplyTtlJob = null
-            } else {
-                pendingReplyTtlJob = job
-            }
+    /**
+     * Called when a queued entry in `ViewerHost.outboundChatQueue` is cancelled by the user
+     * (e.g. tapping cancel in `ChatScreen`). Removes pending notification tracking cleanly so no
+     * false failure alert appears later.
+     */
+    fun onQueuedDirectReplyCancelled(clientId: String) {
+        val removed = synchronized(trackedQueuedReplies) {
+            trackedQueuedReplies.remove(clientId)
+        } ?: return
+        removeQueuedLineFromStore(removed.request.target, clientId, repostIfRemaining = true)
+    }
+
+    /**
+     * Called when scheduled TTL pruning removes expired entries from `ViewerHost.outboundChatQueue`.
+     * Posts a disconnected failure alert for each notification-originated reply that expired.
+     */
+    fun onQueuedDirectRepliesExpired(clientIds: Collection<String>) {
+        val expired = removeTrackedReplies(clientIds)
+        for (entry in expired) {
+            removeQueuedLineFromStore(entry.request.target, entry.clientId, repostIfRemaining = false)
+            onDirectReplyDisconnected(entry.request)
         }
     }
 
-    private fun isReconnectInProgress(): Boolean {
-        val state = sessionStateFlow.value
-        return state == ConnectionState.RECONNECTING ||
-            state == ConnectionState.CONNECTING ||
-            autoReconnectState.value.isActive
+    internal fun trackedQueuedReplyCount(): Int = synchronized(trackedQueuedReplies) {
+        trackedQueuedReplies.size
     }
 
-    private fun resolvePeerIdBeforeQueue(request: DirectReplyRequest): DirectReplyRequest {
-        val target = request.target
-        if (target is DirectReplyTarget.PrivateIm && target.peerId == null) {
-            val resolvedPeerId = target.sessionId?.let(resolvePeerIdForSession)
-            if (resolvedPeerId != null) {
-                return request.copy(target = target.copy(peerId = resolvedPeerId))
+    private fun removeTrackedReplies(clientIds: Collection<String>): List<TrackedQueuedDirectReply> {
+        if (clientIds.isEmpty()) return emptyList()
+        return synchronized(trackedQueuedReplies) {
+            val matched = mutableListOf<TrackedQueuedDirectReply>()
+            for (id in clientIds) {
+                trackedQueuedReplies.remove(id)?.let { matched += it }
             }
+            matched
         }
-        return request
+    }
+
+    private fun removeQueuedLineFromStore(
+        target: DirectReplyTarget,
+        clientId: String,
+        repostIfRemaining: Boolean,
+    ) {
+        val key = findConversationKey(target) ?: return
+        val (cancelledId, remainingSnapshot) = store.removeQueuedOutgoingReply(key, clientId)
+        if (cancelledId != null) {
+            if (repostIfRemaining) {
+                poster.cancel(cancelledId)
+            }
+            syncSummary()
+        } else if (remainingSnapshot != null) {
+            if (repostIfRemaining) {
+                poster.postConversation(remainingSnapshot, onlyAlertOnce = true)
+            }
+            syncSummary()
+        }
     }
 
     private fun findConversationKey(target: DirectReplyTarget): String? {
@@ -2118,34 +2139,47 @@ class BackgroundNotificationManager internal constructor(
         return primary
     }
 
-    private fun findConversationSnapshot(target: DirectReplyTarget): UnreadConversationSnapshot? {
-        val key = findConversationKey(target) ?: return null
-        return store.snapshotFor(key)
-    }
-
     /**
-     * Records a queued inline direct reply (clearing unread counts for the conversation) and posts
-     * a silent queued-confirmation notification so Android clears the inline reply spinner.
+     * Registers a notification-originated entry queued in `ViewerHost.outboundChatQueue`, appends
+     * it to the conversation snapshot with queued status (preserving prior unread history), and
+     * re-posts the notification silently so Android clears the inline reply spinner.
      */
     fun onDirectReplyQueued(
         request: DirectReplyRequest,
         senderName: String,
         timestampMs: Long = clock(),
+        clientId: String? = null,
     ) {
+        if (clientId != null) {
+            synchronized(trackedQueuedReplies) {
+                trackedQueuedReplies[clientId] = TrackedQueuedDirectReply(
+                    clientId = clientId,
+                    request = request,
+                    senderName = senderName,
+                    enqueuedAtMs = timestampMs,
+                )
+            }
+        }
         val key = findConversationKey(request.target)
-        if (key != null) {
-            val _ = store.recordOutgoingReply(
+        val updatedSnapshot = if (key != null) {
+            val snapshot = store.recordOutgoingReply(
                 conversationKey = key,
                 senderName = senderName,
                 text = request.replyText,
                 timestampMs = timestampMs,
+                queued = true,
+                queuedClientId = clientId,
             )
             syncSummary()
+            snapshot
+        } else {
+            null
         }
         poster.postDirectReplyQueued(
             request = request,
             senderName = senderName,
             timestampMs = timestampMs,
+            snapshot = updatedSnapshot,
         )
     }
 
@@ -2731,20 +2765,11 @@ class BackgroundNotificationManager internal constructor(
         }
     }
 
-    private fun observeConnectionForPendingReplies() {
+    private fun observeLogoutForTrackedReplies() {
         scope.launch {
-            combine(sessionStateFlow, autoReconnectState) { state, reconnect ->
-                state to reconnect
-            }.collect { (state, reconnect) ->
-                when {
-                    state == ConnectionState.CONNECTED -> flushPendingDirectReplies()
-
-                    state == ConnectionState.LOGGING_OUT -> clearPendingDirectReplies()
-
-                    reconnect is AutoReconnectState.Exhausted -> failAllPendingDirectReplies()
-
-                    state == ConnectionState.DISCONNECTED && !reconnect.isActive && !willAutoReconnect() ->
-                        failAllPendingDirectReplies()
+            sessionStateFlow.collect { state ->
+                if (state == ConnectionState.LOGGING_OUT) {
+                    clearTrackedDirectReplies()
                 }
             }
         }
@@ -2753,8 +2778,6 @@ class BackgroundNotificationManager internal constructor(
     companion object {
         const val GROUP_KEY_MESSAGES = "linkpoint_messages"
         const val DEFAULT_ALERT_COOLDOWN_MS = 5_000L
-        const val MAX_PENDING_DIRECT_REPLIES = 16
-        const val PENDING_DIRECT_REPLY_TTL_MS = 60_000L
 
         /** Legacy camelCase channel IDs from the retired parallel chat notification manager. */
         val RETIRED_LEGACY_CHANNEL_IDS: List<String> = listOf(

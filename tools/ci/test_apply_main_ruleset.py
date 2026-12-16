@@ -303,13 +303,9 @@ else:
             self.assertIn(f"pull_request.{flag} must be true", result.stderr)
 
     def test_verify_effective_fails_when_merge_queue_parameter_drifts(self) -> None:
-        expected_mq = next(
-            r for r in _build_matching_effective_rules() if r["type"] == "merge_queue"
-        )["parameters"]
-        drifted_merge_method = "SQUASH" if expected_mq["merge_method"] == "MERGE" else "MERGE"
         mutations = {
             "grouping_strategy": "HEADGREEN",
-            "merge_method": drifted_merge_method,
+            "merge_method": "SQUASH",
             "check_response_timeout_minutes": 30,
             "max_entries_to_build": 3,
             "max_entries_to_merge": 10,
@@ -340,10 +336,9 @@ else:
     def test_verify_effective_fails_when_merge_queue_parameters_split_across_rules(self) -> None:
         payload = _build_matching_effective_rules()
         mq_rule = next(r for r in payload if r["type"] == "merge_queue")
-        drifted_merge_method = "SQUASH" if mq_rule["parameters"]["merge_method"] == "MERGE" else "MERGE"
         second_mq = copy.deepcopy(mq_rule)
         mq_rule["parameters"]["grouping_strategy"] = "HEADGREEN"
-        second_mq["parameters"]["merge_method"] = drifted_merge_method
+        second_mq["parameters"]["merge_method"] = "SQUASH"
         payload.append(second_mq)
         result, _ = self._run_verify_effective(payload)
         self.assertEqual(result.returncode, 1)
@@ -351,8 +346,6 @@ else:
 
     def test_verify_effective_passes_with_additional_org_pr_and_merge_queue_rules(self) -> None:
         payload = _build_matching_effective_rules()
-        expected_mq = next(r for r in payload if r["type"] == "merge_queue")["parameters"]
-        drifted_merge_method = "SQUASH" if expected_mq["merge_method"] == "MERGE" else "MERGE"
         payload.extend(
             [
                 {
@@ -373,7 +366,7 @@ else:
                     "ruleset_source_type": "Organization",
                     "parameters": {
                         "grouping_strategy": "HEADGREEN",
-                        "merge_method": drifted_merge_method,
+                        "merge_method": "SQUASH",
                     },
                 },
                 {

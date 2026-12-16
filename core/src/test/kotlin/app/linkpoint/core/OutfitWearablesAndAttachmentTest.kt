@@ -3989,7 +3989,7 @@ class OutfitWearablesAndAttachmentTest {
                     }
                 }
 
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim).copy(inventorySkeleton = skeletonFolders()))
                 val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
                 val _ = withTimeout(5_000L) {
@@ -4141,7 +4141,7 @@ class OutfitWearablesAndAttachmentTest {
                     )
                 }
 
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(
                     buildLogin(sim).copy(
                         inventorySkeleton = skeletonFolders(),
@@ -4243,7 +4243,7 @@ class OutfitWearablesAndAttachmentTest {
                     }
                 }
 
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim).copy(inventorySkeleton = skeletonFolders()))
                 val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
                 val _ = withTimeout(5_000L) {
