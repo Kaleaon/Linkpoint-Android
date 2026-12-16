@@ -103,6 +103,8 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderNumericInputConfig
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
@@ -692,34 +694,40 @@ fun OutfitsAppearanceScreen(
     var focusShapeSlotNonce by remember { mutableIntStateOf(0) }
     var showLayerManager by rememberSaveable { mutableStateOf(false) }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        when (activeSubView) {
-            "outfits" -> if (showLayerManager) {
-                PredictiveBackContentHost(
-                    enabled = true,
-                    onBack = { showLayerManager = false },
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    BomLayerManagerTab(
+    ResponsiveScreenContainer(
+        modifier = modifier.fillMaxSize(),
+        maxWidth = 840.dp,
+        contentModifier = Modifier.testTag("outfits_screen_content"),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            when (activeSubView) {
+                "outfits" -> if (showLayerManager) {
+                    PredictiveBackContentHost(
+                        enabled = true,
+                        onBack = { showLayerManager = false },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        BomLayerManagerTab(
+                            host = host,
+                            onBackToOutfits = { showLayerManager = false },
+                        )
+                    }
+                } else {
+                    OutfitsAndWornTab(
                         host = host,
-                        onBackToOutfits = { showLayerManager = false },
+                        onOpenBodyShape = {
+                            focusShapeSlotNonce++
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
+                        },
+                        onOpenLayerManager = { showLayerManager = true },
                     )
                 }
-            } else {
-                OutfitsAndWornTab(
+
+                else -> AppearanceEditorTab(
                     host = host,
-                    onOpenBodyShape = {
-                        focusShapeSlotNonce++
-                        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
-                    },
-                    onOpenLayerManager = { showLayerManager = true },
+                    focusShapeSlotNonce = focusShapeSlotNonce,
                 )
             }
-
-            else -> AppearanceEditorTab(
-                host = host,
-                focusShapeSlotNonce = focusShapeSlotNonce,
-            )
         }
     }
 }
@@ -874,8 +882,9 @@ private fun OutfitsAndWornTab(
     val hasDetachableAttachments = wornAttachments.isNotEmpty() || wornAttachmentIds.isNotEmpty()
     val isSearchActive = searchQuery.isNotBlank()
 
-    LazyColumn(
+    ResponsiveLazyColumn(
         modifier = Modifier.fillMaxSize(),
+        maxWidth = 840.dp,
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

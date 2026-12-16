@@ -342,8 +342,8 @@ fun SnapshotPreviewSheet(
     ) { headerFocusRequester, dismissOverlay ->
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .fillMaxWidth()
                 .accessibleOverlayPane(sheetTitle)
                 .testTag("snapshot_preview_sheet"),
             shape = LocalLinkpointLayout.current.topSheetShape(),

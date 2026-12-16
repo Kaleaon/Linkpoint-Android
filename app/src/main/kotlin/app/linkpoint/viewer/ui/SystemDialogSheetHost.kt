@@ -494,8 +494,8 @@ private fun SystemDialogSheetContainer(
 
     ThemedDockedSheetSurface(
         modifier = modifier
-            .fillMaxWidth()
             .widthIn(max = 560.dp)
+            .fillMaxWidth()
             .imePadding()
             .testTag("system_dialog_sheet_host"),
         accentColor = accent,

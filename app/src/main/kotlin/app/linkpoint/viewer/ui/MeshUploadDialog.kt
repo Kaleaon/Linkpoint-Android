@@ -1666,8 +1666,8 @@ fun AssetUploadScreen(
                     )
                 },
                 modifier = Modifier
-                    .fillMaxSize()
                     .widthIn(max = if (isWide) 1160.dp else 720.dp)
+                    .fillMaxSize()
                     .testTag("asset_upload_screen"),
             ) {
                 Column(

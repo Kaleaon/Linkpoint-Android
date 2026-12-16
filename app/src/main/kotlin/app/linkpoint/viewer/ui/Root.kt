@@ -99,6 +99,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
@@ -357,6 +361,7 @@ private fun Main(
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
+    var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
 
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
@@ -604,7 +609,43 @@ private fun Main(
                             canTeleportLandmark = session.rlva.canTeleportLandmark(),
                         )
                     }
-                Box(Modifier.fillMaxSize()) {
+                val teleportSession by session.teleportSession.collectAsState()
+                val currentDensity = LocalDensity.current
+                val currentWindowInfo = LocalWindowInfo.current
+                val currentPostureForKeys = LocalWindowPosture.current
+                val hasOpenModal = showAppearanceSheet ||
+                    showBalanceDialog ||
+                    profileTarget != null ||
+                    inventoryShareTarget != null ||
+                    abuseReportTarget != null ||
+                    teleportSession != null
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .onPreviewKeyEvent { keyEvent ->
+                            val widthDp = with(currentDensity) {
+                                currentWindowInfo.containerSize.width.toDp().value
+                            }
+                            val nonWorldSplitActive = currentDestination != NavDestination.WORLD &&
+                                resolveNonWorldSplitMode(widthDp, currentPostureForKeys) != SplitCockpitMode.NONE
+                            val persistentRadarMapVisible = nonWorldSplitActive &&
+                                !currentDestination.isDetailSplitDestination()
+                            if (shouldCyclePersistentPaneOnKeyEvent(
+                                    key = keyEvent.key,
+                                    type = keyEvent.type,
+                                    isCtrlPressed = keyEvent.isCtrlPressed,
+                                    textInputFocused = host.worldInput.textInputFocused,
+                                    hasOpenModal = hasOpenModal,
+                                    isPersistentRadarMapVisible = persistentRadarMapVisible,
+                                )
+                            ) {
+                                persistentSidePaneMode = persistentSidePaneMode.next()
+                                true
+                            } else {
+                                false
+                            }
+                        },
+                ) {
                     Column(Modifier.fillMaxSize()) {
                         if (showFavoritesBar) {
                             FavoritesBar(host = host)
@@ -833,101 +874,124 @@ private fun Main(
                                     }
                                 }
                             } else {
-                                Box(Modifier.fillMaxSize()) {
-                                    if (currentDestination != NavDestination.WORLD && mountWorldViewport) {
-                                        worldViewport(false, false, toggleZen) { destination = NavDestination.CHAT }
-                                    }
-                                    when (currentDestination) {
-                                        NavDestination.CHAT -> {
-                                            ChatScreen(host)
+                                val nonWorldSplitMode = if (currentDestination != NavDestination.WORLD) {
+                                    resolveNonWorldSplitMode(currentWindowWidthDp.value, currentPosture)
+                                } else {
+                                    SplitCockpitMode.NONE
+                                }
+                                val destinationBody: @Composable () -> Unit = {
+                                    Box(Modifier.fillMaxSize()) {
+                                        if (currentDestination != NavDestination.WORLD && mountWorldViewport) {
+                                            worldViewport(false, false, toggleZen) { destination = NavDestination.CHAT }
                                         }
-
-                                        NavDestination.FRIENDS -> {
-                                            PeopleHubScreen(host)
-                                        }
-
-                                        NavDestination.RADAR -> {
-                                            RadarScreen(host)
-                                        }
-
-                                        NavDestination.MAP -> {
-                                            MapScreen(host)
-                                        }
-
-                                        NavDestination.WORLD -> {
-                                            if (mountWorldViewport) {
-                                                worldViewport(true, isZen, toggleZen) { destination = NavDestination.CHAT }
+                                        when (currentDestination) {
+                                            NavDestination.CHAT -> {
+                                                ChatScreen(host)
                                             }
-                                            if (!isZen && canSplit && !splitCockpitEnabled) {
-                                                val isTabletopSplit = splitMode == SplitCockpitMode.TABLETOP
-                                                ThemedHudChip(
-                                                    label = stringResource(R.string.shell_root_split_cockpit_label),
-                                                    icon =
-                                                    if (isTabletopSplit) {
-                                                        Icons.Filled.KeyboardArrowUp
-                                                    } else {
-                                                        Icons.AutoMirrored.Filled.ViewSidebar
-                                                    },
-                                                    onClick = { splitCockpitEnabled = true },
-                                                    accessibilityLabel =
-                                                    stringResource(
+
+                                            NavDestination.FRIENDS -> {
+                                                PeopleHubScreen(host)
+                                            }
+
+                                            NavDestination.RADAR -> {
+                                                RadarScreen(host)
+                                            }
+
+                                            NavDestination.MAP -> {
+                                                MapScreen(host)
+                                            }
+
+                                            NavDestination.WORLD -> {
+                                                if (mountWorldViewport) {
+                                                    worldViewport(true, isZen, toggleZen) { destination = NavDestination.CHAT }
+                                                }
+                                                if (!isZen && canSplit && !splitCockpitEnabled) {
+                                                    val isTabletopSplit = splitMode == SplitCockpitMode.TABLETOP
+                                                    ThemedHudChip(
+                                                        label = stringResource(R.string.shell_root_split_cockpit_label),
+                                                        icon =
                                                         if (isTabletopSplit) {
-                                                            R.string.shell_root_open_bottom_cockpit
+                                                            Icons.Filled.KeyboardArrowUp
                                                         } else {
-                                                            R.string.shell_root_open_split_cockpit
+                                                            Icons.AutoMirrored.Filled.ViewSidebar
                                                         },
-                                                    ),
-                                                    modifier =
-                                                    Modifier
-                                                        .align(
+                                                        onClick = { splitCockpitEnabled = true },
+                                                        accessibilityLabel =
+                                                        stringResource(
                                                             if (isTabletopSplit) {
-                                                                Alignment.BottomCenter
+                                                                R.string.shell_root_open_bottom_cockpit
                                                             } else {
-                                                                Alignment.CenterEnd
+                                                                R.string.shell_root_open_split_cockpit
                                                             },
-                                                        )
-                                                        .padding(8.dp)
-                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                        .testTag("split_cockpit_expand"),
+                                                        ),
+                                                        modifier =
+                                                        Modifier
+                                                            .align(
+                                                                if (isTabletopSplit) {
+                                                                    Alignment.BottomCenter
+                                                                } else {
+                                                                    Alignment.CenterEnd
+                                                                },
+                                                            )
+                                                            .padding(8.dp)
+                                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                            .testTag("split_cockpit_expand"),
+                                                    )
+                                                }
+                                            }
+
+                                            NavDestination.INVENTORY -> {
+                                                InventoryScreen(host)
+                                            }
+
+                                            NavDestination.OUTFITS -> {
+                                                OutfitsAppearanceScreen(host)
+                                            }
+
+                                            NavDestination.OBJECTS -> {
+                                                Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+                                            }
+
+                                            NavDestination.PARCEL -> {
+                                                ParcelAdminScreen(host)
+                                            }
+
+                                            NavDestination.TRANSACTIONS -> {
+                                                TransactionsScreen(host)
+                                            }
+
+                                            NavDestination.MUTE_LIST -> {
+                                                BlockedListScreen(host)
+                                            }
+
+                                            NavDestination.MORE -> {
+                                                MoreScreen(
+                                                    host = host,
+                                                    returnDestination = returnDestination,
+                                                    onReturnToDestination = { target ->
+                                                        destination = target
+                                                        returnDestination = null
+                                                    },
                                                 )
                                             }
                                         }
-
-                                        NavDestination.INVENTORY -> {
-                                            InventoryScreen(host)
-                                        }
-
-                                        NavDestination.OUTFITS -> {
-                                            OutfitsAppearanceScreen(host)
-                                        }
-
-                                        NavDestination.OBJECTS -> {
-                                            Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
-                                        }
-
-                                        NavDestination.PARCEL -> {
-                                            ParcelAdminScreen(host)
-                                        }
-
-                                        NavDestination.TRANSACTIONS -> {
-                                            TransactionsScreen(host)
-                                        }
-
-                                        NavDestination.MUTE_LIST -> {
-                                            BlockedListScreen(host)
-                                        }
-
-                                        NavDestination.MORE -> {
-                                            MoreScreen(
-                                                host = host,
-                                                returnDestination = returnDestination,
-                                                onReturnToDestination = { target ->
-                                                    destination = target
-                                                    returnDestination = null
-                                                },
-                                            )
-                                        }
                                     }
+                                }
+                                if (nonWorldSplitMode != SplitCockpitMode.NONE) {
+                                    NonWorldSplitHost(
+                                        host = host,
+                                        destination = currentDestination,
+                                        splitMode = nonWorldSplitMode,
+                                        posture = currentPosture,
+                                        containerOriginInWindow = containerOriginInWindow,
+                                        containerWidthPx = constraints.maxWidth.toFloat(),
+                                        paneMode = persistentSidePaneMode,
+                                        onCyclePaneMode = { persistentSidePaneMode = persistentSidePaneMode.next() },
+                                        onSelectPaneMode = { persistentSidePaneMode = it },
+                                        primaryContent = destinationBody,
+                                    )
+                                } else {
+                                    destinationBody()
                                 }
                             }
                         }

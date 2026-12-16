@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -61,6 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -151,168 +153,176 @@ internal fun CustomThemeStudioTabContent(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val performHaptic = rememberHapticPerformer()
+    val adaptiveSpec = LocalAdaptiveSheetSpec.current
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        if (!errorMessage.isNullOrBlank()) {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer,
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.65f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("theme_studio_error_alert"),
-            ) {
-                Row(
+    val metadataColumn: @Composable (Modifier) -> Unit = { colModifier ->
+        Column(
+            modifier = colModifier,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (!errorMessage.isNullOrBlank()) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = cs.errorContainer,
+                    border = BorderStroke(1.dp, cs.error.copy(alpha = 0.65f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .testTag("theme_studio_error_alert"),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Warning,
-                        contentDescription = null,
-                        tint = cs.onErrorContainer,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ThemedIconButton(
-                        onClick = onDismissError,
+                    Row(
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("theme_studio_error_dismiss"),
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.theme_studio_dismiss_error),
+                            imageVector = Icons.Filled.Warning,
+                            contentDescription = null,
                             tint = cs.onErrorContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onErrorContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ThemedIconButton(
+                            onClick = onDismissError,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("theme_studio_error_dismiss"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.theme_studio_dismiss_error),
+                                tint = cs.onErrorContainer,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!statusMessage.isNullOrBlank()) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = lp.ok.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, lp.ok.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("theme_studio_status_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = lp.ok,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = statusMessage,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurface,
                         )
                     }
                 }
             }
-        }
 
-        if (!statusMessage.isNullOrBlank()) {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = lp.ok.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, lp.ok.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("theme_studio_status_banner"),
-            ) {
-                Row(
+            if (contrastWarnings.isNotEmpty()) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = lp.warn.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, lp.warn.copy(alpha = 0.40f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("theme_studio_contrast_warning"),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Check,
-                        contentDescription = null,
-                        tint = lp.ok,
-                        modifier = Modifier.size(18.dp),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Warning,
+                            contentDescription = null,
+                            tint = lp.warn,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(18.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.theme_studio_low_contrast_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = lp.warn,
+                            )
+                            val warningSummary = contrastWarnings.map { warning ->
+                                "${stringResource(warning.labelRes)}: ${LocaleFormatters.formatDecimal(warning.ratio, decimals = 1)}:1"
+                            }.joinToString(" · ")
+                            Text(
+                                text = warningSummary,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.theme_studio_name_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
                     )
                     Text(
-                        text = statusMessage,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurface,
+                        text = "${draftTheme.name.length}/${CustomThemeCodec.MAX_THEME_NAME_LENGTH}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("theme_studio_name_counter"),
                     )
                 }
-            }
-        }
-
-        if (contrastWarnings.isNotEmpty()) {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = lp.warn.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, lp.warn.copy(alpha = 0.40f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics(mergeDescendants = true) {}
-                    .testTag("theme_studio_contrast_warning"),
-            ) {
-                Row(
+                ThemedTextField(
+                    value = draftTheme.name,
+                    onValueChange = { updated ->
+                        onRenameTheme(updated.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH))
+                    },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.theme_studio_name_placeholder)) },
+                    accessibilityLabel = stringResource(R.string.theme_studio_name_label),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Warning,
-                        contentDescription = null,
-                        tint = lp.warn,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .size(18.dp),
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.theme_studio_low_contrast_title),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = lp.warn,
-                        )
-                        val warningSummary = contrastWarnings.map { warning ->
-                            "${stringResource(warning.labelRes)}: ${LocaleFormatters.formatDecimal(warning.ratio, decimals = 1)}:1"
-                        }.joinToString(" · ")
-                        Text(
-                            text = warningSummary,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.theme_studio_name_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
-                )
-                Text(
-                    text = "${draftTheme.name.length}/${CustomThemeCodec.MAX_THEME_NAME_LENGTH}",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("theme_studio_name_counter"),
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("theme_studio_name_input"),
                 )
             }
-            ThemedTextField(
-                value = draftTheme.name,
-                onValueChange = { updated ->
-                    onRenameTheme(updated.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH))
-                },
-                singleLine = true,
-                placeholder = { Text(stringResource(R.string.theme_studio_name_placeholder)) },
-                accessibilityLabel = stringResource(R.string.theme_studio_name_label),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("theme_studio_name_input"),
-            )
         }
+    }
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val swatchesColumn: @Composable (Modifier) -> Unit = { colModifier ->
+        Column(
+            modifier = colModifier,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             for (pair in CustomThemeCodec.EDITABLE_THEME_TOKENS.chunked(2)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -341,6 +351,30 @@ internal fun CustomThemeStudioTabContent(
                         Spacer(Modifier.weight(1f))
                     }
                 }
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val useTwoColumn = adaptiveSpec.twoColumn || maxWidth >= 600.dp
+        if (useTwoColumn) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("theme_studio_two_column_layout"),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                metadataColumn(Modifier.weight(0.42f))
+                swatchesColumn(Modifier.weight(0.58f))
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                metadataColumn(Modifier.fillMaxWidth())
+                swatchesColumn(Modifier.fillMaxWidth())
             }
         }
     }

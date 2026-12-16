@@ -48,9 +48,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 
 /**
  * Reusable searchable language picker rendered inside a [ThemedBottomSheet], shared between
@@ -95,10 +97,11 @@ fun LanguagePickerSheet(
         sheetState = sheetState,
         paneTitleText = sheetTitle,
     ) {
+        val effectiveMaxWidth = effectiveResponsiveMaxWidth(640.dp, LocalLinkpointLook.current.measure)
         Column(
             modifier = Modifier
+                .widthIn(max = effectiveMaxWidth)
                 .fillMaxWidth()
-                .widthIn(max = 640.dp)
                 .navigationBarsPadding()
                 .fillMaxHeight(0.72f)
                 .testTag("language_picker_sheet"),

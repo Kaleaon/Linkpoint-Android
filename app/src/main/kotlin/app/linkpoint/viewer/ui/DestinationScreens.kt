@@ -98,6 +98,8 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -408,20 +410,19 @@ fun TransactionsScreen(
         }
     }
 
-    Box(
+    ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .padding(12.dp)
             .testTag("transactions_screen"),
-        contentAlignment = Alignment.TopCenter,
+        maxWidth = 760.dp,
+        contentModifier = Modifier.testTag("transactions_screen_content"),
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.dest_transactions_title),
             subtitle = stringResource(R.string.dest_transactions_subtitle),
             accentColor = cs.primary,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "transactions_reconnecting_banner")
@@ -1033,20 +1034,18 @@ fun TeleportScreen(
             .toList()
     }
 
-    Box(
+    ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .padding(12.dp)
             .testTag("teleport_screen"),
-        contentAlignment = Alignment.TopCenter,
+        maxWidth = 760.dp,
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.dest_teleport_title),
             subtitle = stringResource(R.string.dest_teleport_subtitle),
             accentColor = cs.primary,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "teleport_reconnecting_banner")
@@ -1426,11 +1425,10 @@ fun OfflineGridScreen(
             .testTag("offline_grid_screen"),
         contentAlignment = Alignment.TopCenter,
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp)
-                .testTag("offline_grid_tab_$activeSubView"),
+        ResponsiveLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            listModifier = Modifier.testTag("offline_grid_tab_$activeSubView"),
+            maxWidth = 760.dp,
             contentPadding = PaddingValues(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -2138,20 +2136,18 @@ fun GridConsoleScreen(
         cs.onSurfaceVariant
     }
 
-    Box(
+    ResponsiveScreenContainer(
         modifier = modifier
             .fillMaxSize()
             .padding(12.dp)
             .testTag("grid_console_screen"),
-        contentAlignment = Alignment.TopCenter,
+        maxWidth = 760.dp,
     ) {
         ThemedToolPanel(
             title = stringResource(R.string.dest_grid_console_title),
             subtitle = pluralStringResource(R.plurals.dest_grid_console_subtitle, filtered.size, filtered.size),
             accentColor = cs.primary,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
             ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),

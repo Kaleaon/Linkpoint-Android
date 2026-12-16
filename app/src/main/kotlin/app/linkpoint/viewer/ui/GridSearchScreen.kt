@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -302,11 +303,14 @@ fun GridSearchScreen(host: ViewerHost) {
         GridSearchTab.CLASSIFIEDS -> searchState.classifieds.isNotEmpty()
     }
     val showPaginationBar = searchState.tab == tab && (currentTabHasResults || searchState.queryStart > 0)
-    Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
+    ResponsiveScreenContainer(
+        modifier = Modifier.fillMaxSize().padding(12.dp),
+        maxWidth = 760.dp,
+    ) {
         ThemedToolPanel(
             title = "Grid Search",
             subtitle = "Search Places, Land Sales, Events, Groups, People & Classifieds across the grid",
-            modifier = Modifier.fillMaxSize().widthIn(max = 760.dp).testTag("grid_search_screen"),
+            modifier = Modifier.fillMaxSize().testTag("grid_search_screen"),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "grid_search_reconnecting_banner")

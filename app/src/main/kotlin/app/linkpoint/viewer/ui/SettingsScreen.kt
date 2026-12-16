@@ -165,6 +165,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -873,18 +874,17 @@ internal fun SettingsScreen(
         host.openSettingsTargetKey.value = null
     }
 
-    Box(
+    ResponsiveScreenContainer(
         modifier =
         Modifier
             .fillMaxSize()
             .background(cs.background)
             .testTag("settings_screen_root"),
-        contentAlignment = Alignment.TopCenter,
+        maxWidth = 760.dp,
+        contentModifier = Modifier.testTag("settings_screen_content"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
             if (activeSubView != "cache") {
                 Box(
