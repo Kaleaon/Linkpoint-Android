@@ -1501,7 +1501,7 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
 }
 
 @Composable
-private fun UriParcelInspectorDialog(host: ViewerHost) {
+internal fun UriParcelInspectorDialog(host: ViewerHost) {
     val state by host.parcelInspectorState.collectAsState()
     val current = state ?: return
     val cs = MaterialTheme.colorScheme
@@ -1593,9 +1593,10 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurface,
                     )
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (info.ownerId != app.linkpoint.core.net.Messages.NULL_UUID) {
                             ThemedButton(
@@ -1614,18 +1615,43 @@ private fun UriParcelInspectorDialog(host: ViewerHost) {
                                 Text(stringResource(R.string.commerce_grid_search_owner_profile))
                             }
                         }
-                        if (info.simName.isNotBlank()) {
+                        ThemedButton(
+                            onClick = {
+                                val dest =
+                                    app.linkpoint.core.tools.SlurlDestination(
+                                        region = info.simName,
+                                        x = info.localX.toInt().coerceIn(0, 255),
+                                        y = info.localY.toInt().coerceIn(0, 255),
+                                        z = info.localZ.toInt().coerceIn(0, 4095),
+                                    )
+                                host.dismissParcelInspector()
+                                host.openLocationOnMap(dest)
+                            },
+                            enabled = info.simName.isNotBlank(),
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("uri_parcel_inspector_show_on_map"),
+                        ) {
+                            Text(stringResource(R.string.commerce_grid_search_show_on_map))
+                        }
+                        if (info.simName.isNotBlank() || info.regionHandle != 0L) {
                             ThemedButton(
                                 onClick = {
-                                    val dest =
-                                        app.linkpoint.core.tools.SlurlDestination(
-                                            region = info.simName,
-                                            x = info.localX.toInt().coerceIn(0, 255),
-                                            y = info.localY.toInt().coerceIn(0, 255),
-                                            z = info.localZ.toInt().coerceIn(0, 4095),
-                                        )
                                     host.dismissParcelInspector()
-                                    host.pendingTeleportPrompt.value = dest
+                                    if (info.simName.isNotBlank()) {
+                                        val dest =
+                                            app.linkpoint.core.tools.SlurlDestination(
+                                                region = info.simName,
+                                                x = info.localX.toInt().coerceIn(0, 255),
+                                                y = info.localY.toInt().coerceIn(0, 255),
+                                                z = info.localZ.toInt().coerceIn(0, 4095),
+                                            )
+                                        host.pendingTeleportPrompt.value = dest
+                                    } else {
+                                        host.teleportToParcel(info.parcelId)
+                                    }
                                 },
                                 variant = ThemedButtonVariant.PRIMARY,
                                 modifier =

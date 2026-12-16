@@ -4293,6 +4293,20 @@ class ViewerHost(
         }
     }
 
+    /** Resolve [parcelId] via `ParcelInfoRequest` and teleport to it on [scope] when connected. */
+    fun teleportToParcel(parcelId: UUID) {
+        if (session.state.value != ConnectionState.CONNECTED) return
+        scope.launch {
+            try {
+                val _ = session.teleportToParcel(parcelId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Session notices report teleport failures to the user.
+            }
+        }
+    }
+
     /** Clear persisted recent teleport locations for the active grid. */
     fun clearRecentTeleportLocations() {
         prefs.clearRecentTeleportLocations(prefs.gridKey)
@@ -4366,6 +4380,10 @@ class ViewerHost(
 
             override fun onConfirmTeleport(destination: SlurlDestination) {
                 pendingTeleportPrompt.value = destination
+            }
+
+            override fun onOpenWorldMap(destination: SlurlDestination) {
+                openLocationOnMap(destination)
             }
 
             override fun onOpenProfile(agentId: UUID) {

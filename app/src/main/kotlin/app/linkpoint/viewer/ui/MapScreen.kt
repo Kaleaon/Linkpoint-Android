@@ -97,6 +97,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.ResolvedLandmark
+import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -550,12 +551,6 @@ fun MapScreen(host: ViewerHost) {
     val snack = remember { SnackbarHostState() }
     val clipboard = LocalClipboard.current
     var destination by rememberSaveable { mutableStateOf("") }
-    val pendingMapDest by host.pendingMapDestination.collectAsState()
-    LaunchedEffect(pendingMapDest) {
-        val target = pendingMapDest ?: return@LaunchedEffect
-        destination = target.toCoordinatePath()
-        host.consumePendingMapDestination()
-    }
     val r = region
     if (r == null || r.handle == 0L) {
         LinkpointStateBlock(
@@ -693,20 +688,45 @@ fun MapScreen(host: ViewerHost) {
         ).toString()
     }
 
-    val selectSearchResult: (MapBlockInfo) -> Unit = { block ->
-        val target = MapScreenAccessibility.searchResultToTarget(block)
+    fun selectSearchResult(
+        block: MapBlockInfo,
+        preserveDestination: SlurlDestination? = null,
+    ) {
+        val baseTarget = MapScreenAccessibility.searchResultToTarget(block)
         viewport = MapScreenAccessibility.centerViewportOnBlock(viewport, block)
-        selectedTarget = target
-        val landingZ = MapScreenAccessibility.resolveLandingAltitude(
-            isSameRegion = block.x == r.gridX && block.y == r.gridY,
-            agentZ = host.session.agentPosition.value?.z,
-            targetWaterHeight = block.waterHeight,
-        )
-        syncSelectedCoords(target.localX, target.localY, landingZ)
-        destination = "${block.name}/${target.localX.toInt()}/${target.localY.toInt()}/${landingZ.toInt()}"
+        if (preserveDestination != null) {
+            val targetX = preserveDestination.x.toFloat().coerceIn(
+                MapScreenAccessibility.MIN_OVERRIDE_XY,
+                MapScreenAccessibility.MAX_OVERRIDE_XY,
+            )
+            val targetY = preserveDestination.y.toFloat().coerceIn(
+                MapScreenAccessibility.MIN_OVERRIDE_XY,
+                MapScreenAccessibility.MAX_OVERRIDE_XY,
+            )
+            val targetZ = preserveDestination.z.toFloat().coerceIn(
+                MapScreenAccessibility.MIN_OVERRIDE_Z,
+                MapScreenAccessibility.MAX_OVERRIDE_Z,
+            )
+            selectedTarget = baseTarget.copy(localX = targetX, localY = targetY)
+            syncSelectedCoords(targetX, targetY, targetZ)
+            destination = preserveDestination.toCoordinatePath()
+        } else {
+            selectedTarget = baseTarget
+            val landingZ = MapScreenAccessibility.resolveLandingAltitude(
+                isSameRegion = block.x == r.gridX && block.y == r.gridY,
+                agentZ = host.session.agentPosition.value?.z,
+                targetWaterHeight = block.waterHeight,
+            )
+            syncSelectedCoords(baseTarget.localX, baseTarget.localY, landingZ)
+            destination = "${block.name}/${baseTarget.localX.toInt()}/${baseTarget.localY.toInt()}/${landingZ.toInt()}"
+        }
     }
 
-    val triggerRegionSearch: (String, Boolean) -> Unit = { rawQuery, autoSelectFirst ->
+    fun triggerRegionSearch(
+        rawQuery: String,
+        autoSelectFirst: Boolean,
+        preserveDestination: SlurlDestination? = null,
+    ) {
         val query = rawQuery.trim()
         if (query.isEmpty()) {
             searchResults = emptyList()
@@ -730,7 +750,10 @@ fun MapScreen(host: ViewerHost) {
                     if (dispatched) {
                         searchResults = found
                         if (autoSelectFirst && found.isNotEmpty()) {
-                            selectSearchResult(found.first())
+                            val chosen = preserveDestination?.let { dest ->
+                                found.firstOrNull { it.name.equals(dest.region, ignoreCase = true) }
+                            } ?: found.first()
+                            selectSearchResult(chosen, preserveDestination)
                         }
                     } else {
                         searchResults = emptyList()
@@ -744,6 +767,17 @@ fun MapScreen(host: ViewerHost) {
                     isSearching = false
                 }
             }
+        }
+    }
+
+    val pendingMapDest by host.pendingMapDestination.collectAsState()
+    LaunchedEffect(pendingMapDest) {
+        val target = pendingMapDest ?: return@LaunchedEffect
+        destination = target.toCoordinatePath()
+        syncSelectedCoords(target.x.toFloat(), target.y.toFloat(), target.z.toFloat())
+        host.consumePendingMapDestination()
+        if (target.region.isNotBlank()) {
+            triggerRegionSearch(target.region, true, preserveDestination = target)
         }
     }
 
