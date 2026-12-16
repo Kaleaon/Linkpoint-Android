@@ -260,6 +260,7 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -376,9 +377,11 @@ fun WorldScreen(
         StagedMaterialPreloader.withRenderAttemptGuard(
             shouldTrack = renderEngineBackend == RenderEngineBackend.FILAMENT,
             beginAttempt = {
-                // Synchronous crash-recovery marker: if native engine creation kills
-                // the process, next launch auto-reverts to Lumiya GLES instead of
-                // crash-looping on the persisted Filament preference.
+                // Synchronous crash-recovery marker: if native engine creation,
+                // optional material staging, SwapChain creation, or the first
+                // Filament frame kills the process, next launch auto-reverts to
+                // Lumiya GLES instead of crash-looping on the persisted Filament
+                // preference.
                 host.beginRenderAttempt()
             },
             completeAttempt = { host.completeRenderAttempt() },
@@ -456,13 +459,21 @@ fun WorldScreen(
                 }
             }
 
+            val firstFrameRendered = CompletableDeferred<Unit>()
             try {
-                StagedMaterialPreloader.initializeAndStageOptional<Pair<WorldRenderEngine, RenderBackendStatus>>(
+                val (engine, _) = StagedMaterialPreloader.initializeAndStageOptional<Pair<WorldRenderEngine, RenderBackendStatus>>(
                     needsCorePreload = needsCorePreload,
                     preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx, targetApi = preFlightTargetApi) },
                     createEngine = { corePayloads -> createSelection(renderEngineBackend, corePayloads) },
                     onEngineReady = { selection ->
-                        markAttemptComplete()
+                        val activeEngine = selection.first
+                        if (activeEngine is WorldRenderer) {
+                            activeEngine.onFirstFrameRendered = {
+                                val _ = firstFrameRendered.complete(Unit)
+                            }
+                        } else {
+                            markAttemptComplete()
+                        }
                         engineSelection = selection
                     },
                     shouldStageOptional = { (engine, _) -> engine is WorldRenderer },
@@ -484,6 +495,10 @@ fun WorldScreen(
                         Log.w("WorldScreen", "Optional material '$name' failed to stage; continuing without it", error)
                     },
                 )
+                if (engine is WorldRenderer) {
+                    firstFrameRendered.await()
+                    markAttemptComplete()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
