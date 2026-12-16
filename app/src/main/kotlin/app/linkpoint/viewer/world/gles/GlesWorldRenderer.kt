@@ -293,7 +293,17 @@ class GlesWorldRenderer(
     )
 
     private var lastRegionHandle = 0L
-    private val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(context)
+    private val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(context).let { probed ->
+        DeviceMemoryProfile(
+            totalPhysicalRamBytes = if (memoryBudgetProfile.totalDeviceRamBytes > 0L) {
+                memoryBudgetProfile.totalDeviceRamBytes
+            } else {
+                probed.totalPhysicalRamBytes
+            },
+            isLowRamDevice = memoryBudgetProfile.isLowRamDevice || probed.isLowRamDevice,
+            maxJavaHeapBytes = minOf(memoryBudgetProfile.maxHeapBytes, probed.maxJavaHeapBytes),
+        )
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingTrim = PendingTrimSignal()
     private val pendingBudget = PendingBudgetSignal()
