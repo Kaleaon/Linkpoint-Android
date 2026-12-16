@@ -7267,11 +7267,12 @@ class WorldRenderer(
     private fun drainPendingBudget() {
         val budget = pendingBudget.consume() ?: return
         gpuTextures.applyBudgetBytes(budget.gpuTextureBudgetBytes)
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         materials.resizeCaches(
-            maxUnlit = budget.maxUnlitMaterials,
-            maxLit = budget.maxLitMaterials,
-            maxLitMasked = budget.maxLitMaskedMaterials,
-            maxLitBlend = budget.maxLitBlendMaterials,
+            maxUnlit = minOf(budget.maxUnlitMaterials, tierPolicy.maxUnlitMaterialInstances),
+            maxLit = minOf(budget.maxLitMaterials, tierPolicy.maxLitMaterialInstances),
+            maxLitMasked = minOf(budget.maxLitMaskedMaterials, tierPolicy.maxLitMaskedMaterialInstances),
+            maxLitBlend = minOf(budget.maxLitBlendMaterials, tierPolicy.maxLitBlendMaterialInstances),
         )
         reclaimUnusedRetiredMaterials()
         val activeFaces = collectActiveGpuFaces()

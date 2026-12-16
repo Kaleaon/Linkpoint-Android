@@ -1073,8 +1073,14 @@ class ViewerHost(
         capability = { session.capabilities.value["GetTexture"] },
         maxDimension = prefs.maxTextureDimension,
         diskCache = caches.textures,
-        maxDecodedCacheBytes = memoryBudgetProfile.textureDecodedCacheBytes,
-        maxMipCacheBytes = memoryBudgetProfile.textureMipCacheBytes,
+        maxDecodedCacheBytes = minOf(
+            memoryBudgetProfile.textureDecodedCacheBytes,
+            textureMemoryTier.maxDecodedCacheBytes,
+        ),
+        maxMipCacheBytes = minOf(
+            memoryBudgetProfile.textureMipCacheBytes,
+            textureMemoryTier.maxMipCacheBytes,
+        ),
         generateCpuMipChain = false,
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
     )
