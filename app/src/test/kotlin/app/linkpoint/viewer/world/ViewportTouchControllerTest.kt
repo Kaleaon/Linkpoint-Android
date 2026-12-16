@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.view.MotionEvent
 import android.view.View
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
@@ -468,5 +469,76 @@ class ViewportTouchControllerTest {
         controller.dispatchUp(view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 1_050L)
         assertEquals(0, grabUpCount)
         assertEquals(1, grabCancelCount)
+    }
+
+    @Test
+    fun stylusPrimarySideButtonOpensContextMenuWithoutOrbitingOrClicking() {
+        val rig = CameraRig().apply {
+            yaw = 0.25f
+            pitch = 0.10f
+            distance = 6.0f
+        }
+        val contextClicks = mutableListOf<Pair<Float, Float>>()
+        var fallbackTapCount = 0
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onFallbackTap = { _, _, _ -> fallbackTapCount++ },
+            onStylusPrimaryButton = { _, x, y ->
+                contextClicks += x to y
+                true
+            },
+        )
+        val view = RecordingView()
+
+        // Press with TOOL_TYPE_STYLUS + BUTTON_STYLUS_PRIMARY, drag far past touch slop, then release.
+        controller.dispatchDown(
+            v = view,
+            pointerId = 0,
+            x = 320f,
+            y = 480f,
+            eventTimeMs = 1_000L,
+            toolType = MotionEvent.TOOL_TYPE_STYLUS,
+            buttonState = MotionEvent.BUTTON_STYLUS_PRIMARY,
+        )
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 0) 460f to 620f else null }
+        controller.dispatchUp(view, pointerId = 0, x = 460f, y = 620f, eventTimeMs = 1_060L)
+
+        assertEquals(listOf(320f to 480f), contextClicks)
+        assertEquals(0.25f, rig.yaw, 1e-5f)
+        assertEquals(0.10f, rig.pitch, 1e-5f)
+        assertEquals(6.0f, rig.distance, 1e-5f)
+        assertEquals(0, view.performClickCount)
+        assertEquals(0, fallbackTapCount)
+
+        // TOOL_TYPE_ERASER + BUTTON_STYLUS_PRIMARY also opens context menu without orbiting.
+        controller.dispatchDown(
+            v = view,
+            pointerId = 1,
+            x = 150f,
+            y = 220f,
+            eventTimeMs = 2_000L,
+            toolType = MotionEvent.TOOL_TYPE_ERASER,
+            buttonState = MotionEvent.BUTTON_STYLUS_PRIMARY,
+        )
+        controller.dispatchUp(view, pointerId = 1, x = 150f, y = 220f, eventTimeMs = 2_040L)
+        assertEquals(listOf(320f to 480f, 150f to 220f), contextClicks)
+        assertEquals(0, view.performClickCount)
+
+        // Normal stylus drag without side button still orbits camera normally.
+        controller.dispatchDown(
+            v = view,
+            pointerId = 2,
+            x = 300f,
+            y = 300f,
+            eventTimeMs = 3_000L,
+            toolType = MotionEvent.TOOL_TYPE_STYLUS,
+            buttonState = 0,
+        )
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 2) 340f to 300f else null }
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 2) 420f to 300f else null }
+        controller.dispatchUp(view, pointerId = 2, x = 420f, y = 300f, eventTimeMs = 3_120L)
+        assertTrue(rig.yaw != 0.25f)
+        assertEquals(2, contextClicks.size)
     }
 }

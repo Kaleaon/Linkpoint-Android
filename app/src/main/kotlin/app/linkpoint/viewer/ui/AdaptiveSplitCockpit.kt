@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -447,17 +448,19 @@ fun AdaptiveSplitCockpitPane(
             HorizontalDivider(color = cs.outlineVariant)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (selected) {
-                SplitCockpitPane.CHAT -> ChatScreen(host)
-                SplitCockpitPane.PEOPLE -> PeopleHubScreen(host)
-                SplitCockpitPane.INVENTORY -> InventoryScreen(host)
-                SplitCockpitPane.MAP -> MapScreen(host)
-                SplitCockpitPane.SEARCH -> GridSearchScreen(host)
-                SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)
-                SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }
-                SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
-                SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)
-                SplitCockpitPane.SOUND -> SoundScreen(host)
+            CompositionLocalProvider(LocalCockpitDragEnabled provides true) {
+                when (selected) {
+                    SplitCockpitPane.CHAT -> ChatScreen(host)
+                    SplitCockpitPane.PEOPLE -> PeopleHubScreen(host)
+                    SplitCockpitPane.INVENTORY -> InventoryScreen(host)
+                    SplitCockpitPane.MAP -> MapScreen(host)
+                    SplitCockpitPane.SEARCH -> GridSearchScreen(host)
+                    SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)
+                    SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }
+                    SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
+                    SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)
+                    SplitCockpitPane.SOUND -> SoundScreen(host)
+                }
             }
         }
     }

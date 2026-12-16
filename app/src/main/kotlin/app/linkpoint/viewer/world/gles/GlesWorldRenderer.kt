@@ -564,6 +564,8 @@ class GlesWorldRenderer(
     override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
 
+    @Volatile override var onStylusContextMenu: ((PickHit) -> Unit)? = null
+
     @Volatile override var diagnosticPickMode: Boolean = false
     override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
 
@@ -923,6 +925,27 @@ class GlesWorldRenderer(
     )
 
     override fun currentEyePosition(): Vec3 = lastCameraPose.eye
+
+    override fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = viewportPicker.pickAtScreen(xPx, yPx, viewportWidth, viewportHeight)
+
+    override fun pickHudLabelAtScreen(xPx: Float, yPx: Float): String? {
+        val w = viewportWidth
+        val h = viewportHeight
+        if (w <= 0 || h <= 0) return null
+        val hudHit = hudPass?.pickAt(visibleHudIds, ::hudTransformFor, xPx, yPx, w, h) ?: return null
+        val obj = session.scene.get(hudHit.pick.localId)
+        val props = session.objectPropertiesFor(hudHit.pick.localId, obj?.fullId)
+        return props?.name?.takeIf { it.isNotBlank() }
+            ?: obj?.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
+            ?: hudHit.point.name
+    }
+
+    override fun requestStylusContextPick(xPx: Float, yPx: Float): Boolean {
+        val sv = attachedSurface ?: return false
+        return viewportPicker.dispatchStylusContextPick(sv, xPx, yPx) { hit ->
+            (onStylusContextMenu ?: onWorldPick)?.invoke(hit)
+        }
+    }
 
     override fun pickCenter(): PickHit? = viewportPicker.pickCenter(viewportWidth, viewportHeight, aspect)
 
@@ -4692,6 +4715,11 @@ class GlesWorldRenderer(
         onHudGrabCancel = hudControls::onHudGrabCancel,
         isHapticsEnabled = { hapticsEnabled },
         onFallbackTap = { view, x, y -> dispatchViewportTap(view, x, y) },
+        onStylusPrimaryButton = { view, x, y ->
+            viewportPicker.dispatchStylusContextPick(view, x, y) { hit ->
+                (onStylusContextMenu ?: onWorldPick)?.invoke(hit)
+            }
+        },
     )
 
     private companion object {

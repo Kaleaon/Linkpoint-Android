@@ -1050,6 +1050,8 @@ class WorldRenderer(
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
     @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
 
+    @Volatile override var onStylusContextMenu: ((PickHit) -> Unit)? = null
+
     /** Non-destructive live render visibility filter controlled by the Developer Mode 3D Inspector. */
     @Volatile override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
         set(value) {
@@ -2611,6 +2613,27 @@ class WorldRenderer(
 
     /** Cast a picking ray from screen pixel coordinates ([xPx], [yPx]) against the live scene. */
     fun pickAtScreen(xPx: Float, yPx: Float, widthPx: Int = viewportWidth, heightPx: Int = viewportHeight): PickHit? = viewportPicker.pickAtScreen(xPx, yPx, widthPx, heightPx)
+
+    override fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = pickAtScreen(xPx, yPx, viewportWidth, viewportHeight)
+
+    override fun pickHudLabelAtScreen(xPx: Float, yPx: Float): String? {
+        val w = viewportWidth
+        val h = viewportHeight
+        if (w <= 0 || h <= 0) return null
+        val hudHit = hudRenderer.pickAt(xPx, yPx, w, h) ?: return null
+        val obj = session.scene.get(hudHit.pick.localId)
+        val props = session.objectPropertiesFor(hudHit.pick.localId, obj?.fullId)
+        return props?.name?.takeIf { it.isNotBlank() }
+            ?: obj?.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
+            ?: hudHit.point.name
+    }
+
+    override fun requestStylusContextPick(xPx: Float, yPx: Float): Boolean {
+        val sv = attachedSurface ?: return false
+        return viewportPicker.dispatchStylusContextPick(sv, xPx, yPx) { hit ->
+            (onStylusContextMenu ?: onWorldPick)?.invoke(hit)
+        }
+    }
 
     /** Cast a picking ray straight through the center reticle (Mouselook / Gamepad interact). */
     override fun pickCenter(): PickHit? = viewportPicker.pickCenter(viewportWidth, viewportHeight, aspect.toFloat())
@@ -7307,6 +7330,11 @@ class WorldRenderer(
         onHudGrabCancel = hudControls::onHudGrabCancel,
         isHapticsEnabled = { hapticsEnabled },
         onFallbackTap = { view, x, y -> dispatchViewportTap(view, x, y) },
+        onStylusPrimaryButton = { view, x, y ->
+            viewportPicker.dispatchStylusContextPick(view, x, y) { hit ->
+                (onStylusContextMenu ?: onWorldPick)?.invoke(hit)
+            }
+        },
     )
 
     // ---- 3D render diagnostics & tap-to-inspect ------------------------------------------------

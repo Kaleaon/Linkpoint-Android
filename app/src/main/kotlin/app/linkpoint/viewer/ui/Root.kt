@@ -2580,6 +2580,7 @@ private fun PolishedGlassShell(
                             interactionSource = interactionSource,
                             modifier = Modifier
                                 .shellTabFocusRing(interactionSource, MaterialTheme.shapes.medium)
+                                .shellChatDropTarget(state, dest, MaterialTheme.shapes.medium)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                         )
                     }

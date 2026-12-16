@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,12 +42,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -314,6 +318,61 @@ internal fun Modifier.shellTabFocusRing(
     ringWidth = DEFAULT_FOCUS_RING_WIDTH,
     haloWidth = DEFAULT_FOCUS_HALO_WIDTH,
 )
+
+/**
+ * Attaches a Compose `dragAndDropTarget` to the persistent wide-rail [NavDestination.CHAT]
+ * selector (which maps to `SplitCockpitPane.CHAT` in split-cockpit mode) so dragging an
+ * inventory landmark or transferable item onto the Chat tab highlights it, switches the docked
+ * pane to Chat, and hands off the dropped payload to `ChatScreen`.
+ */
+internal fun Modifier.shellChatDropTarget(
+    state: ShellChromeState,
+    destination: NavDestination,
+    shape: Shape? = null,
+): Modifier {
+    if (!state.isWide || destination != NavDestination.CHAT) return this
+    return composed {
+        val resolvedShape = shape ?: MaterialTheme.shapes.medium
+        var isHovering by remember { mutableStateOf(false) }
+        val primaryColor = MaterialTheme.colorScheme.primary
+        val dropTarget = remember(state) {
+            object : DragAndDropTarget {
+                override fun onEntered(event: DragAndDropEvent) {
+                    isHovering = true
+                    state.onSelectDestination(NavDestination.CHAT)
+                }
+
+                override fun onExited(event: DragAndDropEvent) {
+                    isHovering = false
+                }
+
+                override fun onEnded(event: DragAndDropEvent) {
+                    isHovering = false
+                }
+
+                override fun onDrop(event: DragAndDropEvent): Boolean {
+                    isHovering = false
+                    val payload = InventoryDragPayload.fromDragEvent(event) ?: return false
+                    state.onSelectDestination(NavDestination.CHAT)
+                    state.host.pendingChatDropPayload.value = payload
+                    return true
+                }
+            }
+        }
+        this
+            .dragAndDropTarget(
+                shouldStartDragAndDrop = InventoryDragPayload::hasInventoryMimeType,
+                target = dropTarget,
+            )
+            .then(
+                if (isHovering) {
+                    Modifier.border(width = 2.dp, color = primaryColor, shape = resolvedShape)
+                } else {
+                    Modifier
+                },
+            )
+    }
+}
 
 /**
  * Shared selectable primary-tab modifier for all Linkpoint layout shells.

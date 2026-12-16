@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +37,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -70,6 +73,8 @@ import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.LandmarkAssetParser
+import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.ChatDraftKey
@@ -99,12 +104,14 @@ import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -221,6 +228,11 @@ fun ChatScreen(host: ViewerHost) {
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
     var showLogsSheet by rememberSaveable { mutableStateOf(false) }
     var showVoiceControlsSheet by rememberSaveable { mutableStateOf(false) }
+    var activeChatDropPreview by remember { mutableStateOf<ChatDropAction?>(null) }
+    var pendingShareConfirm by remember { mutableStateOf<ChatDropAction.ShareItemWithImRecipient?>(null) }
+    val pendingChatDropPayload by host.pendingChatDropPayload.collectAsState()
+    val chatSnackbarHost = LocalSnackbarHostState.current
+    val shareFailedMsg = stringResource(R.string.inventory_share_failed)
     val incomingVoiceCall by host.session.incomingVoiceCall.collectAsState()
     val scope = rememberCoroutineScope()
     val micPermRequester = rememberMicrophonePermissionRequester(
@@ -228,7 +240,151 @@ fun ChatScreen(host: ViewerHost) {
         reason = MicrophonePermissionReason.VOICE,
     )
 
-    Box(Modifier.fillMaxSize()) {
+    fun activeChatDraftKey(): ChatDraftKey = when (activeSubView) {
+        "im" -> {
+            val activeConf = conferenceTarget
+            val activeIm = target
+            when {
+                activeConf != null -> ChatDraftKey.Conference(activeConf.first)
+                activeIm != null -> ChatDraftKey.Im(activeIm.first)
+                else -> ChatDraftKey.Local
+            }
+        }
+
+        "group" -> {
+            val activeGroup = groupTarget
+            if (activeGroup != null) ChatDraftKey.Group(activeGroup.first) else ChatDraftKey.Local
+        }
+
+        else -> ChatDraftKey.Local
+    }
+
+    fun evaluateChatDrop(payload: InventoryDragPayload): ChatDropAction = CockpitDropRouter.resolveChatDropAction(
+        payload = payload,
+        inv = host.session.inventory.value,
+        isConnected = isConnected,
+        activeImRecipient = target,
+        selfId = host.session.selfId,
+        rlvaEnabled = host.rlvaEnabled.value,
+        rlvaAllowsShare = !host.session.rlva.isRestricted("share"),
+    )
+
+    fun showChatDropFeedback(message: String) {
+        if (chatSnackbarHost != null) {
+            scope.launch {
+                val _ = chatSnackbarHost.showSnackbar(message)
+            }
+        }
+    }
+
+    fun executeChatDrop(payload: InventoryDragPayload) {
+        when (val action = evaluateChatDrop(payload)) {
+            is ChatDropAction.InsertLandmarkSlurl -> {
+                val draftKey = activeChatDraftKey()
+                val item = action.item
+                scope.launch {
+                    val hint = LandmarkAssetParser.parseLocationHint(item.name, item.description)
+                    val slurl = if (hint != null) {
+                        MapTiles.formatSlurl(
+                            hint.regionName,
+                            hint.localX.toInt(),
+                            hint.localY.toInt(),
+                            hint.localZ.toInt(),
+                        )
+                    } else {
+                        val assetId = host.session.resolveLandmarkAssetId(item)
+                        val resolved = if (assetId != null) {
+                            try {
+                                val parsed = host.session.fetchLandmarkAsset(assetId)
+                                val gx = parsed?.gridX
+                                val gy = parsed?.gridY
+                                if (parsed != null && gx != null && gy != null) {
+                                    val regionName = host.session.resolveRegionNameByGridCoords(
+                                        gx,
+                                        gy,
+                                    )?.trim()
+                                    if (!regionName.isNullOrEmpty()) {
+                                        MapTiles.formatSlurl(
+                                            regionName,
+                                            parsed.localX.toInt(),
+                                            parsed.localY.toInt(),
+                                            parsed.localZ.toInt(),
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                } else {
+                                    null
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                        } else {
+                            null
+                        }
+                        resolved ?: item.name
+                    }
+                    val currentDraft = host.chatDrafts.drafts.value[draftKey].orEmpty()
+                    host.chatDrafts.setDraft(draftKey, CockpitDropRouter.appendSlurlToDraft(currentDraft, slurl))
+                    showChatDropFeedback(action.label)
+                }
+            }
+
+            is ChatDropAction.ShareItemWithImRecipient -> {
+                pendingShareConfirm = action
+            }
+
+            is ChatDropAction.Rejected -> {
+                showChatDropFeedback(action.reason)
+            }
+        }
+    }
+
+    LaunchedEffect(pendingChatDropPayload) {
+        val queued = pendingChatDropPayload ?: return@LaunchedEffect
+        host.pendingChatDropPayload.value = null
+        executeChatDrop(queued)
+    }
+
+    val chatDropTarget = remember(host, isConnected, target, groupTarget, conferenceTarget, activeSubView) {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) {
+                val payload = InventoryDragPayload.fromDragEvent(event) ?: return
+                activeChatDropPreview = evaluateChatDrop(payload)
+            }
+
+            override fun onMoved(event: DragAndDropEvent) {
+                val payload = InventoryDragPayload.fromDragEvent(event) ?: return
+                activeChatDropPreview = evaluateChatDrop(payload)
+            }
+
+            override fun onExited(event: DragAndDropEvent) {
+                activeChatDropPreview = null
+            }
+
+            override fun onEnded(event: DragAndDropEvent) {
+                activeChatDropPreview = null
+            }
+
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                activeChatDropPreview = null
+                val payload = InventoryDragPayload.fromDragEvent(event) ?: return false
+                executeChatDrop(payload)
+                return true
+            }
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .dragAndDropTarget(
+                shouldStartDragAndDrop = InventoryDragPayload::hasInventoryMimeType,
+                target = chatDropTarget,
+            ),
+    ) {
         if (liveAnnouncement.isNotBlank()) {
             Box(
                 modifier = Modifier
@@ -374,6 +530,66 @@ fun ChatScreen(host: ViewerHost) {
                     onActiveGroupChanged = { activeGroupThreadName = it },
                 )
             }
+        }
+        activeChatDropPreview?.let { preview ->
+            CockpitDropZoneOverlay(
+                accepted = preview !is ChatDropAction.Rejected,
+                label = preview.label,
+                icon = preview.overlayIcon(),
+                testTag = "chat_drag_drop_overlay",
+            )
+        }
+    }
+
+    pendingShareConfirm?.let { shareAction ->
+        ThemedDialog(
+            title = if (shareAction.requiresNoCopyConfirm) {
+                stringResource(R.string.inventory_share_nocopy_title)
+            } else {
+                stringResource(R.string.inventory_share_picker_title, shareAction.recipientName)
+            },
+            onDismissRequest = { pendingShareConfirm = null },
+            modifier = Modifier.testTag("chat_drop_share_confirm_dialog"),
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        pendingShareConfirm = null
+                        val ok = host.session.shareInventoryItem(
+                            shareAction.item.id,
+                            shareAction.recipientId,
+                            shareAction.recipientName,
+                        ) != Messages.NULL_UUID
+                        host.reportInventoryShareFeedback(
+                            recipientId = shareAction.recipientId,
+                            message = if (ok) shareAction.label else shareFailedMsg,
+                            isError = !ok,
+                        )
+                        showChatDropFeedback(if (ok) shareAction.label else shareFailedMsg)
+                    },
+                    modifier = Modifier.testTag("chat_drop_share_confirm_button"),
+                ) {
+                    Text(
+                        if (shareAction.requiresNoCopyConfirm) {
+                            stringResource(R.string.inventory_share_nocopy_confirm)
+                        } else {
+                            stringResource(R.string.inventory_share_picker_title, shareAction.recipientName)
+                        },
+                    )
+                }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { pendingShareConfirm = null },
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        ) {
+            Text(
+                text = shareAction.label,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
     }
 
