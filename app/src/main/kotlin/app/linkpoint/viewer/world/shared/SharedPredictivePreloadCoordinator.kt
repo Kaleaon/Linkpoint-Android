@@ -18,7 +18,6 @@ class SharedPredictivePreloadCoordinator(
     private val sharedPool: SharedRenderResourcePool,
     private val textureFetcher: TextureFetcher,
     private val peekMaterial: (UUID) -> GltfMaterial?,
-    private val prepareTopDownSlab: Boolean,
     private val maxWarmQueueSize: Int,
     private val useSrgbForColorTextures: Boolean = false,
 ) {
@@ -78,7 +77,6 @@ class SharedPredictivePreloadCoordinator(
             nowMs = System.currentTimeMillis(),
             sharedPool = sharedPool,
             textureFetcher = textureFetcher,
-            prepareTopDownSlab = prepareTopDownSlab,
             peekMaterial = peekMaterial,
             isTextureAlreadyReadyOrQueuedForUsage = { id, usage ->
                 val targetColorSpace = resolveHint(usage).colorSpace
@@ -91,7 +89,6 @@ class SharedPredictivePreloadCoordinator(
                     id = req.textureId,
                     targetMaxDimension = req.targetMaxDimension,
                     priorityScore = req.priorityScore,
-                    prepareTopDownSlab = prepareTopDownSlab,
                     usageHint = req.usageHint,
                 )
             },

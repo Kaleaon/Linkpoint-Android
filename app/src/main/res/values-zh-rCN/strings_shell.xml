@@ -25,6 +25,7 @@
     </plurals>
     <string name="dest_grid_console_copy">警务</string>
     <string name="dest_grid_console_download">下洛杉矶</string>
+    <string name="dest_grid_console_download_failed_notice">导出日志失败：%1$s</string>
     <string name="dest_grid_console_downloaded_notice">输出日志到 %1$s</string>
     <string name="dest_grid_console_empty">尚未记录到遥测日志条目 。</string>
     <string name="dest_grid_console_entries_count">地点:%1$d</string>
@@ -79,6 +80,9 @@
     <string name="local_grid_status_lan_visitors">局域网访客可通过 %1$s 加入</string>
     <string name="local_grid_status_starting">正在启动您的本地区域</string>
     <string name="local_grid_status_stopping">正在停止本地区域</string>
+    <plurals name="mcp_approval_notif_queued_badge">
+        <item quantity="other">+%1$d 个排队中</item>
+    </plurals>
     <string name="mcp_bridge_action_kill_switch">紧急停止</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">未找到 Wi-Fi IPv4 地址。请连接 Wi-Fi 或使用仅本机 / WSS 中继模式。</string>
     <string name="mcp_bridge_error_session_not_initialized">查看器会话尚未初始化。</string>
@@ -150,6 +154,8 @@
     <string name="more_teleport_subtitle">地标,近代历史 &amp; SLurl</string>
     <string name="more_transactions_label">交易 &amp; L$</string>
     <string name="more_transactions_subtitle">余额和会话支付历史</string>
+    <string name="notif_channel_mcp_approvals_desc">当 Linkpoint 处于后台或画中画模式时，用于批准、拒绝或延长待处理 MCP 代理工具请求的高优先级通知</string>
+    <string name="notif_channel_mcp_approvals_name">MCP 审批</string>
     <string name="parcel_area_sqm_label">%1$s平方米</string>
     <string name="parcel_audio_no_stream">未配置了 包裹音乐流</string>
     <string name="parcel_audio_play">播放( L)</string>
@@ -224,6 +230,9 @@
     <string name="service_status_reconnecting_region">正在重新连接到 %1$s…</string>
     <string name="service_status_region">区域：%1$s</string>
     <string name="service_status_voice_active">语音已开启</string>
+    <string name="service_teleport_stage_handshaking">正在与区域握手</string>
+    <string name="service_teleport_stage_loading_region">正在加载区域</string>
+    <string name="service_teleport_stage_requesting">正在请求传送</string>
     <string name="service_title_connected_grid">%1$s · %2$s</string>
     <string name="service_title_connecting">%1$s · 正在连接</string>
     <string name="service_title_connecting_grid">%1$s · 正在连接 %2$s</string>
@@ -303,6 +312,7 @@
     <string name="shell_error_recovery_share_bug_report">共享错误报告</string>
     <string name="shell_error_recovery_tried_of_3_times">试了3次 %1$s</string>
     <string name="shell_error_recovery_view_chat">查看聊天</string>
+    <string name="shell_grid_destinations_webview_cd">%1$s 目的地指南</string>
     <string name="shell_grid_splash_endpoint_help">帮助</string>
     <string name="shell_grid_splash_endpoint_reset_password">重置密码</string>
     <string name="shell_grid_splash_endpoint_sign_up">注册</string>
@@ -319,6 +329,8 @@
     <string name="shell_grid_splash_tap_any_destination_or_slurl">点击下面的任何目的地或 SLurl 链接来设置您的登录区域 。</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Tap \"Visit this location\" 或任何二生肖:///hop://链接从登录开始.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">此网格不发布网页溅出页。 请检查网格信息标签中的活网格端点 。</string>
+    <string name="shell_grid_splash_web_dialog_subtitle">点按任意 SLurl 链接以选择您的起始位置</string>
+    <string name="shell_grid_splash_webview_cd">%1$s 欢迎页面</string>
     <string name="shell_help_about_system_info_title">关于与系统信息</string>
     <string name="shell_help_active_incidents_title">当前网格公告与故障</string>
     <string name="shell_help_android_os">Android：%1$s (API %2$d)</string>
@@ -556,6 +568,10 @@
     <string name="shell_root_uid">用户编号: %1$s</string>
     <string name="shell_root_voice_menu_item">语音 (%1$s)</string>
     <string name="shell_root_voice_status_cd">语音控制</string>
+    <string name="shell_slurl_webview_back_cd">返回上一页</string>
+    <string name="shell_slurl_webview_default_cd">嵌入式网格网页</string>
+    <string name="shell_slurl_webview_loading">正在加载页面…</string>
+    <string name="shell_slurl_webview_loading_progress">正在加载页面（%1$d%%）…</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未读</item>
     </plurals>

@@ -241,4 +241,56 @@ class GlesHudPassTest {
         assertEquals(expectedSprite.offsetU, spriteCmd.offsetU, 1e-5f)
         assertEquals(expectedSprite.offsetV, spriteCmd.offsetV, 1e-5f)
     }
+
+    @Test
+    fun mediaTextureIdTakesPrecedenceOverFaceTextureAndFallsBackOnNullIdOrMissingFrame() {
+        val faceTexId = UUID.randomUUID()
+        val mediaTexId = UUID.randomUUID()
+        val pendingMediaTexId = UUID.randomUUID()
+        val whiteTextureId = 777
+        val resolvedIds = ArrayList<UUID>()
+
+        val texturedFace = faceApp(faceTexId)
+        val untexturedFace = faceApp(FaceAppearance.NULL_ID)
+
+        // Preload: mediaTextureId wins over face texture (and works when face has no texture).
+        assertEquals(mediaTexId, GlesHudDrawPlanner.preloadTextureId(texturedFace, mediaTexId))
+        assertEquals(mediaTexId, GlesHudDrawPlanner.preloadTextureId(untexturedFace, mediaTexId))
+        assertEquals(mediaTexId, GlesHudDrawPlanner.preloadTextureId(null, mediaTexId))
+        // Preload: FaceAppearance.NULL_ID falls back to face texture (or null when untextured).
+        assertEquals(faceTexId, GlesHudDrawPlanner.preloadTextureId(texturedFace, FaceAppearance.NULL_ID))
+        assertNull(GlesHudDrawPlanner.preloadTextureId(untexturedFace, FaceAppearance.NULL_ID))
+        // Preload: invisible sentinel media texture is skipped even when face texture is valid.
+        assertNull(GlesHudDrawPlanner.preloadTextureId(texturedFace, AvatarTextureSlots.IMG_INVISIBLE))
+        assertNull(GlesHudDrawPlanner.preloadTextureId(texturedFace, AvatarTextureSlots.IMG_TRANSPARENT))
+
+        val plan = GlesHudDrawPlanner.plan(
+            candidates = listOf(
+                GlesHudFaceCandidate(0, 0.0f, identityMatrix, "media-over-face", texturedFace, mediaTextureId = mediaTexId),
+                GlesHudFaceCandidate(0, 0.0f, identityMatrix, "media-over-null-app", null, mediaTextureId = mediaTexId),
+                GlesHudFaceCandidate(0, 0.0f, identityMatrix, "null-media-fallback", texturedFace, mediaTextureId = FaceAppearance.NULL_ID),
+                GlesHudFaceCandidate(0, 0.0f, identityMatrix, "pending-media-white", texturedFace, mediaTextureId = pendingMediaTexId),
+                GlesHudFaceCandidate(0, 0.0f, identityMatrix, "invisible-media", texturedFace, mediaTextureId = AvatarTextureSlots.IMG_INVISIBLE),
+                GlesHudFaceCandidate(0, 0.0f, identityMatrix, "transparent-media", texturedFace, mediaTextureId = AvatarTextureSlots.IMG_TRANSPARENT),
+            ),
+            whiteTextureId = whiteTextureId,
+            resolveTexture = { id ->
+                resolvedIds += id
+                when (id) {
+                    mediaTexId -> GlesTexture(glId = 101, hasAlpha = false, width = 256, height = 256)
+                    faceTexId -> GlesTexture(glId = 202, hasAlpha = false, width = 64, height = 64)
+                    else -> null
+                }
+            },
+        )
+
+        assertEquals(listOf(mediaTexId, mediaTexId, faceTexId, pendingMediaTexId), resolvedIds)
+        assertTrue(plan.blended.isEmpty())
+        val byMesh = plan.opaque.associateBy { it.mesh }
+        assertEquals(setOf("media-over-face", "media-over-null-app", "null-media-fallback", "pending-media-white"), byMesh.keys)
+        assertEquals(101, byMesh["media-over-face"]!!.glTextureId)
+        assertEquals(101, byMesh["media-over-null-app"]!!.glTextureId)
+        assertEquals(202, byMesh["null-media-fallback"]!!.glTextureId)
+        assertEquals(whiteTextureId, byMesh["pending-media-white"]!!.glTextureId)
+    }
 }
