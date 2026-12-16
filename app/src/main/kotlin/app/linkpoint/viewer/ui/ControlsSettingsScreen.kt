@@ -65,6 +65,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.CapturedInput
 import app.linkpoint.viewer.input.GamepadButtonCatalog
@@ -122,6 +123,7 @@ private data class PendingConflict(
 @Composable
 fun ControlsSettingsScreen(host: ViewerHost) {
     val config by host.worldInput.config.collectAsState()
+    val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     val gamepads by host.worldInput.connectedGamepads.collectAsState()
     val gamepadLive by host.worldInput.gamepadLive.collectAsState()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
@@ -299,6 +301,35 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             }
                             .testTag("controls_gamepad_toggle"),
                     )
+                }
+            }
+
+            item(key = "controls_double_tap_land") {
+                ThemedToolPanel(
+                    title = stringResource(R.string.world_quick_prefs_double_tap_land_section),
+                    subtitle = stringResource(R.string.world_quick_prefs_double_tap_land_summary),
+                ) {
+                    Row(
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        for (action in DoubleTapLandAction.entries) {
+                            ThemedChip(
+                                selected = doubleTapLandAction == action,
+                                onClick = { host.setDoubleTapLandAction(action) },
+                                label = { Text(action.label) },
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("controls_double_tap_land_${action.name.lowercase()}"),
+                            )
+                        }
+                    }
                 }
             }
 
