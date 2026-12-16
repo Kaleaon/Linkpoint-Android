@@ -89,6 +89,7 @@ import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.DevicePowerState
+import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.DrawnRetentionPolicy
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.Geometry
@@ -106,6 +107,7 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
 import app.linkpoint.viewer.world.TerrainLodPolicy
+import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.ThermalPressure
 import app.linkpoint.viewer.world.VSyncDecision
 import app.linkpoint.viewer.world.VSyncMode
@@ -149,6 +151,94 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+/** Pure-JVM result of evaluating [DisplayPowerTelemetry] against the last applied GLES V-Sync state. */
+internal data class GlesVSyncSyncResult(
+    val updated: Boolean,
+    val appliedDisplayTelemetry: DisplayPowerTelemetry?,
+    val decision: VSyncDecision,
+    val decisionChanged: Boolean,
+    val pacingChanged: Boolean,
+)
+
+/**
+ * Pure-JVM policy mirroring [app.linkpoint.viewer.world.WorldRenderer]'s full
+ * [DisplayPowerTelemetry] equality check so thermal and OS Battery Saver transitions
+ * at a constant display refresh rate still resolve a new [VSyncDecision].
+ */
+internal object GlesVSyncSyncPolicy {
+    fun sync(
+        telemetry: DisplayPowerTelemetry,
+        appliedDisplayTelemetry: DisplayPowerTelemetry?,
+        vsyncDirty: Boolean,
+        vsyncController: AdaptiveVSyncController,
+        mode: VSyncMode,
+        frameRateCap: FrameRateCap,
+        previousDecision: VSyncDecision,
+    ): GlesVSyncSyncResult {
+        val telemetryChanged = telemetry != appliedDisplayTelemetry
+        if (!telemetryChanged && !vsyncDirty) {
+            return GlesVSyncSyncResult(
+                updated = false,
+                appliedDisplayTelemetry = appliedDisplayTelemetry,
+                decision = previousDecision,
+                decisionChanged = false,
+                pacingChanged = false,
+            )
+        }
+        val decision = vsyncController.resolve(
+            mode = mode,
+            displayRefreshHz = telemetry.refreshRateHz,
+            power = telemetry.powerState,
+            userFrameRateCap = frameRateCap,
+        )
+        val decisionChanged = decision != previousDecision || vsyncDirty
+        val pacingChanged =
+            decisionChanged &&
+                (
+                    decision.targetFps != previousDecision.targetFps ||
+                        decision.vsyncInterval != previousDecision.vsyncInterval
+                    )
+        return GlesVSyncSyncResult(
+            updated = true,
+            appliedDisplayTelemetry = telemetry,
+            decision = decision,
+            decisionChanged = decisionChanged,
+            pacingChanged = pacingChanged,
+        )
+    }
+}
+
+/**
+ * Pure-JVM coordinator for [SurfaceHolder.Callback] reattach cleanup, duplicate-callback
+ * prevention, and holder-identity gating across surface replacement transitions.
+ */
+internal object GlesSurfaceCallbackPolicy {
+    inline fun <V : Any, H : Any> attach(
+        previousSurface: V?,
+        newSurface: V,
+        holderOf: (V) -> H,
+        removeCallback: (H) -> Unit,
+        addCallback: (H) -> Unit,
+        onReplaceSurface: () -> Unit,
+        onAttachSurface: (V) -> Unit,
+    ) {
+        if (previousSurface != null && previousSurface !== newSurface) {
+            removeCallback(holderOf(previousSurface))
+            onReplaceSurface()
+        }
+        onAttachSurface(newSurface)
+        val newHolder = holderOf(newSurface)
+        removeCallback(newHolder)
+        addCallback(newHolder)
+    }
+
+    fun <H : Any> shouldHandleCallback(
+        destroyed: Boolean,
+        callbackHolder: H,
+        attachedHolder: H?,
+    ): Boolean = !destroyed && callbackHolder === attachedHolder
+}
 
 /**
  * Clean-room Lumiya-inspired OpenGL ES 3.0 (with automatic ES 2.0 fallback) 3D renderer for
@@ -502,6 +592,7 @@ class GlesWorldRenderer(
             displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
             power = DevicePowerState(),
         )
+    private var appliedDisplayTelemetry: DisplayPowerTelemetry? = null
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
 
     @Volatile private var attachedSurface: WorldSurfaceView? = null
@@ -871,10 +962,27 @@ class GlesWorldRenderer(
     }
 
     override fun attach(sv: WorldSurfaceView) {
-        attachedSurface = sv
-        displayPowerMonitor.updateDisplay(sv.display)
-        vsyncDirty = true
-        sv.holder.addCallback(this)
+        GlesSurfaceCallbackPolicy.attach(
+            previousSurface = attachedSurface,
+            newSurface = sv,
+            holderOf = { it.holder },
+            removeCallback = { it.removeCallback(this) },
+            addCallback = { it.addCallback(this) },
+            onReplaceSurface = {
+                surfaceFrameRateApplier.reset()
+                nativeSurfaceWidth = 0
+                nativeSurfaceHeight = 0
+                appliedFixedSurfaceWidth = 0
+                appliedFixedSurfaceHeight = 0
+                lastRenderedFrameNanos = 0L
+                glContext.detachWindowSurface()
+            },
+            onAttachSurface = { surfaceView ->
+                attachedSurface = surfaceView
+                displayPowerMonitor.updateDisplay(surfaceView.display)
+                vsyncDirty = true
+            },
+        )
         sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
         sv.virtualNodesProvider = { w, h -> buildVirtualAccessibilityNodes(w, h) }
         sv.virtualNodeClickHandler = { node, w, h -> handleVirtualNodeClick(node, w, h) }
@@ -904,7 +1012,7 @@ class GlesWorldRenderer(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (destroyed) return
+        if (!GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         when (glContext.attachWindowSurfaceStatus(holder.surface)) {
             GlesEglStatus.OK -> {
                 ensureGlInitialized()
@@ -926,7 +1034,7 @@ class GlesWorldRenderer(
         width: Int,
         height: Int,
     ) {
-        if (destroyed) return
+        if (!GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         if (deviceTier == DeviceTier.CONSTRAINED) {
             if (width != appliedFixedSurfaceWidth || height != appliedFixedSurfaceHeight) {
                 nativeSurfaceWidth = width.coerceAtLeast(1)
@@ -943,7 +1051,7 @@ class GlesWorldRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (destroyed) return
+        if (!GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         nativeSurfaceWidth = 0
         nativeSurfaceHeight = 0
         appliedFixedSurfaceWidth = 0
@@ -2779,6 +2887,7 @@ class GlesWorldRenderer(
                     wantOffscreenScene = wantOffscreenScene,
                     wantBloom = wantBloom,
                     wantDofDepth = wantDofDepth,
+                    wantHdrColorTarget = wantOffscreenPost,
                 ) == true
             val fixedSurfaceScaled =
                 !usingOffscreen &&
@@ -2932,6 +3041,7 @@ class GlesWorldRenderer(
                 shaderTimeSeconds,
                 aurora,
                 directToneMap = directToneMap,
+                allowAurora = isGlesOptionalPostAllowed(batterySaverEnabled, deviceTier) && !pictureInPictureMode,
             )
         }
 
@@ -3026,6 +3136,7 @@ class GlesWorldRenderer(
         // 8. Sun & Moon crepuscular god rays (additive screen-space scattering)
         if (effectiveFilter.showSky && !studioOverride && effectiveFilter.showGodRays &&
             effectiveFilter.isolatedLocalId == null &&
+            isGlesOptionalPostAllowed(batterySaverEnabled, deviceTier) &&
             aurora.godRaysStrength > 0.004f
         ) {
             post?.drawGodRays(lib[GlesShaderProgramId.GOD_RAYS], aurora, shaderTimeSeconds, vpAspect)
@@ -3754,13 +3865,29 @@ class GlesWorldRenderer(
 
     private fun syncVSyncAndDisplayInfo() {
         val telem = displayPowerMonitor.telemetry.value
-        val pState = telem.powerState
-        val hz = telem.refreshRateHz
-        if (!vsyncDirty && currentVSyncDecision.displayRefreshHz == hz) return
+        val result = GlesVSyncSyncPolicy.sync(
+            telemetry = telem,
+            appliedDisplayTelemetry = appliedDisplayTelemetry,
+            vsyncDirty = vsyncDirty,
+            vsyncController = vsyncController,
+            mode = vsyncMode,
+            frameRateCap = frameRateCap,
+            previousDecision = currentVSyncDecision,
+        )
+        if (!result.updated) return
+        appliedDisplayTelemetry = result.appliedDisplayTelemetry
         vsyncDirty = false
-        val decision = vsyncController.resolve(vsyncMode, hz, pState, userFrameRateCap = frameRateCap)
-        currentVSyncDecision = decision
-        applySurfaceFrameRate(attachedSurface?.holder?.surface, decision)
+        if (result.decisionChanged) {
+            currentVSyncDecision = result.decision
+            if (result.pacingChanged) {
+                lastRenderedFrameNanos = 0L
+            }
+            applySurfaceFrameRate(attachedSurface?.holder?.surface, result.decision)
+            stats = stats.copy(
+                vsyncStatus = result.decision.statusBadge,
+                targetFps = result.decision.targetFps.roundToInt(),
+            )
+        }
     }
 
     private fun applySurfaceFrameRate(
@@ -4171,7 +4298,7 @@ internal fun shouldInvalidateDrawCacheForTextures(
 
 /**
  * Pure-Kotlin gate deciding whether optional OpenGL ES passes (offscreen bloom, depth of field,
- * and weather precipitation) may execute on the active power mode and [DeviceTier].
+ * sky aurora, god rays, and weather precipitation) may execute on the active power mode and [DeviceTier].
  */
 internal fun isGlesOptionalPostAllowed(
     batterySaverEnabled: Boolean,
@@ -4179,19 +4306,23 @@ internal fun isGlesOptionalPostAllowed(
 ): Boolean = !batterySaverEnabled && deviceTier != DeviceTier.CONSTRAINED
 
 /**
- * Resolve the OpenGL ES surface render scale factor from [RenderTierPolicy] when running on
- * [DeviceTier.CONSTRAINED], returning `1.0f` on [DeviceTier.STANDARD] and [DeviceTier.HIGH_END].
+ * Resolve the OpenGL ES surface render scale factor from [RenderTierPolicy], Battery Saver,
+ * thermal throttling, and Picture-in-Picture state, returning `1.0f` on [DeviceTier.STANDARD]
+ * and [DeviceTier.HIGH_END] when no power, thermal, or PiP cap is active.
  */
 internal fun resolveGlesSurfaceScale(
     deviceTier: DeviceTier,
     batterySaverEnabled: Boolean = false,
     pictureInPictureMode: Boolean = false,
+    thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
 ): Float {
     val policy = RenderTierPolicy.forTier(deviceTier)
-    if (deviceTier != DeviceTier.CONSTRAINED) return 1.0f
     val modeCap = when {
         pictureInPictureMode -> WorldRenderOptimization.PIP_MAX_RES_SCALE
-        batterySaverEnabled -> WorldRenderOptimization.BATTERY_SAVER_MAX_RES_SCALE
+
+        batterySaverEnabled || thermalTier == ThermalHeadroomTier.THROTTLED ->
+            WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE
+
         else -> policy.dynamicResMaxScale
     }
     return minOf(policy.dynamicResMaxScale, modeCap)

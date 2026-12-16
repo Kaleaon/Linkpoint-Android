@@ -209,6 +209,7 @@ internal object PlanetRendererConfig {
             batterySaverEnabled = batterySaverEnabled,
             pictureInPictureMode = pictureInPictureMode,
             thermalTier = thermalTier,
+            deviceTier = deviceTier,
         )
         val reducedQuality = deviceTier == DeviceTier.CONSTRAINED || thermalTier == ThermalHeadroomTier.THROTTLED
         val capTo30Fps = deviceTier == DeviceTier.CONSTRAINED ||
@@ -225,6 +226,24 @@ internal object PlanetRendererConfig {
             temporalDitheringEnabled = !reducedQuality,
             capTo30Fps = capTo30Fps,
         )
+    }
+
+    /**
+     * Resolve the effective [FrameRateCap] from the user-selected [userFrameRateCap] and
+     * whether the active render profile mandates a 30 FPS cap ([capTo30Fps]).
+     */
+    fun resolveEffectiveFrameRateCap(
+        userFrameRateCap: FrameRateCap,
+        capTo30Fps: Boolean,
+    ): FrameRateCap {
+        if (!capTo30Fps) return userFrameRateCap
+        val userFps = userFrameRateCap.targetFps
+        val cap30Fps = FrameRateCap.FPS_30.targetFps ?: 30
+        return if (userFps != null && userFps < cap30Fps) {
+            userFrameRateCap
+        } else {
+            FrameRateCap.FPS_30
+        }
     }
 
     /** Resolve the nearest SL [GraphicsPreset] tier from [PlanetRenderSettings]. */
@@ -421,10 +440,18 @@ class PlanetRenderer(
     private var appliedResolutionProfile: WorldRenderOptimization.RenderResolutionProfile? = null
     private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
     private var appliedColorGradingProfile: WorldRenderOptimization.ColorGradingOutputProfile? = null
+    private var activeProfile: PlanetRenderProfile = PlanetRendererConfig.resolveRenderProfile(
+        deviceTier = deviceTier,
+        batterySaverEnabled = settings.batterySaverEnabled,
+    )
     private var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
         mode = settings.vsyncMode,
         displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
         power = DevicePowerState(appBatterySaver = settings.batterySaverEnabled),
+        userFrameRateCap = PlanetRendererConfig.resolveEffectiveFrameRateCap(
+            userFrameRateCap = settings.frameRateCap,
+            capTo30Fps = activeProfile.capTo30Fps,
+        ),
     )
 
     private val entities = mutableListOf<Int>()
@@ -439,10 +466,6 @@ class PlanetRenderer(
     private var meshLoadJob: Job? = null
     private var avatarEntity = 0
     private var skybox: Skybox? = null
-    private var activeProfile: PlanetRenderProfile = PlanetRendererConfig.resolveRenderProfile(
-        deviceTier = deviceTier,
-        batterySaverEnabled = settings.batterySaverEnabled,
-    )
 
     init {
         try {
@@ -544,7 +567,8 @@ class PlanetRenderer(
     override fun updateSettings(settings: PlanetRenderSettings) {
         if (destroyed || settings == currentSettings) return
         val vsyncChanged = settings.vsyncMode != currentSettings.vsyncMode ||
-            settings.batterySaverEnabled != currentSettings.batterySaverEnabled
+            settings.batterySaverEnabled != currentSettings.batterySaverEnabled ||
+            settings.frameRateCap != currentSettings.frameRateCap
         currentSettings = settings
         displayPowerMonitor.updateAppBatterySaver(settings.batterySaverEnabled)
         viewQualityDirty = true
@@ -648,10 +672,15 @@ class PlanetRenderer(
             appliedDisplayTelemetry = telemetry
         }
 
+        val effectiveFrameRateCap = PlanetRendererConfig.resolveEffectiveFrameRateCap(
+            userFrameRateCap = currentSettings.frameRateCap,
+            capTo30Fps = activeProfile.capTo30Fps,
+        )
         val decision = vsyncController.resolve(
             mode = currentSettings.vsyncMode,
             displayRefreshHz = telemetry.refreshRateHz,
             power = telemetry.powerState,
+            userFrameRateCap = effectiveFrameRateCap,
         )
         val decisionChanged = decision != currentVSyncDecision || vsyncDirty
         vsyncDirty = false
