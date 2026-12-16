@@ -6205,7 +6205,7 @@ class ViewerHost(
     internal fun applyMaxTextureDimension(dimension: Int) {
         maxTextureDimension.value = dimension.coerceIn(
             TextureFetcher.MIN_PRELOAD_MIP_DIM,
-            TextureFetcher.MAX_SUPPORTED_DIMENSION,
+            textureMemoryTier.maxAllowedDimension.coerceAtMost(TextureFetcher.MAX_SUPPORTED_DIMENSION),
         )
         syncCellularDataSaverRuntime()
     }

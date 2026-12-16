@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.calendar.CalendarEventDraft
@@ -26,6 +25,7 @@ import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import java.time.Instant
 import java.time.ZoneId
@@ -83,14 +83,14 @@ internal fun EventReminderPickerDialog(
     hasNotificationPermission: Boolean = EventReminderScheduler.hasNotificationPermission(LocalContext.current),
 ) {
     val localStart = formatEventLocalDateTime(draft.startTimeUtcMs)
-    Dialog(
+    ThemedModalDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    ) { dismiss ->
         ThemedToolPanel(
             title = stringResource(R.string.event_reminder_picker_title),
             subtitle = draft.title,
-            onClose = onDismiss,
+            onClose = dismiss,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 480.dp)
