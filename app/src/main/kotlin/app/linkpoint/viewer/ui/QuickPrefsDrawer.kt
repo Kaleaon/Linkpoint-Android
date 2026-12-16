@@ -157,6 +157,14 @@ fun QuickPrefsDrawer(
                     )
                 }
             }
+            ThemedChip(
+                selected = presenceCfg.autoResponseEnabled,
+                onClick = { host.setAutoResponseEnabled(!presenceCfg.autoResponseEnabled) },
+                label = { Text("Auto-Response") },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("quick_prefs_presence_auto_response"),
+            )
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
