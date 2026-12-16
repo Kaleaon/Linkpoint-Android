@@ -571,6 +571,8 @@ class PruneMergedBranchesTest(unittest.TestCase):
         )
 
     def test_import_build_and_tests_only_branches_are_always_protected(self) -> None:
+        self.assertIn("import-build", prune_merged_branches.BASE_PROTECTED_BRANCHES)
+        self.assertIn("tests-only", prune_merged_branches.BASE_PROTECTED_BRANCHES)
         self.assertTrue(prune_merged_branches.is_protected_branch("import-build", "main"))
         self.assertTrue(prune_merged_branches.is_protected_branch("tests-only", "main"))
 
