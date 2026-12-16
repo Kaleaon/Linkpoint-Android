@@ -48,7 +48,6 @@ class SoundFetcher(
 
     val maxBytesPerSound: Int
         get() = _maxBytesPerSound
-
     private val lock = Any()
     private val generation = AtomicLong(0L)
     private class Entry(val result: CompletableDeferred<Result<Sound>>, var at: Long = 0L, var job: Job? = null)
@@ -181,7 +180,7 @@ class SoundFetcher(
         val it = entries.entries.iterator()
         while (cachedBytes > limit && it.hasNext()) {
             val (id, e) = it.next()
-            if (id == keep || !e.result.isCompleted) continue
+            if ((keep != null && id == keep) || !e.result.isCompleted) continue
             val s = e.result.getCompleted().getOrNull()
             if (s != null) {
                 cachedBytes = (cachedBytes - s.bytes.size).coerceAtLeast(0L)

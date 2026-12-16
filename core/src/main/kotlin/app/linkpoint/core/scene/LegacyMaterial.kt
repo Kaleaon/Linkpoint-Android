@@ -501,7 +501,6 @@ class LegacyMaterialFetcher(
 
     val maxResponseBytes: Int
         get() = _maxResponseBytes
-
     private val lock = Any()
     private val generation = java.util.concurrent.atomic.AtomicLong(0L)
     private val _completionVersion = MutableStateFlow(0L)
@@ -656,11 +655,12 @@ class LegacyMaterialFetcher(
     }
 
     private fun putBoundedLocked(id: UUID, slot: CacheSlot) {
-        if (maxEntries <= 0) return
+        val cap = maxEntries
+        if (cap <= 0) return
         lru[id] = slot
-        while (lru.size > maxEntries) {
+        while (lru.size > cap) {
             val oldestKey = lru.keys.firstOrNull() ?: break
-            lru.remove(oldestKey)
+            val _ = lru.remove(oldestKey)
         }
     }
 
@@ -674,14 +674,18 @@ class LegacyMaterialFetcher(
         _maxResponseBytes = tier.legacyMaterialMaxResponseBytes.coerceAtLeast(1)
     }
 
-    /** Update the in-memory entry ceiling and immediately evict oldest LRU entries. */
+    /** Update the bounded LRU entry cap in place and immediately evict oldest entries over the new limit. */
     fun updateCacheLimits(maxEntries: Int) {
         val clamped = maxEntries.coerceAtLeast(0)
         synchronized(lock) {
             _maxEntries = clamped
-            while (lru.size > clamped) {
-                val oldestKey = lru.keys.firstOrNull() ?: break
-                val _ = lru.remove(oldestKey)
+            if (clamped == 0) {
+                lru.clear()
+            } else {
+                while (lru.size > clamped) {
+                    val oldestKey = lru.keys.firstOrNull() ?: break
+                    val _ = lru.remove(oldestKey)
+                }
             }
         }
     }
