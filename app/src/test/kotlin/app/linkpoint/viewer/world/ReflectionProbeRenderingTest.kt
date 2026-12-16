@@ -303,4 +303,85 @@ class ReflectionProbeRenderingTest {
         assertEquals("white", textures[MirrorBindingLogic.PARAM_MIRROR_MAP])
         assertTrue(matrices.isEmpty())
     }
+
+    @Test
+    fun indirectLightStateSwitchesBetweenLocalProbeShAndOutdoorSkyShCleanly() {
+        val state = IndirectLightState<String>()
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val skyShNoon = FloatArray(DynamicSH.SH_COEFFS) { if (it < 3) floatArrayOf(0.08f, 0.14f, 0.35f)[it] else 0f }
+        val skyShSunset = FloatArray(DynamicSH.SH_COEFFS) { if (it < 3) floatArrayOf(0.32f, 0.16f, 0.09f)[it] else 0f }
+        val indoorWarmSh = FloatArray(DynamicSH.SH_COEFFS) { if (it < 3) floatArrayOf(0.45f, 0.25f, 0.08f)[it] else 0.01f }
+
+        // 1. Initial outdoor environment sync installs outdoor sky cubemap + outdoor sky SH.
+        val initDecision = state.planEnvironmentUpdate(
+            sh = skyShNoon,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        )
+        assertTrue(initDecision is IndirectLightState.UpdateDecision.Rebuild)
+        val initRebuild = initDecision as IndirectLightState.UpdateDecision.Rebuild
+        assertEquals("skyCube", initRebuild.reflections)
+        assertEquals(skyShNoon[2], initRebuild.sh[2], 1e-6f)
+        assertFalse(state.isUsingLocalProbeSh)
+        state.onLightBuilt(initRebuild.shFingerprint, initRebuild.reflections, initRebuild.intensity)
+
+        // 2. Entering a ready local probe switches to local probe cubemap + indoor warm SH.
+        val enterDecision = state.planReflectionsUpdate(
+            reflections = "localProbeCube",
+            shOverride = indoorWarmSh,
+        )
+        assertTrue(enterDecision is IndirectLightState.UpdateDecision.Rebuild)
+        val enterRebuild = enterDecision as IndirectLightState.UpdateDecision.Rebuild
+        assertEquals("localProbeCube", enterRebuild.reflections)
+        assertEquals(indoorWarmSh[0], enterRebuild.sh[0], 1e-6f)
+        assertEquals(indoorWarmSh[2], enterRebuild.sh[2], 1e-6f)
+        assertTrue(state.isUsingLocalProbeSh)
+        state.onLightBuilt(enterRebuild.shFingerprint, enterRebuild.reflections, enterRebuild.intensity)
+
+        // 3. 1 Hz environment sync updates stored outdoor sky SH (to sunset) WITHOUT clobbering indoor SH.
+        val syncWhileIndoors = state.planEnvironmentUpdate(
+            sh = skyShSunset,
+            ambient = ambient,
+            reflections = "localProbeCube",
+            probeScale = 1.0,
+            localProbeAmbiance = 0.5f,
+        )
+        // SH and reflections are unchanged; only intensity updates in place for localProbeAmbiance = 0.5.
+        assertTrue(syncWhileIndoors is IndirectLightState.UpdateDecision.UpdateIntensityOnly)
+        val indoorIntensity = (syncWhileIndoors as IndirectLightState.UpdateDecision.UpdateIntensityOnly).intensity
+        assertEquals(
+            IndirectLightManager.resolveEffectiveIblIntensity(ambient, 1.0, 0.5f),
+            indoorIntensity,
+            1e-5f,
+        )
+        assertTrue(state.isUsingLocalProbeSh)
+        state.onIntensityUpdated(indoorIntensity)
+
+        // 4. Exiting the local probe restores the latest outdoor sky SH (sunset) immediately without waiting for 1 Hz sync.
+        val exitDecision = state.planReflectionsUpdate(
+            reflections = "skyCube",
+            shOverride = null,
+        )
+        assertTrue(exitDecision is IndirectLightState.UpdateDecision.Rebuild)
+        val exitRebuild = exitDecision as IndirectLightState.UpdateDecision.Rebuild
+        assertEquals("skyCube", exitRebuild.reflections)
+        assertEquals(skyShSunset[0], exitRebuild.sh[0], 1e-6f)
+        assertEquals(skyShSunset[1], exitRebuild.sh[1], 1e-6f)
+        assertEquals(skyShSunset[2], exitRebuild.sh[2], 1e-6f)
+        assertFalse(state.isUsingLocalProbeSh)
+        state.onLightBuilt(exitRebuild.shFingerprint, exitRebuild.reflections, exitRebuild.intensity)
+
+        // 5. Local probe without ready SH (shOverride = null) binds local cubemap and falls back to outdoor SH cleanly.
+        val fallbackDecision = state.planReflectionsUpdate(
+            reflections = "localProbeNoSh",
+            shOverride = null,
+        )
+        assertTrue(fallbackDecision is IndirectLightState.UpdateDecision.Rebuild)
+        val fallbackRebuild = fallbackDecision as IndirectLightState.UpdateDecision.Rebuild
+        assertEquals("localProbeNoSh", fallbackRebuild.reflections)
+        assertEquals(skyShSunset[0], fallbackRebuild.sh[0], 1e-6f)
+        assertFalse(state.isUsingLocalProbeSh)
+    }
 }
