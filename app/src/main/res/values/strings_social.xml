@@ -153,6 +153,7 @@
     </plurals>
     <string name="notif_world_alert_fallback">World alert</string>
     <string name="radar_action_derender">Derender</string>
+    <string name="radar_action_estate_ban">Estate Ban</string>
     <string name="radar_action_freeze">Freeze</string>
     <string name="radar_action_moderation">Moderation</string>
     <string name="radar_action_mute_owner">Mute Owner</string>
@@ -172,6 +173,8 @@
     <string name="radar_clear_filters">Clear filters</string>
     <string name="radar_elevation_hidden" translatable="false">—</string>
     <string name="radar_elevation_level">LEVEL</string>
+    <string name="radar_estate_ban_confirm_message">Add %1$s to the estate ban list and evict them from the entire estate?</string>
+    <string name="radar_estate_ban_confirm_title">Estate Ban Resident?</string>
     <string name="radar_filter_all">All</string>
     <string name="radar_filter_attachments">Attachments</string>
     <string name="radar_filter_chat_range">Chat ≤20m</string>

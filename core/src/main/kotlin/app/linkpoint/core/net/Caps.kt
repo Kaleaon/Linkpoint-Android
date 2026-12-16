@@ -72,6 +72,7 @@ object Caps {
         "UpdateAgentExperiences",
         "GetExperienceInfo",
         "AgentExperiences",
+        "EstateChangeInfo",
     )
 
     private val LOCAL_WANTED = listOf(

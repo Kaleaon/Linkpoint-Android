@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.EstateAccessDeltaFlags
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.NearbyAvatar
@@ -127,6 +128,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -1679,11 +1681,15 @@ fun RadarScreen(host: ViewerHost) {
     val autoPilot by host.session.autoPilot.collectAsState()
     val activeBeacon by host.activeBeacon.collectAsState()
     val parcel by host.session.parcel.collectAsState()
+    val region by host.session.region.collectAsState()
     val groups by host.session.groups.collectAsState()
     val estateCovenant by host.session.estateCovenant.collectAsState()
     val parcelBannedList by host.session.parcelBannedList.collectAsState()
     val canModerateLand = remember(parcel, groups, estateCovenant) {
         host.session.canManageParcel(parcel)
+    }
+    val canManageEstate = remember(region, host.session.selfId) {
+        host.session.canManageEstate(region)
     }
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -1757,8 +1763,28 @@ fun RadarScreen(host: ViewerHost) {
     val uiScope = rememberCoroutineScope()
     var profileOf by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmRemoveFriendId by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    var confirmEstateBanTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
 
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
+    confirmEstateBanTarget?.let { (targetId, targetName) ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.radar_estate_ban_confirm_title),
+            message = stringResource(R.string.radar_estate_ban_confirm_message, targetName),
+            confirmLabel = stringResource(R.string.radar_action_estate_ban),
+            confirmTestTag = "radar_estate_ban_confirm_btn",
+            dismissTestTag = "radar_estate_ban_dismiss_btn",
+            onDismiss = { confirmEstateBanTarget = null },
+            onConfirm = {
+                confirmEstateBanTarget = null
+                val _ = runConnectedSessionAction(host.session) {
+                    host.session.updateEstateAccess(
+                        flags = EstateAccessDeltaFlags.BANNED_AGENT_ADD,
+                        targetId = targetId,
+                    )
+                }
+            },
+        )
+    }
     confirmRemoveFriendId?.let { (fid, fname) ->
         ThemedDialog(
             title = stringResource(R.string.social_people_remove_friend),
@@ -3870,6 +3896,24 @@ fun RadarScreen(host: ViewerHost) {
                                                     },
                                                     modifier = Modifier.testTag("radar_action_ban"),
                                                 )
+                                                if (canManageEstate) {
+                                                    val estateBanLabel = stringResource(R.string.radar_action_estate_ban)
+                                                    ThemedHudChip(
+                                                        label = estateBanLabel,
+                                                        icon = Icons.Filled.Gavel,
+                                                        accent = cs.error,
+                                                        enabled = isConnected,
+                                                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                            estateBanLabel,
+                                                            residentDisplayName,
+                                                            "resident",
+                                                        ),
+                                                        onClick = {
+                                                            confirmEstateBanTarget = a.id to residentDisplayName
+                                                        },
+                                                        modifier = Modifier.testTag("radar_action_estate_ban"),
+                                                    )
+                                                }
                                                 val reportRadarLabel = stringResource(R.string.report_abuse_title)
                                                 ThemedHudChip(
                                                     label = reportRadarLabel,
