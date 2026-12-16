@@ -69,7 +69,12 @@ sealed interface SharedGeometryKey {
         val lod: String,
         val maxBoneIndex: Int,
         val maxBonesLimit: Int = 255,
-    ) : SharedGeometryKey
+    ) : SharedGeometryKey {
+        companion object {
+            val AVATAR_BODY_MESH_ASSET_ID: UUID = UUID.fromString("00000000-0000-4000-8000-0000a0a7a700")
+            const val AVATAR_BODY_LOD: String = "body"
+        }
+    }
 }
 
 /**

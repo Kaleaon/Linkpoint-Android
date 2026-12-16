@@ -1,0 +1,391 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
+import app.linkpoint.viewer.world.gles.shouldRenderGlesSunShadowMap
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Pure JVM unit tests for [SharedFramePacingCoordinator] and OpenGL ES budget/overload pass gates.
+ */
+class SharedFramePacingCoordinatorTest {
+    private fun createCoordinator(
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        stepDownBehindFrames: Int = 3,
+        stepUpHealthyFrames: Int = 5,
+        stepDownThresholdFrames: Int = 3,
+        stepUpThresholdFrames: Int = 5,
+    ): SharedFramePacingCoordinator = SharedFramePacingCoordinator(
+        deviceTier = deviceTier,
+        vsyncController = AdaptiveVSyncController(
+            stepDownBehindFrames = stepDownBehindFrames,
+            stepUpHealthyFrames = stepUpHealthyFrames,
+            healthWindowFrames = 12,
+            minWindowSamples = 8,
+            stepDownDropRatio = 0.50f,
+            stepUpMaxDropRatio = 0.20f,
+        ),
+        frameGovernor = AdaptiveFrameGovernor(
+            stepDownThresholdFrames = stepDownThresholdFrames,
+            stepUpThresholdFrames = stepUpThresholdFrames,
+            deviceTier = deviceTier,
+        ),
+    )
+
+    @Test
+    fun `OpenGL ES deadline misses step down governor and V-Sync, and on-target V-Sync waits recover to FULL`() {
+        val coordinator = createCoordinator()
+        val fixed60Hz = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+        val initialSync = coordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertEquals(60f, initialSync.decision.targetFps, 0.01f)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+
+        // Baseline frame establishes lastPresentedFrameNanos.
+        var nowNs = 1_000_000_000L
+        val fastCpuWorkNs = 5_000_000L // 5 ms CPU work (< RELAX_RATIO * 16.67 ms = 13 ms)
+        val _ = coordinator.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = fastCpuWorkNs,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+
+        // Sustained GPU stalls: fast CPU work before swapBuffersStatus(), but presented intervals
+        // miss the 60 Hz deadline (33.3 ms > 16.67 ms + 2 ms tolerance).
+        var sawVsyncStepDown = false
+        var sawConserve = false
+        repeat(12) {
+            nowNs += 33_333_333L
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = fastCpuWorkNs,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+            assertTrue("Missed V-Sync deadline should be flagged", result.deadlineMissed)
+            assertEquals(33_333_333L, result.effectiveFrameDurationNanos)
+            if (result.vsyncDirty && coordinator.isGpuOverloaded) {
+                sawVsyncStepDown = true
+            }
+            if (result.budget.tier == BudgetTier.CONSERVE) {
+                sawConserve = true
+            }
+        }
+        assertTrue("Expected AdaptiveVSyncController to step down for load", sawVsyncStepDown)
+        assertTrue("Expected AdaptiveVSyncController.isSteppedDownForLoad to be true", coordinator.isGpuOverloaded)
+        assertTrue("Expected AdaptiveFrameGovernor to step down to CONSERVE", sawConserve)
+        assertEquals(BudgetTier.CONSERVE, coordinator.currentBudget.tier)
+        assertFalse(coordinator.currentBudget.allowOptionalPostFx)
+        assertTrue(coordinator.currentBudget.sunCascadeReduction >= 2)
+
+        // Sync after V-Sync load step-down caps target FPS to 30 FPS on 60 Hz.
+        val steppedDownSync = coordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertEquals(30f, steppedDownSync.decision.targetFps, 0.01f)
+        assertEquals(2, steppedDownSync.decision.vsyncInterval)
+        assertEquals("Target FPS change must reset presented timestamp", 0L, coordinator.lastPresentedFrameNanos)
+
+        // Healthy frames at on-target 30 FPS intervals (33.33 ms) with fast 5 ms CPU work:
+        // effectiveFrameDurationNanos excludes V-Sync idle wait so V-Sync recovers first, then
+        // governor steps CONSERVE -> BALANCED -> FULL.
+        var sawVsyncRecovery = false
+        var sawBalancedRecovery = false
+        repeat(30) {
+            nowNs += 33_333_333L
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = fastCpuWorkNs,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+            assertFalse("On-target V-Sync interval should not be marked as deadline miss", result.deadlineMissed)
+            assertEquals(fastCpuWorkNs, result.effectiveFrameDurationNanos)
+            if (result.vsyncDirty && !coordinator.isGpuOverloaded) {
+                sawVsyncRecovery = true
+            }
+            if (result.budget.tier == BudgetTier.BALANCED) {
+                sawBalancedRecovery = true
+            }
+        }
+        assertTrue("Expected V-Sync load step-down to recover after healthy frames", sawVsyncRecovery)
+        assertFalse("Expected isGpuOverloaded to clear after healthy frames", coordinator.isGpuOverloaded)
+        assertTrue("Expected governor recovery to step through BALANCED", sawBalancedRecovery)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+        assertTrue(coordinator.currentBudget.allowOptionalPostFx)
+        assertEquals(0, coordinator.currentBudget.sunCascadeReduction)
+    }
+
+    @Test
+    fun `fixed-refresh OS Battery Saver and thermal throttling immediately force CONSERVE and 30 FPS`() {
+        val coordinator = createCoordinator()
+        val normal60Hz = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = false, batteryPercent = 80),
+        )
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = normal60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertEquals(60f, coordinator.currentVSyncDecision.targetFps, 0.01f)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+
+        // 1. OS Battery Saver toggled on the same fixed 60 Hz display (refreshRateHz unchanged).
+        val osPowerSave60Hz = normal60Hz.copy(
+            powerState = normal60Hz.powerState.copy(osPowerSaveMode = true),
+        )
+        val saverSync = coordinator.syncDisplayTelemetry(
+            telemetry = osPowerSave60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = false,
+        )
+        assertTrue(saverSync.telemetryChanged)
+        assertTrue(saverSync.vsyncDirty)
+        assertTrue(saverSync.renderScaleDirty)
+        assertTrue(saverSync.shadowsDirty)
+        assertTrue(saverSync.postProcessingDirty)
+        assertTrue(saverSync.budgetTierChanged)
+        assertEquals(30f, saverSync.decision.targetFps, 0.01f)
+        assertEquals(BudgetTier.CONSERVE, saverSync.budget.tier)
+        assertFalse(saverSync.budget.allowOptionalPostFx)
+        assertEquals(2, saverSync.budget.sunCascadeReduction)
+
+        // 2. Disable OS Battery Saver and recover to FULL, then trigger thermal throttling on fixed 60 Hz.
+        val recoveredCoordinator = createCoordinator()
+        val _ = recoveredCoordinator.syncDisplayTelemetry(
+            telemetry = normal60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        val throttled60Hz = normal60Hz.copy(
+            powerState = normal60Hz.powerState.copy(thermalThrottling = true),
+        )
+        val thermalSync = recoveredCoordinator.syncDisplayTelemetry(
+            telemetry = throttled60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = false,
+        )
+        assertTrue(thermalSync.telemetryChanged)
+        assertTrue(thermalSync.vsyncDirty)
+        assertTrue(thermalSync.renderScaleDirty)
+        assertTrue(thermalSync.shadowsDirty)
+        assertTrue(thermalSync.postProcessingDirty)
+        assertTrue(thermalSync.budgetTierChanged)
+        assertEquals(ThermalHeadroomTier.THROTTLED, recoveredCoordinator.appliedThermalTier)
+        assertEquals(30f, thermalSync.decision.targetFps, 0.01f)
+        assertEquals(BudgetTier.CONSERVE, thermalSync.budget.tier)
+    }
+
+    @Test
+    fun `Filament explicit gpuFallenBehind and skipped-frame paths drive V-Sync and governor`() {
+        val coordinator = createCoordinator()
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        var nowNs = 1_000_000_000L
+        var sawStepDown = false
+        repeat(3) {
+            nowNs += 16_666_667L
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 4_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = true,
+            )
+            if (result.vsyncDirty) sawStepDown = true
+        }
+        assertTrue("Explicit Filament gpuFallenBehind should step down V-Sync", sawStepDown)
+        assertTrue(coordinator.isGpuOverloaded)
+
+        // Skipped frames continue driving governor down to CONSERVE.
+        repeat(6) {
+            val _ = coordinator.recordSkippedFrame(
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+        }
+        assertEquals(BudgetTier.CONSERVE, coordinator.currentBudget.tier)
+    }
+
+    @Test
+    fun `lifecycle resets and cubemap capture overrides clear presentation timing and load hysteresis`() {
+        val coordinator = createCoordinator()
+        var nowNs = 2_000_000_000L
+        repeat(4) {
+            nowNs += 40_000_000L
+            val _ = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 25_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+        }
+        assertTrue(coordinator.isGpuOverloaded)
+        assertTrue(coordinator.lastPresentedFrameNanos > 0L)
+
+        // Lifecycle transition (start / stop / surface loss / EGL context loss) clears both.
+        val wasSteppedDown = coordinator.resetOnLifecycleTransition(
+            resetRenderedTimestamp = true,
+            resetLoadState = true,
+        )
+        assertTrue(wasSteppedDown)
+        assertFalse(coordinator.isGpuOverloaded)
+        assertEquals(0L, coordinator.lastPresentedFrameNanos)
+        assertEquals(0L, coordinator.lastRenderedFrameNanos)
+
+        // Establish a presented timestamp, then verify cubemap capture resets it and suppresses health recording.
+        val _ = coordinator.recordRenderedFrame(
+            frameTimeNanos = 3_000_000_000L,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        assertEquals(3_000_000_000L, coordinator.lastPresentedFrameNanos)
+
+        repeat(4) { idx ->
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = 3_000_000_000L + (idx + 1) * 50_000_000L,
+                workNanos = 40_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                capturingCubemap = true,
+            )
+            assertEquals(0L, result.presentedIntervalNanos)
+            assertEquals(0L, coordinator.lastPresentedFrameNanos)
+            assertFalse(result.vsyncDirty)
+        }
+        assertFalse("Cubemap capture must not trigger V-Sync load step-down", coordinator.isGpuOverloaded)
+    }
+
+    @Test
+    fun `GLES optional post-FX and sun shadow gates shed under CONSERVE or GPU overload and re-enable on FULL`() {
+        val gov = AdaptiveFrameGovernor(stepDownThresholdFrames = 2, stepUpThresholdFrames = 2)
+        val fullBudget = gov.currentSnapshot
+        assertEquals(BudgetTier.FULL, fullBudget.tier)
+
+        // FULL tier with no overload: both optional post-FX and sun shadows enabled on ES 3.0.
+        assertTrue(
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = fullBudget.allowOptionalPostFx,
+                gpuOverloaded = false,
+            ),
+        )
+        assertTrue(
+            shouldRenderGlesSunShadowMap(
+                isEs3 = true,
+                shadowDetail = 2,
+                batterySaverEnabled = false,
+                sunCascadeReduction = fullBudget.sunCascadeReduction,
+                gpuOverloaded = false,
+            ),
+        )
+
+        // GPU overload while still in FULL tier: immediately sheds both.
+        assertFalse(
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = fullBudget.allowOptionalPostFx,
+                gpuOverloaded = true,
+            ),
+        )
+        assertFalse(
+            shouldRenderGlesSunShadowMap(
+                isEs3 = true,
+                shadowDetail = 2,
+                batterySaverEnabled = false,
+                sunCascadeReduction = fullBudget.sunCascadeReduction,
+                gpuOverloaded = true,
+            ),
+        )
+
+        // CONSERVE tier: sheds both even if gpuOverloaded is false.
+        val conserveBudget = gov.recordFrameTimeNanos(
+            frameDurationNanos = 0L,
+            targetFps = 30f,
+            batterySaverEnabled = true,
+        )
+        assertEquals(BudgetTier.CONSERVE, conserveBudget.tier)
+        assertFalse(
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = conserveBudget.allowOptionalPostFx,
+                gpuOverloaded = false,
+            ),
+        )
+        assertFalse(
+            shouldRenderGlesSunShadowMap(
+                isEs3 = true,
+                shadowDetail = 2,
+                batterySaverEnabled = false,
+                sunCascadeReduction = conserveBudget.sunCascadeReduction,
+                gpuOverloaded = false,
+            ),
+        )
+
+        // Recovering back to FULL re-enables both automatically.
+        repeat(6) {
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 5_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+            )
+        }
+        val recoveredBudget = gov.currentSnapshot
+        assertEquals(BudgetTier.FULL, recoveredBudget.tier)
+        assertTrue(
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+                allowOptionalPostFx = recoveredBudget.allowOptionalPostFx,
+                gpuOverloaded = false,
+            ),
+        )
+        assertTrue(
+            shouldRenderGlesSunShadowMap(
+                isEs3 = true,
+                shadowDetail = 2,
+                batterySaverEnabled = false,
+                sunCascadeReduction = recoveredBudget.sunCascadeReduction,
+                gpuOverloaded = false,
+            ),
+        )
+    }
+}

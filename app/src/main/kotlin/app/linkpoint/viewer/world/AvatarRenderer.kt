@@ -182,16 +182,28 @@ internal class AvatarRenderer(
     fun buildGpuSkinnedAvatarBodyFaces(): List<GpuFace> {
         val maxIdx = (AvatarBodyMesh.SKIN.jointNames.size - 1).coerceIn(0, 255)
         if (sharedPool != null) {
-            val key = SharedGeometryKey.RiggedMesh(AVATAR_BODY_MESH_ASSET_ID, "body", maxIdx, maxBonesLimit = 255)
+            val key = SharedGeometryKey.RiggedMesh(
+                assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
+                lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
+                maxBoneIndex = maxIdx,
+                maxBonesLimit = 255,
+            )
             val entry = sharedPool.getGeometry(key)
             val existingPacked = entry?.currentFilamentPacked()
             if (existingPacked != null) {
                 sharedPool.recordPackedHit()
-                return existingPacked.map { Geometry.uploadPacked(engine, it) }
+                val uploaded = existingPacked.map { Geometry.uploadPacked(engine, it) }
+                sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
+                return uploaded
             }
             val packed = AvatarBodyMesh.FACES.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
-            sharedPool.attachFilamentPacked(key, AvatarBodyMesh.FACES, packed)
-            return packed.map { Geometry.uploadPacked(engine, it) }
+            val uploaded = packed.map { Geometry.uploadPacked(engine, it) }
+            if (sharedPool.isBackendSwapPinned) {
+                sharedPool.attachFilamentPacked(key, AvatarBodyMesh.FACES, packed)
+            } else {
+                sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
+            }
+            return uploaded
         }
         return AvatarBodyMesh.FACES.map { Geometry.uploadRigged(engine, it, maxIdx) }
     }
@@ -248,12 +260,13 @@ internal class AvatarRenderer(
                 return uploaded
             }
             val packed = decoded.faces.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
+            val uploaded = packed.map { Geometry.uploadPacked(engine, it) }
             if (sharedPool.isBackendSwapPinned) {
                 sharedPool.attachFilamentPacked(key, decoded.faces, packed)
             } else {
                 sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
             }
-            return packed.map { Geometry.uploadPacked(engine, it) }
+            return uploaded
         }
         return decoded.faces.map { face -> Geometry.uploadRigged(engine, face, maxIdx) }
     }
@@ -421,8 +434,4 @@ internal class AvatarRenderer(
     )
 
     fun clear() = coordinator.clear()
-
-    private companion object {
-        val AVATAR_BODY_MESH_ASSET_ID: UUID = UUID.fromString("00000000-0000-4000-8000-0000a0a7a700")
-    }
 }
