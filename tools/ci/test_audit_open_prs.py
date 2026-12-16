@@ -208,8 +208,23 @@ class ProtectedPathExclusionTest(unittest.TestCase):
     def test_gradle_config_paths_are_protected(self) -> None:
         protected_samples = (
             "app/build.gradle.kts",
+            "build.gradle.kts",
+            "settings.gradle.kts",
+            "gradlew",
+            "gradlew.bat",
+            "gradle/wrapper/gradle-wrapper.properties",
+            "gradle/wrapper/gradle-wrapper.jar",
+            "core/build.gradle.kts",
+            "mockgrid/build.gradle.kts",
             "gradle.properties",
             "gradle/libs.versions.toml",
+            ".github/actions/setup-android-sdk/action.yml",
+            ".github/actions/setup-android-gmd/action.yml",
+            ".github/actions/setup-filament-matc/action.yml",
+            ".revyl/config.yaml",
+            "tools/opensim/install_libgdiplus.sh",
+            "tools/opensim/live.py",
+            "tools/compile_materials.sh",
         )
         for path in protected_samples:
             with self.subTest(path=path):

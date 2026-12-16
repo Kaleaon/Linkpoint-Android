@@ -720,10 +720,21 @@ else
       if sec_paths.is_a?(Array)
         %w[
           .github/workflows/
+          .github/actions/
           .github/rulesets/
+          .revyl/
           tools/ci/
+          tools/opensim/
+          tools/compile_materials.sh
+          build.gradle.kts
+          settings.gradle.kts
+          gradlew
+          gradlew.bat
+          gradle/wrapper/
           gradle/verification-metadata.xml
           gradle/verification-keyring.keys
+          core/build.gradle.kts
+          mockgrid/build.gradle.kts
           .github/CODEOWNERS
           .github/sensitive-paths.json
         ].each do |req_sec_path|
