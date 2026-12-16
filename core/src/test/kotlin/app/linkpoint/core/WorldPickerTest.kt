@@ -492,4 +492,171 @@ class WorldPickerTest {
         assertEquals(0.9995f, negTinyHit!!.t, 1e-4f)
         assertEquals(2, negTinyHit.faceIndex)
     }
+
+    @Test
+    fun octreeBroadphasePreservesParityForShearedRadiusOffsetRiggedAnimeshOverflowAndAttachments() {
+        // 1. Sheared prim hit near the 0.65f padded OBB boundary (x offset = 2.4m on scale.x = 4m -> > 0.5*4=2.0m, < 0.65*4=2.6m).
+        val sheared = SimObject(
+            localId = 501L,
+            fullId = UUID(0x501, 1L),
+            pcode = PCode.PRIM,
+            position = Vec3(10f, 20f, 25f),
+            scale = Vec3(4f, 4f, 4f),
+            params = PrimParams(shearX = 0.5f),
+        )
+        val shearedHit = WorldPicker.pick(
+            ray = Ray3(origin = Vec3(12.4f, 10f, 25f), dir = Vec3(0f, 1f, 0f)),
+            scene = sceneOf(sheared),
+            geometryProvider = { _, _ -> null },
+        )
+        assertNotNull("Sheared prim must be hit within 0.65f padded OBB", shearedHit)
+        assertEquals(501L, shearedHit!!.obj.localId)
+
+        // 2. radiusOffset prim hit near the 0.65f padded OBB boundary.
+        val radiusOffsetPrim = SimObject(
+            localId = 502L,
+            fullId = UUID(0x502, 2L),
+            pcode = PCode.PRIM,
+            position = Vec3(10f, 20f, 25f),
+            scale = Vec3(4f, 4f, 4f),
+            params = PrimParams(radiusOffset = 0.4f),
+        )
+        val radiusOffsetHit = WorldPicker.pick(
+            ray = Ray3(origin = Vec3(12.4f, 10f, 25f), dir = Vec3(0f, 1f, 0f)),
+            scene = sceneOf(radiusOffsetPrim),
+            geometryProvider = { _, _ -> null },
+        )
+        assertNotNull("radiusOffset prim must be hit within 0.65f padded OBB", radiusOffsetHit)
+        assertEquals(502L, radiusOffsetHit!!.obj.localId)
+
+        // 3. Small-scale rigged animesh hit near Vec3(1.5f, 1.5f, 1.8f) rigged envelope (requires 2.8f octree floor).
+        val animesh = SimObject(
+            localId = 503L,
+            fullId = UUID(0x503, 3L),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 140f, 25f),
+            scale = Vec3(0.4f, 0.4f, 0.4f),
+            sculpt = SculptInfo(UUID(0x503, 99L), type = 5),
+            isAnimesh = true,
+        )
+        val animeshHit = WorldPicker.pick(
+            ray = Ray3(origin = Vec3(129.3f, 130f, 26.5f), dir = Vec3(0f, 1f, 0f)),
+            scene = sceneOf(animesh),
+            geometryProvider = { _, _ -> null },
+            isRiggedProvider = { it.isAnimesh },
+        )
+        assertNotNull("Small-scale rigged animesh must be hit via 2.8f octree radius floor", animeshHit)
+        assertEquals(503L, animeshHit!!.obj.localId)
+
+        // 4. Overflow-bucket skybox prim (z = 5000f > DEFAULT_MAX_Z = 4608f).
+        val skybox = SimObject(
+            localId = 504L,
+            fullId = UUID(0x504, 4L),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 5000f),
+            scale = Vec3(4f, 4f, 4f),
+        )
+        val skyboxHit = WorldPicker.pick(
+            ray = Ray3(origin = Vec3(128f, 128f, 4980f), dir = Vec3(0f, 0f, 1f)),
+            scene = sceneOf(skybox),
+        )
+        assertNotNull("Overflow skybox prim must be hittable", skyboxHit)
+        assertEquals(504L, skyboxHit!!.obj.localId)
+
+        // 5. Bone-posed body attachment via custom transformProvider, ignoreLocalId, and derenderedIds.
+        val avatar = SimObject(
+            localId = 600L,
+            fullId = UUID(0x600, 1L),
+            pcode = PCode.AVATAR,
+            position = Vec3(100f, 100f, 25f),
+            scale = Vec3(0.5f, 0.6f, 1.8f),
+        )
+        val bodyAttach = SimObject(
+            localId = 601L,
+            fullId = UUID(0x601, 2L),
+            pcode = PCode.PRIM,
+            parentId = 600L,
+            attachmentPoint = 5, // Left Hand
+            position = Vec3(0f, 0f, 0f),
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val rearPrim = SimObject(
+            localId = 602L,
+            fullId = UUID(0x602, 3L),
+            pcode = PCode.PRIM,
+            position = Vec3(105f, 115f, 25f),
+            scale = Vec3(2f, 2f, 2f),
+        )
+        val store = sceneOf(avatar, bodyAttach, rearPrim)
+        val posedAttachPos = Vec3(105f, 108f, 25f)
+        val transformProvider: (SimObject) -> Pair<Vec3, Quat>? = { obj ->
+            if (obj.localId == 601L) posedAttachPos to Quat.IDENTITY else store.worldTransform(obj)
+        }
+        val attachRay = Ray3(origin = Vec3(105f, 100f, 25f), dir = Vec3(0f, 1f, 0f))
+
+        val attachHit = WorldPicker.pick(attachRay, store, transformProvider = transformProvider)
+        assertNotNull(attachHit)
+        assertEquals("Bone-posed body attachment must be hit in front of rear prim", 601L, attachHit!!.obj.localId)
+
+        val ignoredSelfHit = WorldPicker.pick(attachRay, store, ignoreLocalId = 600L, transformProvider = transformProvider)
+        assertNotNull(ignoredSelfHit)
+        assertEquals("Ignoring avatar must also ignore its body attachments", 602L, ignoredSelfHit!!.obj.localId)
+
+        val derenderedHit = WorldPicker.pick(
+            attachRay,
+            store,
+            transformProvider = transformProvider,
+            derenderedIds = setOf(bodyAttach.fullId!!),
+        )
+        assertNotNull(derenderedHit)
+        assertEquals("Derendered body attachment must be skipped", 602L, derenderedHit!!.obj.localId)
+
+        // 6. Ray starting inside an object's bounding box still hits the exit face.
+        val insideHit = WorldPicker.pick(
+            ray = Ray3(origin = Vec3(105f, 115f, 25f), dir = Vec3(0f, 1f, 0f)),
+            scene = sceneOf(rearPrim),
+        )
+        assertNotNull("Ray starting inside prim must hit its exit face", insideHit)
+        assertEquals(602L, insideHit!!.obj.localId)
+    }
+
+    @Test
+    fun denseRegionQueryPickCandidatesPrunesBroadphaseAndMatchesExactTarget() {
+        val store = SceneStore()
+        for (i in 1..15_000) {
+            val gx = ((i * 73) % 250) + 3f
+            val gy = ((i * 137) % 250) + 3f
+            val gz = 22f + ((i * 19) % 40)
+            val adjX = if (kotlin.math.abs(gx - 128f) < 3f && gy in 115f..145f) gx + 8f else gx
+            store.putForTest(
+                SimObject(
+                    localId = i.toLong(),
+                    fullId = UUID(0x25000L, i.toLong()),
+                    pcode = PCode.PRIM,
+                    position = Vec3(adjX, gy, gz),
+                    scale = Vec3(1.2f, 1.2f, 1.2f),
+                ),
+            )
+        }
+        val target = SimObject(
+            localId = 88_888L,
+            fullId = UUID(0x25000L, 88_888L),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 134f, 25f),
+            scale = Vec3(1.5f, 1.5f, 1.5f),
+        )
+        store.putForTest(target)
+
+        val ray = Ray3(origin = Vec3(128f, 122f, 25f), dir = Vec3(0f, 1f, 0f))
+        val candidates = store.queryPickCandidates(ray, minDistance = 0.05f, maxDistance = 256f)
+        assertTrue(
+            "Octree ray query must prune >95% of 15,001 objects before OBB evaluation (got ${candidates.size})",
+            candidates.size < 500,
+        )
+        assertTrue("Target must be present in ray candidates", candidates.any { it.localId == 88_888L })
+
+        val hit = WorldPicker.pick(ray, store)
+        assertNotNull(hit)
+        assertEquals(88_888L, hit!!.obj.localId)
+    }
 }

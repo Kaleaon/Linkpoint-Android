@@ -14,6 +14,7 @@ import app.linkpoint.core.model.WornWearable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.PriorityQueue
 import java.util.UUID
 import app.linkpoint.core.model.computeOutfitLinkDiff as coreComputeOutfitLinkDiff
 
@@ -339,9 +340,25 @@ object InventoryActionLogic {
     }
 
     /** Returns true when [item] (or its resolved `AT_LINK` target) is an attachable object or mesh. */
-    fun isAttachableObject(state: InventoryState, item: InventoryItem): Boolean {
-        val eff = state.effectiveAssetType(item)
-        return eff == ASSET_OBJECT || eff == ASSET_MESH
+    fun isAttachableObject(state: InventoryState, item: InventoryItem): Boolean = state.isAttachableItem(item)
+
+    /**
+     * Filter Current Outfit Folder entries to worn attachable objects and meshes (`6` / `49`),
+     * excluding wearables, gestures (`21`), folder links (`25`), and unresolved non-attachable links.
+     */
+    fun filterCofWornAttachments(
+        state: InventoryState,
+        cofItems: List<InventoryItem>,
+        wornWearableItemIds: Set<UUID>,
+        isSessionWearable: (InventoryItem) -> Boolean = { false },
+    ): List<InventoryItem> = cofItems.filter { item ->
+        val targetId = state.linkTargetId(item)
+        state.isAttachableItem(item) &&
+            item.id !in wornWearableItemIds &&
+            targetId !in wornWearableItemIds &&
+            (item.assetId == null || item.assetId !in wornWearableItemIds) &&
+            !isWearable(state, item) &&
+            !isSessionWearable(item)
     }
 
     /** Returns true when [item] (or its resolved `AT_LINK` target) can be worn or attached. */
@@ -511,7 +528,38 @@ object InventoryActionLogic {
         Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
 
     private val CASE_INSENSITIVE_ITEM_NAME_COMPARATOR: Comparator<InventoryItem> =
-        Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
+        Comparator { a, b -> compareCaseInsensitive(a.name, b.name) }
+
+    private val REVERSED_CASE_INSENSITIVE_ITEM_NAME_COMPARATOR: Comparator<InventoryItem> =
+        Comparator { a, b -> compareCaseInsensitive(b.name, a.name) }
+
+    private fun compareCaseInsensitive(a: String, b: String): Int {
+        val n1 = a.length
+        val n2 = b.length
+        val min = if (n1 < n2) n1 else n2
+        for (i in 0 until min) {
+            val c1 = a[i]
+            val c2 = b[i]
+            if (c1 != c2) {
+                val code1 = c1.code
+                val code2 = c2.code
+                if (code1 < 128 && code2 < 128) {
+                    val l1 = if (code1 in 65..90) code1 + 32 else code1
+                    val l2 = if (code2 in 65..90) code2 + 32 else code2
+                    if (l1 != l2) return l1 - l2
+                } else {
+                    val u1 = Character.toUpperCase(c1)
+                    val u2 = Character.toUpperCase(c2)
+                    if (u1 != u2) {
+                        val l1 = Character.toLowerCase(u1)
+                        val l2 = Character.toLowerCase(u2)
+                        if (l1 != l2) return l1 - l2
+                    }
+                }
+            }
+        }
+        return n1 - n2
+    }
 
     private val NEWEST_FIRST_ITEM_COMPARATOR: Comparator<InventoryItem> =
         Comparator { a, b ->
@@ -599,6 +647,110 @@ object InventoryActionLogic {
     fun unloadedLibraryFolderCount(state: InventoryState): Int {
         if (state.libraryRootId == null) return 0
         return state.folders.keys.count { state.isLibraryFolder(it) && it !in state.loaded }
+    }
+
+    /**
+     * Projects loaded inventory items matching [assetType], deduplicated by [InventoryItem.id]
+     * and sorted case-insensitively by name without flattening [items] or allocating lowercase
+     * sort keys.
+     */
+    fun projectItemsByAssetType(
+        items: Map<UUID, List<InventoryItem>>,
+        assetType: Int,
+    ): List<InventoryItem> {
+        if (items.isEmpty()) return emptyList()
+        val seen = HashSet<UUID>()
+        val matches = ArrayList<InventoryItem>()
+        for (folderItems in items.values) {
+            for (item in folderItems) {
+                if (item.assetType == assetType && seen.add(item.id)) {
+                    val _ = matches.add(item)
+                }
+            }
+        }
+        if (matches.size > 1) {
+            matches.sortWith(CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+        }
+        return matches
+    }
+
+    /** Runs [projectItemsByAssetType] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
+    suspend fun projectItemsByAssetTypeOffMainThread(
+        items: Map<UUID, List<InventoryItem>>,
+        assetType: Int,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ): List<InventoryItem> = withContext(dispatcher) {
+        projectItemsByAssetType(items = items, assetType = assetType)
+    }
+
+    /**
+     * Selects up to [limit] inventory items ordered first by [CASE_INSENSITIVE_ITEM_NAME_COMPARATOR]
+     * using a bounded max-heap of size [limit], avoiding full-inventory flattening and sorting.
+     */
+    fun selectTopAttachableItems(
+        items: Map<UUID, List<InventoryItem>>,
+        limit: Int = 100,
+    ): List<InventoryItem> {
+        if (limit <= 0 || items.isEmpty()) return emptyList()
+        val heap = PriorityQueue(limit, REVERSED_CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+        var heapSize = 0
+        var worst: InventoryItem? = null
+        var worstFirstAsciiLower = -1
+        for (folderItems in items.values) {
+            val folderSize = folderItems.size
+            for (i in 0 until folderSize) {
+                val item = folderItems[i]
+                if (heapSize < limit) {
+                    val _ = heap.add(item)
+                    heapSize++
+                    if (heapSize == limit) {
+                        val root = heap.peek()
+                        worst = root
+                        worstFirstAsciiLower = firstAsciiLowerCode(root?.name)
+                    }
+                } else {
+                    val currentWorst = worst ?: continue
+                    val itemName = item.name
+                    if (worstFirstAsciiLower >= 0 && itemName.isNotEmpty()) {
+                        val c0 = itemName[0].code
+                        if (c0 < 128) {
+                            val itemLower0 = if (c0 in 65..90) c0 + 32 else c0
+                            if (itemLower0 > worstFirstAsciiLower) continue
+                        }
+                    }
+                    if (compareCaseInsensitive(itemName, currentWorst.name) < 0) {
+                        val _ = heap.poll()
+                        val _ = heap.add(item)
+                        val root = heap.peek()
+                        worst = root
+                        worstFirstAsciiLower = firstAsciiLowerCode(root?.name)
+                    }
+                }
+            }
+        }
+        if (heapSize == 0) return emptyList()
+        val result = ArrayList<InventoryItem>(heapSize)
+        val _ = result.addAll(heap)
+        if (result.size > 1) {
+            result.sortWith(CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
+        }
+        return result
+    }
+
+    private fun firstAsciiLowerCode(name: String?): Int {
+        if (name.isNullOrEmpty()) return -1
+        val c0 = name[0].code
+        if (c0 >= 128) return -1
+        return if (c0 in 65..90) c0 + 32 else c0
+    }
+
+    /** Runs [selectTopAttachableItems] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
+    suspend fun selectTopAttachableItemsOffMainThread(
+        items: Map<UUID, List<InventoryItem>>,
+        limit: Int = 100,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ): List<InventoryItem> = withContext(dispatcher) {
+        selectTopAttachableItems(items = items, limit = limit)
     }
 
     /**

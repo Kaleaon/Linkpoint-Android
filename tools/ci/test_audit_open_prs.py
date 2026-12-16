@@ -3,16 +3,26 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import subprocess
+import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
-import audit_open_prs as audit
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audit_open_prs as audit  # noqa: E402
+import detect_ci_changes as detector  # noqa: E402
+import sensitive_paths as sp  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RULESET_PATH = REPO_ROOT / ".github/rulesets/main-protection.json"
+SENSITIVE_PATHS_FILE = REPO_ROOT / ".github/sensitive-paths.json"
 
 
 def make_passing_checks(
@@ -82,30 +92,101 @@ class RecordingClient:
     def enable_auto_merge(self, pull_request_id: str, merge_method: str) -> None:
         self.calls.append(("enable_auto_merge", pull_request_id, merge_method))
 
+    def disable_auto_merge(self, pull_request_id: str) -> None:
+        self.calls.append(("disable_auto_merge", pull_request_id))
+
 
 class RulesetConfigTest(unittest.TestCase):
     def test_loads_required_checks_and_merge_method_from_repo_ruleset(self) -> None:
         checks, merge_method = audit.load_ruleset_config(RULESET_PATH)
         self.assertEqual(set(checks), set(audit.DEFAULT_REQUIRED_CHECKS))
         self.assertEqual(len(checks), 3)
-        self.assertIn(merge_method, ("MERGE", "SQUASH"))
+        self.assertEqual(merge_method, "MERGE")
+
+    def test_fallback_merge_method_is_merge_when_ruleset_missing_or_incomplete(self) -> None:
+        self.assertEqual(audit.DEFAULT_MERGE_METHOD, "MERGE")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing_path = Path(tmpdir) / "nonexistent.json"
+            checks, merge_method = audit.load_ruleset_config(missing_path)
+            self.assertEqual(checks, audit.DEFAULT_REQUIRED_CHECKS)
+            self.assertEqual(merge_method, "MERGE")
+
+            incomplete_path = Path(tmpdir) / "incomplete.json"
+            incomplete_path.write_text('{"rules": []}\n', encoding="utf-8")
+            checks2, merge_method2 = audit.load_ruleset_config(incomplete_path)
+            self.assertEqual(checks2, audit.DEFAULT_REQUIRED_CHECKS)
+            self.assertEqual(merge_method2, "MERGE")
+
+
+class ParseArgsTest(unittest.TestCase):
+    def test_sensitive_paths_flag_defaults_and_overrides(self) -> None:
+        default_args = audit.parse_args([])
+        self.assertEqual(default_args.sensitive_paths, ".github/sensitive-paths.json")
+
+        custom_args = audit.parse_args(["--sensitive-paths", "custom/policy.json"])
+        self.assertEqual(custom_args.sensitive_paths, "custom/policy.json")
 
 
 class ProtectedPathExclusionTest(unittest.TestCase):
+    def test_no_hardcoded_protected_path_tuples_exist(self) -> None:
+        self.assertFalse(hasattr(audit, "PROTECTED_PATH_PREFIXES"))
+        self.assertFalse(hasattr(audit, "PROTECTED_PATH_GLOBS"))
+
     def test_all_required_protected_paths_are_excluded(self) -> None:
         protected_samples = (
-            "core/src/main/kotlin/app/linkpoint/core/Circuit.kt",
+            # core_protocol
+            "core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt",
+            "core/src/main/kotlin/app/linkpoint/core/login/LoginClient.kt",
+            "core/src/main/kotlin/app/linkpoint/core/sim/RegionState.kt",
+            "core/src/main/kotlin/app/linkpoint/core/voice/VoiceClient.kt",
+            "core/src/main/kotlin/app/linkpoint/core/inventory/InventoryStore.kt",
+            "core/src/main/kotlin/app/linkpoint/core/appearance/AppearanceManager.kt",
+            "./core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
+            # filament_rendering (including previously uncovered world/ and cpp/)
+            "app/src/main/kotlin/app/linkpoint/viewer/world/FilamentWorldRenderer.kt",
             "materials/pbr_standard.mat",
             "app/src/main/assets/materials/pbr_standard.filamat",
+            "app/src/main/cpp/linkpoint_texcomp.cpp",
+            # security (including all previously uncovered security patterns + keyring)
             "app/src/main/kotlin/app/linkpoint/viewer/security/CredentialStore.kt",
             ".github/workflows/ci.yml",
             ".github/rulesets/main-protection.json",
             "tools/ci/audit_open_prs.py",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
-            "./core/build.gradle.kts",
+            ".github/CODEOWNERS",
+            ".github/sensitive-paths.json",
+            "app/src/main/AndroidManifest.xml",
+            "app/src/debug/AndroidManifest.xml",
+            "app/src/main/res/xml/network_security_config.xml",
+            "app/src/debug/res/xml/network_security_config.xml",
+            "app/src/main/res/xml/data_extraction_rules.xml",
+            "app/src/main/res/xml/file_paths.xml",
+            "app/src/main/kotlin/app/linkpoint/viewer/data/SecretStore.kt",
+            "core/src/main/kotlin/app/linkpoint/core/net/EndpointPolicy.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateChecker.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
+            "core/src/main/kotlin/app/linkpoint/core/login/AccountKey.kt",
+            "core/src/main/kotlin/app/linkpoint/core/mcp/McpBridge.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
         )
         for path in protected_samples:
+            with self.subTest(path=path):
+                self.assertTrue(audit.is_protected_path(path))
+
+    def test_recursive_globs_match_root_and_nested_paths(self) -> None:
+        recursive_samples = (
+            "AndroidManifest.xml",
+            "app/src/main/AndroidManifest.xml",
+            "app/src/debug/AndroidManifest.xml",
+            "McpServer.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/mcp/McpBridgeService.kt",
+            "core/src/test/kotlin/app/linkpoint/core/McpProtocolTest.kt",
+        )
+        for path in recursive_samples:
             with self.subTest(path=path):
                 self.assertTrue(audit.is_protected_path(path))
 
@@ -117,10 +198,58 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             "docs/AUTO-PUBLISH.md",
             "README.md",
             "gradle/libs.versions.toml",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/NotMcpScreen.kt",
+            "app/src/main/res/xml/other_config.xml",
         )
         for path in safe_samples:
             with self.subTest(path=path):
                 self.assertFalse(audit.is_protected_path(path))
+
+    def test_dynamically_loads_custom_sensitive_paths_policy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            custom_policy = Path(tmpdir) / "sensitive-paths.json"
+            custom_policy.write_text(
+                json.dumps({
+                    "version": 1,
+                    "default_owners": ["@Kaleaon"],
+                    "categories": {
+                        "core_protocol": {"owners": ["@Kaleaon"], "paths": ["core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt"]},
+                        "filament_rendering": {"owners": ["@Kaleaon"], "paths": ["materials/"]},
+                        "security": {"owners": ["@Kaleaon"], "paths": ["custom/guarded/**"]},
+                    },
+                }),
+                encoding="utf-8",
+            )
+            self.assertTrue(
+                audit.is_protected_path("custom/guarded/NewSecret.kt", policy_path=custom_policy)
+            )
+            self.assertFalse(
+                audit.is_protected_path("app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt", policy_path=custom_policy)
+            )
+
+    def test_full_repo_tracked_files_match_detect_ci_changes_parity(self) -> None:
+        tracked_output = subprocess.check_output(
+            ["git", "ls-files"],
+            cwd=REPO_ROOT,
+            text=True,
+        )
+        tracked_files = [line.strip() for line in tracked_output.splitlines() if line.strip()]
+        self.assertGreater(len(tracked_files), 0)
+
+        policy = sp.load_sensitive_path_policy(policy_path=SENSITIVE_PATHS_FILE)
+        mismatches: list[str] = []
+        world_and_cpp_count = 0
+        for rel_path in tracked_files:
+            auditor_protected = audit.is_protected_path(rel_path, policy=policy)
+            detector_sensitive = bool(detector.classify_sensitive_paths([rel_path], policy=policy)["sensitive"])
+            if auditor_protected != detector_sensitive:
+                mismatches.append(f"{rel_path}: audit={auditor_protected} detect={detector_sensitive}")
+            if rel_path.startswith(("app/src/main/kotlin/app/linkpoint/viewer/world/", "app/src/main/cpp/")):
+                world_and_cpp_count += 1
+                self.assertTrue(auditor_protected, f"Expected Filament file to be protected: {rel_path}")
+
+        self.assertEqual(mismatches, [])
+        self.assertGreater(world_and_cpp_count, 0)
 
 
 class ClassificationTest(unittest.TestCase):
@@ -227,14 +356,32 @@ class ClassificationTest(unittest.TestCase):
 
     def test_excluded_protocol_filament_security_paths_never_auto_merge(self) -> None:
         for rel_path in (
-            "core/src/main/kotlin/app/linkpoint/core/Protocol.kt",
+            "core/src/main/kotlin/app/linkpoint/core/net/Protocol.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
+            "app/src/main/cpp/linkpoint_texcomp.cpp",
             "materials/water.mat",
             "app/src/main/assets/materials/water.filamat",
             "app/src/main/kotlin/app/linkpoint/viewer/security/TokenVault.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/data/SecretStore.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateChecker.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
+            "app/src/main/AndroidManifest.xml",
+            "app/src/main/res/xml/network_security_config.xml",
+            "app/src/debug/res/xml/network_security_config.xml",
+            "app/src/main/res/xml/data_extraction_rules.xml",
+            "app/src/main/res/xml/file_paths.xml",
+            "app/src/main/kotlin/app/linkpoint/viewer/McpBridge.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
+            ".github/CODEOWNERS",
+            ".github/sensitive-paths.json",
             ".github/workflows/pr-audit.yml",
             ".github/rulesets/main-protection.json",
             "tools/ci/check_repo_guardrails.sh",
             "gradle/verification-metadata.xml",
+            "gradle/verification-keyring.keys",
         ):
             with self.subTest(rel_path=rel_path):
                 pr = make_pr(changed_files=(rel_path,))
@@ -244,12 +391,59 @@ class ClassificationTest(unittest.TestCase):
                 self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
                 self.assertEqual(decision.protected_paths, (rel_path,))
 
+    def test_missing_or_malformed_sensitive_paths_policy_fails_closed(self) -> None:
+        pr = make_pr(changed_files=("app/src/main/kotlin/app/linkpoint/viewer/ui/HudScreen.kt",))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing_policy = Path(tmpdir) / "missing-sensitive-paths.json"
+            decision_missing = audit.classify_pr(
+                pr,
+                audit.DEFAULT_REQUIRED_CHECKS,
+                sensitive_paths=missing_policy,
+            )
+            self.assertEqual(decision_missing.classification, "excluded")
+            self.assertFalse(decision_missing.should_enable_auto_merge)
+            self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision_missing.desired_labels)
+            self.assertTrue(
+                any("Failed to load sensitive-paths policy" in r for r in decision_missing.exclusion_reasons)
+            )
+
+            malformed_policy = Path(tmpdir) / "malformed-sensitive-paths.json"
+            malformed_policy.write_text("{not valid json", encoding="utf-8")
+            decision_malformed = audit.classify_pr(
+                pr,
+                audit.DEFAULT_REQUIRED_CHECKS,
+                sensitive_paths=malformed_policy,
+            )
+            self.assertEqual(decision_malformed.classification, "excluded")
+            self.assertFalse(decision_malformed.should_enable_auto_merge)
+            self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision_malformed.desired_labels)
+            self.assertTrue(
+                any("Failed to load sensitive-paths policy" in r for r in decision_malformed.exclusion_reasons)
+            )
+
+            # Verify audit_pull_requests also fails closed and applies auto-merge-excluded without enabling auto-merge
+            client = RecordingClient()
+            results = audit.audit_pull_requests(
+                client=client,
+                pull_requests=[pr],
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="SQUASH",
+                dry_run=False,
+                sensitive_paths=malformed_policy,
+            )
+            self.assertEqual(results[0]["classification"], "excluded")
+            self.assertEqual(results[0]["desired_labels"], [audit.LABEL_AUTO_MERGE_EXCLUDED])
+            self.assertEqual(results[0]["auto_merge_action"], "none")
+            self.assertFalse(results[0]["enable_auto_merge"])
+            self.assertFalse(any(call[0] == "enable_auto_merge" for call in client.calls))
+            self.assertIn(("add_labels", 101, [audit.LABEL_AUTO_MERGE_EXCLUDED]), client.calls)
+
     def test_conflicting_pr_touching_protected_path_gets_both_labels(self) -> None:
         pr = make_pr(
             mergeable="CONFLICTING",
             merge_state_status="DIRTY",
             behind_by=40,
-            changed_files=("core/src/main/kotlin/app/linkpoint/core/Login.kt",),
+            changed_files=("core/src/main/kotlin/app/linkpoint/core/login/Login.kt",),
         )
         decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
 
@@ -288,6 +482,148 @@ class ClassificationTest(unittest.TestCase):
 
         self.assertEqual(decision.classification, "waiting")
         self.assertFalse(decision.should_enable_auto_merge)
+
+    def test_missing_or_corrupt_policy_fails_closed_in_classify_and_audit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing_policy = Path(tmpdir) / "missing.json"
+            corrupt_policy = Path(tmpdir) / "corrupt.json"
+            corrupt_policy.write_text("{not-json", encoding="utf-8")
+
+            for label, bad_path in (("missing", missing_policy), ("corrupt", corrupt_policy)):
+                with self.subTest(case=label):
+                    pr = make_pr()
+                    decision = audit.classify_pr(
+                        pr,
+                        audit.DEFAULT_REQUIRED_CHECKS,
+                        policy_path=bad_path,
+                    )
+                    self.assertEqual(decision.classification, "excluded")
+                    self.assertTrue(decision.is_excluded)
+                    self.assertFalse(decision.should_enable_auto_merge)
+                    self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
+                    self.assertTrue(
+                        any("Failed to load sensitive-paths policy" in r for r in decision.exclusion_reasons)
+                    )
+
+                    client = RecordingClient()
+                    results = audit.audit_pull_requests(
+                        client=client,
+                        pull_requests=[pr],
+                        required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                        merge_method="SQUASH",
+                        dry_run=False,
+                        policy_path=bad_path,
+                    )
+                    self.assertEqual(results[0]["classification"], "excluded")
+                    self.assertEqual(results[0]["auto_merge_action"], "none")
+                    self.assertFalse(results[0]["enable_auto_merge"])
+                    self.assertFalse(any(call[0] == "enable_auto_merge" for call in client.calls))
+                    self.assertIn(
+                        ("add_labels", pr.number, [audit.LABEL_AUTO_MERGE_EXCLUDED]),
+                        client.calls,
+                    )
+
+    def test_cli_sensitive_paths_arg_and_fail_closed_main(self) -> None:
+        parsed = audit.parse_args(["--sensitive-paths", "/tmp/custom-sensitive-paths.json"])
+        self.assertEqual(parsed.sensitive_paths, "/tmp/custom-sensitive-paths.json")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            corrupt = Path(tmpdir) / "broken.json"
+            corrupt.write_text("{}", encoding="utf-8")
+            for bad_arg in (str(Path(tmpdir) / "does-not-exist.json"), str(corrupt)):
+                with self.subTest(sensitive_paths=bad_arg):
+                    err_buf = io.StringIO()
+                    with redirect_stderr(err_buf):
+                        rc = audit.main(["--sensitive-paths", bad_arg])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("failed to load sensitive-paths policy", err_buf.getvalue())
+
+    def test_active_changes_requested_review_without_threads_blocks_auto_merge(self) -> None:
+        pr = make_pr(
+            unresolved_thread_count=0,
+            review_decision="CHANGES_REQUESTED",
+            latest_reviews=(
+                audit.PullRequestReview(author_login="coderabbitai", state="CHANGES_REQUESTED"),
+            ),
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertTrue(decision.has_blocking_review)
+        self.assertEqual(decision.changes_requested_by, ("@coderabbitai",))
+        self.assertTrue(
+            any("@coderabbitai" in reason for reason in decision.waiting_reasons)
+        )
+        comment = audit.render_triage_comment(decision, pr)
+        self.assertIn("Changes requested by: @coderabbitai", comment)
+
+    def test_changes_requested_review_blocks_even_when_review_decision_is_empty(self) -> None:
+        pr = make_pr(
+            unresolved_thread_count=0,
+            review_decision="",
+            latest_reviews=(
+                audit.PullRequestReview(author_login="reviewer1", state="CHANGES_REQUESTED"),
+            ),
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertEqual(decision.changes_requested_by, ("@reviewer1",))
+
+    def test_review_decision_changes_requested_blocks_even_if_latest_reviews_empty(self) -> None:
+        pr = make_pr(
+            unresolved_thread_count=0,
+            review_decision="CHANGES_REQUESTED",
+            latest_reviews=(),
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertTrue(decision.has_blocking_review)
+        self.assertTrue(
+            any("CHANGES_REQUESTED" in reason for reason in decision.waiting_reasons)
+        )
+
+    def test_approved_or_dismissed_review_recovers_to_queue_eligible(self) -> None:
+        for state, review_decision in (("APPROVED", "APPROVED"), ("DISMISSED", "")):
+            with self.subTest(state=state, review_decision=review_decision):
+                pr = make_pr(
+                    unresolved_thread_count=0,
+                    review_decision=review_decision,
+                    latest_reviews=(
+                        audit.PullRequestReview(author_login="coderabbitai", state=state),
+                    ),
+                )
+                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+                self.assertEqual(decision.classification, "queue-eligible")
+                self.assertTrue(decision.should_enable_auto_merge)
+                self.assertFalse(decision.has_blocking_review)
+                self.assertEqual(decision.changes_requested_by, ())
+
+    def test_truncated_reviews_fail_closed_to_waiting(self) -> None:
+        pr = make_pr(reviews_complete=False)
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertTrue(decision.has_blocking_review)
+        self.assertTrue(
+            any("Review list was truncated" in reason for reason in decision.waiting_reasons)
+        )
+
+    def test_truncated_check_contexts_fail_closed_to_waiting(self) -> None:
+        pr = make_pr(check_contexts_complete=False)
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertTrue(
+            any("Status check context list was truncated" in reason for reason in decision.waiting_reasons)
+        )
 
 
 class IdempotentActionsTest(unittest.TestCase):
@@ -408,6 +744,382 @@ class IdempotentActionsTest(unittest.TestCase):
         self.assertEqual(results[0]["classification"], "conflicting")
         self.assertTrue(all(a.startswith("[dry-run] ") for a in results[0]["actions"]))
 
+    def test_regressed_auto_merge_pr_disables_auto_merge_for_excluded_conflicting_and_waiting(self) -> None:
+        scenarios = (
+            (
+                "excluded",
+                {"changed_files": ("core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt",)},
+                (audit.LABEL_AUTO_MERGE_EXCLUDED,),
+            ),
+            (
+                "conflicting",
+                {"mergeable": "CONFLICTING", "merge_state_status": "DIRTY"},
+                (audit.LABEL_MERGE_CONFLICT,),
+            ),
+            (
+                "waiting",
+                {
+                    "review_decision": "CHANGES_REQUESTED",
+                    "latest_reviews": (
+                        audit.PullRequestReview(author_login="coderabbitai", state="CHANGES_REQUESTED"),
+                    ),
+                },
+                (),
+            ),
+        )
+        for expected_classification, overrides, expected_labels in scenarios:
+            with self.subTest(classification=expected_classification):
+                client = RecordingClient()
+                pr = make_pr(auto_merge_enabled=True, **overrides)
+                results = audit.audit_pull_requests(
+                    client=client,
+                    pull_requests=[pr],
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    dry_run=False,
+                )
+                self.assertEqual(results[0]["classification"], expected_classification)
+                self.assertEqual(results[0]["auto_merge_action"], "disable")
+                self.assertTrue(results[0]["disable_auto_merge"])
+                self.assertFalse(results[0]["enable_auto_merge"])
+                self.assertIn(("disable_auto_merge", "PR_kwDO_test_1"), client.calls)
+                self.assertIn("disable auto-merge", results[0]["actions"])
+
+                create_calls = [c for c in client.calls if c[0] == "create_comment"]
+                self.assertEqual(len(create_calls), 1)
+                created_body = create_calls[0][2]
+
+                # Subsequent run with auto_merge_enabled=False and unchanged state performs zero writes
+                client_repeat = RecordingClient()
+                pr_after = make_pr(
+                    auto_merge_enabled=False,
+                    labels=expected_labels,
+                    comments=(audit.ExistingComment(database_id=777, body=created_body),),
+                    **overrides,
+                )
+                repeat_results = audit.audit_pull_requests(
+                    client=client_repeat,
+                    pull_requests=[pr_after],
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    dry_run=False,
+                )
+                self.assertEqual(client_repeat.calls, [])
+                self.assertEqual(repeat_results[0]["auto_merge_action"], "none")
+                self.assertEqual(repeat_results[0]["actions"], [])
+
+    def test_dry_run_logs_disable_auto_merge_without_mutating_calls(self) -> None:
+        client = RecordingClient()
+        pr = make_pr(
+            auto_merge_enabled=True,
+            changed_files=("tools/ci/audit_open_prs.py",),
+        )
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=[pr],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=True,
+        )
+        self.assertEqual(client.calls, [])
+        self.assertEqual(results[0]["classification"], "excluded")
+        self.assertEqual(results[0]["auto_merge_action"], "disable")
+        self.assertIn("[dry-run] disable auto-merge", results[0]["actions"])
+
+    def test_step_summary_reports_enable_and_disable_auto_merge_actions(self) -> None:
+        client = RecordingClient()
+        pr_enable = make_pr(number=101, node_id="PR_101", auto_merge_enabled=False)
+        pr_disable = make_pr(
+            number=102,
+            node_id="PR_102",
+            auto_merge_enabled=True,
+            latest_reviews=(
+                audit.PullRequestReview(author_login="coderabbitai", state="CHANGES_REQUESTED"),
+            ),
+        )
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=[pr_enable, pr_disable],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=False,
+        )
+        summary = audit.format_step_summary(results, dry_run=False)
+        self.assertIn("| PR | Classification | Behind `main` | Auto-Merge | Labels | Actions |", summary)
+        self.assertIn("| #101 | `queue-eligible` | 2 | `enable` | — | enable auto-merge (MERGE) |", summary)
+        self.assertIn("| #102 | `waiting` | 2 | `disable` | — | create triage comment; disable auto-merge |", summary)
+
+
+class GraphQLPaginationAndRevocationClientTest(unittest.TestCase):
+    def _make_open_pr_node(
+        self,
+        *,
+        contexts_page1: list[dict[str, Any]],
+        contexts_has_next: bool = False,
+        contexts_cursor: str | None = None,
+        reviews_page1: list[dict[str, Any]] | None = None,
+        reviews_has_next: bool = False,
+        reviews_cursor: str | None = None,
+        review_decision: str | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "id": "PR_node_200",
+            "number": 200,
+            "title": "Large PR with many checks",
+            "url": "https://github.com/Kaleaon/Linkpoint-Android/pull/200",
+            "isDraft": False,
+            "isCrossRepository": False,
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": "CLEAN",
+            "reviewDecision": review_decision,
+            "baseRefName": "main",
+            "baseRefOid": "1111111111111111111111111111111111111111",
+            "headRefName": "feature/large",
+            "headRefOid": "2222222222222222222222222222222222222222",
+            "autoMergeRequest": None,
+            "mergeQueueEntry": None,
+            "labels": {"nodes": []},
+            "files": {
+                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                "nodes": [{"path": "app/src/main/kotlin/app/linkpoint/viewer/ui/HudScreen.kt"}],
+            },
+            "reviewThreads": {
+                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                "nodes": [],
+            },
+            "latestReviews": {
+                "pageInfo": {"hasNextPage": reviews_has_next, "endCursor": reviews_cursor},
+                "nodes": reviews_page1 or [],
+            },
+            "comments": {
+                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                "nodes": [],
+            },
+            "commits": {
+                "nodes": [
+                    {
+                        "commit": {
+                            "oid": "2222222222222222222222222222222222222222",
+                            "statusCheckRollup": {
+                                "contexts": {
+                                    "pageInfo": {
+                                        "hasNextPage": contexts_has_next,
+                                        "endCursor": contexts_cursor,
+                                    },
+                                    "nodes": contexts_page1,
+                                }
+                            },
+                        }
+                    }
+                ]
+            },
+        }
+
+    def test_fetch_open_pull_requests_paginates_check_contexts_across_pages(self) -> None:
+        page1_contexts = [
+            {
+                "__typename": "CheckRun",
+                "name": f"extra-check-{idx}",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS",
+                "startedAt": "2026-12-14T10:00:00Z",
+                "completedAt": "2026-12-14T10:05:00Z",
+            }
+            for idx in range(100)
+        ]
+        page2_contexts = list(make_passing_checks())
+        pr_node = self._make_open_pr_node(
+            contexts_page1=page1_contexts,
+            contexts_has_next=True,
+            contexts_cursor="ctx_cursor_1",
+        )
+
+        class FakePaginatingClient(audit.GitHubClient):
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                if query == audit.OPEN_PRS_GRAPHQL_QUERY:
+                    return {
+                        "repository": {
+                            "pullRequests": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": [pr_node],
+                            }
+                        }
+                    }
+                if query == audit.PR_CHECK_CONTEXTS_PAGE_QUERY:
+                    assert variables == {"id": "PR_node_200", "cursor": "ctx_cursor_1"}
+                    return {
+                        "node": {
+                            "commits": {
+                                "nodes": [
+                                    {
+                                        "commit": {
+                                            "oid": "2222222222222222222222222222222222222222",
+                                            "statusCheckRollup": {
+                                                "contexts": {
+                                                    "pageInfo": {
+                                                        "hasNextPage": False,
+                                                        "endCursor": None,
+                                                    },
+                                                    "nodes": page2_contexts,
+                                                }
+                                            },
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                raise AssertionError(f"Unexpected query: {query}")
+
+            def fetch_compare_behind_by(self, base_ref: str, head_sha: str) -> int | None:
+                return 0
+
+        client = FakePaginatingClient(repo="Kaleaon/Linkpoint-Android", token="test-token")
+        snapshots = client.fetch_open_pull_requests(base_branch="main")
+        self.assertEqual(len(snapshots), 1)
+        snap = snapshots[0]
+        self.assertTrue(snap.check_contexts_complete)
+        self.assertEqual(len(snap.check_contexts), 103)
+
+        decision = audit.classify_pr(snap, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision.classification, "queue-eligible")
+        self.assertTrue(decision.should_enable_auto_merge)
+
+    def test_fetch_open_pull_requests_fails_closed_when_check_contexts_hit_page_cap(self) -> None:
+        pr_node = self._make_open_pr_node(
+            contexts_page1=list(make_passing_checks()),
+            contexts_has_next=True,
+            contexts_cursor="ctx_cursor_0",
+        )
+
+        class TruncatedContextsClient(audit.GitHubClient):
+            def __init__(self) -> None:
+                super().__init__(repo="Kaleaon/Linkpoint-Android", token="test-token")
+                self.page_calls = 0
+
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                if query == audit.OPEN_PRS_GRAPHQL_QUERY:
+                    return {
+                        "repository": {
+                            "pullRequests": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": [pr_node],
+                            }
+                        }
+                    }
+                if query == audit.PR_CHECK_CONTEXTS_PAGE_QUERY:
+                    self.page_calls += 1
+                    return {
+                        "node": {
+                            "commits": {
+                                "nodes": [
+                                    {
+                                        "commit": {
+                                            "oid": "2222222222222222222222222222222222222222",
+                                            "statusCheckRollup": {
+                                                "contexts": {
+                                                    "pageInfo": {
+                                                        "hasNextPage": True,
+                                                        "endCursor": f"ctx_cursor_{self.page_calls}",
+                                                    },
+                                                    "nodes": [],
+                                                }
+                                            },
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                raise AssertionError(f"Unexpected query: {query}")
+
+            def fetch_compare_behind_by(self, base_ref: str, head_sha: str) -> int | None:
+                return 0
+
+        client = TruncatedContextsClient()
+        snapshots = client.fetch_open_pull_requests(base_branch="main")
+        self.assertEqual(client.page_calls, audit.MAX_PAGINATION_PAGES)
+        snap = snapshots[0]
+        self.assertFalse(snap.check_contexts_complete)
+
+        decision = audit.classify_pr(snap, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+
+    def test_fetch_open_pull_requests_paginates_latest_reviews_and_detects_blocker(self) -> None:
+        pr_node = self._make_open_pr_node(
+            contexts_page1=list(make_passing_checks()),
+            reviews_page1=[{"state": "COMMENTED", "author": {"login": "alice"}}],
+            reviews_has_next=True,
+            reviews_cursor="rev_cursor_1",
+        )
+
+        class PaginatedReviewsClient(audit.GitHubClient):
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                if query == audit.OPEN_PRS_GRAPHQL_QUERY:
+                    return {
+                        "repository": {
+                            "pullRequests": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": [pr_node],
+                            }
+                        }
+                    }
+                if query == audit.PR_LATEST_REVIEWS_PAGE_QUERY:
+                    assert variables == {"id": "PR_node_200", "cursor": "rev_cursor_1"}
+                    return {
+                        "node": {
+                            "latestReviews": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": [
+                                    {"state": "CHANGES_REQUESTED", "author": {"login": "coderabbitai"}}
+                                ],
+                            }
+                        }
+                    }
+                raise AssertionError(f"Unexpected query: {query}")
+
+            def fetch_compare_behind_by(self, base_ref: str, head_sha: str) -> int | None:
+                return 0
+
+        client = PaginatedReviewsClient(repo="Kaleaon/Linkpoint-Android", token="test-token")
+        snapshots = client.fetch_open_pull_requests(base_branch="main")
+        snap = snapshots[0]
+        self.assertTrue(snap.reviews_complete)
+        self.assertEqual(
+            snap.latest_reviews,
+            (
+                audit.PullRequestReview(author_login="alice", state="COMMENTED"),
+                audit.PullRequestReview(author_login="coderabbitai", state="CHANGES_REQUESTED"),
+            ),
+        )
+        decision = audit.classify_pr(snap, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision.classification, "waiting")
+        self.assertEqual(decision.changes_requested_by, ("@coderabbitai",))
+        self.assertFalse(decision.should_enable_auto_merge)
+
+    def test_disable_auto_merge_handles_ignorable_errors_and_raises_unexpected_errors(self) -> None:
+        class ErrorClient(audit.GitHubClient):
+            def __init__(self, error_msg: str) -> None:
+                super().__init__(repo="Kaleaon/Linkpoint-Android", token="test-token")
+                self.error_msg = error_msg
+
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                assert query == audit.DISABLE_AUTO_MERGE_MUTATION
+                assert variables == {"pullRequestId": "PR_123"}
+                raise RuntimeError(self.error_msg)
+
+        for ignorable in (
+            "GitHub GraphQL error: [{'message': 'Pull request auto merge is not enabled for this pull request'}]",
+            "GitHub GraphQL error: [{'message': 'Pull request is already merged'}]",
+            "GitHub GraphQL error: [{'message': 'Pull request is closed'}]",
+        ):
+            with self.subTest(ignorable=ignorable):
+                ErrorClient(ignorable).disable_auto_merge("PR_123")
+
+        with self.assertRaises(RuntimeError):
+            ErrorClient("GitHub API POST failed (403): Resource not accessible").disable_auto_merge("PR_123")
+
 
 class GitMergeTreeConflictParserTest(unittest.TestCase):
     def test_parse_merge_tree_conflicts_extracts_sorted_paths(self) -> None:
@@ -467,6 +1179,160 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                 audit.parse_merge_tree_conflicts(proc.returncode, proc.stdout),
                 ("shared.txt",),
             )
+
+    def test_detect_conflicting_files_git_unshallows_depth_1_clone(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            bare_origin = tmp / "origin.git"
+            work = tmp / "work"
+            shallow = tmp / "shallow"
+
+            def git(cwd: Path, *args: str) -> str:
+                proc = subprocess.run(
+                    ["git", *args],
+                    cwd=cwd,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                return proc.stdout.strip()
+
+            git(tmp, "init", "--bare", "-b", "main", str(bare_origin))
+            git(tmp, "init", "-b", "main", str(work))
+            git(work, "config", "user.email", "ci@example.com")
+            git(work, "config", "user.name", "CI Test")
+            git(work, "remote", "add", "origin", str(bare_origin))
+
+            (work / "shared.txt").write_text("base\n", encoding="utf-8")
+            git(work, "add", "shared.txt")
+            git(work, "commit", "-m", "base")
+
+            # Branch PR #42 off the base commit and introduce a conflicting edit.
+            git(work, "checkout", "-b", "pr-42")
+            (work / "shared.txt").write_text("pr 42 change\n", encoding="utf-8")
+            git(work, "commit", "-am", "pr 42 change")
+            pr_head_sha = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "HEAD:refs/pull/42/head")
+
+            # Advance main by two commits so refs/pull/42/head is branched two commits behind main.
+            git(work, "checkout", "main")
+            (work / "unrelated.txt").write_text("intermediate commit\n", encoding="utf-8")
+            git(work, "add", "unrelated.txt")
+            git(work, "commit", "-m", "intermediate main commit")
+            (work / "shared.txt").write_text("main conflicting change\n", encoding="utf-8")
+            git(work, "commit", "-am", "main conflicting change")
+            main_sha = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", "main")
+
+            # Clone with --depth=1 using file:// URI so git creates a true shallow clone.
+            git(tmp, "clone", "--depth=1", bare_origin.as_uri(), str(shallow))
+            self.assertEqual(git(shallow, "rev-parse", "--is-shallow-repository"), "true")
+
+            conflicts = audit.detect_conflicting_files_git(
+                repo_root=str(shallow),
+                base_sha=main_sha,
+                pr_number=42,
+                head_sha=pr_head_sha,
+            )
+            self.assertEqual(conflicts, ("shared.txt",))
+            self.assertEqual(git(shallow, "rev-parse", "--is-shallow-repository"), "false")
+
+    def test_detect_conflicting_files_git_logs_unexpected_merge_tree_exit(self) -> None:
+        calls: list[list[str]] = []
+
+        def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            calls.append(cmd)
+            if cmd[:3] == ["git", "rev-parse", "--is-shallow-repository"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="false\n", stderr="")
+            if cmd[:3] == ["git", "cat-file", "-e"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            if cmd[:2] == ["git", "fetch"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            if cmd[:2] == ["git", "merge-tree"]:
+                return subprocess.CompletedProcess(
+                    cmd,
+                    128,
+                    stdout="",
+                    stderr="fatal: refusing to merge unrelated histories\n",
+                )
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        stderr_buf = io.StringIO()
+        with (
+            mock.patch.object(audit.subprocess, "run", side_effect=fake_run),
+            contextlib.redirect_stderr(stderr_buf),
+        ):
+            conflicts = audit.detect_conflicting_files_git(
+                repo_root="/tmp/fake-repo",
+                base_sha="a" * 40,
+                pr_number=42,
+                head_sha="b" * 40,
+            )
+
+        self.assertEqual(conflicts, ())
+        stderr_output = stderr_buf.getvalue()
+        self.assertIn("42", stderr_output)
+        self.assertIn("128", stderr_output)
+        self.assertIn("fatal: refusing to merge unrelated histories", stderr_output)
+        # Ensure already-unshallowed repo did not invoke --unshallow.
+        self.assertFalse(any("--unshallow" in cmd for cmd in calls))
+
+    def test_detect_conflicting_files_git_handles_unshallow_failure_gracefully(self) -> None:
+        with self.subTest("timeout"):
+            def fake_run_timeout(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+                if cmd[:3] == ["git", "rev-parse", "--is-shallow-repository"]:
+                    return subprocess.CompletedProcess(cmd, 0, stdout="true\n", stderr="")
+                if cmd[:3] == ["git", "fetch", "--unshallow"]:
+                    raise subprocess.TimeoutExpired(cmd=cmd, timeout=60)
+                raise AssertionError(f"Unexpected command: {cmd}")
+
+            stderr_buf = io.StringIO()
+            with (
+                mock.patch.object(audit.subprocess, "run", side_effect=fake_run_timeout),
+                contextlib.redirect_stderr(stderr_buf),
+            ):
+                conflicts = audit.detect_conflicting_files_git(
+                    repo_root="/tmp/fake-repo",
+                    base_sha="a" * 40,
+                    pr_number=99,
+                    head_sha="b" * 40,
+                )
+
+            self.assertEqual(conflicts, ())
+            stderr_output = stderr_buf.getvalue()
+            self.assertIn("99", stderr_output)
+            self.assertIn("timed out", stderr_output)
+
+        with self.subTest("non_zero_exit"):
+            def fake_run_error(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+                if cmd[:3] == ["git", "rev-parse", "--is-shallow-repository"]:
+                    return subprocess.CompletedProcess(cmd, 0, stdout="true\n", stderr="")
+                if cmd[:3] == ["git", "fetch", "--unshallow"]:
+                    return subprocess.CompletedProcess(
+                        cmd,
+                        128,
+                        stdout="",
+                        stderr="fatal: unable to access origin: offline\n",
+                    )
+                raise AssertionError(f"Unexpected command: {cmd}")
+
+            stderr_buf = io.StringIO()
+            with (
+                mock.patch.object(audit.subprocess, "run", side_effect=fake_run_error),
+                contextlib.redirect_stderr(stderr_buf),
+            ):
+                conflicts = audit.detect_conflicting_files_git(
+                    repo_root="/tmp/fake-repo",
+                    base_sha="a" * 40,
+                    pr_number=100,
+                    head_sha="b" * 40,
+                )
+
+            self.assertEqual(conflicts, ())
+            stderr_output = stderr_buf.getvalue()
+            self.assertIn("100", stderr_output)
+            self.assertIn("128", stderr_output)
+            self.assertIn("fatal: unable to access origin: offline", stderr_output)
 
 
 if __name__ == "__main__":

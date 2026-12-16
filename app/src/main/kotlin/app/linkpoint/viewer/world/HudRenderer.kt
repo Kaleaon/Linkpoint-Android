@@ -20,6 +20,7 @@ import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
+import java.util.UUID
 
 /** A worn HUD the user can display: one entry of Lumiya's selectHUDtoDisplay list. */
 data class HudOption(
@@ -28,6 +29,8 @@ data class HudOption(
     /** The object's name when the session knows it, else a point-based label. */
     val label: String,
     val pointName: String,
+    val attachItemId: UUID? = null,
+    val fullId: UUID? = null,
 )
 
 /**
