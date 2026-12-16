@@ -17229,11 +17229,32 @@ class ViewerSession(
     /** Request group-owned parcels via `PlacesQuery` (Low 29, `DFQ_GROUP_OWNED = 0x10`). */
     fun requestGroupParcels(groupId: UUID): UUID = groupLandAccounting.requestGroupParcels(groupId)
 
+    /** Record an offline or UI-layer dispatch error on [groupId]'s parcel state. */
+    fun recordGroupParcelsError(
+        groupId: UUID,
+        message: String,
+    ) = groupLandAccounting.recordParcelsError(groupId, message)
+
     /** Update the resident's land tier contribution (`SetGroupContribution`, Low 369) and refresh `AgentDataUpdateRequest`. */
     fun setGroupContribution(
         groupId: UUID,
         contribution: Int,
-    ): Boolean = groupLandAccounting.setGroupContribution(groupId, contribution)
+    ): GroupContributionResult = groupLandAccounting.setGroupContribution(groupId, contribution)
+
+    /** Record an offline or UI-layer dispatch error on a specific accounting [subView]. */
+    fun recordGroupAccountingError(
+        groupId: UUID,
+        subView: GroupAccountingSubView,
+        message: String,
+        intervalDays: Int = GroupLandAccountingController.DEFAULT_INTERVAL_DAYS,
+        currentInterval: Int? = null,
+    ) = groupLandAccounting.recordAccountingError(
+        groupId = groupId,
+        subView = subView,
+        message = message,
+        intervalDays = intervalDays,
+        currentInterval = currentInterval,
+    )
 
     /** Request weekly group L$ planning summary (`GroupAccountSummaryRequest`, Low 353), gated on `GP_ACCOUNTING_ACCOUNTABLE`. */
     fun requestGroupAccountSummary(
