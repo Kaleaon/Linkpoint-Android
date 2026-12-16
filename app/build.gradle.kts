@@ -301,10 +301,6 @@ android {
         informational += "ChromeOsAbiSupport"
         informational += "LintBaseline"
         informational += "ObsoleteLintCustomCheck"
-        // Release APKs intentionally filter to ARM ABIs (arm64-v8a, armeabi-v7a) as
-        // enforced by tools/ci/verify_apk_native_alignment.py in CI; keep the
-        // ChromeOS x86_64 advisory informational under warningsAsErrors = true.
-        informational += "ChromeOsAbiSupport"
         error += "LintBaselineFixed"
     }
 }
