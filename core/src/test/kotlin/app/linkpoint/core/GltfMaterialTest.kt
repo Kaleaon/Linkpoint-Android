@@ -4,6 +4,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialFetcher
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureSlot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,96 @@ class GltfMaterialTest {
         assertTrue(m.textures.isEmpty())
         assertEquals(0f, m.transforms[TextureSlot.BASE_COLOR]!!.offsetU, 0f)
         assertEquals(1f, m.transforms[TextureSlot.BASE_COLOR]!!.scaleU, 0f)
+        assertEquals(1f, m.normalScale, 0f)
+        assertEquals(1f, m.occlusionStrength, 0f)
+        assertEquals(1f, m.emissiveStrength, 0f)
+    }
+
+    @Test fun materialScalarsParseAndClampWithDefaults() {
+        val parsed = GltfMaterial.parseGltf(
+            gltf(
+                """{
+                |"normalTexture":{"index":0,"scale":0.35},
+                |"occlusionTexture":{"index":1,"strength":0.6},
+                |"emissiveFactor":[0.5,0.25,0.1],
+                |"extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":4.5}}
+                |}
+                """.trimMargin(),
+            ),
+        )
+        assertEquals(0.35f, parsed.normalScale, 0.001f)
+        assertEquals(0.6f, parsed.occlusionStrength, 0.001f)
+        assertEquals(4.5f, parsed.emissiveStrength, 0.001f)
+
+        val resolved = ResolvedPbr.resolve(parsed, null)
+        assertEquals(0.35f, resolved.normalScale, 0.001f)
+        assertEquals(0.6f, resolved.occlusionStrength, 0.001f)
+        assertEquals(4.5f, resolved.emissiveStrength, 0.001f)
+
+        // Clamping: occlusionStrength clamps to [0, 1], emissiveStrength clamps to >= 0,
+        // normalScale allows arbitrary finite values (including > 1 and 0).
+        val clampedHigh = GltfMaterial.parseGltf(
+            gltf(
+                """{
+                |"normalTexture":{"index":0,"scale":2.5},
+                |"occlusionTexture":{"index":1,"strength":1.8},
+                |"extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":12.0}}
+                |}
+                """.trimMargin(),
+            ),
+        )
+        assertEquals(2.5f, clampedHigh.normalScale, 0.001f)
+        assertEquals(1f, clampedHigh.occlusionStrength, 0f)
+        assertEquals(12f, clampedHigh.emissiveStrength, 0.001f)
+
+        val clampedLow = GltfMaterial.parseGltf(
+            gltf(
+                """{
+                |"normalTexture":{"index":0,"scale":0.0},
+                |"occlusionTexture":{"index":1,"strength":-0.5},
+                |"extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":-3.0}}
+                |}
+                """.trimMargin(),
+            ),
+        )
+        assertEquals(0f, clampedLow.normalScale, 0f)
+        assertEquals(0f, clampedLow.occlusionStrength, 0f)
+        assertEquals(0f, clampedLow.emissiveStrength, 0f)
+
+        // Missing scalar sub-fields fall back to 1f.
+        val missingScalars = GltfMaterial.parseGltf(
+            gltf(
+                """{
+                |"normalTexture":{"index":0},
+                |"occlusionTexture":{"index":1},
+                |"extensions":{"KHR_materials_emissive_strength":{}}
+                |}
+                """.trimMargin(),
+            ),
+        )
+        assertEquals(1f, missingScalars.normalScale, 0f)
+        assertEquals(1f, missingScalars.occlusionStrength, 0f)
+        assertEquals(1f, missingScalars.emissiveStrength, 0f)
+
+        // ResolvedPbr.resolve(null, null) defaults all three scalars to 1f.
+        val defaultResolved = ResolvedPbr.resolve(null, null)
+        assertEquals(1f, defaultResolved.normalScale, 0f)
+        assertEquals(1f, defaultResolved.occlusionStrength, 0f)
+        assertEquals(1f, defaultResolved.emissiveStrength, 0f)
+
+        // Fingerprint changes whenever any of the three scalars changes.
+        assertNotEquals(
+            defaultResolved.fingerprint(),
+            ResolvedPbr.resolve(GltfMaterial(normalScale = 0.5f), null).fingerprint(),
+        )
+        assertNotEquals(
+            defaultResolved.fingerprint(),
+            ResolvedPbr.resolve(GltfMaterial(occlusionStrength = 0.5f), null).fingerprint(),
+        )
+        assertNotEquals(
+            defaultResolved.fingerprint(),
+            ResolvedPbr.resolve(GltfMaterial(emissiveStrength = 2.0f), null).fingerprint(),
+        )
     }
 
     @Test fun factorsClampToUnitRange() {
