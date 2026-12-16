@@ -71,6 +71,8 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -218,6 +220,8 @@ fun OutfitLookbookSheet(
     val isConnected = connState == ConnectionState.CONNECTED
     val pinnedIds by host.pinnedOutfitIds.collectAsState()
     val thumbnailRevision by host.outfitThumbnailRevision.collectAsState()
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
+    val isOutfitSwapBusy = activeOutfitOperationFolderId != null
 
     var localExpanded by rememberSaveable { mutableStateOf(true) }
     val expanded = collapsedOverride?.let { !it } ?: localExpanded
@@ -458,6 +462,7 @@ fun OutfitLookbookSheet(
                 items(visibleOutfits, key = { it.id }) { folder ->
                     val isActive = folder.id == activeBaseOutfitId
                     val isPinned = folder.id in pinnedIds
+                    val isThisOutfitBusy = activeOutfitOperationFolderId == folder.id
                     val itemCount = remember(inv, folder.id) {
                         if (folder.id in inv.loaded) {
                             inv.items[folder.id]
@@ -495,25 +500,44 @@ fun OutfitLookbookSheet(
                                     .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    text = folder.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = folder.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (isThisOutfitBusy) {
+                                        CrystalLoader(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .linkpointPoliteStatus("Updating ${folder.name}…")
+                                                .testTag("lookbook_outfit_busy_${folder.id}"),
+                                            variant = CrystalLoaderVariant.Inline,
+                                            contentDescription = null,
+                                        )
+                                    }
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     ThemedButton(
                                         onClick = {
+                                            if (isOutfitSwapBusy) return@ThemedButton
                                             scope.launch {
                                                 status = executeOutfitWearAction(folder.name, replace = true) {
                                                     host.session.wearOutfitFolderResult(folder.id, replace = true)
                                                 }
                                             }
                                         },
+                                        enabled = !isOutfitSwapBusy,
                                         variant = ThemedButtonVariant.PRIMARY,
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                         modifier = Modifier
@@ -529,12 +553,14 @@ fun OutfitLookbookSheet(
                                     }
                                     ThemedButton(
                                         onClick = {
+                                            if (isOutfitSwapBusy) return@ThemedButton
                                             scope.launch {
                                                 status = executeOutfitWearAction(folder.name, replace = false) {
                                                     host.session.wearOutfitFolderResult(folder.id, replace = false)
                                                 }
                                             }
                                         },
+                                        enabled = !isOutfitSwapBusy,
                                         variant = ThemedButtonVariant.OUTLINED,
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                         modifier = Modifier
