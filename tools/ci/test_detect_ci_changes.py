@@ -1481,6 +1481,78 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("cancel-in-progress: false", audit_text)
         self.assertIn("workflow_dispatch:", audit_text)
 
+    def test_reusable_verify_guards_gradle_and_junit_steps_against_cancelled_runs(self) -> None:
+        wf_path = self.REPO_ROOT / ".github/workflows/reusable-verify.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    "permitted_classes: [Symbol], aliases: true); "
+                    "puts JSON.generate(wf)"
+                ),
+                str(wf_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        workflow = json.loads(ruby_extract.stdout)
+        jobs = workflow.get("jobs", {})
+        self.assertIsInstance(jobs, dict)
+
+        gradle_steps: list[tuple[str, str, str]] = []
+        junit_steps: list[tuple[str, str, str]] = []
+        release_lint_step: dict[str, object] | None = None
+
+        for job_id, job in jobs.items():
+            for step in job.get("steps", []):
+                step_name = str(step.get("name") or "")
+                step_run = str(step.get("run") or "")
+                step_if = str(step.get("if") or "")
+                if "./gradlew" in step_run:
+                    gradle_steps.append((job_id, step_name, step_if))
+                    self.assertNotIn(
+                        "always()",
+                        step_if,
+                        f"Gradle step {job_id!r} / {step_name!r} must not use always() in its if condition",
+                    )
+                if "report_junit.py" in step_run:
+                    junit_steps.append((job_id, step_name, step_if))
+                if job_id == "app-test-and-lint" and step_name == "Run Android Release Lint":
+                    release_lint_step = step
+
+        self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
+        self.assertIsNotNone(release_lint_step, "Expected 'Run Android Release Lint' step in app-test-and-lint")
+        assert release_lint_step is not None
+        self.assertIn(":app:lintRelease", str(release_lint_step.get("run") or ""))
+        release_lint_if = str(release_lint_step.get("if") or "")
+        self.assertIn("!cancelled()", release_lint_if)
+        self.assertNotIn("always()", release_lint_if)
+        self.assertIn("steps.app-tests.outcome != 'skipped'", release_lint_if)
+
+        self.assertEqual(len(junit_steps), 3, f"Expected 3 JUnit report steps in reusable-verify.yml, got {junit_steps}")
+        for job_id, step_name, step_if in junit_steps:
+            self.assertIn(
+                "!cancelled()",
+                step_if,
+                f"JUnit report step {job_id!r} / {step_name!r} must guard on !cancelled()",
+            )
+            self.assertNotIn(
+                "always()",
+                step_if,
+                f"JUnit report step {job_id!r} / {step_name!r} must not use always()",
+            )
+
+        self.assertEqual(
+            jobs.get("verify-gate", {}).get("if"),
+            "always()",
+            "verify-gate job must retain job-level if: always() for required status reporting",
+        )
+
 
 class AndroidTestInstrumentationParityTest(unittest.TestCase):
     REPO_ROOT = Path(__file__).resolve().parents[2]
