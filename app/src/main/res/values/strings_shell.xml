@@ -82,6 +82,11 @@
     <string name="local_grid_status_lan_visitors">LAN visitors can join at %1$s</string>
     <string name="local_grid_status_starting">Starting your local region</string>
     <string name="local_grid_status_stopping">Stopping local region</string>
+    <string name="mcp_approval_notif_command_preview" translatable="false">%1$s: %2$s</string>
+    <plurals name="mcp_approval_notif_queued_badge">
+        <item quantity="one">+%1$d queued</item>
+        <item quantity="other">+%1$d queued</item>
+    </plurals>
     <string name="mcp_bridge_action_kill_switch">Kill Switch</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">No Wi-Fi IPv4 address found. Connect to Wi-Fi or use Device Only / WSS Relay mode.</string>
     <string name="mcp_bridge_error_session_not_initialized">Viewer session is not initialized yet.</string>
@@ -154,6 +159,8 @@
     <string name="more_teleport_subtitle">Landmarks, recent history &amp; SLurl</string>
     <string name="more_transactions_label">Transactions &amp; L$</string>
     <string name="more_transactions_subtitle">Balance &amp; session payment history</string>
+    <string name="notif_channel_mcp_approvals_desc">High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture</string>
+    <string name="notif_channel_mcp_approvals_name">MCP Approvals</string>
     <string name="parcel_area_sqm_label">%1$s m²</string>
     <string name="parcel_audio_no_stream">No parcel music stream configured</string>
     <string name="parcel_audio_play">Play</string>

@@ -79,6 +79,9 @@
     <string name="local_grid_status_lan_visitors">LAN 방문자는 %1$s에서 참여할 수 있습니다</string>
     <string name="local_grid_status_starting">로컬 리전 시작 중</string>
     <string name="local_grid_status_stopping">로컬 리전 중지 중</string>
+    <plurals name="mcp_approval_notif_queued_badge">
+        <item quantity="other">+%1$d개 대기 중</item>
+    </plurals>
     <string name="mcp_bridge_action_kill_switch">긴급 차단</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">Wi-Fi IPv4 주소를 찾을 수 없습니다. Wi-Fi에 연결하거나 기기 전용 / WSS 릴레이 모드를 사용하세요.</string>
     <string name="mcp_bridge_error_session_not_initialized">뷰어 세션이 아직 초기화되지 않았습니다.</string>
@@ -150,6 +153,8 @@
     <string name="more_teleport_subtitle">랜드마크, 최근 역사 &amp; SLurl</string>
     <string name="more_transactions_label">거래 및 L$</string>
     <string name="more_transactions_subtitle">균형 및 세션 결제 내역</string>
+    <string name="notif_channel_mcp_approvals_desc">Linkpoint가 백그라운드 또는 화면 속 화면(PiP) 모드일 때 대기 중인 MCP 에이전트 도구 요청을 승인, 거부 또는 연장하기 위한 높은 우선순위 알림</string>
+    <string name="notif_channel_mcp_approvals_name">MCP 승인</string>
     <string name="parcel_area_sqm_label">모델 번호: %1$s m2</string>
     <string name="parcel_audio_no_stream">소포 음악 스트림 구성</string>
     <string name="parcel_audio_play">재생</string>

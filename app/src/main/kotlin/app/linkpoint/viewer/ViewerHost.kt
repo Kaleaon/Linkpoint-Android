@@ -2155,6 +2155,22 @@ class ViewerHost(
     val mcpRelayState: StateFlow<McpRelayConnectionState> = McpRuntime.relayState
     val mcpPermissions = mcpPolicy.permissions
     val mcpPendingApprovals = mcpPolicy.pendingApprovals
+    internal val mcpApprovalNotifications = McpApprovalNotificationController(
+        scope = scope,
+        pendingApprovals = mcpPolicy.pendingApprovals,
+        appInForeground = appInForeground,
+        isInPictureInPictureMode = isInPictureInPictureMode,
+        poster = AndroidMcpApprovalNotificationPoster(
+            context = app,
+            ensureChannels = { backgroundNotifications.ensureChannelsRegistered() },
+            channelConfigProvider = { channel ->
+                BackgroundNotificationChannelConfig(
+                    revision = notificationChannelRevisions.value[channel] ?: prefs.notificationChannelRevision(channel.channelId),
+                    toneUri = notificationToneUris.value[channel],
+                )
+            },
+        ),
+    )
     val mcpAuditLog = mcpPolicy.auditLog
     val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
     val mcpApprovalTimeoutMs: StateFlow<Long> = mcpPolicy.approvalTimeoutMs
@@ -2328,6 +2344,7 @@ class ViewerHost(
         ).start()
         try {
             backgroundNotifications.start()
+            mcpApprovalNotifications.start()
         } catch (t: Throwable) {
             val _ = bugReporter.captureException(
                 throwable = t,
@@ -3981,6 +3998,13 @@ class ViewerHost(
                 requestAppNavigation(tab = "CHAT")
             },
             openWorldAlerts = { openNotificationDrawer() },
+            openMcpControlCenter = {
+                if (session.state.value == ConnectionState.DISCONNECTED) {
+                    requestAppNavigation(startupOverlay = "MCP_AGENT")
+                } else {
+                    requestAppNavigation(tab = "MORE", moreScreen = "MCP_AGENT")
+                }
+            },
         )
         if (deepLink.reconnect) {
             when (session.state.value) {
@@ -7014,6 +7038,7 @@ internal fun applyNotificationDeepLink(
     openWorldAlerts: () -> Unit,
     knownConferenceName: (UUID) -> String? = { null },
     openConferenceChat: (sessionId: UUID, label: String) -> Unit = { _, _ -> openChatTab(1) },
+    openMcpControlCenter: () -> Unit = {},
 ) {
     when (deepLink.destination) {
         NotificationDestination.PRIVATE_IM -> {
@@ -7058,6 +7083,10 @@ internal fun applyNotificationDeepLink(
 
         NotificationDestination.WORLD_ALERTS -> {
             openWorldAlerts()
+        }
+
+        NotificationDestination.MCP_CONTROL_CENTER -> {
+            openMcpControlCenter()
         }
     }
 }
