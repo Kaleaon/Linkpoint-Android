@@ -169,6 +169,8 @@
     <string name="social_chat_model_download_body">Traduzir entre %1$s e %2$s exige baixar um pacote offline (~%3$d MB). As traduções são executadas de forma privada no seu dispositivo.</string>
     <string name="social_chat_model_download_cancel">Cancelar</string>
     <string name="social_chat_model_download_confirm">Baixar</string>
+    <string name="social_chat_model_download_low_storage_body">Traduzir entre %1$s e %2$s exige um pacote de idioma offline (~%3$d MB), mas o armazenamento livre do dispositivo está abaixo do limite de segurança. Libere espaço ou limpe o cache antes de baixar.</string>
+    <string name="social_chat_model_download_low_storage_title">Armazenamento insuficiente para o pacote de idioma</string>
     <string name="social_chat_model_download_metered_body">Traduzir entre %1$s e %2$s exige um pacote offline (~%3$d MB). Downloads apenas por Wi-Fi estão ativados e você está em uma conexão limitada.</string>
     <string name="social_chat_model_download_title">Baixar pacote de idioma offline?</string>
     <string name="social_chat_no_notices_received_in_during">Nenhum aviso recebido em %1$s durante esta sessão.</string>

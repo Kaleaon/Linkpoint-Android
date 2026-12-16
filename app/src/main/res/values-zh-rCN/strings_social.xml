@@ -145,6 +145,8 @@
     <string name="social_chat_model_download_body">在 %1$s 和 %2$s 之间翻译需要下载离线语言包（约 %3$d MB）。翻译将在你的设备上私密运行。</string>
     <string name="social_chat_model_download_cancel">取消</string>
     <string name="social_chat_model_download_confirm">下载</string>
+    <string name="social_chat_model_download_low_storage_body">在%1$s和%2$s之间翻译需要下载离线语言包（约 %3$d MB），但设备可用存储空间低于安全下限。请先释放空间或清理缓存后再下载。</string>
+    <string name="social_chat_model_download_low_storage_title">存储空间不足，无法下载语言包</string>
     <string name="social_chat_model_download_metered_body">在 %1$s 和 %2$s 之间翻译需要离线语言包（约 %3$d MB）。当前已开启仅限 Wi-Fi 下载且正在使用按流量计费的网络。</string>
     <string name="social_chat_model_download_title">下载离线语言包？</string>
     <string name="social_chat_no_notices_received_in_during">本届会议期间没有收到%1$s号通知。</string>
