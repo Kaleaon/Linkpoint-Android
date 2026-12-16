@@ -61,7 +61,13 @@ SHARED_BUILD_CI_RE = re.compile(
 
 SPOTLESS_RE = re.compile(r"(\.kts?$|^\.editorconfig$)")
 
-CORE_RE = re.compile(r"^(core/|test-vectors/)")
+CORE_RE = re.compile(
+    r"^("
+    r"core/"
+    r"|test-vectors/"
+    r"|tools/ci/wall_clock_polling_baseline\.txt$"
+    r")"
+)
 
 MOCKGRID_RE = re.compile(
     r"^("
@@ -69,6 +75,7 @@ MOCKGRID_RE = re.compile(
     r"|core/src/main/"
     r"|core/src/testFixtures/"
     r"|core/build\.gradle"
+    r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r")"
 )
 
@@ -77,9 +84,11 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"app/"
     r"|core/src/main/"
     r"|core/src/testFixtures/"
+    r"|core/src/test/resources/j2k/"
     r"|core/build\.gradle"
     r"|materials/"
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
+    r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r")"
 )
 
@@ -118,10 +127,14 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/build\.gradle"
     r"|core/src/main/"
     r"|\.github/actions/setup-android-(sdk|gmd)/"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService)\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService|ViewerHost|BackgroundNotificationManager)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(notifications|tiles|widgets|voice)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/world/NativeTextureCompressor\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/data/Prefs\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/world/(NativeTextureCompressor|NativeJ2kDecoder|BoundedRenderCaches|Geometry)\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/world/gles/(GlesContextManager|GlesGeometryCache)\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedRenderResourcePool\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(?:.*/)?(NativeVoiceApmBridge|LinkpointAudioProcessingFactory)\.kt$"
     r")"
 )

@@ -27,6 +27,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleSprite
+import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SculptFetcher
@@ -630,6 +631,7 @@ internal class GlesEnvironmentPasses(
                 gpuOverloaded = gpuOverloaded,
             )
         ) {
+            destroyShadowResources()
             return
         }
         if (depthProgram == null) return
@@ -950,6 +952,15 @@ internal class GlesEnvironmentPasses(
         shadowDepthTex = texId
         shadowSize = targetSize
         return true
+    }
+
+    /**
+     * Release the directional sun shadow framebuffer and depth texture to reclaim VRAM while
+     * keeping other environment resources alive for lazy reallocation on the next active pass.
+     * Must be called while the EGL context is current.
+     */
+    fun releaseShadowTargets() {
+        destroyShadowResources()
     }
 
     private fun destroyShadowResources() {
@@ -1859,6 +1870,7 @@ internal class GlesHudPass(
     lodFactorProvider: () -> Float = { 2f },
     geometrySignature: (SimObject) -> Int = { it.params.hashCode() },
     private val uploadFacesOverride: ((SimObject, Int) -> List<GlesMeshBuffer>?)? = null,
+    onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     private val materialFetcher: MaterialFetcher? = null,
 ) {
     private data class HudMember(
@@ -1884,6 +1896,7 @@ internal class GlesHudPass(
         sculpts = sculpts,
         lodFactorProvider = lodFactorProvider,
         geometrySignature = geometrySignature,
+        onHudMediaPickProvider = onHudMediaPickProvider,
     )
     private val slots = LinkedHashMap<Long, GlesHudSlot>()
     private val orthoProj = FloatArray(16)
