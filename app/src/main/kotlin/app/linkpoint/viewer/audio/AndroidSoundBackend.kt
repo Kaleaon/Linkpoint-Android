@@ -68,10 +68,16 @@ class AndroidSoundBackend private constructor(
     maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
     private val maxStagedBytes: Long = DEFAULT_MAX_STAGED_BYTES,
 ) : SoundBackend {
-    internal val maxPcmCacheBytesLimit: Long = partitionPcmCacheBudget(
+    @Volatile
+    private var totalMaxPcmCacheBytesLimit: Long = maxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES)
+
+    @Volatile
+    internal var maxPcmCacheBytesLimit: Long = partitionPcmCacheBudget(
         totalMaxPcmCacheBytes = maxPcmCacheBytes,
         hasSpatialEngine = spatialAudioEngine.maxVoices > 0,
     ).first
+
+    internal val maxPcmCacheBytes: Long get() = totalMaxPcmCacheBytesLimit
 
     internal interface PoolHandle {
         fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit)
@@ -799,6 +805,35 @@ class AndroidSoundBackend private constructor(
             pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
             it.remove()
         }
+    }
+
+    /**
+     * Update the decoded PCM cache ceiling in bytes and immediately evict least-recently-used idle
+     * buffers over the new limit without interrupting active channels or in-flight decodes.
+     */
+    fun updateCacheLimits(maxPcmCacheBytes: Long) {
+        val clampedTotal = maxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES)
+        val (binauralLimit, spatialLimit) = partitionPcmCacheBudget(
+            totalMaxPcmCacheBytes = clampedTotal,
+            hasSpatialEngine = spatialAudioEngine.maxVoices > 0,
+        )
+        synchronized(lock) {
+            totalMaxPcmCacheBytesLimit = clampedTotal
+            maxPcmCacheBytesLimit = binauralLimit
+            if (!released && pcmCache.isNotEmpty() && pcmCacheBytes > binauralLimit) {
+                val busy = HashSet<UUID>(channels.size + decodingPcm.size)
+                for (c in channels.values) busy += c.soundId
+                busy.addAll(decodingPcm)
+                val it = pcmCache.entries.iterator()
+                while (pcmCacheBytes > binauralLimit && it.hasNext()) {
+                    val (id, buf) = it.next()
+                    if (id in busy) continue
+                    pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
+                    it.remove()
+                }
+            }
+        }
+        spatialAudioEngine.updateCacheLimits(spatialLimit)
     }
 
     /**
