@@ -718,6 +718,13 @@ data class PhototoolsSkyState(
     val activeAssetId: UUID? = null,
 )
 
+/** Session-scoped clipboard for Build Studio transform copy/paste across prim selections. */
+data class BuildTransformClipboard(
+    val position: Vec3? = null,
+    val size: Vec3? = null,
+    val rotationDegrees: Vec3? = null,
+)
+
 /**
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not
  * drop the connection. A foreground service keeps the process alive while logged in.
@@ -2736,6 +2743,7 @@ class ViewerHost(
         chatScreenVisible.value = next > 0
     }
     val subViews = ScreenSubViewRegistry()
+    val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
@@ -5216,6 +5224,7 @@ class ViewerHost(
         incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
         subViews.reset()
+        buildTransformClipboard.value = BuildTransformClipboard()
         appearanceDraft.reset(selfId = null, appearance = null)
     }
 
