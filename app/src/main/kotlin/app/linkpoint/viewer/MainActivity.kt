@@ -353,30 +353,6 @@ class MainActivity :
     private fun handleIncomingIntent(host: ViewerHost, intent: android.content.Intent?) {
         if (intent == null) return
         if (BuildConfig.DEBUG) handleDebugIntent(host, intent)
-        if (intent.action == VoiceCallNotifications.ACTION_CALL_BACK_MISSED_CALL) {
-            val request = VoiceCallNotifications.parseCallBackRequest(
-                sessionIdRaw = intent.getStringExtra(VoiceCallNotifications.EXTRA_VOICE_SESSION_ID),
-                callerIdRaw = intent.getStringExtra(VoiceCallNotifications.EXTRA_VOICE_CALLER_ID),
-                labelRaw = intent.getStringExtra(VoiceCallNotifications.EXTRA_VOICE_CALL_LABEL),
-                isGroupCall = intent.getBooleanExtra(VoiceCallNotifications.EXTRA_VOICE_IS_GROUP_CALL, false),
-            )
-            intent.action = null
-            intent.removeExtra(VoiceCallNotifications.EXTRA_VOICE_SESSION_ID)
-            intent.removeExtra(VoiceCallNotifications.EXTRA_VOICE_CALLER_ID)
-            intent.removeExtra(VoiceCallNotifications.EXTRA_VOICE_CALL_LABEL)
-            intent.removeExtra(VoiceCallNotifications.EXTRA_VOICE_IS_GROUP_CALL)
-            if (request != null) {
-                host.callBackMissedVoiceCall(
-                    sessionId = request.sessionId,
-                    label = request.label,
-                    isGroupCall = request.isGroupCall,
-                    targetAgentId = request.callerId,
-                )
-            } else {
-                host.openVoiceCallUi()
-            }
-            return
-        }
         if (intent.action == app.linkpoint.viewer.voice.VoiceCallNotifications.ACTION_OPEN_VOICE_UI ||
             intent.getBooleanExtra(app.linkpoint.viewer.voice.VoiceCallNotifications.EXTRA_OPEN_VOICE_UI, false)
         ) {
@@ -391,19 +367,16 @@ class MainActivity :
             host.requestAppNavigation(tab = destination.tabName)
             return
         }
-        LauncherShortcutPlanner.parseFromIntent(intent)?.let { shortcutAction ->
-            LauncherShortcutPlanner.clearFromIntent(intent)
-            LauncherShortcutPublisher.reportUsed(applicationContext, shortcutAction)
-            host.handleLauncherShortcut(shortcutAction)
-            return
-        }
         NotificationDeepLink.parseFromIntent(intent)?.let { deepLink ->
             NotificationDeepLink.clearFromIntent(intent)
             host.handleNotificationDeepLink(deepLink)
         }
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
             val mimeType = intent.type
-            val parsed = InboundShareParser.parseIntent(intent)
+            val parsed = InboundShareParser.parseIntent(
+                intent = intent,
+                ownPackageName = applicationContext.packageName,
+            )
             val sourceAppLabel = resolveReferrerAppLabel()
             InboundShareParser.clearFromIntent(intent)
             when (parsed) {

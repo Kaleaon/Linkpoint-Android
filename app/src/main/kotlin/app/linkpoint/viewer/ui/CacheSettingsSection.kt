@@ -32,7 +32,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -79,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedStackedTrack
@@ -141,8 +141,9 @@ internal object CacheLimitInputCodec {
     fun parseToMb(
         raw: String,
         inGb: Boolean,
+        locale: Locale = Locale.getDefault(),
     ): Int? {
-        val parsed = LocaleFormatters.parseDecimalDouble(raw) ?: return null
+        val parsed = LocaleFormatters.parseDecimalDouble(raw, locale) ?: return null
         if (parsed <= 0.0) return null
         val mbDouble = if (inGb) parsed * 1024.0 else parsed
         val rounded = mbDouble.roundToInt()
@@ -414,7 +415,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 },
                 accentColor = storageAccent,
                 headerActions = {
-                    IconButton(
+                    ThemedIconButton(
                         onClick = { host.refreshCacheOverview() },
                         modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("settings_cache_refresh"),
                     ) {

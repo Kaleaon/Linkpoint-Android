@@ -324,8 +324,10 @@
     <string name="world_build_studio_features_section_light">Точечный свет</string>
     <string name="world_build_studio_features_section_physics">Физика</string>
     <string name="world_build_studio_features_section_projector">Проектор света</string>
+    <string name="world_build_studio_fix_invalid_numbers_status">Исправьте недопустимые числовые поля перед применением</string>
     <string name="world_build_studio_hide_uuid">Скрыть UUID</string>
     <string name="world_build_studio_inspect">Осмотреть</string>
+    <string name="world_build_studio_invalid_number_error">Недопустимое число</string>
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
     <string name="world_build_studio_link">Связать</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Загрузка содержимого объекта с симулятора…</string>
@@ -570,6 +572,7 @@
     <string name="world_map_go">Вперёд</string>
     <string name="world_map_ground_default_hint">Уровень земли (%1$d м)</string>
     <string name="world_map_hud_coords">Грид %1$d, %2$d · z%3$d</string>
+    <string name="world_map_invalid_coordinate_error">Недопустимое число</string>
     <string name="world_map_jump_dialog_title">Перейти к координатам грида</string>
     <string name="world_map_jump_go">Перейти</string>
     <string name="world_map_jump_grid_x">Грид X (0–65535)</string>

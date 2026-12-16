@@ -336,7 +336,7 @@
     <string name="shell_grid_splash_start_destination_selected">Startzielpunkt ausgewählt</string>
     <string name="shell_grid_splash_status">Status: %1$s</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Tippen Sie auf einen beliebigen Ziel- oder SLurl-Link unten, um Ihre Anmelderegion festzulegen.</string>
-    <string name="shell_grid_splash_tap_visit_this_location_or">Tippen Sie auf \"Besuchen Sie diesen Ort\" oder einen beliebigen Secondlife:// / Hop://-Link, um dort beim Login zu beginnen.</string>
+    <string name="shell_grid_splash_tap_visit_this_location_or">Tippen Sie auf \"Diesen Ort besuchen\" oder auf einen beliebigen secondlife://- oder hop://-Link, um beim Anmelden dort zu starten.</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">Dieses Raster veröffentlicht keine Web-Splash-Seite. Überprüfen Sie die Registerkarte Grid Info für Live-Gitter-Endpunkte.</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Tippe auf einen beliebigen SLurl-Link, um deinen Startort auszuwählen</string>
     <string name="shell_grid_splash_webview_cd">%1$s-Startseite</string>

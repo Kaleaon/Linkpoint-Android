@@ -25,7 +25,7 @@
     <string name="commerce_buy_land_select_group">Eligible 그룹 선택</string>
     <string name="commerce_buy_land_sent">L$ %1$s에 대한 소포 구매 요청을 보냅니다.</string>
     <string name="commerce_buy_land_shortfall">충분한 균형: L$ %1$s에 의하여 짧은</string>
-    <string name="commerce_buy_land_subtitle">%1$s · %2$s m2</string>
+    <string name="commerce_buy_land_subtitle">%1$s · %2$s 제곱미터</string>
     <string name="commerce_buy_land_title">구매 토지</string>
     <string name="commerce_grid_search_activate_tag">태그 :</string>
     <string name="commerce_grid_search_apply_filters">필터 적용</string>
@@ -96,7 +96,7 @@
     <string name="commerce_linden_payment_modal_custom_l_amount">관례 L$ 총계</string>
     <string name="commerce_linden_payment_modal_enter_positive_l_integer">긍정적인 L$ 정수를 입력하십시오</string>
     <string name="commerce_linden_payment_modal_object">의 특징</string>
-    <string name="commerce_linden_payment_modal_owner">의 의 의</string>
+    <string name="commerce_linden_payment_modal_owner">소유자</string>
     <string name="commerce_linden_payment_modal_payment_note_optional">지불 참고 (선택 사항)</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">정확한 지불 세부사항을 확인하십시오</string>
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">견적 요청 L$ 업로드 수수료</string>

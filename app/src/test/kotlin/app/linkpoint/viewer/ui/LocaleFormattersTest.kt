@@ -92,16 +92,89 @@ class LocaleFormattersTest {
     }
 
     @Test
+    fun parseDecimalDoubleAndFloatAcceptCommaAndDotDecimalsAcrossLocales() {
+        val ptBr = Locale.forLanguageTag("pt-BR")
+        val locales = listOf(Locale.US, Locale.GERMANY, Locale.FRANCE, ptBr)
+
+        for (locale in locales) {
+            assertEquals(128.5, LocaleFormatters.parseDecimalDouble("128,500", locale)!!, 1e-6)
+            assertEquals(128.5, LocaleFormatters.parseDecimalDouble("128.500", locale)!!, 1e-6)
+            assertEquals(-45.5, LocaleFormatters.parseDecimalDouble("-45,5", locale)!!, 1e-6)
+            assertEquals(45.5, LocaleFormatters.parseDecimalDouble("+45.5", locale)!!, 1e-6)
+            assertEquals(0.25, LocaleFormatters.parseDecimalDouble("  0,25  ", locale)!!, 1e-6)
+            assertEquals(0.5, LocaleFormatters.parseDecimalDouble(",5", locale)!!, 1e-6)
+            assertEquals(0.5, LocaleFormatters.parseDecimalDouble(".5", locale)!!, 1e-6)
+            assertEquals(2.0, LocaleFormatters.parseDecimalDouble("2", locale)!!, 1e-6)
+
+            assertEquals(128.5f, LocaleFormatters.parseDecimalFloat("128,500", locale)!!, 1e-4f)
+            assertEquals(128.5f, LocaleFormatters.parseDecimalFloat("128.500", locale)!!, 1e-4f)
+            assertEquals(-45.5f, LocaleFormatters.parseDecimalFloat(" -45,5 ", locale)!!, 1e-4f)
+            assertEquals(2.5f, LocaleFormatters.parseDecimalFloat("+2,50", locale)!!, 1e-4f)
+
+            // Round-trip formatted values
+            val formatted3 = LocaleFormatters.formatDecimal(64.25f, decimals = 3, locale = locale)
+            assertEquals(64.25f, LocaleFormatters.parseDecimalFloat(formatted3, locale)!!, 1e-4f)
+            val formatted1 = LocaleFormatters.formatDecimal(90.5f, decimals = 1, locale = locale)
+            assertEquals(90.5f, LocaleFormatters.parseDecimalFloat(formatted1, locale)!!, 1e-4f)
+        }
+    }
+
+    @Test
+    fun parseDecimalRejectsBlankMalformedNonFiniteAndTrailingJunk() {
+        val ptBr = Locale.forLanguageTag("pt-BR")
+        val locales = listOf(Locale.US, Locale.GERMANY, Locale.FRANCE, ptBr)
+        val invalidInputs = listOf(
+            "",
+            "   ",
+            ".",
+            ",",
+            "+",
+            "-",
+            "-.",
+            "+,",
+            "12,,5",
+            "12..5",
+            "12.,5",
+            "12,.5",
+            "1,234.5",
+            "1.234,5",
+            "1,2,3",
+            "1.2.3",
+            "abc",
+            "12,5m",
+            "12.5f",
+            "12.5d",
+            "12 5",
+            "1e5",
+            "NaN",
+            "Infinity",
+            "-Infinity",
+        )
+
+        for (locale in locales) {
+            for (input in invalidInputs) {
+                assertNull("Expected null Double for '$input' in $locale", LocaleFormatters.parseDecimalDouble(input, locale))
+                assertNull("Expected null Float for '$input' in $locale", LocaleFormatters.parseDecimalFloat(input, locale))
+            }
+            // Float overflow rejected while finite values pass
+            assertNull(LocaleFormatters.parseDecimalFloat("1" + "0".repeat(40), locale))
+            assertNull(LocaleFormatters.parseDecimalDouble("1" + "0".repeat(400), locale))
+        }
+    }
+
+    @Test
     fun readsDefaultLocaleDynamicallyAtCallTime() {
         val previous = Locale.getDefault()
         try {
             Locale.setDefault(Locale.US)
             assertEquals("12,500", LocaleFormatters.formatInteger(12_500))
             assertEquals("1.50", LocaleFormatters.formatDecimal(1.5f))
+            assertEquals(1.5f, LocaleFormatters.parseDecimalFloat("1.50")!!, 1e-4f)
 
             Locale.setDefault(Locale.GERMANY)
             assertEquals("12.500", LocaleFormatters.formatInteger(12_500))
             assertEquals("1,50", LocaleFormatters.formatDecimal(1.5f))
+            assertEquals(1.5f, LocaleFormatters.parseDecimalFloat("1,50")!!, 1e-4f)
             assertTrue(LocaleFormatters.formatSignedMeters(0.25f).contains(','))
         } finally {
             Locale.setDefault(previous)
