@@ -100,6 +100,7 @@ import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.LitMaterial
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.NativeTextureCompressor
 import app.linkpoint.viewer.world.PendingBudgetSignal
@@ -4008,6 +4009,8 @@ class GlesWorldRenderer(
                             emissiveR = resolvedFaceMat.emissiveR,
                             emissiveG = resolvedFaceMat.emissiveG,
                             emissiveB = resolvedFaceMat.emissiveB,
+                            normalScale = resolvedFaceMat.normalScale,
+                            occlusionStrength = resolvedFaceMat.occlusionStrength,
                             doubleSided = resolvedFaceMat.doubleSided,
                             normalTexGlId = normalTex?.glId ?: 0,
                             mrTexGlId = mrTex?.glId ?: 0,
@@ -4307,6 +4310,14 @@ class GlesWorldRenderer(
                         if (emissiveFlip) 1f else 0f,
                         0f,
                     )
+                }
+                val normalScaleLoc = prog.uNormalScaleLoc
+                if (drawShadowState.shouldUploadNormalScale(normalScaleLoc, item.normalScale)) {
+                    GLES20.glUniform1f(normalScaleLoc, item.normalScale)
+                }
+                val occlusionStrengthLoc = prog.uOcclusionStrengthLoc
+                if (drawShadowState.shouldUploadOcclusionStrength(occlusionStrengthLoc, item.occlusionStrength)) {
+                    GLES20.glUniform1f(occlusionStrengthLoc, item.occlusionStrength)
                 }
                 uploadKhrUniform(
                     GlesDrawShadowState.KHR_SLOT_BASE,
@@ -5264,6 +5275,12 @@ internal class GlesDrawShadowState {
     private var lastPbrMapFlagsMask = -1
     private var lastPbrMapFlipYMask = -1
 
+    private var normalScaleValid = false
+    private var lastNormalScale = 1f
+
+    private var occlusionStrengthValid = false
+    private var lastOcclusionStrength = 0f
+
     private val khrXformValid = BooleanArray(KHR_SLOT_COUNT)
     private val khrOffsetU = FloatArray(KHR_SLOT_COUNT)
     private val khrOffsetV = FloatArray(KHR_SLOT_COUNT)
@@ -5334,6 +5351,8 @@ internal class GlesDrawShadowState {
         pbrParamsValid = false
         lastPbrMapFlagsMask = -1
         lastPbrMapFlipYMask = -1
+        normalScaleValid = false
+        occlusionStrengthValid = false
         khrXformValid.fill(false)
         khrRotValid.fill(false)
         emissiveValid = false
@@ -5422,6 +5441,22 @@ internal class GlesDrawShadowState {
                 (if (emissiveFlip) 4 else 0)
         if (mask == lastPbrMapFlipYMask) return false
         lastPbrMapFlipYMask = mask
+        return true
+    }
+
+    fun shouldUploadNormalScale(loc: Int, normalScale: Float): Boolean {
+        if (loc < 0) return false
+        if (normalScaleValid && lastNormalScale == normalScale) return false
+        normalScaleValid = true
+        lastNormalScale = normalScale
+        return true
+    }
+
+    fun shouldUploadOcclusionStrength(loc: Int, occlusionStrength: Float): Boolean {
+        if (loc < 0) return false
+        if (occlusionStrengthValid && lastOcclusionStrength == occlusionStrength) return false
+        occlusionStrengthValid = true
+        lastOcclusionStrength = occlusionStrength
         return true
     }
 
@@ -5686,6 +5721,8 @@ internal data class GlesResolvedFaceMaterial(
     val emissiveR: Float = 0f,
     val emissiveG: Float = 0f,
     val emissiveB: Float = 0f,
+    val normalScale: Float = 1f,
+    val occlusionStrength: Float = 0f,
     val doubleSided: Boolean = false,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
@@ -5723,14 +5760,17 @@ internal fun resolveGlesFaceMaterial(
     val legacyNormalUv = resolveLegacyNormalUv(pbr, legacyMaterial, hud = false)
     val emissiveMask = resolveDiffuseAlphaEmissiveMask(pbr, legacyMaterial, hud = false)
     val legacySpec = if (legacySpecularMode) effectivePbr?.legacySpecular else null
+    val resolvedEmissive = effectivePbr?.let { LitMaterial.resolveLitEmissive(it) }
     return GlesResolvedFaceMaterial(
         effectivePbr = effectivePbr,
         isPbr = effectivePbr != null,
         metallic = effectivePbr?.metallic ?: 0f,
         roughness = effectivePbr?.roughness ?: 0.85f,
-        emissiveR = effectivePbr?.emissive?.getOrElse(0) { 0f } ?: 0f,
-        emissiveG = effectivePbr?.emissive?.getOrElse(1) { 0f } ?: 0f,
-        emissiveB = effectivePbr?.emissive?.getOrElse(2) { 0f } ?: 0f,
+        emissiveR = resolvedEmissive?.get(0) ?: 0f,
+        emissiveG = resolvedEmissive?.get(1) ?: 0f,
+        emissiveB = resolvedEmissive?.get(2) ?: 0f,
+        normalScale = effectivePbr?.normalScale ?: 1f,
+        occlusionStrength = effectivePbr?.occlusionStrength ?: 0f,
         doubleSided = effectivePbr?.doubleSided == true,
         baseKhr = effectivePbr?.transforms?.get(TextureSlot.BASE_COLOR),
         normalKhr = effectivePbr?.transforms?.get(TextureSlot.NORMAL),

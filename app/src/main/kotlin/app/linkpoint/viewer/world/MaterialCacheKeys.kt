@@ -114,7 +114,7 @@ internal data class LitMaterialKey(
     val legacyNormalUv: Boolean = false,
     val normalMapIsRg8: Boolean = false,
     val normalScale: Float = 1f,
-    val occlusionStrength: Float = 1f,
+    val occlusionStrength: Float = 0f,
     val emissiveStrength: Float = 1f,
     val legacySpecularMode: Boolean = false,
     val specColorR: Float = 1f,

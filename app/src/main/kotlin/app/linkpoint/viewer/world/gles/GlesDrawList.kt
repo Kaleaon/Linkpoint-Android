@@ -61,6 +61,8 @@ data class GlesDrawItem<T>(
     val emissiveR: Float = 0f,
     val emissiveG: Float = 0f,
     val emissiveB: Float = 0f,
+    val normalScale: Float = 1f,
+    val occlusionStrength: Float = 0f,
     val doubleSided: Boolean = false,
     val normalTexGlId: Int = 0,
     val mrTexGlId: Int = 0,
