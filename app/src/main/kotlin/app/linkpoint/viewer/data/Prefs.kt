@@ -583,6 +583,12 @@ class Prefs(
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
         const val KEY_ACCOUNT_MATURITY_RATING = "account_maturity_rating"
         const val KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX = "account_maturity_rating_v2_"
+        const val KEY_WORLD_MAP_SHOW_PEOPLE = "world_map_show_people"
+        const val KEY_WORLD_MAP_SHOW_INFOHUBS = "world_map_show_infohubs"
+        const val KEY_WORLD_MAP_SHOW_LAND_FOR_SALE = "world_map_show_land_for_sale"
+        const val KEY_WORLD_MAP_SHOW_GENERAL_EVENTS = "world_map_show_general_events"
+        const val KEY_WORLD_MAP_SHOW_MODERATE_EVENTS = "world_map_show_moderate_events"
+        const val KEY_WORLD_MAP_SHOW_ADULT_EVENTS = "world_map_show_adult_events"
         internal const val KEY_CONTACTS_LEGACY = "contacts"
         const val KEY_CONTACTS_V2_PREFIX = "contacts_v2_"
         internal const val KEY_RLVA_TRUSTED_OWNERS_LEGACY = "rlva_trusted_owners"
@@ -1803,6 +1809,36 @@ class Prefs(
     var keepWifiOn: Boolean
         get() = sp.getBoolean(KEY_KEEP_WIFI_ON, true)
         set(v) = sp.edit { putBoolean(KEY_KEEP_WIFI_ON, v) }
+
+    /** World Map overlay: show people dots (nearby avatars & remote AGENT_LOCATIONS, default on). */
+    var worldMapShowPeople: Boolean
+        get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_PEOPLE, true)
+        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_PEOPLE, v) }
+
+    /** World Map overlay: show Infohubs and Telehubs (default on). */
+    var worldMapShowInfohubs: Boolean
+        get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_INFOHUBS, true)
+        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_INFOHUBS, v) }
+
+    /** World Map overlay: show Land for Sale parcels (default on). */
+    var worldMapShowLandForSale: Boolean
+        get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_LAND_FOR_SALE, true)
+        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_LAND_FOR_SALE, v) }
+
+    /** World Map overlay: show General (PG) Events (default on). */
+    var worldMapShowGeneralEvents: Boolean
+        get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_GENERAL_EVENTS, true)
+        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_GENERAL_EVENTS, v) }
+
+    /** World Map overlay: show Moderate Events (default on). */
+    var worldMapShowModerateEvents: Boolean
+        get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_MODERATE_EVENTS, true)
+        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_MODERATE_EVENTS, v) }
+
+    /** World Map overlay: show Adult Events (default off until resident opts in). */
+    var worldMapShowAdultEvents: Boolean
+        get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_ADULT_EVENTS, false)
+        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_ADULT_EVENTS, v) }
 
     /** Keep the 3D Filament scene parked in memory when switching to Chat, Map, or other tabs. */
     var keepWorldSceneInBackground: Boolean
