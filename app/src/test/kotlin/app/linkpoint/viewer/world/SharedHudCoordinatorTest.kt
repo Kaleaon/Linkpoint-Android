@@ -259,11 +259,11 @@ class SharedHudCoordinatorTest {
         val extents = HudLayout.extents(placements)!!
         coordinator.publishSnapshots(listOf(hudId)) { id -> if (id == hudId) placements to extents else null }
 
-        // Initial corner: HUD_TOP_LEFT -> screen pixel (250, 250) in 1000x1000 viewport
-        val initialHit = coordinator.pickHud(hudId, HudLayoutTransform(), 250f, 250f, 1000, 1000)
+        // Initial corner: HUD_TOP_LEFT -> anchored at (0, 0) in 1000x1000 viewport, spanning [0..100, 0..100]
+        val initialHit = coordinator.pickHud(hudId, HudLayoutTransform(), 50f, 50f, 1000, 1000)
         assertNotNull("Expected pickHud to hit at HUD_TOP_LEFT", initialHit)
         assertEquals(AttachmentPoint.HUD_TOP_LEFT, initialHit!!.point.id)
-        assertNull(coordinator.pickHud(hudId, HudLayoutTransform(), 750f, 750f, 1000, 1000))
+        assertNull(coordinator.pickHud(hudId, HudLayoutTransform(), 950f, 950f, 1000, 1000))
 
         val initialNodes = coordinator.virtualNodes(listOf(hudId), { HudLayoutTransform() }, 1000, 1000)
         assertEquals(1, initialNodes.size)
@@ -280,8 +280,8 @@ class SharedHudCoordinatorTest {
         assertEquals(AttachmentPoint.HUD_BOTTOM_RIGHT, coordinator.snapshotFor(hudId)?.rootObj?.attachmentPoint)
 
         // pickHud must now miss the old corner and hit the new corner
-        assertNull("Old HUD_TOP_LEFT corner must no longer pick after reattach", coordinator.pickHud(hudId, HudLayoutTransform(), 250f, 250f, 1000, 1000))
-        val movedHit = coordinator.pickHud(hudId, HudLayoutTransform(), 750f, 750f, 1000, 1000)
+        assertNull("Old HUD_TOP_LEFT corner must no longer pick after reattach", coordinator.pickHud(hudId, HudLayoutTransform(), 50f, 50f, 1000, 1000))
+        val movedHit = coordinator.pickHud(hudId, HudLayoutTransform(), 950f, 950f, 1000, 1000)
         assertNotNull("Expected pickHud to hit at new HUD_BOTTOM_RIGHT corner", movedHit)
         assertEquals(AttachmentPoint.HUD_BOTTOM_RIGHT, movedHit!!.point.id)
 
@@ -300,8 +300,8 @@ class SharedHudCoordinatorTest {
             visibleIds = listOf(hudId),
             transformFor = { HudLayoutTransform() },
             localId = hudId,
-            centerX = 750f,
-            centerY = 750f,
+            centerX = 950f,
+            centerY = 950f,
             viewWidth = 1000,
             viewHeight = 1000,
         )
@@ -309,8 +309,8 @@ class SharedHudCoordinatorTest {
         assertEquals(1, touches.size)
         val expectedPos = HudLayout.touchPosition(
             AttachmentPoint.of(AttachmentPoint.HUD_BOTTOM_RIGHT)!!,
-            750f,
-            750f,
+            950f,
+            950f,
             1000f,
             1000f,
         )
