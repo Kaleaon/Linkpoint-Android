@@ -120,6 +120,7 @@
     <string name="group_bans_panel_subtitle">Residentes bloqueados para unirse o volver a entrar a este grupo</string>
     <string name="group_bans_panel_title">Residentes vetados</string>
     <string name="group_charter_section">Carta</string>
+    <string name="group_chat_muted_cd">Chat de grupo silenciado</string>
     <string name="group_create_charter_label">Estatutos</string>
     <string name="group_create_confirm_action">Pagar L$100 y crear</string>
     <string name="group_create_confirm_body">Confirma la creación de \"%1$s\". Second Life cobrará L$100 por crear el grupo.</string>
@@ -206,6 +207,20 @@
     <string name="group_members_loading">Carga de la lista de miembros…</string>
     <string name="group_membership_default_title">Grupo de Estados Miembros</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
+    <string name="group_mute_chip_cd">Silenciar o posponer chat de grupo</string>
+    <string name="group_mute_chip_label">Silenciar</string>
+    <string name="group_mute_option_15m">Posponer 15 min</string>
+    <string name="group_mute_option_1h">Posponer 1 hora</string>
+    <string name="group_mute_option_indefinite">Silenciar indefinidamente</string>
+    <string name="group_mute_option_unmute">Reactivar alertas</string>
+    <string name="group_mute_option_until_relog">Silenciar hasta volver a iniciar sesión</string>
+    <string name="group_mute_status_indefinite">Silenciado</string>
+    <plurals name="group_mute_status_snoozed_short">
+        <item quantity="one">Pospuesto %1$d min</item>
+        <item quantity="many">Pospuesto %1$d min</item>
+        <item quantity="other">Pospuesto %1$d min</item>
+    </plurals>
+    <string name="group_mute_status_until_relog">Hasta reconectar</string>
     <string name="group_post_notice_attachment_label">Adjunto del inventario (opcional)</string>
     <string name="group_post_notice_attachment_none">Ninguno</string>
     <string name="group_post_notice_body">Mensaje</string>
@@ -216,6 +231,16 @@
     <string name="group_post_notice_send">Enviar aviso</string>
     <string name="group_post_notice_subject">Asunto</string>
     <string name="group_post_notice_title">Aviso del Grupo de Correos</string>
+    <string name="group_pref_mute_chat">Silenciar chat de grupo</string>
+    <string name="group_pref_mute_chat_cd">Silenciar o posponer el chat de grupo de %1$s</string>
+    <string name="group_pref_mute_status_active">Alertas activas</string>
+    <string name="group_pref_mute_status_indefinite">Silenciado indefinidamente</string>
+    <plurals name="group_pref_mute_status_snoozed">
+        <item quantity="one">Pospuesto (queda %1$d min)</item>
+        <item quantity="many">Pospuesto (quedan %1$d min)</item>
+        <item quantity="other">Pospuesto (quedan %1$d min)</item>
+    </plurals>
+    <string name="group_pref_mute_status_until_relog">Pospuesto hasta volver a iniciar sesión</string>
     <string name="group_pref_receive_notices">Recibir avisos de grupo</string>
     <string name="group_pref_receive_notices_desc">Entregar avisos y apegos de este grupo</string>
     <string name="group_pref_show_in_profile">Mostrar en el perfil</string>

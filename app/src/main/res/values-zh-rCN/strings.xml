@@ -120,6 +120,7 @@
     <string name="group_bans_panel_subtitle">被禁止加入或重新进入此群组的居民</string>
     <string name="group_bans_panel_title">已封禁居民</string>
     <string name="group_charter_section">宪章</string>
+    <string name="group_chat_muted_cd">群组聊天已静音</string>
     <string name="group_create_charter_label">章程</string>
     <string name="group_create_confirm_action">支付 L$100 并创建</string>
     <string name="group_create_confirm_body">确认创建\"%1$s\"。Second Life 将收取 L$100 群组创建费。</string>
@@ -204,6 +205,18 @@
     <string name="group_members_loading">正在装入会员名册…</string>
     <string name="group_membership_default_title">集团成员</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
+    <string name="group_mute_chip_cd">将群组聊天静音或暂停提醒</string>
+    <string name="group_mute_chip_label">静音</string>
+    <string name="group_mute_option_15m">暂停 15 分钟</string>
+    <string name="group_mute_option_1h">暂停 1 小时</string>
+    <string name="group_mute_option_indefinite">永久静音</string>
+    <string name="group_mute_option_unmute">取消静音</string>
+    <string name="group_mute_option_until_relog">静音直至重新登录</string>
+    <string name="group_mute_status_indefinite">已静音</string>
+    <plurals name="group_mute_status_snoozed_short">
+        <item quantity="other">已暂停 %1$d 分钟</item>
+    </plurals>
+    <string name="group_mute_status_until_relog">直至重登</string>
     <string name="group_post_notice_attachment_label">清单附件(备选)</string>
     <string name="group_post_notice_attachment_none">无</string>
     <string name="group_post_notice_body">消息</string>
@@ -214,6 +227,14 @@
     <string name="group_post_notice_send">发送通知</string>
     <string name="group_post_notice_subject">议题</string>
     <string name="group_post_notice_title">邮政集团通知</string>
+    <string name="group_pref_mute_chat">静音群组聊天</string>
+    <string name="group_pref_mute_chat_cd">将 %1$s 的群组聊天静音或暂停提醒</string>
+    <string name="group_pref_mute_status_active">提醒已开启</string>
+    <string name="group_pref_mute_status_indefinite">已永久静音</string>
+    <plurals name="group_pref_mute_status_snoozed">
+        <item quantity="other">已暂停（剩余 %1$d 分钟）</item>
+    </plurals>
+    <string name="group_pref_mute_status_until_relog">已暂停直至重新登录</string>
     <string name="group_pref_receive_notices">接收组通知</string>
     <string name="group_pref_receive_notices_desc">发送本组收到的通知和附件</string>
     <string name="group_pref_show_in_profile">在配置文件中显示</string>
