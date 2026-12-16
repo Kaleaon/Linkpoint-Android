@@ -89,6 +89,64 @@ class LegacyMaterialAndAlphaResolverTest {
         assertEquals(FaceAppearance.NULL_ID, parsed.face(0).materialId)
     }
 
+    @Test
+    fun `TextureEntry preserves materialId alongside bumpiness shininess planar mapping and shared media during tint edit`() {
+        val texId = UUID.fromString("33333333-4444-5555-6666-777777777777")
+        val defaultMat = UUID.fromString("aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb")
+        val face2Mat = UUID.fromString("cccccccc-4444-5555-6666-dddddddddddd")
+
+        val defFace = FaceAppearance(
+            textureId = texId,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            fullbright = false,
+            materialId = defaultMat,
+            bumpiness = 4, // Bark
+            shininess = 1, // Low
+            texGen = FaceAppearance.TEX_GEN_PLANAR,
+            hasMedia = false,
+            mediaReservedFlags = 0x80,
+        )
+        val face2 = defFace.copy(
+            materialId = face2Mat,
+            bumpiness = 9, // Cutstone
+            shininess = 3, // High
+            fullbright = true,
+            hasMedia = true,
+            mediaReservedFlags = 0x18,
+        )
+
+        val original = TextureEntry(defFace, mapOf(2 to face2))
+        val parsed = TextureEntry.parse(original.serialize())!!
+
+        // Simulate editing only tint & glow on face 2
+        val editedFace2 = parsed.face(2).copy(
+            color = floatArrayOf(0.4f, 0.6f, 0.8f, 1f),
+            glow = 0.35f,
+        )
+        val reserialized = TextureEntry.parse(parsed.withFace(2, editedFace2).serialize())!!
+
+        assertEquals(defaultMat, reserialized.default.materialId)
+        assertEquals(4, reserialized.default.bumpiness)
+        assertEquals(1, reserialized.default.shininess)
+        assertEquals(FaceAppearance.TEX_GEN_PLANAR, reserialized.default.texGen)
+        assertFalse(reserialized.default.hasMedia)
+        assertEquals(0x80, reserialized.default.mediaReservedFlags)
+
+        val afterFace2 = reserialized.face(2)
+        assertEquals(face2Mat, afterFace2.materialId)
+        assertEquals(9, afterFace2.bumpiness)
+        assertEquals(3, afterFace2.shininess)
+        assertTrue(afterFace2.fullbright)
+        assertEquals(FaceAppearance.TEX_GEN_PLANAR, afterFace2.texGen)
+        assertTrue(afterFace2.hasMedia)
+        assertEquals(0x18, afterFace2.mediaReservedFlags)
+        assertEquals(0.4f, afterFace2.color[0], 0.01f)
+        assertEquals(0.35f, afterFace2.glow, 0.01f)
+    }
+
     // ---- LegacyMaterialCodec ----
 
     private fun buildZippedRenderMaterialsXml(entries: List<Pair<UUID, Map<String, Any>>>): ByteArray {

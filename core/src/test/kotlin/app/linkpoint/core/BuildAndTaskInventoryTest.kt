@@ -138,6 +138,84 @@ class BuildAndTaskInventoryTest {
     }
 
     @Test
+    fun textureEntrySerializeRoundTripsMaterialMediaTexGenAndReservedFlags() {
+        val texDefault = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val defFace = FaceAppearance(
+            textureId = texDefault,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0.1f,
+            fullbright = false,
+            bumpiness = 5, // Bricks
+            shininess = 2, // Medium
+            texGen = FaceAppearance.TEX_GEN_PLANAR,
+            hasMedia = false,
+            mediaReservedFlags = 0xA8,
+        )
+        // Face 1 overrides material bits only
+        val face1 = defFace.copy(
+            fullbright = true,
+            bumpiness = 17, // Weave
+            shininess = 3, // High
+        )
+        // Face 3 overrides media/texGen/reserved bits only (ensures media keys enter explicitFaces)
+        val face3 = defFace.copy(
+            texGen = FaceAppearance.TEX_GEN_DEFAULT,
+            hasMedia = true,
+            mediaReservedFlags = 0x50,
+        )
+        // Face 5 shares the exact same media byte as Face 3 (tests bitfield bucket packing)
+        val face5 = defFace.copy(
+            texGen = FaceAppearance.TEX_GEN_DEFAULT,
+            hasMedia = true,
+            mediaReservedFlags = 0x50,
+        )
+
+        val te = TextureEntry(defFace, mapOf(1 to face1, 3 to face3, 5 to face5))
+        val encoded = te.serialize()
+        val parsed = TextureEntry.parse(encoded)
+        assertNotNull(parsed)
+        parsed!!
+
+        // Verify bit-level wire encoding matches Official SL lltextureentry.h
+        assertEquals((5 and 0x1F) or (2 shl 6), parsed.default.materialByte)
+        assertEquals(FaceAppearance.TEX_GEN_PLANAR or 0xA8, parsed.default.mediaFlagsByte)
+        assertEquals(5, parsed.default.bumpiness)
+        assertEquals(2, parsed.default.shininess)
+        assertFalse(parsed.default.fullbright)
+        assertEquals(FaceAppearance.TEX_GEN_PLANAR, parsed.default.texGen)
+        assertFalse(parsed.default.hasMedia)
+        assertEquals(0xA8, parsed.default.mediaReservedFlags)
+
+        assertTrue(parsed.explicitFaces.containsAll(setOf(1, 3, 5)))
+
+        val parsedFace1 = parsed.face(1)
+        assertTrue(parsedFace1.fullbright)
+        assertEquals(17, parsedFace1.bumpiness)
+        assertEquals(3, parsedFace1.shininess)
+        assertEquals(FaceAppearance.TEX_GEN_PLANAR, parsedFace1.texGen)
+        assertFalse(parsedFace1.hasMedia)
+        assertEquals(0xA8, parsedFace1.mediaReservedFlags)
+
+        for (mediaFaceIdx in listOf(3, 5)) {
+            val parsedMediaFace = parsed.face(mediaFaceIdx)
+            assertEquals(5, parsedMediaFace.bumpiness)
+            assertEquals(2, parsedMediaFace.shininess)
+            assertFalse(parsedMediaFace.fullbright)
+            assertEquals(FaceAppearance.TEX_GEN_DEFAULT, parsedMediaFace.texGen)
+            assertTrue(parsedMediaFace.hasMedia)
+            assertEquals(0x50, parsedMediaFace.mediaReservedFlags)
+        }
+
+        // FaceAppearance equals/hashCode must distinguish surface and media flags
+        assertFalse(parsed.default == parsedFace1)
+        assertFalse(parsed.default == parsed.face(3))
+        assertEquals(parsed.face(3), parsed.face(5))
+        assertEquals(parsed.face(3).hashCode(), parsed.face(5).hashCode())
+    }
+
+    @Test
     fun taskInventoryParserParsesScriptsNotecardsAndPermissions() {
         val scriptId = UUID.fromString("12345678-1234-1234-1234-1234567890ab")
         val noteId = UUID.fromString("abcdef01-2345-6789-abcd-ef0123456789")
