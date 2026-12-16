@@ -1,6 +1,7 @@
 package app.linkpoint.core.login
 
 import app.linkpoint.core.ViewerIdentity
+import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.net.EndpointPolicy
@@ -774,13 +775,14 @@ object LoginClient {
         return trimmed
     }
 
-    /** Validate an optional external commerce URL, accepting only `https://` with a non-blank host and no userInfo. */
+    /** Validate an optional external HTTPS URL, accepting only public `https://` hosts without userInfo. */
     fun sanitizeOptionalHttpsUrl(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""
         val uri = runCatching { URI(trimmed) }.getOrNull() ?: return ""
         val scheme = uri.scheme?.lowercase() ?: return ""
-        if (scheme != "https" || uri.userInfo != null || uri.host.isNullOrBlank()) return ""
+        if (scheme != "https" || uri.rawUserInfo != null || uri.userInfo != null || uri.host.isNullOrBlank()) return ""
+        if (!StreamUrlResolver.isPlayableHttpUrl(trimmed)) return ""
         return trimmed
     }
 
