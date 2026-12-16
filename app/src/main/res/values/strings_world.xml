@@ -408,6 +408,40 @@
     <string name="world_build_studio_rot_z">Rot Z</string>
     <string name="world_build_studio_rotation">Rotation</string>
     <string name="world_build_studio_rotation_section">Rotation (deg)</string>
+    <string name="world_build_studio_script_reset">Reset script</string>
+    <string name="world_build_studio_script_reset_status">Reset %1$s</string>
+    <string name="world_build_studio_script_run">Run script</string>
+    <string name="world_build_studio_script_started_status">Started %1$s</string>
+    <string name="world_build_studio_script_status_running">Running</string>
+    <string name="world_build_studio_script_status_stopped">Stopped</string>
+    <string name="world_build_studio_script_stop">Stop script</string>
+    <string name="world_build_studio_script_stopped_status">Stopped %1$s</string>
+    <string name="world_build_studio_scripts_reset_all">Reset All</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="one">Reset %1$d script in %2$s?</item>
+        <item quantity="other">Reset %1$d scripts in %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">Reset all scripts?</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="one">Reset %1$d script in %2$s</item>
+        <item quantity="other">Reset %1$d scripts in %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">Run All</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="one">Started %1$d script in %2$s</item>
+        <item quantity="other">Started %1$d scripts in %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">Scripts (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">Stop All</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="one">Stop %1$d script in %2$s?</item>
+        <item quantity="other">Stop %1$d scripts in %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">Stop all scripts?</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="one">Stopped %1$d script in %2$s</item>
+        <item quantity="other">Stopped %1$d scripts in %2$s</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">%1$d prim selected · #%2$d</item>
         <item quantity="other">%1$d prims selected · Root #%2$d</item>

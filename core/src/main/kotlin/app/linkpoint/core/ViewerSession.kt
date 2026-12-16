@@ -1666,6 +1666,9 @@ class ViewerSession(
     val terrainVersion: StateFlow<Int> = _terrainVersion
 
     internal var taskInventoryXferTimeoutMs: Long = TASK_INVENTORY_XFER_TIMEOUT_MS
+    internal var maxAutoScriptRunningQueries: Int = MAX_AUTO_SCRIPT_RUNNING_QUERIES
+    internal var scriptRunningQueryBatchSize: Int = SCRIPT_RUNNING_QUERY_BATCH_SIZE
+    internal var scriptRunningQueryBatchDelayMs: Long = SCRIPT_RUNNING_QUERY_BATCH_DELAY_MS
 
     private class PendingTaskInvXfer(
         val xferId: Long,
@@ -1678,6 +1681,7 @@ class ViewerSession(
         var timeoutJob: Job? = null,
     )
     private val activeTaskInvXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingTaskInvXfer>()
+    private val scriptRunningQueryJobs = ConcurrentHashMap<UUID, Job>()
 
     internal fun activeTaskInventoryXferCount(): Int = activeTaskInvXfers.size
 
@@ -1688,12 +1692,61 @@ class ViewerSession(
         seedCurrentRegionMapBlock()
     }
 
+    private fun cancelScriptRunningQueryJobs() {
+        val jobs = scriptRunningQueryJobs.values.toList()
+        scriptRunningQueryJobs.clear()
+        for (job in jobs) {
+            job.cancel()
+        }
+    }
+
     private fun clearTaskInventoryXfers() {
         val entries = activeTaskInvXfers.values.toList()
         activeTaskInvXfers.clear()
         for (xfer in entries) {
             xfer.timeoutJob?.cancel()
         }
+        cancelScriptRunningQueryJobs()
+    }
+
+    /**
+     * Automatically queries running status for loaded LSL scripts in bounded, paced batches
+     * so large multi-script objects do not flood the simulator UDP circuit.
+     */
+    private fun scheduleScriptRunningQueries(objectId: UUID, items: List<TaskInventoryItem>) {
+        val previous = scriptRunningQueryJobs.remove(objectId)
+        previous?.cancel()
+        val limit = maxAutoScriptRunningQueries.coerceAtLeast(0)
+        if (limit == 0 || _state.value != ConnectionState.CONNECTED) return
+        val scriptIds = items.asSequence()
+            .filter { it.isScript }
+            .map { it.itemId }
+            .distinct()
+            .take(limit)
+            .toList()
+        if (scriptIds.isEmpty()) return
+        val batchSize = scriptRunningQueryBatchSize.coerceAtLeast(1)
+        val batchDelayMs = scriptRunningQueryBatchDelayMs.coerceAtLeast(0L)
+        lateinit var queryJob: Job
+        queryJob = scope.launch {
+            try {
+                val chunks = scriptIds.chunked(batchSize)
+                for ((index, chunk) in chunks.withIndex()) {
+                    if (_state.value != ConnectionState.CONNECTED) break
+                    val activeCircuit = circuit ?: break
+                    for (itemId in chunk) {
+                        if (_state.value != ConnectionState.CONNECTED) break
+                        activeCircuit.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
+                    }
+                    if (index < chunks.lastIndex && batchDelayMs > 0L) {
+                        delay(batchDelayMs)
+                    }
+                }
+            } finally {
+                val _ = scriptRunningQueryJobs.remove(objectId, queryJob)
+            }
+        }
+        scriptRunningQueryJobs[objectId] = queryJob
     }
 
     private fun currentRegionGridKey(): Pair<Int, Int>? = _region.value?.takeIf { it.handle != 0L }?.let { it.gridX to it.gridY }
@@ -19798,6 +19851,7 @@ class ViewerSession(
                         val items = TaskInventoryParser.parse(rawText)
                         putTaskInventory(taskXfer.taskId, items)
                         putTaskInventoryState(taskXfer.taskId, TaskInventoryLoadState.Loaded(items))
+                        scheduleScriptRunningQueries(taskXfer.taskId, items)
                         return
                     }
                     current = taskXfer.futurePackets.remove(taskXfer.expectedPacket)
@@ -21103,6 +21157,7 @@ class ViewerSession(
             _taskInventories.value = taskInventoriesBacking.toMap()
             putTaskInventoryState(objectId, TaskInventoryLoadState.Loaded(updatedItems))
         }
+        _scriptRunningStates.update { it - (objectId to itemId) }
     }
 
     fun queryScriptRunning(objectId: UUID, itemId: UUID) {
@@ -28407,6 +28462,9 @@ class ViewerSession(
         internal const val DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS = 5_000L
         internal const val MAX_BUFFERED_TASK_XFER_PACKETS = 64
         internal const val TASK_INVENTORY_XFER_TIMEOUT_MS = 10_000L
+        internal const val MAX_AUTO_SCRIPT_RUNNING_QUERIES = 32
+        internal const val SCRIPT_RUNNING_QUERY_BATCH_SIZE = 8
+        internal const val SCRIPT_RUNNING_QUERY_BATCH_DELAY_MS = 50L
         internal const val MUTE_XFER_TIMEOUT_MS = 10_000L
         internal const val MAX_ACTIVE_MUTE_XFERS = 8
         internal const val MAX_TASK_INVENTORY_XFER_BYTES = 4 * 1024 * 1024

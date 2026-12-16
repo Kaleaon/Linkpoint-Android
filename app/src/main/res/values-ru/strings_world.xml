@@ -419,6 +419,50 @@
     <string name="world_build_studio_rot_z">Повор. Z</string>
     <string name="world_build_studio_rotation">Поворот</string>
     <string name="world_build_studio_rotation_section">Поворот (град.)</string>
+    <string name="world_build_studio_script_reset">Сбросить скрипт</string>
+    <string name="world_build_studio_script_reset_status">Сброшен скрипт %1$s</string>
+    <string name="world_build_studio_script_run">Запустить скрипт</string>
+    <string name="world_build_studio_script_started_status">Запущен скрипт %1$s</string>
+    <string name="world_build_studio_script_status_running">Выполняется</string>
+    <string name="world_build_studio_script_status_stopped">Остановлен</string>
+    <string name="world_build_studio_script_stop">Остановить скрипт</string>
+    <string name="world_build_studio_script_stopped_status">Остановлен скрипт %1$s</string>
+    <string name="world_build_studio_scripts_reset_all">Сбросить все</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="one">Сбросить %1$d скрипт в %2$s?</item>
+        <item quantity="few">Сбросить скрипты (%1$d) в %2$s?</item>
+        <item quantity="many">Сбросить скрипты (%1$d) в %2$s?</item>
+        <item quantity="other">Сбросить скрипты (%1$d) в %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">Сбросить все скрипты?</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="one">Сброшен %1$d скрипт в %2$s</item>
+        <item quantity="few">Сброшены скрипты (%1$d) в %2$s</item>
+        <item quantity="many">Сброшены скрипты (%1$d) в %2$s</item>
+        <item quantity="other">Сброшены скрипты (%1$d) в %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">Запустить все</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="one">Запущен %1$d скрипт в %2$s</item>
+        <item quantity="few">Запущены скрипты (%1$d) в %2$s</item>
+        <item quantity="many">Запущены скрипты (%1$d) в %2$s</item>
+        <item quantity="other">Запущены скрипты (%1$d) в %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">Скрипты (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">Остановить все</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="one">Остановить %1$d скрипт в %2$s?</item>
+        <item quantity="few">Остановить скрипты (%1$d) в %2$s?</item>
+        <item quantity="many">Остановить скрипты (%1$d) в %2$s?</item>
+        <item quantity="other">Остановить скрипты (%1$d) в %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">Остановить все скрипты?</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="one">Остановлен %1$d скрипт в %2$s</item>
+        <item quantity="few">Остановлены скрипты (%1$d) в %2$s</item>
+        <item quantity="many">Остановлены скрипты (%1$d) в %2$s</item>
+        <item quantity="other">Остановлены скрипты (%1$d) в %2$s</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">Выбран %1$d прим · #%2$d</item>
         <item quantity="few">Выбраны %1$d прима · Корень #%2$d</item>
