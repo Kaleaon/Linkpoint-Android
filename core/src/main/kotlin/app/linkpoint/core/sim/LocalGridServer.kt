@@ -1680,6 +1680,16 @@ class LocalGridServer(
                     .str1("$REGION_NAME Infohub")
             }
 
+            app.linkpoint.core.net.MapItemType.LAND_FOR_SALE -> {
+                w.u8(1)
+                w.u32(baseGlobalX + 96L)
+                    .u32(baseGlobalY + 160L)
+                    .uuid(UUID(0L, 2L))
+                    .s32(512)
+                    .s32(1500)
+                    .str1("$REGION_NAME Parcel for Sale")
+            }
+
             else -> w.u8(0)
         }
         send(peer, Outgoing(Msg.MapItemReply, w.toByteArray(), true))

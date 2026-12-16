@@ -165,6 +165,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -1368,14 +1369,10 @@ fun InventoryScreen(host: ViewerHost) {
                 } else {
                     filtersLabel
                 }
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp, vertical = 2.dp)
                         .testTag("inventory_utility_row"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (visible.isRecentView) {
                         for (window in RecentTimeWindow.entries) {
@@ -3019,13 +3016,7 @@ private fun InventoryBulkActionBar(
                         modifier = Modifier.testTag("inventory_bulk_protected_hint"),
                     )
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                ThemedFlowActionRow {
                     ThemedButton(
                         onClick = onMove,
                         enabled = !busy && capabilities.canMove,
@@ -4875,13 +4866,11 @@ fun GroupsScreen(host: ViewerHost) {
         ) {
             if (rolesPickerGroups.size > 1) {
                 item(key = "roles_group_picker") {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .selectableGroup()
                             .testTag("roles_group_picker"),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalSpacing = 6.dp,
                     ) {
                         rolesPickerGroups.forEach { g ->
                             ThemedChip(
@@ -6024,12 +6013,9 @@ fun GroupsScreen(host: ViewerHost) {
                         color = cs.primary,
                     )
                     if (groups.size > 1 && liveNotices.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ThemedFlowActionRow(
+                            modifier = Modifier.selectableGroup(),
+                            horizontalSpacing = 6.dp,
                         ) {
                             ThemedChip(
                                 selected = selectedGroupFilter == null,

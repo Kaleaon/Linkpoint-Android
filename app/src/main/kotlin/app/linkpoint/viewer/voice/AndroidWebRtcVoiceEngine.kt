@@ -3,7 +3,6 @@ package app.linkpoint.viewer.voice
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
 import app.linkpoint.core.voice.IceServerConfig
 import app.linkpoint.core.voice.VoiceCandidate
 import app.linkpoint.core.voice.VoiceDataChannel
@@ -495,8 +494,7 @@ private class AndroidPeerConnection(
 
     private fun effectiveMicrophoneEnabled(): Boolean = userMicrophoneEnabled && !focusSuspended
 
-    private fun hasRecordAudioPermission(): Boolean = ContextCompat.checkSelfPermission(
-        appContext,
+    private fun hasRecordAudioPermission(): Boolean = appContext.checkSelfPermission(
         Manifest.permission.RECORD_AUDIO,
     ) == PackageManager.PERMISSION_GRANTED
 

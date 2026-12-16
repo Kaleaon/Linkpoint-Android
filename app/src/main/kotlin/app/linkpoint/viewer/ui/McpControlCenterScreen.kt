@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -83,6 +81,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityFilterChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -376,13 +375,9 @@ fun McpControlCenterScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
-                    Row(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ThemedFlowActionRow(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalSpacing = 6.dp,
                     ) {
                         for (scopeMode in McpAccessScope.entries) {
                             val icon =
@@ -690,13 +685,7 @@ fun McpControlCenterScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                         )
-                        Row(
-                            modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
+                        ThemedFlowActionRow {
                             ThemedButton(
                                 onClick = { copyText("Relay Registration Token", relayToken, isSensitive = true) },
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -769,13 +758,7 @@ fun McpControlCenterScreen(
                         """.trimIndent()
                     }
 
-                    Row(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                    ThemedFlowActionRow {
                         ThemedButton(
                             onClick = {
                                 includeMcpQrSecrets = false
@@ -941,13 +924,8 @@ fun McpControlCenterScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
-                    Row(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ThemedFlowActionRow(
+                        modifier = Modifier.selectableGroup(),
                     ) {
                         for (presetMs in McpPolicyController.APPROVAL_TIMEOUT_PRESETS_MS) {
                             val seconds = presetMs / 1000L
@@ -985,13 +963,7 @@ fun McpControlCenterScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
-                    Row(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                    ThemedFlowActionRow {
                         for (profile in McpPermissionProfile.entries) {
                             ThemedButton(
                                 onClick = {
@@ -1026,13 +998,9 @@ fun McpControlCenterScreen(
         // ---- Per-Tool Permission Matrix ----
         item {
             ThemedSectionTitle("Per-Tool Permissions (${McpCatalog.TOOLS.size} Tools)")
-            Row(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
             ) {
                 ThemedChip(
                     selected = selectedCategory == null,
