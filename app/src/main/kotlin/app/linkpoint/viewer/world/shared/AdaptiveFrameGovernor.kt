@@ -19,7 +19,7 @@ import app.linkpoint.viewer.world.ThermalPressure
 class AdaptiveFrameGovernor(
     private val stepDownThresholdFrames: Int = DEFAULT_STEP_DOWN_FRAMES,
     private val stepUpThresholdFrames: Int = DEFAULT_STEP_UP_FRAMES,
-    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) {
     enum class BudgetTier(val level: Int, val label: String) {
         FULL(0, "Full"),
@@ -78,11 +78,15 @@ class AdaptiveFrameGovernor(
         )
     }
 
-    private val initialTier: BudgetTier = if (deviceTier == DeviceTier.CONSTRAINED) {
-        BudgetTier.BALANCED
-    } else {
-        BudgetTier.FULL
-    }
+    @Volatile
+    private var activeDeviceTier: DeviceTier = deviceTier
+
+    private val initialTier: BudgetTier
+        get() = if (activeDeviceTier == DeviceTier.CONSTRAINED) {
+            BudgetTier.BALANCED
+        } else {
+            BudgetTier.FULL
+        }
 
     private var currentTier: BudgetTier = initialTier
     private var emaFrameMs: Float = 16.0f
@@ -93,11 +97,30 @@ class AdaptiveFrameGovernor(
         private set
 
     fun reset() {
-        currentTier = initialTier
+        val startTier = initialTier
+        currentTier = startTier
         emaFrameMs = 16.0f
         overloadedFrames = 0
         healthyFrames = 0
-        currentSnapshot = snapshotFor(initialTier, 16.0f, 16.67f)
+        currentSnapshot = snapshotFor(startTier, 16.0f, 16.67f)
+    }
+
+    /**
+     * Updates the active [DeviceTier] at runtime (e.g., after async weak/software GPU detection).
+     * Clamps [currentTier] down to [BudgetTier.BALANCED] when transitioning to
+     * [DeviceTier.CONSTRAINED] without relaxing [BudgetTier.CONSERVE]. Unchanged tiers are no-ops.
+     */
+    fun updateDeviceTier(tier: DeviceTier): BudgetSnapshot {
+        if (tier == activeDeviceTier) return currentSnapshot
+        activeDeviceTier = tier
+        if (tier == DeviceTier.CONSTRAINED && currentTier.level < BudgetTier.BALANCED.level) {
+            currentTier = BudgetTier.BALANCED
+            healthyFrames = 0
+            val snap = snapshotFor(currentTier, emaFrameMs, currentSnapshot.targetFrameTimeMs)
+            currentSnapshot = snap
+            return snap
+        }
+        return currentSnapshot
     }
 
     /**
@@ -130,7 +153,7 @@ class AdaptiveFrameGovernor(
         }
 
         val maxAllowedTier = if (
-            deviceTier == DeviceTier.CONSTRAINED || thermalPressure == ThermalPressure.ELEVATED
+            activeDeviceTier == DeviceTier.CONSTRAINED || thermalPressure == ThermalPressure.ELEVATED
         ) {
             BudgetTier.BALANCED
         } else {

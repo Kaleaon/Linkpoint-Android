@@ -136,6 +136,7 @@ object PrefsKeyRegistry {
         "mute_crc_",
         "notifications_",
         "cached_favorites_",
+        Prefs.KEY_OUTFIT_METADATA_PREFIX,
         Prefs.KEY_NOTIFY_REVISION_PREFIX,
     )
 
