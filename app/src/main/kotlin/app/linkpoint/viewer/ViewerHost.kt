@@ -6,6 +6,7 @@ import android.media.AudioDeviceInfo
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
+import androidx.compose.ui.graphics.ImageBitmap
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceTier
@@ -863,6 +864,16 @@ class ViewerHost(
 
     /** Monotonic signal incremented on `trimMemory` so active [MapScreen] instances clear their tile bitmap cache. */
     internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
+
+    private val terrainTilePipeline = TerrainTileBitmapPipeline(
+        regionFlow = session.region,
+        terrainVersionFlow = session.terrainVersion,
+        heightmap = session.heightmap,
+        scope = scope,
+    )
+
+    /** Shared background-rasterized 128x128 procedural terrain tile bitmap for minimap, world map, and radar. */
+    val terrainTileBitmap: StateFlow<ImageBitmap?> = terrainTilePipeline.terrainTileBitmap
 
     /** Shared appearance draft state hoisted across AppearanceEditorTab and BodyShapeStudioSheet. */
     internal val appearanceDraft = AppearanceDraftController(
@@ -6584,6 +6595,7 @@ class ViewerHost(
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         if (aggressive) {
+            terrainTilePipeline.clear()
             meshes.trimMemory()
             materials.trimMemory()
             legacyMaterials.trimMemory()

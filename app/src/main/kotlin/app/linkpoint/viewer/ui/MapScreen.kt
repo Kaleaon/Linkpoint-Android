@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -55,7 +54,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -487,6 +485,9 @@ internal data class WorldMapViewport(
     }
 }
 
+/** Stable per-region cache key for procedural terrain tiles in [MapTileBitmapLruCache]. */
+internal fun localTerrainTileCacheKey(gridX: Int, gridY: Int): String = "$gridX,$gridY"
+
 /** Bounded LRU cache for procedural or decoded map tile bitmaps. */
 internal class MapTileBitmapLruCache<V>(val maxEntries: Int = 64) {
     private val map = object : LinkedHashMap<String, V>(maxEntries + 1, 0.75f, true) {
@@ -545,7 +546,6 @@ fun MapScreen(host: ViewerHost) {
     val inventoryState by host.session.inventory.collectAsState()
     val activeBeacon by host.activeBeacon.collectAsState()
     val trackedFriend by host.session.trackedFriendLocation.collectAsState()
-    val terrainVersion by host.session.terrainVersion.collectAsState()
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
     val clipboard = LocalClipboard.current
@@ -789,19 +789,19 @@ fun MapScreen(host: ViewerHost) {
     LaunchedEffect(inspectedRegionHandle) {
         val _ = host.session.requestRegionMapItems(inspectedRegionHandle)
     }
-    val localTerrainTile = remember(r.handle, terrainVersion, r.waterHeight, mapServerUrl) {
-        if (mapServerUrl == null && host.session.heightmap.patchCount > 0) {
-            val cacheKey = "${r.gridX},${r.gridY}:v$terrainVersion"
-            tileBitmapCache.get(cacheKey) ?: run {
-                val size = 128
-                val pixels = MapTiles.renderTerrainTileArgb(
-                    heights = host.session.heightmap.heights,
-                    waterHeight = r.waterHeight ?: 20f,
-                    size = size,
-                )
-                Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
-                    .asImageBitmap()
-                    .also { tileBitmapCache.put(cacheKey, it) }
+    val sharedTerrainTile: ImageBitmap? = if (mapServerUrl == null) {
+        host.terrainTileBitmap.collectAsState().value
+    } else {
+        null
+    }
+    val localTerrainTile = remember(r.gridX, r.gridY, mapServerUrl, sharedTerrainTile) {
+        if (mapServerUrl == null) {
+            val cacheKey = localTerrainTileCacheKey(r.gridX, r.gridY)
+            if (sharedTerrainTile != null) {
+                tileBitmapCache.put(cacheKey, sharedTerrainTile)
+                sharedTerrainTile
+            } else {
+                tileBitmapCache.get(cacheKey)
             }
         } else {
             null
