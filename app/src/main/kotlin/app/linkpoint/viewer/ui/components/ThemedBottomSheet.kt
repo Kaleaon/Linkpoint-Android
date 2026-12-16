@@ -129,7 +129,13 @@ internal fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = w
         else -> SheetDragHandleStyle.ROUNDED_PILL
     }
 
-    CardStyle.RULE, CardStyle.QUIET, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL ->
+    CardStyle.RULE, CardStyle.QUIET -> if (pack.isSharpCorners) {
+        SheetDragHandleStyle.SHARP_BAR
+    } else {
+        SheetDragHandleStyle.ROUNDED_PILL
+    }
+
+    CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL ->
         SheetDragHandleStyle.ROUNDED_PILL
 }
 

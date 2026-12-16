@@ -1350,7 +1350,6 @@ fun InventoryScreen(host: ViewerHost) {
                         }
                     },
                     singleLine = true,
-                    shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 4.dp)
@@ -5573,7 +5572,6 @@ fun GroupsScreen(host: ViewerHost) {
                                             }
                                         },
                                         singleLine = true,
-                                        shape = CircleShape,
                                         modifier = Modifier
                                             .weight(1f)
                                             .worldTextInputFocus(host.worldInput)

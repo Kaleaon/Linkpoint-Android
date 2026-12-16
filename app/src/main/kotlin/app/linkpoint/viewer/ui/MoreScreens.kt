@@ -913,7 +913,7 @@ fun MoreScreen(
                                             val badgeLabel =
                                                 if (unreadNotifications > 99) "99+" else unreadNotifications.toString()
                                             Surface(
-                                                shape = CircleShape,
+                                                shape = LocalLinkpointLook.current.badgeShape,
                                                 color = cs.primaryContainer,
                                                 contentColor = cs.onPrimaryContainer,
                                                 modifier = Modifier.testTag("more_item_notices_badge"),
@@ -931,7 +931,7 @@ fun MoreScreen(
                                             val badgeLabel =
                                                 if (unreadGroupNotices > 99) "99+" else unreadGroupNotices.toString()
                                             Surface(
-                                                shape = CircleShape,
+                                                shape = LocalLinkpointLook.current.badgeShape,
                                                 color = cs.primaryContainer,
                                                 contentColor = cs.onPrimaryContainer,
                                                 modifier = Modifier.testTag("more_item_groups_badge"),
