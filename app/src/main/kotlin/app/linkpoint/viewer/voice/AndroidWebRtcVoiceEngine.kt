@@ -405,6 +405,7 @@ private class AndroidPeerConnection(
     @Volatile private var userMicrophoneEnabled: Boolean = true
 
     @Volatile private var focusSuspended: Boolean = false
+    private var hasMicrophoneTrack: Boolean = false
     private var audioSource: AudioSource? = null
     private var audioTrack: AudioTrack? = null
     private var audioSender: RtpSender? = null
@@ -413,12 +414,89 @@ private class AndroidPeerConnection(
 
     private fun effectiveMicrophoneEnabled(): Boolean = userMicrophoneEnabled && !focusSuspended
 
-    private fun setFocusSuspended(suspended: Boolean) {
-        val changed = focusSuspended != suspended
-        focusSuspended = suspended
-        synchronized(peerLock) {
-            if (!closed.get()) {
+    private fun hasRecordAudioPermission(): Boolean = ContextCompat.checkSelfPermission(
+        appContext,
+        Manifest.permission.RECORD_AUDIO,
+    ) == PackageManager.PERMISSION_GRANTED
+
+    private fun disposeAudioCaptureLocked(
+        track: AudioTrack?,
+        source: AudioSource?,
+    ) {
+        try {
+            track?.setEnabled(false)
+            track?.dispose()
+        } catch (_: Exception) {}
+        try {
+            source?.dispose()
+        } catch (_: Exception) {}
+    }
+
+    private fun detachMicrophoneCaptureLocked() {
+        val track = audioTrack
+        val source = audioSource
+        if (track == null && source == null) return
+        val sender = audioSender
+        val detached = if (sender != null) {
+            try {
+                sender.setTrack(null, false)
+            } catch (_: Exception) {
+                false
+            }
+        } else {
+            true
+        }
+        if (detached) {
+            audioTrack = null
+            audioSource = null
+            disposeAudioCaptureLocked(track, source)
+        } else {
+            try {
+                track?.setEnabled(false)
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun reattachMicrophoneCaptureLocked(settings: VoiceProcessingSettings) {
+        val sender = audioSender ?: return
+        if (!hasMicrophoneTrack) return
+        if (audioTrack != null && audioSource != null) {
+            try {
                 audioTrack?.setEnabled(effectiveMicrophoneEnabled())
+            } catch (_: Exception) {}
+            return
+        }
+        if (!hasRecordAudioPermission()) {
+            // Permission was revoked during transient interruption: stay safely in listen-only mode.
+            return
+        }
+        val newSource = factory.createAudioSource(buildAudioConstraints(settings))
+        val newTrack = factory.createAudioTrack("ARDAMSa0", newSource)
+        newTrack.setEnabled(effectiveMicrophoneEnabled())
+        val attached = try {
+            sender.setTrack(newTrack, false)
+        } catch (_: Exception) {
+            false
+        }
+        if (attached) {
+            audioSource = newSource
+            audioTrack = newTrack
+        } else {
+            disposeAudioCaptureLocked(newTrack, newSource)
+        }
+    }
+
+    private fun setFocusSuspended(suspended: Boolean) {
+        val changed: Boolean
+        synchronized(peerLock) {
+            changed = focusSuspended != suspended
+            focusSuspended = suspended
+            if (!closed.get()) {
+                if (suspended) {
+                    detachMicrophoneCaptureLocked()
+                } else {
+                    reattachMicrophoneCaptureLocked(processingProvider())
+                }
             }
         }
         if (changed && !closed.get()) {
@@ -493,11 +571,7 @@ private class AndroidPeerConnection(
     }
 
     override fun addMicrophoneTrack(): Boolean {
-        val hasMicPerm = ContextCompat.checkSelfPermission(
-            appContext,
-            Manifest.permission.RECORD_AUDIO,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (!hasMicPerm) {
+        if (!hasRecordAudioPermission()) {
             // Listen-only: still negotiate audio receive without capturing mic.
             return false
         }
@@ -508,18 +582,16 @@ private class AndroidPeerConnection(
             track.setEnabled(effectiveMicrophoneEnabled())
             val sender = pc.addTrack(track, listOf("ARDAMS"))
             if (sender == null) {
-                try {
-                    track.setEnabled(false)
-                    track.dispose()
-                } catch (_: Exception) {}
-                try {
-                    src.dispose()
-                } catch (_: Exception) {}
+                disposeAudioCaptureLocked(track, src)
                 return false
             }
+            hasMicrophoneTrack = true
+            audioSender = sender
             audioSource = src
             audioTrack = track
-            audioSender = sender
+            if (focusSuspended) {
+                detachMicrophoneCaptureLocked()
+            }
             return true
         }
     }
@@ -527,8 +599,10 @@ private class AndroidPeerConnection(
     fun updateVoiceProcessing(settings: VoiceProcessingSettings) {
         if (closed.get()) return
         synchronized(peerLock) {
-            if (closed.get()) return
+            if (closed.get() || focusSuspended) return
             val sender = audioSender ?: return // Listen-only or track not yet attached
+            if (audioTrack == null && audioSource == null) return
+            if (!hasRecordAudioPermission()) return
             val oldTrack = audioTrack
             val oldSource = audioSource
             val newSource = factory.createAudioSource(buildAudioConstraints(settings))
@@ -543,21 +617,9 @@ private class AndroidPeerConnection(
             if (swapped) {
                 audioSource = newSource
                 audioTrack = newTrack
-                try {
-                    oldTrack?.setEnabled(false)
-                    oldTrack?.dispose()
-                } catch (_: Exception) {}
-                try {
-                    oldSource?.dispose()
-                } catch (_: Exception) {}
+                disposeAudioCaptureLocked(oldTrack, oldSource)
             } else {
-                try {
-                    newTrack.setEnabled(false)
-                    newTrack.dispose()
-                } catch (_: Exception) {}
-                try {
-                    newSource.dispose()
-                } catch (_: Exception) {}
+                disposeAudioCaptureLocked(newTrack, newSource)
             }
         }
     }
@@ -692,7 +754,7 @@ private class AndroidPeerConnection(
             }
         }
         synchronized(peerLock) {
-            if (!closed.get()) {
+            if (!closed.get() && !focusSuspended) {
                 audioTrack?.setEnabled(effectiveMicrophoneEnabled())
             }
         }
