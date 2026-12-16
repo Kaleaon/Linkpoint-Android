@@ -807,6 +807,7 @@
     <string name="world_places_empty_landmarks">No landmarks loaded yet. Bookmark your current spot on the World Map to create one.</string>
     <string name="world_places_favorites_bar_toggle">Show Favorites bar</string>
     <string name="world_places_filter_landmarks">Filter landmarks…</string>
+    <string name="world_places_invalid_slurl">Enter a region name, Region/x/y/z, or valid SLurl (e.g. secondlife://Ahern/128/128/30).</string>
     <string name="world_places_landmark_actions_cd">More actions for %1$s</string>
     <string name="world_places_landmark_create_failed">Could not create landmark.</string>
     <string name="world_places_landmark_created">Landmark saved</string>
@@ -821,7 +822,6 @@
     <string name="world_places_landmark_update_failed">Could not update landmark.</string>
     <string name="world_places_landmark_updated">Landmark updated</string>
     <string name="world_places_no_favorites_chip">Pin favorites in Places</string>
-    <string name="world_places_save_here">Save Here</string>
     <string name="world_places_slurl_copied">SLurl copied to clipboard</string>
     <string name="world_places_tab_destinations">Destinations</string>
     <string name="world_places_tab_favorites">Favorites</string>

@@ -791,6 +791,7 @@
     <string name="world_places_empty_landmarks">아직 로드되지 않은 랜드 마크가 없습니다. 세계지도의 현재 명소를 즐겨찾기로 설정하여 하나를 만듭니다.</string>
     <string name="world_places_favorites_bar_toggle">즐겨찾기 표시</string>
     <string name="world_places_filter_landmarks">필터 랜드…</string>
+    <string name="world_places_invalid_slurl">지역 이름, Region/x/y/z 또는 올바른 SLurl(예: secondlife://Ahern/128/128/30)을 입력하세요.</string>
     <string name="world_places_landmark_actions_cd">%1$s 추가 작업</string>
     <string name="world_places_landmark_create_failed">랜드마크를 만들 수 없습니다.</string>
     <string name="world_places_landmark_created">랜드마크가 저장되었습니다</string>
@@ -805,7 +806,6 @@
     <string name="world_places_landmark_update_failed">랜드마크를 업데이트할 수 없습니다.</string>
     <string name="world_places_landmark_updated">랜드마크가 업데이트되었습니다</string>
     <string name="world_places_no_favorites_chip">Pin 즐겨s 에 장소</string>
-    <string name="world_places_save_here">여기에 저장</string>
     <string name="world_places_slurl_copied">SLurl이 클립보드에 복사되었습니다</string>
     <string name="world_places_tab_destinations">목적지</string>
     <string name="world_places_tab_favorites">인기 있는</string>

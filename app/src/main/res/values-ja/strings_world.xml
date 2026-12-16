@@ -791,6 +791,7 @@
     <string name="world_places_empty_landmarks">ランドマークはまだ読み込まれていません。ワールドマップの現在のスポットをブックマークして、ワンを作成してください。</string>
     <string name="world_places_favorites_bar_toggle">お気に入りバーを表示する</string>
     <string name="world_places_filter_landmarks">フィルターのランドマーク…</string>
+    <string name="world_places_invalid_slurl">リージョン名、Region/x/y/z、または有効な SLurl（例: secondlife://Ahern/128/128/30）を入力してください。</string>
     <string name="world_places_landmark_actions_cd">%1$s のその他の操作</string>
     <string name="world_places_landmark_create_failed">ランドマークを作成できませんでした。</string>
     <string name="world_places_landmark_created">ランドマークを保存しました</string>
@@ -805,7 +806,6 @@
     <string name="world_places_landmark_update_failed">ランドマークを更新できませんでした。</string>
     <string name="world_places_landmark_updated">ランドマークを更新しました</string>
     <string name="world_places_no_favorites_chip">ピン お気に入り で 場所</string>
-    <string name="world_places_save_here">ここを保存</string>
     <string name="world_places_slurl_copied">SLurlをクリップボードにコピーしました</string>
     <string name="world_places_tab_destinations">行き先</string>
     <string name="world_places_tab_favorites">お気に入り</string>

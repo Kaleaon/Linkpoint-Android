@@ -821,6 +821,7 @@
     <string name="world_places_empty_landmarks">Marque seu ponto atual no Mapa Mundial para criar um.</string>
     <string name="world_places_favorites_bar_toggle">Mostrar barra de favoritos</string>
     <string name="world_places_filter_landmarks">Filtrar marcos…</string>
+    <string name="world_places_invalid_slurl">Digite um nome de região, Região/x/y/z ou uma SLurl válida (ex.: secondlife://Ahern/128/128/30).</string>
     <string name="world_places_landmark_actions_cd">Mais ações para %1$s</string>
     <string name="world_places_landmark_create_failed">Não foi possível criar o marco.</string>
     <string name="world_places_landmark_created">Marco salvo</string>
@@ -835,7 +836,6 @@
     <string name="world_places_landmark_update_failed">Não foi possível atualizar o marco.</string>
     <string name="world_places_landmark_updated">Marco atualizado</string>
     <string name="world_places_no_favorites_chip">\"Pin\" favoritos em Places</string>
-    <string name="world_places_save_here">Salvar aqui</string>
     <string name="world_places_slurl_copied">SLurl copiada para a área de transferência</string>
     <string name="world_places_tab_destinations">Destinos</string>
     <string name="world_places_tab_favorites">Favoritos</string>

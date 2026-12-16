@@ -806,6 +806,7 @@
     <string name="world_places_empty_landmarks">Noch keine Landmarken geladen. Lesezeichen Sie Ihren aktuellen Platz auf der Weltkarte, um einen zu erstellen.</string>
     <string name="world_places_favorites_bar_toggle">Lieblingsbar anzeigen</string>
     <string name="world_places_filter_landmarks">Landmarken filtern…</string>
+    <string name="world_places_invalid_slurl">Geben Sie einen Regionsnamen, Region/x/y/z oder eine gültige SLurl ein (z. B. secondlife://Ahern/128/128/30).</string>
     <string name="world_places_landmark_actions_cd">Weitere Aktionen für %1$s</string>
     <string name="world_places_landmark_create_failed">Landmarke konnte nicht erstellt werden.</string>
     <string name="world_places_landmark_created">Landmarke gespeichert</string>
@@ -820,7 +821,6 @@
     <string name="world_places_landmark_update_failed">Landmarke konnte nicht aktualisiert werden.</string>
     <string name="world_places_landmark_updated">Landmarke aktualisiert</string>
     <string name="world_places_no_favorites_chip">Pin Favoriten in Orten</string>
-    <string name="world_places_save_here">Hier speichern</string>
     <string name="world_places_slurl_copied">SLurl in die Zwischenablage kopiert</string>
     <string name="world_places_tab_destinations">Reiseziele</string>
     <string name="world_places_tab_favorites">Favoriten</string>

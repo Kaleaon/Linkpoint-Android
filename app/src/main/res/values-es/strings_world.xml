@@ -821,6 +821,7 @@
     <string name="world_places_empty_landmarks">No hay hitos cargados todavía. Marcar su lugar actual en el Mapa Mundial para crear uno.</string>
     <string name="world_places_favorites_bar_toggle">Mostrar Favoritos bar</string>
     <string name="world_places_filter_landmarks">Filtrar hitos…</string>
+    <string name="world_places_invalid_slurl">Introduce un nombre de región, Región/x/y/z o un SLurl válido (p. ej. secondlife://Ahern/128/128/30).</string>
     <string name="world_places_landmark_actions_cd">Más acciones para %1$s</string>
     <string name="world_places_landmark_create_failed">No se pudo crear el hito.</string>
     <string name="world_places_landmark_created">Hito guardado</string>
@@ -835,7 +836,6 @@
     <string name="world_places_landmark_update_failed">No se pudo actualizar el hito.</string>
     <string name="world_places_landmark_updated">Hito actualizado</string>
     <string name="world_places_no_favorites_chip">Pin favoritos en Lugares</string>
-    <string name="world_places_save_here">Guardar aquí</string>
     <string name="world_places_slurl_copied">SLurl copiada al portapapeles</string>
     <string name="world_places_tab_destinations">Destinos</string>
     <string name="world_places_tab_favorites">Favoritos</string>

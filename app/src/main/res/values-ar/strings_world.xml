@@ -866,6 +866,7 @@
     <string name="world_places_empty_landmarks">لا توجد علامات محملة حتى الآن، نسجل بقعتك الحالية على الخريطة العالمية لخلق واحدة.</string>
     <string name="world_places_favorites_bar_toggle">شوّفْ حانةَ المفضّلينَ</string>
     <string name="world_places_filter_landmarks">علامات مصورة…</string>
+    <string name="world_places_invalid_slurl">أدخل اسم منطقة أو Region/x/y/z أو رابط SLurl صالحًا (مثل secondlife://Ahern/128/128/30).</string>
     <string name="world_places_landmark_actions_cd">مزيد من الإجراءات لـ %1$s</string>
     <string name="world_places_landmark_create_failed">تعذر إنشاء المعلم.</string>
     <string name="world_places_landmark_created">تم حفظ المعلم</string>
@@ -880,7 +881,6 @@
     <string name="world_places_landmark_update_failed">تعذر تحديث المعلم.</string>
     <string name="world_places_landmark_updated">تم تحديث المعلم</string>
     <string name="world_places_no_favorites_chip">المفضّلات في الأماكن</string>
-    <string name="world_places_save_here">حفظ هنا</string>
     <string name="world_places_slurl_copied">تم نسخ SLurl إلى الحافظة</string>
     <string name="world_places_tab_destinations">الوجهات</string>
     <string name="world_places_tab_favorites">المفضّلون</string>
