@@ -766,6 +766,8 @@
     <string name="sound_notif_channel_private_im_desc">MI directos y de objetos</string>
     <string name="sound_notif_channel_private_im_title">MI privados</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · Tono: %2$s</string>
+    <string name="sound_notif_channel_voice_incoming_call_desc">Tono de llamada de voz entrante (en la aplicación y en segundo plano)</string>
+    <string name="sound_notif_channel_voice_incoming_call_title">Llamadas de voz entrantes</string>
     <string name="sound_notif_channel_world_alerts_desc">Invitaciones, solicitudes de amistad y diálogos</string>
     <string name="sound_notif_channel_world_alerts_title">Alertas del mundo</string>
     <string name="sound_notif_choose_tone">Elegir tono</string>

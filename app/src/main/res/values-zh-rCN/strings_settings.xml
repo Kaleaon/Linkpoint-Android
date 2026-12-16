@@ -738,6 +738,8 @@
     <string name="sound_notif_channel_private_im_desc">直接 IM 与物体 IM</string>
     <string name="sound_notif_channel_private_im_title">私聊 IM</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · 提示音：%2$s</string>
+    <string name="sound_notif_channel_voice_incoming_call_desc">语音来电铃声（应用内与后台）</string>
+    <string name="sound_notif_channel_voice_incoming_call_title">语音来电</string>
     <string name="sound_notif_channel_world_alerts_desc">传送邀请、好友请求与对话框</string>
     <string name="sound_notif_channel_world_alerts_title">世界提醒</string>
     <string name="sound_notif_choose_tone">选择提示音</string>

@@ -752,6 +752,8 @@
     <string name="sound_notif_channel_private_im_desc">Direkte und Objekt-IMs</string>
     <string name="sound_notif_channel_private_im_title">Private IMs</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · Ton: %2$s</string>
+    <string name="sound_notif_channel_voice_incoming_call_desc">Klingelton für eingehende Sprachanrufe (in der App und im Hintergrund)</string>
+    <string name="sound_notif_channel_voice_incoming_call_title">Eingehende Sprachanrufe</string>
     <string name="sound_notif_channel_world_alerts_desc">Einladungen, Freundschaftsanfragen, Dialoge</string>
     <string name="sound_notif_channel_world_alerts_title">Welt-Hinweise</string>
     <string name="sound_notif_choose_tone">Ton wählen</string>
