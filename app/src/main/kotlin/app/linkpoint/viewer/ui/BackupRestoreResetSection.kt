@@ -73,6 +73,10 @@ import kotlinx.coroutines.withContext
 internal fun BackupRestoreResetSection(
     host: ViewerHost,
     accentColor: Color,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -170,6 +174,10 @@ internal fun BackupRestoreResetSection(
         title = stringResource(R.string.settings_backup_panel_title),
         subtitle = stringResource(R.string.settings_backup_panel_subtitle),
         accentColor = accentColor,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
         modifier = Modifier.testTag("settings_backup_restore_reset_panel"),
     ) {
         Text(

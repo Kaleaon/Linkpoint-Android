@@ -94,6 +94,7 @@ data class DevicePowerState(
     val batteryPercent: Int = 100,
     val osPowerSaveMode: Boolean = false,
     val thermalThrottling: Boolean = false,
+    val isSevereThermal: Boolean = false,
     val appBatterySaver: Boolean = false,
     val inPictureInPicture: Boolean = false,
     val thermalHeadroom: Float? = null,

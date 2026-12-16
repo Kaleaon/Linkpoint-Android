@@ -102,6 +102,7 @@ object McpAppTestRunner {
 
         if (runAll || suiteKey == "security") {
             runCase("security", "bearer_token_entropy") {
+                host.ensureMcpTokensLoaded()
                 val token = host.mcpBearerToken.value
                 if (token.length >= 22) {
                     McpTestStatus.PASS to "256-bit Bearer token present (${token.length} URL-safe chars)"

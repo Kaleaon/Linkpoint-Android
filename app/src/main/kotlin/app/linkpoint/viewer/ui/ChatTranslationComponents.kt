@@ -372,15 +372,27 @@ internal fun ModelDownloadConfirmationDialog(
 ) {
     val srcName = SupportedTranslationLanguages.displayNameFor(prompt.sourceLanguage)
     val dstName = SupportedTranslationLanguages.displayNameFor(prompt.targetLanguage)
-    val body = if (prompt.isMeteredConnection && prompt.wifiOnlyEnabled) {
-        stringResource(
+    val titleRes = if (prompt.isLowStorage) {
+        R.string.social_chat_model_download_low_storage_title
+    } else {
+        R.string.social_chat_model_download_title
+    }
+    val body = when {
+        prompt.isLowStorage -> stringResource(
+            R.string.social_chat_model_download_low_storage_body,
+            srcName,
+            dstName,
+            prompt.estimatedSizeMb,
+        )
+
+        prompt.isMeteredConnection && prompt.wifiOnlyEnabled -> stringResource(
             R.string.social_chat_model_download_metered_body,
             srcName,
             dstName,
             prompt.estimatedSizeMb,
         )
-    } else {
-        stringResource(
+
+        else -> stringResource(
             R.string.social_chat_model_download_body,
             srcName,
             dstName,
@@ -389,23 +401,36 @@ internal fun ModelDownloadConfirmationDialog(
     }
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.social_chat_model_download_title)) },
+        title = { Text(stringResource(titleRes)) },
         text = { Text(body) },
         confirmButton = {
-            ThemedButton(
-                onClick = onConfirm,
-                modifier = Modifier.testTag("model_download_confirm_button"),
-            ) {
-                Text(stringResource(R.string.social_chat_model_download_confirm))
+            if (prompt.isLowStorage) {
+                ThemedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("model_download_low_storage_dismiss_button"),
+                ) {
+                    Text(stringResource(R.string.social_chat_model_download_cancel))
+                }
+            } else {
+                ThemedButton(
+                    onClick = onConfirm,
+                    modifier = Modifier.testTag("model_download_confirm_button"),
+                ) {
+                    Text(stringResource(R.string.social_chat_model_download_confirm))
+                }
             }
         },
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier.testTag("model_download_cancel_button"),
-            ) {
-                Text(stringResource(R.string.social_chat_model_download_cancel))
+        dismissButton = if (prompt.isLowStorage) {
+            null
+        } else {
+            {
+                ThemedButton(
+                    onClick = onDismiss,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier.testTag("model_download_cancel_button"),
+                ) {
+                    Text(stringResource(R.string.social_chat_model_download_cancel))
+                }
             }
         },
         modifier = Modifier.testTag("model_download_confirmation_dialog"),

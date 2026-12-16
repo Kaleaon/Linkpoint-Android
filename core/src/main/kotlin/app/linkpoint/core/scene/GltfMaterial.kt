@@ -522,6 +522,7 @@ data class ResolvedPbr(
     val normalScale: Float = 1f,
     val occlusionStrength: Float = 1f,
     val emissiveStrength: Float = 1f,
+    val legacySpecular: LegacySpecularParams? = null,
 ) {
     companion object {
         fun resolve(base: GltfMaterial?, override: MaterialOverride?): ResolvedPbr {
@@ -577,6 +578,7 @@ data class ResolvedPbr(
         h = 31 * h + normalScale.hashCode()
         h = 31 * h + occlusionStrength.hashCode()
         h = 31 * h + emissiveStrength.hashCode()
+        h = 31 * h + (legacySpecular?.hashCode() ?: 0)
         return h
     }
 }

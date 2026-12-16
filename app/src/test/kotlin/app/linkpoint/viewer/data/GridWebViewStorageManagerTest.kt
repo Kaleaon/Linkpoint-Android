@@ -178,4 +178,106 @@ class GridWebViewStorageManagerTest {
         fallbackManager.deleteGridStorage("custom_grid")
         assertEquals(4, fallbackBackend.defaultProfileClearCount)
     }
+
+    @Test
+    fun lruOrderPersistsAcrossRestartsAndEvictsOldestInactiveProfileOnGridSwitch() {
+        val store = InMemoryProfileLruStore()
+        var now = 1_000L
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        backend.profiles.addAll(listOf("grid_agni", "grid_osgrid", "Default"))
+
+        val firstManager = GridWebViewStorageManager(
+            initialGridKey = Grid.AGNI.key,
+            backend = backend,
+            mainThreadExecutor = { it.run() },
+            maxProfiles = 2,
+            lruStore = store,
+            clockMs = { now },
+        )
+        firstManager.onGridSwitched(Grid.AGNI.key) // t=1000
+        now = 2_000L
+        firstManager.onGridSwitched(Grid.OSGRID.key) // t=2000
+
+        // Simulate app restart with the same persisted LRU store.
+        val restartedManager = GridWebViewStorageManager(
+            initialGridKey = Grid.OSGRID.key,
+            backend = backend,
+            mainThreadExecutor = { it.run() },
+            maxProfiles = 2,
+            lruStore = store,
+            clockMs = { now },
+        )
+        assertEquals(1_000L, restartedManager.profileLastUsedSnapshot()["grid_agni"])
+        assertEquals(2_000L, restartedManager.profileLastUsedSnapshot()["grid_osgrid"])
+
+        // Switching to a third grid exceeds maxProfiles=2 -> oldest inactive (grid_agni) is evicted.
+        now = 3_000L
+        backend.profiles.add("grid_kitely")
+        restartedManager.onGridSwitched(Grid.KITELY.key)
+
+        assertEquals(listOf("grid_agni"), backend.deletedProfiles)
+        assertFalse("grid_agni" in backend.profiles)
+        assertTrue("grid_osgrid" in backend.profiles)
+        assertTrue("grid_kitely" in backend.profiles)
+        assertTrue("Default" in backend.profiles)
+        assertFalse("grid_agni" in restartedManager.profileLastUsedSnapshot())
+    }
+
+    @Test
+    fun reclaimInactiveProfilesDeletesOldestInactiveAndReducesCachedBytes() {
+        val store = InMemoryProfileLruStore(
+            mapOf(
+                "grid_agni" to 1_000L,
+                "grid_aditi" to 2_000L,
+                "grid_osgrid" to 3_000L,
+            ),
+        )
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        backend.profiles.addAll(listOf("grid_agni", "grid_aditi", "grid_osgrid", "Default"))
+
+        val manager = GridWebViewStorageManager(
+            initialGridKey = Grid.OSGRID.key,
+            backend = backend,
+            mainThreadExecutor = { it.run() },
+            maxProfiles = 4,
+            lruStore = store,
+        )
+        manager.setCachedStorageBytesForTest(48L * 1024L * 1024L)
+
+        val result = manager.reclaimInactiveProfiles(bytesToFree = 32L * 1024L * 1024L)
+
+        assertEquals(2, result.filesRemoved)
+        assertTrue(result.bytesFreed > 0L)
+        assertEquals(listOf("grid_agni", "grid_aditi"), backend.deletedProfiles)
+        assertTrue("Active grid must survive low-disk reclamation", "grid_osgrid" in backend.profiles)
+        assertTrue(manager.cachedStorageBytes() < 48L * 1024L * 1024L)
+    }
+
+    @Test
+    fun clearGridStorageInFallbackModeSkipsInactiveGridAndClearsActiveGrid() {
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = false)
+        val manager = GridWebViewStorageManager(
+            initialGridKey = Grid.AGNI.key,
+            backend = backend,
+            mainThreadExecutor = { it.run() },
+        )
+
+        // Inactive grid must not wipe the active grid's shared default WebView storage.
+        manager.clearGridStorage(Grid.OSGRID.key)
+        assertEquals(0, backend.defaultProfileClearCount)
+
+        // Active grid clears default WebView storage.
+        manager.clearGridStorage(Grid.AGNI.key)
+        assertEquals(1, backend.defaultProfileClearCount)
+
+        // After switching to local, inactive agni is skipped while legacy alias "mock" (sanitized to "local") clears.
+        manager.onGridSwitched(Grid.LOCAL.key)
+        assertEquals(2, backend.defaultProfileClearCount)
+
+        manager.clearGridStorage(Grid.AGNI.key)
+        assertEquals(2, backend.defaultProfileClearCount)
+
+        manager.clearGridStorage("mock")
+        assertEquals(3, backend.defaultProfileClearCount)
+    }
 }

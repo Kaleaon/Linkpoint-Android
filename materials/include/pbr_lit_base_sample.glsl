@@ -9,11 +9,14 @@
         // is what the viewer's flat-normal fallback decodes to.
         // Legacy Blinn-Phong RenderMaterials normal maps transform raw UV0 with
         // Second Life TextureEntry math instead of composing over diffuse TE.
+        float normalAlpha = 1.0;
         if (materialParams.uUseNormalMap > 0.5) {
             vec2 nuv = materialParams.uLegacyNormalUv > 0.5
                 ? teUv(rawUv, materialParams.uKhrNormalXform.zw, materialParams.uKhrNormalXform.xy, materialParams.uKhrNormalRotation)
                 : khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
-            vec3 n = texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0;
+            vec4 normalSample = texture(materialParams_uNormalMap, nuv);
+            normalAlpha = normalSample.a;
+            vec3 n = normalSample.rgb * 2.0 - 1.0;
             n.xy *= materialParams.uNormalScale;
             material.normal = normalize(n);
         }
