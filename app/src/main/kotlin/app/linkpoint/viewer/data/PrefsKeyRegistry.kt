@@ -236,6 +236,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("auto_send_dictated_chat", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("chat_bar_command_line_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("hide_self_in_mouselook", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("mouselook_self_visibility", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("handheld_gyro_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("master_muted", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("master_volume", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))

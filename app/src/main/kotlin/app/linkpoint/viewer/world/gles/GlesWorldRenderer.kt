@@ -14,6 +14,7 @@ import android.view.ViewConfiguration
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
@@ -657,6 +658,7 @@ class GlesWorldRenderer(
     @Volatile private var frustumCuller: FrustumCuller? = null
     private val categoryBeaconCollector = CategoryBeaconCollector()
     private var lastStructuralVersion = -1L
+    private var lastSyncedMouselook: Boolean = false
     private var lastSyncNanos = 0L
     private var lastEnvSyncNanos = 0L
     private var lastWeatherShelterCheckNs = 0L
@@ -842,9 +844,10 @@ class GlesWorldRenderer(
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
         val prevHighlight = renderDebugFilter.highlightTransparent
+        val prevMouselookVis = renderDebugFilter.mouselookSelfVisibility
         val next = transform(renderDebugFilter)
         renderDebugFilter = next
-        if (prevHighlight != next.highlightTransparent) {
+        if (prevHighlight != next.highlightTransparent || prevMouselookVis != next.mouselookSelfVisibility) {
             retainedDrawCache.invalidate()
         }
         forceSync = true
@@ -852,9 +855,14 @@ class GlesWorldRenderer(
 
     override fun resetRenderDebugFilter(preserveMouselookPref: Boolean) {
         val prevHighlight = renderDebugFilter.highlightTransparent
-        val keepMouselook = if (preserveMouselookPref) renderDebugFilter.hideSelfInMouselook else true
-        renderDebugFilter = RenderDebugFilter(hideSelfInMouselook = keepMouselook)
-        if (prevHighlight) {
+        val prevMouselookVis = renderDebugFilter.mouselookSelfVisibility
+        val keepMouselook = if (preserveMouselookPref) {
+            renderDebugFilter.mouselookSelfVisibility
+        } else {
+            MouselookSelfVisibility.HIDE_ALL
+        }
+        renderDebugFilter = RenderDebugFilter(mouselookSelfVisibility = keepMouselook)
+        if (prevHighlight || prevMouselookVis != keepMouselook) {
             retainedDrawCache.invalidate()
         }
         forceSync = true
@@ -1627,6 +1635,13 @@ class GlesWorldRenderer(
         if (lastAppliedMaxBonesSupported >= 0 && shaders?.maxBonesForRiggedMesh() != lastAppliedMaxBonesSupported) {
             forceSync = true
         }
+        val isMouselookNow = cameraRig.mode == CameraMode.MOUSELOOK
+        if (isMouselookNow != lastSyncedMouselook &&
+            renderDebugFilter.mouselookSelfVisibility != MouselookSelfVisibility.SHOW_ALL
+        ) {
+            forceSync = true
+            retainedDrawCache.invalidate()
+        }
         if (forceSync || structuralVer != lastStructuralVersion || nowNanos - lastSyncNanos > 200_000_000L) {
             lastStructuralVersion = structuralVer
             lastSyncNanos = nowNanos
@@ -1824,6 +1839,7 @@ class GlesWorldRenderer(
         val budget = currentBudget
         val filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId)
         val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
+        lastSyncedMouselook = isMouselook
         val drawDist = effectiveDrawDistanceMeters()
         val culler = frustumCuller
         val sceneVersion = session.scene.structuralVersion
@@ -3721,7 +3737,12 @@ class GlesWorldRenderer(
                         AvatarBodyMesh.FACE_TO_BAKED_SLOT.getOrElse(
                             buf.faceIndex,
                         ) { AvatarTextureSlots.UPPER_BAKED }
-                    val bomHidden = !isJelly && avatarTracker.isClassicSlotHidden(localId, bakedSlot)
+                    val mouselookHeadHidden = renderDebugFilter.shouldHideClassicAvatarSlotInMouselook(
+                        isSelfAvatar = d.isSelfAvatar,
+                        bakedSlot = bakedSlot,
+                        isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
+                    )
+                    val bomHidden = !isJelly && (avatarTracker.isClassicSlotHidden(localId, bakedSlot) || mouselookHeadHidden)
                     val rawBakedId = AvatarAppearanceResolver.bakedTextureFor(bakedSlot, avatarAppState, o.textures)
                     val resolved = AvatarAppearanceResolver.resolveTexture(rawBakedId, avatarAppState, o.textures)
                     val effectiveTexId = if (isJelly || bomHidden || resolved.isInvisible) null else resolved.textureId

@@ -5,6 +5,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.core.classifyDeviceTier
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
@@ -1059,6 +1060,83 @@ class WorldRenderOptimizationTest {
                 ownerJellyDolled = true,
                 distSq = 10_000f,
                 maxDistanceMeters = 32f,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldEmitParticles allows held body attachments and blocks head-region attachments in HIDE_HEAD_ONLY mouselook`() {
+        val hideHeadFilter = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_HEAD_ONLY)
+
+        // Held Right Hand (6) weapon/tool attachment continues emitting particles in Mouselook.
+        assertTrue(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 100L,
+                filter = hideHeadFilter,
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = true,
+                ownerJellyDolled = false,
+                distSq = 1f,
+                maxDistanceMeters = 64f,
+                attachmentPoint = 6,
+            ),
+        )
+        // Torso Chest (1) attachment continues emitting particles in Mouselook.
+        assertTrue(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 101L,
+                filter = hideHeadFilter,
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = true,
+                isMouselook = true,
+                ownerJellyDolled = false,
+                distSq = 1f,
+                maxDistanceMeters = 64f,
+                attachmentPoint = 1,
+            ),
+        )
+        // Head-region Skull (2) and Mouth (11) attachments are suppressed in HIDE_HEAD_ONLY Mouselook.
+        for (headSlot in listOf(2, 11, 17, 47, 52)) {
+            assertFalse(
+                "Expected head-region slot $headSlot particles to be suppressed in HIDE_HEAD_ONLY Mouselook",
+                WorldRenderOptimization.shouldEmitParticles(
+                    localId = 102L,
+                    filter = hideHeadFilter,
+                    isAttachment = true,
+                    isSelfAttachment = true,
+                    isMesh = true,
+                    isSculpt = false,
+                    isPrim = false,
+                    isMouselook = true,
+                    ownerJellyDolled = false,
+                    distSq = 1f,
+                    maxDistanceMeters = 64f,
+                    attachmentPoint = headSlot,
+                ),
+            )
+        }
+        // isolatedLocalId still overrides HIDE_HEAD_ONLY for a head-region emitter.
+        assertTrue(
+            WorldRenderOptimization.shouldEmitParticles(
+                localId = 102L,
+                filter = hideHeadFilter.copy(isolatedLocalId = 102L),
+                isAttachment = true,
+                isSelfAttachment = true,
+                isMesh = true,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = true,
+                ownerJellyDolled = false,
+                distSq = 1f,
+                maxDistanceMeters = 64f,
+                attachmentPoint = 2,
             ),
         )
     }

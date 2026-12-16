@@ -560,6 +560,13 @@
     <string name="settings_mcp_hud_kill_switch">킬 스위치</string>
     <string name="settings_mcp_hud_untrusted_relay_identity">릴레이에서 제공한 클라이언트 이름이 확인되지 않았습니다 — 동작과 인수를 주의 깊게 확인하세요.</string>
     <string name="settings_mcp_hud_wants_to_run">%1$s는 %2$s (%3$s)를 실행하려는</string>
+    <string name="settings_mouselook_self_visibility_hide_all">모두 숨기기</string>
+    <string name="settings_mouselook_self_visibility_hide_head_only">머리만 숨기기</string>
+    <string name="settings_mouselook_self_visibility_show_all">모두 표시</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_all">1인칭 마우스룩에서 아바타 몸체와 모든 부착물을 숨깁니다.</string>
+    <string name="settings_mouselook_self_visibility_summary_hide_head_only">마우스룩에서 머리, 눈, 머리 부위 부착물만 숨기고 몸체와 손에 든 부착물은 표시합니다.</string>
+    <string name="settings_mouselook_self_visibility_summary_show_all">마우스룩에서 아바타 몸체와 모든 부착물을 표시합니다.</string>
+    <string name="settings_mouselook_self_visibility_title">마우스룩 내 아바타 표시</string>
     <string name="settings_notification_channel_shortcut">Android 채널 설정 (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">알림 설정</string>
     <string name="settings_notifications_allow_button">알림 허용</string>

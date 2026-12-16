@@ -688,7 +688,7 @@ fun WorldScreen(
     val developerMode by host.developerModeEnabled.collectAsState()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsState()
     val showRenderStats by host.showRenderStats.collectAsState()
-    val hideSelfMouselook by host.hideSelfInMouselook.collectAsState()
+    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
@@ -1243,10 +1243,10 @@ fun WorldScreen(
         }
     }
 
-    LaunchedEffect(renderer, hideSelfMouselook, renderDebugFilter) {
+    LaunchedEffect(renderer, mouselookSelfVisibility, renderDebugFilter) {
         renderer.updateRenderDebugFilter { current ->
             current.copy(
-                hideSelfInMouselook = hideSelfMouselook,
+                mouselookSelfVisibility = mouselookSelfVisibility,
                 showScriptedBeacons = renderDebugFilter.showScriptedBeacons,
                 showTouchScriptedBeacons = renderDebugFilter.showTouchScriptedBeacons,
                 showPhysicalBeacons = renderDebugFilter.showPhysicalBeacons,
