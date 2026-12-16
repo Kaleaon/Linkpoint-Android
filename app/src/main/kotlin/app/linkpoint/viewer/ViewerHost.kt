@@ -1418,7 +1418,7 @@ class ViewerHost(
             override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
             override suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID = session.createInventoryFolderAsync(parentId, name)
             override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = session.copyTaskInventoryToFolder(localId, folderId, itemId)
-            override suspend fun fetchInventoryFolder(folderId: UUID) = session.fetchInventoryFolder(folderId)
+            override suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean) = session.fetchInventoryFolder(folderId, force = force)
             override fun takeObject(localId: Long) = session.takeObject(localId)
             override fun wearFolderOutfitItems(folderId: UUID): Int = session.wearFolderOutfitItems(folderId)
         },
