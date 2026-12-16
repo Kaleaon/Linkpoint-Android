@@ -1018,9 +1018,10 @@ class Materials(
     private val preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
     private val targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
-    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
     private val isTexturePendingDestroy: (Texture) -> Boolean = { false },
 ) {
+    private var activeDeviceTier: DeviceTier = deviceTier
     private var destroyed: Boolean = false
     private val warmupCoordinator = MaterialVariantWarmupCoordinator()
 
@@ -1298,7 +1299,7 @@ class Materials(
         val useFlagParam: String?,
     )
 
-    private val cacheCaps: MaterialCacheCaps = cacheCapsFor(deviceTier)
+    private var cacheCaps: MaterialCacheCaps = cacheCapsFor(activeDeviceTier)
 
     private val instances = BoundedMaterialCache<UnlitMaterialKey, MaterialInstance>(cacheCaps.maxUnlit) { key, mi ->
         retireFromCache(CacheKind.UNLIT, key, mi, alreadyRemoved = true)
@@ -1427,6 +1428,25 @@ class Materials(
         retired += litMaskedInstances.evictWhere { it.isolationKey == isolationKey }
         retired += litBlendInstances.evictWhere { it.isolationKey == isolationKey }
         return retired
+    }
+
+    /**
+     * Updates the active [DeviceTier] and resizes all four Filament [MaterialInstance] caches
+     * to match [RenderTierPolicy.forTier]. Unchanged tiers are no-ops.
+     *
+     * Must be invoked on the Filament render thread.
+     */
+    fun updateDeviceTier(tier: DeviceTier) {
+        if (destroyed || tier == activeDeviceTier) return
+        activeDeviceTier = tier
+        val nextCaps = cacheCapsFor(tier)
+        cacheCaps = nextCaps
+        resizeCaches(
+            maxUnlit = nextCaps.maxUnlit,
+            maxLit = nextCaps.maxLit,
+            maxLitMasked = nextCaps.maxLitMasked,
+            maxLitBlend = nextCaps.maxLitBlend,
+        )
     }
 
     /**
