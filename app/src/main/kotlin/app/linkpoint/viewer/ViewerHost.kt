@@ -839,6 +839,7 @@ class ViewerHost(
                 },
             ),
         ),
+        onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
     )
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
@@ -976,7 +977,7 @@ class ViewerHost(
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
 
-    /** Monotonic signal incremented on `trimMemory` so active [MapScreen] instances clear their tile bitmap cache. */
+    /** Monotonic signal incremented on `trimMemory` and cache clears so active [MapScreen] instances clear their tile bitmap cache. */
     internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
 
     private val terrainTilePipeline = TerrainTileBitmapPipeline(
@@ -4173,6 +4174,7 @@ class ViewerHost(
         sharedRenderPool.clear()
         activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true)
         streamingCache.clearMemoryCache()
+        _mapTileCacheTrimSignal.value += 1L
         if (clearStagedSoundFiles) {
             soundController.clearStagedSounds()
         }
@@ -4283,6 +4285,7 @@ class ViewerHost(
                             meshes.clear()
                             sculpts.clear()
                             animations.clear()
+                            session.settingsAssets.clear()
                             sharedRenderPool.clear()
                             activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
                         }
@@ -4294,6 +4297,7 @@ class ViewerHost(
 
                         CacheBucket.DOWNLOADS -> {
                             streamingCache.clearMemoryCache()
+                            _mapTileCacheTrimSignal.value += 1L
                         }
 
                         CacheBucket.STREAMING -> Unit

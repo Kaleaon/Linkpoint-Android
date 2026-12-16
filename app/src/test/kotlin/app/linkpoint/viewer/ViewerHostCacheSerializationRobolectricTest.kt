@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestSignal
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.viewer.data.WebViewProfileBackend
@@ -28,6 +30,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import java.io.File
 import java.util.Collections
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -433,6 +436,79 @@ class ViewerHostCacheSerializationRobolectricTest {
                 host.streamingCache.currentRootDir().absolutePath,
             )
             assertNotNull(host.caches.overview())
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun cacheClearsIncrementMapTileTrimSignalAndClearSettingsAssets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            switchOnIoBlocking(host, Grid.AGNI)
+            awaitIdleBlocking(host)
+
+            // 1. Clearing DOWNLOADS increments mapTileCacheTrimSignal.
+            val beforeDownloads = host.mapTileCacheTrimSignal.value
+            host.clearCacheBucket(CacheBucket.DOWNLOADS)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+            val afterDownloads = host.mapTileCacheTrimSignal.value
+            assertTrue(
+                "clearCacheBucket(DOWNLOADS) must increment mapTileCacheTrimSignal (before=$beforeDownloads, after=$afterDownloads)",
+                afterDownloads > beforeDownloads,
+            )
+
+            // 2. Active-grid clearAllCaches increments mapTileCacheTrimSignal.
+            host.clearAllCaches()
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+            val afterActiveGrid = host.mapTileCacheTrimSignal.value
+            assertTrue(
+                "clearAllCaches() must increment mapTileCacheTrimSignal (before=$afterDownloads, after=$afterActiveGrid)",
+                afterActiveGrid > afterDownloads,
+            )
+
+            // 3. All-grid clearAllGridCaches increments mapTileCacheTrimSignal.
+            host.clearAllGridCaches()
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+            val afterAllGrids = host.mapTileCacheTrimSignal.value
+            assertTrue(
+                "clearAllGridCaches() must increment mapTileCacheTrimSignal (before=$afterActiveGrid, after=$afterAllGrids)",
+                afterAllGrids > afterActiveGrid,
+            )
+
+            // 4. Clearing MESHES_ASSETS clears parsed in-memory EEP settings as well as disk files.
+            val settingsId = UUID.randomUUID()
+            val skyXml = EnvironmentSerializer.toSettingsAssetXml(
+                EnvironmentSerializer.skyToLlsd(Env.DEFAULT_SKY, "Cached Test Sky"),
+            )
+            assertTrue(
+                "Seeded EEP settings asset must persist to meshesAssets disk cache",
+                host.caches.meshesAssets.putImmediate("settings_$settingsId", skyXml.toByteArray(Charsets.UTF_8)),
+            )
+            val loaded = runBlocking { withTimeout(10_000L) { host.session.settingsAssets.fetch(settingsId) } }
+            assertEquals("Cached Test Sky", loaded.name)
+            assertNotNull(host.session.settingsAssets.peek(settingsId))
+
+            host.clearCacheBucket(CacheBucket.MESHES_ASSETS)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+            assertNull(
+                "clearCacheBucket(MESHES_ASSETS) must clear session.settingsAssets in memory",
+                host.session.settingsAssets.peek(settingsId),
+            )
+            assertNull(
+                "clearCacheBucket(MESHES_ASSETS) must delete backed settings asset on disk",
+                host.caches.meshesAssets.get("settings_$settingsId"),
+            )
         } finally {
             host.webViewStorage.backend = originalBackend
         }
