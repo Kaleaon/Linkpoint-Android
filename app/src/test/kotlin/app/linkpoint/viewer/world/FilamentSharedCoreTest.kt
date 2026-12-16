@@ -2,6 +2,10 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.LlsdBinary
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
@@ -10,8 +14,11 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyMaterialCodec
+import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.OverridePayload
 import app.linkpoint.core.scene.PCode
@@ -28,6 +35,14 @@ import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -1244,5 +1259,146 @@ class FilamentSharedCoreTest {
             .substringAfter("WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->")
             .substringBefore("private fun resolveLegacyMaterial(")
         assertTrue("UNLIT_OPAQUE must pass hud = hud to materials.face", unlitOpaqueBlock.contains("hud = hud"))
+    }
+
+    @Test
+    fun filamentSyncTriggersTrackLegacyMaterialCompletionsAndPendingStreams() = runBlocking {
+        // Null fetcher produces stable version 0L, zero pending streams, and no spurious sync.
+        assertEquals(0L, resolveLegacyMaterialCompletionVersion(null))
+        assertFalse(hasPendingLegacyMaterials(null))
+        assertFalse(
+            FilamentRenderPolicy.shouldRunSceneSync(
+                nowMs = 1_000L,
+                lastSyncMs = 1_000L,
+                sceneVersionChanged = false,
+                forceSync = resolveLegacyMaterialCompletionVersion(null) != 0L,
+                gpuOverloaded = false,
+                batterySaver = false,
+            ),
+        )
+
+        val matId = UUID.fromString("70000000-0000-0000-0000-000000000001")
+        val releaseBatch = CompletableDeferred<Unit>()
+        val batchStarted = CompletableDeferred<Unit>()
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                batchStarted.complete(Unit)
+                releaseBatch.await()
+                val rawBinary = LlsdBinary.encode(
+                    listOf(
+                        mapOf(
+                            "ID" to LegacyMaterialCodec.uuidToBytes(matId),
+                            "Material" to mapOf("DiffuseAlphaMode" to 2, "AlphaMaskCutoff" to 128),
+                        ),
+                    ),
+                )
+                val deflater = java.util.zip.Deflater()
+                val zipped = try {
+                    deflater.setInput(rawBinary)
+                    deflater.finish()
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(1024)
+                    while (!deflater.finished()) {
+                        val n = deflater.deflate(buf)
+                        if (n > 0) out.write(buf, 0, n) else break
+                    }
+                    out.toByteArray()
+                } finally {
+                    deflater.end()
+                }
+                return HttpResponse(200, Llsd.toXml(mapOf("Zipped" to zipped)).toByteArray(Charsets.UTF_8))
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = LegacyMaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/render_materials" },
+                batchDelayMs = 0L,
+            )
+            var lastLegacyVersion = resolveLegacyMaterialCompletionVersion(fetcher)
+            assertEquals(0L, lastLegacyVersion)
+            assertFalse(hasPendingLegacyMaterials(fetcher))
+
+            // Requesting a legacy material marks streams as pending (shorter streaming sync interval).
+            fetcher.request(matId)
+            assertTrue(hasPendingLegacyMaterials(fetcher))
+            assertTrue(
+                WorldRenderOptimization.syncIntervalNanos(hasPendingLegacyMaterials(fetcher)) <
+                    WorldRenderOptimization.syncIntervalNanos(false),
+            )
+            withTimeout(5_000L) { batchStarted.await() }
+
+            // Completing the batch advances completionVersion and immediately forces a Filament sync.
+            releaseBatch.complete(Unit)
+            withTimeout(5_000L) {
+                repeat(200) {
+                    if (resolveLegacyMaterialCompletionVersion(fetcher) != lastLegacyVersion && !hasPendingLegacyMaterials(fetcher)) {
+                        return@repeat
+                    }
+                    delay(5L)
+                }
+            }
+            val currentLegacyVersion = resolveLegacyMaterialCompletionVersion(fetcher)
+            assertNotEquals(lastLegacyVersion, currentLegacyVersion)
+            assertFalse(hasPendingLegacyMaterials(fetcher))
+            assertTrue(
+                FilamentRenderPolicy.shouldRunSceneSync(
+                    nowMs = 1_000L,
+                    lastSyncMs = 1_000L,
+                    sceneVersionChanged = false,
+                    forceSync = currentLegacyVersion != lastLegacyVersion,
+                    gpuOverloaded = true,
+                    batterySaver = true,
+                ),
+            )
+            lastLegacyVersion = currentLegacyVersion
+
+            // Subsequent idle frame with unchanged version does not force a sync.
+            assertFalse(
+                FilamentRenderPolicy.shouldRunSceneSync(
+                    nowMs = 1_016L,
+                    lastSyncMs = 1_000L,
+                    sceneVersionChanged = false,
+                    forceSync = resolveLegacyMaterialCompletionVersion(fetcher) != lastLegacyVersion,
+                    gpuOverloaded = false,
+                    batterySaver = false,
+                ),
+            )
+
+            // clear() bumps completionVersion and triggers an immediate sync.
+            fetcher.clear()
+            val afterClearVersion = resolveLegacyMaterialCompletionVersion(fetcher)
+            assertNotEquals(lastLegacyVersion, afterClearVersion)
+            assertFalse(hasPendingLegacyMaterials(fetcher))
+            assertTrue(
+                FilamentRenderPolicy.shouldRunSceneSync(
+                    nowMs = 1_016L,
+                    lastSyncMs = 1_016L,
+                    sceneVersionChanged = false,
+                    forceSync = afterClearVersion != lastLegacyVersion,
+                    gpuOverloaded = false,
+                    batterySaver = false,
+                ),
+            )
+        } finally {
+            scope.cancel()
+        }
     }
 }

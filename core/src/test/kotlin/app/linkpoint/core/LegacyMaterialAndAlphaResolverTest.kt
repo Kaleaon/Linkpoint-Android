@@ -414,6 +414,149 @@ class LegacyMaterialAndAlphaResolverTest {
         }
     }
 
+    @Test
+    fun `LegacyMaterialFetcher tracks completionVersion and pending across success, HTTP failure, null capability, and clear`() = runBlocking {
+        val idOk1 = UUID.fromString("50000000-0000-0000-0000-000000000001")
+        val idOk2 = UUID.fromString("50000000-0000-0000-0000-000000000002")
+        val idFail = UUID.fromString("50000000-0000-0000-0000-000000000003")
+        val idNullCap = UUID.fromString("50000000-0000-0000-0000-000000000004")
+
+        val releaseFirstBatch = CompletableDeferred<Unit>()
+        val firstBatchStarted = CompletableDeferred<Unit>()
+        var failNext = false
+        var capUrl: String? = "https://sim.example/cap/render_materials"
+
+        val http = FakeHttp { _, reqBody ->
+            val root = Llsd.parseXml(reqBody) as Map<*, *>
+            val zipped = root["Zipped"] as ByteArray
+            val reqIds = (LlsdBinary.parse(LegacyMaterialCodec.zlibDecompress(zipped)).value as List<*>)
+                .mapNotNull { LegacyMaterialCodec.bytesToUuid(it as ByteArray) }
+            if (reqIds.contains(idOk1)) {
+                firstBatchStarted.complete(Unit)
+                releaseFirstBatch.await()
+            }
+            if (failNext) {
+                HttpResponse(503, ByteArray(0))
+            } else {
+                val entries = reqIds.map { id -> id to mapOf("DiffuseAlphaMode" to 2, "AlphaMaskCutoff" to 80) }
+                HttpResponse(200, buildZippedRenderMaterialsXml(entries))
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = LegacyMaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { capUrl },
+                batchDelayMs = 10L,
+            )
+
+            assertEquals(0L, fetcher.completionVersion)
+            assertEquals(0, fetcher.pending)
+
+            // Queue two materials in one batch; pending reflects both while queued/in-flight.
+            fetcher.request(idOk1)
+            fetcher.request(idOk2)
+            assertEquals(2, fetcher.pending)
+            assertEquals(0L, fetcher.completionVersion)
+
+            withTimeout(5_000L) { firstBatchStarted.await() }
+            assertEquals(2, fetcher.pending)
+            assertEquals(0L, fetcher.completionVersion)
+
+            releaseFirstBatch.complete(Unit)
+            withTimeout(5_000L) {
+                repeat(200) {
+                    if (fetcher.completionVersion == 1L && fetcher.pending == 0) return@repeat
+                    delay(5L)
+                }
+            }
+            assertEquals(1L, fetcher.completionVersion)
+            assertEquals(0, fetcher.pending)
+            assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 80), fetcher.peek(idOk1))
+            assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 80), fetcher.peek(idOk2))
+
+            // Negative-cached HTTP failure still increments completionVersion and clears pending.
+            failNext = true
+            fetcher.request(idFail)
+            assertEquals(1, fetcher.pending)
+            withTimeout(5_000L) {
+                repeat(200) {
+                    if (fetcher.completionVersion == 2L && fetcher.pending == 0) return@repeat
+                    delay(5L)
+                }
+            }
+            assertEquals(2L, fetcher.completionVersion)
+            assertEquals(0, fetcher.pending)
+            assertNull(fetcher.peek(idFail))
+            assertFalse(fetcher.isPending(idFail))
+
+            // Null capability URL produces no extra pending entries or completionVersion bumps.
+            capUrl = null
+            fetcher.request(idNullCap)
+            assertEquals(0, fetcher.pending)
+            assertEquals(2L, fetcher.completionVersion)
+
+            // clear() increments completionVersion and resets pending/cache.
+            fetcher.clear()
+            assertEquals(3L, fetcher.completionVersion)
+            assertEquals(0, fetcher.pending)
+            assertEquals(0, fetcher.cachedCount)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `LegacyMaterialFetcher stale batch cancelled by clear does not increment completionVersion`() = runBlocking {
+        val staleId = UUID.fromString("60000000-0000-0000-0000-000000000001")
+        val workerEntered = CompletableDeferred<Unit>()
+        val releaseWorker = CompletableDeferred<Unit>()
+
+        val http = FakeHttp { _, _ ->
+            workerEntered.complete(Unit)
+            // Ignore cancellation here so the worker returns a response after clear() incremented generation.
+            try {
+                releaseWorker.await()
+            } catch (_: CancellationException) {
+                // Simulate a non-cooperative HTTP response returning after generation changed.
+            }
+            HttpResponse(
+                200,
+                buildZippedRenderMaterialsXml(listOf(staleId to mapOf("DiffuseAlphaMode" to 1, "AlphaMaskCutoff" to 0))),
+            )
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = LegacyMaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/render_materials" },
+                batchDelayMs = 0L,
+            )
+
+            fetcher.request(staleId)
+            assertEquals(1, fetcher.pending)
+            withTimeout(5_000L) { workerEntered.await() }
+
+            fetcher.clear()
+            val versionAfterClear = fetcher.completionVersion
+            assertEquals(1L, versionAfterClear)
+            assertEquals(0, fetcher.pending)
+
+            releaseWorker.complete(Unit)
+            delay(50L)
+
+            assertEquals(versionAfterClear, fetcher.completionVersion)
+            assertEquals(0, fetcher.cachedCount)
+            assertNull(fetcher.peek(staleId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
     // ---- AlphaResolver ----
 
     @Test
