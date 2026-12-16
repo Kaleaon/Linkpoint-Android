@@ -113,6 +113,7 @@ import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
@@ -2373,6 +2374,9 @@ class ViewerHost(
 
     /** Active 3D in-world Area Search beacon, or null when cleared. */
     val activeBeacon = MutableStateFlow<WorldBeacon?>(null)
+
+    /** Live non-destructive 3D diagnostic filter (category beacons, Highlight Transparent, and visibility overrides). */
+    val renderDebugFilter = MutableStateFlow(RenderDebugFilter(hideSelfInMouselook = prefs.hideSelfInMouselook))
 
     /** Saved Phototools camera bookmarks (persisted in [Prefs], bounded to 50). */
     val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
@@ -5011,6 +5015,7 @@ class ViewerHost(
         quickRoutineRunner.stop("Session ended")
         outboundChatQueue.clear()
         activeBeacon.value = null
+        clearDiagnosticOverlays()
         paymentTarget.value = null
         profileTarget.value = null
         inventoryShareTarget.value = null
@@ -7340,6 +7345,38 @@ class ViewerHost(
         activeBeacon.value = beacon
     }
 
+    fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
+        renderDebugFilter.value = transform(renderDebugFilter.value)
+    }
+
+    fun setBeaconCategoryEnabled(category: BeaconCategory, enabled: Boolean) {
+        renderDebugFilter.value = renderDebugFilter.value.withBeaconCategory(category, enabled)
+    }
+
+    fun setHighlightTransparent(enabled: Boolean) {
+        renderDebugFilter.value = renderDebugFilter.value.copy(highlightTransparent = enabled)
+    }
+
+    fun setBeaconRangeMeters(rangeMeters: Float) {
+        val clamped = rangeMeters.coerceIn(
+            RenderDebugFilter.MIN_BEACON_RANGE_METERS,
+            RenderDebugFilter.MAX_BEACON_RANGE_METERS,
+        )
+        renderDebugFilter.value = renderDebugFilter.value.copy(beaconRangeMeters = clamped)
+    }
+
+    fun setBeaconWidthMeters(widthMeters: Float) {
+        val clamped = widthMeters.coerceIn(
+            RenderDebugFilter.MIN_BEACON_WIDTH_METERS,
+            RenderDebugFilter.MAX_BEACON_WIDTH_METERS,
+        )
+        renderDebugFilter.value = renderDebugFilter.value.copy(beaconWidthMeters = clamped)
+    }
+
+    fun clearDiagnosticOverlays() {
+        renderDebugFilter.value = renderDebugFilter.value.clearDiagnosticOverlays()
+    }
+
     fun setQuickTouchEnabled(enabled: Boolean) {
         prefs.quickTouchEnabled = enabled
         quickTouchEnabled.value = enabled
@@ -7381,6 +7418,7 @@ class ViewerHost(
     fun setHideSelfInMouselook(enabled: Boolean) {
         prefs.hideSelfInMouselook = enabled
         hideSelfInMouselook.value = enabled
+        renderDebugFilter.value = renderDebugFilter.value.copy(hideSelfInMouselook = enabled)
     }
 
     /**

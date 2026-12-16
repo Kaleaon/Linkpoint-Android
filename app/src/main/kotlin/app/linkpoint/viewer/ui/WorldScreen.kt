@@ -677,6 +677,7 @@ fun WorldScreen(
         }
     }
     val activeBeacon by host.activeBeacon.collectAsState()
+    val renderDebugFilter by host.renderDebugFilter.collectAsState()
     LaunchedEffect(renderer, activeBeacon) { renderer.activeBeacon = activeBeacon }
 
     val focusTarget by host.focusCameraTarget.collectAsState()
@@ -1095,8 +1096,21 @@ fun WorldScreen(
         }
     }
 
-    LaunchedEffect(renderer, hideSelfMouselook) {
-        renderer.updateRenderDebugFilter { it.copy(hideSelfInMouselook = hideSelfMouselook) }
+    LaunchedEffect(renderer, hideSelfMouselook, renderDebugFilter) {
+        renderer.updateRenderDebugFilter { current ->
+            current.copy(
+                hideSelfInMouselook = hideSelfMouselook,
+                showScriptedBeacons = renderDebugFilter.showScriptedBeacons,
+                showTouchScriptedBeacons = renderDebugFilter.showTouchScriptedBeacons,
+                showPhysicalBeacons = renderDebugFilter.showPhysicalBeacons,
+                showSoundBeacons = renderDebugFilter.showSoundBeacons,
+                showParticleBeacons = renderDebugFilter.showParticleBeacons,
+                showMediaBeacons = renderDebugFilter.showMediaBeacons,
+                highlightTransparent = renderDebugFilter.highlightTransparent,
+                beaconWidthMeters = renderDebugFilter.beaconWidthMeters,
+                beaconRangeMeters = renderDebugFilter.beaconRangeMeters,
+            )
+        }
     }
     LaunchedEffect(renderer, diagnosticPickMode) {
         renderer.diagnosticPickMode = diagnosticPickMode
@@ -2705,6 +2719,23 @@ fun WorldScreen(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("world_clear_beacon_chip"),
+                                )
+                            }
+                            if (renderDebugFilter.hasActiveDiagnosticOverlays) {
+                                val clearOverlaysCd = stringResource(R.string.world_clear_overlays_cd)
+                                ThemedHudChip(
+                                    label = stringResource(R.string.world_clear_overlays_chip),
+                                    icon = Icons.Filled.Clear,
+                                    active = true,
+                                    accent = cs.error,
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        host.clearDiagnosticOverlays()
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics { contentDescription = clearOverlaysCd }
+                                        .testTag("world_clear_overlays_chip"),
                                 )
                             }
                         }

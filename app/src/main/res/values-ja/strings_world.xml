@@ -241,6 +241,22 @@
     <string name="world_avatar_health_stop_revoke_subtitle">アニメーションを停止し、スクリプト権限を取り消して操作を解放します</string>
     <string name="world_avatar_health_stop_revoke_title">アニメーション停止と権限取り消し</string>
     <string name="world_avatar_health_title">アバター状態</string>
+    <string name="world_beacon_media">メディア</string>
+    <string name="world_beacon_media_title">メディア発生源ビーコン</string>
+    <string name="world_beacon_particle">パーティクル</string>
+    <string name="world_beacon_particle_title">パーティクル発生源ビーコン</string>
+    <string name="world_beacon_physical">物理</string>
+    <string name="world_beacon_physical_title">物理オブジェクトビーコン</string>
+    <string name="world_beacon_range_label">ビーコン距離</string>
+    <string name="world_beacon_scripted">スクリプト</string>
+    <string name="world_beacon_scripted_title">スクリプトビーコン</string>
+    <string name="world_beacon_sound">サウンド</string>
+    <string name="world_beacon_sound_title">サウンド音源ビーコン</string>
+    <string name="world_beacon_touch_scripted">タッチ</string>
+    <string name="world_beacon_touch_scripted_title">タッチスクリプトビーコン</string>
+    <string name="world_beacon_width_label">ビーコン幅</string>
+    <string name="world_beacons_highlights_section">ビーコンとハイライト</string>
+    <string name="world_beacons_highlights_subtitle">透明な面を強調表示し、スクリプト・物理・サウンド・パーティクル・メディアを3Dで探します</string>
     <string name="world_build_axis_decrease_cd">%1$sを%2$s減らす</string>
     <string name="world_build_axis_increase_cd">%1$sを%2$s増やす</string>
     <string name="world_build_axis_step_group_cd">ステップ幅</string>
@@ -443,6 +459,8 @@
         <item quantity="other">最近のローカルチャットを表示、未読メッセージ %1$d 件</item>
     </plurals>
     <string name="world_chat_toast_open_history_action">最近のローカルチャットを開く</string>
+    <string name="world_clear_overlays_cd">有効なカテゴリビーコンと透明ハイライトをすべて解除</string>
+    <string name="world_clear_overlays_chip">表示を解除</string>
     <string name="world_confirm_delete_action">削除</string>
     <string name="world_confirm_delete_object_message">地域から「%1$s」を削除し、許可があればゴミ箱に送る。このアクションはシミュレータ上で実行される。</string>
     <string name="world_confirm_delete_object_title">ワールド内オブジェクトを削除しますか?</string>
@@ -474,6 +492,8 @@
     <string name="world_gestures_no_active_gestures_yet_activate">アクティブなジェスチャーはまだありません。以下の在庫からジェスチャーを有効化します。</string>
     <string name="world_gestures_open_your_gestures_folder_in">あなたのジェスチャーがまだロードされていない場合は、インベントリーであなたのジェスチャーフォルダを開きます。</string>
     <string name="world_gyro_recenter_chip">ジャイロ再中央揃え</string>
+    <string name="world_highlight_transparent_summary">不可視および半透明のプリム・メッシュ面を半透明の赤で表示します</string>
+    <string name="world_highlight_transparent_title">透明をハイライト</string>
     <string name="world_hud_action_adjust">調節して下さい</string>
     <string name="world_hud_action_detach">デタッハ</string>
     <string name="world_hud_hidden_badge">隠し</string>

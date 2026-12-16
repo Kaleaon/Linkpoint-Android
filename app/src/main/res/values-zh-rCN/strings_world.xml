@@ -241,6 +241,22 @@
     <string name="world_avatar_health_stop_revoke_subtitle">停止动画、撤销脚本权限并释放控制</string>
     <string name="world_avatar_health_stop_revoke_title">停止动画并撤销权限</string>
     <string name="world_avatar_health_title">化身状态</string>
+    <string name="world_beacon_media">媒体</string>
+    <string name="world_beacon_media_title">媒体源信标</string>
+    <string name="world_beacon_particle">粒子</string>
+    <string name="world_beacon_particle_title">粒子源信标</string>
+    <string name="world_beacon_physical">物理</string>
+    <string name="world_beacon_physical_title">物理对象信标</string>
+    <string name="world_beacon_range_label">信标范围</string>
+    <string name="world_beacon_scripted">脚本</string>
+    <string name="world_beacon_scripted_title">脚本对象信标</string>
+    <string name="world_beacon_sound">声音</string>
+    <string name="world_beacon_sound_title">声源对象信标</string>
+    <string name="world_beacon_touch_scripted">触摸</string>
+    <string name="world_beacon_touch_scripted_title">触摸脚本信标</string>
+    <string name="world_beacon_width_label">信标宽度</string>
+    <string name="world_beacons_highlights_section">信标与透明高亮</string>
+    <string name="world_beacons_highlights_subtitle">高亮显示透明表面，并在 3D 场景中定位脚本、物理、声音、粒子或媒体对象</string>
     <string name="world_build_axis_decrease_cd">将 %1$s 减少 %2$s</string>
     <string name="world_build_axis_increase_cd">将 %1$s 增加 %2$s</string>
     <string name="world_build_axis_step_group_cd">步长</string>
@@ -443,6 +459,8 @@
         <item quantity="other">显示最近本地聊天，%1$d 条未读消息</item>
     </plurals>
     <string name="world_chat_toast_open_history_action">打开最近本地聊天</string>
+    <string name="world_clear_overlays_cd">清除所有已启用的分类信标和透明高亮</string>
+    <string name="world_clear_overlays_chip">清除叠加</string>
     <string name="world_confirm_delete_action">删除</string>
     <string name="world_confirm_delete_object_message">删除区域中的\"%1$s\", 如果您有权限, 将其发送到回收站。 此动作运行在模拟器上 。</string>
     <string name="world_confirm_delete_object_title">删除 Inter- World 对象 ?</string>
@@ -474,6 +492,8 @@
     <string name="world_gestures_no_active_gestures_yet_activate">还没有主动的手势。 请从下面的目录中激活手势 。</string>
     <string name="world_gestures_open_your_gestures_folder_in">如果您的手势尚未加载, 请在目录中打开您的手势文件夹 。</string>
     <string name="world_gyro_recenter_chip">陀螺仪居中</string>
+    <string name="world_highlight_transparent_summary">将不可见和半透明的图元及网格面以半透明红色着色显示</string>
+    <string name="world_highlight_transparent_title">高亮透明表面</string>
     <string name="world_hud_action_adjust">调整</string>
     <string name="world_hud_action_detach">调试</string>
     <string name="world_hud_hidden_badge">隐藏</string>

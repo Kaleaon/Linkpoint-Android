@@ -266,6 +266,22 @@
     <string name="world_avatar_health_stop_revoke_subtitle">إيقاف الحركات وإلغاء صلاحيات النصوص البرمجية وتحرير عناصر التحكم</string>
     <string name="world_avatar_health_stop_revoke_title">إيقاف الحركات وإلغاء الصلاحيات</string>
     <string name="world_avatar_health_title">حالة الصورة الرمزية</string>
+    <string name="world_beacon_media">وسائط</string>
+    <string name="world_beacon_media_title">منارات مصادر الوسائط</string>
+    <string name="world_beacon_particle">جسيمات</string>
+    <string name="world_beacon_particle_title">منارات مصادر الجسيمات</string>
+    <string name="world_beacon_physical">فيزيائي</string>
+    <string name="world_beacon_physical_title">منارات الكائنات الفيزيائية</string>
+    <string name="world_beacon_range_label">مدى المنارات</string>
+    <string name="world_beacon_scripted">نصوص</string>
+    <string name="world_beacon_scripted_title">منارات الكائنات النصية</string>
+    <string name="world_beacon_sound">صوت</string>
+    <string name="world_beacon_sound_title">منارات مصادر الصوت</string>
+    <string name="world_beacon_touch_scripted">لمس</string>
+    <string name="world_beacon_touch_scripted_title">منارات اللمس النصية</string>
+    <string name="world_beacon_width_label">عرض المنارات</string>
+    <string name="world_beacons_highlights_section">المنارات والتمييز الشفاف</string>
+    <string name="world_beacons_highlights_subtitle">تمييز الأسطح الشفافة وتحديد مواقع الكائنات النصية والفيزيائية والصوتية والجسيمات والوسائط ثلاثية الأبعاد</string>
     <string name="world_build_axis_decrease_cd">تقليل %1$s بمقدار %2$s</string>
     <string name="world_build_axis_increase_cd">زيادة %1$s بمقدار %2$s</string>
     <string name="world_build_axis_step_group_cd">حجم الخطوة</string>
@@ -478,6 +494,8 @@
         <item quantity="other">إظهار الدردشة المحلية الأخيرة، %1$d رسالة غير مقروءة</item>
     </plurals>
     <string name="world_chat_toast_open_history_action">فتح الدردشة المحلية الأخيرة</string>
+    <string name="world_clear_overlays_cd">مسح جميع منارات الفئات النشطة وتمييز الشفافية</string>
+    <string name="world_clear_overlays_chip">مسح الطبقات</string>
     <string name="world_confirm_delete_action">حذف</string>
     <string name="world_confirm_delete_object_message">يحذف \"%1$s\" من المنطقة ويرسله إلى سلة المهملات إذا كان لديك إذن. يُنفَّذ هذا الإجراء على المحاكي.</string>
     <string name="world_confirm_delete_object_title">تحذف في العالم؟</string>
@@ -509,6 +527,8 @@
     <string name="world_gestures_no_active_gestures_yet_activate">لا لفتات نشطة حتى الآن، حفزت لفتة من قائمة جردك أدناه</string>
     <string name="world_gestures_open_your_gestures_folder_in">افتح ملفك في المخزن إذا لم تُحمّل إشاراتك بعد</string>
     <string name="world_gyro_recenter_chip">إعادة توسيط الجيروسكوب</string>
+    <string name="world_highlight_transparent_summary">تلوين أوجه المجسمات والشبكات المخفية وشبه الشفافة بلون أحمر شفاف</string>
+    <string name="world_highlight_transparent_title">تمييز الشفاف</string>
     <string name="world_hud_action_adjust">عادل</string>
     <string name="world_hud_action_detach">فصل</string>
     <string name="world_hud_hidden_badge">مخفي</string>
