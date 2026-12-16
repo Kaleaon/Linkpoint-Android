@@ -496,7 +496,7 @@ if mq
   mq_params = mq["parameters"] || {}
   expected_mq = {
     "grouping_strategy" => "ALLGREEN",
-    "merge_method" => "SQUASH",
+    "merge_method" => "MERGE",
     "check_response_timeout_minutes" => 60,
     "max_entries_to_build" => 5,
     "max_entries_to_merge" => 5,

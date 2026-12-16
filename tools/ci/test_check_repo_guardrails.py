@@ -572,7 +572,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         for rule in ruleset["rules"]:
             if rule.get("type") == "merge_queue":
                 rule["parameters"]["grouping_strategy"] = "HEADGREEN"
-                rule["parameters"]["merge_method"] = "MERGE"
+                rule["parameters"]["merge_method"] = "SQUASH"
                 rule["parameters"]["check_response_timeout_minutes"] = 30
         ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
 
