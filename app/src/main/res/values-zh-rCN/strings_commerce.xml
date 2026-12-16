@@ -43,7 +43,7 @@
     <string name="commerce_grid_search_host_profile">主机配置文件</string>
     <string name="commerce_grid_search_invite_only">只邀请</string>
     <string name="commerce_grid_search_joining_group">正在加入…</string>
-    <string name="commerce_grid_search_joining_has_a_membership_fee">加入%1$s的会员费为L$%2$s. Tap Virtuary Jong to go.</string>
+    <string name="commerce_grid_search_joining_has_a_membership_fee">加入 %1$s 需要 L$%2$s 的会员费。点击“确认加入”继续。</string>
     <string name="commerce_grid_search_loading">加载中</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">成人 (A)</string>
