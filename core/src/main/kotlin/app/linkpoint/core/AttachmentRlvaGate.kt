@@ -86,7 +86,7 @@ internal class AttachmentRlvaGate(
                     val allRoots = selfAttachmentRoots(selfLocalId)
                     for (root in allRoots) {
                         if (root.attachmentPoint != basePt) continue
-                        val rootIds = collectObjectIdsForSceneRoot(root, selfLocalId)
+                        val rootIds = collectObjectIdsForSceneRoot(root)
                         if (rootIds.any { it in expandedExclude }) continue
                         if (rlva.isAnyObjectDetachLocked(rootIds)) {
                             val label = canonicalPoint.ifEmpty { "attachment point #$basePt" }
@@ -278,7 +278,7 @@ internal class AttachmentRlvaGate(
             val inv = if (includeNameFallback) inventoryProvider() else null
             val itemName = inv?.findItem(targetId)?.name?.takeIf { it.isNotBlank() }
                 ?: inv?.findItem(itemId)?.name?.takeIf { it.isNotBlank() }
-            val attachedObjs = scene.bodyAttachmentsOf(selfLocalId) + scene.wornHudCandidates(selfLocalId)
+            val attachedObjs = scene.bodyAttachmentsOf(selfLocalId) + scene.wornHudCandidates(selfLocalId).flatMap(scene::members)
             for (obj in attachedObjs) {
                 val fullId = obj.fullId
                 val attachItemId = obj.attachItemId
@@ -324,10 +324,9 @@ internal class AttachmentRlvaGate(
         if (attachItemId != null) {
             out.addAll(expandAttachmentItemIds(setOf(attachItemId)))
         }
-        val selfLocalId = selfIdProvider()?.let { scene.findByFullId(it)?.localId }
         val targetRoot = root ?: obj
-        if (selfLocalId != null && targetRoot != null) {
-            out.addAll(collectObjectIdsForSceneRoot(targetRoot, selfLocalId))
+        if (targetRoot != null) {
+            out.addAll(collectObjectIdsForSceneRoot(targetRoot))
         }
         return out
     }
@@ -372,7 +371,7 @@ internal class AttachmentRlvaGate(
 
         if (selfLocalId != null) {
             for (root in selfAttachmentRoots(selfLocalId)) {
-                val rootIds = collectObjectIdsForSceneRoot(root, selfLocalId)
+                val rootIds = collectObjectIdsForSceneRoot(root)
                 if (rootIds.any { it in excludedIds }) continue
                 root.attachItemId?.let { seenItemIds += it }
                 if (rlva.isAnyObjectDetachLocked(rootIds)) return true
@@ -424,19 +423,14 @@ internal class AttachmentRlvaGate(
 
     private fun collectObjectIdsForSceneRoot(
         root: SimObject,
-        selfLocalId: Long,
     ): Set<UUID> {
+        if (root.isAvatar) return emptySet()
         val out = LinkedHashSet<UUID>()
-        root.fullId?.let { out += it }
-        root.attachItemId?.let {
-            out += it
-            out.addAll(expandAttachmentItemIds(setOf(it)))
-        }
-        val bodyObjs = scene.bodyAttachmentsOf(selfLocalId)
-        for (obj in bodyObjs) {
-            if (obj.localId == root.localId || scene.attachmentRoot(obj)?.localId == root.localId) {
-                obj.fullId?.let { out += it }
-                obj.attachItemId?.let { out += it }
+        for (obj in scene.members(root)) {
+            obj.fullId?.let { out += it }
+            obj.attachItemId?.let {
+                out += it
+                out.addAll(expandAttachmentItemIds(setOf(it)))
             }
         }
         return out

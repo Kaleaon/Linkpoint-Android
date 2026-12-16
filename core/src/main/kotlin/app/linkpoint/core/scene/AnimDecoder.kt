@@ -563,10 +563,16 @@ class AnimFetcher(
     http: Http,
     scope: CoroutineScope,
     capability: () -> String?,
-    maxConcurrent: Int = 4,
+    maxConcurrent: Int = DEFAULT_MAX_CONCURRENT,
     diskCache: DiskByteCache? = null,
     maxCachedBytes: Long = DEFAULT_MAX_ANIM_CACHE_BYTES,
+    maxPriorityConcurrent: Int = (maxConcurrent / 2).coerceAtLeast(2),
+    maxResponseBytes: Int = Http.DEFAULT_MAX_RESPONSE_BYTES,
 ) {
+    val maxConcurrent: Int = maxConcurrent.coerceAtLeast(1)
+    val maxPriorityConcurrent: Int = maxPriorityConcurrent.coerceAtLeast(1)
+    val maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
+
     private val bundledCache = ConcurrentHashMap<UUID, KeyframeAnim>()
 
     private val cache = CapabilityAssetCache(
@@ -575,13 +581,15 @@ class AnimFetcher(
         capability = capability,
         queryParam = "animation_id",
         label = "Animation",
-        maxConcurrent = maxConcurrent,
+        maxConcurrent = this.maxConcurrent,
         headers = emptyMap(),
         timeoutMs = 30_000,
+        maxResponseBytes = this.maxResponseBytes,
         diskCache = diskCache,
         cacheKeyPrefix = "anim",
         maxCachedBytes = maxCachedBytes,
         sizeOf = ::estimateAnimBytes,
+        maxPriorityConcurrent = this.maxPriorityConcurrent,
         decode = AnimDecoder::decode,
     )
 
@@ -624,7 +632,28 @@ class AnimFetcher(
     }
 
     companion object {
+        const val DEFAULT_MAX_CONCURRENT: Int = 4
+        const val DEFAULT_MAX_PRIORITY_CONCURRENT: Int = 2
         const val DEFAULT_MAX_ANIM_CACHE_BYTES: Long = 8L * 1024 * 1024
+
+        /** Construct an [AnimFetcher] configured with the limits of [tier]. */
+        fun forStreamingTier(
+            tier: AssetStreamingTier,
+            http: Http,
+            scope: CoroutineScope,
+            capability: () -> String?,
+            diskCache: DiskByteCache? = null,
+            maxCachedBytes: Long = DEFAULT_MAX_ANIM_CACHE_BYTES,
+        ): AnimFetcher = AnimFetcher(
+            http = http,
+            scope = scope,
+            capability = capability,
+            maxConcurrent = tier.animMaxConcurrent,
+            diskCache = diskCache,
+            maxCachedBytes = maxCachedBytes,
+            maxPriorityConcurrent = tier.animMaxPriorityConcurrent,
+            maxResponseBytes = tier.animMaxResponseBytes,
+        )
 
         internal fun estimateAnimBytes(anim: KeyframeAnim): Long {
             val baseOverhead = 128L + anim.emoteName.length * 2L

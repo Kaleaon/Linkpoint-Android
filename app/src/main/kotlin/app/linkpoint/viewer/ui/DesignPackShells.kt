@@ -674,8 +674,7 @@ internal fun LiquidGlassShell(
         if (state.isWide) {
             Box(
                 modifier = Modifier
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
+                    .safeStartRailPadding()
                     .padding(start = 10.dp, top = 10.dp, bottom = 10.dp),
             ) {
                 Box(
@@ -887,6 +886,7 @@ internal fun M3ExpressiveShell(
             NavigationRail(
                 containerColor = cs.surfaceContainer,
                 contentColor = cs.onSurface,
+                windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
                 modifier = Modifier.testTag("shell_m3_expressive_rail"),
             ) {
                 Column(

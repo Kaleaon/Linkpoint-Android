@@ -886,6 +886,15 @@ class ViewerHostCacheSerializationRobolectricTest {
             @Suppress("UNCHECKED_CAST")
             val sessionStateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
             sessionStateFlow.value = ConnectionState.CONNECTING
+            runBlocking {
+                withTimeout(10_000L) {
+                    val _ = host.bugReporter.breadcrumbRevision.first {
+                        host.bugReporter.recentBreadcrumbs().lastOrNull { crumb ->
+                            crumb.category == "session"
+                        }?.message == "Connection state -> CONNECTING"
+                    }
+                }
+            }
             val _ = seedPopulatedAccountFlows(host)
 
             sessionStateFlow.value = ConnectionState.DISCONNECTED
@@ -901,6 +910,64 @@ class ViewerHostCacheSerializationRobolectricTest {
             assertEquals(listOf(persistedEntry), host.prefs.loadAssetBlacklist(accountKey))
             assertEquals(persistedProfile, host.prefs.loadAoProfile(accountKey))
         } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun switchActiveGridCachePreservesCustomGridTeleportHistory() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        val customGrid = Grid(
+            key = "custom-tp-history-99887766",
+            label = "Custom Teleport Grid",
+            loginUrl = "http://tp-history.opensim.example:8002/",
+        )
+        val customEntry = TeleportHistoryEntry(
+            regionName = "CustomPlaza",
+            regionHandle = 444L,
+            x = 96f,
+            y = 160f,
+            z = 28f,
+            timestampMs = 1_700_000_000_500L,
+        )
+        val agniEntry = TeleportHistoryEntry(
+            regionName = "AgniMain",
+            regionHandle = 555L,
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            timestampMs = 1_700_000_000_600L,
+        )
+
+        val _ = host.prefs.addCustomGrid(customGrid)
+        try {
+            host.prefs.saveRecentTeleportLocations(Grid.AGNI.key, listOf(agniEntry))
+            host.prefs.saveRecentTeleportLocations(customGrid.key, listOf(customEntry))
+
+            switchOnIoBlocking(host, Grid.AGNI)
+            assertEquals(listOf("AgniMain"), host.recentTeleportLocations.value.map { it.regionName })
+
+            // First switch to custom grid must load saved history without double-hashing or deleting it.
+            switchOnIoBlocking(host, customGrid)
+            assertEquals(listOf("CustomPlaza"), host.recentTeleportLocations.value.map { it.regionName })
+            assertEquals(listOf(customEntry), host.prefs.loadRecentTeleportLocations(customGrid.key))
+
+            // Switching away and back must still preserve the custom grid's saved teleport history.
+            switchOnIoBlocking(host, Grid.AGNI)
+            assertEquals(listOf("AgniMain"), host.recentTeleportLocations.value.map { it.regionName })
+            switchOnIoBlocking(host, customGrid)
+            assertEquals(listOf("CustomPlaza"), host.recentTeleportLocations.value.map { it.regionName })
+            assertEquals(listOf(customEntry), host.prefs.loadRecentTeleportLocations(customGrid.key))
+        } finally {
+            host.prefs.clearRecentTeleportLocations(customGrid.key)
+            val _ = host.prefs.removeCustomGrid(customGrid.key)
+            switchOnIoBlocking(host, Grid.AGNI)
             host.webViewStorage.backend = originalBackend
         }
     }
