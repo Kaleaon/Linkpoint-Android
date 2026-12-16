@@ -11231,7 +11231,7 @@ class ViewerSession(
 
     private suspend fun ensureInventoryFolderLoaded(folderId: UUID): Boolean = ensureInventoryFoldersLoaded(listOf(folderId))
 
-    private suspend fun ensureInventoryFoldersLoaded(folderIds: Collection<UUID>): Boolean {
+    internal suspend fun ensureInventoryFoldersLoaded(folderIds: Collection<UUID>): Boolean {
         val loaded = _inventory.value.loaded
         val unloadedIds = folderIds.distinct().filter { it !in loaded }
         if (unloadedIds.isEmpty()) return true
@@ -11239,7 +11239,6 @@ class ViewerSession(
         if (_capabilities.value.isEmpty()) {
             awaitCapabilitiesIfPending(timeoutMs = minOf(3_000L, folderFetchCapWaitTimeoutMs))
         }
-        if ("FetchInventoryDescendents2" !in _capabilities.value) return false
         return try {
             fetchInventoryFolders(unloadedIds)
             true
