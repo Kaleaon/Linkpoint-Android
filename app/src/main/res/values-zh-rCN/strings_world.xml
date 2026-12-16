@@ -198,6 +198,7 @@
     <string name="teleport_maturity_raise_and_retry">提高分级并重试</string>
     <string name="teleport_maturity_raising">正在更新分级…</string>
     <string name="teleport_maturity_settings">分级设置</string>
+    <string name="teleport_progress_cd">传送进度</string>
     <string name="world_action_buy_linden">购买 %1$d 美元</string>
     <string name="world_action_derender_perm">德伦德( Perm)</string>
     <string name="world_action_derender_temp">德伦德 (Temp)</string>

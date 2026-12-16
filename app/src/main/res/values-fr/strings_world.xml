@@ -202,6 +202,7 @@
     <string name="teleport_maturity_raise_and_retry">Augmenter le niveau et réessayer</string>
     <string name="teleport_maturity_raising">Mise à jour du niveau…</string>
     <string name="teleport_maturity_settings">Paramètres de maturité</string>
+    <string name="teleport_progress_cd">Progression de la téléportation</string>
     <string name="world_action_buy_linden">Acheter L$%1$d</string>
     <string name="world_action_derender_perm">Débardeur (Perm)</string>
     <string name="world_action_derender_temp">Débardeur (Temp)</string>

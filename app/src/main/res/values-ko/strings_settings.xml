@@ -145,6 +145,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">Active - 백그라운드 드롭을 줄이기 위해 로그인 한 동안 저속 Wi-Fi 잠금을 보유</string>
     <string name="settings_background_keep_wifi_on_title">Wi-Fi를 연결하는 동안 유지하십시오</string>
     <string name="settings_brand_header_title">Linkpoint 설정</string>
+    <string name="settings_cache_bucket_usage_cd">%1$s 캐시 사용량</string>
     <string name="settings_cache_cached_grids_active_badge">활성</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">%1$s(%2$s)의 디스크 캐시 파일을 삭제합니다. 활성 그리드와 다른 캐시된 그리드는 그대로 유지됩니다.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -156,6 +157,7 @@
     <string name="settings_cache_confirm_switch_root_action">스위치 &amp; 닦음</string>
     <string name="settings_cache_confirm_switch_root_message">%1$s로 이동 캐시는 활성 스트리밍 버퍼를 삭제하고 이전 캐시 루트 디렉토리를 삭제합니다.</string>
     <string name="settings_cache_confirm_switch_root_title">Cache 위치 및 Wipe 오래된 뿌리를 전환?</string>
+    <string name="settings_cache_grid_share_cd">%1$s 캐시 점유율</string>
     <string name="settings_cache_limit_error_gb">0.25에서 100개 GB에 입장하십시오</string>
     <string name="settings_cache_limit_error_mb">256에서 102400 MB를 입력하십시오.</string>
     <string name="settings_cache_settings_apply">적용</string>

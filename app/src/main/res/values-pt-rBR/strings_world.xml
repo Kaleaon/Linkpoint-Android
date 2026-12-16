@@ -202,6 +202,7 @@
     <string name="teleport_maturity_raise_and_retry">Aumentar classificação e tentar novamente</string>
     <string name="teleport_maturity_raising">Atualizando classificação…</string>
     <string name="teleport_maturity_settings">Configurações de maturidade</string>
+    <string name="teleport_progress_cd">Progresso do teleporte</string>
     <string name="world_action_buy_linden">Compre L$%1$d</string>
     <string name="world_action_derender_perm">Ocultar (Perm.)</string>
     <string name="world_action_derender_temp">Ocultar (Temp.)</string>

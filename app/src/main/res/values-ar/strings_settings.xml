@@ -170,6 +170,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">عامل - يمسك بقفل منخفض التردد وي-فاي بينما يسجل في خفض قطرات المعلومات الأساسية</string>
     <string name="settings_background_keep_wifi_on_title">أبقوا (واي فاي أواكي) بينما يتواصلون</string>
     <string name="settings_brand_header_title">إعدادات Linkpoint</string>
+    <string name="settings_cache_bucket_usage_cd">استخدام ذاكرة التخزين المؤقت لـ %1$s</string>
     <string name="settings_cache_cached_grids_active_badge">نشطة</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">سيؤدي هذا إلى حذف الملفات المخزنة مؤقتًا على القرص لشبكة %1$s (%2$s). ستبقى شبكتك النشطة والشبكات الأخرى المخزنة مؤقتًا دون تغيير.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -186,6 +187,7 @@
     <string name="settings_cache_confirm_switch_root_action">تبديل ومسح</string>
     <string name="settings_cache_confirm_switch_root_message">يؤدي نقل ذاكرة التخزين المؤقت إلى %1$s إلى مسح مخازن البث النشطة وحذف مجلد الجذر السابق.</string>
     <string name="settings_cache_confirm_switch_root_title">تبديل موقع الذاكرة المؤقتة ومسح المجلد القديم؟</string>
+    <string name="settings_cache_grid_share_cd">حصة ذاكرة التخزين المؤقت لـ %1$s</string>
     <string name="settings_cache_limit_error_gb">أدخل من 0.25 إلى 100 غيغابايت</string>
     <string name="settings_cache_limit_error_mb">أدخل من 256 إلى 102400 ميغابايت</string>
     <string name="settings_cache_settings_apply">تطبيق</string>

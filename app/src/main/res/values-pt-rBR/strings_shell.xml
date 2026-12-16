@@ -243,6 +243,7 @@
     <string name="parcel_audio_stop">Pare.</string>
     <string name="parcel_audio_volume_label">Volume de música parcel</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
+    <string name="parcel_prim_usage_meter_cd">Uso de prims da parcela</string>
     <string name="privacy_shield_redacted_notification_body">Oculto enquanto o Escudo de privacidade está ativo</string>
     <string name="privacy_shield_redacted_notification_title">Notificação privada</string>
     <string name="privacy_shield_screenshot_banner_body">O Escudo de privacidade está desativado. Ative-o para ocultar saldos, nomes de região e prévias de chat.</string>
@@ -723,6 +724,7 @@
     <string name="shell_update_retry">Tentar novamente</string>
     <string name="shell_update_skip_version">Pule esta versão.</string>
     <string name="shell_update_up_to_date">Você está na versão mais recente - v%1$s</string>
+    <string name="state_block_loading_progress_cd">Progresso de carregamento</string>
     <string name="system_dialog_experience_allow">Permitir</string>
     <string name="system_dialog_experience_allow_cd">Permitir experiência %1$s (Proprietário: %2$s)</string>
     <string name="system_dialog_experience_block">Bloquear</string>

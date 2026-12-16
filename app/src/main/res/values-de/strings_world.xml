@@ -200,6 +200,7 @@
     <string name="teleport_maturity_raise_and_retry">Einstufung erhöhen &amp; erneut versuchen</string>
     <string name="teleport_maturity_raising">Einstufung wird aktualisiert…</string>
     <string name="teleport_maturity_settings">Altersfreigabe-Einstellungen</string>
+    <string name="teleport_progress_cd">Teleport-Fortschritt</string>
     <string name="world_action_buy_linden">L$%1$d kaufen</string>
     <string name="world_action_derender_perm">Ausblenden (Dauerh.)</string>
     <string name="world_action_derender_temp">Ausblenden (Temp.)</string>

@@ -155,6 +155,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">Attivo — mantiene un blocco Wi-Fi a bassa latenza mentre sei connesso per ridurre disconnessioni in background</string>
     <string name="settings_background_keep_wifi_on_title">Mantieni Wi-Fi attivo durante la connessione</string>
     <string name="settings_brand_header_title">Impostazioni di Linkpoint</string>
+    <string name="settings_cache_bucket_usage_cd">Utilizzo cache %1$s</string>
     <string name="settings_cache_cached_grids_active_badge">Attivo</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">Questa operazione elimina i file memorizzati nella cache su disco per %1$s (%2$s). Il grid attivo e gli altri grid in cache rimangono intatti.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -168,6 +169,7 @@
     <string name="settings_cache_confirm_switch_root_action">Cambia ed elimina</string>
     <string name="settings_cache_confirm_switch_root_message">Spostare le cache in %1$s svuota i buffer di streaming attivi ed elimina la precedente directory radice della cache.</string>
     <string name="settings_cache_confirm_switch_root_title">Cambiare percorso cache ed eliminare il vecchio?</string>
+    <string name="settings_cache_grid_share_cd">Quota cache %1$s</string>
     <string name="settings_cache_limit_error_gb">Inserisci da 0,25 a 100 GB</string>
     <string name="settings_cache_limit_error_mb">Inserisci da 256 a 102400 MB</string>
     <string name="settings_cache_settings_apply">Applica</string>

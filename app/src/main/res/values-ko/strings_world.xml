@@ -198,6 +198,7 @@
     <string name="teleport_maturity_raise_and_retry">등급 올리고 다시 시도</string>
     <string name="teleport_maturity_raising">등급 업데이트 중…</string>
     <string name="teleport_maturity_settings">등급 설정</string>
+    <string name="teleport_progress_cd">텔레포트 진행률</string>
     <string name="world_action_buy_linden">L$%1$d 구매</string>
     <string name="world_action_derender_perm">렌더링 (Perm)</string>
     <string name="world_action_derender_temp">디어렌더 (Temp)</string>

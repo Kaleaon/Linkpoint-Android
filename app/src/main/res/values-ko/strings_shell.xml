@@ -233,6 +233,7 @@
     <string name="parcel_audio_stop">중지</string>
     <string name="parcel_audio_volume_label">Parcel 음악 볼륨</string>
     <string name="parcel_prim_usage_label">형 %1$s / %2$s</string>
+    <string name="parcel_prim_usage_meter_cd">파셀 프림 사용량</string>
     <string name="privacy_shield_redacted_notification_body">개인정보 보호 실드가 켜져 있는 동안 숨겨집니다</string>
     <string name="privacy_shield_redacted_notification_title">비공개 알림</string>
     <string name="privacy_shield_screenshot_banner_body">개인정보 보호 실드가 꺼져 있습니다. 켜면 잔액, 지역 이름, 채팅 미리보기가 가려집니다.</string>
@@ -703,6 +704,7 @@
     <string name="shell_update_retry">다시 시도</string>
     <string name="shell_update_skip_version">이 버전의 건너뛰기</string>
     <string name="shell_update_up_to_date">최신 버전에 있습니다 — v%1$s</string>
+    <string name="state_block_loading_progress_cd">로딩 진행률</string>
     <string name="system_dialog_experience_allow">허용</string>
     <string name="system_dialog_experience_allow_cd">경험 %1$s 허용 (소유자: %2$s)</string>
     <string name="system_dialog_experience_block">차단</string>

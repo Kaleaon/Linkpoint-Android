@@ -145,6 +145,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">アクティブ — バックグラウンドドロップを減らすためにログインしながら、低レイテンシのWi-Fiロックを保持</string>
     <string name="settings_background_keep_wifi_on_title">接続中にWi-Fi Awakeをキープ</string>
     <string name="settings_brand_header_title">Linkpoint設定</string>
+    <string name="settings_cache_bucket_usage_cd">%1$s のキャッシュ使用量</string>
     <string name="settings_cache_cached_grids_active_badge">使用中</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">%1$s（%2$s）のディスク上のキャッシュファイルを削除します。使用中のグリッドや他のグリッドのキャッシュは保持されます。</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -156,6 +157,7 @@
     <string name="settings_cache_confirm_switch_root_action">スイッチ&amp;ワイプ</string>
     <string name="settings_cache_confirm_switch_root_message">キャッシュを %1$s に移動すると、アクティブなストリーミングバッファをクリアし、以前のキャッシュルートディレクトリを削除します。</string>
     <string name="settings_cache_confirm_switch_root_title">スイッチキャッシュの場所とワイプ古いルート?</string>
+    <string name="settings_cache_grid_share_cd">%1$s のキャッシュ占有率</string>
     <string name="settings_cache_limit_error_gb">0.25 から 100 GB に入力して下さい</string>
     <string name="settings_cache_limit_error_mb">256 から 102400 メガバイト</string>
     <string name="settings_cache_settings_apply">申し込み</string>

@@ -238,6 +238,7 @@
     <string name="parcel_audio_stop">Stoppen</string>
     <string name="parcel_audio_volume_label">Paketmusikvolumen</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
+    <string name="parcel_prim_usage_meter_cd">Parzellen-Prim-Nutzung</string>
     <string name="privacy_shield_redacted_notification_body">Bei aktivem Datenschutzschild ausgeblendet</string>
     <string name="privacy_shield_redacted_notification_title">Private Benachrichtigung</string>
     <string name="privacy_shield_screenshot_banner_body">Der Datenschutzschild ist aus. Aktiviere ihn, um Guthaben, Regionsnamen und Chat-Vorschauen zu verbergen.</string>
@@ -713,6 +714,7 @@
     <string name="shell_update_retry">Erneut versuchen</string>
     <string name="shell_update_skip_version">Skip diese Version</string>
     <string name="shell_update_up_to_date">Sie sind auf der neuesten Version - v%1$s</string>
+    <string name="state_block_loading_progress_cd">Ladefortschritt</string>
     <string name="system_dialog_experience_allow">Zulassen</string>
     <string name="system_dialog_experience_allow_cd">Erlebnis %1$s zulassen (Eigentümer: %2$s)</string>
     <string name="system_dialog_experience_block">Blockieren</string>

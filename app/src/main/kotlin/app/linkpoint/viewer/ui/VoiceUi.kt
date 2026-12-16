@@ -1371,9 +1371,8 @@ private fun ParticipantMixerRow(
                         progress = participant.level.coerceIn(0f, 1f),
                         fillColor = if (participant.speaking) cs.primary else cs.outlineVariant,
                         height = 6.dp,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .semantics { contentDescription = levelDesc },
+                        contentDescription = levelDesc,
+                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
                 ThemedEntityIconButton(
