@@ -1443,6 +1443,7 @@ class ViewerHost(
         antiAliasingMode = antiAliasingMode.value,
         batterySaverEnabled = batterySaverEnabled.value,
         vsyncMode = vsyncMode.value,
+        frameRateCap = frameRateCap.value,
         renderEngineBackend = renderEngineBackend.value,
         filamentGraphicsApi = filamentGraphicsApi.value,
     )
