@@ -836,6 +836,7 @@
     <string name="world_quick_prefs_hover_text">호버 텍스트</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick 수평</string>
     <string name="world_quick_prefs_labels_section">라벨 및 이름표</string>
+    <string name="world_quick_prefs_presence_auto_response">자동 응답</string>
     <string name="world_quick_prefs_privacy_section">개인정보 보호</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">화면 녹화 중 자동으로 활성화됩니다</string>
     <string name="world_quick_prefs_privacy_shield_summary">L$ 잔액, 지역 이름, 이름표, 호버 텍스트, 알림 미리보기를 가립니다</string>

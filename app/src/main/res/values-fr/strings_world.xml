@@ -866,6 +866,7 @@
     <string name="world_quick_prefs_hover_text">Texte flottant</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
     <string name="world_quick_prefs_labels_section">Étiquettes et plaques de nom</string>
+    <string name="world_quick_prefs_presence_auto_response">Réponse automatique</string>
     <string name="world_quick_prefs_privacy_section">Confidentialité</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Actif automatiquement pendant l\'enregistrement d\'écran</string>
     <string name="world_quick_prefs_privacy_shield_summary">Masque le solde L$, le nom de région, les étiquettes, le texte flottant et les aperçus d\'alertes</string>

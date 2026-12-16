@@ -96,7 +96,9 @@ import app.linkpoint.core.tools.ParsedLandmarkAsset
 import app.linkpoint.core.tools.PresenceAutoReplyPolicy
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceInactivityTracker
+import app.linkpoint.core.tools.PresenceNoticeFormatter
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.tools.PresenceTransitionReason
 import app.linkpoint.core.tools.ResolvedFavoriteLandmark
 import app.linkpoint.core.tools.ResolvedFavoritesSnapshot
 import app.linkpoint.core.tools.ResolvedLandmark
@@ -431,6 +433,7 @@ class ViewerSession(
     maxRetainedConferenceChatSessions: Int = DeviceTierDefaults.forTier(deviceTier).maxRetainedConferenceChatSessions,
     maxTotalGroupAndConferenceChatEntries: Int = DeviceTierDefaults.forTier(deviceTier).maxTotalGroupAndConferenceChatEntries,
     logoutTimeoutMs: Long = 5_000L,
+    private val presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
 ) {
     @Volatile
     var deviceTier: DeviceTier = deviceTier
@@ -19260,7 +19263,7 @@ class ViewerSession(
         if (restoredStatus != null) {
             applyPresenceStatusTransition(
                 status = restoredStatus,
-                reason = "Presence automatically restored to Online",
+                reason = PresenceTransitionReason.AUTO_RESTORE_ONLINE,
             )
             syncPresenceInactivityMonitor()
         }
@@ -19276,7 +19279,7 @@ class ViewerSession(
         } ?: return false
         applyPresenceStatusTransition(
             status = nextStatus,
-            reason = "Presence automatically set to Away due to inactivity",
+            reason = PresenceTransitionReason.AUTO_AWAY_INACTIVITY,
         )
         syncPresenceInactivityMonitor()
         return true
@@ -19284,7 +19287,7 @@ class ViewerSession(
 
     private fun applyPresenceStatusTransition(
         status: PresenceStatus,
-        reason: String? = null,
+        reason: PresenceTransitionReason = PresenceTransitionReason.MANUAL,
     ) {
         val prev = _presenceConfig.value.status
         if (prev == status) return
@@ -19302,7 +19305,7 @@ class ViewerSession(
             if (anims.isNotEmpty()) sendAnimations(anims)
             sendAgentUpdate()
         }
-        system(reason ?: "Presence set to ${status.label}")
+        system(presenceNoticeFormatter.formatStatusTransition(status, reason))
     }
 
     private fun syncPresenceInactivityMonitor(resetActivityClock: Boolean = false) {
@@ -19342,7 +19345,7 @@ class ViewerSession(
             if (nextStatus != null) {
                 applyPresenceStatusTransition(
                     status = nextStatus,
-                    reason = "Presence automatically set to Away due to inactivity",
+                    reason = PresenceTransitionReason.AUTO_AWAY_INACTIVITY,
                 )
                 return@launch
             }
@@ -19387,8 +19390,8 @@ class ViewerSession(
                     nextId(),
                     ChatKind.IM,
                     from,
-                    selfName ?: "You",
-                    "[Auto-Reply · ${decision.mode.label}] ${decision.message}",
+                    selfName ?: presenceNoticeFormatter.fallbackSelfSenderName(),
+                    presenceNoticeFormatter.formatAutoReplyEcho(decision),
                     1,
                     m.sessionId,
                     true,
@@ -29311,7 +29314,7 @@ class ViewerSession(
             if (bgAway != null) {
                 applyPresenceStatusTransition(
                     status = bgAway,
-                    reason = "Presence automatically set to Away while backgrounded",
+                    reason = PresenceTransitionReason.AUTO_AWAY_BACKGROUND,
                 )
             }
             syncPresenceInactivityMonitor()

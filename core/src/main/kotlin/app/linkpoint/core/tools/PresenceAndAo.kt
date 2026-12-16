@@ -157,6 +157,52 @@ data class PresenceAutoReplyDecision(
     val message: String,
 )
 
+/** Typed reason for a resident presence status transition emitted by [ViewerSession]. */
+enum class PresenceTransitionReason {
+    MANUAL,
+    AUTO_AWAY_INACTIVITY,
+    AUTO_AWAY_BACKGROUND,
+    AUTO_RESTORE_ONLINE,
+}
+
+/**
+ * Pure-JVM formatter interface for user-facing presence transition notices and IM auto-reply
+ * local echoes. The Android `app/` layer binds a localized implementation backed by string
+ * resources while headless JVM tests fall back to [Default].
+ */
+interface PresenceNoticeFormatter {
+    fun formatStatusTransition(
+        status: PresenceStatus,
+        reason: PresenceTransitionReason,
+    ): String
+
+    fun formatAutoReplyEcho(decision: PresenceAutoReplyDecision): String
+
+    fun fallbackSelfSenderName(): String
+
+    object Default : PresenceNoticeFormatter {
+        override fun formatStatusTransition(
+            status: PresenceStatus,
+            reason: PresenceTransitionReason,
+        ): String = when (reason) {
+            PresenceTransitionReason.MANUAL -> "Presence set to ${status.label}"
+
+            PresenceTransitionReason.AUTO_AWAY_INACTIVITY ->
+                "Presence automatically set to Away due to inactivity"
+
+            PresenceTransitionReason.AUTO_AWAY_BACKGROUND ->
+                "Presence automatically set to Away while backgrounded"
+
+            PresenceTransitionReason.AUTO_RESTORE_ONLINE ->
+                "Presence automatically restored to Online"
+        }
+
+        override fun formatAutoReplyEcho(decision: PresenceAutoReplyDecision): String = "[Auto-Reply · ${decision.mode.label}] ${decision.message}"
+
+        override fun fallbackSelfSenderName(): String = "You"
+    }
+}
+
 /**
  * Pure, JVM-testable loop-safe IM auto-responder rate limiter.
  * Sends at most one auto-response per unique sender within [cooldownMs] (default 10 minutes),

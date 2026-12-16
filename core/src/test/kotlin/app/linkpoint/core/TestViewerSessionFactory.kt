@@ -4,6 +4,7 @@ import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.tools.PresenceNoticeFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 
@@ -34,6 +35,7 @@ internal fun createTestViewerSession(
     logoutTimeoutMs: Long = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
     udpLinkReplyTimeoutMs: Long = DEFAULT_TEST_UDP_LINK_REPLY_TIMEOUT_MS,
     udpFolderFetchTimeoutMs: Long = DEFAULT_TEST_UDP_FOLDER_FETCH_TIMEOUT_MS,
+    presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
 ): ViewerSession {
     require(udpLinkReplyTimeoutMs > 0L) { "udpLinkReplyTimeoutMs must be positive" }
     require(udpFolderFetchTimeoutMs > 0L) { "udpFolderFetchTimeoutMs must be positive" }
@@ -54,6 +56,7 @@ internal fun createTestViewerSession(
         endpointPolicy = endpointPolicy,
         settleDelay = settleDelay,
         logoutTimeoutMs = logoutTimeoutMs,
+        presenceNoticeFormatter = presenceNoticeFormatter,
     ).apply {
         this.udpLinkReplyTimeoutMs = udpLinkReplyTimeoutMs
         this.udpFolderFetchTimeoutMs = udpFolderFetchTimeoutMs

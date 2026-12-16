@@ -88,6 +88,7 @@ import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
@@ -167,6 +168,7 @@ fun PresenceStatusChip(
         )
     }
 
+    val statusLabel = presence.status.localizedLabel()
     Surface(
         shape = shape,
         color = container,
@@ -177,7 +179,7 @@ fun PresenceStatusChip(
             .clip(shape)
             .clickable(
                 role = Role.Button,
-                onClickLabel = "Presence status ${presence.status.label}. Tap to change.",
+                onClickLabel = stringResource(R.string.social_presence_status_chip_action, statusLabel),
                 onClick = onClick,
             ).testTag("presence_status_chip"),
     ) {
@@ -193,7 +195,7 @@ fun PresenceStatusChip(
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = presence.status.label,
+                text = statusLabel,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = content,
@@ -299,7 +301,7 @@ fun PresenceSettingsDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ThemedSectionTitle("Current Status")
+            ThemedSectionTitle(stringResource(R.string.social_presence_current_status_section))
             FlowRow(
                 modifier =
                 Modifier
@@ -310,7 +312,7 @@ fun PresenceSettingsDialog(
             ) {
                 PresenceStatus.entries.forEach { st ->
                     ThemedHudChip(
-                        label = st.label,
+                        label = st.localizedLabel(),
                         icon = st.icon(),
                         selected = presence.status == st,
                         role = Role.RadioButton,
@@ -347,21 +349,21 @@ fun PresenceSettingsDialog(
                     .testTag("presence_busy_message_input"),
             )
             ThemedSwitchRow(
-                title = "Auto-decline teleports when Busy",
-                summary = "Automatically refuses incoming teleport offers while Busy",
+                title = stringResource(R.string.social_presence_busy_decline_tp_title),
+                summary = stringResource(R.string.social_presence_busy_decline_tp_summary),
                 checked = autoDeclineTp,
                 onCheckedChange = { autoDeclineTp = it },
                 modifier = Modifier.testTag("presence_busy_decline_tp_switch"),
             )
             ThemedSwitchRow(
-                title = "Auto-decline inventory offers when Busy",
-                summary = "Automatically refuses live inventory offers while Busy",
+                title = stringResource(R.string.social_presence_busy_decline_inventory_title),
+                summary = stringResource(R.string.social_presence_busy_decline_inventory_summary),
                 checked = autoDeclineInventory,
                 onCheckedChange = { autoDeclineInventory = it },
                 modifier = Modifier.testTag("presence_busy_decline_inventory_switch"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle("Auto-Away on Inactivity")
+            ThemedSectionTitle(stringResource(R.string.social_presence_auto_away_section))
             FlowRow(
                 modifier =
                 Modifier
@@ -371,7 +373,11 @@ fun PresenceSettingsDialog(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 PresenceConfig.AUTO_AWAY_TIMEOUT_PRESETS_SECONDS.forEach { seconds ->
-                    val label = if (seconds == 0) "Off" else "${seconds / 60}m"
+                    val label = if (seconds == 0) {
+                        stringResource(R.string.social_presence_auto_away_off)
+                    } else {
+                        stringResource(R.string.social_presence_auto_away_minutes, seconds / 60)
+                    }
                     ThemedHudChip(
                         label = label,
                         icon = Icons.Filled.Schedule,
@@ -383,17 +389,17 @@ fun PresenceSettingsDialog(
                 }
             }
             ThemedSwitchRow(
-                title = "Auto-away when app is backgrounded",
-                summary = "Immediately mark Away when switching apps and restore Online on return",
+                title = stringResource(R.string.social_presence_auto_away_background_title),
+                summary = stringResource(R.string.social_presence_auto_away_background_summary),
                 checked = autoAwayOnBackground,
                 onCheckedChange = { autoAwayOnBackground = it },
                 modifier = Modifier.testTag("presence_auto_away_background_switch"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle("Granular IM Auto-Response")
+            ThemedSectionTitle(stringResource(R.string.social_presence_granular_auto_response_section))
             ThemedSwitchRow(
-                title = "Standalone Auto-Response",
-                summary = "Reply automatically to live IMs while staying Online",
+                title = stringResource(R.string.social_presence_standalone_auto_response_title),
+                summary = stringResource(R.string.social_presence_standalone_auto_response_summary),
                 checked = autoResponseEnabled,
                 onCheckedChange = { autoResponseEnabled = it },
                 modifier = Modifier.testTag("presence_auto_response_switch"),
@@ -402,7 +408,7 @@ fun PresenceSettingsDialog(
                 ThemedTextField(
                     value = autoResponseDraft,
                     onValueChange = { autoResponseDraft = it },
-                    label = { Text("Standalone auto-reply") },
+                    label = { Text(stringResource(R.string.social_presence_standalone_auto_reply_label)) },
                     maxLines = 3,
                     modifier =
                     Modifier
@@ -412,8 +418,8 @@ fun PresenceSettingsDialog(
                 )
             }
             ThemedSwitchRow(
-                title = "Auto-Response to Non-Friends",
-                summary = "Reply automatically to live IMs from residents not on your friends list",
+                title = stringResource(R.string.social_presence_non_friends_auto_response_title),
+                summary = stringResource(R.string.social_presence_non_friends_auto_response_summary),
                 checked = autoResponseNonFriendsEnabled,
                 onCheckedChange = { autoResponseNonFriendsEnabled = it },
                 modifier = Modifier.testTag("presence_auto_response_non_friends_switch"),
@@ -422,7 +428,7 @@ fun PresenceSettingsDialog(
                 ThemedTextField(
                     value = autoResponseNonFriendsDraft,
                     onValueChange = { autoResponseNonFriendsDraft = it },
-                    label = { Text("Non-friend auto-reply") },
+                    label = { Text(stringResource(R.string.social_presence_non_friends_auto_reply_label)) },
                     maxLines = 3,
                     modifier =
                     Modifier
@@ -432,8 +438,8 @@ fun PresenceSettingsDialog(
                 )
             }
             ThemedSwitchRow(
-                title = "Auto-Response to Muted Residents",
-                summary = "Send an auto-reply to live IMs from muted residents while keeping messages hidden",
+                title = stringResource(R.string.social_presence_muted_auto_response_title),
+                summary = stringResource(R.string.social_presence_muted_auto_response_summary),
                 checked = autoResponseMutedEnabled,
                 onCheckedChange = { autoResponseMutedEnabled = it },
                 modifier = Modifier.testTag("presence_auto_response_muted_switch"),
@@ -442,7 +448,7 @@ fun PresenceSettingsDialog(
                 ThemedTextField(
                     value = autoResponseMutedDraft,
                     onValueChange = { autoResponseMutedDraft = it },
-                    label = { Text("Muted resident auto-reply") },
+                    label = { Text(stringResource(R.string.social_presence_muted_auto_reply_label)) },
                     maxLines = 3,
                     modifier =
                     Modifier
@@ -1050,7 +1056,7 @@ fun AltAccountSwitcherDialog(
             ) {
                 PresenceStatus.entries.forEach { st ->
                     ThemedHudChip(
-                        label = st.label,
+                        label = st.localizedLabel(),
                         icon = st.icon(),
                         selected = presence.status == st,
                         role = Role.RadioButton,

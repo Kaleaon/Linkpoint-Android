@@ -35,10 +35,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
+import java.util.Locale
 
 /**
  * Non-blocking, pointer-transparent CRT phosphor scanline and subtle vignette overlay
@@ -304,7 +306,7 @@ internal fun PipBoyConsoleShell(
                                     modifier = Modifier.weight(1f),
                                 )
                                 PipBoyLinkGaugeCell(
-                                    statusLabel = presence.status.label.uppercase(),
+                                    statusLabel = presence.status.localizedLabel().uppercase(Locale.getDefault()),
                                     modifier = Modifier.weight(1.15f),
                                 )
                                 PipBoyTelemetryCell(

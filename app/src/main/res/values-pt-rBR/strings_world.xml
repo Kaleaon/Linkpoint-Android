@@ -866,6 +866,7 @@
     <string name="world_quick_prefs_hover_text">Texto flutuante</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
     <string name="world_quick_prefs_labels_section">Rótulos e placas de nome</string>
+    <string name="world_quick_prefs_presence_auto_response">Resposta automática</string>
     <string name="world_quick_prefs_privacy_section">Privacidade</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Ativo automaticamente durante a gravação de tela</string>
     <string name="world_quick_prefs_privacy_shield_summary">Oculta saldo L$, nome da região, etiquetas, texto flutuante e prévias de alertas</string>

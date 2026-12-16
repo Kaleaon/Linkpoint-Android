@@ -836,6 +836,7 @@
     <string name="world_quick_prefs_hover_text">ホバーテキスト</string>
     <string name="world_quick_prefs_joystick_horizontal_section">ジョイスティック 横</string>
     <string name="world_quick_prefs_labels_section">ラベルとネームプレート</string>
+    <string name="world_quick_prefs_presence_auto_response">自動応答</string>
     <string name="world_quick_prefs_privacy_section">プライバシー</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">画面録画中は自動的に有効になります</string>
     <string name="world_quick_prefs_privacy_shield_summary">L$残高・地域名・ネームプレート・ホバーテキスト・通知プレビューを隠します</string>

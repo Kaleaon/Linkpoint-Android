@@ -852,6 +852,7 @@
     <string name="world_quick_prefs_hover_text">Hover Text</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick Horizontal</string>
     <string name="world_quick_prefs_labels_section">Labels &amp; Nameplates</string>
+    <string name="world_quick_prefs_presence_auto_response">Auto-Response</string>
     <string name="world_quick_prefs_privacy_section">Privacy</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Active automatically while screen recording</string>
     <string name="world_quick_prefs_privacy_shield_summary">Mask L$ balance, region title, nameplates, hover text, and alert previews</string>

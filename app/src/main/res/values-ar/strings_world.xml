@@ -911,6 +911,7 @@
     <string name="world_quick_prefs_hover_text">النص العائم</string>
     <string name="world_quick_prefs_joystick_horizontal_section">عصا التحكم الأفقية</string>
     <string name="world_quick_prefs_labels_section">التسميات ولوحات الأسماء</string>
+    <string name="world_quick_prefs_presence_auto_response">الرد التلقائي</string>
     <string name="world_quick_prefs_privacy_section">الخصوصية</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">نشط تلقائياً أثناء تسجيل الشاشة</string>
     <string name="world_quick_prefs_privacy_shield_summary">إخفاء رصيد L$ واسم المنطقة وبطاقات الأسماء والنص العائم ومعاينات التنبيهات</string>
