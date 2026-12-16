@@ -236,6 +236,11 @@
     <string name="report_abuse_title">Пожаловаться на нарушение</string>
     <string name="service_action_mute_audio">Отключить звук мира</string>
     <string name="service_action_unmute_audio">Включить звук мира</string>
+    <string name="service_live_update_chip_teleport">ТП…</string>
+    <string name="service_live_update_chip_voice">Голос</string>
+    <string name="service_live_update_chip_voice_connecting">Голос…</string>
+    <string name="service_live_update_chip_voice_listen_only">Слушать</string>
+    <string name="service_live_update_chip_voice_muted">Заглуш.</string>
     <string name="service_status_audio_muted">Звук мира отключён</string>
     <string name="service_status_connected">Подключено</string>
     <string name="service_status_connecting_grid">Подключение к гриду…</string>
