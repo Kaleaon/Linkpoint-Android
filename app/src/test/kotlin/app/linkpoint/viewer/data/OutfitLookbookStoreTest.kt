@@ -172,4 +172,81 @@ class OutfitLookbookStoreTest {
         assertEquals(1, store.clearGrid(gridCacheKey))
         assertFalse(store.hasThumbnail(customScope, outfit2))
     }
+
+    @Test
+    fun outfitMetadataIndexPersistsIsolatesAndSortsPinnedFirstOffline() {
+        val accountA = prefs.canonicalAccountScope(Grid.AGNI.key, "Dana Resident")
+        val accountB = prefs.canonicalAccountScope(Grid.AGNI.key, "Evan Resident")
+        val pinnedId = UUID.randomUUID()
+        val unpinnedId = UUID.randomUUID()
+        val thumbOnlyId = UUID.randomUUID()
+
+        store.saveOutfitMetadata(
+            accountA,
+            listOf(
+                CachedOutfitMetadata(folderId = unpinnedId, name = "Alpha | Casual", itemCount = 12),
+                CachedOutfitMetadata(folderId = pinnedId, name = "Zeta Evening", itemCount = 7),
+            ),
+        )
+        val _ = store.setPinned(accountA, pinnedId, true)
+        val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        try {
+            assertTrue(store.saveThumbnail(accountA, thumbOnlyId, bmp))
+        } finally {
+            bmp.recycle()
+        }
+
+        assertTrue(store.hasAnyOfflineOutfits(accountA))
+        assertFalse(store.hasAnyOfflineOutfits(accountB))
+        assertTrue(store.loadOutfitMetadata(accountB).isEmpty())
+
+        val offlineA = store.loadOfflineOutfits(accountA)
+        assertEquals(3, offlineA.size)
+        assertEquals(pinnedId, offlineA[0].folderId)
+        assertTrue(offlineA[0].isPinned)
+        assertEquals("Zeta Evening", offlineA[0].name)
+        assertEquals(7, offlineA[0].itemCount)
+
+        val thumbOnlyEntry = offlineA.first { it.folderId == thumbOnlyId }
+        assertNull(thumbOnlyEntry.name)
+        assertTrue(thumbOnlyEntry.hasThumbnail)
+
+        val unpinnedEntry = offlineA.first { it.folderId == unpinnedId }
+        assertEquals("Alpha | Casual", unpinnedEntry.name)
+        assertEquals(12, unpinnedEntry.itemCount)
+
+        val _ = store.deleteOutfit(accountA, pinnedId)
+        assertFalse(store.loadOutfitMetadata(accountA).any { it.folderId == pinnedId })
+    }
+
+    @Test
+    fun outfitMetadataIndexCleanedUpOnSavedAccountAndCustomGridRemoval() {
+        val customGrid = Grid(
+            key = "custom_meta_grid",
+            label = "Meta Grid",
+            loginUrl = "https://meta.example.test/login",
+        )
+        val _ = prefs.addCustomGrid(customGrid)
+        val agniScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Meta Agni")
+        val customScope = prefs.canonicalAccountScope(customGrid.key, "Meta Custom")
+        val outfitA = UUID.randomUUID()
+        val outfitB = UUID.randomUUID()
+
+        val _ = prefs.upsertSavedAccount(
+            SavedAccountProfile(
+                gridKey = Grid.AGNI.key,
+                gridLabel = Grid.AGNI.label,
+                residentName = "Meta Agni",
+            ),
+        )
+        store.saveOutfitMetadata(agniScope, listOf(CachedOutfitMetadata(outfitA, "Agni Look", 5)))
+        store.saveOutfitMetadata(customScope, listOf(CachedOutfitMetadata(outfitB, "Custom Look", 3)))
+
+        val _ = prefs.removeSavedAccount(Grid.AGNI.key, "Meta Agni")
+        assertTrue(store.loadOutfitMetadata(agniScope).isEmpty())
+        assertEquals(1, store.loadOutfitMetadata(customScope).size)
+
+        val _ = prefs.removeCustomGrid(customGrid.key)
+        assertTrue(store.loadOutfitMetadata(customScope).isEmpty())
+    }
 }

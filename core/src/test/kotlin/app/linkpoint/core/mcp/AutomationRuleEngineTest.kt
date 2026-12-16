@@ -260,6 +260,92 @@ class AutomationRuleEngineTest {
     }
 
     @Test
+    fun `outfitStep includes optional folderUuid and round-trips through storage codec`() {
+        val folderId = "11111111-2222-3333-4444-555555555555"
+        val pickedStep = AutomationStepBuilders.outfitStep("Club Neon", folderUuid = folderId)
+        val manualStep = AutomationStepBuilders.outfitStep("Casual")
+
+        assertEquals("wear_or_detach_inventory", pickedStep.toolName)
+        assertEquals(folderId, with(AutomationStorageCodec) { pickedStep.stringArg("folderUuid") })
+        assertEquals("Club Neon", with(AutomationStorageCodec) { pickedStep.stringArg("query") })
+        assertEquals("", with(AutomationStorageCodec) { manualStep.stringArg("folderUuid") })
+        assertEquals("Casual", with(AutomationStorageCodec) { manualStep.stringArg("query") })
+
+        val routine = QuickRoutine(
+            id = "outfit_roundtrip",
+            name = "Outfit Roundtrip",
+            summary = "Test",
+            icon = QuickRoutineIcon.CHECKROOM,
+            steps = listOf(pickedStep, manualStep),
+            isBuiltIn = false,
+        )
+        val decoded = AutomationStorageCodec.decodeCustomRoutines(
+            AutomationStorageCodec.encodeCustomRoutines(listOf(routine)),
+        )
+        assertEquals(1, decoded.size)
+        assertEquals(folderId, with(AutomationStorageCodec) { decoded[0].steps[0].stringArg("folderUuid") })
+        assertEquals("Club Neon", with(AutomationStorageCodec) { decoded[0].steps[0].stringArg("query") })
+    }
+
+    @Test
+    fun `teleportHomeStep uses teleport_history_action home and is blocked by arrival loop guard`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+
+        val homeStep = AutomationStepBuilders.teleportHomeStep()
+        assertEquals("teleport_history_action", homeStep.toolName)
+        assertEquals("home", with(AutomationStorageCodec) { homeStep.stringArg("action") })
+        assertTrue(AutomationStepBuilders.isTeleportHomeStep(homeStep))
+        assertTrue(QuickRoutineRunner.isToolAllowedInRoutine(homeStep.toolName))
+
+        val homeRoutine = QuickRoutine(
+            id = "go_home",
+            name = "Go Home",
+            summary = "Teleport home",
+            icon = QuickRoutineIcon.PLACE,
+            steps = listOf(homeStep),
+            isBuiltIn = false,
+        )
+        assertTrue(AutomationStepBuilders.containsTeleportStep(homeRoutine))
+        assertFalse(AutomationStepBuilders.isRoutineSafeForTrigger(homeRoutine, AutomationTriggerType.REGION_ENTER))
+        assertFalse(AutomationStepBuilders.isRoutineSafeForTrigger(homeRoutine, AutomationTriggerType.PARCEL_ENTER))
+        assertTrue(AutomationStepBuilders.isRoutineSafeForTrigger(homeRoutine, AutomationTriggerType.APP_BACKGROUND))
+
+        // Running manually succeeds and dispatches teleport_history_action(action="home").
+        val status = runner.run(homeRoutine)
+        assertTrue(status is QuickRoutineStatus.Completed)
+        assertEquals(1, bridge.calls.size)
+        assertEquals("teleport_history_action", bridge.calls[0].first)
+        assertEquals("home", bridge.calls[0].second["action"]?.toString()?.trim('"'))
+
+        // Binding to REGION_ENTER is blocked by loop guard.
+        bridge.calls.clear()
+        val regionRule = AutomationRule(
+            id = "rule_home_loop",
+            name = "Home Loop",
+            routineId = homeRoutine.id,
+            triggerType = AutomationTriggerType.REGION_ENTER,
+            matchValue = "Ahern",
+            enabled = true,
+            debounceMs = 0L,
+        )
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { listOf(regionRule) },
+            routinesProvider = { listOf(homeRoutine) },
+        )
+        engine.onContextChanged(AutomationContextSnapshot(regionName = "Start", regionHandle = 1L))
+        engine.onContextChanged(AutomationContextSnapshot(regionName = "Ahern", regionHandle = 2L))
+        delay(80L)
+        assertTrue("Home teleport routine must be blocked on REGION_ENTER", bridge.calls.isEmpty())
+        scope.cancel()
+    }
+
+    @Test
     fun `emergency kill switch cancels pending debounced triggers and suppresses automatic rules until reset`() = runBlocking {
         val policy = McpPolicyController()
         val bridge = RecordingBridge()

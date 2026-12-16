@@ -53,9 +53,9 @@ class AsyncMaterialPreloadAndStagedInitTest {
     """.trimIndent()
 
     @Test
-    fun `material catalog partitions 14 core and 4 optional materials without overlap`() {
+    fun `material catalog partitions 14 core and 5 optional materials without overlap`() {
         assertEquals(14, Materials.CORE_MATERIAL_NAMES.size)
-        assertEquals(4, Materials.OPTIONAL_MATERIAL_NAMES.size)
+        assertEquals(5, Materials.OPTIONAL_MATERIAL_NAMES.size)
         val overlap = Materials.CORE_MATERIAL_NAMES.intersect(Materials.OPTIONAL_MATERIAL_NAMES.toSet())
         assertTrue("Core and optional material lists must be disjoint: $overlap", overlap.isEmpty())
         assertTrue("Core materials must include prim_lit_blend", "prim_lit_blend" in Materials.CORE_MATERIAL_NAMES)
@@ -65,6 +65,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 "aurora_sky",
                 "god_rays",
                 "weather_precip",
+                "probe_ggx_prefilter",
             ),
             Materials.OPTIONAL_MATERIAL_NAMES.toSet(),
         )
@@ -586,7 +587,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
             assertEquals("Unlit skinned prim $unlitSkinnedName must omit unused bits", 0, mask and alwaysUnusedBits)
         }
 
-        for (domeName in listOf("sky", "clouds", "stars", "aurora_sky", "god_rays", "water", "underwater")) {
+        for (domeName in listOf("sky", "clouds", "stars", "aurora_sky", "god_rays", "water", "underwater", "probe_ggx_prefilter")) {
             val mask = MaterialVariantWarmupCoordinator.variantMaskFor(domeName, ssrEnabled = true)
             assertEquals("Unlit dome/self-scattering material $domeName must use base mask 0", 0, mask)
         }

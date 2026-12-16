@@ -774,4 +774,49 @@ class SettingsBackupAndResetTest {
         val legacyParsed = SettingsBackupCodec.decode(legacyJson)
         assertTrue("Legacy backup with unscoped keys must decode cleanly, got $legacyParsed", legacyParsed is SettingsBackupParseResult.Success)
     }
+
+    @Test
+    fun presenceAutoAwayAndAutoResponseSettingsSurviveBackupAndRestore() {
+        val sourceSp = BackupTestSharedPreferences()
+        val sourcePrefs = Prefs(sourceSp)
+        sourcePrefs.awayMessage = "Custom away note"
+        sourcePrefs.busyMessage = "Custom busy note"
+        sourcePrefs.busyAutoDeclineTp = false
+        sourcePrefs.busyAutoDeclineInventory = false
+        sourcePrefs.autoAwayTimeoutSeconds = 600
+        sourcePrefs.autoAwayOnBackground = true
+        sourcePrefs.autoResponseEnabled = true
+        sourcePrefs.autoResponseMessage = "Custom standalone reply"
+        sourcePrefs.autoResponseNonFriendsEnabled = true
+        sourcePrefs.autoResponseNonFriendsMessage = "Custom non-friend reply"
+        sourcePrefs.autoResponseMutedEnabled = true
+        sourcePrefs.autoResponseMutedMessage = "Custom muted reply"
+
+        val exported = sourcePrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.SOCIAL_AO),
+            now = Instant.parse("2026-12-16T12:00:00Z"),
+        )
+        val json = SettingsBackupCodec.encode(exported)
+        val parsed = SettingsBackupCodec.decode(json)
+        assertTrue("Expected valid backup parse, got $parsed", parsed is SettingsBackupParseResult.Success)
+        val decoded = (parsed as SettingsBackupParseResult.Success).document
+
+        val targetSp = BackupTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        val _ = targetPrefs.importSettingsBackup(decoded, setOf(SettingsCategory.SOCIAL_AO))
+
+        assertEquals("Custom away note", targetPrefs.awayMessage)
+        assertEquals("Custom busy note", targetPrefs.busyMessage)
+        assertFalse(targetPrefs.busyAutoDeclineTp)
+        assertFalse(targetPrefs.busyAutoDeclineInventory)
+        assertEquals(600, targetPrefs.autoAwayTimeoutSeconds)
+        assertTrue(targetPrefs.autoAwayOnBackground)
+        assertTrue(targetPrefs.autoResponseEnabled)
+        assertEquals("Custom standalone reply", targetPrefs.autoResponseMessage)
+        assertTrue(targetPrefs.autoResponseNonFriendsEnabled)
+        assertEquals("Custom non-friend reply", targetPrefs.autoResponseNonFriendsMessage)
+        assertTrue(targetPrefs.autoResponseMutedEnabled)
+        assertEquals("Custom muted reply", targetPrefs.autoResponseMutedMessage)
+    }
 }

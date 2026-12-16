@@ -5,6 +5,8 @@ import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
+import app.linkpoint.core.model.ExperiencePermissionPrompt
+import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationCategory
@@ -53,6 +55,7 @@ class ForegroundAlertRouterTest {
         initialPaymentNotices: List<PaymentNotice> = emptyList(),
         initialGroupNotices: List<GroupNotice> = emptyList(),
         initialMcpPendingApprovals: List<McpPendingApproval> = emptyList(),
+        initialExperiencePermissions: List<ExperiencePermissionPrompt> = emptyList(),
         val policy: UiSoundPolicy? = null,
         val settings: MutableStateFlow<AudioSettings> = MutableStateFlow(AudioSettings(uiSoundsOn = true)),
         val doNotDisturb: MutableStateFlow<Boolean> = MutableStateFlow(false),
@@ -70,6 +73,7 @@ class ForegroundAlertRouterTest {
         val paymentNotices = MutableStateFlow(initialPaymentNotices)
         val groupNotices = MutableStateFlow(initialGroupNotices)
         val mcpPendingApprovals = MutableStateFlow(initialMcpPendingApprovals)
+        val experiencePermissions = MutableStateFlow(initialExperiencePermissions)
         val scriptTeleportRequests = MutableSharedFlow<ScriptTeleportRequestEvent>(extraBufferCapacity = 8)
         val played = mutableListOf<SoundCall>()
         val playedChannels = mutableListOf<AlertBackgroundChannel?>()
@@ -104,6 +108,7 @@ class ForegroundAlertRouterTest {
             isGroupMuted = isGroupMuted,
             mcpPendingApprovals = mcpPendingApprovals,
             isMcpApprovalsEnabled = isMcpApprovalsEnabled,
+            experiencePermissions = experiencePermissions,
         )
     }
 
@@ -763,5 +768,82 @@ class ForegroundAlertRouterTest {
         runCurrent()
         assertEquals(2, fixture.played.size)
         assertEquals(AlertBackgroundChannel.MCP_APPROVALS, fixture.playedChannels.last())
+    }
+
+    @Test
+    fun `experience permissions suppress initial replay, deduplicate metadata enrichment, and re-alert after dismissal`() = runTest {
+        val initialExpId = UUID.randomUUID()
+        val initialObjectId = UUID.randomUUID()
+        val liveExpId = UUID.randomUUID()
+        val liveObjectId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+
+        val initialPrompt = ExperiencePermissionPrompt(
+            experienceId = initialExpId,
+            objectId = initialObjectId,
+            objectName = "Existing Portal",
+            receivedAt = 1_000L,
+        )
+        val fixture = RouterFixture(
+            scope = this,
+            initialExperiencePermissions = listOf(initialPrompt),
+        )
+        fixture.router.start()
+        runCurrent()
+
+        // Initial StateFlow emission must not chime.
+        assertTrue("Initial replayed experience permission must not chime", fixture.played.isEmpty())
+
+        // Metadata enrichment on an already-active experienceId must not chime.
+        val enrichedInitial = initialPrompt.copy(
+            experienceName = "Existing Hub Experience",
+            ownerId = ownerId,
+            ownerName = "Governor Linden",
+            summary = ExperienceSummary(
+                experienceId = initialExpId,
+                name = "Existing Hub Experience",
+                ownerId = ownerId,
+                ownerName = "Governor Linden",
+            ),
+        )
+        fixture.experiencePermissions.value = listOf(enrichedInitial)
+        runCurrent()
+        assertTrue("Enriching an already-active experience prompt must not chime", fixture.played.isEmpty())
+
+        // A newly arriving experience permission chimes once on WORLD_ALERTS.
+        val livePrompt = ExperiencePermissionPrompt(
+            experienceId = liveExpId,
+            objectId = liveObjectId,
+            objectName = "Welcome Gate",
+            receivedAt = 2_000L,
+        )
+        fixture.experiencePermissions.value = listOf(enrichedInitial, livePrompt)
+        runCurrent()
+        assertEquals(listOf(SoundCall(UiSoundEffect.ALERT, liveObjectId, true)), fixture.played)
+        assertEquals(listOf(AlertBackgroundChannel.WORLD_ALERTS), fixture.playedChannels)
+
+        // Enriching the live prompt (GetExperienceInfo / owner name backfill) must not replay audio.
+        val enrichedLive = livePrompt.copy(
+            experienceName = "Welcome Hub",
+            ownerId = ownerId,
+            ownerName = "Aria Linden",
+            summary = ExperienceSummary(
+                experienceId = liveExpId,
+                name = "Welcome Hub",
+                ownerId = ownerId,
+                ownerName = "Aria Linden",
+            ),
+        )
+        fixture.experiencePermissions.value = listOf(enrichedInitial, enrichedLive)
+        runCurrent()
+        assertEquals(1, fixture.played.size)
+
+        // Dismissing all prompts and receiving the same experienceId again chimes once more.
+        fixture.experiencePermissions.value = emptyList()
+        runCurrent()
+        fixture.experiencePermissions.value = listOf(livePrompt.copy(receivedAt = 3_000L))
+        runCurrent()
+        assertEquals(2, fixture.played.size)
+        assertEquals(AlertBackgroundChannel.WORLD_ALERTS, fixture.playedChannels.last())
     }
 }

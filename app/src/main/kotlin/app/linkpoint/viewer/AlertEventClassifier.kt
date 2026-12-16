@@ -4,6 +4,7 @@ import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
+import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationKind
@@ -208,6 +209,14 @@ object AlertEventClassifier {
         } else {
             UiSoundCooldownBucket.ALERT
         },
+    )
+
+    fun classifyExperiencePermission(prompt: ExperiencePermissionPrompt): AlertClassification = AlertClassification(
+        soundEffect = UiSoundEffect.ALERT,
+        backgroundChannel = AlertBackgroundChannel.WORLD_ALERTS,
+        senderId = prompt.objectId ?: prompt.ownerId,
+        priority = AlertPriority.HIGH,
+        cooldownBucket = UiSoundCooldownBucket.ALERT,
     )
 
     fun classifyScriptTeleportRequest(request: ScriptTeleportRequestEvent): AlertClassification = AlertClassification(

@@ -1,16 +1,23 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +27,7 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.GroupAccountDetailEntry
 import app.linkpoint.core.model.GroupAccountDetails
@@ -28,6 +36,7 @@ import app.linkpoint.core.model.GroupAccountTransaction
 import app.linkpoint.core.model.GroupAccountTransactions
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
+import app.linkpoint.core.model.GroupContributionResult
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.viewer.SubViewEntry
@@ -89,7 +98,7 @@ class GroupLandAndMoneyTabRobolectricTest {
                         activeSubView = GroupAccountingSubView.PLANNING,
                         onSelectSubView = {},
                         onSelectInterval = {},
-                        onApplyContribution = { true },
+                        onApplyContribution = { GroupContributionResult.Submitted },
                         onTeleportToParcel = {},
                         onRefreshParcels = {},
                         onRefreshAccounting = {},
@@ -131,7 +140,7 @@ class GroupLandAndMoneyTabRobolectricTest {
                     onSelectInterval = {},
                     onApplyContribution = { amount ->
                         submittedAmount = amount
-                        true
+                        GroupContributionResult.Submitted
                     },
                     onTeleportToParcel = {},
                     onRefreshParcels = {},
@@ -204,7 +213,7 @@ class GroupLandAndMoneyTabRobolectricTest {
                     activeSubView = GroupAccountingSubView.PLANNING,
                     onSelectSubView = {},
                     onSelectInterval = {},
-                    onApplyContribution = { true },
+                    onApplyContribution = { GroupContributionResult.Submitted },
                     onTeleportToParcel = { teleportedParcel = it },
                     onRefreshParcels = {},
                     onRefreshAccounting = {},
@@ -225,7 +234,8 @@ class GroupLandAndMoneyTabRobolectricTest {
     }
 
     @Test
-    fun unloadedValuesRenderEmDashFallbacks() {
+    fun unloadedValuesRenderEmDashFallbacksAndPlanningEmptyStateWithRefresh() {
+        var refreshCount = 0
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
                 GroupLandAndMoneyTab(
@@ -247,10 +257,10 @@ class GroupLandAndMoneyTabRobolectricTest {
                     activeSubView = GroupAccountingSubView.PLANNING,
                     onSelectSubView = {},
                     onSelectInterval = {},
-                    onApplyContribution = { true },
+                    onApplyContribution = { GroupContributionResult.Submitted },
                     onTeleportToParcel = {},
                     onRefreshParcels = {},
-                    onRefreshAccounting = {},
+                    onRefreshAccounting = { refreshCount++ },
                 )
             }
         }
@@ -259,8 +269,13 @@ class GroupLandAndMoneyTabRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_land_metric_contributed").assertTextContains("—", substring = true)
         val _ = composeRule.onNodeWithTag("group_land_metric_available").assertTextContains("—", substring = true)
         val _ = composeRule.onNodeWithTag("group_land_and_money_tab").performScrollToKey("grp_land_accounting_card_$groupId")
-        val _ = composeRule.onNodeWithTag("group_accounting_balance").assertTextContains("—", substring = true)
-        val _ = composeRule.onNodeWithTag("group_accounting_stipend").assertTextContains("—", substring = true)
+        val _ = composeRule.onNodeWithTag("group_accounting_planning_empty").assertIsDisplayed()
+        composeRule.onNodeWithTag("group_accounting_planning_table").assertDoesNotExist()
+        val _ = composeRule.onNode(
+            hasText("Refresh") and hasAnyAncestor(hasTestTag("group_accounting_planning_empty")),
+        ).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, refreshCount)
     }
 
     @Test
@@ -279,7 +294,7 @@ class GroupLandAndMoneyTabRobolectricTest {
                     activeSubView = GroupAccountingSubView.PLANNING,
                     onSelectSubView = { accountingSubViewRequested = true },
                     onSelectInterval = {},
-                    onApplyContribution = { true },
+                    onApplyContribution = { GroupContributionResult.Submitted },
                     onTeleportToParcel = {},
                     onRefreshParcels = {},
                     onRefreshAccounting = {},
@@ -339,15 +354,15 @@ class GroupLandAndMoneyTabRobolectricTest {
                     accountingState = GroupAccountingState(
                         groupId = groupId,
                         currentInterval = currentInterval,
-                        summary = summary,
-                        details = details,
-                        transactions = transactions,
+                        summary = summary.copy(currentInterval = currentInterval),
+                        details = details.copy(currentInterval = currentInterval),
+                        transactions = transactions.copy(currentInterval = currentInterval),
                     ),
                     canViewAccounting = true,
                     activeSubView = activeSubView,
                     onSelectSubView = { activeSubView = it },
                     onSelectInterval = { currentInterval = it },
-                    onApplyContribution = { true },
+                    onApplyContribution = { GroupContributionResult.Submitted },
                     onTeleportToParcel = {},
                     onRefreshParcels = {},
                     onRefreshAccounting = {},
@@ -397,7 +412,7 @@ class GroupLandAndMoneyTabRobolectricTest {
                     activeSubView = GroupAccountingSubView.PLANNING,
                     onSelectSubView = {},
                     onSelectInterval = { currentInterval = it },
-                    onApplyContribution = { true },
+                    onApplyContribution = { GroupContributionResult.Submitted },
                     onTeleportToParcel = {},
                     onRefreshParcels = {},
                     onRefreshAccounting = {},
@@ -426,5 +441,152 @@ class GroupLandAndMoneyTabRobolectricTest {
         val _ = nextBtn.performClick()
         composeRule.waitForIdle()
         assertEquals(0, currentInterval)
+    }
+
+    @Test
+    fun offlineContributionShowsConnectionErrorInErrorColorWithAssertiveLiveRegion() {
+        var expectedErrorColor = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                expectedErrorColor = MaterialTheme.colorScheme.error
+                GroupLandAndMoneyTab(
+                    groupId = groupId,
+                    personalContribution = 1024,
+                    totalContributed = 4608,
+                    parcelsState = GroupParcelsState(groupId = groupId, hasReceivedReply = true, complete = true),
+                    accountingState = GroupAccountingState(groupId = groupId),
+                    canViewAccounting = false,
+                    activeSubView = GroupAccountingSubView.PLANNING,
+                    onSelectSubView = {},
+                    onSelectInterval = {},
+                    onApplyContribution = { GroupContributionResult.NotConnected },
+                    onTeleportToParcel = {},
+                    onRefreshParcels = {},
+                    onRefreshAccounting = {},
+                )
+            }
+        }
+
+        val input = composeRule.onNodeWithTag("group_land_contribution_input")
+        val applyButton = composeRule.onNodeWithTag("group_land_contribution_apply")
+        input.performTextClearance()
+        input.performTextInput("2048")
+        val _ = applyButton.performClick()
+        composeRule.waitForIdle()
+
+        val errorNode = composeRule.onNodeWithTag("group_land_contribution_error")
+        val _ = errorNode.assertIsDisplayed()
+        val _ = errorNode.assertTextContains("Not connected to simulator", substring = true)
+        composeRule.onNodeWithTag("group_land_contribution_status").assertDoesNotExist()
+
+        val semanticsNode = errorNode.fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Assertive, semanticsNode.config[SemanticsProperties.LiveRegion])
+        val layoutResults = mutableListOf<TextLayoutResult>()
+        val _ = semanticsNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layoutResults)
+        assertTrue(layoutResults.isNotEmpty())
+        assertEquals(expectedErrorColor, layoutResults.first().layoutInput.style.color)
+    }
+
+    @Test
+    fun staleIntervalSnapshotsAreIgnoredForHeaderLoadingAndErrorsAcrossSubViews() {
+        var activeSubView by mutableStateOf(GroupAccountingSubView.DETAILS)
+        var accountingState by mutableStateOf(
+            GroupAccountingState(
+                groupId = groupId,
+                currentInterval = 1,
+                summary = GroupAccountSummary(
+                    groupId = groupId,
+                    requestId = UUID.randomUUID(),
+                    intervalDays = 7,
+                    currentInterval = 0,
+                    startDate = "Stale Week 0",
+                    balance = 9999,
+                    totalCredits = 500,
+                    totalDebits = 100,
+                ),
+                details = GroupAccountDetails(
+                    groupId = groupId,
+                    requestId = UUID.randomUUID(),
+                    intervalDays = 7,
+                    currentInterval = 0,
+                    startDate = "Stale Week 0",
+                    items = listOf(GroupAccountDetailEntry("Stale Land Tax", -90)),
+                ),
+                transactions = GroupAccountTransactions(
+                    groupId = groupId,
+                    requestId = UUID.randomUUID(),
+                    intervalDays = 7,
+                    currentInterval = 0,
+                    startDate = "Stale Week 0",
+                    items = listOf(GroupAccountTransaction("10:00", "Alice", 5008, "Stale Item", 250)),
+                ),
+                loadingDetails = true,
+                loadingTransactions = true,
+            ),
+        )
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                GroupLandAndMoneyTab(
+                    groupId = groupId,
+                    personalContribution = 1024,
+                    totalContributed = 4608,
+                    parcelsState = GroupParcelsState(groupId = groupId, hasReceivedReply = true, complete = true),
+                    accountingState = accountingState,
+                    canViewAccounting = true,
+                    activeSubView = activeSubView,
+                    onSelectSubView = { activeSubView = it },
+                    onSelectInterval = {},
+                    onApplyContribution = { GroupContributionResult.Submitted },
+                    onTeleportToParcel = {},
+                    onRefreshParcels = {},
+                    onRefreshAccounting = {},
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        val _ = composeRule.onNodeWithTag("group_land_and_money_tab").performScrollToKey("grp_land_accounting_card_$groupId")
+        composeRule.mainClock.advanceTimeByFrame()
+
+        // Details shows loading and "1 wk ago" instead of stale week 0 date/rows
+        val _ = composeRule.onNodeWithTag("group_accounting_period_label").assertTextContains("1 wk ago", substring = true)
+        val _ = composeRule.onNodeWithTag("group_accounting_details_loading").assertIsDisplayed()
+        composeRule.onNodeWithTag("group_accounting_details_list").assertDoesNotExist()
+
+        // Details error shows even though stale week 0 snapshot is still present
+        accountingState = accountingState.copy(loadingDetails = false, detailsError = "Details timed out")
+        composeRule.mainClock.advanceTimeBy(50L)
+        val _ = composeRule.onNodeWithTag("group_accounting_details_error").assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasText("Details timed out") and hasAnyAncestor(hasTestTag("group_accounting_details_error")),
+        ).assertExists()
+
+        // Sales shows loading even though stale week 0 snapshot is present
+        activeSubView = GroupAccountingSubView.SALES
+        composeRule.mainClock.advanceTimeBy(50L)
+        val _ = composeRule.onNodeWithTag("group_land_and_money_tab").performScrollToKey("grp_land_accounting_card_$groupId")
+        composeRule.mainClock.advanceTimeBy(50L)
+        val _ = composeRule.onNodeWithTag("group_accounting_period_label").assertTextContains("1 wk ago", substring = true)
+        val _ = composeRule.onNodeWithTag("group_accounting_sales_loading").assertIsDisplayed()
+        composeRule.onNodeWithTag("group_accounting_sales_list").assertDoesNotExist()
+
+        // Sales error shows independently of detailsError
+        accountingState = accountingState.copy(loadingTransactions = false, transactionsError = "Sales timed out")
+        composeRule.mainClock.advanceTimeBy(50L)
+        val _ = composeRule.onNodeWithTag("group_accounting_sales_error").assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasText("Sales timed out") and hasAnyAncestor(hasTestTag("group_accounting_sales_error")),
+        ).assertExists()
+
+        // Planning ignores stale week 0 summary and shows empty state with Refresh
+        activeSubView = GroupAccountingSubView.PLANNING
+        composeRule.mainClock.advanceTimeBy(50L)
+        val _ = composeRule.onNodeWithTag("group_land_and_money_tab").performScrollToKey("grp_land_accounting_card_$groupId")
+        composeRule.mainClock.advanceTimeBy(50L)
+        val _ = composeRule.onNodeWithTag("group_accounting_planning_empty").assertIsDisplayed()
+        composeRule.onNodeWithTag("group_accounting_planning_table").assertDoesNotExist()
     }
 }

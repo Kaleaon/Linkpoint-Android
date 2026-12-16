@@ -216,26 +216,40 @@ object GlesDrawListPlanner {
         }
     }
 
+    private val OPAQUE_COMPARATOR =
+        Comparator<GlesDrawItem<*>> { a, b ->
+            var cmp = a.isRigged.compareTo(b.isRigged)
+            if (cmp != 0) return@Comparator cmp
+            cmp = java.lang.Long.compare(a.skeletonGroupKey, b.skeletonGroupKey)
+            if (cmp != 0) return@Comparator cmp
+            cmp = (a.alphaCutoff > 0f).compareTo(b.alphaCutoff > 0f)
+            if (cmp != 0) return@Comparator cmp
+            cmp = a.fullbright.compareTo(b.fullbright)
+            if (cmp != 0) return@Comparator cmp
+            cmp = java.lang.Float.compare(a.distSq, b.distSq)
+            if (cmp != 0) return@Comparator cmp
+            Integer.compare(a.textureGlId, b.textureGlId)
+        }
+
+    private val TRANSPARENT_COMPARATOR =
+        Comparator<GlesDrawItem<*>> { a, b ->
+            java.lang.Float.compare(b.distSq, a.distSq)
+        }
+
     fun <T> planDrawLists(items: List<GlesDrawItem<T>>): GlesDrawListBuckets<T> {
         if (items.isEmpty()) return GlesDrawListBuckets(emptyList(), emptyList())
         val opaque = ArrayList<GlesDrawItem<T>>(items.size)
         val transparent = ArrayList<GlesDrawItem<T>>(items.size / 4)
-        for (item in items) {
+        for (i in items.indices) {
+            val item = items[i]
             if (item.isTransparent) {
                 transparent += item
             } else {
                 opaque += item
             }
         }
-        opaque.sortWith(
-            compareBy<GlesDrawItem<T>> { it.isRigged }
-                .thenBy { it.skeletonGroupKey }
-                .thenBy { it.alphaCutoff > 0f }
-                .thenBy { it.fullbright }
-                .thenBy { it.distSq }
-                .thenBy { it.textureGlId },
-        )
-        transparent.sortByDescending { it.distSq }
+        opaque.sortWith(OPAQUE_COMPARATOR)
+        transparent.sortWith(TRANSPARENT_COMPARATOR)
         return GlesDrawListBuckets(opaque = opaque, transparent = transparent)
     }
 
@@ -245,19 +259,38 @@ object GlesDrawListPlanner {
         maxLights: Int = GlesShaderCatalog.MAX_POINT_LIGHTS,
     ): List<GlesLightUniform> {
         if (candidates.isEmpty() || maxLights <= 0) return emptyList()
-        return candidates
-            .asSequence()
-            .filter { it.radius > 0.05f && it.intensity > 0.01f }
-            .sortedBy { light ->
-                val dx = light.x - eyePos.x
-                val dy = light.y - eyePos.y
-                val dz = light.z - eyePos.z
-                val distSq = dx * dx + dy * dy + dz * dz
-                // Prefer lights closer to the camera and larger in radius.
-                distSq / (light.radius * light.radius).coerceAtLeast(1f)
+        val limit = minOf(maxLights, candidates.size)
+        val scores = FloatArray(limit)
+        val selected = ArrayList<GlesLightUniform>(limit)
+        for (i in candidates.indices) {
+            val light = candidates[i]
+            if (!(light.radius > 0.05f && light.intensity > 0.01f)) continue
+            val dx = light.x - eyePos.x
+            val dy = light.y - eyePos.y
+            val dz = light.z - eyePos.z
+            val distSq = dx * dx + dy * dy + dz * dz
+            // Prefer lights closer to the camera and larger in radius.
+            val score = distSq / (light.radius * light.radius).coerceAtLeast(1f)
+            val count = selected.size
+            if (count == limit && java.lang.Float.compare(score, scores[count - 1]) >= 0) {
+                continue
             }
-            .take(maxLights)
-            .toList()
+            var pos =
+                if (count < limit) {
+                    selected += light
+                    count
+                } else {
+                    count - 1
+                }
+            while (pos > 0 && java.lang.Float.compare(score, scores[pos - 1]) < 0) {
+                scores[pos] = scores[pos - 1]
+                selected[pos] = selected[pos - 1]
+                pos--
+            }
+            scores[pos] = score
+            selected[pos] = light
+        }
+        return selected
     }
 }
 

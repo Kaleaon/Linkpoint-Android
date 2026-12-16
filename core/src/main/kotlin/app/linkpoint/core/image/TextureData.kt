@@ -804,7 +804,7 @@ class TextureFetcher(
             val existingData = existing.completedValueOrNull()
             if (existingData != null && !existingData.isPreviewMip && existingData.targetMaxDimension >= clampedTarget) {
                 if (prevTarget == null || clampedTarget > prevTarget) {
-                    requestedTargets[id] = clampedTarget
+                    requestedTargets[usageKey] = clampedTarget
                 }
                 return true
             }

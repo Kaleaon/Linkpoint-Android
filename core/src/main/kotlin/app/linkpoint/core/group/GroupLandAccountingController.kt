@@ -5,6 +5,8 @@ import app.linkpoint.core.model.GroupAccountDetails
 import app.linkpoint.core.model.GroupAccountTransaction
 import app.linkpoint.core.model.GroupAccountTransactions
 import app.linkpoint.core.model.GroupAccountingState
+import app.linkpoint.core.model.GroupAccountingSubView
+import app.linkpoint.core.model.GroupContributionResult
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.core.model.GroupPowers
@@ -197,29 +199,103 @@ class GroupLandAccountingController(
      * `SetGroupContribution` (Low 369) and immediately request `AgentDataUpdateRequest`
      * plus `GroupProfileRequest` so `GroupInfo.contribution` stays synchronized with the simulator.
      *
-     * Returns `false` if [contribution] is negative without sending a packet.
+     * Returns [GroupContributionResult.InvalidAmount] if [contribution] is negative, or
+     * [GroupContributionResult.NotConnected] if the session is disconnected/reconnecting.
      */
     fun setGroupContribution(
         groupId: UUID,
         contribution: Int,
-    ): Boolean {
+    ): GroupContributionResult {
         if (contribution < 0) {
             onErrorNotice("Land tier contribution must be zero or greater")
-            return false
+            return GroupContributionResult.InvalidAmount
         }
-        requireConnected()
-        sendPacket(
-            Messages.setGroupContribution(
-                agentId = agentId(),
-                sessionId = sessionId(),
-                groupId = groupId,
-                contribution = contribution,
-            ),
-        )
-        requestAgentDataUpdate()
-        requestGroupProfile(groupId)
+        try {
+            requireConnected()
+            sendPacket(
+                Messages.setGroupContribution(
+                    agentId = agentId(),
+                    sessionId = sessionId(),
+                    groupId = groupId,
+                    contribution = contribution,
+                ),
+            )
+            requestAgentDataUpdate()
+            requestGroupProfile(groupId)
+        } catch (_: IllegalStateException) {
+            onErrorNotice("Not connected to Second Life")
+            return GroupContributionResult.NotConnected
+        }
         onSystemMessage("Updated group land tier contribution to $contribution m²")
-        return true
+        return GroupContributionResult.Submitted
+    }
+
+    /** Record an error (for example an offline dispatch failure) on [groupId]'s parcel state. */
+    fun recordParcelsError(
+        groupId: UUID,
+        message: String,
+    ) {
+        parcelTimeoutJobs.remove(groupId)?.cancel()
+        _groupParcels.update { map ->
+            val existing = map[groupId] ?: GroupParcelsState(groupId = groupId)
+            map + (groupId to existing.copy(loading = false, error = message))
+        }
+    }
+
+    /**
+     * Record an error (for example an offline dispatch failure) on a specific accounting [subView].
+     * When [currentInterval] is provided and differs from the stored period, stale snapshots for
+     * all three sub-tabs are cleared so prior-week data cannot mask the error.
+     */
+    fun recordAccountingError(
+        groupId: UUID,
+        subView: GroupAccountingSubView,
+        message: String,
+        intervalDays: Int = DEFAULT_INTERVAL_DAYS,
+        currentInterval: Int? = null,
+    ) {
+        val safeIntervalDays = intervalDays.coerceAtLeast(1)
+        val existingBefore = _groupAccounting.value[groupId]
+        val targetInterval = (currentInterval ?: existingBefore?.currentInterval ?: 0).coerceAtLeast(0)
+        val intervalChangedBefore = existingBefore != null &&
+            (existingBefore.intervalDays != safeIntervalDays || existingBefore.currentInterval != targetInterval)
+        if (intervalChangedBefore) {
+            cancelAccountingRequests(groupId, exclude = null)
+        } else {
+            when (subView) {
+                GroupAccountingSubView.PLANNING -> summaryTimeoutJobs.remove(groupId)?.cancel()
+                GroupAccountingSubView.DETAILS -> detailsTimeoutJobs.remove(groupId)?.cancel()
+                GroupAccountingSubView.SALES -> transactionsTimeoutJobs.remove(groupId)?.cancel()
+            }
+        }
+        _groupAccounting.update { map ->
+            val existing = map[groupId] ?: GroupAccountingState(groupId = groupId)
+            val effectiveInterval = (currentInterval ?: existing.currentInterval).coerceAtLeast(0)
+            val intervalChanged = existing.intervalDays != safeIntervalDays || existing.currentInterval != effectiveInterval
+            val base = if (intervalChanged) {
+                existing.copy(
+                    intervalDays = safeIntervalDays,
+                    currentInterval = effectiveInterval,
+                    summary = null,
+                    details = null,
+                    transactions = null,
+                    loadingSummary = false,
+                    loadingDetails = false,
+                    loadingTransactions = false,
+                    summaryError = null,
+                    detailsError = null,
+                    transactionsError = null,
+                )
+            } else {
+                existing
+            }
+            val updated = when (subView) {
+                GroupAccountingSubView.PLANNING -> base.copy(loadingSummary = false, summaryError = message)
+                GroupAccountingSubView.DETAILS -> base.copy(loadingDetails = false, detailsError = message)
+                GroupAccountingSubView.SALES -> base.copy(loadingTransactions = false, transactionsError = message)
+            }
+            map + (groupId to updated)
+        }
     }
 
     /**
@@ -237,6 +313,12 @@ class GroupLandAccountingController(
         requireConnected()
         val safeIntervalDays = intervalDays.coerceAtLeast(1)
         val safeCurrentInterval = currentInterval.coerceAtLeast(0)
+        val previousState = _groupAccounting.value[groupId]
+        if (previousState != null &&
+            (previousState.intervalDays != safeIntervalDays || previousState.currentInterval != safeCurrentInterval)
+        ) {
+            cancelAccountingRequests(groupId, exclude = GroupAccountingSubView.PLANNING)
+        }
         val _ = activeSummaryRequests.put(groupId, requestId)
         _groupAccounting.update { map ->
             val existing = map[groupId] ?: GroupAccountingState(groupId = groupId)
@@ -246,8 +328,14 @@ class GroupLandAccountingController(
                     intervalDays = safeIntervalDays,
                     currentInterval = safeCurrentInterval,
                     summary = if (intervalChanged) null else existing.summary,
+                    details = if (intervalChanged) null else existing.details,
+                    transactions = if (intervalChanged) null else existing.transactions,
                     loadingSummary = true,
-                    error = null,
+                    loadingDetails = if (intervalChanged) false else existing.loadingDetails,
+                    loadingTransactions = if (intervalChanged) false else existing.loadingTransactions,
+                    summaryError = null,
+                    detailsError = if (intervalChanged) null else existing.detailsError,
+                    transactionsError = if (intervalChanged) null else existing.transactionsError,
                 )
                 )
         }
@@ -266,7 +354,7 @@ class GroupLandAccountingController(
                 _groupAccounting.update { map ->
                     val current = map[groupId] ?: return@update map
                     if (!current.loadingSummary) return@update map
-                    map + (groupId to current.copy(loadingSummary = false, error = TIMEOUT_ERROR_MESSAGE))
+                    map + (groupId to current.copy(loadingSummary = false, summaryError = TIMEOUT_ERROR_MESSAGE))
                 }
             }
         }
@@ -287,6 +375,12 @@ class GroupLandAccountingController(
         requireConnected()
         val safeIntervalDays = intervalDays.coerceAtLeast(1)
         val safeCurrentInterval = currentInterval.coerceAtLeast(0)
+        val previousState = _groupAccounting.value[groupId]
+        if (previousState != null &&
+            (previousState.intervalDays != safeIntervalDays || previousState.currentInterval != safeCurrentInterval)
+        ) {
+            cancelAccountingRequests(groupId, exclude = GroupAccountingSubView.DETAILS)
+        }
         val previousReq = activeDetailsRequests.put(groupId, requestId)
         if (previousReq != null) {
             val _ = detailsBuffers.remove(previousReq)
@@ -304,9 +398,15 @@ class GroupLandAccountingController(
                 groupId to existing.copy(
                     intervalDays = safeIntervalDays,
                     currentInterval = safeCurrentInterval,
+                    summary = if (intervalChanged) null else existing.summary,
                     details = if (intervalChanged) null else existing.details,
+                    transactions = if (intervalChanged) null else existing.transactions,
+                    loadingSummary = if (intervalChanged) false else existing.loadingSummary,
                     loadingDetails = true,
-                    error = null,
+                    loadingTransactions = if (intervalChanged) false else existing.loadingTransactions,
+                    summaryError = if (intervalChanged) null else existing.summaryError,
+                    detailsError = null,
+                    transactionsError = if (intervalChanged) null else existing.transactionsError,
                 )
                 )
         }
@@ -325,7 +425,7 @@ class GroupLandAccountingController(
                 _groupAccounting.update { map ->
                     val current = map[groupId] ?: return@update map
                     if (!current.loadingDetails) return@update map
-                    map + (groupId to current.copy(loadingDetails = false, error = TIMEOUT_ERROR_MESSAGE))
+                    map + (groupId to current.copy(loadingDetails = false, detailsError = TIMEOUT_ERROR_MESSAGE))
                 }
             }
         }
@@ -346,6 +446,12 @@ class GroupLandAccountingController(
         requireConnected()
         val safeIntervalDays = intervalDays.coerceAtLeast(1)
         val safeCurrentInterval = currentInterval.coerceAtLeast(0)
+        val previousState = _groupAccounting.value[groupId]
+        if (previousState != null &&
+            (previousState.intervalDays != safeIntervalDays || previousState.currentInterval != safeCurrentInterval)
+        ) {
+            cancelAccountingRequests(groupId, exclude = GroupAccountingSubView.SALES)
+        }
         val previousReq = activeTransactionsRequests.put(groupId, requestId)
         if (previousReq != null) {
             val _ = transactionsBuffers.remove(previousReq)
@@ -363,9 +469,15 @@ class GroupLandAccountingController(
                 groupId to existing.copy(
                     intervalDays = safeIntervalDays,
                     currentInterval = safeCurrentInterval,
+                    summary = if (intervalChanged) null else existing.summary,
+                    details = if (intervalChanged) null else existing.details,
                     transactions = if (intervalChanged) null else existing.transactions,
+                    loadingSummary = if (intervalChanged) false else existing.loadingSummary,
+                    loadingDetails = if (intervalChanged) false else existing.loadingDetails,
                     loadingTransactions = true,
-                    error = null,
+                    summaryError = if (intervalChanged) null else existing.summaryError,
+                    detailsError = if (intervalChanged) null else existing.detailsError,
+                    transactionsError = null,
                 )
                 )
         }
@@ -384,7 +496,7 @@ class GroupLandAccountingController(
                 _groupAccounting.update { map ->
                     val current = map[groupId] ?: return@update map
                     if (!current.loadingTransactions) return@update map
-                    map + (groupId to current.copy(loadingTransactions = false, error = TIMEOUT_ERROR_MESSAGE))
+                    map + (groupId to current.copy(loadingTransactions = false, transactionsError = TIMEOUT_ERROR_MESSAGE))
                 }
             }
         }
@@ -398,6 +510,12 @@ class GroupLandAccountingController(
         if (expected != null && summary.requestId != Messages.NULL_UUID && expected != summary.requestId) {
             return
         }
+        val existingState = _groupAccounting.value[summary.groupId]
+        if (expected == null && existingState != null &&
+            (existingState.intervalDays != summary.intervalDays || existingState.currentInterval != summary.currentInterval)
+        ) {
+            return
+        }
         summaryTimeoutJobs.remove(summary.groupId)?.cancel()
         _groupAccounting.update { map ->
             val existing = map[summary.groupId] ?: GroupAccountingState(groupId = summary.groupId)
@@ -407,7 +525,7 @@ class GroupLandAccountingController(
                     currentInterval = summary.currentInterval,
                     summary = summary,
                     loadingSummary = false,
-                    error = null,
+                    summaryError = null,
                 )
                 )
         }
@@ -418,6 +536,12 @@ class GroupLandAccountingController(
         val details = reply.details
         val expected = activeDetailsRequests[details.groupId]
         if (expected != null && details.requestId != Messages.NULL_UUID && expected != details.requestId) {
+            return
+        }
+        val existingState = _groupAccounting.value[details.groupId]
+        if (expected == null && existingState != null &&
+            (existingState.intervalDays != details.intervalDays || existingState.currentInterval != details.currentInterval)
+        ) {
             return
         }
         detailsTimeoutJobs.remove(details.groupId)?.cancel()
@@ -446,7 +570,7 @@ class GroupLandAccountingController(
                     currentInterval = merged.currentInterval,
                     details = merged,
                     loadingDetails = false,
-                    error = null,
+                    detailsError = null,
                 )
                 )
         }
@@ -457,6 +581,12 @@ class GroupLandAccountingController(
         val tx = reply.transactions
         val expected = activeTransactionsRequests[tx.groupId]
         if (expected != null && tx.requestId != Messages.NULL_UUID && expected != tx.requestId) {
+            return
+        }
+        val existingState = _groupAccounting.value[tx.groupId]
+        if (expected == null && existingState != null &&
+            (existingState.intervalDays != tx.intervalDays || existingState.currentInterval != tx.currentInterval)
+        ) {
             return
         }
         transactionsTimeoutJobs.remove(tx.groupId)?.cancel()
@@ -485,7 +615,7 @@ class GroupLandAccountingController(
                     currentInterval = merged.currentInterval,
                     transactions = merged,
                     loadingTransactions = false,
-                    error = null,
+                    transactionsError = null,
                 )
                 )
         }
@@ -524,6 +654,24 @@ class GroupLandAccountingController(
         transactionsBuffers.clear()
         _groupParcels.value = emptyMap()
         _groupAccounting.value = emptyMap()
+    }
+
+    private fun cancelAccountingRequests(
+        groupId: UUID,
+        exclude: GroupAccountingSubView?,
+    ) {
+        if (exclude != GroupAccountingSubView.PLANNING) {
+            summaryTimeoutJobs.remove(groupId)?.cancel()
+            val _ = activeSummaryRequests.remove(groupId)
+        }
+        if (exclude != GroupAccountingSubView.DETAILS) {
+            detailsTimeoutJobs.remove(groupId)?.cancel()
+            activeDetailsRequests.remove(groupId)?.let { val _ = detailsBuffers.remove(it) }
+        }
+        if (exclude != GroupAccountingSubView.SALES) {
+            transactionsTimeoutJobs.remove(groupId)?.cancel()
+            activeTransactionsRequests.remove(groupId)?.let { val _ = transactionsBuffers.remove(it) }
+        }
     }
 
     private fun scheduleTimeout(
