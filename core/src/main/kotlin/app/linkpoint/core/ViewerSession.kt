@@ -1197,8 +1197,6 @@ class ViewerSession(
     val meanCollisions: StateFlow<List<MeanCollisionEvent>> = _meanCollisions
     private val meanCollisionCooldowns = java.util.concurrent.ConcurrentHashMap<Pair<UUID, Int>, Long>()
 
-    private val notificationLock = Any()
-
     @Volatile
     private var notificationsAgentId: UUID? = null
     private val _notifications = MutableStateFlow<List<NotificationRecord>>(emptyList())
@@ -18351,49 +18349,46 @@ class ViewerSession(
     }
 
     private fun mutateNotifications(transform: (List<NotificationRecord>) -> List<NotificationRecord>) {
-        synchronized(notificationLock) {
-            val updated = transform(_notifications.value).take(NotificationCodec.MAX_HISTORY)
-            _unreadNotificationCount.value = updated.count { it.status == NotificationStatus.UNREAD }
-            _notifications.value = updated
-            persistNotifications()
+        val updated = _notifications.updateAndGet { current ->
+            transform(current).take(NotificationCodec.MAX_HISTORY)
         }
+        _unreadNotificationCount.value = updated.count { it.status == NotificationStatus.UNREAD }
+        persistNotifications()
     }
 
     private fun restoreNotificationsForAgent(id: UUID) {
-        synchronized(notificationLock) {
-            notificationsAgentId = id
-            val stored = notificationStore.load(id)
-            if (stored == null) {
-                _unreadNotificationCount.value = 0
-                _notifications.value = emptyList()
-                manualDoNotDisturb = false
-                syncEffectiveDoNotDisturb()
-                return
-            }
-            var changed = false
-            val normalized = stored.items.take(NotificationCodec.MAX_HISTORY).map { item ->
-                if (item.sessionBound && item.isActive) {
-                    changed = true
-                    item.copy(
-                        status = NotificationStatus.EXPIRED,
-                        resolutionSummary = item.resolutionSummary ?: "Expired (previous session)",
-                    )
-                } else {
-                    item
-                }
-            }
-            manualDoNotDisturb = stored.doNotDisturb
+        notificationsAgentId = id
+        val stored = notificationStore.load(id)
+        if (stored == null) {
+            _notifications.value = emptyList()
+            _unreadNotificationCount.value = 0
+            manualDoNotDisturb = false
             syncEffectiveDoNotDisturb()
-            _unreadNotificationCount.value = normalized.count { it.status == NotificationStatus.UNREAD }
-            _notifications.value = normalized
-            if (changed) persistNotifications()
+            return
         }
+        var changed = false
+        val normalized = stored.items.take(NotificationCodec.MAX_HISTORY).map { item ->
+            if (item.sessionBound && item.isActive) {
+                changed = true
+                item.copy(
+                    status = NotificationStatus.EXPIRED,
+                    resolutionSummary = item.resolutionSummary ?: "Expired (previous session)",
+                )
+            } else {
+                item
+            }
+        }
+        manualDoNotDisturb = stored.doNotDisturb
+        syncEffectiveDoNotDisturb()
+        _notifications.value = normalized
+        _unreadNotificationCount.value = normalized.count { it.status == NotificationStatus.UNREAD }
+        if (changed) persistNotifications()
     }
 
     private fun expireSessionBoundNotifications() {
-        synchronized(notificationLock) {
-            if (notificationsAgentId == null) return
-            val updated = _notifications.value.map { item ->
+        if (notificationsAgentId == null) return
+        val updated = _notifications.updateAndGet { list ->
+            list.map { item ->
                 if (item.sessionBound && item.isActive) {
                     item.copy(
                         status = NotificationStatus.EXPIRED,
@@ -18403,15 +18398,14 @@ class ViewerSession(
                     item
                 }
             }
-            _unreadNotificationCount.value = updated.count { it.status == NotificationStatus.UNREAD }
-            _notifications.value = updated
-            persistNotifications()
-            notificationsAgentId = null
-            _unreadNotificationCount.value = 0
-            _notifications.value = emptyList()
-            manualDoNotDisturb = false
-            _doNotDisturb.value = false
         }
+        _unreadNotificationCount.value = updated.count { it.status == NotificationStatus.UNREAD }
+        persistNotifications()
+        notificationsAgentId = null
+        _notifications.value = emptyList()
+        _unreadNotificationCount.value = 0
+        manualDoNotDisturb = false
+        _doNotDisturb.value = false
     }
 
     private fun persistNotifications() {
