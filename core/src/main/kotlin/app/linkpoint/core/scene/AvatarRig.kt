@@ -1095,6 +1095,9 @@ object AvatarRig {
                     pelvisZ = pelvisZ,
                     constraints = workspace.animConstraints,
                     sampleTimesSec = workspace.animConstraintSampleTimes,
+                    priorities = workspace.animConstraintPriorities,
+                    sequenceIds = workspace.animConstraintSequenceIds,
+                    trackWeights = workspace.animConstraintTrackWeights,
                     collisionPlane = collisionPlane,
                     avatarWorldPos = avatarWorldPos,
                 )
@@ -1102,6 +1105,16 @@ object AvatarRig {
                 workspace.constraintStateCount = 0
             }
         } else if (blendedPose != null && blendedPose.constraints.isNotEmpty()) {
+            workspace.animJointPriority.fill(Int.MIN_VALUE)
+            workspace.animJointWeight.fill(0f)
+            if (blendedPose.jointPriorities.isNotEmpty()) {
+                for ((jointName, pri) in blendedPose.jointPriorities) {
+                    val idx = JOINT_INDEX[jointName] ?: continue
+                    val w = blendedPose.jointWeights[jointName] ?: 0f
+                    workspace.animJointPriority[idx] = pri
+                    workspace.animJointWeight[idx] = if (w.isFinite()) w.coerceIn(0f, 1f) else 0f
+                }
+            }
             AnimConstraints.applyInPlace(
                 workspace = workspace,
                 pelvisZ = pelvisZ,
@@ -1300,12 +1313,21 @@ class AvatarPoseWorkspace {
     internal val solvePos = FloatArray((AnimConstraints.MAX_APPLIED_CHAIN_LENGTH + 1) * 3)
     internal val solveVel = FloatArray(AnimConstraints.MAX_APPLIED_CHAIN_LENGTH * 3)
 
-    // Flat animation position and constraint scratch buffers populated by AnimationPlayer.evaluateInto.
+    // Flat animation position, ownership, and constraint scratch buffers populated by AnimationPlayer.evaluateInto.
     internal val animPosJointIndices = IntArray(jointCount)
     internal var animPosCount: Int = 0
     internal val animPos = FloatArray(jointCount * 3)
+    internal val animJointPriority = IntArray(jointCount) { Int.MIN_VALUE }
+    internal val animJointWeight = FloatArray(jointCount)
+    internal val constraintJointPriority = IntArray(jointCount) { Int.MIN_VALUE }
+    internal val constraintJointSeq = IntArray(jointCount) { Int.MIN_VALUE }
+    internal val constraintJointWeight = FloatArray(jointCount)
     internal val animConstraints = ArrayList<KeyframeAnim.AnimConstraint>(INITIAL_ANIM_CONSTRAINT_CAPACITY)
     internal var animConstraintSampleTimes = FloatArray(INITIAL_ANIM_CONSTRAINT_CAPACITY)
+    internal var animConstraintPriorities = IntArray(INITIAL_ANIM_CONSTRAINT_CAPACITY)
+    internal var animConstraintSequenceIds = IntArray(INITIAL_ANIM_CONSTRAINT_CAPACITY)
+    internal var animConstraintTrackWeights = FloatArray(INITIAL_ANIM_CONSTRAINT_CAPACITY)
+    internal var constraintOrder = IntArray(INITIAL_ANIM_CONSTRAINT_CAPACITY)
 
     // Preallocated per-constraint smoothed reachability state (zero per-frame allocations).
     internal val constraintKeys = LongArray(AnimConstraints.MAX_TRACKED_CONSTRAINTS)
@@ -1317,15 +1339,75 @@ class AvatarPoseWorkspace {
     internal fun clearAnimWorkspace() {
         animPosCount = 0
         animConstraints.clear()
+        animJointPriority.fill(Int.MIN_VALUE)
+        animJointWeight.fill(0f)
     }
 
-    internal fun appendAnimConstraint(constraint: KeyframeAnim.AnimConstraint, sampleTimeSec: Float) {
+    internal fun recordAnimJointOwnership(jointIdx: Int, priority: Int, weight: Float) {
+        val clamped = weight.coerceIn(0f, 1f)
+        if (clamped <= 0f) return
+        val curW = animJointWeight[jointIdx]
+        val curPri = animJointPriority[jointIdx]
+        if (curW <= 0f || priority > curPri) {
+            animJointPriority[jointIdx] = priority
+            animJointWeight[jointIdx] = clamped
+        } else if (priority == curPri && clamped > curW) {
+            animJointWeight[jointIdx] = clamped
+        }
+    }
+
+    internal fun appendAnimConstraint(
+        constraint: KeyframeAnim.AnimConstraint,
+        sampleTimeSec: Float,
+        priority: Int = 0,
+        sequenceId: Int = 0,
+        trackWeight: Float = 1f,
+    ) {
         val idx = animConstraints.size
         if (idx >= animConstraintSampleTimes.size) {
-            animConstraintSampleTimes = animConstraintSampleTimes.copyOf(maxOf(animConstraintSampleTimes.size * 2, idx + 1))
+            val newCap = maxOf(animConstraintSampleTimes.size * 2, idx + 1)
+            animConstraintSampleTimes = animConstraintSampleTimes.copyOf(newCap)
+            animConstraintPriorities = animConstraintPriorities.copyOf(newCap)
+            animConstraintSequenceIds = animConstraintSequenceIds.copyOf(newCap)
+            animConstraintTrackWeights = animConstraintTrackWeights.copyOf(newCap)
         }
-        animConstraints.add(constraint)
+        val _ = animConstraints.add(constraint)
         animConstraintSampleTimes[idx] = sampleTimeSec
+        animConstraintPriorities[idx] = priority
+        animConstraintSequenceIds[idx] = sequenceId
+        animConstraintTrackWeights[idx] = trackWeight
+    }
+
+    /** Stable in-place sort of [animConstraints] and parallel buffers by descending `(priority, sequenceId)`. */
+    internal fun sortAnimConstraints() {
+        val count = animConstraints.size
+        if (count <= 1) return
+        for (i in 1 until count) {
+            val c = animConstraints[i]
+            val t = animConstraintSampleTimes[i]
+            val p = animConstraintPriorities[i]
+            val s = animConstraintSequenceIds[i]
+            val w = animConstraintTrackWeights[i]
+            var j = i - 1
+            while (j >= 0 && (animConstraintPriorities[j] < p || (animConstraintPriorities[j] == p && animConstraintSequenceIds[j] < s))) {
+                animConstraints[j + 1] = animConstraints[j]
+                animConstraintSampleTimes[j + 1] = animConstraintSampleTimes[j]
+                animConstraintPriorities[j + 1] = animConstraintPriorities[j]
+                animConstraintSequenceIds[j + 1] = animConstraintSequenceIds[j]
+                animConstraintTrackWeights[j + 1] = animConstraintTrackWeights[j]
+                j--
+            }
+            animConstraints[j + 1] = c
+            animConstraintSampleTimes[j + 1] = t
+            animConstraintPriorities[j + 1] = p
+            animConstraintSequenceIds[j + 1] = s
+            animConstraintTrackWeights[j + 1] = w
+        }
+    }
+
+    internal fun ensureConstraintOrderCapacity(needed: Int) {
+        if (needed <= constraintOrder.size) return
+        constraintOrder = constraintOrder.copyOf(maxOf(constraintOrder.size * 2, needed))
     }
 
     private companion object {
