@@ -142,6 +142,8 @@
     <string name="planet_readout_grounded">A terra</string>
     <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
     <string name="planet_status_subtitle">%1$s · Seme %2$d · %3$s</string>
+    <string name="privacy_shield_redacted_chat_body">Messaggio nascosto mentre lo Scudo privacy è attivo</string>
+    <string name="privacy_shield_redacted_chat_sender">Chat privata</string>
     <string name="quick_routines_cancelled_banner">%1$s fermata (%2$s)</string>
     <string name="quick_routines_dismiss_button">Chiudi</string>
     <string name="quick_routines_failed_banner">%1$s non riuscita al passo %2$d (%3$s): %4$s</string>
@@ -771,8 +773,13 @@
     <string name="world_phototools_shadows">Ombre</string>
     <string name="world_phototools_sky_aurora">Aurora celeste</string>
     <string name="world_phototools_sky_env_locked_rlva">Modifiche a cielo e ambiente bloccate da RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_portrait_backdrop">Ritratto e sfondo da studio</string>
     <string name="world_phototools_sun_azimuth">Azimut sole</string>
     <string name="world_phototools_sun_elevation">Elevazione sole</string>
+    <string name="world_phototools_tab_camera">Fotocamera</string>
+    <string name="world_phototools_tab_capture">Scatto</string>
+    <string name="world_phototools_tab_environment">Cielo</string>
+    <string name="world_phototools_tab_look">Stile</string>
     <string name="world_phototools_temperature">Temperatura</string>
     <string name="world_phototools_three_way_color_grading">Color grading a 3 vie</string>
     <string name="world_phototools_tint">Tinta</string>
@@ -847,6 +854,10 @@
     <string name="world_quick_prefs_hover_text">Testo fluttuante</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Orizzontale joystick</string>
     <string name="world_quick_prefs_labels_section">Etichette e targhette nome</string>
+    <string name="world_quick_prefs_privacy_section">Riservatezza</string>
+    <string name="world_quick_prefs_privacy_shield_recording_summary">Attivo automaticamente durante la registrazione dello schermo</string>
+    <string name="world_quick_prefs_privacy_shield_summary">Maschera saldo L$, nome regione, targhette, testo sospeso e anteprime degli avvisi</string>
+    <string name="world_quick_prefs_privacy_shield_title">Scudo privacy</string>
     <string name="world_quick_prefs_reset_0_00m">Reimposta 0,00 m</string>
     <string name="world_quick_prefs_subtitle">Routine · Presenza · Illuminazione · Grafica</string>
     <string name="world_quick_prefs_thumbstick_section">Posizione levetta</string>
