@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddLocationAlt
@@ -63,7 +62,6 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,7 +90,7 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
@@ -704,30 +702,12 @@ fun PlacesDrawer(
                         }
 
                         // Accessible Favorites Bar visibility toggle
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .toggleable(
-                                    value = showFavoritesBar,
-                                    role = Role.Switch,
-                                    onValueChange = { host.setShowFavoritesBar(it) },
-                                )
-                                .padding(vertical = 4.dp)
-                                .testTag("places_favorites_bar_switch"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.world_places_favorites_bar_toggle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
-                            )
-                            ThemedSwitch(
-                                checked = showFavoritesBar,
-                                onCheckedChange = null,
-                            )
-                        }
+                        ThemedSwitchRow(
+                            title = stringResource(R.string.world_places_favorites_bar_toggle),
+                            checked = showFavoritesBar,
+                            onCheckedChange = { host.setShowFavoritesBar(it) },
+                            modifier = Modifier.testTag("places_favorites_bar_switch"),
+                        )
                         Spacer(Modifier.height(6.dp))
 
                         // Tab selector (48.dp minimum touch target)
@@ -1188,28 +1168,12 @@ fun PlacesDrawer(
                     .testTag("places_create_landmark_description_input"),
             )
             Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .toggleable(
-                        value = createPinToFavorites,
-                        role = Role.Switch,
-                        onValueChange = { createPinToFavorites = it },
-                    )
-                    .testTag("places_create_landmark_pin_switch"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.world_map_bookmark_pin_to_favorites),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                ThemedSwitch(
-                    checked = createPinToFavorites,
-                    onCheckedChange = null,
-                )
-            }
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_map_bookmark_pin_to_favorites),
+                checked = createPinToFavorites,
+                onCheckedChange = { createPinToFavorites = it },
+                modifier = Modifier.testTag("places_create_landmark_pin_switch"),
+            )
         }
     }
 

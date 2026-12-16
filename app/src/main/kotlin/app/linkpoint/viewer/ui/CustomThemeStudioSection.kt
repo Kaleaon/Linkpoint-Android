@@ -39,9 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,13 +51,15 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -301,6 +301,7 @@ private fun TokenSwatchTile(
 ) {
     val cs = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
+    val performUiAudio = rememberUiAudioPerformer()
 
     Surface(
         shape = shape,
@@ -309,7 +310,10 @@ private fun TokenSwatchTile(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button) {
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                onClick()
+            }
             .testTag("theme_token_${token.key}"),
     ) {
         Row(
@@ -453,6 +457,7 @@ private fun StudioSecondaryFooterButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
+    val performUiAudio = rememberUiAudioPerformer()
 
     Surface(
         shape = shape,
@@ -461,7 +466,10 @@ private fun StudioSecondaryFooterButton(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button) {
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                onClick()
+            }
             .testTag(tag),
     ) {
         Box(
@@ -491,6 +499,7 @@ internal fun TokenColorPickerDialog(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
     val initialColor = remember(initialHex, cs.surface) {
         CustomThemeCodec.parseHexToColor(initialHex) ?: cs.surface
     }
@@ -609,9 +618,11 @@ internal fun TokenColorPickerDialog(
                                 .background(presetColor)
                                 .border(1.dp, cs.outlineVariant, swatchShape)
                                 .clickable(role = Role.Button) {
+                                    performUiAudio(UiInteractionSound.SELECTION_TICK)
                                     val hsv = colorToHsv(presetColor)
                                     applyHsv(hsv[0], hsv[1], hsv[2])
-                                },
+                                }
+                                .testTag("color_picker_swatch_${presetHex.removePrefix("#").lowercase(Locale.ROOT)}"),
                         )
                     }
                 }
@@ -640,34 +651,13 @@ private fun ColorChannelSlider(
     valueRange: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
 ) {
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        SkinSlider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics {
-                    contentDescription = label
-                    stateDescription = valueText
-                },
-        )
-    }
+    ThemedLabeledSlider(
+        label = label,
+        value = value,
+        onValueChange = onValueChange,
+        valueRange = valueRange,
+        valueFormatter = { valueText },
+    )
 }
 
 private fun colorToHsv(color: Color): FloatArray {
