@@ -2775,6 +2775,7 @@ class GlesWorldRenderer(
                     wantOffscreenScene = wantOffscreenScene,
                     wantBloom = wantBloom,
                     wantDofDepth = wantDofDepth,
+                    wantHdrColorTarget = wantOffscreenPost,
                 ) == true
             val fixedSurfaceScaled =
                 !usingOffscreen &&
@@ -2928,6 +2929,7 @@ class GlesWorldRenderer(
                 shaderTimeSeconds,
                 aurora,
                 directToneMap = directToneMap,
+                allowAurora = isGlesOptionalPostAllowed(batterySaverEnabled, deviceTier) && !pictureInPictureMode,
             )
         }
 
@@ -3022,6 +3024,7 @@ class GlesWorldRenderer(
         // 8. Sun & Moon crepuscular god rays (additive screen-space scattering)
         if (effectiveFilter.showSky && !studioOverride && effectiveFilter.showGodRays &&
             effectiveFilter.isolatedLocalId == null &&
+            isGlesOptionalPostAllowed(batterySaverEnabled, deviceTier) &&
             aurora.godRaysStrength > 0.004f
         ) {
             post?.drawGodRays(lib[GlesShaderProgramId.GOD_RAYS], aurora, shaderTimeSeconds, vpAspect)
@@ -4167,7 +4170,7 @@ internal fun shouldInvalidateDrawCacheForTextures(
 
 /**
  * Pure-Kotlin gate deciding whether optional OpenGL ES passes (offscreen bloom, depth of field,
- * and weather precipitation) may execute on the active power mode and [DeviceTier].
+ * sky aurora, god rays, and weather precipitation) may execute on the active power mode and [DeviceTier].
  */
 internal fun isGlesOptionalPostAllowed(
     batterySaverEnabled: Boolean,
