@@ -105,6 +105,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -130,6 +131,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -311,21 +313,36 @@ internal object MapScreenAccessibility {
     }
 
     /**
+     * Parse and clamp a user-entered coordinate override string using [locale], returning `null`
+     * if [raw] is blank or cannot be parsed as a finite decimal number.
+     */
+    fun parseCoordinateOverrideOrNull(
+        raw: String,
+        isZ: Boolean,
+        locale: Locale = Locale.getDefault(),
+    ): Float? {
+        val minVal = if (isZ) MIN_OVERRIDE_Z else MIN_OVERRIDE_XY
+        val maxVal = if (isZ) MAX_OVERRIDE_Z else MAX_OVERRIDE_XY
+        val parsed = LocaleFormatters.parseDecimalFloat(raw, locale) ?: return null
+        return parsed.coerceIn(minVal, maxVal)
+    }
+
+    /**
      * Parse and clamp a user-entered coordinate override string.
      *
      * Valid finite numbers are clamped to `0..255` for X/Y and `0..4096` for Z. Empty or invalid
      * inputs fall back to [fallback] clamped to the same range.
      */
-    fun parseCoordinateOverride(raw: String, fallback: Float, isZ: Boolean): Float {
+    fun parseCoordinateOverride(
+        raw: String,
+        fallback: Float,
+        isZ: Boolean,
+        locale: Locale = Locale.getDefault(),
+    ): Float {
         val minVal = if (isZ) MIN_OVERRIDE_Z else MIN_OVERRIDE_XY
         val maxVal = if (isZ) MAX_OVERRIDE_Z else MAX_OVERRIDE_XY
         val safeFallback = if (fallback.isFinite()) fallback.coerceIn(minVal, maxVal) else minVal
-        val parsed = raw.trim().toFloatOrNull()
-        return if (parsed != null && parsed.isFinite()) {
-            parsed.coerceIn(minVal, maxVal)
-        } else {
-            safeFallback
-        }
+        return parseCoordinateOverrideOrNull(raw, isZ = isZ, locale = locale) ?: safeFallback
     }
 
     /**
@@ -1791,6 +1808,31 @@ fun MapScreen(host: ViewerHost) {
                             val nz = MapScreenAccessibility.parseCoordinateOverride(rawZ, defaultSelectedZ, isZ = true)
                             destination = "${sel.regionName}/${nx.toInt()}/${ny.toInt()}/${nz.toInt()}"
                         }
+                        val invalidCoordError = stringResource(R.string.world_map_invalid_coordinate_error)
+                        val coordXError =
+                            if (coordXInput.isNotBlank() &&
+                                MapScreenAccessibility.parseCoordinateOverrideOrNull(coordXInput, isZ = false) == null
+                            ) {
+                                invalidCoordError
+                            } else {
+                                null
+                            }
+                        val coordYError =
+                            if (coordYInput.isNotBlank() &&
+                                MapScreenAccessibility.parseCoordinateOverrideOrNull(coordYInput, isZ = false) == null
+                            ) {
+                                invalidCoordError
+                            } else {
+                                null
+                            }
+                        val coordZError =
+                            if (coordZInput.isNotBlank() &&
+                                MapScreenAccessibility.parseCoordinateOverrideOrNull(coordZInput, isZ = true) == null
+                            ) {
+                                invalidCoordError
+                            } else {
+                                null
+                            }
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1806,9 +1848,11 @@ fun MapScreen(host: ViewerHost) {
                                         updateDestinationFromOverrides(next, coordYInput, coordZInput)
                                     },
                                     label = { Text(stringResource(R.string.world_map_coord_x)) },
+                                    isError = coordXError != null,
+                                    errorMessage = coordXError,
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Number,
+                                        keyboardType = KeyboardType.Decimal,
                                         imeAction = ImeAction.Next,
                                     ),
                                     modifier = Modifier
@@ -1823,9 +1867,11 @@ fun MapScreen(host: ViewerHost) {
                                         updateDestinationFromOverrides(coordXInput, next, coordZInput)
                                     },
                                     label = { Text(stringResource(R.string.world_map_coord_y)) },
+                                    isError = coordYError != null,
+                                    errorMessage = coordYError,
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Number,
+                                        keyboardType = KeyboardType.Decimal,
                                         imeAction = ImeAction.Next,
                                     ),
                                     modifier = Modifier
@@ -1840,9 +1886,11 @@ fun MapScreen(host: ViewerHost) {
                                         updateDestinationFromOverrides(coordXInput, coordYInput, next)
                                     },
                                     label = { Text(stringResource(R.string.world_map_coord_z)) },
+                                    isError = coordZError != null,
+                                    errorMessage = coordZError,
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Number,
+                                        keyboardType = KeyboardType.Decimal,
                                         imeAction = ImeAction.Done,
                                     ),
                                     modifier = Modifier

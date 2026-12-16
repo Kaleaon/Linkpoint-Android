@@ -177,7 +177,9 @@
     <string name="world_build_studio_edit_permissions">Edit Permissions</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_selected">Face F%1$d</string>
+    <string name="world_build_studio_fix_invalid_numbers_status">Fix invalid number fields before applying</string>
     <string name="world_build_studio_hide_uuid">Hide UUID</string>
+    <string name="world_build_studio_invalid_number_error">Invalid number</string>
     <string name="world_build_studio_invalid_uuid_error">Enter a valid 36-character UUID or pick from Inventory.</string>
     <string name="world_build_studio_link">Link</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Loading object contents from simulator…</string>
@@ -404,6 +406,7 @@
     <string name="world_map_go">Go</string>
     <string name="world_map_ground_default_hint">Ground default (%1$d m)</string>
     <string name="world_map_hud_coords">Grid %1$d, %2$d · z%3$d</string>
+    <string name="world_map_invalid_coordinate_error">Invalid number</string>
     <string name="world_map_jump_dialog_title">Jump to Grid Coordinates</string>
     <string name="world_map_jump_go">Jump</string>
     <string name="world_map_jump_grid_x">Grid X (0–65535)</string>

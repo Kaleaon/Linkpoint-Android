@@ -87,6 +87,79 @@ object LocaleFormatters {
         return raw.trimEnd('0').trimEnd(decimalSeparator)
     }
 
+    /**
+     * Parse a user-entered decimal string into a finite [Double] using [locale].
+     *
+     * Accepts optional leading/trailing whitespace, an optional leading `+`, `-`, or locale minus
+     * sign, ASCII digits, and at most one unambiguous decimal separator matching either the active
+     * [locale]'s [DecimalFormatSymbols.decimalSeparator], ASCII `.`, or `,`. Returns `null` for
+     * blank strings, strings without digits, multiple or mixed separators, non-finite values
+     * (`NaN`, `Infinity`, overflow), or trailing/non-numeric characters.
+     */
+    fun parseDecimalDouble(
+        raw: String,
+        locale: Locale = Locale.getDefault(),
+    ): Double? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+
+        val symbols = DecimalFormatSymbols.getInstance(locale)
+        val localeDecimal = symbols.decimalSeparator
+        val localeMinus = symbols.minusSign
+
+        val normalized = StringBuilder(trimmed.length)
+        var startIndex = 0
+        when (trimmed[0]) {
+            '+' -> {
+                normalized.append('+')
+                startIndex = 1
+            }
+
+            '-', localeMinus -> {
+                normalized.append('-')
+                startIndex = 1
+            }
+        }
+
+        var seenDecimalSeparator = false
+        var seenDigit = false
+        for (i in startIndex until trimmed.length) {
+            val ch = trimmed[i]
+            when {
+                ch in '0'..'9' -> {
+                    seenDigit = true
+                    normalized.append(ch)
+                }
+
+                ch == localeDecimal || ch == '.' || ch == ',' -> {
+                    if (seenDecimalSeparator) return null
+                    seenDecimalSeparator = true
+                    normalized.append('.')
+                }
+
+                else -> return null
+            }
+        }
+
+        if (!seenDigit) return null
+        val parsed = normalized.toString().toDoubleOrNull() ?: return null
+        return if (parsed.isFinite()) parsed else null
+    }
+
+    /**
+     * Parse a user-entered decimal string into a finite [Float] using [locale].
+     *
+     * Delegates to [parseDecimalDouble] and rejects values that overflow [Float].
+     */
+    fun parseDecimalFloat(
+        raw: String,
+        locale: Locale = Locale.getDefault(),
+    ): Float? {
+        val parsed = parseDecimalDouble(raw, locale) ?: return null
+        val asFloat = parsed.toFloat()
+        return if (asFloat.isFinite()) asFloat else null
+    }
+
     /** Format a Linden Dollar amount with locale-aware grouping separators (default `"L$ %s"`). */
     fun formatLinden(
         amount: Int,

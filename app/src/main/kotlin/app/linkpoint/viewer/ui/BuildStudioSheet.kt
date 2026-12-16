@@ -610,25 +610,43 @@ fun BuildStudioSheet(
                         }
                         var px by remember(
                             selectedObject.localId,
-                        ) { mutableStateOf("%.3f".format(selectedObject.position.x)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.position.x, decimals = 3)) }
                         var py by remember(
                             selectedObject.localId,
-                        ) { mutableStateOf("%.3f".format(selectedObject.position.y)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.position.y, decimals = 3)) }
                         var pz by remember(
                             selectedObject.localId,
-                        ) { mutableStateOf("%.3f".format(selectedObject.position.z)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.position.z, decimals = 3)) }
                         var sx by remember(
                             selectedObject.localId,
-                        ) { mutableStateOf("%.3f".format(selectedObject.scale.x)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.scale.x, decimals = 3)) }
                         var sy by remember(
                             selectedObject.localId,
-                        ) { mutableStateOf("%.3f".format(selectedObject.scale.y)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.scale.y, decimals = 3)) }
                         var sz by remember(
                             selectedObject.localId,
-                        ) { mutableStateOf("%.3f".format(selectedObject.scale.z)) }
-                        var rx by remember(selectedObject.localId) { mutableStateOf("%.1f".format(initialEuler.x)) }
-                        var ry by remember(selectedObject.localId) { mutableStateOf("%.1f".format(initialEuler.y)) }
-                        var rz by remember(selectedObject.localId) { mutableStateOf("%.1f".format(initialEuler.z)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(selectedObject.scale.z, decimals = 3)) }
+                        var rx by remember(
+                            selectedObject.localId,
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.x, decimals = 1)) }
+                        var ry by remember(
+                            selectedObject.localId,
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.y, decimals = 1)) }
+                        var rz by remember(
+                            selectedObject.localId,
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(initialEuler.z, decimals = 1)) }
+                        var pxError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
+                        var pyError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
+                        var pzError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
+                        var sxError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
+                        var syError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
+                        var szError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
+                        var rxError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
+                        var ryError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
+                        var rzError by remember(selectedObject.localId) { mutableStateOf<String?>(null) }
+                        val invalidNumberMsg = stringResource(R.string.world_build_studio_invalid_number_error)
+                        val fixInvalidNumbersStatus =
+                            stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
 
                         var physics by remember(selectedObject.localId) {
                             mutableStateOf((selectedObject.updateFlags and 0x00000001L) != 0L)
@@ -689,54 +707,124 @@ fun BuildStudioSheet(
                         ThemedSectionTitle(stringResource(R.string.world_build_studio_position_section))
                         ResponsiveAxisTripleRow(
                             firstValue = px,
-                            onFirstChange = { px = it },
+                            onFirstChange = {
+                                px = it
+                                pxError = null
+                            },
                             firstLabel = "X",
                             secondValue = py,
-                            onSecondChange = { py = it },
+                            onSecondChange = {
+                                py = it
+                                pyError = null
+                            },
                             secondLabel = "Y",
                             thirdValue = pz,
-                            onThirdChange = { pz = it },
+                            onThirdChange = {
+                                pz = it
+                                pzError = null
+                            },
                             thirdLabel = "Z",
                             host = host,
+                            firstTag = "build_pos_x",
+                            secondTag = "build_pos_y",
+                            thirdTag = "build_pos_z",
+                            firstError = pxError,
+                            secondError = pyError,
+                            thirdError = pzError,
                         )
                         ThemedSectionTitle(stringResource(R.string.world_build_studio_size_section))
                         ResponsiveAxisTripleRow(
                             firstValue = sx,
-                            onFirstChange = { sx = it },
+                            onFirstChange = {
+                                sx = it
+                                sxError = null
+                            },
                             firstLabel = stringResource(R.string.world_build_studio_size_x),
                             secondValue = sy,
-                            onSecondChange = { sy = it },
+                            onSecondChange = {
+                                sy = it
+                                syError = null
+                            },
                             secondLabel = stringResource(R.string.world_build_studio_size_y),
                             thirdValue = sz,
-                            onThirdChange = { sz = it },
+                            onThirdChange = {
+                                sz = it
+                                szError = null
+                            },
                             thirdLabel = stringResource(R.string.world_build_studio_size_z),
                             host = host,
+                            firstTag = "build_size_x",
+                            secondTag = "build_size_y",
+                            thirdTag = "build_size_z",
+                            firstError = sxError,
+                            secondError = syError,
+                            thirdError = szError,
                         )
                         ThemedSectionTitle(stringResource(R.string.world_build_studio_rotation_section))
                         ResponsiveAxisTripleRow(
                             firstValue = rx,
-                            onFirstChange = { rx = it },
+                            onFirstChange = {
+                                rx = it
+                                rxError = null
+                            },
                             firstLabel = stringResource(R.string.world_build_studio_rot_x),
                             secondValue = ry,
-                            onSecondChange = { ry = it },
+                            onSecondChange = {
+                                ry = it
+                                ryError = null
+                            },
                             secondLabel = stringResource(R.string.world_build_studio_rot_y),
                             thirdValue = rz,
-                            onThirdChange = { rz = it },
+                            onThirdChange = {
+                                rz = it
+                                rzError = null
+                            },
                             thirdLabel = stringResource(R.string.world_build_studio_rot_z),
                             host = host,
                             firstTag = "build_rot_x",
                             secondTag = "build_rot_y",
                             thirdTag = "build_rot_z",
+                            firstError = rxError,
+                            secondError = ryError,
+                            thirdError = rzError,
                         )
                         ThemedButton(
                             enabled = isConnected,
                             onClick = {
+                                val parsedPx = LocaleFormatters.parseDecimalFloat(px)
+                                val parsedPy = LocaleFormatters.parseDecimalFloat(py)
+                                val parsedPz = LocaleFormatters.parseDecimalFloat(pz)
+                                val parsedSx = LocaleFormatters.parseDecimalFloat(sx)
+                                val parsedSy = LocaleFormatters.parseDecimalFloat(sy)
+                                val parsedSz = LocaleFormatters.parseDecimalFloat(sz)
+                                val parsedRx = LocaleFormatters.parseDecimalFloat(rx)
+                                val parsedRy = LocaleFormatters.parseDecimalFloat(ry)
+                                val parsedRz = LocaleFormatters.parseDecimalFloat(rz)
+
+                                pxError = if (parsedPx == null) invalidNumberMsg else null
+                                pyError = if (parsedPy == null) invalidNumberMsg else null
+                                pzError = if (parsedPz == null) invalidNumberMsg else null
+                                sxError = if (parsedSx == null) invalidNumberMsg else null
+                                syError = if (parsedSy == null) invalidNumberMsg else null
+                                szError = if (parsedSz == null) invalidNumberMsg else null
+                                rxError = if (parsedRx == null) invalidNumberMsg else null
+                                ryError = if (parsedRy == null) invalidNumberMsg else null
+                                rzError = if (parsedRz == null) invalidNumberMsg else null
+
+                                if (parsedPx == null || parsedPy == null || parsedPz == null ||
+                                    parsedSx == null || parsedSy == null || parsedSz == null ||
+                                    parsedRx == null || parsedRy == null || parsedRz == null
+                                ) {
+                                    setStatus(fixInvalidNumbersStatus, isError = true)
+                                    return@ThemedButton
+                                }
+
                                 val targetRot =
                                     Quat
                                         .fromEulerDegrees(
-                                            xDeg = rx.toFloatOrNull() ?: initialEuler.x,
-                                            yDeg = ry.toFloatOrNull() ?: initialEuler.y,
-                                            zDeg = rz.toFloatOrNull() ?: initialEuler.z,
+                                            xDeg = parsedRx,
+                                            yDeg = parsedRy,
+                                            zDeg = parsedRz,
                                         ).toPackedXyz()
                                 if (runConnectedSessionAction(
                                         session = session,
@@ -745,18 +833,13 @@ fun BuildStudioSheet(
                                     ) {
                                         session.editObjectTransform(
                                             selectedObject.localId,
-                                            position =
-                                            Vec3(
-                                                px.toFloatOrNull() ?: selectedObject.position.x,
-                                                py.toFloatOrNull() ?: selectedObject.position.y,
-                                                pz.toFloatOrNull() ?: selectedObject.position.z,
-                                            ),
+                                            position = Vec3(parsedPx, parsedPy, parsedPz),
                                             rotationXyz = targetRot,
                                             scale =
                                             Vec3(
-                                                (sx.toFloatOrNull() ?: selectedObject.scale.x).coerceIn(0.01f, 64f),
-                                                (sy.toFloatOrNull() ?: selectedObject.scale.y).coerceIn(0.01f, 64f),
-                                                (sz.toFloatOrNull() ?: selectedObject.scale.z).coerceIn(0.01f, 64f),
+                                                parsedSx.coerceIn(0.01f, 64f),
+                                                parsedSy.coerceIn(0.01f, 64f),
+                                                parsedSz.coerceIn(0.01f, 64f),
                                             ),
                                         )
                                     }
@@ -1317,11 +1400,13 @@ fun BuildStudioSheet(
                         var repU by remember(
                             faceIdx,
                             liveObject.localId,
-                        ) { mutableStateOf("%.2f".format(curFace.repeatU)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(curFace.repeatU, decimals = 2)) }
                         var repV by remember(
                             faceIdx,
                             liveObject.localId,
-                        ) { mutableStateOf("%.2f".format(curFace.repeatV)) }
+                        ) { mutableStateOf(LocaleFormatters.formatDecimal(curFace.repeatV, decimals = 2)) }
+                        var repUError by remember(faceIdx, liveObject.localId) { mutableStateOf<String?>(null) }
+                        var repVError by remember(faceIdx, liveObject.localId) { mutableStateOf<String?>(null) }
                         var offU by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.offsetU) }
                         var offV by remember(faceIdx, liveObject.localId) { mutableFloatStateOf(curFace.offsetV) }
                         var rotationDeg by remember(faceIdx, liveObject.localId, curFace.rotation) {
@@ -1344,6 +1429,9 @@ fun BuildStudioSheet(
 
                         val pickTextureTitle = stringResource(R.string.world_build_studio_picker_title_texture)
                         val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
+                        val invalidNumberMsg = stringResource(R.string.world_build_studio_invalid_number_error)
+                        val fixInvalidNumbersStatus =
+                            stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1512,31 +1600,45 @@ fun BuildStudioSheet(
                                         repU,
                                         {
                                             repU = it
+                                            repUError = null
                                         },
                                         label = {
                                             Text(stringResource(R.string.world_build_studio_repeat_u))
                                         },
+                                        isError = repUError != null,
+                                        errorMessage = repUError,
                                         singleLine = true,
                                         keyboardOptions =
                                         KeyboardOptions(
                                             keyboardType = KeyboardType.Decimal,
                                         ),
-                                        modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
+                                        modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .worldTextInputFocus(host.worldInput)
+                                            .testTag("build_repeat_u"),
                                     )
                                     ThemedTextField(
                                         repV,
                                         {
                                             repV = it
+                                            repVError = null
                                         },
                                         label = {
                                             Text(stringResource(R.string.world_build_studio_repeat_v))
                                         },
+                                        isError = repVError != null,
+                                        errorMessage = repVError,
                                         singleLine = true,
                                         keyboardOptions =
                                         KeyboardOptions(
                                             keyboardType = KeyboardType.Decimal,
                                         ),
-                                        modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
+                                        modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .worldTextInputFocus(host.worldInput)
+                                            .testTag("build_repeat_v"),
                                     )
                                     ThemedButton(
                                         onClick = {
@@ -1568,6 +1670,10 @@ fun BuildStudioSheet(
                                     enabled = isConnected,
                                     onClick = {
                                         val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)
+                                        val parsedRepU = LocaleFormatters.parseDecimalFloat(repU)
+                                        val parsedRepV = LocaleFormatters.parseDecimalFloat(repV)
+                                        repUError = if (parsedRepU == null) invalidNumberMsg else null
+                                        repVError = if (parsedRepV == null) invalidNumberMsg else null
                                         if (parsedTex == null) {
                                             legacyTexUuidError = invalidUuidMsg
                                             showLegacyManualUuid = true
@@ -1575,12 +1681,16 @@ fun BuildStudioSheet(
                                             return@ThemedButton
                                         }
                                         legacyTexUuidError = null
+                                        if (parsedRepU == null || parsedRepV == null) {
+                                            setStatus(fixInvalidNumbersStatus, isError = true)
+                                            return@ThemedButton
+                                        }
                                         val updatedFace =
                                             curFace.copy(
                                                 textureId = parsedTex,
                                                 color = floatArrayOf(tintR, tintG, tintB, alpha),
-                                                repeatU = repU.toFloatOrNull() ?: curFace.repeatU,
-                                                repeatV = repV.toFloatOrNull() ?: curFace.repeatV,
+                                                repeatU = parsedRepU,
+                                                repeatV = parsedRepV,
                                                 glow = glow,
                                                 offsetU = offU,
                                                 offsetV = offV,
@@ -2288,6 +2398,9 @@ private fun ResponsiveAxisTripleRow(
     firstTag: String? = null,
     secondTag: String? = null,
     thirdTag: String? = null,
+    firstError: String? = null,
+    secondError: String? = null,
+    thirdError: String? = null,
 ) {
     val firstTagModifier = if (firstTag != null) Modifier.testTag(firstTag) else Modifier
     val secondTagModifier = if (secondTag != null) Modifier.testTag(secondTag) else Modifier
@@ -2301,6 +2414,8 @@ private fun ResponsiveAxisTripleRow(
                     label = {
                         Text(firstLabel)
                     },
+                    isError = firstError != null,
+                    errorMessage = firstError,
                     singleLine = true,
                     keyboardOptions =
                     KeyboardOptions(
@@ -2314,6 +2429,8 @@ private fun ResponsiveAxisTripleRow(
                     label = {
                         Text(secondLabel)
                     },
+                    isError = secondError != null,
+                    errorMessage = secondError,
                     singleLine = true,
                     keyboardOptions =
                     KeyboardOptions(
@@ -2327,6 +2444,8 @@ private fun ResponsiveAxisTripleRow(
                     label = {
                         Text(thirdLabel)
                     },
+                    isError = thirdError != null,
+                    errorMessage = thirdError,
                     singleLine = true,
                     keyboardOptions =
                     KeyboardOptions(
@@ -2344,6 +2463,8 @@ private fun ResponsiveAxisTripleRow(
                         label = {
                             Text(firstLabel)
                         },
+                        isError = firstError != null,
+                        errorMessage = firstError,
                         singleLine = true,
                         keyboardOptions =
                         KeyboardOptions(
@@ -2357,6 +2478,8 @@ private fun ResponsiveAxisTripleRow(
                         label = {
                             Text(secondLabel)
                         },
+                        isError = secondError != null,
+                        errorMessage = secondError,
                         singleLine = true,
                         keyboardOptions =
                         KeyboardOptions(
@@ -2371,6 +2494,8 @@ private fun ResponsiveAxisTripleRow(
                     label = {
                         Text(thirdLabel)
                     },
+                    isError = thirdError != null,
+                    errorMessage = thirdError,
                     singleLine = true,
                     keyboardOptions =
                     KeyboardOptions(

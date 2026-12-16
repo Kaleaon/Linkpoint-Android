@@ -133,11 +133,10 @@ internal object CacheLimitInputCodec {
     fun parseToMb(
         raw: String,
         inGb: Boolean,
+        locale: Locale = Locale.getDefault(),
     ): Int? {
-        val cleaned = raw.trim().replace(',', '.')
-        if (cleaned.isEmpty()) return null
-        val parsed = cleaned.toDoubleOrNull() ?: return null
-        if (!parsed.isFinite() || parsed <= 0.0) return null
+        val parsed = LocaleFormatters.parseDecimalDouble(raw, locale) ?: return null
+        if (parsed <= 0.0) return null
         val mbDouble = if (inGb) parsed * 1024.0 else parsed
         val rounded = mbDouble.roundToInt()
         if (mbDouble < AssetCacheManager.MIN_TOTAL_CACHE_MB - 0.5 ||
