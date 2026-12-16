@@ -1578,7 +1578,10 @@ private fun AppearanceEditorTab(
     val wornAssetId = wornEntry?.assetId
 
     LaunchedEffect(selectedSlot, wornItemId, wornAssetId, loadRetryNonce) {
-        if (host.appearanceDraft.state.value.isSlotDirty(selectedSlot, wornItemId)) return@LaunchedEffect
+        val currentDraft = host.appearanceDraft.state.value
+        if (BodyShapeEditorLogic.shouldSkipWearableFetch(currentDraft, selectedSlot, wornItemId)) {
+            return@LaunchedEffect
+        }
         host.appearanceDraft.onWearableLoading(selectedSlot, wornItemId)
         errorMessage = null
         var failureReason: String? = null

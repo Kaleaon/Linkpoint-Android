@@ -228,12 +228,19 @@ internal data class BodyShapeEditorState(
 
     fun onWearableLoaded(slot: WearableType, wearable: LLWearable, itemId: UUID? = null): BodyShapeEditorState {
         val key = slot to itemId
+        val unkeyed = slot to null
+        val nextDirtySlots =
+            if (itemId != null && unkeyed in dirtySlots && key !in dirtySlots) {
+                (dirtySlots - unkeyed) + key
+            } else {
+                dirtySlots
+            }
         val baseParams = baselineParams ?: params
         val synced = wearable.applyToVisualParams(baseParams)
         val nextParams = if (!hasAnyDirty) synced.copyOf() else params
         val nextDraftWearables =
             when {
-                key !in dirtySlots -> draftWearables + (key to wearable)
+                key !in nextDirtySlots -> draftWearables + (key to wearable)
 
                 key !in draftWearables -> {
                     var rebased = wearable
@@ -251,6 +258,7 @@ internal data class BodyShapeEditorState(
             hydrated = true,
             baselineParams = synced,
             params = nextParams,
+            dirtySlots = nextDirtySlots,
             wearableLoadStates = wearableLoadStates + (key to WearableLoadState.Loaded(wearable)),
             savedWearables = savedWearables + (key to wearable),
             draftWearables = nextDraftWearables,
