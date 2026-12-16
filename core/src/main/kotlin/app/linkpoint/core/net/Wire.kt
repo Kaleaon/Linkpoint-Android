@@ -364,6 +364,12 @@ object Msg {
     val MapItemReply = low(411)
     val ParcelMediaCommandMessage = low(419)
     val ParcelMediaUpdate = low(420)
+
+    /** LandStatRequest: Low 421, NotTrusted, Unencoded (message_template.msg). Request Top Scripts (0) or Top Colliders (1) report. */
+    val LandStatRequest = low(421)
+
+    /** LandStatReply: Low 422, Trusted, Unencoded (message_template.msg). Paginated Top Scripts / Top Colliders report rows. */
+    val LandStatReply = low(422)
     val LinkInventoryItem = low(429)
 
     /** ScriptDialog: Low 190, Trusted, Zerocoded (message_template.msg). An object's llDialog / llTextBox prompt. Low 430 is LargeGenericMessage, not this. */

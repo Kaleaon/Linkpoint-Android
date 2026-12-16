@@ -24,6 +24,9 @@ import app.linkpoint.core.model.GroupRoleUpdateAction
 import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.LandStatEntry
+import app.linkpoint.core.model.LandStatReportType
+import app.linkpoint.core.model.LandStatRequestFlags
 import app.linkpoint.core.model.MeanCollisionEntry
 import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -556,6 +559,12 @@ sealed class Incoming {
     data class AvatarClassifiedReply(val targetId: UUID, val classifieds: List<AvatarClassifiedSummary>) : Incoming()
     data class ClassifiedInfoReply(val detail: AvatarClassifiedDetail) : Incoming()
     data class EstateCovenantReply(val info: EstateCovenantInfo) : Incoming()
+    data class LandStatReply(
+        val reportType: LandStatReportType,
+        val requestFlags: Long,
+        val totalObjectCount: Int,
+        val entries: List<LandStatEntry>,
+    ) : Incoming()
     data class TerminateFriendship(val agentId: UUID, val exFriendId: UUID) : Incoming()
     data class ChangeUserRights(val agentId: UUID, val rights: List<Pair<UUID, Int>>) : Incoming()
 
@@ -2387,18 +2396,20 @@ object Messages {
         return Outgoing(Msg.ParcelAccessListUpdate, w.toByteArray(), true)
     }
 
-    /** Return objects on parcel: returnType 2 = Owner, 4 = Group, 8 = Other/Non-owner. */
+    /** Return objects on parcel: returnType 2 = Owner, 4 = Group, 8 = Other/Non-owner, 16 = Selected list. */
     fun parcelReturnObjects(
         agentId: UUID,
         sessionId: UUID,
         localId: Int,
         returnType: Long,
         ownerIds: List<UUID> = emptyList(),
+        taskIds: List<UUID> = emptyList(),
     ): Outgoing {
         val w = agentData(agentId, sessionId).s32(localId).u32(returnType)
         w.u8(ownerIds.size.coerceAtMost(255))
         for (id in ownerIds.take(255)) w.uuid(id)
-        w.u8(0) // TaskIDs
+        w.u8(taskIds.size.coerceAtMost(255))
+        for (id in taskIds.take(255)) w.uuid(id)
         return Outgoing(Msg.ParcelReturnObjects, w.toByteArray(), true)
     }
 
@@ -3327,6 +3338,25 @@ object Messages {
     fun estateCovenantRequest(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
         Msg.EstateCovenantRequest,
         agentData(agentId, sessionId).toByteArray(),
+        true,
+    )
+
+    /** Request Top Scripts (`0`) or Top Colliders (`1`) report (`LandStatRequest`, Low 421). */
+    fun landStatRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        reportType: LandStatReportType,
+        requestFlags: Long = LandStatRequestFlags.NONE,
+        filter: String = "",
+        parcelLocalId: Int = 0,
+    ): Outgoing = Outgoing(
+        Msg.LandStatRequest,
+        agentData(agentId, sessionId)
+            .u32(reportType.code)
+            .u32(requestFlags)
+            .str1(filter.take(254))
+            .s32(parcelLocalId)
+            .toByteArray(),
         true,
     )
 
@@ -5056,6 +5086,61 @@ object Messages {
                     estateOwnerId = r.uuid(),
                 ),
             )
+
+            Msg.LandStatReply -> {
+                val reportType = LandStatReportType.fromCode(r.u32())
+                val requestFlags = r.u32()
+                val totalObjectCount = r.u32().toInt().coerceAtLeast(0)
+                val count = if (r.remaining >= 1) r.u8() else 0
+                val rawEntries = ArrayList<LandStatEntry>(count)
+                for (i in 0 until count) {
+                    if (r.remaining < 36) break
+                    val taskLocalId = r.u32()
+                    val taskId = r.uuid()
+                    val locX = r.f32()
+                    val locY = r.f32()
+                    val locZ = r.f32()
+                    val score = r.f32()
+                    val taskName = r.str1()
+                    val ownerName = r.str1()
+                    rawEntries += LandStatEntry(
+                        taskLocalId = taskLocalId,
+                        taskId = taskId,
+                        locationX = locX,
+                        locationY = locY,
+                        locationZ = locZ,
+                        score = score,
+                        taskName = taskName,
+                        ownerName = ownerName,
+                    )
+                }
+                val entries = if (r.remaining >= 1) {
+                    val extCount = r.u8()
+                    val merged = ArrayList(rawEntries)
+                    for (i in 0 until extCount) {
+                        if (r.remaining < 12) break
+                        val timeStamp = r.f32()
+                        val monoScore = r.f32()
+                        val publicUrls = r.s32()
+                        if (i < merged.size) {
+                            merged[i] = merged[i].copy(
+                                timeStamp = timeStamp,
+                                monoScore = monoScore,
+                                publicUrls = publicUrls,
+                            )
+                        }
+                    }
+                    merged
+                } else {
+                    rawEntries
+                }
+                Incoming.LandStatReply(
+                    reportType = reportType,
+                    requestFlags = requestFlags,
+                    totalObjectCount = totalObjectCount,
+                    entries = entries,
+                )
+            }
 
             Msg.TerminateFriendship -> {
                 val aid = r.uuid()

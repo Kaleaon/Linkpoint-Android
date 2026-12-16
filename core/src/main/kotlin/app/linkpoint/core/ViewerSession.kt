@@ -1396,6 +1396,12 @@ class ViewerSession(
     val scriptRunningStates: StateFlow<Map<Pair<UUID, UUID>, ScriptRunStatus>> = _scriptRunningStates
     private val _estateCovenant = MutableStateFlow<EstateCovenantInfo?>(null)
     val estateCovenant: StateFlow<EstateCovenantInfo?> = _estateCovenant
+    private val landStatLock = Any()
+    private val landStatEntriesByKey = LinkedHashMap<String, LandStatEntry>()
+    private val _landStatReport = MutableStateFlow(LandStatReportState())
+
+    /** Accumulated estate Top Scripts / Top Colliders report from `LandStatReply` (`Low 422`). */
+    val landStatReport: StateFlow<LandStatReportState> = _landStatReport.asStateFlow()
     private val _mapServerUrl = MutableStateFlow<String?>(null)
 
     /** Grid-advertised HTTP map tile server base URL from login (`map-server-url`), or null when none. */
@@ -1719,6 +1725,8 @@ class ViewerSession(
         _region.value = null
         _balance.value = null
         _parcel.value = null
+        _estateCovenant.value = null
+        clearLandStatState()
         _offers.value = emptyList()
         _dialogs.value = emptyList()
         scene.clear()
@@ -3309,6 +3317,8 @@ class ViewerSession(
         waterPrimTracker.clear()
         _parcel.value = null
         _parcelMedia.value = null
+        _estateCovenant.value = null
+        clearLandStatState()
         _parcelAllowsFly.value = true
         _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
         clearScriptControlState()
@@ -5721,6 +5731,36 @@ class ViewerSession(
             is Incoming.EstateCovenantReply -> {
                 _estateCovenant.value = m.info
                 if (m.info.estateOwnerId != UUID(0, 0)) requestNames(listOf(m.info.estateOwnerId))
+            }
+
+            is Incoming.LandStatReply -> {
+                synchronized(landStatLock) {
+                    val current = _landStatReport.value
+                    if (m.reportType != current.reportType) {
+                        if (current.isLoading) {
+                            return
+                        }
+                        landStatEntriesByKey.clear()
+                    }
+                    for (entry in m.entries) {
+                        val key = if (entry.taskId != Messages.NULL_UUID) {
+                            "u:${entry.taskId}"
+                        } else {
+                            "l:${entry.taskLocalId}:${entry.taskName}"
+                        }
+                        landStatEntriesByKey[key] = entry
+                    }
+                    val accumulated = landStatEntriesByKey.values.toList()
+                    val done = m.totalObjectCount == 0 || m.entries.isEmpty() || accumulated.size >= m.totalObjectCount
+                    _landStatReport.value = LandStatReportState(
+                        reportType = m.reportType,
+                        requestFlags = m.requestFlags,
+                        entries = accumulated,
+                        totalObjectCount = maxOf(m.totalObjectCount, accumulated.size),
+                        isLoading = !done,
+                        hasReceivedReply = true,
+                    )
+                }
             }
 
             is Incoming.GroupProfileReply -> {
@@ -19511,6 +19551,90 @@ class ViewerSession(
         circuit!!.send(Messages.estateCovenantRequest(agentId, sessionId))
     }
 
+    /** Request an estate Top Scripts or Top Colliders report (`LandStatRequest`, Low 421). */
+    fun requestLandStat(
+        reportType: LandStatReportType,
+        requestFlags: Long = LandStatRequestFlags.NONE,
+        filter: String = "",
+        parcelLocalId: Int = 0,
+    ) {
+        requireConnected()
+        synchronized(landStatLock) {
+            landStatEntriesByKey.clear()
+            _landStatReport.value = LandStatReportState(
+                reportType = reportType,
+                requestFlags = requestFlags,
+                entries = emptyList(),
+                totalObjectCount = 0,
+                isLoading = true,
+                hasReceivedReply = false,
+            )
+        }
+        circuit!!.send(
+            Messages.landStatRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                reportType = reportType,
+                requestFlags = requestFlags,
+                filter = filter,
+                parcelLocalId = parcelLocalId,
+            ),
+        )
+    }
+
+    /**
+     * Return a selected object from `LandStatReply` by task UUID (`ParcelReturnObjects` `TaskIDs`)
+     * or by local ID (`DeRezObject` `DEST_RETURN_TO_OWNER`) without requiring the object to be in
+     * the avatar's local [SceneStore].
+     */
+    fun returnLandStatTask(
+        taskId: UUID,
+        taskLocalId: Long = 0L,
+        parcelLocalId: Int = _parcel.value?.localId ?: 0,
+    ): Boolean {
+        val activeCircuit = circuit
+        if (_state.value != ConnectionState.CONNECTED || activeCircuit == null) return false
+        return when {
+            taskId != Messages.NULL_UUID -> {
+                activeCircuit.send(
+                    Messages.parcelReturnObjects(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        localId = parcelLocalId.coerceAtLeast(0),
+                        returnType = 16L,
+                        taskIds = listOf(taskId),
+                    ),
+                )
+                system("Requested return of estate object $taskId")
+                true
+            }
+
+            taskLocalId > 0L -> {
+                activeCircuit.send(
+                    Messages.deRezObject(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        localIds = listOf(taskLocalId),
+                        destination = Messages.DEST_RETURN_TO_OWNER,
+                        destFolderId = Messages.NULL_UUID,
+                        groupId = _activeGroupId.value ?: Messages.NULL_UUID,
+                    ),
+                )
+                system("Requested return of estate object #$taskLocalId")
+                true
+            }
+
+            else -> false
+        }
+    }
+
+    private fun clearLandStatState() {
+        synchronized(landStatLock) {
+            landStatEntriesByKey.clear()
+            _landStatReport.value = LandStatReportState()
+        }
+    }
+
     fun sendEstateOwnerMessage(method: String, params: List<String> = emptyList()) {
         requireConnected()
         circuit!!.send(Messages.estateOwnerMessage(agentId, sessionId, method, params))
@@ -23729,6 +23853,7 @@ class ViewerSession(
         _taskInventoryStates.value = emptyMap()
         _scriptRunningStates.value = emptyMap()
         _estateCovenant.value = null
+        clearLandStatState()
         _appearanceEditingDirty.value = false
         _appearanceDraftResetRevision.update { it + 1L }
         mapBlocksBacking.clear()
