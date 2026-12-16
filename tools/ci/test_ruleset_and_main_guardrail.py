@@ -199,10 +199,64 @@ exit 2
         host, port = server.server_address
         return f"http://{host}:{port}", recorded_requests
 
+    def _start_stub_github_api_by_sha(
+        self,
+        responses_by_sha: dict[str, tuple[int, object]],
+        default_response: tuple[int, object] = (200, []),
+    ) -> tuple[str, list[dict[str, str | None]]]:
+        recorded_requests: list[dict[str, str | None]] = []
+        lock = threading.Lock()
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                with lock:
+                    recorded_requests.append(
+                        {
+                            "path": self.path,
+                            "authorization": self.headers.get("Authorization"),
+                            "accept": self.headers.get("Accept"),
+                        }
+                    )
+                    status_code, body = default_response
+                    for sha, response in responses_by_sha.items():
+                        if f"/commits/{sha}/pulls" in self.path:
+                            status_code, body = response
+                            break
+
+                encoded = (
+                    body.encode("utf-8")
+                    if isinstance(body, str)
+                    else json.dumps(body).encode("utf-8")
+                )
+                self.send_response(status_code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(encoded)))
+                self.end_headers()
+                self.wfile.write(encoded)
+
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                return
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def cleanup() -> None:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+        self.addCleanup(cleanup)
+        host, port = server.server_address
+        return f"http://{host}:{port}", recorded_requests
+
     def _run_merge_check(
         self,
         repo_dir: Path,
         *,
+        commit_ref: str = "HEAD",
+        before_sha: str | None = None,
+        env_before_sha: str | None = None,
         api_url: str | None = None,
         repository: str | None = "Kaleaon/Linkpoint-Android",
         token: str | None = "test-readonly-token",
@@ -213,6 +267,7 @@ exit 2
             "GITHUB_API_URL",
             "GITHUB_REPOSITORY",
             "GITHUB_TOKEN",
+            "GITHUB_EVENT_BEFORE",
             "CHECK_MAIN_MERGE_MAX_ATTEMPTS",
             "CHECK_MAIN_MERGE_RETRY_DELAY_SECS",
         ):
@@ -223,10 +278,16 @@ exit 2
             env["GITHUB_REPOSITORY"] = repository
         if token is not None:
             env["GITHUB_TOKEN"] = token
+        if env_before_sha is not None:
+            env["GITHUB_EVENT_BEFORE"] = env_before_sha
         env["CHECK_MAIN_MERGE_MAX_ATTEMPTS"] = str(max_attempts)
         env["CHECK_MAIN_MERGE_RETRY_DELAY_SECS"] = "0"
+        cmd = [str(MERGE_CHECK_SCRIPT)]
+        if before_sha is not None:
+            cmd.extend(["--before", before_sha])
+        cmd.append(commit_ref)
         return subprocess.run(
-            [str(MERGE_CHECK_SCRIPT), "HEAD"],
+            cmd,
             cwd=repo_dir,
             env=env,
             capture_output=True,
@@ -391,6 +452,212 @@ exit 2
         self.assertIn("HTTP 503", result.stderr)
         self.assertEqual(len(requests), 3)
 
+    def test_check_main_merge_commit_verifies_valid_multi_commit_first_parent_range(self) -> None:
+        tmpdir, git_env = self._init_git_repo()
+
+        def git(*args: str) -> str:
+            return subprocess.run(
+                ["git", *args],
+                cwd=tmpdir,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        before_sha = git("rev-parse", "HEAD")
+
+        # 1st pushed commit: squash commit with merged PR #101
+        (tmpdir / "b.txt").write_text("squash 1\n", encoding="utf-8")
+        git("add", "b.txt")
+        git("commit", "-m", "feat: first squash (#101)")
+        squash1_sha = git("rev-parse", "HEAD")
+
+        # 2nd pushed commit: 2-parent merge commit with a side-branch commit that has NO PR
+        git("checkout", "-b", "feature-side")
+        (tmpdir / "side.txt").write_text("side branch\n", encoding="utf-8")
+        git("add", "side.txt")
+        git("commit", "-m", "side branch commit without PR")
+        side_sha = git("rev-parse", "HEAD")
+        git("checkout", "main")
+        git("merge", "--no-ff", "feature-side", "-m", "Merge pull request #102")
+        merge_sha = git("rev-parse", "HEAD")
+
+        # 3rd pushed commit (HEAD): squash commit with merged PR #103
+        (tmpdir / "c.txt").write_text("squash 2\n", encoding="utf-8")
+        git("add", "c.txt")
+        git("commit", "-m", "feat: second squash (#103)")
+        squash2_sha = git("rev-parse", "HEAD")
+
+        api_responses = {
+            squash1_sha: (
+                200,
+                [{"number": 101, "state": "closed", "merged_at": "2026-04-01T12:00:00Z", "base": {"ref": "main"}}],
+            ),
+            squash2_sha: (
+                200,
+                [{"number": 103, "state": "closed", "merged_at": "2026-04-01T12:05:00Z", "base": {"ref": "main"}}],
+            ),
+            side_sha: (500, {"message": "side branch commit must not be queried"}),
+            merge_sha: (500, {"message": "merge commit must not be queried"}),
+        }
+
+        for mode, kwargs in (
+            ("cli_before", {"before_sha": before_sha, "commit_ref": squash2_sha}),
+            ("env_before", {"env_before_sha": before_sha, "commit_ref": "HEAD"}),
+        ):
+            with self.subTest(mode=mode):
+                api_url, requests = self._start_stub_github_api_by_sha(api_responses)
+                result = self._run_merge_check(tmpdir, api_url=api_url, max_attempts=2, **kwargs)
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    msg=f"Expected exit 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+                )
+                self.assertIn(f"{merge_sha} is a merge commit with 2 parents", result.stdout)
+                self.assertIn(f"{squash1_sha} is associated with merged PR #101", result.stdout)
+                self.assertIn(f"{squash2_sha} is associated with merged PR #103", result.stdout)
+                queried_paths = {req["path"] for req in requests}
+                self.assertEqual(
+                    queried_paths,
+                    {
+                        f"/repos/Kaleaon/Linkpoint-Android/commits/{squash1_sha}/pulls?per_page=100",
+                        f"/repos/Kaleaon/Linkpoint-Android/commits/{squash2_sha}/pulls?per_page=100",
+                    },
+                )
+
+    def test_check_main_merge_commit_flags_unauthorized_intermediate_commit_before_valid_head(self) -> None:
+        tmpdir, git_env = self._init_git_repo()
+
+        def git(*args: str) -> str:
+            return subprocess.run(
+                ["git", *args],
+                cwd=tmpdir,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        before_sha = git("rev-parse", "HEAD")
+
+        # Unauthorized intermediate single-parent commit
+        (tmpdir / "unauth.txt").write_text("rogue direct push\n", encoding="utf-8")
+        git("add", "unauth.txt")
+        git("commit", "-m", "unauthorized intermediate commit")
+        unauth_sha = git("rev-parse", "HEAD")
+
+        # Valid 2-parent merge commit as HEAD
+        git("checkout", "-b", "valid-pr")
+        (tmpdir / "valid.txt").write_text("valid pr\n", encoding="utf-8")
+        git("add", "valid.txt")
+        git("commit", "-m", "valid pr commit")
+        git("checkout", "main")
+        git("merge", "--no-ff", "valid-pr", "-m", "Merge pull request #200")
+        head_sha = git("rev-parse", "HEAD")
+
+        api_url, requests = self._start_stub_github_api_by_sha(
+            {
+                unauth_sha: (200, []),
+                head_sha: (500, {"message": "merge HEAD should not be queried"}),
+            }
+        )
+        result = self._run_merge_check(
+            tmpdir,
+            before_sha=before_sha,
+            commit_ref=head_sha,
+            api_url=api_url,
+            max_attempts=2,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("::error title=Direct push detected on main::", result.stdout)
+        self.assertIn(unauth_sha, result.stdout)
+        self.assertIn("unauthorized intermediate commit", result.stdout)
+        self.assertIn("single-parent direct push detected on main", result.stderr)
+        self.assertEqual(len(requests), 2)
+        self.assertTrue(all(unauth_sha in (req["path"] or "") for req in requests))
+
+    def test_check_main_merge_commit_falls_back_to_head_on_zero_or_empty_before_sha(self) -> None:
+        tmpdir, git_env = self._init_git_repo()
+
+        def git(*args: str) -> str:
+            return subprocess.run(
+                ["git", *args],
+                cwd=tmpdir,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        (tmpdir / "b.txt").write_text("squash\n", encoding="utf-8")
+        git("add", "b.txt")
+        git("commit", "-m", "feat: initial squash (#55)")
+        head_sha = git("rev-parse", "HEAD")
+
+        zero_sha = "0000000000000000000000000000000000000000"
+        merged_pr = [
+            {
+                "number": 55,
+                "state": "closed",
+                "merged_at": "2026-04-01T12:00:00Z",
+                "base": {"ref": "main"},
+            }
+        ]
+
+        for label, kwargs in (
+            ("cli_zero_sha", {"before_sha": zero_sha}),
+            ("cli_empty_sha", {"before_sha": ""}),
+            ("env_zero_sha", {"env_before_sha": zero_sha}),
+            ("env_empty_sha", {"env_before_sha": ""}),
+        ):
+            with self.subTest(case=label):
+                api_url, requests = self._start_stub_github_api_by_sha({head_sha: (200, merged_pr)})
+                result = self._run_merge_check(tmpdir, api_url=api_url, max_attempts=2, **kwargs)
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    msg=f"Expected exit 0 for {label}.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+                )
+                self.assertIn("merged PR #55", result.stdout)
+                self.assertEqual(len(requests), 1)
+
+    def test_check_main_merge_commit_fails_explicitly_when_before_sha_missing_from_history(self) -> None:
+        tmpdir, git_env = self._init_git_repo()
+
+        def git(*args: str) -> str:
+            return subprocess.run(
+                ["git", *args],
+                cwd=tmpdir,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        # Make HEAD a valid 2-parent merge commit to ensure missing before_sha does NOT silently pass on HEAD
+        git("checkout", "-b", "feature")
+        (tmpdir / "c.txt").write_text("feature\n", encoding="utf-8")
+        git("add", "c.txt")
+        git("commit", "-m", "feature commit")
+        git("checkout", "main")
+        git("merge", "--no-ff", "feature", "-m", "Merge pull request #77")
+
+        missing_sha = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+        api_url, requests = self._start_stub_github_api([(500, {"message": "should not be called"})])
+        result = self._run_merge_check(
+            tmpdir,
+            before_sha=missing_sha,
+            commit_ref="HEAD",
+            api_url=api_url,
+            max_attempts=2,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("::error title=Missing base commit for main push verification::", result.stdout)
+        self.assertIn(missing_sha, result.stdout)
+        self.assertIn(missing_sha, result.stderr)
+        self.assertEqual(requests, [])
+
     def test_workflow_triggers_and_permissions_contracts(self) -> None:
         ci_text = (REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("pull_request:", ci_text)
@@ -450,9 +717,15 @@ exit 2
         self.assertIn("pull-requests: read", push_guard_text)
         self.assertNotIn("contents: write", push_guard_text)
         self.assertNotIn("pull-requests: write", push_guard_text)
+        self.assertNotIn("concurrency:", push_guard_text)
+        self.assertNotIn("main-push-guardrail-${{ github.ref }}", push_guard_text)
+        self.assertIn("fetch-depth: 0", push_guard_text)
+        self.assertNotIn("fetch-depth: 2", push_guard_text)
         self.assertIn("GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}", push_guard_text)
         self.assertIn("GITHUB_REPOSITORY: ${{ github.repository }}", push_guard_text)
-        self.assertIn("check_main_merge_commit.sh", push_guard_text)
+        self.assertIn("github.event.before", push_guard_text)
+        self.assertIn("github.sha", push_guard_text)
+        self.assertIn("check_main_merge_commit.sh --before", push_guard_text)
         self.assertIn("check_repo_guardrails.sh", push_guard_text)
         self.assertIn("python3 -m unittest discover -s tools/ci", push_guard_text)
         self.assertIn("if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}", push_guard_text)

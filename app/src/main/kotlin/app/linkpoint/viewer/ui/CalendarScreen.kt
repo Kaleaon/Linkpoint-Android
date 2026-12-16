@@ -657,6 +657,22 @@ internal fun buildCalendarShareIntent(
     }
 }
 
+private fun uniqueCalendarIcsFileName(name: String): String {
+    val withoutExt =
+        if (name.endsWith(".ics", ignoreCase = true)) {
+            name.dropLast(4)
+        } else {
+            name
+        }
+    val stem =
+        withoutExt
+            .replace(Regex("[^A-Za-z0-9._-]+"), "-")
+            .trim('-', '.')
+            .take(40)
+            .ifEmpty { "notice" }
+    return "$stem-${UUID.randomUUID()}.ics"
+}
+
 internal suspend fun shareCalendarIcs(
     ctx: Context,
     name: String,
@@ -667,7 +683,7 @@ internal suspend fun shareCalendarIcs(
             runCatching {
                 val dir = File(ctx.cacheDir, "shared").apply { val _ = mkdirs() }
                 val _ = app.linkpoint.viewer.diagnostics.AutoBugReporter.sweepExpiredSharedExports(dir)
-                val file = File(dir, name).apply { writeText(ics) }
+                val file = File(dir, uniqueCalendarIcsFileName(name)).apply { writeText(ics) }
                 FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
             }
         }

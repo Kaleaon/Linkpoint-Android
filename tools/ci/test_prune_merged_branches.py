@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -140,9 +142,11 @@ class PruneMergedBranchesTest(unittest.TestCase):
 
     def test_dry_run_and_idempotent_prune_protect_main_and_pr_assets(self) -> None:
         _, work = self._setup_repo_with_remote()
+        open_prs_file = work / "open_prs.json"
+        open_prs_file.write_text("[]", encoding="utf-8")
 
         dry = subprocess.run(
-            [str(PRUNE_SCRIPT), "--dry-run"],
+            [str(PRUNE_SCRIPT), "--open-pr-branches-file", str(open_prs_file), "--dry-run"],
             cwd=work,
             capture_output=True,
             text=True,
@@ -155,7 +159,7 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertNotIn("origin/stitch/pr-assets", dry.stdout)
 
         prune = subprocess.run(
-            [str(PRUNE_SCRIPT)],
+            [str(PRUNE_SCRIPT), "--open-pr-branches-file", str(open_prs_file)],
             cwd=work,
             capture_output=True,
             text=True,
@@ -174,7 +178,7 @@ class PruneMergedBranchesTest(unittest.TestCase):
 
         # Second run is idempotent
         second = subprocess.run(
-            [str(PRUNE_SCRIPT)],
+            [str(PRUNE_SCRIPT), "--open-pr-branches-file", str(open_prs_file)],
             cwd=work,
             capture_output=True,
             text=True,
@@ -182,6 +186,173 @@ class PruneMergedBranchesTest(unittest.TestCase):
         )
         self.assertEqual(second.returncode, 0, msg=second.stderr)
         self.assertIn("No merged remote branches", second.stdout)
+
+    def test_merged_mode_preserves_open_pr_branches(self) -> None:
+        _, work = self._setup_repo_with_remote()
+
+        # Create a branch whose head is an ancestor of origin/main (i.e. shows up in --merged)
+        # while still backing an open PR.
+        self._git(work, "checkout", "main")
+        self._git(work, "checkout", "-b", "stitch/merged-open-pr")
+        self._git(work, "push", "-u", "origin", "stitch/merged-open-pr")
+        self._git(work, "checkout", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        open_prs_file = work / "open_prs.json"
+        open_prs_file.write_text(json.dumps(["stitch/merged-open-pr"]), encoding="utf-8")
+
+        dry = subprocess.run(
+            [
+                sys.executable,
+                str(PRUNE_PY_SCRIPT),
+                "--open-pr-branches-file",
+                str(open_prs_file),
+                "--dry-run",
+            ],
+            cwd=work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(dry.returncode, 0, msg=dry.stderr)
+        self.assertIn("skipped_open_pr=1", dry.stdout)
+        candidate_block = "\n".join(line for line in dry.stdout.splitlines() if line.startswith("  "))
+        self.assertIn("origin/stitch/merged-feature", candidate_block)
+        self.assertNotIn("origin/stitch/merged-open-pr", candidate_block)
+
+        prune = subprocess.run(
+            [
+                sys.executable,
+                str(PRUNE_PY_SCRIPT),
+                "--open-pr-branches-file",
+                str(open_prs_file),
+            ],
+            cwd=work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(prune.returncode, 0, msg=prune.stderr)
+        self.assertIn("Deleted 1/1 merged branch(es)", prune.stdout)
+
+        self._git(work, "fetch", "--prune", "origin")
+        remaining = self._git(work, "branch", "-r")
+        self.assertNotIn("origin/stitch/merged-feature", remaining)
+        self.assertIn("origin/stitch/merged-open-pr", remaining)
+
+    def test_merged_mode_fails_closed_when_open_prs_cannot_be_verified(self) -> None:
+        _, work = self._setup_repo_with_remote()
+        # Local bare remote URL is not a GitHub URL and no --repo / --open-pr-branches-file is provided
+        result = subprocess.run(
+            [sys.executable, str(PRUNE_PY_SCRIPT)],
+            cwd=work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cannot determine GitHub owner/repo", result.stderr)
+
+        # Confirm nothing was deleted
+        self._git(work, "fetch", "--prune", "origin")
+        remaining = self._git(work, "branch", "-r")
+        self.assertIn("origin/stitch/merged-feature", remaining)
+
+    def test_live_delete_treats_missing_remote_ref_as_warning_and_exits_zero(self) -> None:
+        remote, work = self._setup_repo_with_remote()
+
+        # Add a second merged branch and then delete it directly on the bare remote
+        # without fetching in the working tree so git push --delete hits "remote ref does not exist".
+        self._git(work, "checkout", "main")
+        self._git(work, "checkout", "-b", "stitch/already-gone")
+        self._git(work, "push", "-u", "origin", "stitch/already-gone")
+        self._git(work, "checkout", "main")
+        self._git(work, "fetch", "--prune", "origin")
+        self._git(remote, "branch", "-D", "stitch/already-gone")
+
+        open_prs_file = work / "open_prs.json"
+        open_prs_file.write_text("[]", encoding="utf-8")
+
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(PRUNE_PY_SCRIPT),
+                "--open-pr-branches-file",
+                str(open_prs_file),
+            ],
+            cwd=work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+        self.assertIn("remote ref does not exist", result.stderr)
+        self.assertIn("prune_merged_branches warning: failed to delete origin/stitch/already-gone", result.stderr)
+        self.assertIn("Deleted 1/2 merged branch(es) on 'origin'.", result.stdout)
+        self.assertIn("recover with: git push origin ", result.stdout)
+
+        self._git(work, "fetch", "--prune", "origin")
+        remaining = self._git(work, "branch", "-r")
+        self.assertNotIn("origin/stitch/already-gone", remaining)
+        self.assertNotIn("origin/stitch/merged-feature", remaining)
+
+    def test_live_delete_propagates_push_error_continues_batch_and_exits_one(self) -> None:
+        remote, work = self._setup_repo_with_remote()
+
+        # Create a second merged branch whose deletion will be rejected by the remote hook.
+        self._git(work, "checkout", "main")
+        self._git(work, "checkout", "-b", "stitch/a-blocked-branch")
+        self._git(work, "push", "-u", "origin", "stitch/a-blocked-branch")
+        self._git(work, "checkout", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        merged_sha = self._git(work, "rev-parse", "origin/stitch/merged-feature")
+
+        self._git(remote, "config", "core.hooksPath", str(remote / "hooks"))
+        hook = remote / "hooks" / "pre-receive"
+        hook.write_text(
+            "#!/bin/sh\n"
+            "while read oldrev newrev refname; do\n"
+            "  if [ \"$refname\" = \"refs/heads/stitch/a-blocked-branch\" ]; then\n"
+            "    echo \"ruleset rejection: deletion forbidden\" >&2\n"
+            "    exit 1\n"
+            "  fi\n"
+            "done\n"
+            "exit 0\n",
+            encoding="utf-8",
+        )
+        os.chmod(hook, os.stat(hook).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+        open_prs_file = work / "open_prs.json"
+        open_prs_file.write_text("[]", encoding="utf-8")
+
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(PRUNE_PY_SCRIPT),
+                "--open-pr-branches-file",
+                str(open_prs_file),
+            ],
+            cwd=work,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("prune_merged_branches error: failed to delete origin/stitch/a-blocked-branch", result.stderr)
+        self.assertIn("ruleset rejection: deletion forbidden", result.stderr)
+        self.assertNotIn("may already be deleted", result.stderr)
+        self.assertIn("Deleted 1/2 merged branch(es) on 'origin'.", result.stdout)
+        self.assertIn(
+            f"recover with: git push origin {merged_sha}:refs/heads/stitch/merged-feature",
+            result.stdout,
+        )
+
+        # Verify partial batch succeeded for the unblocked branch and preserved the blocked one.
+        self._git(work, "fetch", "--prune", "origin")
+        remaining = self._git(work, "branch", "-r")
+        self.assertIn("origin/stitch/a-blocked-branch", remaining)
+        self.assertNotIn("origin/stitch/merged-feature", remaining)
 
     def test_stale_without_pr_dry_run_and_live_deletion_logs_shas_and_preserves_open_pr(self) -> None:
         work, shas = self._setup_stale_unmerged_repo()
@@ -412,8 +583,18 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self._git(merged_work, "checkout", "main")
         self._git(merged_work, "fetch", "--prune", "origin")
 
+        empty_merged_open_prs = merged_work / "empty_open_prs.json"
+        empty_merged_open_prs.write_text("[]", encoding="utf-8")
+
         merged_res = subprocess.run(
-            [sys.executable, str(PRUNE_PY_SCRIPT), "--prefix", ""],
+            [
+                sys.executable,
+                str(PRUNE_PY_SCRIPT),
+                "--prefix",
+                "",
+                "--open-pr-branches-file",
+                str(empty_merged_open_prs),
+            ],
             cwd=merged_work,
             capture_output=True,
             text=True,
@@ -468,6 +649,8 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertNotIn("origin/misc/stale-unprotected", remaining_stale)
 
     def test_import_build_and_tests_only_branches_are_always_protected(self) -> None:
+        self.assertIn("import-build", prune_merged_branches.BASE_PROTECTED_BRANCHES)
+        self.assertIn("tests-only", prune_merged_branches.BASE_PROTECTED_BRANCHES)
         self.assertTrue(prune_merged_branches.is_protected_branch("import-build", "main"))
         self.assertTrue(prune_merged_branches.is_protected_branch("tests-only", "main"))
 
