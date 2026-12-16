@@ -99,10 +99,23 @@
         <item quantity="other">읽지 않은 알림 %1$d개</item>
     </plurals>
     <string name="notif_world_alert_fallback">월드 알림</string>
+    <string name="radar_action_derender">렌더링 숨김</string>
+    <string name="radar_action_freeze">동결</string>
+    <string name="radar_action_moderation">관리</string>
+    <string name="radar_action_mute_owner">소유자 음소거</string>
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d avatars · %2$d 채팅 범위</item>
     </plurals>
+    <string name="radar_band_chat">채팅</string>
+    <string name="radar_band_far">범위 밖</string>
+    <string name="radar_band_shout">외치기</string>
+    <string name="radar_band_whisper">속삭임</string>
     <string name="radar_elevation_level">퀵메뉴</string>
+    <string name="radar_moderation_avatar_header">관리자 — 길게 누르기</string>
+    <string name="radar_moderation_no_land_permission">토지 또는 영지 관리 권한이 필요합니다</string>
+    <string name="radar_moderation_object_header">오브젝트 — 길게 누르기</string>
+    <string name="radar_nearest_none">대상 없음</string>
+    <string name="radar_nearest_readout">최근접 %1$dm · %2$s</string>
     <string name="radar_object_attachment">관련 기사</string>
     <string name="radar_object_beacon">팟캐스트</string>
     <plurals name="radar_object_census">
@@ -114,6 +127,10 @@
     <string name="radar_object_static">의 특징</string>
     <string name="radar_object_unnamed">의문자</string>
     <string name="radar_objects_empty">주변 장면 객체가 감지되지 않았습니다.</string>
+    <string name="radar_ring_chat_label">채팅 20m</string>
+    <string name="radar_ring_shout_label">외치기 100m</string>
+    <string name="radar_ring_whisper_label">속삭임 10m</string>
+    <string name="radar_toggle_moderation_action">관리 작업 전환</string>
     <string name="region_restart_dismiss">공지사항</string>
     <string name="region_restart_stay">사이트맵</string>
     <string name="region_restart_teleport_home">오시는 길</string>
@@ -145,6 +162,8 @@
     <string name="social_chat_model_download_body">%1$s 및 %2$s 간 번역에는 오프라인 언어 팩(~%3$d MB) 다운로드가 필요합니다. 번역은 기기에서 안전하게 실행됩니다.</string>
     <string name="social_chat_model_download_cancel">취소</string>
     <string name="social_chat_model_download_confirm">다운로드</string>
+    <string name="social_chat_model_download_low_storage_body">%1$s와(과) %2$s 간 번역에는 오프라인 언어 팩(약 %3$d MB)이 필요하지만 기기의 여유 저장 공간이 안전 기준 미만입니다. 다운로드하기 전에 공간을 확보하거나 캐시를 비워 주세요.</string>
+    <string name="social_chat_model_download_low_storage_title">언어 팩을 위한 저장 공간 부족</string>
     <string name="social_chat_model_download_metered_body">%1$s 및 %2$s 간 번역에는 오프라인 언어 팩(~%3$d MB)이 필요합니다. Wi-Fi 전용 다운로드가 켜져 있으며 현재 종량제 연결을 사용 중입니다.</string>
     <string name="social_chat_model_download_title">오프라인 언어 팩을 다운로드할까요?</string>
     <string name="social_chat_no_notices_received_in_during">이 세션 중 %1$s에서 수신 된 통지가 없습니다.</string>
@@ -276,12 +295,10 @@
     <string name="social_outfit_attach_item_title">%1$s를 부착하십시오</string>
     <string name="social_people_locate_on_map">오시는 길</string>
     <string name="social_people_look_at">더 보기</string>
-    <string name="social_people_map_backdrop">지도 Backdrop</string>
     <string name="social_people_map_location">본문 바로가기</string>
     <string name="social_people_message">의 의</string>
     <string name="social_people_modify_objects">개체 수정</string>
     <string name="social_people_my_profile">내 프로필</string>
-    <string name="social_people_offer">의 특징</string>
     <string name="social_people_offer_teleport">텔레포트(Teleport)</string>
     <string name="social_people_pay_l">급여 L$</string>
     <string name="social_people_pay_linden">급여 L$</string>
@@ -412,6 +429,20 @@
     <string name="social_voice_call_accept">수락</string>
     <string name="social_voice_call_decline">팟캐스트</string>
     <string name="social_voice_call_silence">무음</string>
+    <string name="social_voice_captions_clear_action">지우기</string>
+    <string name="social_voice_captions_copied">대화 기록이 복사되었습니다</string>
+    <string name="social_voice_captions_copy_action">대화 기록 복사</string>
+    <string name="social_voice_captions_copy_cd">음성 대화 기록 복사</string>
+    <string name="social_voice_captions_drag_cd">실시간 자막 오버레이 드래그</string>
+    <string name="social_voice_captions_hide_cd">실시간 자막 숨기기</string>
+    <string name="social_voice_captions_listening">수신 음성을 듣는 중…</string>
+    <string name="social_voice_captions_reset_position">자막 위치 초기화</string>
+    <string name="social_voice_captions_save_action">대화 기록 저장</string>
+    <string name="social_voice_captions_save_cd">음성 대화 기록 저장</string>
+    <string name="social_voice_captions_save_failed">대화 기록을 저장할 수 없습니다</string>
+    <string name="social_voice_captions_saved">대화 기록이 저장되었습니다</string>
+    <string name="social_voice_captions_subtitle">수신 음성 오디오용 기기 내 자막</string>
+    <string name="social_voice_captions_title">실시간 자막</string>
     <string name="social_voice_channel_nearby_spatial">주변 Spatial</string>
     <string name="social_voice_head_tracking_active">공간 음향 이어버드에서 활성</string>
     <string name="social_voice_head_tracking_disabled">사운드 설정에서 비활성화됨</string>

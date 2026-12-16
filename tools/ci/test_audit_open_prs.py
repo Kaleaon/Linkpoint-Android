@@ -5,17 +5,24 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import subprocess
+import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
-import audit_open_prs as audit
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audit_open_prs as audit  # noqa: E402
+import detect_ci_changes as detector  # noqa: E402
+import sensitive_paths as sp  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RULESET_PATH = REPO_ROOT / ".github/rulesets/main-protection.json"
+SENSITIVE_PATHS_FILE = REPO_ROOT / ".github/sensitive-paths.json"
 
 
 def make_passing_checks(
@@ -121,33 +128,36 @@ class ParseArgsTest(unittest.TestCase):
 
 
 class ProtectedPathExclusionTest(unittest.TestCase):
+    def test_no_hardcoded_protected_path_tuples_exist(self) -> None:
+        self.assertFalse(hasattr(audit, "PROTECTED_PATH_PREFIXES"))
+        self.assertFalse(hasattr(audit, "PROTECTED_PATH_GLOBS"))
+
     def test_all_required_protected_paths_are_excluded(self) -> None:
         protected_samples = (
-            # Baseline core/ and gradle/verification-* protections
-            "core/src/main/kotlin/app/linkpoint/core/Circuit.kt",
-            "./core/build.gradle.kts",
-            "gradle/verification-metadata.xml",
-            "gradle/verification-keyring.keys",
-            # core_protocol category
+            # core_protocol
             "core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt",
             "core/src/main/kotlin/app/linkpoint/core/login/LoginClient.kt",
             "core/src/main/kotlin/app/linkpoint/core/sim/RegionState.kt",
             "core/src/main/kotlin/app/linkpoint/core/voice/VoiceClient.kt",
             "core/src/main/kotlin/app/linkpoint/core/inventory/InventoryStore.kt",
             "core/src/main/kotlin/app/linkpoint/core/appearance/AppearanceManager.kt",
-            "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
-            # filament_rendering category (including world/ and cpp/)
+            "./core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
+            # filament_rendering (including previously uncovered world/ and cpp/)
             "app/src/main/kotlin/app/linkpoint/viewer/world/FilamentWorldRenderer.kt",
             "materials/pbr_standard.mat",
             "app/src/main/assets/materials/pbr_standard.filamat",
-            "app/src/main/cpp/native_texcomp.cpp",
-            # security category (including previously omitted paths)
+            "app/src/main/cpp/linkpoint_texcomp.cpp",
+            # security (including all previously uncovered security patterns + keyring)
             "app/src/main/kotlin/app/linkpoint/viewer/security/CredentialStore.kt",
             ".github/workflows/ci.yml",
             ".github/rulesets/main-protection.json",
             "tools/ci/audit_open_prs.py",
+            "gradle/verification-metadata.xml",
+            "gradle/verification-keyring.keys",
             ".github/CODEOWNERS",
             ".github/sensitive-paths.json",
+            "app/src/main/AndroidManifest.xml",
+            "app/src/debug/AndroidManifest.xml",
             "app/src/main/res/xml/network_security_config.xml",
             "app/src/debug/res/xml/network_security_config.xml",
             "app/src/main/res/xml/data_extraction_rules.xml",
@@ -161,6 +171,7 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
             "core/src/main/kotlin/app/linkpoint/core/login/AccountKey.kt",
             "core/src/main/kotlin/app/linkpoint/core/mcp/McpBridge.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
         )
         for path in protected_samples:
             with self.subTest(path=path):
@@ -193,6 +204,52 @@ class ProtectedPathExclusionTest(unittest.TestCase):
         for path in safe_samples:
             with self.subTest(path=path):
                 self.assertFalse(audit.is_protected_path(path))
+
+    def test_dynamically_loads_custom_sensitive_paths_policy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            custom_policy = Path(tmpdir) / "sensitive-paths.json"
+            custom_policy.write_text(
+                json.dumps({
+                    "version": 1,
+                    "default_owners": ["@Kaleaon"],
+                    "categories": {
+                        "core_protocol": {"owners": ["@Kaleaon"], "paths": ["core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt"]},
+                        "filament_rendering": {"owners": ["@Kaleaon"], "paths": ["materials/"]},
+                        "security": {"owners": ["@Kaleaon"], "paths": ["custom/guarded/**"]},
+                    },
+                }),
+                encoding="utf-8",
+            )
+            self.assertTrue(
+                audit.is_protected_path("custom/guarded/NewSecret.kt", policy_path=custom_policy)
+            )
+            self.assertFalse(
+                audit.is_protected_path("app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt", policy_path=custom_policy)
+            )
+
+    def test_full_repo_tracked_files_match_detect_ci_changes_parity(self) -> None:
+        tracked_output = subprocess.check_output(
+            ["git", "ls-files"],
+            cwd=REPO_ROOT,
+            text=True,
+        )
+        tracked_files = [line.strip() for line in tracked_output.splitlines() if line.strip()]
+        self.assertGreater(len(tracked_files), 0)
+
+        policy = sp.load_sensitive_path_policy(policy_path=SENSITIVE_PATHS_FILE)
+        mismatches: list[str] = []
+        world_and_cpp_count = 0
+        for rel_path in tracked_files:
+            auditor_protected = audit.is_protected_path(rel_path, policy=policy)
+            detector_sensitive = bool(detector.classify_sensitive_paths([rel_path], policy=policy)["sensitive"])
+            if auditor_protected != detector_sensitive:
+                mismatches.append(f"{rel_path}: audit={auditor_protected} detect={detector_sensitive}")
+            if rel_path.startswith(("app/src/main/kotlin/app/linkpoint/viewer/world/", "app/src/main/cpp/")):
+                world_and_cpp_count += 1
+                self.assertTrue(auditor_protected, f"Expected Filament file to be protected: {rel_path}")
+
+        self.assertEqual(mismatches, [])
+        self.assertGreater(world_and_cpp_count, 0)
 
 
 class ClassificationTest(unittest.TestCase):
@@ -299,17 +356,25 @@ class ClassificationTest(unittest.TestCase):
 
     def test_excluded_protocol_filament_security_paths_never_auto_merge(self) -> None:
         for rel_path in (
-            "core/src/main/kotlin/app/linkpoint/core/Protocol.kt",
-            "core/build.gradle.kts",
+            "core/src/main/kotlin/app/linkpoint/core/net/Protocol.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
-            "app/src/main/cpp/texcomp_jni.cpp",
+            "app/src/main/cpp/linkpoint_texcomp.cpp",
             "materials/water.mat",
             "app/src/main/assets/materials/water.filamat",
             "app/src/main/kotlin/app/linkpoint/viewer/security/TokenVault.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/data/SecretStore.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateChecker.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
             "app/src/main/AndroidManifest.xml",
+            "app/src/main/res/xml/network_security_config.xml",
+            "app/src/debug/res/xml/network_security_config.xml",
+            "app/src/main/res/xml/data_extraction_rules.xml",
+            "app/src/main/res/xml/file_paths.xml",
             "app/src/main/kotlin/app/linkpoint/viewer/McpBridge.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
             ".github/CODEOWNERS",
             ".github/sensitive-paths.json",
             ".github/workflows/pr-audit.yml",
@@ -378,7 +443,7 @@ class ClassificationTest(unittest.TestCase):
             mergeable="CONFLICTING",
             merge_state_status="DIRTY",
             behind_by=40,
-            changed_files=("core/src/main/kotlin/app/linkpoint/core/Login.kt",),
+            changed_files=("core/src/main/kotlin/app/linkpoint/core/login/Login.kt",),
         )
         decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
 
@@ -417,6 +482,61 @@ class ClassificationTest(unittest.TestCase):
 
         self.assertEqual(decision.classification, "waiting")
         self.assertFalse(decision.should_enable_auto_merge)
+
+    def test_missing_or_corrupt_policy_fails_closed_in_classify_and_audit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing_policy = Path(tmpdir) / "missing.json"
+            corrupt_policy = Path(tmpdir) / "corrupt.json"
+            corrupt_policy.write_text("{not-json", encoding="utf-8")
+
+            for label, bad_path in (("missing", missing_policy), ("corrupt", corrupt_policy)):
+                with self.subTest(case=label):
+                    pr = make_pr()
+                    decision = audit.classify_pr(
+                        pr,
+                        audit.DEFAULT_REQUIRED_CHECKS,
+                        policy_path=bad_path,
+                    )
+                    self.assertEqual(decision.classification, "excluded")
+                    self.assertTrue(decision.is_excluded)
+                    self.assertFalse(decision.should_enable_auto_merge)
+                    self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
+                    self.assertTrue(
+                        any("Failed to load sensitive-paths policy" in r for r in decision.exclusion_reasons)
+                    )
+
+                    client = RecordingClient()
+                    results = audit.audit_pull_requests(
+                        client=client,
+                        pull_requests=[pr],
+                        required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                        merge_method="SQUASH",
+                        dry_run=False,
+                        policy_path=bad_path,
+                    )
+                    self.assertEqual(results[0]["classification"], "excluded")
+                    self.assertEqual(results[0]["auto_merge_action"], "none")
+                    self.assertFalse(results[0]["enable_auto_merge"])
+                    self.assertFalse(any(call[0] == "enable_auto_merge" for call in client.calls))
+                    self.assertIn(
+                        ("add_labels", pr.number, [audit.LABEL_AUTO_MERGE_EXCLUDED]),
+                        client.calls,
+                    )
+
+    def test_cli_sensitive_paths_arg_and_fail_closed_main(self) -> None:
+        parsed = audit.parse_args(["--sensitive-paths", "/tmp/custom-sensitive-paths.json"])
+        self.assertEqual(parsed.sensitive_paths, "/tmp/custom-sensitive-paths.json")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            corrupt = Path(tmpdir) / "broken.json"
+            corrupt.write_text("{}", encoding="utf-8")
+            for bad_arg in (str(Path(tmpdir) / "does-not-exist.json"), str(corrupt)):
+                with self.subTest(sensitive_paths=bad_arg):
+                    err_buf = io.StringIO()
+                    with redirect_stderr(err_buf):
+                        rc = audit.main(["--sensitive-paths", bad_arg])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("failed to load sensitive-paths policy", err_buf.getvalue())
 
     def test_active_changes_requested_review_without_threads_blocks_auto_merge(self) -> None:
         pr = make_pr(
@@ -628,7 +748,7 @@ class IdempotentActionsTest(unittest.TestCase):
         scenarios = (
             (
                 "excluded",
-                {"changed_files": ("core/src/main/kotlin/app/linkpoint/core/Circuit.kt",)},
+                {"changed_files": ("core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt",)},
                 (audit.LABEL_AUTO_MERGE_EXCLUDED,),
             ),
             (

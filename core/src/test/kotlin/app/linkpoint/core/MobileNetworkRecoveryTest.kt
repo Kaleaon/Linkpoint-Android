@@ -24,6 +24,14 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.SimEvent
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.voice.IceServerConfig
+import app.linkpoint.core.voice.VoiceAvailability
+import app.linkpoint.core.voice.VoiceDataChannel
+import app.linkpoint.core.voice.VoiceDataChannelListener
+import app.linkpoint.core.voice.VoiceEngine
+import app.linkpoint.core.voice.VoicePeerConnection
+import app.linkpoint.core.voice.VoicePeerListener
+import app.linkpoint.core.voice.VoiceSessionState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -1696,6 +1704,285 @@ class MobileNetworkRecoveryTest {
             } finally {
                 s.cancelConnection()
                 sc.cancel()
+            }
+        }
+    }
+
+    private fun testVoiceEngine(): VoiceEngine = object : VoiceEngine {
+        override fun createPeerConnection(iceServers: List<IceServerConfig>): VoicePeerConnection = object : VoicePeerConnection {
+            override var listener: VoicePeerListener? = null
+            override fun createDataChannel(label: String): VoiceDataChannel = object : VoiceDataChannel {
+                override var listener: VoiceDataChannelListener? = null
+                override val isOpen: Boolean = true
+                override fun send(text: String): Boolean = true
+                override fun close() = Unit
+            }
+            override fun addMicrophoneTrack(): Boolean = true
+            override suspend fun createOffer(iceRestart: Boolean): String = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n" +
+                "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/1\r\n" +
+                "m=application 9 DTLS/SCTP 5000\r\na=sctp-port:5000\r\n"
+            override suspend fun setLocalDescription(sdp: String) = Unit
+            override fun updateIceServers(iceServers: List<IceServerConfig>) = Unit
+            override suspend fun setRemoteDescription(sdp: String) = Unit
+            override fun setMicrophoneEnabled(enabled: Boolean) = Unit
+            override fun restartIce() = Unit
+            override fun close() = Unit
+        }
+    }
+
+    @Test
+    fun handoverRebindOverlappingVoiceRegionEntryPreservesMultiagentRejoinAndContinuity(): Unit = runBlocking {
+        FakeSim("VoiceHandoverSim").use { sim ->
+            val sc = scope()
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val seed2Posts = AtomicInteger(0)
+            val eqPollCount = AtomicInteger(0)
+            val failEqWith404 = java.util.concurrent.atomic.AtomicBoolean(false)
+            val features2Started = CompletableDeferred<Unit>()
+            val allowFeatures2 = CompletableDeferred<Unit>()
+            val features2Cancelled = CompletableDeferred<Boolean>()
+            val provisionBodies = CopyOnWriteArrayList<Map<String, Any?>>()
+
+            val answerReply = mapOf(
+                "viewer_session" to "vs-handover",
+                "jsep" to mapOf(
+                    "type" to "answer",
+                    "sdp" to "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n" +
+                        "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n",
+                ),
+            )
+            val okXml: (Map<String, Any?>) -> HttpResponse = { map ->
+                HttpResponse(200, Llsd.toXml(map).toByteArray())
+            }
+            val http = FakeHttp { url, body ->
+                when (url) {
+                    "https://sim/seed1" -> okXml(
+                        mapOf(
+                            "EventQueueGet" to "https://sim/eq1",
+                            "SimulatorFeatures" to "https://sim/features1",
+                            "ProvisionVoiceAccountRequest" to "https://sim/provision",
+                            "VoiceSignalingRequest" to "https://sim/signaling",
+                        ),
+                    )
+
+                    "https://sim/seed2" -> {
+                        val _ = seed2Posts.incrementAndGet()
+                        okXml(
+                            mapOf(
+                                "EventQueueGet" to "https://sim/eq2",
+                                "SimulatorFeatures" to "https://sim/features2",
+                                "ProvisionVoiceAccountRequest" to "https://sim/provision",
+                                "VoiceSignalingRequest" to "https://sim/signaling",
+                            ),
+                        )
+                    }
+
+                    "https://sim/features1" -> okXml(mapOf("VoiceServerType" to "webrtc"))
+
+                    "https://sim/features2" -> {
+                        val _ = features2Started.complete(Unit)
+                        try {
+                            allowFeatures2.await()
+                            okXml(mapOf("VoiceServerType" to "webrtc"))
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            val _ = features2Cancelled.complete(true)
+                            throw e
+                        }
+                    }
+
+                    "https://sim/eq1" -> {
+                        if (failEqWith404.get()) {
+                            HttpResponse(404, ByteArray(0))
+                        } else {
+                            delay(5_000)
+                            okXml(mapOf("id" to 1, "events" to emptyList<Any>()))
+                        }
+                    }
+
+                    "https://sim/eq2" -> {
+                        val _ = eqPollCount.incrementAndGet()
+                        delay(5_000)
+                        okXml(mapOf("id" to 1, "events" to emptyList<Any>()))
+                    }
+
+                    "https://sim/provision" -> {
+                        val parsed = Llsd.parseXml(body) as? Map<*, *>
+                        @Suppress("UNCHECKED_CAST")
+                        if (parsed != null) provisionBodies += (parsed as Map<String, Any?>)
+                        if (body.contains("logout")) okXml(emptyMap()) else okXml(answerReply)
+                    }
+
+                    "https://sim/signaling" -> okXml(emptyMap())
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val s = ViewerSession(
+                http = http,
+                scope = sc,
+                networkMonitor = monitor,
+                errorRecoveryManager = recovery,
+                eventQueueBaseBackoffMs = 10L,
+                reconnectProbeMs = 300L,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            s.voice.engine = testVoiceEngine()
+            s.voice.gridKey = "agni"
+            try {
+                // 1. Connect to region 1 and join a multiagent voice call.
+                s.connect(login(sim.socket.localPort, sim.agent, seed = "https://sim/seed1"))
+                val _ = s.region.awaitState(timeoutMs = 5_000) { it?.name == "VoiceHandoverSim" }
+                val _ = s.voice.availability.awaitState(timeoutMs = 5_000) { it == VoiceAvailability.WebRtc }
+                s.voice.joinMultiagent("group-chan-handover", "group-cred-handover", callLabel = "Handover Call")
+                assertEquals(VoiceSessionState.CONNECTED, s.voice.state.value)
+                assertTrue(s.voice.voiceContinuityActive.value)
+
+                // 2. Simulate involuntary disconnect (EQ 404 exhaustion -> teardown(preserveVoiceIntent = true)).
+                failEqWith404.set(true)
+                s.cancelCapsJobForTesting()
+                s.probeOrReconnectAfterHandover()
+                val _ = s.state.awaitState(timeoutMs = 5_000, what = "DISCONNECTED after EQ 404") {
+                    it == ConnectionState.DISCONNECTED
+                }
+                assertTrue("Voice continuity must survive involuntary disconnect", s.voice.voiceContinuityActive.value)
+
+                // 3. Reconnect with seed2; wait until voice.onRegionEntered is suspended inside SimulatorFeatures.
+                s.connect(login(sim.socket.localPort, sim.agent, seed = "https://sim/seed2"))
+                val _ = s.region.awaitState(timeoutMs = 5_000) { it?.name == "VoiceHandoverSim" }
+                withTimeout(5_000) { features2Started.await() }
+
+                // 4. Trigger mobile network handover while voice.onRegionEntered is in flight.
+                //    This restarts capsJob with reuseExistingCaps = true via rebindActiveTransportCircuit.
+                s.probeOrReconnectAfterHandover()
+                delay(50)
+                assertFalse("Handover reuseExistingCaps=true must not cancel voiceRegionEntryJob", features2Cancelled.isCompleted)
+                assertEquals("Single-use seed2 must not be re-POSTed on handover", 1, seed2Posts.get())
+
+                // 5. Complete SimulatorFeatures fetch and verify multiagent voice rejoined with continuity active.
+                val _ = allowFeatures2.complete(Unit)
+                val _ = s.voice.availability.awaitState(timeoutMs = 5_000, what = "WebRtc availability") {
+                    it == VoiceAvailability.WebRtc
+                }
+                val _ = s.voice.state.awaitState(timeoutMs = 5_000, what = "rejoined multiagent voice") {
+                    it == VoiceSessionState.CONNECTED
+                }
+                assertTrue(s.voice.voiceContinuityActive.value)
+                val lastProvision = provisionBodies.last { it["logout"] != true }
+                assertEquals("multiagent", lastProvision["channel_type"])
+                assertEquals("group-chan-handover", lastProvision["channel"])
+                assertEquals("group-cred-handover", lastProvision["credentials"])
+            } finally {
+                val _ = allowFeatures2.complete(Unit)
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun newRegionEntryAndTeardownCancelStaleVoiceRegionEntryJob(): Unit = runBlocking {
+        FakeSim("VoiceOriginSim", 1000, 1000).use { origin ->
+            FakeSim("VoiceDestSim", 1001, 1000).use { destination ->
+                val sc = scope()
+                val monitor = BasicNetworkMonitor(initialOnline = true)
+                val recovery = ErrorRecoveryManager(monitor, sc)
+                val features1Started = CompletableDeferred<Unit>()
+                val features1Cancelled = CompletableDeferred<Unit>()
+                val features2Started = CompletableDeferred<Unit>()
+                val features2Cancelled = CompletableDeferred<Unit>()
+
+                val okXml: (Map<String, Any?>) -> HttpResponse = { map ->
+                    HttpResponse(200, Llsd.toXml(map).toByteArray())
+                }
+                val http = FakeHttp { url, _ ->
+                    when (url) {
+                        "https://sim/seed1" -> okXml(
+                            mapOf(
+                                "EventQueueGet" to "https://sim/eq1",
+                                "SimulatorFeatures" to "https://sim/features1",
+                            ),
+                        )
+
+                        "https://sim/seed2" -> okXml(
+                            mapOf(
+                                "EventQueueGet" to "https://sim/eq2",
+                                "SimulatorFeatures" to "https://sim/features2",
+                            ),
+                        )
+
+                        "https://sim/features1" -> {
+                            val _ = features1Started.complete(Unit)
+                            try {
+                                awaitCancellation()
+                            } finally {
+                                val _ = features1Cancelled.complete(Unit)
+                            }
+                        }
+
+                        "https://sim/features2" -> {
+                            val _ = features2Started.complete(Unit)
+                            try {
+                                awaitCancellation()
+                            } finally {
+                                val _ = features2Cancelled.complete(Unit)
+                            }
+                        }
+
+                        "https://sim/eq1", "https://sim/eq2" -> {
+                            delay(5_000)
+                            okXml(mapOf("id" to 1, "events" to emptyList<Any>()))
+                        }
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+
+                val s = ViewerSession(
+                    http = http,
+                    scope = sc,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 300L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(origin.socket.localPort, origin.agent, seed = "https://sim/seed1"))
+                    val _ = s.region.awaitState(timeoutMs = 5_000) { it?.name == "VoiceOriginSim" }
+                    withTimeout(5_000) { features1Started.await() }
+
+                    // Handover rebind (reuseExistingCaps = true) must NOT cancel features1.
+                    s.probeOrReconnectAfterHandover()
+                    delay(50)
+                    assertFalse("reuseExistingCaps=true must keep voiceRegionEntryJob alive", features1Cancelled.isCompleted)
+
+                    // Crossing into a new region (reuseExistingCaps = false) MUST cancel stale region 1 job.
+                    s.onEvent(
+                        SimEvent(
+                            message = "CrossedRegion",
+                            body = mapOf(
+                                "RegionData" to listOf(
+                                    mapOf(
+                                        "SimIP" to byteArrayOf(127, 0, 0, 1),
+                                        "SimPort" to destination.socket.localPort,
+                                        "SeedCapability" to "https://sim/seed2",
+                                    ),
+                                ),
+                            ),
+                        ),
+                    )
+                    withTimeout(5_000) { features1Cancelled.await() }
+                    val _ = s.region.awaitState(timeoutMs = 5_000) { it?.name == "VoiceDestSim" }
+                    withTimeout(5_000) { features2Started.await() }
+
+                    // Teardown (logout) MUST cancel the in-flight region 2 job.
+                    s.logout()
+                    withTimeout(5_000) { features2Cancelled.await() }
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
             }
         }
     }

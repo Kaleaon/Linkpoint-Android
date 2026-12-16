@@ -567,6 +567,10 @@ internal fun AppearanceStudioLauncherCard(
     crtEffectsEnabled: Boolean,
     onOpenStudio: () -> Unit,
     modifier: Modifier = Modifier,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -579,9 +583,13 @@ internal fun AppearanceStudioLauncherCard(
     val crtLabel = if (crtEffectsEnabled) "CRT On" else "CRT Off"
 
     ThemedToolPanel(
-        title = "Theme & Layout Studio",
+        title = stringResource(R.string.settings_appearance_panel_title),
         subtitle = "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel",
         accentColor = panelAccent,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
         modifier = modifier.testTag("settings_appearance_launcher_card"),
     ) {
         Row(
