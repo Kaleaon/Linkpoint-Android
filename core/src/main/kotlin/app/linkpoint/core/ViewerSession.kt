@@ -695,9 +695,16 @@ class ViewerSession(
 
     /** Live inventory deliveries received via `UpdateCreateInventoryItem` (Low 267) and `BulkUpdateInventory` (Low 281). */
     val inventoryDeliveries: SharedFlow<InventoryDeliveryEvent> = _inventoryDeliveries
+    private data class PendingDeclinedOffer(
+        val assetType: Int,
+        val expiresAtMs: Long,
+        val allowFetchedInventory: Boolean,
+    )
+
     private val offerProvenanceLock = Any()
     private val knownInventoryIds = LinkedHashSet<UUID>()
     private val incomingOfferObjectIds = LinkedHashSet<UUID>()
+    private val pendingDeclinedOfferObjectIds = LinkedHashMap<UUID, PendingDeclinedOffer>()
     private val localInventoryTransactions = LinkedHashSet<UUID>()
 
     private fun touchFolderAccessLocked(folderId: UUID) {
@@ -5905,12 +5912,14 @@ class ViewerSession(
 
             is Incoming.UpdateCreateInventoryItem -> {
                 if (m.items.isNotEmpty()) {
-                    if (m.agentId == agentId) {
+                    val newlyDeliveredIds = if (m.agentId == agentId) {
                         recordIncomingOfferDelivery(
                             folders = emptyList(),
                             items = m.items,
                             transactionId = m.transactionId,
                         )
+                    } else {
+                        emptyList()
                     }
                     resolveLiveInventoryDelivery(
                         folders = emptyList(),
@@ -5918,18 +5927,21 @@ class ViewerSession(
                         callbackIds = m.callbackIds,
                         transactionId = m.transactionId,
                     )
+                    trashPendingDeclinedOffers(newlyDeliveredIds, fromFetchedInventory = false)
                 }
                 resolvePendingLinkRequests(m)
             }
 
             is Incoming.BulkUpdateInventory -> {
                 if (m.folders.isNotEmpty() || m.items.isNotEmpty()) {
-                    if (m.agentId == agentId) {
+                    val newlyDeliveredIds = if (m.agentId == agentId) {
                         recordIncomingOfferDelivery(
                             folders = m.folders,
                             items = m.items,
                             transactionId = m.transactionId,
                         )
+                    } else {
+                        emptyList()
                     }
                     resolveLiveInventoryDelivery(
                         folders = m.folders,
@@ -5937,6 +5949,7 @@ class ViewerSession(
                         callbackIds = m.callbackIds,
                         transactionId = m.transactionId,
                     )
+                    trashPendingDeclinedOffers(newlyDeliveredIds, fromFetchedInventory = false)
                 }
             }
 
@@ -21070,6 +21083,17 @@ class ViewerSession(
             }
         } else if (m.folders.isNotEmpty() || m.items.isNotEmpty()) {
             mergeLiveInventoryUpdate(folders = m.folders, items = m.items)
+            if (m.ownerId == agentId || m.ownerId == Messages.NULL_UUID) {
+                val deliveredIds = buildList(m.folders.size + m.items.size) {
+                    for (folder in m.folders) {
+                        if (folder.id != Messages.NULL_UUID) add(folder.id)
+                    }
+                    for (item in m.items) {
+                        if (item.id != Messages.NULL_UUID) add(item.id)
+                    }
+                }
+                trashPendingDeclinedOffers(deliveredIds, fromFetchedInventory = false)
+            }
         }
     }
 
@@ -21851,6 +21875,15 @@ class ViewerSession(
                 addAll(allNewItemIds)
             },
         )
+        if (allFolderUpdateIds.isNotEmpty() || allNewItemIds.isNotEmpty()) {
+            trashPendingDeclinedOffers(
+                candidateIds = buildList(allFolderUpdateIds.size + allNewItemIds.size) {
+                    addAll(allFolderUpdateIds)
+                    addAll(allNewItemIds)
+                },
+                fromFetchedInventory = true,
+            )
+        }
         return ApplyFolderBatchResult(
             addedFolders = addedFolders,
             skeletonStructureChanged = skeletonStructureChanged,
@@ -21862,6 +21895,7 @@ class ViewerSession(
         synchronized(offerProvenanceLock) {
             knownInventoryIds.clear()
             incomingOfferObjectIds.clear()
+            pendingDeclinedOfferObjectIds.clear()
             localInventoryTransactions.clear()
         }
     }
@@ -21891,6 +21925,7 @@ class ViewerSession(
                 if (id != Messages.NULL_UUID) {
                     addKnownInventoryIdLocked(id)
                     val _ = incomingOfferObjectIds.remove(id)
+                    val _ = pendingDeclinedOfferObjectIds.remove(id)
                 }
             }
         }
@@ -21911,8 +21946,9 @@ class ViewerSession(
         folders: List<InventoryFolder>,
         items: List<InventoryItem>,
         transactionId: UUID,
-    ) {
+    ): List<UUID> {
         val inv = _inventory.value
+        val newlyDeliveredIds = ArrayList<UUID>(folders.size + items.size)
         synchronized(offerProvenanceLock) {
             val isLocalCreate = transactionId != Messages.NULL_UUID && localInventoryTransactions.remove(transactionId)
             if (isLocalCreate) {
@@ -21920,15 +21956,17 @@ class ViewerSession(
                     if (folder.id != Messages.NULL_UUID) {
                         addKnownInventoryIdLocked(folder.id)
                         val _ = incomingOfferObjectIds.remove(folder.id)
+                        val _ = pendingDeclinedOfferObjectIds.remove(folder.id)
                     }
                 }
                 for (item in items) {
                     if (item.id != Messages.NULL_UUID) {
                         addKnownInventoryIdLocked(item.id)
                         val _ = incomingOfferObjectIds.remove(item.id)
+                        val _ = pendingDeclinedOfferObjectIds.remove(item.id)
                     }
                 }
-                return
+                return emptyList()
             }
             for (folder in folders) {
                 val fid = folder.id
@@ -21938,6 +21976,7 @@ class ViewerSession(
                 addKnownInventoryIdLocked(fid)
                 if (!alreadyKnown && !isProtected) {
                     addIncomingOfferObjectIdLocked(fid)
+                    newlyDeliveredIds += fid
                 }
             }
             for (item in items) {
@@ -21947,9 +21986,11 @@ class ViewerSession(
                 addKnownInventoryIdLocked(iid)
                 if (!alreadyKnown) {
                     addIncomingOfferObjectIdLocked(iid)
+                    newlyDeliveredIds += iid
                 }
             }
         }
+        return newlyDeliveredIds
     }
 
     private fun addIncomingOfferObjectIdLocked(id: UUID) {
@@ -21961,8 +22002,56 @@ class ViewerSession(
         incomingOfferObjectIds += id
     }
 
-    private fun consumeIncomingOfferObjectId(id: UUID): Boolean = synchronized(offerProvenanceLock) {
-        incomingOfferObjectIds.remove(id)
+    private fun pruneExpiredPendingDeclinedOffersLocked(nowMs: Long) {
+        val iter = pendingDeclinedOfferObjectIds.entries.iterator()
+        while (iter.hasNext()) {
+            if (iter.next().value.expiresAtMs <= nowMs) {
+                iter.remove()
+            }
+        }
+    }
+
+    private fun recordPendingDeclinedOfferObjectIdLocked(
+        id: UUID,
+        assetType: Int,
+        allowFetchedInventory: Boolean,
+        nowMs: Long,
+    ) {
+        if (id == Messages.NULL_UUID) return
+        pruneExpiredPendingDeclinedOffersLocked(nowMs)
+        val _ = pendingDeclinedOfferObjectIds.remove(id)
+        while (pendingDeclinedOfferObjectIds.size >= MAX_PENDING_DECLINED_OFFER_IDS) {
+            val oldestKey = pendingDeclinedOfferObjectIds.keys.iterator().next()
+            val _ = pendingDeclinedOfferObjectIds.remove(oldestKey)
+        }
+        pendingDeclinedOfferObjectIds[id] = PendingDeclinedOffer(
+            assetType = assetType,
+            expiresAtMs = nowMs + PENDING_DECLINED_OFFER_TTL_MS,
+            allowFetchedInventory = allowFetchedInventory,
+        )
+    }
+
+    private fun trashPendingDeclinedOffers(
+        candidateIds: List<UUID>,
+        fromFetchedInventory: Boolean,
+    ) {
+        if (candidateIds.isEmpty()) return
+        val nowMs = clock()
+        val matched = ArrayList<Pair<UUID, Int>>()
+        synchronized(offerProvenanceLock) {
+            if (pendingDeclinedOfferObjectIds.isEmpty()) return
+            pruneExpiredPendingDeclinedOffersLocked(nowMs)
+            for (id in candidateIds) {
+                val pending = pendingDeclinedOfferObjectIds[id] ?: continue
+                if (fromFetchedInventory && !pending.allowFetchedInventory) continue
+                val _ = pendingDeclinedOfferObjectIds.remove(id)
+                val _ = incomingOfferObjectIds.remove(id)
+                matched += id to pending.assetType
+            }
+        }
+        for ((oid, assetType) in matched) {
+            trashVerifiedDeclinedAvatarOffer(assetType, oid)
+        }
     }
 
     private fun forgetIncomingOfferObjectId(rootId: UUID) {
@@ -21978,8 +22067,9 @@ class ViewerSession(
             }
         }
         synchronized(offerProvenanceLock) {
-            incomingOfferObjectIds.removeAll(idsToForget)
+            val _ = incomingOfferObjectIds.removeAll(idsToForget)
             for (id in idsToForget) {
+                val _ = pendingDeclinedOfferObjectIds.remove(id)
                 addKnownInventoryIdLocked(id)
             }
         }
@@ -22526,9 +22616,9 @@ class ViewerSession(
                         ),
                     )
                     // Avatar inventory offers are pre-placed in the recipient's inventory by the simulator;
-                    // move refused non-system items/folders to Trash only when the simulator newly delivered
-                    // that UUID in this session (via BulkUpdateInventory / UpdateCreateInventoryItem).
-                    trashDeclinedAvatarOffer(offer.assetType, offer.objectId)
+                    // move refused non-system personal items/folders to Trash when newly delivered in this
+                    // session, when already present from an offline offer, or once the delivery packet arrives.
+                    trashDeclinedAvatarOffer(offer.assetType, offer.objectId, isOffline = offer.isOffline)
                 }
             }
 
@@ -22581,16 +22671,58 @@ class ViewerSession(
         )
         if (!isTask) {
             val parsed = Messages.parseInventoryOfferBucket(m.binaryBucket)
-            trashDeclinedAvatarOffer(parsed.assetType, parsed.objectId)
+            trashDeclinedAvatarOffer(parsed.assetType, parsed.objectId, isOffline = m.offline != 0)
         }
     }
 
-    private fun trashDeclinedAvatarOffer(assetType: Int, objectId: UUID?) {
+    private fun trashDeclinedAvatarOffer(
+        assetType: Int,
+        objectId: UUID?,
+        isOffline: Boolean = false,
+    ) {
         val oid = objectId ?: return
+        if (oid == Messages.NULL_UUID) return
         val inv = _inventory.value
         val trashId = trashFolderId() ?: return
-        if (oid == trashId || isProtectedSystemFolder(oid, inv)) return
-        if (!consumeIncomingOfferObjectId(oid)) return
+        if (oid == trashId || isProtectedSystemFolder(oid, inv) || inv.isLibraryFolder(oid) || inv.isCurrentOutfitFolder(oid)) return
+        val existingItem = inv.findItem(oid)
+        if (existingItem != null && (inv.isLibraryItem(existingItem) || inv.isItemInCurrentOutfit(existingItem))) return
+        val isPresentInPersonalInventory = inv.folders.containsKey(oid) || existingItem != null
+        val nowMs = clock()
+        val shouldTrashNow = synchronized(offerProvenanceLock) {
+            if (incomingOfferObjectIds.remove(oid)) {
+                val _ = pendingDeclinedOfferObjectIds.remove(oid)
+                true
+            } else if (isOffline && isPresentInPersonalInventory) {
+                val _ = pendingDeclinedOfferObjectIds.remove(oid)
+                true
+            } else {
+                val alreadyKnown = isPresentInPersonalInventory ||
+                    oid in knownInventoryIds ||
+                    synchronized(inventoryLock) { oid in itemParentIndex }
+                if (isOffline || !alreadyKnown) {
+                    recordPendingDeclinedOfferObjectIdLocked(
+                        id = oid,
+                        assetType = assetType,
+                        allowFetchedInventory = isOffline,
+                        nowMs = nowMs,
+                    )
+                }
+                false
+            }
+        }
+        if (shouldTrashNow) {
+            trashVerifiedDeclinedAvatarOffer(assetType, oid)
+        }
+    }
+
+    private fun trashVerifiedDeclinedAvatarOffer(assetType: Int, oid: UUID) {
+        if (oid == Messages.NULL_UUID) return
+        val inv = _inventory.value
+        val trashId = trashFolderId() ?: return
+        if (oid == trashId || isProtectedSystemFolder(oid, inv) || inv.isLibraryFolder(oid) || inv.isCurrentOutfitFolder(oid)) return
+        val existingItem = inv.findItem(oid)
+        if (existingItem != null && (inv.isLibraryItem(existingItem) || inv.isItemInCurrentOutfit(existingItem))) return
         if (assetType == 8 || inv.folders.containsKey(oid)) {
             if (inv.folders.containsKey(oid)) {
                 scope.launch {
@@ -24802,6 +24934,8 @@ class ViewerSession(
         private const val LEGACY_BAKE_CPU_COMPOSITE_CONCURRENCY = 2
         private const val LEGACY_BAKE_HTTP_UPLOAD_CONCURRENCY = 4
         private const val MAX_INCOMING_OFFER_IDS = 512
+        private const val MAX_PENDING_DECLINED_OFFER_IDS = 512
+        internal const val PENDING_DECLINED_OFFER_TTL_MS = 60_000L
         private const val MAX_LOCAL_INVENTORY_TX_IDS = 128
         private const val MAP_ITEM_REFRESH_COOLDOWN_MS = 15_000L
     }
