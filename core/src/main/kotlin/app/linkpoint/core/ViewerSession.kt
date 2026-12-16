@@ -676,6 +676,10 @@ class ViewerSession(
 
     /** Reactive list of non-Trash landmark items across loaded inventory folders (preferring `Landmarks`, `typeDefault == 3`). */
     val allLandmarks: StateFlow<List<InventoryItem>> = _allLandmarks
+    private val _resolvedLandmarks = MutableStateFlow<Map<UUID, ResolvedLandmark>>(emptyMap())
+
+    /** User landmarks (from Inventory `Landmarks` & `Favorites`) resolved to World Map coordinates. */
+    val resolvedLandmarks: StateFlow<Map<UUID, ResolvedLandmark>> = _resolvedLandmarks
 
     private val landmarkPublishLock = Any()
     private var lastPublishedLandmarkState: InventoryState? = null
@@ -715,8 +719,51 @@ class ViewerSession(
             lastPublishedTrashFolderId = nextTrashId
             if (indexUnchanged) return
             lastPublishedLandmarkIndex = nextIndex
-            _favoriteLandmarks.value = extractFavoriteLandmarks(effective)
-            _allLandmarks.value = extractAllLandmarks(effective)
+            val nextFavorites = extractFavoriteLandmarks(effective)
+            val nextAll = extractAllLandmarks(effective)
+            _favoriteLandmarks.value = nextFavorites
+            _allLandmarks.value = nextAll
+            syncResolvedLandmarksCache(nextFavorites, nextAll)
+        }
+    }
+
+    private fun syncResolvedLandmarksCache(
+        favorites: List<InventoryItem>,
+        allLandmarks: List<InventoryItem>,
+    ) {
+        if (_resolvedLandmarks.value.isEmpty()) return
+        val favIds = HashSet<UUID>(favorites.size)
+        val liveById = HashMap<UUID, InventoryItem>(favorites.size + allLandmarks.size)
+        for (item in favorites) {
+            val _ = favIds.add(item.id)
+            liveById[item.id] = item
+        }
+        for (item in allLandmarks) {
+            val _ = liveById.putIfAbsent(item.id, item)
+        }
+        _resolvedLandmarks.update { current ->
+            if (current.isEmpty()) return@update current
+            var changed = false
+            val next = HashMap<UUID, ResolvedLandmark>(current.size)
+            for ((id, entry) in current) {
+                val live = liveById[id]
+                if (live == null) {
+                    changed = true
+                    continue
+                }
+                val isFav = id in favIds
+                if (entry.name != live.name || entry.description != live.description || entry.isFavorite != isFav) {
+                    changed = true
+                    next[id] = entry.copy(
+                        name = live.name,
+                        description = live.description,
+                        isFavorite = isFav,
+                    )
+                } else {
+                    next[id] = entry
+                }
+            }
+            if (changed) next else current
         }
     }
     private val _inventoryDeliveries = MutableSharedFlow<InventoryDeliveryEvent>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -1590,10 +1637,6 @@ class ViewerSession(
      * Includes agent locations, telehubs, infohubs, events, popular places, and classifieds.
      */
     val mapItems: StateFlow<Map<Long, Map<Int, List<MapItemInfo>>>> = _mapItems
-    private val _resolvedLandmarks = MutableStateFlow<Map<UUID, ResolvedLandmark>>(emptyMap())
-
-    /** User landmarks (from Inventory `Landmarks` & `Favorites`) resolved to World Map coordinates. */
-    val resolvedLandmarks: StateFlow<Map<UUID, ResolvedLandmark>> = _resolvedLandmarks
     private val mapBlockScheduler = MapBlockChunkScheduler(clockMs = { monotonicClock() })
     private val mapItemLastRequestedMs = ConcurrentHashMap<Long, Long>()
     private val landmarkResolutionInFlight = ConcurrentHashMap.newKeySet<UUID>()
