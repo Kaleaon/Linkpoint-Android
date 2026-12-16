@@ -218,7 +218,6 @@ class LiveDeviceTierPropagationTest {
         override var stereoHeadTrackingPaused: Boolean = false
         override var drawDistanceMeters: Float = 128f
         override var maxDrawnObjects: Int = 500
-        override var onHudMediaPick: ((PickHit) -> Unit)? = null
         override var lodFactor: Float = 1f
         override var dynamicResolutionEnabled: Boolean = true
         override var batterySaverEnabled: Boolean = false
