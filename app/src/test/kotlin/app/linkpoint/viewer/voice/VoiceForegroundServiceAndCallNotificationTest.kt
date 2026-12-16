@@ -975,4 +975,62 @@ class VoiceForegroundServiceAndCallNotificationTest {
         assertEquals(1, warnings.size)
         assertNull(warnings.single().second)
     }
+
+    @Test
+    fun `action dispatcher routes ACTION_TOGGLE_SPEAKER and computeForegroundState updates speaker label`() {
+        var speakerToggles = 0
+        val dispatcher = VoiceCallActionDispatcher(
+            onAccept = {},
+            onReject = {},
+            onToggleMute = {},
+            onToggleSpeaker = { speakerToggles++ },
+            onHangUp = {},
+            onDismissIncomingNotification = {},
+        )
+
+        assertTrue(dispatcher.dispatch(VoiceCallNotifications.ACTION_TOGGLE_SPEAKER, callId = null))
+        assertEquals(1, speakerToggles)
+
+        val earpieceState = ViewerService.computeForegroundState(
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            voiceActive = true,
+            voiceConnecting = false,
+            voiceMuted = false,
+            voiceSpeakerOn = false,
+            voiceCallLabel = "Spatial Voice",
+            mediaActive = false,
+            nowPlaying = null,
+            statusText = null,
+            hasRecordAudioPermission = true,
+        )
+        assertEquals("Speaker", earpieceState.speakerActionLabel)
+
+        val speakerState = ViewerService.computeForegroundState(
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            voiceActive = true,
+            voiceConnecting = false,
+            voiceMuted = false,
+            voiceSpeakerOn = true,
+            voiceCallLabel = "Spatial Voice",
+            mediaActive = false,
+            nowPlaying = null,
+            statusText = null,
+            hasRecordAudioPermission = true,
+        )
+        assertEquals("Earpiece", speakerState.speakerActionLabel)
+
+        val inactiveState = ViewerService.computeForegroundState(
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            voiceActive = false,
+            voiceConnecting = false,
+            voiceMuted = false,
+            voiceSpeakerOn = true,
+            voiceCallLabel = null,
+            mediaActive = false,
+            nowPlaying = null,
+            statusText = "Connected",
+            hasRecordAudioPermission = true,
+        )
+        assertNull(inactiveState.speakerActionLabel)
+    }
 }

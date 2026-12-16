@@ -1,11 +1,19 @@
 package app.linkpoint.viewer.ui.components
 
 import android.annotation.SuppressLint
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,10 +38,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,6 +57,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +71,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +85,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
@@ -86,6 +99,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 /**
  * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of an active [accent] fill
@@ -426,19 +440,27 @@ internal fun ToolPanelCloseButton(
         .testTag("tool_panel_close")
         .then(if (closeTestTag != null) Modifier.testTag(closeTestTag) else Modifier)
     when (closeStyle) {
-        PanelCloseStyle.ICON_BUTTON -> IconButton(
-            onClick = handleClose,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .minimumInteractiveComponentSize()
-                .then(tagModifier),
-        ) {
-            Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = if (iconSize != null) Modifier.size(iconSize) else Modifier,
-            )
+        PanelCloseStyle.ICON_BUTTON -> {
+            val interactionSource = remember { MutableInteractionSource() }
+            IconButton(
+                onClick = handleClose,
+                interactionSource = interactionSource,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .minimumInteractiveComponentSize()
+                    .linkpointFocusRingIndicator(
+                        interactionSource = interactionSource,
+                        shape = CircleShape,
+                    )
+                    .then(tagModifier),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = contentDescription,
+                    tint = tint,
+                    modifier = if (iconSize != null) Modifier.size(iconSize) else Modifier,
+                )
+            }
         }
 
         PanelCloseStyle.BEVELED_SQUARE -> Box(
@@ -569,8 +591,6 @@ internal fun Modifier.themedChromeSurfaceDecoration(
 internal fun PanelLeadingDecoration(
     badge: PanelLeadingBadge,
     accentColor: Color,
-    onClose: (() -> Unit)?,
-    playCloseSound: Boolean = true,
 ) {
     when (badge) {
         PanelLeadingBadge.NONE -> Unit
@@ -596,10 +616,7 @@ internal fun PanelLeadingDecoration(
                 .background(accentColor.copy(alpha = 0.7f)),
         )
 
-        PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS -> MacAquaTrafficLights(
-            onClose = onClose,
-            playCloseSound = playCloseSound,
-        )
+        PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS -> MacAquaTrafficLights()
 
         PanelLeadingBadge.M3_PILL -> {
             Box(
@@ -771,6 +788,10 @@ fun ThemedToolPanel(
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
     showBody: Boolean = true,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     scrollableBody: Boolean = false,
@@ -794,6 +815,8 @@ fun ThemedToolPanel(
         resolvedLook = resolvedLook,
     )
     val resolvedCloseContentDescription = closeContentDescription ?: "Close $title"
+    val effectiveShowBody = showBody && (!collapsible || expanded)
+    val reducedMotion = rememberReducedMotionEnabled()
 
     val baseSurfaceModifier = modifier.semantics { paneTitle = title }
     val surfaceModifier = baseSurfaceModifier.themedChromeSurfaceDecoration(
@@ -825,10 +848,38 @@ fun ThemedToolPanel(
                 closeTestTag = closeTestTag,
                 closeContentDescription = resolvedCloseContentDescription,
                 playCloseSound = playCloseSound,
-                showDividerAndBelowSubtitle = showBody,
+                showDividerAndBelowSubtitle = effectiveShowBody,
+                collapsible = collapsible,
+                expanded = expanded,
+                onToggleExpanded = onToggleExpanded,
+                collapseToggleTestTag = collapseToggleTestTag,
                 headerActions = headerActions,
             )
-            if (showBody) {
+            if (collapsible && !fillHeight) {
+                AnimatedVisibility(
+                    visible = effectiveShowBody,
+                    enter = if (reducedMotion) EnterTransition.None else expandVertically() + fadeIn(),
+                    exit = if (reducedMotion) ExitTransition.None else shrinkVertically() + fadeOut(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (scrollableBody) {
+                                    Modifier.verticalScroll(rememberScrollState())
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(bodyPaddingOverride ?: style.bodyPadding),
+                        verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
+                    ) {
+                        CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                            content()
+                        }
+                    }
+                }
+            } else if (effectiveShowBody) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -901,8 +952,48 @@ internal fun PanelChromeHeader(
     closeContentDescription: String = "Close $title",
     playCloseSound: Boolean = true,
     showDividerAndBelowSubtitle: Boolean = true,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
 ) {
+    val isCollapsible = collapsible && onToggleExpanded != null
+    val toggleLabel = if (isCollapsible) {
+        if (expanded) {
+            stringResource(R.string.settings_panel_collapse_cd, title)
+        } else {
+            stringResource(R.string.settings_panel_expand_cd, title)
+        }
+    } else {
+        null
+    }
+    val toggleStateDesc = if (isCollapsible) {
+        if (expanded) {
+            stringResource(R.string.settings_panel_state_expanded)
+        } else {
+            stringResource(R.string.settings_panel_state_collapsed)
+        }
+    } else {
+        null
+    }
+    val interactiveHeaderModifier = if (isCollapsible) {
+        Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = toggleLabel,
+                onClick = onToggleExpanded,
+            )
+            .semantics {
+                stateDescription = toggleStateDesc.orEmpty()
+            }
+            .let { base ->
+                if (collapseToggleTestTag != null) base.testTag(collapseToggleTestTag) else base
+            }
+    } else {
+        Modifier
+    }
     if (style.topStripHeight > 0.dp) {
         Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(accentColor))
     }
@@ -915,6 +1006,7 @@ internal fun PanelChromeHeader(
         modifier = modifier
             .fillMaxWidth()
             .then(headerBgModifier)
+            .then(interactiveHeaderModifier)
             .padding(style.headerPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (style.headerSpacing > 0.dp) {
@@ -926,9 +1018,11 @@ internal fun PanelChromeHeader(
         PanelLeadingDecoration(
             badge = style.leadingBadge,
             accentColor = accentColor,
-            onClose = onClose,
-            playCloseSound = playCloseSound,
         )
+        val showSubtitleInHeader = !subtitle.isNullOrBlank() && (
+            style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER ||
+                (isCollapsible && !showDividerAndBelowSubtitle && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER)
+            )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = style.formatTitle(title),
@@ -938,9 +1032,9 @@ internal fun PanelChromeHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = titleModifier,
             )
-            if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER) {
+            if (showSubtitleInHeader) {
                 Text(
-                    text = style.formatSubtitle(subtitle),
+                    text = style.formatSubtitle(subtitle.orEmpty()),
                     style = style.subtitleStyle,
                     color = style.subtitleColor,
                     maxLines = if (style.subtitleSingleLine) 1 else Int.MAX_VALUE,
@@ -952,6 +1046,14 @@ internal fun PanelChromeHeader(
             CompositionLocalProvider(LocalContentColor provides style.closeIconTint) {
                 headerActions()
             }
+        }
+        if (isCollapsible) {
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = style.closeIconTint,
+                modifier = Modifier.size(20.dp),
+            )
         }
         if (onClose != null) {
             ToolPanelCloseButton(

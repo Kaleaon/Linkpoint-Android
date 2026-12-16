@@ -123,6 +123,10 @@ internal fun KeywordAlertsSettingsPanel(
     host: ViewerHost,
     presetGroup: PaletteFamily,
     modifier: Modifier = Modifier,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -244,6 +248,10 @@ internal fun KeywordAlertsSettingsPanel(
         title = keywordAlertsTitle,
         subtitle = stringResource(R.string.settings_keyword_alerts_subtitle),
         accentColor = panelAccent,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
         modifier = modifier.testTag(SETTINGS_KEYWORD_ALERTS_PANEL_KEY),
     ) {
         ThemedSwitchRow(
@@ -477,6 +485,10 @@ internal fun NotificationsSettingsPanel(
     presetGroup: PaletteFamily,
     modifier: Modifier = Modifier,
     onOpenSoundNotifications: () -> Unit = {},
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -582,6 +594,10 @@ internal fun NotificationsSettingsPanel(
             stringResource(R.string.settings_notifications_panel_subtitle_blocked)
         },
         accentColor = panelAccent,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
         modifier = modifier.testTag(SETTINGS_NOTIFICATIONS_PANEL_KEY),
     ) {
         if (!osNotificationsEnabled) {
@@ -785,6 +801,10 @@ internal fun ConnectionSettingsPanel(
     host: ViewerHost,
     presetGroup: PaletteFamily,
     modifier: Modifier = Modifier,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -836,6 +856,10 @@ internal fun ConnectionSettingsPanel(
             batterySubtitle,
         ),
         accentColor = panelAccent,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
         modifier = modifier.testTag(SETTINGS_CONNECTION_PANEL_KEY),
     ) {
         ThemedSwitchRow(

@@ -14,6 +14,7 @@ import app.linkpoint.core.classifyDeviceTier
  */
 enum class TextureMemoryTier(
     val maxDimension: Int,
+    val maxAllowedDimension: Int,
     val maxDecodedCacheBytes: Long,
     val maxMipCacheBytes: Long,
     val maxConcurrent: Int,
@@ -30,6 +31,7 @@ enum class TextureMemoryTier(
      */
     CONSTRAINED(
         maxDimension = 256,
+        maxAllowedDimension = 256,
         maxDecodedCacheBytes = 12L * 1024 * 1024,
         maxMipCacheBytes = 3L * 1024 * 1024,
         maxConcurrent = 2,
@@ -47,6 +49,7 @@ enum class TextureMemoryTier(
      */
     STANDARD(
         maxDimension = TextureFetcher.DEFAULT_MAX_DIMENSION,
+        maxAllowedDimension = TextureFetcher.MAX_SUPPORTED_DIMENSION,
         maxDecodedCacheBytes = TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES,
         maxMipCacheBytes = TextureFetcher.DEFAULT_MAX_MIP_CACHE_BYTES,
         maxConcurrent = TextureFetcher.DEFAULT_MAX_CONCURRENT,

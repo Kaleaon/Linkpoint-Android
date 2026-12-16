@@ -20,6 +20,7 @@ import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.tools.PresenceStatus
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -201,6 +202,7 @@ class ReconnectContinuityAndClassifierTest {
     private class FakeCapsHttp(
         private val seedUrl: String,
         private val chatSessionUrl: String?,
+        private val seedGate: CompletableDeferred<Unit>? = null,
     ) : Http {
         val chatSessionRequests = CopyOnWriteArrayList<Pair<String, UUID>>()
         val signal = TestSignal()
@@ -221,6 +223,7 @@ class ReconnectContinuityAndClassifierTest {
             maxResponseBytes: Int,
         ): HttpResponse {
             if (url == seedUrl) {
+                seedGate?.await()
                 val caps = LinkedHashMap<String, Any>()
                 if (chatSessionUrl != null) {
                     caps["ChatSessionRequest"] = chatSessionUrl
@@ -417,6 +420,7 @@ class ReconnectContinuityAndClassifierTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val simA = ReconnectTestSim(agent = UUID.fromString("11111111-2222-3333-4444-555555555555"))
         val simB = ReconnectTestSim(agent = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"))
+        val simAditi = ReconnectTestSim(agent = simB.agent)
         val http = FakeCapsHttp(seedUrl = "http://127.0.0.1/caps/seed", chatSessionUrl = null)
         val session = ViewerSession(
             http = http,
@@ -476,12 +480,12 @@ class ReconnectContinuityAndClassifierTest {
             assertEquals(ConnectionState.DISCONNECTED, session.state.value)
             assertNotNull(session.currentReconnectSnapshotForTesting())
 
-            simB.animationsReceived.clear()
-            session.connect(loginResult(simB.agent, simB.socket.localPort, seedCapability = ""), grid = Grid.ADITI)
+            simAditi.animationsReceived.clear()
+            session.connect(loginResult(simAditi.agent, simAditi.socket.localPort, seedCapability = ""), grid = Grid.ADITI)
             assertEquals("Aditi must start ONLINE", PresenceStatus.ONLINE, session.presenceConfig.value.status)
             assertFalse(
                 "Aditi must not replay Agni BUSY animation",
-                simB.animationsReceived.any { it.first == PresenceStatus.BUSY_ANIM_ID },
+                simAditi.animationsReceived.any { it.first == PresenceStatus.BUSY_ANIM_ID },
             )
             assertTrue("Aditi must not receive Agni group chat", session.groupChat.value.isEmpty())
             assertTrue("Aditi must not receive Agni unread counts", session.unreadGroupCounts.value.isEmpty())
@@ -491,6 +495,83 @@ class ReconnectContinuityAndClassifierTest {
             session.logout()
             simA.close()
             simB.close()
+            simAditi.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun groupStartedBeforeCapabilitiesResolveUpgradesToChatSessionRequestWhenCapsSettle() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sim = ReconnectTestSim()
+        val seedUrl = "http://127.0.0.1/caps/seed"
+        val chatCapUrl = "http://127.0.0.1/caps/chat-session"
+        val seedGate = CompletableDeferred<Unit>()
+        val http = FakeCapsHttp(seedUrl = seedUrl, chatSessionUrl = chatCapUrl, seedGate = seedGate)
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val g1 = UUID.randomUUID()
+            assertFalse(session.capabilitiesSettled.value)
+
+            session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+            assertFalse("Capabilities must not be settled before seed resolves", session.capabilitiesSettled.value)
+
+            // Start group session before capabilities resolve -> falls back to UDP SESSION_GROUP_START.
+            session.startGroupSession(g1)
+            sim.signal.awaitCondition(what = "initial UDP group start") {
+                sim.imsReceived.any { it.dialog == ImDialog.SESSION_GROUP_START && it.sessionId == g1 }
+            }
+            assertTrue("ChatSessionRequest must not be called before caps resolve", http.chatSessionRequests.isEmpty())
+
+            // Release seed fetch -> publishActiveCapabilities + replayPendingGroupSessions must upgrade g1.
+            seedGate.complete(Unit)
+            val _ = session.capabilitiesSettled.awaitState(what = "capabilities settled") { it }
+            http.signal.awaitCondition(what = "ChatSessionRequest upgrade") {
+                http.chatSessionRequests.any { it.first == "start session" && it.second == g1 }
+            }
+            assertEquals(1, http.chatSessionRequests.count { it.first == "start session" && it.second == g1 })
+
+            // Subsequent teardown resets capabilitiesSettled back to false.
+            session.triggerTransientDisconnectForTesting()
+            assertFalse("Teardown must reset capabilitiesSettled to false", session.capabilitiesSettled.value)
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun blankSeedAndOpenSimWithoutChatSessionRequestStillSettleCapabilities() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sim = ReconnectTestSim()
+        val seedUrl = "http://127.0.0.1/caps/opensim-seed"
+        val http = FakeCapsHttp(seedUrl = seedUrl, chatSessionUrl = null)
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            // 1. Blank seed settles immediately.
+            session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = ""), grid = Grid.OSGRID)
+            assertTrue("Blank seed must settle capabilities immediately", session.capabilitiesSettled.value)
+
+            session.logout()
+            assertFalse("Logout teardown must reset capabilitiesSettled", session.capabilitiesSettled.value)
+
+            // 2. OpenSim seed returning no ChatSessionRequest still settles capabilities.
+            session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.OSGRID)
+            val _ = session.capabilitiesSettled.awaitState(what = "OpenSim capabilities settled") { it }
+            assertTrue(session.capabilitiesSettled.value)
+        } finally {
+            session.logout()
+            sim.close()
             scope.cancel()
         }
     }

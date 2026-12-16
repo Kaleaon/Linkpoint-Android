@@ -11,6 +11,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -69,6 +70,7 @@ import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
@@ -101,10 +103,13 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
+import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -398,6 +403,7 @@ internal fun BubbleChatPanel(
     deepLink: NotificationDeepLink?,
     onOpenInFullApp: () -> Unit,
     modifier: Modifier = Modifier,
+    onActiveConversationChanged: ((String?) -> Unit)? = null,
 ) {
     val chat by host.session.chat.collectAsState()
     val connectionState by host.session.state.collectAsState()
@@ -466,6 +472,7 @@ internal fun BubbleChatPanel(
                     groupTarget = targetPair,
                     isConnected = isConnected,
                     clearNotificationOnOpen = false,
+                    onActiveConversationChanged = onActiveConversationChanged,
                 )
             } else {
                 val imLines = remember(chat) { chat.filter { it.kind == ChatKind.IM } }
@@ -475,6 +482,7 @@ internal fun BubbleChatPanel(
                     target = targetPair,
                     isConnected = isConnected,
                     clearNotificationOnOpen = false,
+                    onActiveConversationChanged = onActiveConversationChanged,
                 )
             }
         }
@@ -785,6 +793,7 @@ private fun Messages(
     conferenceTarget: Pair<UUID, String>? = null,
     clearNotificationOnOpen: Boolean = true,
     onOpenFullLog: (() -> Unit)? = null,
+    onActiveConversationChanged: ((String?) -> Unit)? = null,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -797,8 +806,8 @@ private fun Messages(
     val chatUnread by host.session.chatUnreadState.collectAsState()
     val unreadIms = chatUnread.imCounts
     val unreadConferences = chatUnread.conferenceCounts
-    var openId by remember { mutableStateOf<UUID?>(null) }
-    var openName by remember { mutableStateOf("") }
+    var openId by remember { mutableStateOf(target?.first) }
+    var openName by remember { mutableStateOf(target?.second.orEmpty()) }
     var openConferenceId by remember { mutableStateOf<UUID?>(null) }
     val conferenceInvites = remember(offers) {
         offers.filterIsInstance<PendingOffer.ConferenceInvitation>()
@@ -827,6 +836,10 @@ private fun Messages(
         if (clearNotificationOnOpen) {
             openId?.let { host.backgroundNotifications.clearPrivateIm(it) }
         }
+    }
+    LaunchedEffect(openId, openConferenceId, onActiveConversationChanged) {
+        val activeKey = openId?.let { BackgroundNotificationManager.privateImKey(it) }
+        onActiveConversationChanged?.invoke(activeKey)
     }
     LaunchedEffect(openConferenceId, clearNotificationOnOpen) {
         openConferenceId?.let { confId ->
@@ -1323,6 +1336,7 @@ private fun Messages(
                     clipboardLabel = "Chat Message",
                     rowTestTagPrefix = "chat_message_row_",
                     modifier = Modifier.weight(1f),
+                    conversationKey = id,
                     selfId = me,
                     mutedIds = mutedIds,
                     pendingLures = peerLures,
@@ -1562,11 +1576,14 @@ internal fun ConferenceConversationView(
         entries.filter { e -> e.fromId == null || e.fromId !in mutedIds }
     }
     val listState = rememberLazyListState()
-    LaunchedEffect(visibleEntries.size) {
-        if (visibleEntries.isNotEmpty()) {
-            listState.animateScrollToItem(visibleEntries.lastIndex)
-        }
+    val scrollItems = remember(visibleEntries) {
+        visibleEntries.map { TranscriptScrollItem(id = it.id, isOutgoing = it.outgoing) }
     }
+    val autoScroll = rememberTranscriptAutoScrollState(
+        listState = listState,
+        items = scrollItems,
+        conversationKey = conference.sessionId,
+    )
 
     Column(modifier = modifier.testTag("conference_session_view")) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1635,84 +1652,95 @@ internal fun ConferenceConversationView(
                 )
             }
         } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(visibleEntries, key = { it.id }) { line ->
-                    val ts = remember(line.timestampMs) {
-                        chatTimeFmt.format(Instant.ofEpochMilli(line.timestampMs).atZone(ZoneId.systemDefault()))
-                    }
-                    val isKeywordMatch = remember(line.id, line.text, line.outgoing, keywordMatcher) {
-                        !line.outgoing && keywordMatcher.matches(line.text, KeywordAlertScope.PRIVATE_IM)
-                    }
-                    ThemedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics {
-                                if (isKeywordMatch) {
-                                    stateDescription = keywordAlertStateA11y
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(visibleEntries, key = { it.id }) { line ->
+                        val ts = remember(line.timestampMs) {
+                            chatTimeFmt.format(Instant.ofEpochMilli(line.timestampMs).atZone(ZoneId.systemDefault()))
+                        }
+                        val isKeywordMatch = remember(line.id, line.text, line.outgoing, keywordMatcher) {
+                            !line.outgoing && keywordMatcher.matches(line.text, KeywordAlertScope.PRIVATE_IM)
+                        }
+                        ThemedCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics {
+                                    if (isKeywordMatch) {
+                                        stateDescription = keywordAlertStateA11y
+                                    }
                                 }
-                            }
-                            .testTag("conference_message_row_${line.id}"),
-                        containerColor = when {
-                            isKeywordMatch -> keywordAlertStyle.bubbleSurface
-                            line.outgoing -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                            else -> null
-                        },
-                        border = if (isKeywordMatch) BorderStroke(1.dp, keywordAlertStyle.bubbleBorder) else null,
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                .testTag("conference_message_row_${line.id}"),
+                            containerColor = when {
+                                isKeywordMatch -> keywordAlertStyle.bubbleSurface
+                                line.outgoing -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                                else -> null
+                            },
+                            border = if (isKeywordMatch) BorderStroke(1.dp, keywordAlertStyle.bubbleBorder) else null,
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Text(
-                                    text = line.fromName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                if (isKeywordMatch) {
-                                    KeywordAlertBadge(
-                                        style = keywordAlertStyle,
-                                        modifier = Modifier.testTag("conference_keyword_alert_badge_${line.id}"),
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = line.fromName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (isKeywordMatch) {
+                                        KeywordAlertBadge(
+                                            style = keywordAlertStyle,
+                                            modifier = Modifier.testTag("conference_keyword_alert_badge_${line.id}"),
+                                        )
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    Text(
+                                        text = ts,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
-                                Spacer(Modifier.weight(1f))
-                                Text(
-                                    text = ts,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
+                                LinkifiedMessageText(
+                                    messageId = line.id,
+                                    rawText = line.text,
+                                    onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = line.fromName) },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (isKeywordMatch) keywordAlertStyle.bodyText else MaterialTheme.colorScheme.onSurface,
+                                    resolveAgentName = { host.session.knownName(it) },
+                                    resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+                                    keywordMatcher = if (!line.outgoing) keywordMatcher else null,
+                                    keywordScope = KeywordAlertScope.PRIVATE_IM,
+                                    keywordHighlightColor = keywordAlertStyle.spanForeground,
+                                    keywordAlertStyle = keywordAlertStyle,
                                 )
                             }
-                            LinkifiedMessageText(
-                                messageId = line.id,
-                                rawText = line.text,
-                                onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = line.fromName) },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (isKeywordMatch) keywordAlertStyle.bodyText else MaterialTheme.colorScheme.onSurface,
-                                resolveAgentName = { host.session.knownName(it) },
-                                resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
-                                keywordMatcher = if (!line.outgoing) keywordMatcher else null,
-                                keywordScope = KeywordAlertScope.PRIVATE_IM,
-                                keywordHighlightColor = keywordAlertStyle.spanForeground,
-                                keywordAlertStyle = keywordAlertStyle,
-                            )
                         }
                     }
                 }
+                TranscriptJumpToBottomPill(
+                    visible = autoScroll.showJumpPill,
+                    unreadBelowCount = autoScroll.unreadBelowCount,
+                    onClick = autoScroll.jumpToBottom,
+                    testTag = "conference_jump_to_bottom_pill",
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 12.dp),
+                )
             }
         }
 
@@ -1803,6 +1831,7 @@ private fun GroupsChat(
     isConnected: Boolean,
     clearNotificationOnOpen: Boolean = true,
     onOpenFullLog: (() -> Unit)? = null,
+    onActiveConversationChanged: ((String?) -> Unit)? = null,
 ) {
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val groups by host.session.groups.collectAsState()
@@ -1845,8 +1874,8 @@ private fun GroupsChat(
         }
     }
 
-    var openGroupId by remember { mutableStateOf<UUID?>(null) }
-    var openGroupName by remember { mutableStateOf("") }
+    var openGroupId by remember { mutableStateOf(groupTarget?.first) }
+    var openGroupName by remember { mutableStateOf(groupTarget?.second.orEmpty()) }
 
     LaunchedEffect(groupTarget) {
         groupTarget?.let { (gid, gname) ->
@@ -1859,6 +1888,10 @@ private fun GroupsChat(
         if (clearNotificationOnOpen) {
             openGroupId?.let { host.backgroundNotifications.clearGroupChat(it) }
         }
+    }
+    LaunchedEffect(openGroupId, onActiveConversationChanged) {
+        val activeKey = openGroupId?.let { BackgroundNotificationManager.groupChatKey(it) }
+        onActiveConversationChanged?.invoke(activeKey)
     }
 
     val allGroups = remember(groups, groupChat, activeSessions, groupNotices) {
@@ -2333,6 +2366,7 @@ private fun GroupsChat(
                                 clipboardLabel = "Group Message",
                                 rowTestTagPrefix = "group_message_row_",
                                 modifier = mod,
+                                conversationKey = gid,
                                 selfId = host.session.selfId,
                                 mutedIds = mutedIds,
                                 queuedMessages = groupQueued,
@@ -2669,6 +2703,8 @@ internal fun TranscriptList(
     keywordScope: KeywordAlertScope? = null,
     keywordHighlightColor: Color = MaterialTheme.colorScheme.secondary,
     keywordAlertStyle: ResolvedKeywordAlertStyle? = null,
+    conversationKey: Any? = null,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -2680,15 +2716,23 @@ internal fun TranscriptList(
         )
     }
     val keywordAlertStateA11y = stringResource(R.string.chat_keyword_alert_state_a11y)
-    val state = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     var actionTarget by remember { mutableStateOf<ChatMessageActionTarget?>(null) }
     val dividerIndex = remember(messages) { findHistoryDividerIndex(messages.map { it.isHistorical }) }
 
-    val totalItems = messages.size + queuedMessages.size + pendingLures.size
-    LaunchedEffect(totalItems, imeOpen) {
-        if (totalItems > 0) state.animateScrollToItem(totalItems - 1)
+    val scrollItems = remember(messages, queuedMessages, pendingLures) {
+        buildList(messages.size + queuedMessages.size + pendingLures.size) {
+            messages.forEach { add(TranscriptScrollItem(id = "msg_${it.id}", isOutgoing = it.outgoing)) }
+            queuedMessages.forEach { add(TranscriptScrollItem(id = "queued_${it.clientId}", isOutgoing = true)) }
+            pendingLures.forEach { add(TranscriptScrollItem(id = "lure_${it.id}", isOutgoing = false)) }
+        }
     }
+    val autoScroll = rememberTranscriptAutoScrollState(
+        listState = listState,
+        items = scrollItems,
+        imeOpen = imeOpen,
+        conversationKey = conversationKey,
+    )
 
     if (!readOnly) {
         actionTarget?.let { target ->
@@ -2717,218 +2761,228 @@ internal fun TranscriptList(
         }
         return
     }
-    LazyColumn(
-        modifier = modifier.fillMaxWidth(),
-        state = state,
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
-            val time =
-                Instant.ofEpochMilli(msg.timestampMs)
-                    .atZone(ZoneId.systemDefault())
-                    .format(chatTimeFmt.withLocale(Locale.getDefault()))
-            val senderId = msg.senderId
-            val canBlock = !readOnly && onToggleBlock != null && !msg.outgoing && senderId != null && senderId != selfId
-            val isMuted = senderId != null && senderId in mutedIds
-            val landmarks = remember(msg.bodyText, readOnly) {
-                if (readOnly) emptyList() else extractSlurlDestinations(msg.bodyText)
-            }
-            val translationState = if (readOnly) null else translationStates[msg.id]
-            val translatedEntry = translationState as? MessageTranslationState.Translated
-            val canTranslate = !readOnly && onTranslateMessage != null && !TranslationExclusionPolicy.shouldExclude(
-                text = msg.bodyText,
-                isSystemMessage = msg.isSystem,
-            )
-            val displayBody = if (translatedEntry != null && !translatedEntry.showingOriginal) {
-                translatedEntry.translatedText
-            } else {
-                msg.bodyText
-            }
-            val copyMessage = {
-                if (copyTextToClipboard(context, clipboardLabel, msg.bodyText)) {
-                    onCopiedMessage?.invoke(msg.bodyText)
+    Box(modifier = modifier.fillMaxWidth()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
+                val time =
+                    Instant.ofEpochMilli(msg.timestampMs)
+                        .atZone(ZoneId.systemDefault())
+                        .format(chatTimeFmt.withLocale(Locale.getDefault()))
+                val senderId = msg.senderId
+                val canBlock = !readOnly && onToggleBlock != null && !msg.outgoing && senderId != null && senderId != selfId
+                val isMuted = senderId != null && senderId in mutedIds
+                val landmarks = remember(msg.bodyText, readOnly) {
+                    if (readOnly) emptyList() else extractSlurlDestinations(msg.bodyText)
                 }
-            }
-            val openActions = {
-                if (readOnly) {
-                    copyMessage()
+                val translationState = if (readOnly) null else translationStates[msg.id]
+                val translatedEntry = translationState as? MessageTranslationState.Translated
+                val canTranslate = !readOnly && onTranslateMessage != null && !TranslationExclusionPolicy.shouldExclude(
+                    text = msg.bodyText,
+                    isSystemMessage = msg.isSystem,
+                )
+                val displayBody = if (translatedEntry != null && !translatedEntry.showingOriginal) {
+                    translatedEntry.translatedText
                 } else {
-                    actionTarget = ChatMessageActionTarget(
-                        messageId = msg.id,
-                        senderId = senderId,
-                        senderName = msg.actionSenderName,
-                        bodyText = msg.bodyText,
-                        isOutgoing = msg.outgoing,
-                        isObject = msg.isObject,
-                        canBlock = canBlock,
-                        isMuted = isMuted,
-                        canTranslate = canTranslate,
-                        isTranslated = translatedEntry != null,
-                        showingOriginal = translatedEntry?.showingOriginal == true,
-                    )
+                    msg.bodyText
                 }
-            }
-            val isKeywordMatch = remember(
-                msg.id,
-                msg.bodyText,
-                msg.outgoing,
-                isMuted,
-                keywordMatcher,
-                keywordScope,
-            ) {
-                !msg.outgoing &&
-                    !isMuted &&
-                    keywordMatcher != null &&
-                    keywordScope != null &&
-                    keywordMatcher.matches(msg.bodyText, keywordScope)
-            }
-            val bubbleBg = when {
-                isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBubbleSurface
-                isKeywordMatch -> resolvedAlertStyle.bubbleSurface
-                msg.isHistorical && msg.outgoing -> cs.primaryContainer.copy(alpha = 0.12f)
-                msg.isHistorical -> cs.surfaceContainerLow
-                msg.outgoing -> cs.primaryContainer.copy(alpha = 0.22f)
-                else -> cs.surfaceContainer
-            }
-            val bubbleBorder = when {
-                isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBubbleBorder
-                isKeywordMatch -> resolvedAlertStyle.bubbleBorder
-                msg.isHistorical && msg.outgoing -> cs.primary.copy(alpha = 0.24f)
-                msg.isHistorical -> cs.outlineVariant.copy(alpha = 0.40f)
-                msg.outgoing -> cs.primary.copy(alpha = 0.35f)
-                else -> cs.outlineVariant.copy(alpha = 0.45f)
-            }
-            val senderColor = when {
-                msg.isHistorical && msg.outgoing -> cs.primary.copy(alpha = 0.90f)
-                msg.isHistorical -> cs.onSurfaceVariant
-                msg.outgoing -> cs.primary
-                else -> cs.onSurface
-            }
-            val bodyColor = when {
-                isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBodyText
-                isKeywordMatch -> resolvedAlertStyle.bodyText
-                msg.isHistorical -> cs.onSurface.copy(alpha = 0.86f)
-                else -> cs.onSurface
-            }
+                val copyMessage = {
+                    if (copyTextToClipboard(context, clipboardLabel, msg.bodyText)) {
+                        onCopiedMessage?.invoke(msg.bodyText)
+                    }
+                }
+                val openActions = {
+                    if (readOnly) {
+                        copyMessage()
+                    } else {
+                        actionTarget = ChatMessageActionTarget(
+                            messageId = msg.id,
+                            senderId = senderId,
+                            senderName = msg.actionSenderName,
+                            bodyText = msg.bodyText,
+                            isOutgoing = msg.outgoing,
+                            isObject = msg.isObject,
+                            canBlock = canBlock,
+                            isMuted = isMuted,
+                            canTranslate = canTranslate,
+                            isTranslated = translatedEntry != null,
+                            showingOriginal = translatedEntry?.showingOriginal == true,
+                        )
+                    }
+                }
+                val isKeywordMatch = remember(
+                    msg.id,
+                    msg.bodyText,
+                    msg.outgoing,
+                    isMuted,
+                    keywordMatcher,
+                    keywordScope,
+                ) {
+                    !msg.outgoing &&
+                        !isMuted &&
+                        keywordMatcher != null &&
+                        keywordScope != null &&
+                        keywordMatcher.matches(msg.bodyText, keywordScope)
+                }
+                val bubbleBg = when {
+                    isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBubbleSurface
+                    isKeywordMatch -> resolvedAlertStyle.bubbleSurface
+                    msg.isHistorical && msg.outgoing -> cs.primaryContainer.copy(alpha = 0.12f)
+                    msg.isHistorical -> cs.surfaceContainerLow
+                    msg.outgoing -> cs.primaryContainer.copy(alpha = 0.22f)
+                    else -> cs.surfaceContainer
+                }
+                val bubbleBorder = when {
+                    isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBubbleBorder
+                    isKeywordMatch -> resolvedAlertStyle.bubbleBorder
+                    msg.isHistorical && msg.outgoing -> cs.primary.copy(alpha = 0.24f)
+                    msg.isHistorical -> cs.outlineVariant.copy(alpha = 0.40f)
+                    msg.outgoing -> cs.primary.copy(alpha = 0.35f)
+                    else -> cs.outlineVariant.copy(alpha = 0.45f)
+                }
+                val senderColor = when {
+                    msg.isHistorical && msg.outgoing -> cs.primary.copy(alpha = 0.90f)
+                    msg.isHistorical -> cs.onSurfaceVariant
+                    msg.outgoing -> cs.primary
+                    else -> cs.onSurface
+                }
+                val bodyColor = when {
+                    isKeywordMatch && msg.isHistorical -> resolvedAlertStyle.historicalBodyText
+                    isKeywordMatch -> resolvedAlertStyle.bodyText
+                    msg.isHistorical -> cs.onSurface.copy(alpha = 0.86f)
+                    else -> cs.onSurface
+                }
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = if (msg.outgoing) Alignment.End else Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (msg.outgoing) Arrangement.End else Arrangement.Start,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
-                        .semantics(mergeDescendants = true) {},
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = if (msg.outgoing) Alignment.End else Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = msg.senderHeader,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = senderColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "· $time",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    if (isKeywordMatch) {
-                        Spacer(Modifier.width(6.dp))
-                        KeywordAlertBadge(
-                            style = resolvedAlertStyle,
-                            modifier = Modifier.testTag("chat_keyword_alert_badge_${msg.id}"),
-                        )
-                    }
-                }
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = bubbleBg,
-                    border = BorderStroke(1.dp, bubbleBorder),
-                    modifier = Modifier
-                        .then(if (msg.outgoing) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth())
-                        .clip(MaterialTheme.shapes.medium)
-                        .semantics {
-                            if (isKeywordMatch) {
-                                stateDescription = keywordAlertStateA11y
-                            }
-                        }
-                        .combinedClickable(
-                            onClick = openActions,
-                            onLongClick = openActions,
-                        )
-                        .testTag("$rowTestTagPrefix${msg.id}"),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = if (msg.outgoing) Arrangement.End else Arrangement.Start,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
+                            .semantics(mergeDescendants = true) {},
                     ) {
-                        if (readOnly) {
-                            Text(
-                                text = msg.bodyText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = bodyColor,
+                        Text(
+                            text = msg.senderHeader,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = senderColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "· $time",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        if (isKeywordMatch) {
+                            Spacer(Modifier.width(6.dp))
+                            KeywordAlertBadge(
+                                style = resolvedAlertStyle,
+                                modifier = Modifier.testTag("chat_keyword_alert_badge_${msg.id}"),
                             )
-                        } else {
-                            LinkifiedMessageText(
-                                messageId = msg.id,
-                                rawText = displayBody,
-                                onLinkClick = { uri -> onLinkClick?.invoke(uri, msg.senderHeader) },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = bodyColor,
-                                resolveAgentName = resolveAgentName,
-                                resolveGroupName = resolveGroupName,
-                                keywordMatcher = if (!msg.outgoing && !isMuted) keywordMatcher else null,
-                                keywordScope = keywordScope,
-                                keywordHighlightColor = resolvedAlertStyle.spanForeground,
-                                keywordAlertStyle = resolvedAlertStyle,
-                            )
-                            if (translationState != null) {
-                                InlineTranslationFooter(
-                                    messageId = msg.id,
-                                    state = translationState,
-                                    onToggleOriginal = { onToggleOriginal?.invoke(msg.id) },
-                                    onRetry = { onTranslateMessage?.invoke(msg.id, msg.bodyText) },
-                                )
+                        }
+                    }
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = bubbleBg,
+                        border = BorderStroke(1.dp, bubbleBorder),
+                        modifier = Modifier
+                            .then(if (msg.outgoing) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth())
+                            .clip(MaterialTheme.shapes.medium)
+                            .semantics {
+                                if (isKeywordMatch) {
+                                    stateDescription = keywordAlertStateA11y
+                                }
                             }
-                            for (dest in landmarks) {
-                                LandmarkCard(
-                                    destination = dest,
-                                    onTeleport = { onTeleportLandmark?.invoke(dest) },
-                                    onViewOnMap = { onViewLandmarkOnMap?.invoke(dest) },
-                                    onSave = { onSaveLandmark?.invoke(dest) },
+                            .combinedClickable(
+                                onClick = openActions,
+                                onLongClick = openActions,
+                            )
+                            .testTag("$rowTestTagPrefix${msg.id}"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (readOnly) {
+                                Text(
+                                    text = msg.bodyText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = bodyColor,
                                 )
+                            } else {
+                                LinkifiedMessageText(
+                                    messageId = msg.id,
+                                    rawText = displayBody,
+                                    onLinkClick = { uri -> onLinkClick?.invoke(uri, msg.senderHeader) },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = bodyColor,
+                                    resolveAgentName = resolveAgentName,
+                                    resolveGroupName = resolveGroupName,
+                                    keywordMatcher = if (!msg.outgoing && !isMuted) keywordMatcher else null,
+                                    keywordScope = keywordScope,
+                                    keywordHighlightColor = resolvedAlertStyle.spanForeground,
+                                    keywordAlertStyle = resolvedAlertStyle,
+                                )
+                                if (translationState != null) {
+                                    InlineTranslationFooter(
+                                        messageId = msg.id,
+                                        state = translationState,
+                                        onToggleOriginal = { onToggleOriginal?.invoke(msg.id) },
+                                        onRetry = { onTranslateMessage?.invoke(msg.id, msg.bodyText) },
+                                    )
+                                }
+                                for (dest in landmarks) {
+                                    LandmarkCard(
+                                        destination = dest,
+                                        onTeleport = { onTeleportLandmark?.invoke(dest) },
+                                        onViewOnMap = { onViewLandmarkOnMap?.invoke(dest) },
+                                        onSave = { onSaveLandmark?.invoke(dest) },
+                                    )
+                                }
                             }
                         }
                     }
-                }
-                if (dividerIndex == idx) {
-                    PreviousSessionDivider(onOpenFullLog = onOpenFullLog)
+                    if (dividerIndex == idx) {
+                        PreviousSessionDivider(onOpenFullLog = onOpenFullLog)
+                    }
                 }
             }
+            items(queuedMessages, key = { "queued_${it.clientId}" }) { queued ->
+                QueuedChatBubble(
+                    queued = queued,
+                    onCancel = onCancelQueued?.let { cancel -> { cancel(queued.clientId) } },
+                )
+            }
+            items(pendingLures, key = { "lure_${it.id}" }) { lure ->
+                LureCard(
+                    lure = lure,
+                    onAccept = { onAcceptLure?.invoke(lure) },
+                    onDecline = { onDeclineLure?.invoke(lure) },
+                )
+            }
         }
-        items(queuedMessages, key = { "queued_${it.clientId}" }) { queued ->
-            QueuedChatBubble(
-                queued = queued,
-                onCancel = onCancelQueued?.let { cancel -> { cancel(queued.clientId) } },
-            )
-        }
-        items(pendingLures, key = { "lure_${it.id}" }) { lure ->
-            LureCard(
-                lure = lure,
-                onAccept = { onAcceptLure?.invoke(lure) },
-                onDecline = { onDeclineLure?.invoke(lure) },
-            )
-        }
+        TranscriptJumpToBottomPill(
+            visible = autoScroll.showJumpPill,
+            unreadBelowCount = autoScroll.unreadBelowCount,
+            onClick = autoScroll.jumpToBottom,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 12.dp),
+        )
     }
 }
 
