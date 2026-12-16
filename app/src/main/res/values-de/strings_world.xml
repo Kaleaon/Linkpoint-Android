@@ -97,6 +97,8 @@
     <string name="offline_grid_cached_grids_title">Zwischengespeicherte Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Hängende Animationen stoppen, Skriptrechte widerrufen oder verformtes Skelett zurücksetzen</string>
     <string name="outfits_avatar_health_open_button">Öffnen</string>
+    <string name="outfits_remove_folder_failed_fallback">%1$s konnte nicht entfernt werden</string>
+    <string name="outfits_remove_folder_success_fallback">%1$s entfernt</string>
     <string name="planet_action_backward_cd">Rückwärts bewegen</string>
     <string name="planet_action_fly">Fliegen</string>
     <string name="planet_action_fly_active">Fliegen ✓</string>
@@ -625,6 +627,7 @@
     </plurals>
     <string name="world_outfit_lookbook_pin_action">Outfit anheften</string>
     <string name="world_outfit_lookbook_refresh_thumb_action">Vorschaubild aktualisieren</string>
+    <string name="world_outfit_lookbook_remove">Entfernen</string>
     <string name="world_outfit_lookbook_search_cd">Outfits durchsuchen</string>
     <string name="world_outfit_lookbook_thumb_unavailable">Kein Ansichtsfenster-Schnappschuss für ein Vorschaubild verfügbar.</string>
     <string name="world_outfit_lookbook_thumb_updated">Vorschaubild für "%1$s" aktualisiert</string>
@@ -633,6 +636,7 @@
     <string name="world_phototools_atmosphere_aurora">Atmosphäre und Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Aurora Dynamisches Wetter</string>
     <string name="world_phototools_bloom_strength">Bloom-Stärke</string>
+    <string name="world_phototools_camera_preset_name">Name der Kameravoreinstellung</string>
     <string name="world_phototools_camera_roll">Kamerarolle</string>
     <string name="world_phototools_cinematic_look_studio">Kino-Look &amp; Studio</string>
     <string name="world_phototools_delete_look">Look löschen</string>
@@ -645,6 +649,7 @@
     <string name="world_phototools_lightning_activity">Blitzaktivität</string>
     <string name="world_phototools_look_name">Look-Name</string>
     <string name="world_phototools_midtones">Mitteltöne</string>
+    <string name="world_phototools_overwrite_preset">Voreinstellung überschreiben</string>
     <string name="world_phototools_precipitation_intensity">Niederschlagsintensität</string>
     <string name="world_phototools_quality_aa_label">Kantenglättung</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA und SSR werden angehalten, während Battery Saver aktiv ist.</string>
@@ -670,13 +675,17 @@
     <string name="world_phototools_tone">Ton: %1$s</string>
     <string name="world_phototools_white_balance">Weißabgleich</string>
     <string name="world_phototools_wind_strength">Windstärke</string>
+    <string name="world_places_action_copy_slurl">SLurl kopieren</string>
     <string name="world_places_action_delete">Löschen</string>
     <string name="world_places_action_edit">Bearbeiten</string>
-    <string name="world_places_action_preview_on_map">Auf Karte anzeigen</string>
+    <string name="world_places_action_rename">Umbenennen</string>
+    <string name="world_places_action_share_qr">QR teilen</string>
     <string name="world_places_action_share_slurl">QR anzeigen / SLurl kopieren</string>
+    <string name="world_places_action_show_on_map">Auf Karte zeigen</string>
     <string name="world_places_clear_history">Klare Geschichte</string>
     <string name="world_places_create_landmark_cd">Landmarke hier erstellen</string>
     <string name="world_places_delete_landmark_message">„%1$s“ in den Papierkorb verschieben?</string>
+    <string name="world_places_delete_landmark_permanent_message">\"%1$s\" dauerhaft löschen?</string>
     <string name="world_places_delete_landmark_title">Landmarke löschen?</string>
     <string name="world_places_destinations_hint">Tippe auf einen SLurl-Link zum Teleportieren</string>
     <string name="world_places_destinations_open_fullscreen">Vollbild öffnen</string>
@@ -694,12 +703,16 @@
     <string name="world_places_landmark_created_pinned">Landmarke gespeichert und zu Favoriten hinzugefügt</string>
     <string name="world_places_landmark_delete_failed">Landmarke konnte nicht gelöscht werden.</string>
     <string name="world_places_landmark_deleted">Landmarke in den Papierkorb verschoben</string>
+    <string name="world_places_landmark_deleted_permanently">Landmark gelöscht</string>
     <string name="world_places_landmark_description_label">Beschreibung (optional)</string>
+    <string name="world_places_landmark_pending">Landmark-Koordinaten werden noch geladen. Versuche es gleich noch einmal.</string>
     <string name="world_places_landmark_readonly">Bibliotheks-Landmarken sind schreibgeschützt.</string>
     <string name="world_places_landmark_unresolved">Koordinaten der Landmarke sind noch nicht verfügbar.</string>
     <string name="world_places_landmark_update_failed">Landmarke konnte nicht aktualisiert werden.</string>
     <string name="world_places_landmark_updated">Landmarke aktualisiert</string>
     <string name="world_places_no_favorites_chip">Pin Favoriten in Orten</string>
+    <string name="world_places_save_here">Hier speichern</string>
+    <string name="world_places_slurl_copied">SLurl in die Zwischenablage kopiert</string>
     <string name="world_places_tab_destinations">Reiseziele</string>
     <string name="world_places_tab_favorites">Favoriten</string>
     <string name="world_places_tab_history">Geschichte</string>

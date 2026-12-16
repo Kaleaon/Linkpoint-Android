@@ -272,7 +272,7 @@ android {
     lint {
         abortOnError = true
         warningsAsErrors = true
-        checkReleaseBuilds = false
+        checkReleaseBuilds = true
         // Release APKs intentionally ship ARM ABIs only (arm64-v8a, armeabi-v7a),
         // enforced by tools/ci/verify_apk_native_alignment.py.
         informational += "ChromeOsAbiSupport"
@@ -396,6 +396,11 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.compose.ui.test.junit4)
+    // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
+    // to androidTest so StartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
+    androidTestImplementation("androidx.work:work-runtime:2.7.1") {
+        isTransitive = false
+    }
 }
 
 // Kotlin 2.4 removed the legacy android.kotlinOptions String jvmTarget
@@ -952,7 +957,7 @@ tasks.register<Test>("benchmarkTest") {
 }
 
 afterEvaluate {
-    val debugUnitTestTask = tasks.named<Test>("testDebugUnitTest").get()
+    val debugUnitTestTask = tasks.findByName("testDebugUnitTest") as? Test ?: return@afterEvaluate
     tasks.named<Test>("benchmarkTest").configure {
         testClassesDirs = debugUnitTestTask.testClassesDirs
         classpath = debugUnitTestTask.classpath

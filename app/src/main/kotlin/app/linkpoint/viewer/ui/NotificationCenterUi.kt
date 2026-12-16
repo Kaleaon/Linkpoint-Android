@@ -67,6 +67,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -86,6 +87,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ExperiencePermissionDecision
+import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
@@ -103,6 +106,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -110,12 +114,16 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.util.UUID
 import androidx.compose.material.icons.outlined.Person as OutlinedPerson
 
@@ -144,6 +152,7 @@ fun NotificationBellButton(
     val permissions by host.session.scriptPermissions.collectAsState()
     val hasCaution = permissions.any { it.requiresCaution }
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
 
     val badgeLabel = when {
         unreadCount <= 0 -> null
@@ -192,7 +201,10 @@ fun NotificationBellButton(
 
     if (tonalFloating) {
         ThemedFilledTonalIconButton(
-            onClick = onClick,
+            onClick = {
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                onClick()
+            },
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = if (hasCaution) cs.errorContainer.copy(alpha = 0.9f) else cs.surface.copy(alpha = 0.78f),
                 contentColor = if (hasCaution) cs.onErrorContainer else cs.onSurface,
@@ -205,7 +217,10 @@ fun NotificationBellButton(
         )
     } else {
         ThemedIconButton(
-            onClick = onClick,
+            onClick = {
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                onClick()
+            },
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { contentDescription = accessibilityDesc }
@@ -850,10 +865,12 @@ fun NotificationCenterDrawer(
     onOpenNotificationSettings: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
     val notifications by host.session.notifications.collectAsState()
     val unreadCount by host.session.unreadNotificationCount.collectAsState()
     val doNotDisturb by host.session.doNotDisturb.collectAsState()
     val livePermissions by host.session.scriptPermissions.collectAsState()
+    val liveExperiencePermissions by host.session.experiencePermissions.collectAsState()
     val liveOffers by host.session.offers.collectAsState()
     val liveDialogs by host.session.dialogs.collectAsState()
     val liveGroupNotices by host.session.groupNotices.collectAsState()
@@ -938,7 +955,10 @@ fun NotificationCenterDrawer(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (onOpenNotificationSettings != null) {
                                 ThemedIconButton(
-                                    onClick = onOpenNotificationSettings,
+                                    onClick = {
+                                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                                        onOpenNotificationSettings()
+                                    },
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("notification_drawer_settings"),
@@ -1017,7 +1037,10 @@ fun NotificationCenterDrawer(
                             .toggleable(
                                 value = doNotDisturb,
                                 role = Role.Switch,
-                                onValueChange = host.session::setDoNotDisturb,
+                                onValueChange = { next ->
+                                    host.session.setDoNotDisturb(next)
+                                    LinkpointUiAudio.performToggle(performUiAudio, next)
+                                },
                             )
                             .testTag("notification_dnd_row"),
                     ) {
@@ -1074,7 +1097,12 @@ fun NotificationCenterDrawer(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clip(CircleShape)
-                                    .clickable(role = Role.Tab) { selectedFilter = tab }
+                                    .clickable(role = Role.Tab) {
+                                        if (selectedFilter != tab) {
+                                            selectedFilter = tab
+                                            performUiAudio(UiInteractionSound.SELECTION_TICK)
+                                        }
+                                    }
                                     .testTag("notification_filter_${tab.name.lowercase()}"),
                             ) {
                                 Box(
@@ -1115,6 +1143,7 @@ fun NotificationCenterDrawer(
                                     host = host,
                                     item = item,
                                     livePermissions = livePermissions,
+                                    liveExperiencePermissions = liveExperiencePermissions,
                                     liveOffers = liveOffers,
                                     liveDialogs = liveDialogs,
                                     liveGroupNotices = liveGroupNotices,
@@ -1134,6 +1163,7 @@ private fun NotificationCard(
     host: ViewerHost,
     item: NotificationRecord,
     livePermissions: List<ScriptPermissionPrompt>,
+    liveExperiencePermissions: List<ExperiencePermissionPrompt>,
     liveOffers: List<PendingOffer>,
     liveDialogs: List<app.linkpoint.core.model.ScriptDialog>,
     liveGroupNotices: List<GroupNotice>,
@@ -1155,6 +1185,13 @@ private fun NotificationCard(
     val livePermission = remember(item.referenceId, livePermissions) {
         if (item.kind == NotificationKind.SCRIPT_PERMISSION && item.referenceId != null) {
             livePermissions.firstOrNull { host.session.scriptPermissionRefId(it) == item.referenceId }
+        } else {
+            null
+        }
+    }
+    val liveExperiencePermission = remember(item.referenceId, liveExperiencePermissions) {
+        if (item.kind == NotificationKind.EXPERIENCE_PERMISSION && item.referenceId != null) {
+            liveExperiencePermissions.firstOrNull { host.session.experiencePermissionRefId(it) == item.referenceId }
         } else {
             null
         }
@@ -1185,6 +1222,9 @@ private fun NotificationCard(
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     var reconnectingNotice by remember { mutableStateOf<String?>(null) }
+    var experienceSubmitting by remember(item.id) { mutableStateOf(false) }
+    var experienceActionError by remember(item.id) { mutableStateOf<String?>(null) }
+    val cardScope = rememberCoroutineScope()
     LaunchedEffect(isConnected) {
         if (isConnected) reconnectingNotice = null
     }
@@ -1214,6 +1254,7 @@ private fun NotificationCard(
         ) {
             val icon = when (item.kind) {
                 NotificationKind.SCRIPT_PERMISSION -> if (item.requiresCaution) Icons.Filled.GppMaybe else Icons.Filled.Security
+                NotificationKind.EXPERIENCE_PERMISSION -> Icons.Filled.Security
                 NotificationKind.WEB_LINK -> Icons.Filled.Link
                 NotificationKind.OFFER -> offerNotificationIcon(liveOffer, item.offerSubtype)
                 NotificationKind.SCRIPT_DIALOG -> Icons.Filled.Menu
@@ -1427,11 +1468,19 @@ private fun NotificationCard(
                 if (item.isActive) {
                     if (!isConnected && (
                             item.kind == NotificationKind.SCRIPT_PERMISSION ||
+                                item.kind == NotificationKind.EXPERIENCE_PERMISSION ||
                                 item.kind == NotificationKind.OFFER ||
                                 (item.kind == NotificationKind.SIMULATOR_ALERT && RegionRestartAlertDetector.isRegionRestartAlert(item))
                             )
                     ) {
                         SimulatorReconnectingBanner(testTag = "notif_reconnecting_banner_${item.id}")
+                    } else if (!experienceActionError.isNullOrBlank() && item.kind == NotificationKind.EXPERIENCE_PERMISSION) {
+                        Text(
+                            text = experienceActionError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.error,
+                            modifier = Modifier.testTag("notif_experience_error_${item.id}"),
+                        )
                     } else if (!reconnectingNotice.isNullOrBlank() && item.kind != NotificationKind.SCRIPT_DIALOG) {
                         Text(
                             text = reconnectingNotice.orEmpty(),
@@ -1497,6 +1546,81 @@ private fun NotificationCard(
                                     ) {
                                         Text(stringResource(R.string.shell_notification_center_grant))
                                     }
+                                }
+                            }
+                        } else {
+                            DismissActionRow { host.session.dismissNotification(item.id) }
+                        }
+
+                        NotificationKind.EXPERIENCE_PERMISSION -> if (liveExperiencePermission != null) {
+                            fun submitCardExperienceDecision(decision: ExperiencePermissionDecision) {
+                                if (experienceSubmitting) return
+                                if (decision != ExperiencePermissionDecision.IGNORE && !isConnected) {
+                                    experienceActionError = disconnectedMsg
+                                    onDisconnected(disconnectedMsg)
+                                    return
+                                }
+                                experienceSubmitting = true
+                                experienceActionError = null
+                                val _ = cardScope.launch {
+                                    try {
+                                        val result = host.session.answerExperiencePermission(liveExperiencePermission, decision)
+                                        val err = result.exceptionOrNull()
+                                        if (err != null) {
+                                            experienceActionError = err.message?.takeIf { it.isNotBlank() } ?: disconnectedMsg
+                                        }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } finally {
+                                        experienceSubmitting = false
+                                    }
+                                }
+                            }
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ThemedButton(
+                                    onClick = { submitCardExperienceDecision(ExperiencePermissionDecision.ALLOW) },
+                                    enabled = isConnected && !experienceSubmitting,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics {
+                                            contentDescription = "Allow Experience ${liveExperiencePermission.displayTitle}"
+                                        }
+                                        .testTag("notif_experience_allow_${item.id}"),
+                                ) {
+                                    Text(stringResource(R.string.system_dialog_experience_allow))
+                                }
+                                ThemedButton(
+                                    onClick = { submitCardExperienceDecision(ExperiencePermissionDecision.IGNORE) },
+                                    enabled = !experienceSubmitting,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics {
+                                            contentDescription = "Ignore Experience ${liveExperiencePermission.displayTitle}"
+                                        }
+                                        .testTag("notif_experience_ignore_${item.id}"),
+                                ) {
+                                    Text(stringResource(R.string.system_dialog_experience_ignore))
+                                }
+                                ThemedButton(
+                                    onClick = { submitCardExperienceDecision(ExperiencePermissionDecision.BLOCK) },
+                                    enabled = isConnected && !experienceSubmitting,
+                                    variant = ThemedButtonVariant.TEXT,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics {
+                                            contentDescription = "Block Experience ${liveExperiencePermission.displayTitle}"
+                                        }
+                                        .testTag("notif_experience_block_${item.id}"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.system_dialog_experience_block),
+                                        color = cs.error,
+                                    )
                                 }
                             }
                         } else {

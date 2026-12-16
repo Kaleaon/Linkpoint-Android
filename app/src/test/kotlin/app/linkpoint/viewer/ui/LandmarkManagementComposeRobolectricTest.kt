@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.TestLinkpointApp
@@ -178,5 +180,134 @@ class LandmarkManagementComposeRobolectricTest {
         val _ = dismissBtn.assertHeightIsAtLeast(48.dp)
         val _ = confirmBtn.performClick()
         assertTrue(confirmed)
+    }
+
+    @Test
+    fun placesLandmarkRowOverflowMenuExposesAllFiveActionsAndEnforces48DpAndGuards() {
+        val folderId = UUID.randomUUID()
+        val writableItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Ahern Plaza",
+            assetType = 3,
+            invType = 3,
+            description = "Ahern (128, 128, 30)",
+            assetId = UUID.randomUUID(),
+        )
+        val libraryItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Library Hub",
+            assetType = 3,
+            invType = 3,
+            description = "Welcome Island (128, 128, 25)",
+            assetId = UUID.randomUUID(),
+        )
+
+        var teleported = false
+        var toggledPin = false
+        var copiedSlurl = false
+        var sharedQr = false
+        var showedOnMap = false
+        var renamed = false
+        var deleted = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column {
+                    PlacesLandmarkRow(
+                        item = writableItem,
+                        isPinned = true,
+                        canTeleport = true,
+                        canTogglePin = true,
+                        canEdit = true,
+                        canDelete = true,
+                        onTeleport = { teleported = true },
+                        onTogglePin = { toggledPin = true },
+                        onCopySlurl = { copiedSlurl = true },
+                        onShareSlurl = { sharedQr = true },
+                        onPreviewOnMap = { showedOnMap = true },
+                        onEdit = { renamed = true },
+                        onDelete = { deleted = true },
+                    )
+                    PlacesLandmarkRow(
+                        item = libraryItem,
+                        isPinned = false,
+                        canTeleport = false,
+                        canTogglePin = false,
+                        canEdit = false,
+                        canDelete = false,
+                        onTeleport = {},
+                        onTogglePin = {},
+                        onCopySlurl = {},
+                        onShareSlurl = {},
+                        onPreviewOnMap = {},
+                        onEdit = {},
+                        onDelete = {},
+                    )
+                }
+            }
+        }
+
+        // Row tap-to-teleport and Star pin toggle (>= 48.dp)
+        val _ = composeRule.onNodeWithTag("places_landmark_row_${writableItem.id}").performClick()
+        assertTrue(teleported)
+
+        val pinBtn = composeRule.onNodeWithTag("places_pin_toggle_${writableItem.id}")
+        val _ = pinBtn.assertWidthIsAtLeast(48.dp)
+        val _ = pinBtn.assertHeightIsAtLeast(48.dp)
+        val _ = pinBtn.performClick()
+        assertTrue(toggledPin)
+
+        val moreBtn = composeRule.onNodeWithTag("places_landmark_more_${writableItem.id}")
+        val _ = moreBtn.assertWidthIsAtLeast(48.dp)
+        val _ = moreBtn.assertHeightIsAtLeast(48.dp)
+
+        // 1. Copy SLurl
+        val _ = moreBtn.performClick()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_copy_slurl_${writableItem.id}")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(copiedSlurl)
+
+        // 2. Share QR
+        val _ = moreBtn.performClick()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_share_${writableItem.id}")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(sharedQr)
+
+        // 3. Show on Map
+        val _ = moreBtn.performClick()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_map_${writableItem.id}")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(showedOnMap)
+
+        // 4. Rename
+        val _ = moreBtn.performClick()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_edit_${writableItem.id}")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(renamed)
+
+        // 5. Delete
+        val _ = moreBtn.performClick()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_delete_${writableItem.id}")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(deleted)
+
+        // Disconnected / read-only Library row disables teleport, pin, Rename, and Delete
+        // while keeping Copy SLurl, Share QR, and Show on Map available
+        val _ = composeRule.onNodeWithTag("places_landmark_row_${libraryItem.id}").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("places_pin_toggle_${libraryItem.id}").assertIsNotEnabled()
+        val libraryMore = composeRule.onNodeWithTag("places_landmark_more_${libraryItem.id}")
+        val _ = libraryMore.performClick()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_copy_slurl_${libraryItem.id}").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_share_${libraryItem.id}").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_map_${libraryItem.id}").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_edit_${libraryItem.id}").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("places_landmark_action_delete_${libraryItem.id}").assertIsNotEnabled()
     }
 }

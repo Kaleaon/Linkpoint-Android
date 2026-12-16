@@ -65,6 +65,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -263,6 +264,7 @@ fun PhototoolsDrawer(
         }
     }
     var lookPresetName by rememberSaveable { mutableStateOf("") }
+    var cameraPresetName by rememberSaveable { mutableStateOf("") }
 
     ThemedToolPanel(
         title = "Phototools Studio",
@@ -279,6 +281,7 @@ fun PhototoolsDrawer(
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
+        playCloseSound = false,
         modifier = modifier.testTag("phototools_drawer"),
     ) {
         Column(
@@ -1362,26 +1365,36 @@ fun PhototoolsDrawer(
                     )
                 }
 
+                ThemedTextField(
+                    value = cameraPresetName,
+                    onValueChange = { cameraPresetName = it.take(CameraBookmarkCodec.MAX_NAME_LENGTH) },
+                    label = { Text(stringResource(R.string.world_phototools_camera_preset_name)) },
+                    singleLine = true,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("phototools_camera_preset_name_input"),
+                )
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     ThemedHudChip(
                         label = stringResource(R.string.world_phototools_save_preset),
                         icon = Icons.Filled.BookmarkAdd,
                         onClick = {
-                            val idx = bookmarks.size + 1
+                            val resolvedName = resolveCameraPresetName(
+                                rawInput = cameraPresetName,
+                                existingBookmarks = bookmarks,
+                                fovDeg = fovDeg,
+                                rollDeg = rollDeg,
+                            )
                             host.addCameraBookmark(
-                                CameraBookmark(
-                                    id = UUID.randomUUID().toString(),
-                                    name = "Shot #$idx (${fovDeg.roundToInt()}°, ${formatSignedDegrees(rollDeg)})",
-                                    yaw = cameraRig.yaw,
-                                    pitch = cameraRig.pitch,
-                                    distance = cameraRig.distance,
-                                    fovDegrees = cameraRig.fovDegrees,
-                                    mode = cameraRig.mode,
-                                    focusTarget = cameraRig.focusTarget?.fallbackPosition,
-                                    freeOffset = cameraRig.freeOffset,
-                                    rollDegrees = cameraRig.rollDegrees,
+                                captureCameraBookmark(
+                                    cameraRig = cameraRig,
+                                    name = resolvedName,
                                 ),
                             )
+                            cameraPresetName = ""
                         },
                         modifier = Modifier.weight(1f).testTag("phototools_save_bookmark"),
                     )
@@ -1424,7 +1437,23 @@ fun PhototoolsDrawer(
                                     }
                                     onCameraChanged()
                                 },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).testTag("phototools_saved_bookmark_${b.id}"),
+                            )
+                            ThemedEntityIconButton(
+                                actionLabel = stringResource(R.string.world_phototools_overwrite_preset),
+                                entityName = b.name,
+                                icon = Icons.Filled.Save,
+                                iconSize = 18.dp,
+                                onClick = {
+                                    host.addCameraBookmark(
+                                        captureCameraBookmark(
+                                            cameraRig = cameraRig,
+                                            name = b.name,
+                                            id = b.id,
+                                        ),
+                                    )
+                                },
+                                modifier = Modifier.testTag("phototools_overwrite_bookmark_${b.id}"),
                             )
                             ThemedEntityIconButton(
                                 actionLabel = "Delete preset",
@@ -1432,6 +1461,7 @@ fun PhototoolsDrawer(
                                 icon = Icons.Filled.Delete,
                                 iconSize = 18.dp,
                                 onClick = { host.removeCameraBookmark(b.name) },
+                                modifier = Modifier.testTag("phototools_delete_bookmark_${b.id}"),
                             )
                         }
                     }
@@ -1446,6 +1476,43 @@ private fun formatSignedDegrees(value: Float): String {
     val rounded = value.roundToInt()
     return if (rounded > 0) "+$rounded°" else "$rounded°"
 }
+
+internal fun resolveCameraPresetName(
+    rawInput: String,
+    existingBookmarks: List<CameraBookmark>,
+    fovDeg: Float,
+    rollDeg: Float,
+): String {
+    val sanitized = CameraBookmarkCodec.sanitizeName(rawInput)
+    if (sanitized.isNotEmpty()) return sanitized
+    val existingNames = existingBookmarks.mapTo(HashSet(existingBookmarks.size)) {
+        CameraBookmarkCodec.sanitizeName(it.name)
+    }
+    val suffix = "(${fovDeg.roundToInt()}°, ${formatSignedDegrees(rollDeg)})"
+    var idx = 1
+    while (true) {
+        val candidate = "Shot #$idx $suffix"
+        if (candidate !in existingNames) return candidate
+        idx++
+    }
+}
+
+internal fun captureCameraBookmark(
+    cameraRig: CameraRig,
+    name: String,
+    id: String = UUID.randomUUID().toString(),
+): CameraBookmark = CameraBookmark(
+    id = id,
+    name = name,
+    yaw = cameraRig.yaw,
+    pitch = cameraRig.pitch,
+    distance = cameraRig.distance,
+    fovDegrees = cameraRig.fovDegrees,
+    mode = cameraRig.mode,
+    focusTarget = cameraRig.focusTarget?.fallbackPosition,
+    freeOffset = cameraRig.freeOffset,
+    rollDegrees = cameraRig.rollDegrees,
+)
 
 internal fun formatSignedPercent(value: Float): String {
     val pct = (value * 100f).roundToInt()
