@@ -7917,8 +7917,17 @@ class WorldRenderer(
             )
         }
         if (fromStoppedHandler) {
-            engine.flushAndWait()
-            textureDestroyer.flushAll()
+            val _ = flushStoppedTrimTexturesBounded(
+                timeoutNanos = STOPPED_TRIM_FLUSH_TIMEOUT_NS,
+                flushAndWait = { ns -> engine.flushAndWait(ns) },
+                flushAllTextures = { textureDestroyer.flushAll() },
+                onTimeout = { waitedNanos ->
+                    android.util.Log.w(
+                        "WorldRenderer",
+                        "Filament engine.flushAndWait($waitedNanos ns) timed out during stopped memory trim; deferring textureDestroyer.flushAll()",
+                    )
+                },
+            )
         }
     }
 
@@ -8437,7 +8446,7 @@ class WorldRenderer(
         pickingSupport.clearSculptFaceCache()
         stop()
         performanceHintController.close()
-        engine.flushAndWait() // let in-flight frames finish before resources go away
+        val _ = flushEngineBounded(DESTROY_FLUSH_TIMEOUT_NS, "renderer destroy") // let in-flight frames finish before resources go away
         for (d in drawn.values) destroyDrawn(d)
         drawn.clear()
         staticInstancePool.destroyAll()
@@ -8527,7 +8536,20 @@ class WorldRenderer(
         engine.destroy()
     }
 
+    private fun flushEngineBounded(timeoutNanos: Long, reason: String): Boolean = flushFilamentEngineBounded(
+        timeoutNanos = timeoutNanos,
+        flushAndWait = { ns -> engine.flushAndWait(ns) },
+        onTimeout = { waitedNanos ->
+            android.util.Log.w(
+                "WorldRenderer",
+                "Filament engine.flushAndWait($waitedNanos ns) timed out during $reason",
+            )
+        },
+    )
+
     private companion object {
+        const val STOPPED_TRIM_FLUSH_TIMEOUT_NS: Long = WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS
+        const val DESTROY_FLUSH_TIMEOUT_NS: Long = WORLD_DESTROY_FLUSH_TIMEOUT_NS
         const val AVATAR_SKIN_DISTANCE = 48f
         const val AVATAR_GPU_SKIN_DISTANCE = 96f
         const val AVATAR_ATTACHMENT_MIN_RADIUS = 0.85f
@@ -9165,4 +9187,49 @@ internal inline fun runAggressiveOffscreenPassTeardown(
     if (hasAllocatedLocalProbeTargets) {
         releaseLocalProbeTargets()
     }
+}
+
+/** Bounded main-thread Filament flush budget during stopped memory trims (500 ms, well below 5 s ANR). */
+internal const val WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS: Long = 500_000_000L
+
+/** Bounded main-thread Filament flush budget during [WorldRenderer.destroy] (1.2 s, matching SwapChain teardown). */
+internal const val WORLD_DESTROY_FLUSH_TIMEOUT_NS: Long =
+    SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS
+
+/**
+ * Execute a bounded Filament `engine.flushAndWait(timeoutNanos)` on the main thread, invoking
+ * [onTimeout] if the backend fails to drain within [timeoutNanos].
+ */
+internal inline fun flushFilamentEngineBounded(
+    timeoutNanos: Long,
+    flushAndWait: (Long) -> Boolean,
+    onTimeout: (Long) -> Unit,
+): Boolean {
+    val flushed = flushAndWait(timeoutNanos)
+    if (!flushed) {
+        onTimeout(timeoutNanos)
+    }
+    return flushed
+}
+
+/**
+ * Flush Filament during a stopped memory trim with a bounded timeout and only call
+ * [flushAllTextures] when the flush completes before [timeoutNanos], preventing `FTexture`
+ * use-after-free if the backend thread is stalled.
+ */
+internal inline fun flushStoppedTrimTexturesBounded(
+    timeoutNanos: Long = WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS,
+    flushAndWait: (Long) -> Boolean,
+    flushAllTextures: () -> Unit,
+    onTimeout: (Long) -> Unit,
+): Boolean {
+    val flushed = flushFilamentEngineBounded(
+        timeoutNanos = timeoutNanos,
+        flushAndWait = flushAndWait,
+        onTimeout = onTimeout,
+    )
+    if (flushed) {
+        flushAllTextures()
+    }
+    return flushed
 }
