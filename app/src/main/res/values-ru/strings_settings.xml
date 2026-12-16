@@ -844,7 +844,7 @@
     <string name="settings_search_keywords_connection">подключение переподключение вайфай батарея фон сеть</string>
     <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация уменьшение движения крупный шрифт диктовка</string>
     <string name="settings_search_keywords_diagnostics">разработчик диагностика ошибка отчёт журналы сбой производительность монитор</string>
-    <string name="settings_search_keywords_display_name">отображаемое имя имя пользователя старое аватар формат</string>
+    <string name="settings_search_keywords_display_name">отображаемое имя логин старое аватар формат</string>
     <string name="settings_search_keywords_graphics">графика качество кадры дальность прорисовки тени детализация экономия батареи память сглаживание</string>
     <string name="settings_search_keywords_hud_overlay_layout">интерфейс наложение макет масштаб отступы безопасная зона</string>
     <string name="settings_search_keywords_keyword_alerts">ключевые слова оповещения чат подсветка упоминание сигнал</string>

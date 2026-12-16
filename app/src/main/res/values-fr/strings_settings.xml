@@ -409,11 +409,11 @@
     <string name="settings_graphics_sky_aurora_summary_battery_saver">En pause pendant l’économie d’énergie pour préserver l’autonomie</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">Désactivé sur les appareils limités lorsque les effets post-traitement optionnels sont plafonnés</string>
     <string name="settings_graphics_ssao_summary">Ajoute des ombrages de contact doux dans les coins et les crevasses (demi-rés sur Low/Med, pleine-res sur High)</string>
-    <string name="settings_graphics_ssao_summary_battery_saver">Paused while Battery Saver est actif pour protéger le frame pacing</string>
+    <string name="settings_graphics_ssao_summary_battery_saver">En pause lorsque l\'économiseur de batterie est actif pour préserver la fluidité</string>
     <string name="settings_graphics_ssao_summary_constrained">Désactivé sur les appareils limités pour maintenir les temps d’image GPU dans le budget</string>
     <string name="settings_graphics_ssao_summary_gles">L\'occlusion ambiante de l\'espace d\'écran nécessite le moteur Filament PBR</string>
     <string name="settings_graphics_ssao_title">Occlusion ambiante (SSAO)</string>
-    <string name="settings_graphics_ssr_summary_battery_saver">Paused while Battery Saver est actif pour protéger le frame pacing</string>
+    <string name="settings_graphics_ssr_summary_battery_saver">En pause lorsque l\'économiseur de batterie est actif pour préserver la fluidité</string>
     <string name="settings_graphics_ssr_summary_constrained">Désactivé sur les appareils limités pour maintenir les temps d’image GPU dans le budget</string>
     <string name="settings_graphics_ssr_summary_gles">Les réflexions d\'espace d\'écran nécessitent le moteur Filament PBR</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Activer l\'éclairage atmosphérique / dynamique du ciel ci-dessus pour activer SSR</string>
@@ -469,7 +469,7 @@
     <string name="settings_lovense_discover_toys">Découvrez les jouets</string>
     <string name="settings_lovense_discovered_toys_header">Jouets découverts (%1$d)</string>
     <string name="settings_lovense_enable_summary_off">Arrêt par défaut — aucun trafic réseau local et aucune autorisation Bluetooth requise</string>
-    <string name="settings_lovense_enable_summary_on">Relays a consenti OwnerSay haptic commands to Lovense Remote / Connect on your phone or LAN</string>
+    <string name="settings_lovense_enable_summary_on">Relaie les commandes haptiques OwnerSay autorisées vers Lovense Remote / Connect sur votre téléphone ou réseau local</string>
     <string name="settings_lovense_enable_title">Activer l\'API standard Lovense</string>
     <string name="settings_lovense_hide_control_sheet">Cacher le contrôle et l\'arrêt de la panique</string>
     <string name="settings_lovense_host_label">Hôte compagnon (127.0.0.1 ou IP LAN)</string>

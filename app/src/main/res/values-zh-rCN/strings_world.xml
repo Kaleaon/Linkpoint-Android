@@ -223,7 +223,7 @@
     <string name="world_area_search_action_stand">站起</string>
     <string name="world_area_search_action_teleport">传送</string>
     <string name="world_area_search_action_touch">触摸</string>
-    <string name="world_area_search_avatars">神通神通</string>
+    <string name="world_area_search_avatars">虚拟化身</string>
     <string name="world_area_search_freeze_order">冻结命令</string>
     <string name="world_area_search_hover_text">隐藏文本</string>
     <string name="world_area_search_lights">灯光</string>

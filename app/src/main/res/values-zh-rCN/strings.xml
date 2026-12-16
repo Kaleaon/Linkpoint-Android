@@ -169,6 +169,7 @@
     <string name="group_land_accounting_panel_title">群组 L$ 账目</string>
     <string name="group_land_accounting_period_current">本周</string>
     <string name="group_land_accounting_period_weeks_ago">%1$d周前</string>
+    <string name="group_land_accounting_planning_empty">未加载此周期的规划摘要。</string>
     <string name="group_land_accounting_prev_period_cd">上一周期</string>
     <string name="group_land_accounting_projected_stipend">预计分红</string>
     <string name="group_land_accounting_sales_empty">该周期暂无交易记录。</string>
@@ -181,10 +182,12 @@
     <string name="group_land_apply_button">应用</string>
     <string name="group_land_area_sqm">%1$s 平方米</string>
     <string name="group_land_contribution_invalid">请输入 0 或更大的整数平方米数。</string>
+    <string name="group_land_contribution_offline">未连接到模拟器。请先重新连接，再更新您的贡献。</string>
     <string name="group_land_contribution_saved">土地贡献更新已发送至模拟器。</string>
     <string name="group_land_metric_available">可用</string>
     <string name="group_land_metric_contributed">已贡献</string>
     <string name="group_land_metric_in_use">已使用</string>
+    <string name="group_land_offline_error">未连接到模拟器。请重新连接并点击“刷新”重试。</string>
     <string name="group_land_parcels_empty">此群组尚未拥有任何地块。</string>
     <string name="group_land_parcels_loading">正在加载群组地块…</string>
     <string name="group_land_parcels_panel_title">群组地块</string>
@@ -276,10 +279,17 @@
     <string name="group_roles_panel_subtitle">管理角色头衔、描述和成员权限</string>
     <string name="group_roles_panel_title">群组角色</string>
     <string name="group_roles_this_group">此群组</string>
+    <string name="group_search_clear_cd">清除群组搜索</string>
+    <string name="group_search_empty_title">没有匹配“%1$s”的群组。</string>
     <string name="group_search_members_generic">搜索成员…</string>
     <plurals name="group_search_members_hint">
         <item quantity="other">搜索 %1$d 成员…</item>
     </plurals>
+    <string name="group_search_placeholder">筛选群组…</string>
+    <string name="group_search_reset_action">清除筛选</string>
+    <string name="group_sort_alphabetical">按字母排序</string>
+    <string name="group_sort_recent_activity">最近活动</string>
+    <string name="group_sort_unread_first">未读优先</string>
     <string name="group_tab_bans">封禁</string>
     <string name="group_tab_land_and_money">土地与 L$</string>
     <string name="group_tab_members">成员</string>
