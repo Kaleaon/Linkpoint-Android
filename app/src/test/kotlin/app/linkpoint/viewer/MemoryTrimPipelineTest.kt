@@ -26,8 +26,10 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.PendingTrimSignal
@@ -165,6 +167,30 @@ class MemoryTrimPipelineTest {
     }
 
     @Test
+    fun viewerHostInitDoesNotClearSharedRenderPoolOnInitialDisconnectedReplay() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val freshHost = ViewerHost(app, Prefs(app, app.deviceTierDefaults), app.bugReporter)
+        try {
+            val sample = TextureData(
+                width = 16,
+                height = 16,
+                hasAlpha = false,
+                levels = listOf(ByteArray(16 * 16 * 4) { 0x55 }),
+            )
+            freshHost.sharedRenderPool.putTexture(UUID.randomUUID(), sample)
+            // Wait briefly for ViewerHost.init's Dispatchers.Default session.state collector to run.
+            Thread.sleep(100L)
+            assertTrue(
+                "Initial DISCONNECTED replay in ViewerHost.init must not asynchronously clear sharedRenderPool",
+                freshHost.sharedRenderPool.textureCount >= 1,
+            )
+        } finally {
+            freshHost.scope.cancel()
+            freshHost.sharedRenderPool.shutdown()
+        }
+    }
+
+    @Test
     fun stoppedRendererDispatchesDrainAndGpuTextureEvictionOnMainLooperWithoutRestartingOrThrowingAfterDestroy() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val pool = SharedRenderResourcePool()
@@ -257,6 +283,63 @@ class MemoryTrimPipelineTest {
         }
     }
 
+    @Test
+    fun maxTextureDimensionChangesDispatchGpuTextureInvalidationOnlyOnEffectiveChange() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val recorder = TierRecordingRenderEngine()
+        host.registerActiveRenderEngine(recorder)
+        try {
+            // Establish known 512px baseline.
+            host.setMaxTextureDimension(512)
+            recorder.gpuInvalidations.clear()
+
+            // No-op setMaxTextureDimension with same effective cap does not flush GPU textures.
+            host.setMaxTextureDimension(512)
+            assertTrue(
+                "Identical maxTextureDimension must not dispatch GPU cache invalidation",
+                recorder.gpuInvalidations.isEmpty(),
+            )
+
+            // Lowering effective cap dispatches texture-only GPU invalidation.
+            host.setMaxTextureDimension(256)
+            assertEquals(listOf(true to false), recorder.gpuInvalidations)
+            recorder.gpuInvalidations.clear()
+
+            // Raising effective cap dispatches texture-only GPU invalidation.
+            host.setMaxTextureDimension(512)
+            assertEquals(listOf(true to false), recorder.gpuInvalidations)
+            recorder.gpuInvalidations.clear()
+
+            // Switching between presets with identical texture caps (MID 512 -> MID_HIGH 512) does not flush.
+            host.applyGraphicsPreset(GraphicsPreset.MID)
+            host.applyGraphicsPreset(GraphicsPreset.MID_HIGH)
+            assertTrue(
+                "Preset switches with unchanged maxTextureDimension must not flush GPU textures",
+                recorder.gpuInvalidations.isEmpty(),
+            )
+
+            // Switching to a preset with a lower texture cap (MID_HIGH 512 -> LOW 256) flushes GPU textures only.
+            host.applyGraphicsPreset(GraphicsPreset.LOW)
+            assertEquals(listOf(true to false), recorder.gpuInvalidations)
+            recorder.gpuInvalidations.clear()
+
+            // Reloading preferences with unchanged cap does not flush GPU textures.
+            host.reloadPreferencesFromStore()
+            assertTrue(
+                "Reloading preferences with unchanged maxTextureDimension must not flush GPU textures",
+                recorder.gpuInvalidations.isEmpty(),
+            )
+
+            // Reloading preferences after backing store changes cap dispatches texture-only GPU invalidation.
+            host.prefs.maxTextureDimension = 512
+            host.reloadPreferencesFromStore()
+            assertEquals(listOf(true to false), recorder.gpuInvalidations)
+        } finally {
+            host.unregisterActiveRenderEngine(recorder)
+        }
+    }
+
     private fun readAppSource(relPath: String): String {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
@@ -284,6 +367,7 @@ class MemoryTrimPipelineTest {
 
     private class TierRecordingRenderEngine : WorldRenderEngine {
         val tiers = CopyOnWriteArrayList<MemoryTrimTier>()
+        val gpuInvalidations = CopyOnWriteArrayList<Pair<Boolean, Boolean>>()
 
         override val backend: RenderEngineBackend = RenderEngineBackend.FILAMENT
         override val cameraRig = CameraRig()
@@ -386,7 +470,9 @@ class MemoryTrimPipelineTest {
         override fun trimMemory(tier: MemoryTrimTier) {
             tiers += tier
         }
-        override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) = Unit
+        override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
+            gpuInvalidations += flushTextures to flushGeometry
+        }
         override fun destroy() = Unit
     }
 }

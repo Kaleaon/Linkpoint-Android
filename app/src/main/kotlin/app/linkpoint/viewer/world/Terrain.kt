@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.MaterialInstance
@@ -316,7 +318,7 @@ class TerrainRenderer(
         instance.setParameter("uComposition", materials.white, clampSampler)
         for (i in 0..3) {
             instance.setParameter("uDetail$i", materials.white, materials.sampler)
-            val c = TerrainComposition.FALLBACK_COLORS[i]
+            val c = linearizeTerrainFallbackColor(TerrainComposition.FALLBACK_COLORS[i])
             instance.setParameter("uFallback$i", c[0], c[1], c[2])
         }
         instance.setParameter("uDetailUse", 0f, 0f, 0f, 0f)
@@ -343,7 +345,9 @@ class TerrainRenderer(
             detailIds = detailIds,
             detailIsPreview = detailIsPreview,
             fallbackTexture = materials.white,
-            resolveTexture = { id -> textures.get(id)?.let { it.texture to it.isPreviewMip } },
+            resolveTexture = { id ->
+                textures.get(id, colorSpace = TERRAIN_DETAIL_COLOR_SPACE)?.let { it.texture to it.isPreviewMip }
+            },
             bindSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
             updateDetailUse = { applied ->
                 instance.setParameter(
@@ -355,6 +359,17 @@ class TerrainRenderer(
                 )
             },
             onUnbindTexture = { textures.touch(it) },
+        )
+    }
+
+    /** Rebind all four terrain detail slots (`uDetail0`–`uDetail3`) with the updated [Materials.sampler]. */
+    fun rebindDetailSamplers() {
+        if (safeMaterialNativeObject(instance) == 0L) return
+        rebindTerrainDetailSlots(
+            detailTex = detailTex,
+            fallbackTexture = materials.white,
+            isTextureAlive = { safeTextureNativeObject(it) != 0L },
+            bindSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
         )
     }
 
@@ -584,6 +599,14 @@ class TerrainRenderer(
     }
 }
 
+internal val TERRAIN_DETAIL_COLOR_SPACE: TextureColorSpace = TextureColorSpace.SRGB
+
+internal fun linearizeTerrainFallbackColor(srgb: FloatArray): FloatArray = floatArrayOf(
+    DynamicSH.srgbToLinear(srgb[0].toDouble()).toFloat(),
+    DynamicSH.srgbToLinear(srgb[1].toDouble()).toFloat(),
+    DynamicSH.srgbToLinear(srgb[2].toDouble()).toFloat(),
+)
+
 internal fun <T : Any> reconcileTerrainDetailSlots(
     detailTextureIds: List<UUID>,
     detailApplied: BooleanArray,
@@ -690,5 +713,17 @@ internal fun <T : Any> handleTerrainDetailTextureDestroy(
     }
     if (changed) {
         updateDetailUse(detailApplied)
+    }
+}
+
+internal fun <T : Any> rebindTerrainDetailSlots(
+    detailTex: Array<T?>,
+    fallbackTexture: T,
+    isTextureAlive: (T) -> Boolean = { true },
+    bindSlot: (slot: Int, texture: T) -> Unit,
+) {
+    for (i in 0..3) {
+        val target = detailTex[i]?.takeIf(isTextureAlive) ?: fallbackTexture
+        bindSlot(i, target)
     }
 }

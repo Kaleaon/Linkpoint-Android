@@ -83,10 +83,7 @@ internal class ViewerHostSettingsBackupController(
         host.ssrEnabled.value = prefs.ssrEnabled
         host.vramBudgetMb.value = prefs.vramBudgetMb
         host.applyRenderMemoryBudget(prefs.vramBudgetMb)
-        val prevTexDim = host.textures.maxDimension
-        host.textures.updateMaxDimension(prefs.maxTextureDimension)
-        host.maxTextureDimension.value = host.textures.maxDimension
-        val _ = host.sharedRenderPool.onMaxTextureDimensionChanged(prevTexDim, host.textures.maxDimension)
+        host.applyMaxTextureDimension(prefs.maxTextureDimension)
         host.maxAvatarComplexity.value = prefs.maxAvatarComplexity
         host.avatarOverrides.value = prefs.loadAvatarOverrides()
         host.stereoPreviewEnabled.value = prefs.stereoPreviewEnabled

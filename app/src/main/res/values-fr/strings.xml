@@ -59,6 +59,9 @@
     <string name="frame_rate_cap_auto">Auto</string>
     <string name="frame_rate_cap_summary">Plafonne les FPS de la vue indépendamment de l\'économiseur de batterie sans réduire la résolution ni les effets visuels. Les limites d\'énergie plus basses restent prioritaires.</string>
     <string name="frame_rate_cap_title">Limite d\'images par seconde</string>
+    <string name="friend_presence_offline">s\'est déconnecté</string>
+    <string name="friend_presence_online">est maintenant en ligne</string>
+    <string name="friend_presence_open_profile">Ouvrir le profil</string>
     <string name="grid_search_failed">Impossible de lancer la recherche. Veuillez réessayer.</string>
     <string name="grid_search_timed_out">La recherche a expiré en attendant la grille. Réessayez.</string>
     <string name="group_ability_assign_role">Attribuer des rôles aux membres</string>

@@ -1121,6 +1121,12 @@ data class InventoryState(
     fun effectiveAssetType(item: InventoryItem): Int = effectiveAssetTypeForResolved(resolveItem(item))
 
     /**
+     * True when [item] (or its resolved `AT_LINK` target / unloaded link `invType` fallback)
+     * is an attachable object (`6`) or mesh (`49`).
+     */
+    fun isAttachableItem(item: InventoryItem): Boolean = isAttachableAssetType(effectiveAssetType(item))
+
+    /**
      * Determine the effective asset type from an already-resolved [InventoryItem] (the result of
      * [resolveItem]), avoiding redundant link resolution in hot filtering loops.
      */
@@ -1690,6 +1696,9 @@ data class InventoryState(
         )
 
     companion object {
+        /** True when [assetType] is an attachable object (`6`) or mesh (`49`). */
+        fun isAttachableAssetType(assetType: Int): Boolean = assetType == 6 || assetType == 49
+
         private val CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR: Comparator<InventoryFolder> =
             Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
 

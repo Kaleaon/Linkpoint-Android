@@ -731,13 +731,13 @@ class ViewerHost(
             }
         },
         externalReclaimer = { bucket, bytesToFree ->
-            val sc = streamingCacheRef
-            if (sc == null || bytesToFree <= 0L) {
+            if (bytesToFree <= 0L) {
                 PurgeResult()
             } else {
                 when (bucket) {
-                    CacheBucket.DOWNLOADS -> sc.reclaimDownloadsExtraBytes(bytesToFree)
-                    CacheBucket.STREAMING -> sc.reclaimStreamingBytes(bytesToFree)
+                    CacheBucket.DOWNLOADS -> streamingCacheRef?.reclaimDownloadsExtraBytes(bytesToFree) ?: PurgeResult()
+                    CacheBucket.SOUNDS -> soundControllerRef?.reclaimStagedBytes(bytesToFree) ?: PurgeResult()
+                    CacheBucket.STREAMING -> streamingCacheRef?.reclaimStreamingBytes(bytesToFree) ?: PurgeResult()
                     else -> PurgeResult()
                 }
             }
@@ -802,6 +802,7 @@ class ViewerHost(
     val backgroundCache = BackgroundAssetCacheEngine(
         cacheManager = caches,
         scope = scope,
+        maxPendingWriteBytes = memoryBudgetProfile.backgroundWriteBehindBytes,
         onOverviewChanged = { overview -> cacheOverview.value = overview },
     )
     val backgroundCacheTelemetry = backgroundCache.telemetry
@@ -1283,7 +1284,11 @@ class ViewerHost(
             override fun taskInventories(): Map<UUID, List<TaskInventoryItem>> = session.taskInventories.value
             override val inventoryDeliveries get() = session.inventoryDeliveries
             override fun folderItemIds(folderId: UUID): Set<UUID> = session.inventory.value.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
-            override fun receivedItemsOrObjectsFolderId(): UUID = session.receivedItemsOrObjectsFolderId()
+            override fun isWritableUnpackParent(item: InventoryItem): Boolean = isWritableUnpackParentFolder(session.inventory.value, item)
+            override fun receivedItemsOrObjectsFolderId(): UUID = resolvePersonalUnpackFallbackFolderId(
+                session.inventory.value,
+                session.receivedItemsOrObjectsFolderId(),
+            )
             override fun rezInventoryItem(item: InventoryItem): Vec3 = session.rezInventoryItem(item)
             override fun inspectObject(localId: Long) = session.inspectObject(localId)
             override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
@@ -1442,6 +1447,7 @@ class ViewerHost(
         antiAliasingMode = antiAliasingMode.value,
         batterySaverEnabled = batterySaverEnabled.value,
         vsyncMode = vsyncMode.value,
+        frameRateCap = frameRateCap.value,
         renderEngineBackend = renderEngineBackend.value,
         filamentGraphicsApi = filamentGraphicsApi.value,
     )
@@ -1965,6 +1971,7 @@ class ViewerHost(
         meshes.updateCacheLimits(
             maxRawCacheBytes = budget.maxRawMeshCacheBytes,
             maxDecodedEntries = budget.maxDecodedMeshEntries,
+            maxDecodedCacheBytes = budget.maxDecodedMeshCacheBytes,
         )
         materials.updateCacheLimits(budget.maxMaterialCacheBytes)
         sculpts.updateCacheLimits(budget.maxSculptCacheBytes)
@@ -2220,9 +2227,21 @@ class ViewerHost(
         val avatarPrefetchEnabled = combine(
             session.powerProfile,
             _worldTabActive,
-        ) { profile, worldActive ->
-            profile.avatarPrefetchEnabled && worldActive
-        }.stateIn(scope, SharingStarted.Eagerly, session.powerProfile.value.avatarPrefetchEnabled && _worldTabActive.value)
+            predictiveTexturePreloading,
+        ) { profile, worldActive, predictivePreload ->
+            profile.avatarPrefetchEnabled && worldActive && predictivePreload
+        }.stateIn(
+            scope,
+            SharingStarted.Eagerly,
+            session.powerProfile.value.avatarPrefetchEnabled &&
+                _worldTabActive.value &&
+                predictiveTexturePreloading.value,
+        )
+        val avatarPrefetchMaxAvatars = if (deviceTier == DeviceTier.CONSTRAINED) {
+            BackgroundAssetCacheEngine.CONSTRAINED_PREFETCH_MAX_AVATARS
+        } else {
+            BackgroundAssetCacheEngine.DEFAULT_PREFETCH_MAX_AVATARS
+        }
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
@@ -2238,6 +2257,7 @@ class ViewerHost(
                 requestAnim = { animations.request(it) },
             ),
             enabled = avatarPrefetchEnabled,
+            maxAvatars = avatarPrefetchMaxAvatars,
         )
         try {
             worldInput.refreshConnectedGamepads()
@@ -2377,7 +2397,11 @@ class ViewerHost(
         }
         scope.launch {
             var reconnectWakeLockHeld = false
+            var seenNonDisconnectedState = false
             session.state.collect { st ->
+                if (st != ConnectionState.DISCONNECTED) {
+                    seenNonDisconnectedState = true
+                }
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
                 syncPowerWifiLock(state = st)
                 reconnectWakeLockHeld = syncReconnectWakeLockForState(
@@ -2529,7 +2553,9 @@ class ViewerHost(
                         activeSetId = aoProfile.value.activeSet().id,
                         activeSetName = aoProfile.value.activeSet().name,
                     )
-                    sharedRenderPool.clear()
+                    if (seenNonDisconnectedState) {
+                        sharedRenderPool.clear()
+                    }
                     if (canStartAutoReconnect) {
                         syncForegroundService(statusOverride = "Reconnecting…")
                         scheduleAutoReconnect()
@@ -2625,7 +2651,7 @@ class ViewerHost(
                 notificationPresentation.onLiveNotification(record)
             }
         }
-        // Play FRIEND_ONLINE chime when an unmuted friend comes online after initial roster load.
+        // Emit floating friend presence toasts and play FRIEND_ONLINE chime after initial roster load.
         scope.launch {
             var initialized = false
             var prevOnline = emptyMap<UUID, Boolean?>()
@@ -2643,11 +2669,52 @@ class ViewerHost(
                     return@collect
                 }
                 val muted = session.mutedIds.value
-                val newlyOnlineFriend = friends.firstOrNull { f ->
+                val newlyOnline = friends.filter { f ->
                     f.online == true && prevOnline[f.id] != true && f.id !in muted
                 }
+                val newlyOffline = friends.filter { f ->
+                    f.online == false && prevOnline[f.id] == true && f.id !in muted
+                }
                 prevOnline = friends.associate { it.id to it.online }
-                if (newlyOnlineFriend != null) {
+                if (newlyOnline.isEmpty() && newlyOffline.isEmpty()) return@collect
+
+                val now = System.currentTimeMillis()
+                val onlineBody = app.getString(R.string.friend_presence_online)
+                val offlineBody = app.getString(R.string.friend_presence_offline)
+                val fallbackName = app.getString(R.string.notif_fallback_resident)
+                fun emitPresenceToast(friend: app.linkpoint.core.model.Friend, online: Boolean) {
+                    val displayName = friend.name?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: session.knownName(friend.id)?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: fallbackName
+                    val statusTag = if (online) {
+                        NotificationRecord.FRIEND_PRESENCE_ONLINE
+                    } else {
+                        NotificationRecord.FRIEND_PRESENCE_OFFLINE
+                    }
+                    notificationPresentation.onLiveNotification(
+                        NotificationRecord(
+                            id = "friend_presence_${friend.id}_${statusTag}_$now",
+                            category = NotificationCategory.ALERTS,
+                            kind = NotificationKind.FRIEND_PRESENCE,
+                            title = displayName,
+                            body = if (online) onlineBody else offlineBody,
+                            timestampMs = now,
+                            status = NotificationStatus.UNREAD,
+                            senderId = friend.id.toString(),
+                            senderName = displayName,
+                            referenceId = statusTag,
+                        ),
+                    )
+                }
+
+                for (friend in newlyOnline) {
+                    emitPresenceToast(friend, online = true)
+                }
+                for (friend in newlyOffline) {
+                    emitPresenceToast(friend, online = false)
+                }
+                val newlyOnlineFriend = newlyOnline.firstOrNull()
+                if (newlyOnlineFriend != null && !session.doNotDisturb.value) {
                     playUiSound(UiSoundEffect.FRIEND_ONLINE, senderId = newlyOnlineFriend.id)
                 }
             }
@@ -3788,6 +3855,9 @@ class ViewerHost(
             if (targetKey == caches.activeGridKey()) {
                 clearActiveGridCachesOnIo()
                 return@launch
+            }
+            withContext(Dispatchers.Main) {
+                webViewStorage.clearGridStorage(targetKey)
             }
             caches.clearGrid(targetKey)
             prefs.clearGridSessionCaches(targetKey)
@@ -4989,6 +5059,7 @@ class ViewerHost(
         meshes.updateCacheLimits(
             maxRawCacheBytes = budget.maxRawMeshCacheBytes,
             maxDecodedEntries = budget.maxDecodedMeshEntries,
+            maxDecodedCacheBytes = budget.maxDecodedMeshCacheBytes,
         )
         materials.updateCacheLimits(budget.maxMaterialCacheBytes)
         sculpts.updateCacheLimits(budget.maxSculptCacheBytes)
@@ -5000,13 +5071,23 @@ class ViewerHost(
         applyRenderMemoryBudget(prefs.vramBudgetMb)
     }
 
+    internal fun applyMaxTextureDimension(dimension: Int) {
+        val prev = textures.maxDimension
+        textures.updateMaxDimension(dimension)
+        val current = textures.maxDimension
+        maxTextureDimension.value = current
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, current)
+        if (prev != current) {
+            val _ = activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+                flushTextures = true,
+                flushGeometry = false,
+            )
+        }
+    }
+
     fun setMaxTextureDimension(dimension: Int) {
         prefs.maxTextureDimension = dimension
-        val clamped = prefs.maxTextureDimension
-        val prev = textures.maxDimension
-        textures.updateMaxDimension(clamped)
-        maxTextureDimension.value = textures.maxDimension
-        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, textures.maxDimension)
+        applyMaxTextureDimension(prefs.maxTextureDimension)
     }
 
     fun setMaxAvatarComplexity(arc: Int) {
@@ -6334,6 +6415,7 @@ class ViewerHost(
         animations.trimMemory()
         sharedRenderPool.trimMemory(aggressive)
         soundController.trimMemory(aggressive)
+        backgroundCache.trimMemory(aggressive)
         activeRenderEngineRegistry.dispatchTrimMemory(tier)
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
