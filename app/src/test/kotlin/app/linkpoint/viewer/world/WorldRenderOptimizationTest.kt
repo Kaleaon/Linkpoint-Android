@@ -2908,4 +2908,182 @@ class WorldRenderOptimizationTest {
         assertEquals("Steady-state profiles must compare equal to avoid redundant JNI writes", highProfileA, highProfileB)
         assertTrue("HIGH -> HIGH_ULTRA SSCT transition must break equality so dirty tracking re-syncs", highProfileA != highUltraProfile)
     }
+
+    @Test
+    fun `isBlendShaderPath matches only prim_blend and prim_lit_blend`() {
+        assertTrue(WorldRenderOptimization.isBlendShaderPath("prim_blend"))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath("prim_lit_blend"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("prim_lit"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("prim"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("prim_lit_mask"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("prim_blend_highlight"))
+        assertFalse(WorldRenderOptimization.isBlendShaderPath("hidden"))
+    }
+
+    @Test
+    fun `evaluateEarlyRefreshFaceGuard handles Highlight Transparent toggles across face types`() {
+        // 1. staticHidden face: toggling Highlight Transparent on and off breaks early-exit equality.
+        val staticHiddenOn = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+            highlightTransparent = true,
+            staticHidden = true,
+            faceAlpha = 0f,
+            appliedShaderPath = "hidden",
+            appliedHighlightTransparent = false,
+            appliedLitBlendAllowed = true,
+            allowLitBlend = true,
+        )
+        assertTrue(staticHiddenOn.wantEarlyHighlight)
+        assertFalse(staticHiddenOn.blendTierChanged)
+
+        val staticHiddenOff = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+            highlightTransparent = false,
+            staticHidden = true,
+            faceAlpha = 0f,
+            appliedShaderPath = "prim_blend_highlight",
+            appliedHighlightTransparent = true,
+            appliedLitBlendAllowed = true,
+            allowLitBlend = true,
+        )
+        assertFalse(staticHiddenOff.wantEarlyHighlight)
+        assertFalse(staticHiddenOff.blendTierChanged)
+
+        // 2. Semi-transparent non-staticHidden face (0.01 < alpha < 0.99): toggling on forces rebind.
+        val semiTransparentOn = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+            highlightTransparent = true,
+            staticHidden = false,
+            faceAlpha = 0.5f,
+            appliedShaderPath = "prim_lit_blend",
+            appliedHighlightTransparent = false,
+            appliedLitBlendAllowed = true,
+            allowLitBlend = true,
+        )
+        assertTrue(semiTransparentOn.wantEarlyHighlight)
+        assertFalse(semiTransparentOn.blendTierChanged)
+
+        val semiTransparentOff = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+            highlightTransparent = false,
+            staticHidden = false,
+            faceAlpha = 0.5f,
+            appliedShaderPath = "prim_blend_highlight",
+            appliedHighlightTransparent = true,
+            appliedLitBlendAllowed = true,
+            allowLitBlend = true,
+        )
+        assertFalse(semiTransparentOff.wantEarlyHighlight)
+        assertFalse(semiTransparentOff.blendTierChanged)
+
+        // 3. Blended face with full face alpha (e.g. alpha-textured BoM hair / eyelashes / PBR BLEND).
+        for (blendPath in listOf("prim_blend", "prim_lit_blend")) {
+            val blendedOn = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = true,
+                staticHidden = false,
+                faceAlpha = 1f,
+                appliedShaderPath = blendPath,
+                appliedHighlightTransparent = false,
+                appliedLitBlendAllowed = true,
+                allowLitBlend = true,
+            )
+            assertTrue("Expected highlight for $blendPath", blendedOn.wantEarlyHighlight)
+            assertFalse(blendedOn.blendTierChanged)
+        }
+
+        // 4. Already-highlighted face (shader path is "prim_blend_highlight", faceAlpha == 1f):
+        //    stays on the fast path while Highlight Transparent stays on, and rebinds when turned off.
+        val highlightedSteady = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+            highlightTransparent = true,
+            staticHidden = false,
+            faceAlpha = 1f,
+            appliedShaderPath = "prim_blend_highlight",
+            appliedHighlightTransparent = true,
+            appliedLitBlendAllowed = true,
+            allowLitBlend = true,
+        )
+        assertTrue(highlightedSteady.wantEarlyHighlight)
+        assertFalse(highlightedSteady.blendTierChanged)
+
+        val highlightedTurnedOff = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+            highlightTransparent = false,
+            staticHidden = false,
+            faceAlpha = 1f,
+            appliedShaderPath = "prim_blend_highlight",
+            appliedHighlightTransparent = true,
+            appliedLitBlendAllowed = true,
+            allowLitBlend = true,
+        )
+        assertFalse(highlightedTurnedOff.wantEarlyHighlight)
+        assertFalse(highlightedTurnedOff.blendTierChanged)
+
+        // 5. Opaque face stays on the fast path whether Highlight Transparent is on or off.
+        for (opaquePath in listOf("prim_lit", "prim", "prim_lit_mask")) {
+            for (highlight in listOf(false, true)) {
+                val opaqueGuard = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                    highlightTransparent = highlight,
+                    staticHidden = false,
+                    faceAlpha = 1f,
+                    appliedShaderPath = opaquePath,
+                    appliedHighlightTransparent = false,
+                    appliedLitBlendAllowed = true,
+                    allowLitBlend = true,
+                )
+                assertFalse("Opaque $opaquePath should not highlight when highlight=$highlight", opaqueGuard.wantEarlyHighlight)
+                assertFalse(opaqueGuard.blendTierChanged)
+            }
+        }
+    }
+
+    @Test
+    fun `evaluateEarlyRefreshFaceGuard detects allowLitBlend tier changes on blended faces only`() {
+        // Blended faces must bypass the early exit when allowLitBlend flips in either direction.
+        for (blendPath in listOf("prim_lit_blend", "prim_blend")) {
+            val downTier = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = false,
+                staticHidden = false,
+                faceAlpha = 0.5f,
+                appliedShaderPath = blendPath,
+                appliedHighlightTransparent = false,
+                appliedLitBlendAllowed = true,
+                allowLitBlend = false,
+            )
+            assertFalse(downTier.wantEarlyHighlight)
+            assertTrue("Expected blendTierChanged on $blendPath when allowLitBlend true -> false", downTier.blendTierChanged)
+
+            val upTier = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = false,
+                staticHidden = false,
+                faceAlpha = 0.5f,
+                appliedShaderPath = blendPath,
+                appliedHighlightTransparent = false,
+                appliedLitBlendAllowed = false,
+                allowLitBlend = true,
+            )
+            assertFalse(upTier.wantEarlyHighlight)
+            assertTrue("Expected blendTierChanged on $blendPath when allowLitBlend false -> true", upTier.blendTierChanged)
+
+            val steadyTier = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = false,
+                staticHidden = false,
+                faceAlpha = 0.5f,
+                appliedShaderPath = blendPath,
+                appliedHighlightTransparent = false,
+                appliedLitBlendAllowed = false,
+                allowLitBlend = false,
+            )
+            assertFalse(steadyTier.wantEarlyHighlight)
+            assertFalse("Expected no blendTierChanged on $blendPath when allowLitBlend unchanged", steadyTier.blendTierChanged)
+        }
+
+        // Opaque and already-highlighted faces do not report blendTierChanged when allowLitBlend flips.
+        for (nonBlendPath in listOf("prim_lit", "prim", "prim_lit_mask", "prim_blend_highlight", "hidden")) {
+            val guard = WorldRenderOptimization.evaluateEarlyRefreshFaceGuard(
+                highlightTransparent = nonBlendPath == "prim_blend_highlight",
+                staticHidden = nonBlendPath == "hidden",
+                faceAlpha = 1f,
+                appliedShaderPath = nonBlendPath,
+                appliedHighlightTransparent = nonBlendPath == "prim_blend_highlight",
+                appliedLitBlendAllowed = true,
+                allowLitBlend = false,
+            )
+            assertFalse("Non-blend $nonBlendPath should not trigger blendTierChanged", guard.blendTierChanged)
+        }
+    }
 }

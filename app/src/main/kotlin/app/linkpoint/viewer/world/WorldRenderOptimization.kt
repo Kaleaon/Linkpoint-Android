@@ -1354,6 +1354,55 @@ object WorldRenderOptimization {
         legacyAlphaMode = legacyAlphaMode,
     )
 
+    /**
+     * Whether [path] is one of the alpha-blended prim shader paths (`prim_blend` or
+     * `prim_lit_blend`) affected by `allowLitBlend` tier switches and Highlight Transparent.
+     */
+    fun isBlendShaderPath(path: String): Boolean = path == "prim_blend" || path == "prim_lit_blend"
+
+    /**
+     * Pre-texture-lookup highlight and blend-tier evaluation for a face in
+     * `WorldRenderer.refreshTextures`.
+     */
+    data class EarlyRefreshFaceGuard(
+        val wantEarlyHighlight: Boolean,
+        val blendTierChanged: Boolean,
+    )
+
+    /**
+     * Evaluate transparent-highlight eligibility and lit-blend tier changes before texture lookup
+     * in `WorldRenderer.refreshTextures`.
+     *
+     * - [EarlyRefreshFaceGuard.wantEarlyHighlight] is `true` when [highlightTransparent] is enabled
+     *   and the face is statically hidden, semi-transparent (`faceAlpha < 0.99f`), currently using
+     *   a blend shader path, or already highlighted (`appliedHighlightTransparent` covers
+     *   `"prim_blend_highlight"`, which is not a blend shader path while highlighted).
+     * - [EarlyRefreshFaceGuard.blendTierChanged] is `true` when the face currently uses a blend
+     *   shader path and [appliedLitBlendAllowed] differs from [allowLitBlend].
+     */
+    fun evaluateEarlyRefreshFaceGuard(
+        highlightTransparent: Boolean,
+        staticHidden: Boolean,
+        faceAlpha: Float,
+        appliedShaderPath: String,
+        appliedHighlightTransparent: Boolean,
+        appliedLitBlendAllowed: Boolean,
+        allowLitBlend: Boolean,
+    ): EarlyRefreshFaceGuard {
+        val isBlendPath = isBlendShaderPath(appliedShaderPath)
+        val wantEarlyHighlight = highlightTransparent && (
+            staticHidden ||
+                faceAlpha < 0.99f ||
+                isBlendPath ||
+                appliedHighlightTransparent
+            )
+        val blendTierChanged = isBlendPath && appliedLitBlendAllowed != allowLitBlend
+        return EarlyRefreshFaceGuard(
+            wantEarlyHighlight = wantEarlyHighlight,
+            blendTierChanged = blendTierChanged,
+        )
+    }
+
     /** Whether a rigged mesh is safe to draw with the opaque GPU-skinned shader. */
     fun canUseOpaqueGpuSkinning(
         gpuSkinningEnabled: Boolean,
