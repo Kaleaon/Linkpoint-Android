@@ -118,6 +118,14 @@
     <string name="filament_api_opengl_es_subtitle">يفرض على Filament استخدام واجهة OpenGL ES 3.0+</string>
     <string name="filament_api_section_title">واجهة رسوميات Filament</string>
     <string name="filament_api_vulkan_subtitle">واجهة Vulkan الصريحة مع الرجوع التلقائي إلى OpenGL ES عند فشل التهيئة</string>
+    <string name="outfits_open_docked_switcher">مبدّل ثلاثي الأبعاد</string>
+    <string name="outfits_open_docked_switcher_cd">فتح معرض الأزياء المثبت فوق المشهد ثلاثي الأبعاد</string>
+    <string name="outfits_save_thumbnail_preview_cd">معاينة الصورة المصغرة للزي</string>
+    <string name="outfits_save_thumbnail_toggle">حفظ صورة مصغرة من المشهد</string>
+    <string name="outfits_save_thumbnail_unavailable">لا توجد لقطة متاحة من المشهد</string>
+    <string name="outfits_view_mode_grid">شبكة</string>
+    <string name="outfits_view_mode_list">قائمة</string>
+    <string name="outfits_view_mode_toggle_cd">التبديل بين عرض الشبكة والقائمة للأزياء</string>
     <string name="render_engine_filament_subtitle">مواد مثبتة جسدياً من طراز PBR، السماء IBL، ظلال شمس مكبّتة، وزهرة</string>
     <string name="render_engine_gles_subtitle">محرك السحب من القائمة مصمم على طراز Lumiya</string>
     <string name="settings_abandon_land_confirm">التخلي عن الأرض</string>

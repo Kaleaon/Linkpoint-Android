@@ -18,23 +18,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
@@ -223,12 +231,18 @@ fun ThemedBottomSheet(
     showDragHandle: Boolean = true,
     paneTitleText: String? = title,
     playTransitionSound: Boolean = true,
+    canDismiss: Boolean = true,
+    headerFocusRequester: FocusRequester = remember { FocusRequester() },
+    restoreFocusRequester: FocusRequester? = null,
+    focusKey: Any? = Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
+    val currentOnDismiss by rememberUpdatedState(onDismissRequest)
+    val currentCanDismiss by rememberUpdatedState(canDismiss)
     val performUiAudio = rememberUiAudioPerformer()
     var openCueEmitted by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -245,8 +259,10 @@ fun ThemedBottomSheet(
         }
     }
     val handleDismissRequest: () -> Unit = {
-        emitCloseOnce()
-        onDismissRequest()
+        if (currentCanDismiss) {
+            emitCloseOnce()
+            currentOnDismiss()
+        }
     }
     val handleClose: (() -> Unit)? = onClose?.let { closeAction ->
         {
@@ -272,17 +288,32 @@ fun ThemedBottomSheet(
         containerColor = Color.Transparent,
         contentColor = tokens.contentColor,
         dragHandle = null,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss),
         modifier = modifier,
     ) {
+        NonModalPanelFocusEffect(
+            panelFocusRequester = headerFocusRequester,
+            restoreFocusRequester = restoreFocusRequester,
+            focusKey = focusKey,
+        )
+
         val baseSurfaceModifier = Modifier
             .fillMaxWidth()
             .then(
                 if (!paneTitleText.isNullOrBlank()) {
-                    Modifier.semantics { paneTitle = paneTitleText }
+                    Modifier.accessibleOverlayPane(paneTitleText)
                 } else {
-                    Modifier
+                    Modifier.semantics { isTraversalGroup = true }
                 },
             )
+            .onPreviewKeyEvent { keyEvent ->
+                if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentCanDismiss)) {
+                    handleDismissRequest()
+                    true
+                } else {
+                    false
+                }
+            }
         val decoratedSurfaceModifier = baseSurfaceModifier.themedChromeSurfaceDecoration(
             pack = pack,
             accentColor = accentColor,
@@ -303,7 +334,16 @@ fun ThemedBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .imePadding(),
+                    .imePadding()
+                    .then(
+                        if (title == null) {
+                            Modifier
+                                .focusRequester(headerFocusRequester)
+                                .linkpointFocusable()
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
                 if (showDragHandle) {
                     ThemedSheetDragHandle(
@@ -325,29 +365,32 @@ fun ThemedBottomSheet(
                         closeTestTag = closeTestTag,
                         closeContentDescription = closeContentDescription,
                         headerActions = headerActions,
+                        headerFocusRequester = headerFocusRequester,
                         scrollableBody = scrollableBody,
                         embeddedInSheet = true,
                         modifier = Modifier.fillMaxWidth(),
                         content = content,
                     )
                 } else {
-                    val maxMeasure = resolvedLook.measure
-                    if (maxMeasure != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(cs.surfaceDim.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            Column(
+                    CompositionLocalProvider(LocalPanelHeaderFocusRequester provides headerFocusRequester) {
+                        val maxMeasure = resolvedLook.measure
+                        if (maxMeasure != null) {
+                            Box(
                                 modifier = Modifier
-                                    .widthIn(max = maxMeasure)
-                                    .fillMaxWidth(),
-                                content = content,
-                            )
+                                    .fillMaxWidth()
+                                    .background(cs.surfaceDim.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .widthIn(max = maxMeasure)
+                                        .fillMaxWidth(),
+                                    content = content,
+                                )
+                            }
+                        } else {
+                            content()
                         }
-                    } else {
-                        content()
                     }
                 }
             }

@@ -508,6 +508,26 @@ class WorldRenderer(
             mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)
         },
     )
+    private val videoRecorder: ViewportVideoRecorder = ViewportVideoRecorder(context, engine)
+
+    override val supportsViewportVideoRecording: Boolean = true
+    override val videoRecordingState: StateFlow<VideoRecordingSnapshot>
+        get() = videoRecorder.state
+
+    override fun startVideoRecording(
+        resolution: VideoResolution,
+        metadata: SnapshotMetadata?,
+    ): Boolean {
+        if (destroyed) return false
+        if (displayPowerMonitor.telemetry.value.powerState.isSevereThermal) {
+            return false
+        }
+        return videoRecorder.start(resolution = resolution, metadata = metadata)
+    }
+
+    override fun stopVideoRecording(reason: VideoStopReason) {
+        videoRecorder.stop(reason)
+    }
     private var lastBackgroundWarmupNanos: Long = 0L
     private var lastRetiredReclaimNanos: Long = 0L
     private val materials = Materials(
@@ -1867,6 +1887,10 @@ class WorldRenderer(
     }
 
     override fun stop() {
+        val currentVideoState = videoRecorder.state.value.state
+        if (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING) {
+            videoRecorder.stop(VideoStopReason.BACKGROUNDED)
+        }
         hudControls.cancelActiveHudGrab()
         started = false
         lastFrame = 0L
@@ -2431,6 +2455,25 @@ class WorldRenderer(
                 }
             } finally {
                 renderer.endFrame()
+            }
+            val currentVideoState = videoRecorder.state.value.state
+            if (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING) {
+                if (displayPowerMonitor.telemetry.value.powerState.isSevereThermal) {
+                    videoRecorder.stop(VideoStopReason.SEVERE_THERMAL)
+                } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
+                    val _ = videoRecorder.renderFrameIfDue(
+                        renderer = renderer,
+                        view = view,
+                        camera = camera,
+                        fovDegrees = fovDegrees,
+                        displayWidth = viewportWidth,
+                        displayHeight = viewportHeight,
+                        displayAspect = aspect,
+                        near = CAMERA_NEAR,
+                        far = CAMERA_FAR,
+                        frameTimeNanos = frameTimeNanos,
+                    )
+                }
             }
             val workNanos = System.nanoTime() - workStartNs
             performanceHintController.reportActualWorkDuration(workNanos, targetFps = decision.targetFps)
@@ -4707,6 +4750,8 @@ class WorldRenderer(
                     isolationKey = isolationKey,
                     outputLinear = !hud,
                     hud = hud,
+                    pbr = effectivePbr,
+                    khr = khr,
                 ) to "prim_blend"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->
@@ -4719,6 +4764,8 @@ class WorldRenderer(
                     isolationKey = isolationKey,
                     outputLinear = !hud,
                     hud = hud,
+                    pbr = effectivePbr,
+                    khr = khr,
                 ) to "prim"
         }
     }
@@ -6608,8 +6655,17 @@ class WorldRenderer(
         val dof = View.DepthOfFieldOptions()
         dof.enabled = grade.dofEnabled && postRequiredByPasses && !capOptionalPostFx
         if (dof.enabled) {
-            dof.cocScale = grade.dofCocScale
+            val exposure = FilamentRenderPolicy.resolveDofCameraExposure(grade.dofApertureFStop)
+            camera.setExposure(exposure.aperture, exposure.shutterSpeed, exposure.sensitivity)
+            dof.cocScale = 1.0f
             camera.setFocusDistance(grade.dofFocusDistanceMeters)
+        } else {
+            val defaultExposure = FilamentRenderPolicy.DEFAULT_CAMERA_EXPOSURE
+            camera.setExposure(
+                defaultExposure.aperture,
+                defaultExposure.shutterSpeed,
+                defaultExposure.sensitivity,
+            )
         }
         view.setDepthOfFieldOptions(dof)
 
@@ -7468,6 +7524,7 @@ class WorldRenderer(
         destroyed = true
         trimDispatcher.cancel()
         cancelPendingMaterialWarmups()
+        videoRecorder.destroy()
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
         viewportPicker.shutdown()

@@ -161,6 +161,18 @@ data class WaterAabb(
 )
 
 /**
+ * Resolved Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` parameters.
+ *
+ * Pure Kotlin model in `:core` so unit tests can verify EV100-preserving aperture/shutter pairings
+ * independently of Android JNI bindings.
+ */
+data class FilamentCameraExposure(
+    val aperture: Float,
+    val shutterSpeed: Float,
+    val sensitivity: Float,
+)
+
+/**
  * Pure policy resolvers for Filament-specific post-processing, atmospheric view fog,
  * and reversed-Z sky-dome clipping invariants.
  */
@@ -183,6 +195,45 @@ object FilamentRenderPolicy {
 
     /** Conservative cap on additive crepuscular god-ray intensity in Filament so it cannot wash out the screen. */
     const val MAX_FILAMENT_GOD_RAYS_STRENGTH: Float = 0.45f
+
+    /** Filament `Camera` default aperture (f/16). */
+    const val DEFAULT_CAMERA_APERTURE: Float = 16f
+
+    /** Filament `Camera` default shutter speed (1/125 s). */
+    const val DEFAULT_CAMERA_SHUTTER_SPEED: Float = 1f / 125f
+
+    /** Filament `Camera` default sensor sensitivity (ISO 100). */
+    const val DEFAULT_CAMERA_SENSITIVITY: Float = 100f
+
+    /** Filament `Camera` default EV100 exposure settings (`f/16`, `1/125s`, `ISO 100`). */
+    val DEFAULT_CAMERA_EXPOSURE: FilamentCameraExposure = FilamentCameraExposure(
+        aperture = DEFAULT_CAMERA_APERTURE,
+        shutterSpeed = DEFAULT_CAMERA_SHUTTER_SPEED,
+        sensitivity = DEFAULT_CAMERA_SENSITIVITY,
+    )
+
+    /**
+     * Resolve Filament `Camera.setExposure` parameters for a requested Depth of Field [apertureFStop]
+     * while preserving Filament's default EV100 (`f/16`, `1/125s`, `ISO 100`).
+     *
+     * Non-finite inputs fall back to [DEFAULT_CAMERA_APERTURE] (`f/16`), and finite values are
+     * clamped to `1.4f..16f` so the compensating shutter speed stays finite and safely inside
+     * Filament's supported range.
+     */
+    fun resolveDofCameraExposure(apertureFStop: Float): FilamentCameraExposure {
+        val safeFStop = if (apertureFStop.isFinite()) {
+            apertureFStop.coerceIn(1.4f, DEFAULT_CAMERA_APERTURE)
+        } else {
+            DEFAULT_CAMERA_APERTURE
+        }
+        val ratio = safeFStop / DEFAULT_CAMERA_APERTURE
+        val shutterSpeed = ratio * ratio / 125f
+        return FilamentCameraExposure(
+            aperture = safeFStop,
+            shutterSpeed = shutterSpeed,
+            sensitivity = DEFAULT_CAMERA_SENSITIVITY,
+        )
+    }
 
     /**
      * Resolve the unified Filament runtime power-and-load guard policy from Battery Saver,

@@ -42,6 +42,23 @@
     <string name="chat_group_session_active_preview">الدورة النشطة - تصقل لإرسال رسالة</string>
     <string name="chat_group_session_starting">بداية جلسة المجموعة…</string>
     <string name="chat_group_tap_to_join_preview">تابوت للالتحاق بالجماعة الدردشة على الطلب</string>
+    <string name="chat_jump_to_bottom_cd">الانتقال إلى أحدث الرسائل</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="zero">لا توجد رسائل جديدة (%1$d)</item>
+        <item quantity="one">رسالة جديدة واحدة (%1$d)</item>
+        <item quantity="two">رسالتان جديدتان (%1$d)</item>
+        <item quantity="few">%1$d رسائل جديدة</item>
+        <item quantity="many">%1$d رسالة جديدة</item>
+        <item quantity="other">%1$d رسالة جديدة</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="zero">لا توجد رسائل جديدة أدناه (%1$d). الانتقال إلى الأحدث.</item>
+        <item quantity="one">رسالة جديدة واحدة أدناه (%1$d). الانتقال إلى الأحدث.</item>
+        <item quantity="two">رسالتان جديدتان أدناه (%1$d). الانتقال إلى الأحدث.</item>
+        <item quantity="few">%1$d رسائل جديدة أدناه. الانتقال إلى الأحدث.</item>
+        <item quantity="many">%1$d رسالة جديدة أدناه. الانتقال إلى الأحدث.</item>
+        <item quantity="other">%1$d رسالة جديدة أدناه. الانتقال إلى الأحدث.</item>
+    </plurals>
     <string name="chat_message_hint">الرسالة %1$s</string>
     <string name="chat_open_profile_cd">نبذة مفتوحة</string>
     <string name="chat_previous_session_divider">الجلسة السابقة</string>
@@ -465,11 +482,19 @@
     <string name="social_voice_active_speakers_header">المتحدثون النشطون (%1$d)</string>
     <string name="social_voice_aec_title">إلغاء ايكو</string>
     <string name="social_voice_agc_title">التحكم التلقائي في الكسب (AGC)</string>
+    <string name="social_voice_audio_output_title">مخرج الصوت</string>
     <string name="social_voice_audio_processing_title">تجهيز المواد السمعية</string>
     <string name="social_voice_call_accept">قبول</string>
     <string name="social_voice_call_decline">كانون الأول/ديسمبر</string>
     <string name="social_voice_call_silence">كتم الرنين</string>
     <string name="social_voice_channel_nearby_spatial">قريب من ذلك</string>
+    <string name="social_voice_head_tracking_active">نشط على سماعات الصوت المكاني</string>
+    <string name="social_voice_head_tracking_disabled">معطل في إعدادات الصوت</string>
+    <string name="social_voice_head_tracking_no_sensor">صل سماعات تدعم تتبع الرأس</string>
+    <string name="social_voice_head_tracking_paused_handheld">متوقف مؤقتًا على مخرج الهاتف</string>
+    <string name="social_voice_head_tracking_recenter">إعادة التوسيط</string>
+    <string name="social_voice_head_tracking_requires_android_13">يتطلب Android 13 أو أحدث</string>
+    <string name="social_voice_head_tracking_title">تتبع الرأس</string>
     <string name="social_voice_incoming_call_from">من %1$s</string>
     <string name="social_voice_incoming_call_title">نداء الصوت القادم</string>
     <string name="social_voice_incoming_group_call_title">نداء الصوت في الفريق القادم</string>
@@ -509,6 +534,11 @@
     <string name="social_voice_ptt_tap_to_mute">التحول إلى المتحولين</string>
     <string name="social_voice_ptt_tap_to_talk">تابوت التحدث</string>
     <string name="social_voice_ptt_transmitting">جارٍ الإرسال…</string>
+    <string name="social_voice_route_bluetooth">سماعة بلوتوث</string>
+    <string name="social_voice_route_earpiece">سماعة الأذن</string>
+    <string name="social_voice_route_speaker">مكبر الصوت</string>
+    <string name="social_voice_route_usb_headset">سماعة USB</string>
+    <string name="social_voice_route_wired_headset">سماعة سلكية</string>
     <string name="social_voice_speaker_audio_level_cd">%1$s</string>
     <string name="social_voice_speaker_mute_cd">كتم %1$s</string>
     <string name="social_voice_speaker_unmute_cd">%1$s</string>
