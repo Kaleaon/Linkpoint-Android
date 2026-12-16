@@ -18,14 +18,20 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -391,5 +397,79 @@ class SharedMediaSheetAccessibilityComposeTest {
             "Expected 3 transport buttons to remain on a single row at 320dp",
             playBounds.top == stopBounds.top && stopBounds.top == muteBounds.top,
         )
+    }
+
+    @Test
+    fun hudSharedMediaSheetHidesFocusCameraShowsHudSubtitleAndKeepsTouchAction() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val entry = MediaEntry(
+            homeUrl = "about:blank",
+            currentUrl = "about:blank",
+            controls = SharedMediaLogic.CONTROLS_STANDARD,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+        )
+        val hit = buildHit(listOf(null, entry), faceIndex = 1)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SharedMediaSheet(
+                    host = app.host,
+                    hit = hit,
+                    initialFaceIndex = 1,
+                    onFocusCamera = {},
+                    onDismiss = {},
+                    isHud = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("shared_media_action_focus").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shared_media_action_touch")
+            .assertExists()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithText("HUD · Face 1", substring = true).assertExists()
+        composeRule.onNodeWithText("4.5 m", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun findFirstLinksetMediaFaceScansRootAndChildPrims() {
+        val scene = SceneStore()
+        val childMedia = MediaEntry(
+            homeUrl = "https://example.com/wardrobe",
+            currentUrl = "https://example.com/wardrobe",
+            firstClickInteract = false,
+        )
+        val hudRoot = SimObject(
+            localId = 700L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+        )
+        val hudChild = SimObject(
+            localId = 701L,
+            fullId = UUID.randomUUID(),
+            parentId = 700L,
+            pcode = PCode.PRIM,
+            mediaEntries = listOf(null, null, childMedia),
+        )
+        val nonMediaHud = SimObject(
+            localId = 710L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_BOTTOM_RIGHT,
+        )
+        scene.putForTest(hudRoot)
+        scene.putForTest(hudChild)
+        scene.putForTest(nonMediaHud)
+
+        val found = SharedMediaLogic.findFirstLinksetMediaFace(scene, 700L)
+        assertNotNull(found)
+        assertEquals(701L, found!!.first.localId)
+        assertEquals(2, found.second)
+
+        assertNull(SharedMediaLogic.findFirstLinksetMediaFace(scene, 710L))
+        assertNull(SharedMediaLogic.findFirstLinksetMediaFace(scene, 999L))
     }
 }

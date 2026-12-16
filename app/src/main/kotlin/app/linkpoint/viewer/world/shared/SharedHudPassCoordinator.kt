@@ -13,7 +13,9 @@ import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MeshLod
+import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Sculpt
@@ -22,6 +24,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrim
+import app.linkpoint.viewer.ui.SharedMediaLogic
 import app.linkpoint.viewer.ui.runConnectedSessionAction
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudPickHit
@@ -55,6 +58,8 @@ class SharedHudPassCoordinator(
     private val hasSculptFailure: (UUID) -> Boolean,
     private val lodFactorProvider: () -> Float,
     private val geometrySignature: (SimObject) -> Int,
+    private val mediaImplProvider: (UUID, Int) -> MediaImplState? = { _, _ -> null },
+    private val onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
 ) {
     constructor(
         session: ViewerSession,
@@ -62,6 +67,7 @@ class SharedHudPassCoordinator(
         sculpts: SculptFetcher,
         lodFactorProvider: () -> Float,
         geometrySignature: (SimObject) -> Int,
+        onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     ) : this(
         scene = session.scene,
         knownName = session::knownName,
@@ -78,6 +84,8 @@ class SharedHudPassCoordinator(
         hasSculptFailure = { id -> sculpts.failure(id) != null },
         lodFactorProvider = lodFactorProvider,
         geometrySignature = geometrySignature,
+        mediaImplProvider = { fullId, faceIndex -> session.mediaImplFor(fullId, faceIndex) },
+        onHudMediaPickProvider = onHudMediaPickProvider,
     )
 
     @Volatile
@@ -193,7 +201,8 @@ class SharedHudPassCoordinator(
 
     /**
      * A tap on any visible HUD: pick the front-most face under it (HUD-local ray pick,
-     * [HudLayout.pick]) and send the grab/degrab pair with SurfaceInfo.
+     * [HudLayout.pick]), route qualifying first-click Shared Media faces to `onHudMediaPick`,
+     * or otherwise send the grab/degrab pair with SurfaceInfo.
      */
     fun onTap(
         visibleIds: List<Long>,
@@ -204,6 +213,21 @@ class SharedHudPassCoordinator(
         viewHeight: Int,
     ): Boolean {
         val hit = pickAt(visibleIds, transformFor, x, y, viewWidth, viewHeight) ?: return false
+        val liveObj = scene.get(hit.pick.localId)
+        if (liveObj != null &&
+            tryDispatchHudMediaPick(
+                obj = liveObj,
+                faceIndex = hit.pick.faceIndex,
+                position = hit.position,
+                localPos = hit.pick.position,
+                uv = hit.pick.uv,
+                st = hit.pick.st,
+                normal = hit.pick.normal,
+                binormal = hit.pick.binormal,
+            )
+        ) {
+            return true
+        }
         return try {
             touchObject(hit.pick.localId, hit.pick.faceIndex, hit.position, hit.pick.uv, hit.pick.st, hit.pick.normal, hit.pick.binormal)
             true
@@ -499,6 +523,19 @@ class SharedHudPassCoordinator(
             val pickPrim = HudPickPrim(localId, placement, liveObj.scale, faces, appearancesFor(liveObj, faces))
             val hit = HudLayout.pick(origin, dir, listOf(pickPrim))
             if (hit != null) {
+                if (tryDispatchHudMediaPick(
+                        obj = liveObj,
+                        faceIndex = hit.faceIndex,
+                        position = position,
+                        localPos = hit.position,
+                        uv = hit.uv,
+                        st = hit.st,
+                        normal = hit.normal,
+                        binormal = hit.binormal,
+                    )
+                ) {
+                    return true
+                }
                 return try {
                     touchObject(hit.localId, hit.faceIndex, position, hit.uv, hit.st, hit.normal, hit.binormal)
                     true
@@ -509,12 +546,81 @@ class SharedHudPassCoordinator(
         }
 
         val defaultSt = Vec3(0.5f, 0.5f, 0f)
+        val fallbackMediaFace = resolveFirstClickMediaFaceForFallback(liveObj)
+        if (fallbackMediaFace != null) {
+            val onMediaPick = onHudMediaPickProvider()
+            if (onMediaPick != null) {
+                val mediaUv = HudLayout.stCoords(0.5f, 0.5f, liveObj.textures?.face(fallbackMediaFace.faceIndex))
+                onMediaPick(
+                    buildHudMediaPickHit(
+                        obj = liveObj,
+                        faceIndex = fallbackMediaFace.faceIndex,
+                        position = position,
+                        uv = mediaUv,
+                        st = defaultSt,
+                    ),
+                )
+                return true
+            }
+        }
         val defaultUv = HudLayout.stCoords(0.5f, 0.5f, liveObj.textures?.face(0))
         return try {
             touchObject(localId, 0, position, defaultUv, defaultSt, Vec3.ZERO, Vec3.ZERO)
             true
         } catch (_: IllegalStateException) {
             false
+        }
+    }
+
+    private fun tryDispatchHudMediaPick(
+        obj: SimObject,
+        faceIndex: Int,
+        position: Vec3,
+        localPos: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        normal: Vec3,
+        binormal: Vec3,
+    ): Boolean {
+        val onMediaPick = onHudMediaPickProvider() ?: return false
+        val mediaImpl = obj.fullId?.let { mediaImplProvider(it, faceIndex) }
+        val resolved = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
+            obj = obj,
+            pickedFaceIndex = faceIndex,
+            mediaImpl = mediaImpl,
+            settingAllows = true,
+        ) ?: return false
+        onMediaPick(
+            buildHudMediaPickHit(
+                obj = obj,
+                faceIndex = resolved.faceIndex,
+                position = position,
+                localPos = localPos,
+                uv = uv,
+                st = st,
+                normal = normal,
+                binormal = binormal,
+            ),
+        )
+        return true
+    }
+
+    private fun resolveFirstClickMediaFaceForFallback(obj: SimObject): SharedMediaLogic.ResolvedMediaFace? {
+        val face0Impl = obj.fullId?.let { mediaImplProvider(it, 0) }
+        SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
+            obj = obj,
+            pickedFaceIndex = 0,
+            mediaImpl = face0Impl,
+            settingAllows = true,
+        )?.let { return it }
+        return SharedMediaLogic.listMediaFaces(obj).firstNotNullOfOrNull { (faceIdx, _) ->
+            val mediaImpl = obj.fullId?.let { mediaImplProvider(it, faceIdx) }
+            SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
+                obj = obj,
+                pickedFaceIndex = faceIdx,
+                mediaImpl = mediaImpl,
+                settingAllows = true,
+            )
         }
     }
 
@@ -575,3 +681,26 @@ class SharedHudPassCoordinator(
         const val HUD_LAYER_MAX_DEPTH = HudLayout.LAYER_Z_SLAB
     }
 }
+
+internal fun buildHudMediaPickHit(
+    obj: SimObject,
+    faceIndex: Int,
+    position: Vec3,
+    localPos: Vec3 = Vec3.ZERO,
+    uv: Vec3 = Vec3(0.5f, 0.5f, 0f),
+    st: Vec3 = Vec3(0.5f, 0.5f, 0f),
+    normal: Vec3 = Vec3.ZERO,
+    binormal: Vec3 = Vec3.ZERO,
+): PickHit = PickHit(
+    obj = obj,
+    distance = 0f,
+    worldPoint = position,
+    localPoint = localPos,
+    faceIndex = faceIndex,
+    uv = uv,
+    isAvatar = false,
+    fullId = obj.fullId,
+    st = st,
+    normal = normal,
+    binormal = binormal,
+)
