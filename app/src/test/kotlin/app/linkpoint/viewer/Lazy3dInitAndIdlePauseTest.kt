@@ -327,7 +327,7 @@ class Lazy3dInitAndIdlePauseTest {
         // ViewerHost gates avatar prefetcher on _worldTabActive and signals releaseParkedWorldSignal on aggressive trim.
         assertTrue(viewerHost.contains("val worldTabActive: StateFlow<Boolean>"))
         assertTrue(viewerHost.contains("profile.avatarPrefetchEnabled && worldActive"))
-        assertTrue(viewerHost.contains("if (aggressive && !_worldTabActive.value)"))
+        assertTrue(viewerHost.contains("if (aggressive && (!_worldTabActive.value || !appInForeground.value))"))
         assertTrue(viewerHost.contains("_releaseParkedWorldSignal.value += 1L"))
 
         // Root updates host.setWorldTabActive and clears worldVisited when releaseParkedWorldSignal fires on a 2D tab.
