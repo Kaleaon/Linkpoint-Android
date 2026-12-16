@@ -33,6 +33,17 @@
     <string name="chat_group_session_active_preview">Session active — touchez pour envoyer un message</string>
     <string name="chat_group_session_starting">Début de la session de groupe…</string>
     <string name="chat_group_tap_to_join_preview">Appuyez sur pour rejoindre le chat de groupe sur demande</string>
+    <string name="chat_jump_to_bottom_cd">Aller aux derniers messages</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="one">%1$d nouveau message</item>
+        <item quantity="many">%1$d nouveaux messages</item>
+        <item quantity="other">%1$d nouveaux messages</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="one">%1$d nouveau message ci-dessous. Aller aux derniers.</item>
+        <item quantity="many">%1$d nouveaux messages ci-dessous. Aller aux derniers.</item>
+        <item quantity="other">%1$d nouveaux messages ci-dessous. Aller aux derniers.</item>
+    </plurals>
     <string name="chat_message_hint">Message à %1$s</string>
     <string name="chat_open_profile_cd">Ouvrir le profil</string>
     <string name="chat_previous_session_divider">Session précédente</string>
@@ -158,6 +169,8 @@
     <string name="social_chat_model_download_body">La traduction entre %1$s et %2$s nécessite le téléchargement d\'un pack hors ligne (~%3$d Mo). Les traductions restent privées sur votre appareil.</string>
     <string name="social_chat_model_download_cancel">Annuler</string>
     <string name="social_chat_model_download_confirm">Télécharger</string>
+    <string name="social_chat_model_download_low_storage_body">La traduction entre %1$s et %2$s nécessite un pack de langue hors ligne (~%3$d Mo), mais l’espace de stockage libre est inférieur à la limite de sécurité. Libérez de l’espace ou videz le cache avant de télécharger.</string>
+    <string name="social_chat_model_download_low_storage_title">Espace de stockage insuffisant pour le pack de langue</string>
     <string name="social_chat_model_download_metered_body">La traduction entre %1$s et %2$s nécessite un pack hors ligne (~%3$d Mo). Le téléchargement en Wi-Fi uniquement est activé et votre connexion est limitée.</string>
     <string name="social_chat_model_download_title">Télécharger le pack de langue hors ligne ?</string>
     <string name="social_chat_no_notices_received_in_during">Aucun avis reçu dans %1$s pendant cette session.</string>
@@ -426,11 +439,19 @@
     <string name="social_voice_active_speakers_header">Haut-parleurs actifs (%1$d)</string>
     <string name="social_voice_aec_title">Annulation d\'écho (AEC)</string>
     <string name="social_voice_agc_title">Contrôle automatique des gains (AGC)</string>
+    <string name="social_voice_audio_output_title">Sortie audio</string>
     <string name="social_voice_audio_processing_title">Traitement audio</string>
     <string name="social_voice_call_accept">Accepter</string>
     <string name="social_voice_call_decline">Refuser</string>
     <string name="social_voice_call_silence">Silencieux</string>
     <string name="social_voice_channel_nearby_spatial">A proximité Espace</string>
+    <string name="social_voice_head_tracking_active">Actif sur écouteurs spatiaux</string>
+    <string name="social_voice_head_tracking_disabled">Désactivé dans les réglages audio</string>
+    <string name="social_voice_head_tracking_no_sensor">Connectez des écouteurs à suivi</string>
+    <string name="social_voice_head_tracking_paused_handheld">En pause sur sortie téléphone</string>
+    <string name="social_voice_head_tracking_recenter">Recentrer</string>
+    <string name="social_voice_head_tracking_requires_android_13">Nécessite Android 13 ou plus récent</string>
+    <string name="social_voice_head_tracking_title">Suivi de la tête</string>
     <string name="social_voice_incoming_call_from">À partir de %1$s</string>
     <string name="social_voice_incoming_call_title">Appel vocal entrant</string>
     <string name="social_voice_incoming_group_call_title">Appel vocal de groupe entrant</string>
@@ -470,6 +491,11 @@
     <string name="social_voice_ptt_tap_to_mute">Transmission · Taper sur Mute</string>
     <string name="social_voice_ptt_tap_to_talk">Appuyez sur pour parler</string>
     <string name="social_voice_ptt_transmitting">Transmettre…</string>
+    <string name="social_voice_route_bluetooth">Casque Bluetooth</string>
+    <string name="social_voice_route_earpiece">Écouteur</string>
+    <string name="social_voice_route_speaker">Haut-parleur</string>
+    <string name="social_voice_route_usb_headset">Casque USB</string>
+    <string name="social_voice_route_wired_headset">Casque filaire</string>
     <string name="social_voice_speaker_audio_level_cd">Niveau audio %1$s</string>
     <string name="social_voice_speaker_mute_cd">Rendre muet %1$s</string>
     <string name="social_voice_speaker_unmute_cd">%1$s sans changement</string>

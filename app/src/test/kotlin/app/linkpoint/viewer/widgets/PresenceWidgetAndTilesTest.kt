@@ -601,6 +601,19 @@ class PresenceWidgetAndTilesTest {
             "Away/Busy badge must achieve at least 4.5:1 contrast",
             ColorContrast.contrastRatio(Color(0xFFF3F6FA), PresenceWidgetColors.accentAway) >= ColorContrast.WCAG_AA_TEXT,
         )
+        val pairNames = PresenceWidgetColors.contrastPairs.map { it.first }.toSet()
+        assertTrue(
+            "Voice live badge/toggle pair must be registered in contrastPairs",
+            "Voice live badge/toggle text on voice live accent" in pairNames,
+        )
+        assertTrue(
+            "Voice muted badge/toggle pair must be registered in contrastPairs",
+            "Voice muted badge/toggle text on voice muted accent" in pairNames,
+        )
+        assertTrue(
+            "Disabled voice toggle pair must be registered in contrastPairs",
+            "Disabled voice toggle text on disabled toggle background" in pairNames,
+        )
         for ((pairName, foreground, background) in PresenceWidgetColors.contrastPairs) {
             val ratio = ColorContrast.contrastRatio(foreground, background)
             assertTrue(
@@ -608,6 +621,262 @@ class PresenceWidgetAndTilesTest {
                 ratio >= ColorContrast.WCAG_AA_TEXT,
             )
         }
+    }
+
+    @Test
+    fun `voiceStatusBadgeRes and widget toggle models map offline, voice-off, live, muted, online, away, and busy states`() {
+        val offline = mapWidgetPresentation(SessionPresenceSnapshot.OFFLINE)
+        assertNull(offline.voiceStatusBadgeRes())
+        val offlineVoiceToggle = mapWidgetVoiceToggle(offline)
+        assertFalse(offlineVoiceToggle.isEnabled)
+        assertEquals(R.string.qs_tile_voice_off, offlineVoiceToggle.labelRes)
+
+        val voiceOff = mapWidgetPresentation(
+            SessionPresenceSnapshot(connected = true, regionName = "Ahern", voiceActive = false, voiceMuted = true),
+        )
+        assertNull(voiceOff.voiceStatusBadgeRes())
+        val voiceOffToggle = mapWidgetVoiceToggle(voiceOff)
+        assertFalse(voiceOffToggle.isEnabled)
+        assertFalse(voiceOffToggle.isLive)
+        assertEquals(R.string.qs_tile_voice_off, voiceOffToggle.labelRes)
+        assertEquals(R.drawable.ic_qs_voice_mic_off, voiceOffToggle.iconRes)
+
+        val micLive = mapWidgetPresentation(
+            SessionPresenceSnapshot(connected = true, regionName = "Ahern", voiceActive = true, voiceMuted = false),
+        )
+        assertEquals(R.string.qs_tile_voice_mic_live, micLive.voiceStatusBadgeRes())
+        val micLiveToggle = mapWidgetVoiceToggle(micLive)
+        assertTrue(micLiveToggle.isEnabled)
+        assertTrue(micLiveToggle.isLive)
+        assertEquals(R.string.qs_tile_voice_mic_live, micLiveToggle.labelRes)
+        assertEquals(R.drawable.ic_qs_voice_mic, micLiveToggle.iconRes)
+        assertEquals(R.string.pip_action_mute, micLiveToggle.actionHintRes)
+
+        val micMuted = mapWidgetPresentation(
+            SessionPresenceSnapshot(connected = true, regionName = "Ahern", voiceActive = true, voiceMuted = true),
+        )
+        assertEquals(R.string.voice_status_muted, micMuted.voiceStatusBadgeRes())
+        val micMutedToggle = mapWidgetVoiceToggle(micMuted)
+        assertTrue(micMutedToggle.isEnabled)
+        assertFalse(micMutedToggle.isLive)
+        assertEquals(R.string.voice_status_muted, micMutedToggle.labelRes)
+        assertEquals(R.drawable.ic_qs_voice_mic_off, micMutedToggle.iconRes)
+        assertEquals(R.string.pip_action_unmute, micMutedToggle.actionHintRes)
+
+        val awayOnline = mapWidgetAwayToggle(micLive)
+        assertFalse(awayOnline.isActive)
+        assertEquals(R.string.presence_status_away, awayOnline.labelRes)
+        assertEquals(R.string.presence_status_online, awayOnline.accessibilityStateRes)
+
+        val awayActive = mapWidgetAwayToggle(
+            mapWidgetPresentation(SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.AWAY)),
+        )
+        assertTrue(awayActive.isActive)
+        assertEquals(R.string.presence_status_away, awayActive.labelRes)
+        assertEquals(R.string.presence_status_away, awayActive.accessibilityStateRes)
+
+        val busyActive = mapWidgetAwayToggle(
+            mapWidgetPresentation(SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.BUSY)),
+        )
+        assertTrue(busyActive.isActive)
+        assertEquals(R.string.presence_status_busy, busyActive.labelRes)
+        assertEquals(R.string.qs_tile_busy_label, busyActive.accessibilityPrefixRes)
+    }
+
+    @Test
+    fun `performWidgetVoiceMuteToggle toggles live voice, syncs store and tiles, and gates offline or voice-off`() {
+        val context = StubContext()
+        val widgetSnapshots = mutableListOf<SessionPresenceSnapshot>()
+        val tileSnapshots = mutableListOf<SessionPresenceSnapshot>()
+        var manualRefreshes = 0
+        SessionPresenceStore.widgetRefreshDispatcher = { _, snap -> widgetSnapshots += snap }
+        SessionPresenceStore.tileRefreshDispatcher = { _, snap -> tileSnapshots += snap }
+        ViewerService.isRunning = true
+
+        // Connected with active unmuted voice -> toggles to muted and publishes immediately.
+        val liveVoice = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            unreadImCount = 3,
+            voiceActive = true,
+            voiceMuted = false,
+            presenceStatus = PresenceStatus.ONLINE,
+        )
+        assertTrue(SessionPresenceStore.publish(context, liveVoice, forceImmediate = true))
+        var hostMuted = false
+        var toggleCalls = 0
+        assertTrue(
+            performWidgetVoiceMuteToggle(
+                context = context,
+                isServiceRunning = true,
+                hostAvailable = true,
+                isSessionConnected = true,
+                onToggleVoiceMute = {
+                    toggleCalls++
+                    hostMuted = !hostMuted
+                },
+                readMutedAfterToggle = { hostMuted },
+                onRefreshWidget = { manualRefreshes++ },
+            ),
+        )
+        assertEquals(1, toggleCalls)
+        assertTrue(SessionPresenceStore.snapshot.value.voiceMuted)
+        assertTrue(widgetSnapshots.last().voiceMuted)
+        assertTrue(tileSnapshots.last().voiceMuted)
+
+        // Connected with voice off -> no-ops on host and leaves snapshot unchanged.
+        val voiceOff = liveVoice.copy(voiceActive = false, voiceMuted = false)
+        assertTrue(SessionPresenceStore.publish(context, voiceOff, forceImmediate = true))
+        val snapshotsBeforeVoiceOff = widgetSnapshots.size
+        assertFalse(
+            performWidgetVoiceMuteToggle(
+                context = context,
+                isServiceRunning = true,
+                hostAvailable = true,
+                isSessionConnected = true,
+                onToggleVoiceMute = { toggleCalls++ },
+                readMutedAfterToggle = { true },
+                onRefreshWidget = { manualRefreshes++ },
+            ),
+        )
+        assertEquals(1, toggleCalls)
+        assertEquals(snapshotsBeforeVoiceOff, widgetSnapshots.size)
+        assertEquals(1, manualRefreshes)
+
+        // Offline (service not running) -> no-ops on host.
+        ViewerService.isRunning = false
+        assertFalse(
+            performWidgetVoiceMuteToggle(
+                context = context,
+                isServiceRunning = false,
+                hostAvailable = true,
+                isSessionConnected = false,
+                onToggleVoiceMute = { toggleCalls++ },
+                readMutedAfterToggle = { true },
+                onRefreshWidget = { manualRefreshes++ },
+            ),
+        )
+        assertEquals(1, toggleCalls)
+    }
+
+    @Test
+    fun `performWidgetAwayToggle toggles Online, Away, and Busy and publishes to widget and tiles`() {
+        val context = StubContext()
+        val widgetSnapshots = mutableListOf<SessionPresenceSnapshot>()
+        val tileSnapshots = mutableListOf<SessionPresenceSnapshot>()
+        SessionPresenceStore.widgetRefreshDispatcher = { _, snap -> widgetSnapshots += snap }
+        SessionPresenceStore.tileRefreshDispatcher = { _, snap -> tileSnapshots += snap }
+        ViewerService.isRunning = true
+
+        val online = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            unreadImCount = 3,
+            presenceStatus = PresenceStatus.ONLINE,
+        )
+        assertTrue(SessionPresenceStore.publish(context, online, forceImmediate = true))
+        val setStatuses = mutableListOf<PresenceStatus>()
+
+        // Online -> Away.
+        assertEquals(
+            PresenceStatus.AWAY,
+            performWidgetAwayToggle(
+                context = context,
+                isServiceRunning = true,
+                hostAvailable = true,
+                isSessionConnected = true,
+                onSetPresenceStatus = { setStatuses += it },
+                onRefreshWidget = {},
+            ),
+        )
+        assertEquals(PresenceStatus.AWAY, SessionPresenceStore.snapshot.value.presenceStatus)
+        assertEquals(PresenceStatus.AWAY, widgetSnapshots.last().presenceStatus)
+        assertEquals(PresenceStatus.AWAY, tileSnapshots.last().presenceStatus)
+
+        // Away -> Online.
+        assertEquals(
+            PresenceStatus.ONLINE,
+            performWidgetAwayToggle(
+                context = context,
+                isServiceRunning = true,
+                hostAvailable = true,
+                isSessionConnected = true,
+                onSetPresenceStatus = { setStatuses += it },
+                onRefreshWidget = {},
+            ),
+        )
+        assertEquals(PresenceStatus.ONLINE, SessionPresenceStore.snapshot.value.presenceStatus)
+
+        // Busy -> Online.
+        assertTrue(SessionPresenceStore.publish(context, online.copy(presenceStatus = PresenceStatus.BUSY), forceImmediate = true))
+        assertEquals(
+            PresenceStatus.ONLINE,
+            performWidgetAwayToggle(
+                context = context,
+                isServiceRunning = true,
+                hostAvailable = true,
+                isSessionConnected = true,
+                onSetPresenceStatus = { setStatuses += it },
+                onRefreshWidget = {},
+            ),
+        )
+        assertEquals(listOf(PresenceStatus.AWAY, PresenceStatus.ONLINE, PresenceStatus.ONLINE), setStatuses)
+    }
+
+    @Test
+    fun `widget toggle callbacks no-op on host and publish OFFLINE when host is missing or session is reconnecting`() {
+        val context = StubContext()
+        val widgetSnapshots = mutableListOf<SessionPresenceSnapshot>()
+        val tileSnapshots = mutableListOf<SessionPresenceSnapshot>()
+        SessionPresenceStore.widgetRefreshDispatcher = { _, snap -> widgetSnapshots += snap }
+        SessionPresenceStore.tileRefreshDispatcher = { _, snap -> tileSnapshots += snap }
+        ViewerService.isRunning = true
+
+        val staleConnected = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            voiceActive = true,
+            voiceMuted = false,
+            presenceStatus = PresenceStatus.ONLINE,
+        )
+
+        // Missing host with stale connected snapshot -> voice toggle no-ops and resets to OFFLINE.
+        assertTrue(SessionPresenceStore.publish(context, staleConnected, forceImmediate = true))
+        var hostCalls = 0
+        assertFalse(
+            performWidgetVoiceMuteToggle(
+                context = context,
+                isServiceRunning = true,
+                hostAvailable = false,
+                isSessionConnected = false,
+                onToggleVoiceMute = { hostCalls++ },
+                readMutedAfterToggle = { true },
+                onRefreshWidget = {},
+            ),
+        )
+        assertEquals(0, hostCalls)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.snapshot.value)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, widgetSnapshots.last())
+        assertEquals(SessionPresenceSnapshot.OFFLINE, tileSnapshots.last())
+
+        // Reconnecting (live session not CONNECTED) with stale connected snapshot -> Away toggle no-ops and resets to OFFLINE.
+        assertTrue(SessionPresenceStore.publish(context, staleConnected, forceImmediate = true))
+        assertNull(
+            performWidgetAwayToggle(
+                context = context,
+                isServiceRunning = true,
+                hostAvailable = true,
+                isSessionConnected = false,
+                onSetPresenceStatus = { hostCalls++ },
+                onRefreshWidget = {},
+            ),
+        )
+        assertEquals(0, hostCalls)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, SessionPresenceStore.snapshot.value)
+        assertEquals(SessionPresenceSnapshot.OFFLINE, widgetSnapshots.last())
+        assertEquals(SessionPresenceSnapshot.OFFLINE, tileSnapshots.last())
     }
 
     @Test

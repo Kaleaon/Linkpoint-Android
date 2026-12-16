@@ -43,7 +43,7 @@ def parse_url_list(raw):
             urls.append(token)
     return urls
 
-DEFAULT_BIG_OAR = "https://www.outworldz.com/cgi/sculpt-save.plx?File=/Sculpts/cgi/files/OAR-Furniture_Vault(1X1).tgz"
+DEFAULT_BIG_OAR = "https://www.outworldz.com/Sculpts/cgi/files/OAR-Furniture_Vault(1X1).tgz"
 DEFAULT_BIG_OAR_SHA256 = "497ff7cba7e5e2db0e40195ab0a80e5488839948848e6a6f32c8f4e618643b88"
 BIG_OAR_FILENAME = "OAR-Furniture_Vault(1X1).tgz"
 BIG_OAR = os.environ.get("OPENSIM_BIG_OAR_URL", DEFAULT_BIG_OAR)
@@ -65,12 +65,27 @@ def resolve_big_oar_urls(big_oar=None, mirror_urls=None):
     return tuple(urls)
 
 BIG_OAR_URLS = resolve_big_oar_urls()
+DEFAULT_DOWNLOAD_MAX_TIME = 1800
+
+def _parse_positive_int_env(name, default):
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        sys.exit(f"invalid {name}: {raw!r} (must be a positive integer)")
+    if value <= 0:
+        sys.exit(f"invalid {name}: {raw!r} (must be a positive integer)")
+    return value
+
+DOWNLOAD_MAX_TIME = _parse_positive_int_env("OPENSIM_DOWNLOAD_MAX_TIME", DEFAULT_DOWNLOAD_MAX_TIME)
 CURL_DOWNLOAD_FLAGS = (
     "-fsSL",
     "--connect-timeout", "30",
     "--speed-limit", "102400",
     "--speed-time", "30",
-    "-m", "420",
+    "-m", str(DOWNLOAD_MAX_TIME),
     "--retry", "0",
 )
 LOGIN_PORT = int(os.environ.get("OPENSIM_LOGIN_PORT", "9002"))
@@ -138,13 +153,29 @@ def download(url, dest, expected_sha256):
     use_curl = bool(shutil.which("curl"))
     try:
         for candidate_url in url_list:
+            _remove_if_exists(tmp)
+            allow_resume = True
             for attempt in range(1, attempts_per_url + 1):
-                _remove_if_exists(tmp)
-                log("downloading", candidate_url)
+                resuming = use_curl and allow_resume and os.path.exists(tmp) and os.path.getsize(tmp) > 0
+                if not resuming:
+                    _remove_if_exists(tmp)
+                log("resuming" if resuming else "downloading", candidate_url)
                 if use_curl:
-                    rc = subprocess.call(["curl", *CURL_DOWNLOAD_FLAGS, "-o", tmp, candidate_url])
-                    if rc != 0:
+                    cmd = ["curl", *CURL_DOWNLOAD_FLAGS]
+                    if resuming:
+                        cmd.extend(["-C", "-"])
+                    cmd.extend(["-o", tmp, candidate_url])
+                    rc = subprocess.call(cmd)
+                    if rc == 33 and resuming:
+                        log(f"server rejected byte-range resume (curl exit 33), retrying from byte 0: {candidate_url}")
                         _remove_if_exists(tmp)
+                        allow_resume = False
+                        cmd = ["curl", *CURL_DOWNLOAD_FLAGS, "-o", tmp, candidate_url]
+                        rc = subprocess.call(cmd)
+                    if rc != 0:
+                        if rc == 33:
+                            _remove_if_exists(tmp)
+                            allow_resume = False
                         err = f"download failed (curl exit {rc}): {candidate_url}"
                         log(err)
                         errors.append(err)
@@ -170,6 +201,7 @@ def download(url, dest, expected_sha256):
                 os.replace(tmp, dest)
                 _remove_if_exists(dest + ".ids")
                 return dest
+        _remove_if_exists(tmp)
     except BaseException:
         _remove_if_exists(tmp)
         raise

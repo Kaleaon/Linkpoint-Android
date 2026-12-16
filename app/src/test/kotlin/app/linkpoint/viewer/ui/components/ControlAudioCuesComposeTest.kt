@@ -933,7 +933,7 @@ class ControlAudioCuesComposeTest {
     }
 
     @Test
-    fun macAquaTrafficLightsEmitButtonTapOnStandalonePanelAndRespectPlayCloseSound() {
+    fun macAquaPanelUsesSingleCloseButtonAndRespectsPlayCloseSound() {
         val captured = mutableListOf<UiInteractionSound>()
         var standaloneClosed = false
         var silentClosed = false
@@ -959,16 +959,19 @@ class ControlAudioCuesComposeTest {
             }
         }
 
-        val _ = composeRule.onNodeWithContentDescription("Close window").performClick()
+        // Traffic lights are purely decorative and must not expose a duplicate "Close window" node.
+        composeRule.onNodeWithContentDescription("Close window").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
         composeRule.waitForIdle()
         assertTrue(standaloneClosed)
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
 
-        // Verify playCloseSound = false suppresses BUTTON_TAP on MacAquaTrafficLights.
+        // Verify playCloseSound = false suppresses BUTTON_TAP on the sole ToolPanelCloseButton.
         captured.clear()
         playCloseSound = false
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithContentDescription("Close window").performClick()
+        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
         composeRule.waitForIdle()
         assertTrue(silentClosed)
         assertEquals(emptyList<UiInteractionSound>(), captured)
