@@ -332,6 +332,13 @@ class SharedHudControlCoordinator(
 
     // ---- ViewportTouchController HUD callbacks -------------------------------------------------
 
+    fun hitsVisibleHud(x: Float, y: Float, viewWidth: Int, viewHeight: Int): Boolean {
+        if (isStereoPreviewEnabled() || visibleHudIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) {
+            return false
+        }
+        return pickAt(x, y, viewWidth, viewHeight) != null
+    }
+
     fun isHudEditActive(): Boolean = displayedHudId != null && hudEditLayoutMode
 
     fun onHudPinch(ratio: Float) {

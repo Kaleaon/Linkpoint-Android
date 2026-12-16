@@ -121,6 +121,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -131,6 +132,7 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -472,8 +474,26 @@ fun LoginScreen(host: ViewerHost) {
         }
     }
 
+    val performUiAudio = rememberUiAudioPerformer()
+    var lastAuditedStartupOverlay by rememberSaveable { mutableStateOf(startupOverlay) }
+    var skipNextStartupOverlayOpenCue by remember { mutableStateOf(false) }
+    LaunchedEffect(startupOverlay) {
+        if (startupOverlay != lastAuditedStartupOverlay) {
+            lastAuditedStartupOverlay = startupOverlay
+            if (startupOverlay != StartupOverlay.NONE) {
+                if (skipNextStartupOverlayOpenCue) {
+                    skipNextStartupOverlayOpenCue = false
+                } else {
+                    performUiAudio(UiInteractionSound.DRAWER_OPEN)
+                }
+            } else {
+                skipNextStartupOverlayOpenCue = false
+            }
+        }
+    }
+
     val navigateStartupOverlayBack: () -> Unit = {
-        startupOverlay = when (startupOverlay) {
+        val nextOverlay = when (startupOverlay) {
             StartupOverlay.DIAGNOSTICS -> {
                 when {
                     openedDiagnosticsDirectly -> {
@@ -505,6 +525,13 @@ fun LoginScreen(host: ViewerHost) {
 
             StartupOverlay.NONE -> StartupOverlay.NONE
         }
+        if (nextOverlay != startupOverlay) {
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            if (nextOverlay != StartupOverlay.NONE) {
+                skipNextStartupOverlayOpenCue = true
+            }
+            startupOverlay = nextOverlay
+        }
     }
 
     if (startupOverlay != StartupOverlay.NONE) {
@@ -535,6 +562,7 @@ fun LoginScreen(host: ViewerHost) {
                 ) {
                     ThemedIconButton(
                         onClick = navigateStartupOverlayBack,
+                        playInteractionSound = false,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("startup_settings_back"),
@@ -1023,6 +1051,116 @@ fun LoginScreen(host: ViewerHost) {
                             fontWeight = FontWeight.Bold,
                             color = look.headerForeground,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+
+                LoginHeaderStyle.DOCK_PILL -> {
+                    Surface(
+                        shape = look.badgeShape,
+                        color = look.headerBackground,
+                        border = BorderStroke(1.dp, look.headerDividerColor),
+                        modifier = Modifier.testTag("login_header_polished"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(cs.primary),
+                            )
+                            Text(
+                                text = "${layout.name} · ${stringResource(R.string.shell_login_tab_sign_in)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = look.headerForeground,
+                            )
+                        }
+                    }
+                }
+
+                LoginHeaderStyle.COMPACT_STRIP -> {
+                    Surface(
+                        shape = look.cardShape,
+                        color = look.headerBackground,
+                        border = BorderStroke(1.dp, look.headerDividerColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_header_compact"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = layout.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = look.headerForeground,
+                            )
+                            Text(
+                                text = stringResource(R.string.shell_login_tab_sign_in),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.primary,
+                            )
+                        }
+                    }
+                }
+
+                LoginHeaderStyle.ART_DECO_RULE -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_header_artdeco"),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        HorizontalDivider(thickness = 1.dp, color = cs.primary)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = layout.name.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.primary,
+                            )
+                            Text(
+                                text = stringResource(R.string.shell_login_tab_sign_in).uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        HorizontalDivider(thickness = 0.5.dp, color = look.headerDividerColor)
+                    }
+                }
+
+                LoginHeaderStyle.METRO_PIVOT -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_header_metro"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .background(cs.primary),
+                        )
+                        Text(
+                            text = stringResource(R.string.shell_login_tab_sign_in),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.primary,
                         )
                     }
                 }

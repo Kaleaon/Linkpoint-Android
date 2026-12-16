@@ -52,6 +52,7 @@ class LitShaderContractTest {
         "prim_lit_mask",
         "prim_lit_blend",
         "prim",
+        "prim_mask",
         "prim_blend",
     )
 

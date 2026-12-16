@@ -216,6 +216,7 @@ fun LinkpointApp(host: ViewerHost) {
             glassEffectsEnabled = uiEffects.glassEffectsEnabled,
             decorativeMotionAllowed = uiEffects.decorativeAnimationsEnabled,
             largeTypeEnabled = largeTypeEnabled,
+            uiEffectsState = uiEffects,
         ) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by host.session.state.collectAsState()
@@ -574,6 +575,10 @@ private fun Main(
                         returnDestination = NavDestination.WORLD
                         host.requestAppNavigation(moreScreen = moreScreen)
                         destination = NavDestination.MORE
+                    },
+                    onOpenWorldMap = {
+                        returnDestination = NavDestination.WORLD
+                        destination = NavDestination.MAP
                     },
                     isSplitCockpitDocked = isSplitCockpitDocked,
                     onOpenDockedPane = { pane ->
@@ -1233,7 +1238,7 @@ private fun Main(
             )
         }
         val showPlacesDrawer by host.placesDrawerOpen.collectAsState()
-        if (showPlacesDrawer) {
+        if (shouldShowRootPlacesDrawerOverlay(placesDrawerOpen = showPlacesDrawer, destination = destination)) {
             PlacesDrawer(
                 host = host,
                 onDismiss = host::closePlacesDrawer,
@@ -4449,6 +4454,16 @@ internal fun shouldShowRootAutoPilotChip(
     destination != NavDestination.WORLD &&
     destination != NavDestination.RADAR &&
     destination != NavDestination.FRIENDS
+
+/**
+ * Global outer-shell [PlacesDrawer] modal overlay is suppressed on [NavDestination.WORLD] where
+ * [WorldScreen] hosts [PlacesDrawer] non-modally inside `world_docked_tool_host`, while remaining
+ * active as a modal fallback on non-World destinations (MAP, MORE, etc.).
+ */
+internal fun shouldShowRootPlacesDrawerOverlay(
+    placesDrawerOpen: Boolean,
+    destination: NavDestination,
+): Boolean = placesDrawerOpen && destination != NavDestination.WORLD
 
 /**
  * Determines whether `worldViewport` should remain composed in `Root`.

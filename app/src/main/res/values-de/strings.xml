@@ -504,10 +504,16 @@
     <string name="inventory_share_picker_folder_confirm_action">Ordner teilen</string>
     <string name="inventory_share_picker_folder_confirm_body">Ordner \"%1$s\" und dessen Inhalt an %2$s senden?</string>
     <string name="inventory_share_picker_folder_confirm_title">Ordner teilen?</string>
+    <string name="inventory_share_picker_folder_load_failed">Ordnerinhalt konnte nicht geladen werden. Bitte erneut versuchen.</string>
     <string name="inventory_share_picker_folder_share_cd">Ordner %1$s teilen</string>
     <string name="inventory_share_picker_invalid_recipient">Wählen Sie einen anderen Bewohner für Inventarangebote.</string>
+    <string name="inventory_share_picker_item_confirm_action">Objekt teilen</string>
+    <string name="inventory_share_picker_item_confirm_body">\"%1$s\" an %2$s senden?</string>
+    <string name="inventory_share_picker_item_confirm_title">Objekt teilen?</string>
+    <string name="inventory_share_picker_item_share_cd">Objekt %1$s teilen</string>
     <string name="inventory_share_picker_open_cd">Inventar mit %1$s teilen</string>
     <string name="inventory_share_picker_search_hint">Inventarobjekte oder Ordner durchsuchen…</string>
+    <string name="inventory_share_picker_sending">\"%1$s\" wird an %2$s gesendet…</string>
     <string name="inventory_share_picker_title">Mit %1$s teilen</string>
     <string name="inventory_share_search_placeholder">Freunde filtern oder in der Nähe…</string>
     <string name="inventory_share_subtree_load_failed">Nicht alle Unterordnerinhalte konnten geladen werden. Versuche es vor dem Teilen erneut.</string>
@@ -572,6 +578,9 @@
     <string name="my_environments_subtitle">Gespeicherte EEP-Himmel-, Wasser- und Tageszyklus-Assets aus dem Inventar anwenden</string>
     <string name="my_environments_title">Meine Umgebungen</string>
     <string name="my_environments_use_shared">Geteilte Umgebung verwenden</string>
+    <string name="notecard_action_open">Öffnen</string>
+    <string name="notecard_action_preview">Vorschau</string>
+    <string name="notecard_action_teleport">Teleportieren</string>
     <string name="notecard_asset_type_animation">Animation</string>
     <string name="notecard_asset_type_body_part">Körperteil</string>
     <string name="notecard_asset_type_calling_card">Visitenkarte</string>
@@ -588,6 +597,12 @@
     <string name="notecard_asset_type_settings">Einstellungen</string>
     <string name="notecard_asset_type_sound">Ton</string>
     <string name="notecard_asset_type_texture">Textur</string>
+    <string name="notecard_attach_picker_attach">Anhängen</string>
+    <string name="notecard_attach_picker_back_cd">Zum übergeordneten Ordner</string>
+    <string name="notecard_attach_picker_empty">Keine Objekte in diesem Ordner.</string>
+    <string name="notecard_attach_picker_no_matches">Keine passenden Objekte gefunden.</string>
+    <string name="notecard_attach_picker_search_label">Inventar durchsuchen</string>
+    <string name="notecard_attach_picker_title">Inventarobjekt anhängen</string>
     <string name="notecard_close_cd">Notizkarte schließen</string>
     <string name="notecard_copied_item">Kopiert</string>
     <string name="notecard_copy_all">Alle kopieren</string>
@@ -607,6 +622,7 @@
     <string name="notecard_copy_retry">Erneut versuchen</string>
     <string name="notecard_copy_unknown_error">Unbekannter Fehler</string>
     <string name="notecard_copying_item">Kopiere…</string>
+    <string name="notecard_editor_attach_item">Objekt anhängen</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="one">Enthält %1$d eingebettetes Element — bleibt beim Speichern erhalten.</item>
         <item quantity="other">Enthält %1$d eingebettete Elemente — bleiben beim Speichern erhalten.</item>
@@ -615,6 +631,8 @@
         <item quantity="one">Enthält %1$d eingebettetes Element — bleibt beim Speichern erhalten: %2$s</item>
         <item quantity="other">Enthält %1$d eingebettete Elemente — bleiben beim Speichern erhalten: %2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">Entfernen</string>
+    <string name="notecard_editor_remove_item_cd">%1$s entfernen</string>
     <string name="notecard_embedded_items_header">Eingebettete Elemente (%1$d)</string>
     <string name="notecard_embedded_slurls_header">Eingebettete SLurl-Ziele</string>
     <string name="notecard_empty_body">Diese Notizkarte ist leer.</string>

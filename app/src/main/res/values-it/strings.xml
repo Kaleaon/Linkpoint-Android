@@ -520,10 +520,16 @@
     <string name="inventory_share_picker_folder_confirm_action">Condividi cartella</string>
     <string name="inventory_share_picker_folder_confirm_body">Inviare la cartella \"%1$s\" e il suo contenuto a %2$s?</string>
     <string name="inventory_share_picker_folder_confirm_title">Condividere la cartella?</string>
+    <string name="inventory_share_picker_folder_load_failed">Impossibile caricare il contenuto della cartella. Riprova.</string>
     <string name="inventory_share_picker_folder_share_cd">Condividi cartella %1$s</string>
     <string name="inventory_share_picker_invalid_recipient">Scegli un altro residente per ricevere le offerte di inventario.</string>
+    <string name="inventory_share_picker_item_confirm_action">Condividi oggetto</string>
+    <string name="inventory_share_picker_item_confirm_body">Inviare \"%1$s\" a %2$s?</string>
+    <string name="inventory_share_picker_item_confirm_title">Condividere l\'oggetto?</string>
+    <string name="inventory_share_picker_item_share_cd">Condividi oggetto %1$s</string>
     <string name="inventory_share_picker_open_cd">Condividi inventario con %1$s</string>
     <string name="inventory_share_picker_search_hint">Cerca elementi o cartelle dell\'inventario…</string>
+    <string name="inventory_share_picker_sending">Invio di \"%1$s\" a %2$s…</string>
     <string name="inventory_share_picker_title">Condividi con %1$s</string>
     <string name="inventory_share_search_placeholder">Filtra amici o vicini…</string>
     <string name="inventory_share_subtree_load_failed">Impossibile caricare tutto il contenuto delle sottocartelle. Riprova prima di condividere.</string>
@@ -588,6 +594,9 @@
     <string name="my_environments_subtitle">Applica risorse EEP salvate di Cielo, Acqua e Ciclo giornaliero dall\'Inventario</string>
     <string name="my_environments_title">I miei ambienti</string>
     <string name="my_environments_use_shared">Usa ambiente condiviso</string>
+    <string name="notecard_action_open">Apri</string>
+    <string name="notecard_action_preview">Anteprima</string>
+    <string name="notecard_action_teleport">Teletrasporta</string>
     <string name="notecard_asset_type_animation">Animazione</string>
     <string name="notecard_asset_type_body_part">Parte del corpo</string>
     <string name="notecard_asset_type_calling_card">Biglietto da visita</string>
@@ -604,6 +613,12 @@
     <string name="notecard_asset_type_settings">Impostazioni</string>
     <string name="notecard_asset_type_sound">Suono</string>
     <string name="notecard_asset_type_texture">Trama</string>
+    <string name="notecard_attach_picker_attach">Allega</string>
+    <string name="notecard_attach_picker_back_cd">Vai alla cartella superiore</string>
+    <string name="notecard_attach_picker_empty">Nessun elemento in questa cartella.</string>
+    <string name="notecard_attach_picker_no_matches">Nessun elemento corrispondente trovato.</string>
+    <string name="notecard_attach_picker_search_label">Cerca nell\'inventario</string>
+    <string name="notecard_attach_picker_title">Allega elemento dell\'inventario</string>
     <string name="notecard_close_cd">Chiudi nota</string>
     <string name="notecard_copied_item">Copiato</string>
     <string name="notecard_copy_all">Copia tutto</string>
@@ -625,6 +640,7 @@
     <string name="notecard_copy_retry">Riprova</string>
     <string name="notecard_copy_unknown_error">Errore sconosciuto</string>
     <string name="notecard_copying_item">Copia in corso…</string>
+    <string name="notecard_editor_attach_item">Allega elemento</string>
     <plurals name="notecard_editor_preserved_items_count">
         <item quantity="one">Contiene %1$d elemento incorporato — conservato al salvataggio.</item>
         <item quantity="many">Contiene %1$d elementi incorporati — conservati al salvataggio.</item>
@@ -635,6 +651,8 @@
         <item quantity="many">Contiene %1$d elementi incorporati — conservati al salvataggio: %2$s</item>
         <item quantity="other">Contiene %1$d elementi incorporati — conservati al salvataggio: %2$s</item>
     </plurals>
+    <string name="notecard_editor_remove_item">Rimuovi</string>
+    <string name="notecard_editor_remove_item_cd">Rimuovi %1$s</string>
     <string name="notecard_embedded_items_header">Elementi incorporati (%1$d)</string>
     <string name="notecard_embedded_slurls_header">Destinazioni SLurl incorporate</string>
     <string name="notecard_empty_body">Questa nota è vuota.</string>

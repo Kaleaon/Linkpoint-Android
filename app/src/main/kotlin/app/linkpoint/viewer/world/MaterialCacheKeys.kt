@@ -122,7 +122,7 @@ internal data class LitMaterialKey(
     val baseTextureRequiresShaderSrgbDecode: Boolean = false,
     val emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
     val normalScale: Float = 1f,
-    val occlusionStrength: Float = 1f,
+    val occlusionStrength: Float = 0f,
     val emissiveStrength: Float = 1f,
     val legacySpecularMode: Boolean = false,
     val specColorR: Float = 1f,
