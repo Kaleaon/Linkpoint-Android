@@ -65,9 +65,11 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.isLocalGroupModerator
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.SlurlDestination
@@ -2649,6 +2651,7 @@ private fun GroupsChat(
                                 ) {
                                     LiveGroupRosterPanel(
                                         host = host,
+                                        groupId = gid,
                                         groupName = resolvedGroupName,
                                         lines = lines,
                                         mutedIds = mutedIds,
@@ -2680,6 +2683,7 @@ private fun GroupsChat(
                                 ) {
                                     LiveGroupRosterPanel(
                                         host = host,
+                                        groupId = gid,
                                         groupName = resolvedGroupName,
                                         lines = lines,
                                         mutedIds = mutedIds,
@@ -2777,6 +2781,7 @@ private fun GroupsChat(
 @Composable
 private fun LiveGroupRosterPanel(
     host: ViewerHost,
+    groupId: UUID,
     groupName: String,
     lines: List<GroupChatEntry>,
     mutedIds: Set<UUID>,
@@ -2785,6 +2790,23 @@ private fun LiveGroupRosterPanel(
     onToggleBlock: (UUID, String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scope = rememberCoroutineScope()
+    val fallbackError = stringResource(R.string.social_chat_group_roster_moderation_failed)
+    var pendingMuteOverrides by remember(groupId) { mutableStateOf<Map<UUID, Pair<Boolean, Boolean>>>(emptyMap()) }
+    var moderationError by remember(groupId) { mutableStateOf<String?>(null) }
+
+    val groups by host.session.groups.collectAsState()
+    val groupRosters by host.session.groupSessionRosters.collectAsState()
+    val liveRoster = remember(groupRosters, groupId) { groupRosters[groupId].orEmpty() }
+    val canModerate = remember(groupId, host.session.selfId, groups, liveRoster) {
+        isLocalGroupModerator(
+            groupId = groupId,
+            selfId = host.session.selfId,
+            groups = groups,
+            liveRoster = liveRoster,
+        )
+    }
+
     GroupRosterStateCollector(
         lines = lines,
         friendsFlow = host.session.friends,
@@ -2792,6 +2814,8 @@ private fun LiveGroupRosterPanel(
         contactsFlow = host.contacts,
         mutedIds = mutedIds,
         selfId = host.session.selfId,
+        liveParticipants = liveRoster,
+        knownNamesFlow = host.session.knownNames,
     ) { rosterParticipants ->
         GroupRosterPanel(
             groupName = groupName,
@@ -2799,6 +2823,26 @@ private fun LiveGroupRosterPanel(
             onClose = onClose,
             onOpenProfile = onOpenProfile,
             onToggleBlock = onToggleBlock,
+            canModerate = canModerate,
+            pendingMuteOverrides = pendingMuteOverrides,
+            moderationError = moderationError,
+            onDismissError = { moderationError = null },
+            onToggleGroupMute = { targetId, nextTextMuted, nextVoiceMuted ->
+                moderationError = null
+                pendingMuteOverrides = pendingMuteOverrides + (targetId to (nextTextMuted to nextVoiceMuted))
+                scope.launch {
+                    val result = host.session.setGroupParticipantMute(
+                        groupId = groupId,
+                        targetAgentId = targetId,
+                        muteText = nextTextMuted,
+                        muteVoice = nextVoiceMuted,
+                    )
+                    pendingMuteOverrides = pendingMuteOverrides - targetId
+                    if (!result.ok) {
+                        moderationError = result.errorMessage ?: fallbackError
+                    }
+                }
+            },
             modifier = modifier,
         )
     }
@@ -2813,13 +2857,16 @@ internal fun GroupRosterStateCollector(
     mutedIds: Set<UUID>,
     selfId: UUID?,
     onComposed: (() -> Unit)? = null,
+    liveParticipants: Map<UUID, GroupSessionParticipant> = emptyMap(),
+    knownNamesFlow: StateFlow<Map<UUID, String>>? = null,
     content: @Composable (List<GroupRosterParticipant>) -> Unit,
 ) {
     onComposed?.invoke()
     val friends by friendsFlow.collectAsState()
     val nearby by nearbyFlow.collectAsState()
     val contacts by contactsFlow.collectAsState()
-    val rosterParticipants = remember(lines, friends, nearby, contacts, mutedIds, selfId) {
+    val knownNames = knownNamesFlow?.collectAsState()?.value.orEmpty()
+    val rosterParticipants = remember(lines, friends, nearby, contacts, mutedIds, selfId, liveParticipants, knownNames) {
         buildGroupRosterParticipants(
             lines = lines,
             friends = friends,
@@ -2827,6 +2874,8 @@ internal fun GroupRosterStateCollector(
             contacts = contacts,
             mutedIds = mutedIds,
             selfId = selfId,
+            liveParticipants = liveParticipants,
+            knownNames = knownNames,
         )
     }
     content(rosterParticipants)

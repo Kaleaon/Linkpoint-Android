@@ -173,6 +173,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
@@ -253,6 +254,7 @@ import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
+import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldStats
@@ -267,10 +269,36 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+internal const val SHARED_RENDER_PROBE_TIMEOUT_MS: Long = 350L
+
+/**
+ * Awaits [ViewerHost.renderBackendProbeJob] on [Dispatchers.Default] up to [timeoutMs] so
+ * [WorldScreen] reuses the shared GLES/Vulkan/EGL probe result (and any runtime `DeviceTier`
+ * reclassification) without running duplicate GPU probes or blocking the main thread.
+ */
+internal suspend fun awaitSharedRenderBackendProbe(
+    probeJob: Job?,
+    statusProvider: () -> RenderBackendStatus,
+    timeoutMs: Long = SHARED_RENDER_PROBE_TIMEOUT_MS,
+): Triple<Int, Int, VulkanCapabilityInfo> = withContext(Dispatchers.Default) {
+    if (probeJob != null && !probeJob.isCompleted) {
+        val _ = withTimeoutOrNull(timeoutMs.coerceAtLeast(0L)) {
+            probeJob.join()
+        }
+    }
+    val sharedStatus = statusProvider()
+    Triple(
+        sharedStatus.detectedGlesMajor,
+        sharedStatus.detectedGlesMinor,
+        sharedStatus.vulkanCapability,
+    )
+}
 
 internal enum class WorldToolPresentationMode {
     NONE,
@@ -390,11 +418,10 @@ fun WorldScreen(
             if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
                 NativeGraphicsLoader.ensureInitialized(host.bugReporter)
             }
-            val (glesMajor, glesMinor, vulkanCapability) = withContext(Dispatchers.Default) {
-                val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
-                val capability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
-                Triple(major, minor, capability)
-            }
+            val (glesMajor, glesMinor, vulkanCapability) = awaitSharedRenderBackendProbe(
+                probeJob = host.renderBackendProbeJob,
+                statusProvider = { host.renderBackendStatus.value },
+            )
             val preFlight = RenderBackendProbe.evaluatePreFlight(
                 requested = renderEngineBackend,
                 glesMajor = glesMajor,
@@ -427,6 +454,9 @@ fun WorldScreen(
                     filamentApiPreference = filamentGraphicsApi,
                     memoryBudgetProfile = host.memoryBudgetProfile,
                     deviceTier = host.deviceTier,
+                    detectedGlesMajor = glesMajor,
+                    detectedGlesMinor = glesMinor,
+                    detectedVulkanCapability = vulkanCapability,
                 ).also { (engine, _) ->
                     engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
                         host.soundController.updateCameraPose(eye, center, avatarPos)
@@ -555,6 +585,8 @@ fun WorldScreen(
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     // Synchronize graphics & power-user settings into the active WorldRenderEngine (including across swaps).
+    val deviceTier by host.deviceTierState.collectAsState()
+    LaunchedEffect(renderer, deviceTier) { renderer.updateDeviceTier(deviceTier) }
     val skyIbl by host.dynamicSkyIbl.collectAsState()
     LaunchedEffect(renderer, skyIbl) { renderer.dynamicSkyIbl = skyIbl }
     val shadowDetail by host.shadowDetail.collectAsState()
@@ -722,7 +754,7 @@ fun WorldScreen(
     var selectedPick by remember { mutableStateOf<PickHit?>(null) }
     var selectedPickPresentation by remember { mutableStateOf(WorldPickPresentation.ACTION_SHEET) }
     var radialProfileTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
-    var sharedMediaTarget by remember { mutableStateOf<Pair<PickHit, Int>?>(null) }
+    var sharedMediaTarget by remember { mutableStateOf<SharedMediaTarget?>(null) }
     var quickBuyTarget by remember { mutableStateOf<PickHit?>(null) }
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
     var buildMultiSelectMode by remember { mutableStateOf(false) }
@@ -733,7 +765,7 @@ fun WorldScreen(
         buildStudioTarget?.first?.obj?.localId?.let { ids += it }
         ids += buildMultiSelectedIds
         quickBuyTarget?.obj?.localId?.let { ids += it }
-        sharedMediaTarget?.first?.obj?.localId?.let { ids += it }
+        sharedMediaTarget?.hit?.obj?.localId?.let { ids += it }
         renderer.selectedLocalIds = ids
     }
     var quickTouchBanner by remember { mutableStateOf<Pair<PickHit, String>?>(null) }
@@ -786,10 +818,23 @@ fun WorldScreen(
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
     var captureStatus by remember { mutableStateOf<String?>(null) }
+    val deviceTier by host.deviceTierState.collectAsState()
     var selectedSnapshotFormat by rememberSaveable { mutableStateOf(SnapshotFormat.JPEG) }
     var selectedSnapshotResolution by rememberSaveable { mutableStateOf(SnapshotResolution.NATIVE) }
     var phototoolsCaptureMode by rememberSaveable { mutableStateOf(PhototoolsCaptureMode.PHOTO) }
-    var selectedVideoResolution by rememberSaveable { mutableStateOf(VideoResolution.HD_720P) }
+    var selectedVideoResolution by rememberSaveable {
+        mutableStateOf(VideoResolution.defaultForTier(deviceTier))
+    }
+    LaunchedEffect(deviceTier) {
+        val clampedSnapshot = SnapshotCapture.clampResolutionForTier(selectedSnapshotResolution, deviceTier)
+        if (clampedSnapshot != selectedSnapshotResolution) {
+            selectedSnapshotResolution = clampedSnapshot
+        }
+        val clampedVideo = VideoResolution.clampForTier(selectedVideoResolution, deviceTier)
+        if (clampedVideo != selectedVideoResolution) {
+            selectedVideoResolution = clampedVideo
+        }
+    }
     val videoRecordingState by renderer.videoRecordingState.collectAsState()
     var lastHandledVideoClipUri by remember { mutableStateOf<String?>(null) }
     var lastObservedVideoState by remember { mutableStateOf(VideoRecordingState.IDLE) }
@@ -1214,7 +1259,7 @@ fun WorldScreen(
                     selectedPick = null
                     quickBuyTarget = null
                     activeTool = ActiveWorldTool.NONE
-                    sharedMediaTarget = hit to firstClickMedia.faceIndex
+                    sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = firstClickMedia.faceIndex)
                 } else {
                     val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
                     val label = props?.name?.takeIf { it.isNotBlank() }
@@ -1296,7 +1341,7 @@ fun WorldScreen(
                                 selectedPick = null
                                 quickBuyTarget = null
                                 activeTool = ActiveWorldTool.NONE
-                                sharedMediaTarget = hit to resolvedMedia.faceIndex
+                                sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = resolvedMedia.faceIndex)
                                 null
                             } else {
                                 val safeUrl = validatedExternalParcelMediaUrl(
@@ -1359,6 +1404,21 @@ fun WorldScreen(
                 quickTouchBanner = null
                 openPick(hit)
             }
+        }
+        renderer.onHudMediaPick = { hit ->
+            val targetId = hit.fullId ?: hit.obj.fullId
+            host.session.requestObjectProperties(hit.obj.localId, targetId)
+            quickTouchBanner = null
+            selectedPick = null
+            quickBuyTarget = null
+            hudMenuOpen = false
+            hudEditLayoutMode = false
+            activeTool = ActiveWorldTool.NONE
+            sharedMediaTarget = SharedMediaTarget(
+                hit = hit,
+                faceIndex = hit.faceIndex,
+                isHud = true,
+            )
         }
         renderer.onDiagnosticPick = { hits ->
             LinkpointHaptics.perform(
@@ -1667,6 +1727,7 @@ fun WorldScreen(
             renderer.diagnosticPickMode = false
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
+            renderer.onHudMediaPick = null
             renderer.destroy()
             if (engineHolder[0] === renderer) {
                 engineHolder[0] = null
@@ -2147,13 +2208,22 @@ fun WorldScreen(
         if (capturingPhoto) return
         val sv = surfaceViewRef ?: return
         val format = selectedSnapshotFormat
-        val resolution = selectedSnapshotResolution
+        val resolution = SnapshotCapture.clampResolutionForTier(selectedSnapshotResolution, deviceTier)
         val metadata = currentSnapshotMetadata()
         scope.launch {
             runPhototools2dSnapshot(
                 format = format,
                 resolution = resolution,
-                saveSnapshot = { fmt, res -> SnapshotCapture.save2dSnapshot(ctx, sv, fmt, res, metadata = metadata) },
+                saveSnapshot = { fmt, res ->
+                    SnapshotCapture.save2dSnapshot(
+                        context = ctx,
+                        surfaceView = sv,
+                        format = fmt,
+                        resolution = res,
+                        metadata = metadata,
+                        deviceTier = deviceTier,
+                    )
+                },
                 onCapturingChanged = { capturingPhoto = it },
                 onHaptic = performHaptic,
                 onStatus = { captureStatus = it },
@@ -2258,20 +2328,28 @@ fun WorldScreen(
             try {
                 // Allow the static scrim to compose before flipping the 6 cubemap camera directions (WCAG 2.3.1).
                 delay(32)
+                val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
+                val faceSize = tierDefaults.panoramaFaceSizePx
+                val outWidth = tierDefaults.panoramaOutputWidth
+                val outHeight = tierDefaults.panoramaOutputHeight
                 val origin = renderer.currentEyePosition()
                 val poses = renderer.cameraRig.cubemapPoses(origin)
                 val captured = ArrayList<Bitmap>(6)
                 for (pose in poses) {
                     renderer.cubemapPoseOverride = pose
                     delay(80) // allow Filament to draw 2+ clean frames at this face pose
-                    val bmp = SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = 512, targetHeight = 512)
+                    val bmp = SnapshotCapture.captureSurfaceBitmap(sv, targetWidth = faceSize, targetHeight = faceSize)
                         ?: break
                     captured += bmp
                 }
                 renderer.cubemapPoseOverride = null
                 if (captured.size == 6) {
                     captureStatus = "Stitching 360° equirectangular JPEG…"
-                    val stitched = SnapshotCapture.stitch360PanoramaBitmap(captured.toTypedArray())
+                    val stitched = SnapshotCapture.stitch360PanoramaBitmap(
+                        faces = captured.toTypedArray(),
+                        outWidth = outWidth,
+                        outHeight = outHeight,
+                    )
                     if (stitched != null) {
                         val saved = SnapshotCapture.saveBitmapToDevice(
                             context = ctx,
@@ -3900,12 +3978,53 @@ fun WorldScreen(
                                                 if (displayedHud == null) hudEditLayoutMode = false
                                             },
                                         )
+                                        val hudMediaMatch = SharedMediaLogic.findFirstLinksetMediaFace(
+                                            scene = host.session.scene,
+                                            rootLocalId = option.localId,
+                                        )
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 12.dp, vertical = 2.dp),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
+                                            if (hudMediaMatch != null) {
+                                                ThemedButton(
+                                                    onClick = {
+                                                        performHaptic(HapticEffect.CHIP_TAP)
+                                                        val (mediaObj, faceIndex) = hudMediaMatch
+                                                        val targetId = mediaObj.fullId
+                                                        host.session.requestObjectProperties(mediaObj.localId, targetId)
+                                                        quickTouchBanner = null
+                                                        selectedPick = null
+                                                        quickBuyTarget = null
+                                                        hudEditLayoutMode = false
+                                                        activeTool = ActiveWorldTool.NONE
+                                                        hudMenuOpen = false
+                                                        sharedMediaTarget = SharedMediaTarget(
+                                                            hit = PickHit(
+                                                                obj = mediaObj,
+                                                                distance = 0f,
+                                                                worldPoint = Vec3.ZERO,
+                                                                localPoint = Vec3.ZERO,
+                                                                faceIndex = faceIndex,
+                                                                uv = Vec3(0.5f, 0.5f, 0f),
+                                                                isAvatar = false,
+                                                                fullId = targetId,
+                                                                st = Vec3(0.5f, 0.5f, 0f),
+                                                            ),
+                                                            faceIndex = faceIndex,
+                                                            isHud = true,
+                                                        )
+                                                    },
+                                                    modifier = Modifier
+                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                        .testTag("world_hud_media_${option.localId}"),
+                                                    variant = ThemedButtonVariant.TEXT,
+                                                ) {
+                                                    Text(stringResource(R.string.world_shared_media_chip_label))
+                                                }
+                                            }
                                             ThemedButton(
                                                 onClick = {
                                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -4091,7 +4210,7 @@ fun WorldScreen(
                                 },
                                 onOpenSharedMedia = { targetHit, faceIndex ->
                                     selectedPick = null
-                                    sharedMediaTarget = targetHit to faceIndex
+                                    sharedMediaTarget = SharedMediaTarget(hit = targetHit, faceIndex = faceIndex)
                                 },
                                 onDismiss = { selectedPick = null },
                                 modifier = Modifier.fillMaxWidth(),
@@ -4808,15 +4927,16 @@ fun WorldScreen(
                 }
 
                 if (!zenMode) {
-                    sharedMediaTarget?.let { (mediaHit, faceIndex) ->
+                    sharedMediaTarget?.let { target ->
                         SharedMediaSheet(
                             host = host,
-                            hit = mediaHit,
-                            initialFaceIndex = faceIndex,
+                            hit = target.hit,
+                            initialFaceIndex = target.faceIndex,
                             onFocusCamera = { pos ->
                                 renderer.cameraRig.focusOn(pos)
                             },
                             onDismiss = { sharedMediaTarget = null },
+                            isHud = target.isHud,
                         )
                     }
                     quickBuyTarget?.let { buyHit ->
@@ -6378,3 +6498,9 @@ internal fun DecoupledCameraResetPill(
             .testTag("world_cam_reset_pill"),
     )
 }
+
+private data class SharedMediaTarget(
+    val hit: PickHit,
+    val faceIndex: Int,
+    val isHud: Boolean = false,
+)

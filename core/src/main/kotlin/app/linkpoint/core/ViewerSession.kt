@@ -1189,6 +1189,10 @@ class ViewerSession(
 
     /** Lazily started group chat sessions currently active (bounded by [MAX_ACTIVE_GROUP_SESSIONS]). */
     val activeGroupSessions: StateFlow<Set<UUID>> = _activeGroupSessions
+    private val _groupSessionRosters = MutableStateFlow<Map<UUID, Map<UUID, GroupSessionParticipant>>>(emptyMap())
+
+    /** Live group chat session participants keyed by group UUID, populated from `ChatterBoxSessionAgentListUpdates`. */
+    val groupSessionRosters: StateFlow<Map<UUID, Map<UUID, GroupSessionParticipant>>> = _groupSessionRosters
     private val _conferenceSessions = MutableStateFlow<Map<UUID, ConferenceSession>>(emptyMap())
 
     /** Active ad-hoc conference sessions keyed by conference session UUID, isolated from formal [groups]. */
@@ -1333,6 +1337,11 @@ class ViewerSession(
     private val activeMuteXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingMuteXfer>()
     private val inFlightLibraryItemCopies = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val inFlightLibraryFolderCopies = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val outfitMutationMutex = kotlinx.coroutines.sync.Mutex()
+    private val _activeOutfitOperationFolderId = MutableStateFlow<UUID?>(null)
+
+    /** Folder ID of the currently executing outfit wear/remove operation, or `null` when idle. */
+    val activeOutfitOperationFolderId: StateFlow<UUID?> = _activeOutfitOperationFolderId
     private val nextXferId = AtomicLong(0x4D555445_00000001L)
 
     internal fun activeMuteXferCount(): Int = activeMuteXfers.size
@@ -1947,6 +1956,7 @@ class ViewerSession(
         materialEditInFlight = false
         inFlightLibraryItemCopies.clear()
         inFlightLibraryFolderCopies.clear()
+        _activeOutfitOperationFolderId.value = null
         resetPresenceState()
         updateInventoryState { _, index ->
             index.clear()
@@ -7752,41 +7762,120 @@ class ViewerSession(
         }
     }
 
+    private fun parseOptionalLlsdBoolean(raw: Any?): Boolean? = when (raw) {
+        is Boolean -> raw
+
+        is Number -> raw.toInt() != 0
+
+        is String -> when (raw.trim().lowercase()) {
+            "true", "1" -> true
+            "false", "0" -> false
+            else -> null
+        }
+
+        else -> null
+    }
+
     private fun handleChatterBoxAgentListUpdates(body: Map<String, Any?>) {
         val sid = body["session_id"] as? UUID ?: return
+        if (sid == Messages.NULL_UUID) return
         val updatesMap = body["agent_updates"].asLlsdMap() ?: return
-        if (sid !in _conferenceSessions.value) return
-        val entered = LinkedHashMap<UUID, String>()
-        val left = HashSet<UUID>()
-        val unknownIds = ArrayList<UUID>()
-        for ((key, rawInfo) in updatesMap) {
-            val aid = runCatching { UUID.fromString(key) }.getOrNull() ?: continue
-            if (aid == Messages.NULL_UUID) continue
-            val entry = rawInfo.asLlsdMap()
-            val transition = entry?.get("transition")?.toString()?.uppercase()
-            if (transition == "LEAVE") {
-                left.add(aid)
-            } else {
-                val explicitName = (entry?.get("name") ?: entry?.get("info").asLlsdMap()?.get("name"))
-                    ?.toString()?.takeIf { it.isNotBlank() }
-                val resolved = explicitName ?: resolveConferenceParticipantName(aid)
-                entered[aid] = resolved
-                if (resolved == "—") unknownIds.add(aid)
-            }
-        }
-        if (entered.isEmpty() && left.isEmpty()) return
-        _conferenceSessions.update { cur ->
-            val existing = cur[sid] ?: return@update cur
-            val updatedIds = (existing.participantIds - left) + entered.keys
-            val updatedNames = existing.participantNames.toMutableMap().apply {
-                for ((id, name) in entered) {
-                    if (name != "—" || !containsKey(id)) put(id, name)
+        if (sid in _conferenceSessions.value) {
+            val entered = LinkedHashMap<UUID, String>()
+            val left = HashSet<UUID>()
+            val unknownIds = ArrayList<UUID>()
+            for ((key, rawInfo) in updatesMap) {
+                val aid = runCatching { UUID.fromString(key) }.getOrNull() ?: continue
+                if (aid == Messages.NULL_UUID) continue
+                val entry = rawInfo.asLlsdMap()
+                val transition = entry?.get("transition")?.toString()?.uppercase()
+                if (transition == "LEAVE") {
+                    val _ = left.add(aid)
+                } else {
+                    val explicitName = (entry?.get("name") ?: entry?.get("info").asLlsdMap()?.get("name"))
+                        ?.toString()?.takeIf { it.isNotBlank() }
+                    val resolved = explicitName ?: resolveConferenceParticipantName(aid)
+                    entered[aid] = resolved
+                    if (resolved == "—") {
+                        val _ = unknownIds.add(aid)
+                    }
                 }
             }
-            cur + (sid to existing.copy(participantIds = updatedIds, participantNames = updatedNames))
+            if (entered.isEmpty() && left.isEmpty()) return
+            _conferenceSessions.update { cur ->
+                val existing = cur[sid] ?: return@update cur
+                val updatedIds = (existing.participantIds - left) + entered.keys
+                val updatedNames = existing.participantNames.toMutableMap().apply {
+                    for ((id, name) in entered) {
+                        if (name != "—" || !containsKey(id)) put(id, name)
+                    }
+                }
+                cur + (sid to existing.copy(participantIds = updatedIds, participantNames = updatedNames))
+            }
+            if (unknownIds.isNotEmpty() && _state.value == ConnectionState.CONNECTED) {
+                requestNames(unknownIds)
+            }
+            return
+        }
+
+        val isKnownGroup = sid in _activeGroupSessions.value ||
+            startedGroupSessions.containsKey(sid) ||
+            _groups.value.any { it.id == sid }
+        if (!isKnownGroup) return
+
+        val unknownIds = ArrayList<UUID>()
+        var changed = false
+        _groupSessionRosters.update { cur ->
+            val existingGroup = cur[sid].orEmpty()
+            val updatedGroup = LinkedHashMap<UUID, GroupSessionParticipant>(existingGroup)
+            for ((key, rawInfo) in updatesMap) {
+                val aid = runCatching { UUID.fromString(key) }.getOrNull() ?: continue
+                if (aid == Messages.NULL_UUID) continue
+                val entry = rawInfo.asLlsdMap()
+                val transition = entry?.get("transition")?.toString()?.uppercase()
+                if (transition == "LEAVE") {
+                    if (updatedGroup.remove(aid) != null) {
+                        changed = true
+                    }
+                } else {
+                    val existing = updatedGroup[aid]
+                    val info = entry?.get("info").asLlsdMap()
+                    val isModerator = parseOptionalLlsdBoolean(info?.get("is_moderator") ?: entry?.get("is_moderator"))
+                        ?: existing?.isModerator
+                        ?: false
+                    val mutesMap = (info?.get("mutes") ?: entry?.get("mutes")).asLlsdMap()
+                    val isTextMuted = parseOptionalLlsdBoolean(mutesMap?.get("text"))
+                        ?: existing?.isTextMuted
+                        ?: false
+                    val isVoiceMuted = parseOptionalLlsdBoolean(mutesMap?.get("voice"))
+                        ?: existing?.isVoiceMuted
+                        ?: false
+                    val explicitName = (entry?.get("name") ?: info?.get("name"))
+                        ?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                    val resolvedName = explicitName
+                        ?: existing?.name?.takeIf { it.isNotBlank() && it != "—" }
+                        ?: resolveConferenceParticipantName(aid)
+                    if (resolvedName == "—") {
+                        val _ = unknownIds.add(aid)
+                    }
+                    val nextParticipant = GroupSessionParticipant(
+                        agentId = aid,
+                        name = resolvedName,
+                        isModerator = isModerator,
+                        isTextMuted = isTextMuted,
+                        isVoiceMuted = isVoiceMuted,
+                    )
+                    if (existing != nextParticipant) {
+                        updatedGroup[aid] = nextParticipant
+                        changed = true
+                    }
+                }
+            }
+            if (!changed) return@update cur
+            cur + (sid to updatedGroup.toMap())
         }
         if (unknownIds.isNotEmpty() && _state.value == ConnectionState.CONNECTED) {
-            requestNames(unknownIds)
+            requestNames(unknownIds.distinct())
         }
     }
 
@@ -7811,7 +7900,8 @@ class ViewerSession(
                 _activeGroupSessions.value = groupSessionOrder.toSet()
             }
         }
-        startedGroupSessions.remove(sid)
+        val _ = startedGroupSessions.remove(sid)
+        _groupSessionRosters.update { cur -> if (sid in cur) cur - sid else cur }
     }
 
     private fun appendConferenceChatEntry(
@@ -7897,12 +7987,17 @@ class ViewerSession(
         capUrl: String,
         method: String,
         groupSessionId: UUID,
-        params: List<Any>? = null,
+        params: Any? = null,
     ): ChatSessionRequestResult {
         val requestMap = LinkedHashMap<String, Any>(3)
         requestMap["method"] = method
         requestMap["session-id"] = groupSessionId
-        if (!params.isNullOrEmpty()) requestMap["params"] = params
+        when (params) {
+            is List<*> -> if (params.isNotEmpty()) requestMap["params"] = params
+            is Map<*, *> -> if (params.isNotEmpty()) requestMap["params"] = params
+            null -> Unit
+            else -> requestMap["params"] = params
+        }
         val payload = Llsd.toXml(requestMap)
         return try {
             val r = http.post(capUrl, payload.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 15_000)
@@ -7914,6 +8009,80 @@ class ViewerSession(
         } catch (_: Exception) {
             ChatSessionRequestResult(ok = false)
         }
+    }
+
+    /**
+     * Evaluates whether the local resident currently has moderation authority for [groupId] via
+     * either the live `is_moderator` flag or [GroupPowers.SESSION_MODERATE].
+     */
+    fun isLocalGroupModerator(groupId: UUID): Boolean = app.linkpoint.core.model.isLocalGroupModerator(
+        groupId = groupId,
+        selfId = selfId,
+        groups = _groups.value,
+        liveRoster = _groupSessionRosters.value[groupId].orEmpty(),
+    )
+
+    /**
+     * Request a simulator-enforced group chat text and/or voice mute update for [targetAgentId]
+     * via `ChatSessionRequest` (`method = "mute update"`).
+     */
+    suspend fun setGroupParticipantMute(
+        groupId: UUID,
+        targetAgentId: UUID,
+        muteText: Boolean,
+        muteVoice: Boolean,
+    ): GroupModerationResult {
+        if (_state.value != ConnectionState.CONNECTED) {
+            return GroupModerationResult(ok = false, errorMessage = "Not connected to the grid.")
+        }
+        if (groupId == Messages.NULL_UUID || targetAgentId == Messages.NULL_UUID) {
+            return GroupModerationResult(ok = false, errorMessage = "Invalid group or participant.")
+        }
+        if (targetAgentId == agentIdBacking) {
+            return GroupModerationResult(ok = false, errorMessage = "You cannot group-mute yourself.")
+        }
+        val capUrl = _capabilities.value["ChatSessionRequest"]?.takeIf { it.isNotBlank() }
+            ?: return GroupModerationResult(
+                ok = false,
+                errorMessage = "Group moderation is unavailable on this region.",
+            )
+        val params = linkedMapOf<String, Any>(
+            "agent_id" to targetAgentId,
+            "mute_info" to linkedMapOf<String, Any>(
+                "text" to muteText,
+                "voice" to muteVoice,
+            ),
+        )
+        val res = postChatSessionRequest(capUrl, "mute update", groupId, params)
+        if (!res.ok) {
+            return GroupModerationResult(
+                ok = false,
+                errorMessage = "The simulator rejected the group mute update.",
+            )
+        }
+        val explicitError = res.body?.get("error")?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        val explicitSuccess = parseOptionalLlsdBoolean(res.body?.get("success"))
+        if (explicitError != null || explicitSuccess == false) {
+            return GroupModerationResult(
+                ok = false,
+                errorMessage = explicitError ?: "The simulator rejected the group mute update.",
+            )
+        }
+        _groupSessionRosters.update { cur ->
+            val groupMap = cur[groupId].orEmpty()
+            val existing = groupMap[targetAgentId]
+            val updatedParticipant = (
+                existing ?: GroupSessionParticipant(
+                    agentId = targetAgentId,
+                    name = resolveConferenceParticipantName(targetAgentId),
+                )
+                ).copy(
+                isTextMuted = muteText,
+                isVoiceMuted = muteVoice,
+            )
+            cur + (groupId to (groupMap + (targetAgentId to updatedParticipant)))
+        }
+        return GroupModerationResult(ok = true)
     }
 
     /**
@@ -14292,7 +14461,33 @@ class ViewerSession(
             return OutfitActionResult.Failed("Already copying \"$folderName\" to My Inventory…")
         }
         try {
-            return wearOutfitFolderResultInternal(folderId, replace, invBefore, cofId, isLibrarySourceFolder)
+            return outfitMutationMutex.withLock {
+                _activeOutfitOperationFolderId.value = folderId
+                try {
+                    if (!isConnectedForOutfitAction()) {
+                        _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                        return@withLock OutfitActionResult.NotConnected
+                    }
+                    val freshInvBefore = _inventory.value
+                    val freshCofId = freshInvBefore.currentOutfitFolderId()
+                    if (folderId == freshCofId || freshInvBefore.isCurrentOutfitFolder(folderId)) {
+                        val msg = "Current Outfit cannot be worn as an outfit folder."
+                        _notices.tryEmit(ViewerNotice.Error(msg))
+                        return@withLock OutfitActionResult.Failed(msg)
+                    }
+                    val freshTrashId = freshInvBefore.trashFolderId()
+                    if (freshInvBefore.folders[folderId]?.typeDefault == 14 ||
+                        (freshTrashId != null && freshInvBefore.isInSubtree(folderId, freshTrashId))
+                    ) {
+                        val msg = "Restore this folder from Trash before wearing it as an outfit."
+                        _notices.tryEmit(ViewerNotice.Error(msg))
+                        return@withLock OutfitActionResult.Failed(msg)
+                    }
+                    wearOutfitFolderResultInternal(folderId, replace, freshInvBefore, freshCofId, isLibrarySourceFolder)
+                } finally {
+                    _activeOutfitOperationFolderId.value = null
+                }
+            }
         } finally {
             if (isLibrarySourceFolder) {
                 val _ = inFlightLibraryFolderCopies.remove(folderId)
@@ -14957,6 +15152,21 @@ class ViewerSession(
      * outfit).
      */
     suspend fun removeOutfitFolderResult(folderId: UUID): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        return outfitMutationMutex.withLock {
+            _activeOutfitOperationFolderId.value = folderId
+            try {
+                removeOutfitFolderResultInternal(folderId)
+            } finally {
+                _activeOutfitOperationFolderId.value = null
+            }
+        }
+    }
+
+    private suspend fun removeOutfitFolderResultInternal(folderId: UUID): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
@@ -22961,6 +23171,7 @@ class ViewerSession(
         evicted?.let { oldId ->
             val _ = startedGroupSessions.remove(oldId)
             _groupChat.update { cur -> if (oldId in cur) cur - oldId else cur }
+            _groupSessionRosters.update { cur -> if (oldId in cur) cur - oldId else cur }
             recomputeChatUnreadState()
             circuit?.send(
                 Messages.instantMessage(
@@ -23092,7 +23303,8 @@ class ViewerSession(
             _activeGroupSessions.value = groupSessionOrder.toSet()
             removed
         }
-        startedGroupSessions.remove(groupId)
+        val _ = startedGroupSessions.remove(groupId)
+        _groupSessionRosters.update { cur -> if (groupId in cur) cur - groupId else cur }
         if (wasActive) {
             circuit!!.send(
                 Messages.instantMessage(
@@ -27200,6 +27412,7 @@ class ViewerSession(
         payPriceWaits.clear()
         _groupChat.value = emptyMap()
         _activeGroupSessions.value = emptySet()
+        _groupSessionRosters.value = emptyMap()
         _conferenceSessions.value = emptyMap()
         _conferenceChat.value = emptyMap()
         _groupNotices.value = emptyList()
