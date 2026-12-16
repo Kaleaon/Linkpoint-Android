@@ -430,6 +430,50 @@ class DeviceTierPrefsAndProbeTest {
     }
 
     @Test
+    fun `DeviceCapabilityProbe probeHardwareProfile avoids EGL probe on cold startup and reads warm cache`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val shadowAm = shadowOf(am)
+        val shadowPm = shadowOf(context.packageManager)
+
+        shadowAm.setIsLowRamDevice(false)
+        shadowAm.setMemoryClass(512)
+        shadowAm.setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 12L * DeviceTierThresholds.BYTES_PER_GIB })
+        shadowAm.setDeviceConfigurationInfo(ConfigurationInfo().apply { reqGlEsVersion = 0x00030002 })
+        shadowPm.setSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, true)
+
+        val appPrefs = Prefs(context)
+        try {
+            // Cold cache: no persisted GPU renderer. probeHardwareProfile(context) must keep allowEglProbe = false
+            // and never populate cachedGpuRenderer via EGL on startup.
+            appPrefs.cachedGpuRenderer = ""
+            appPrefs.cachedGpuRendererFingerprint = ""
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+
+            val coldProfile = DeviceCapabilityProbe.probeHardwareProfile(context)
+            assertEquals(3, coldProfile.glesMajor)
+            assertEquals(2, coldProfile.glesMinor)
+            assertEquals("", coldProfile.gpuRenderer)
+            assertEquals("", appPrefs.cachedGpuRenderer)
+            assertEquals(DeviceTier.HIGH_END, DeviceCapabilityProbe.probeDeviceTier(context))
+
+            // Warm cache: when a weak GPU renderer is already cached for this Build.FINGERPRINT,
+            // probeHardwareProfile(context) still reads it without touching EGL.
+            appPrefs.cachedGpuRenderer = "PowerVR Rogue GE8320"
+            appPrefs.cachedGpuRendererFingerprint = Build.FINGERPRINT.orEmpty().trim()
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+
+            val warmProfile = DeviceCapabilityProbe.probeHardwareProfile(context)
+            assertEquals("PowerVR Rogue GE8320", warmProfile.gpuRenderer)
+            assertEquals(DeviceTier.CONSTRAINED, DeviceCapabilityProbe.probeDeviceTier(context))
+        } finally {
+            appPrefs.cachedGpuRenderer = ""
+            appPrefs.cachedGpuRendererFingerprint = ""
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+        }
+    }
+
+    @Test
     fun `async weak GPU probe reclassifies 6 GiB device to CONSTRAINED and preserves user-persisted keys`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

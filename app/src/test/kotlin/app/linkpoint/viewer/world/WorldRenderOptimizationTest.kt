@@ -1850,6 +1850,11 @@ class WorldRenderOptimizationTest {
         assertEquals(350, low.maxDrawnObjects)
         assertEquals(64, low.vramBudgetMb)
         assertEquals(35_000, low.maxAvatarComplexity)
+        assertEquals(
+            "DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity must stay aligned with GraphicsPreset.LOW.maxAvatarComplexity",
+            low.maxAvatarComplexity,
+            DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity,
+        )
         assertEquals(0, low.shadowDetail)
         assertEquals(SsaoQuality.OFF, low.ssaoQuality)
         assertFalse(low.glowOn)
