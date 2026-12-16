@@ -496,7 +496,7 @@ class CapabilityAssetCacheTest {
                 diskReadThreads += Thread.currentThread().name
                 null
             }
-            disk.backgroundWriter = { _, _, _ ->
+            disk.backgroundWriter = { _, _, _, _ ->
                 diskWriteThreads += Thread.currentThread().name
                 false
             }

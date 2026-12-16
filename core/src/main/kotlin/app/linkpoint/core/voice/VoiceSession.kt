@@ -3,6 +3,7 @@
 package app.linkpoint.core.voice
 
 import app.linkpoint.core.BackgroundPowerProfile
+import app.linkpoint.core.net.HttpStatusException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -23,7 +24,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -208,13 +211,13 @@ class VoiceChannelSession(
         check(_state.value == VoiceSessionState.IDLE) { "Voice session is not idle" }
         if (availability is VoiceAvailability.Unavailable) {
             fail(availability.reason)
-            throw VoiceException(availability.reason)
+            throw VoiceException(availability.reason, VoiceFailureKind.PERMANENT)
         }
         isPrimary = primary
         _state.value = VoiceSessionState.CONNECTING
         try {
             val provisionUrl = caps()["ProvisionVoiceAccountRequest"]
-                ?: throw VoiceException("ProvisionVoiceAccountRequest cap not granted")
+                ?: throw VoiceException("ProvisionVoiceAccountRequest cap not granted", VoiceFailureKind.PERMANENT)
             val channelFields = LinkedHashMap<String, Any?>()
             isSpatial = spec is VoiceChannelSpec.Local
 
@@ -232,10 +235,13 @@ class VoiceChannelSession(
                             if (info.voiceServerType.isNotEmpty() &&
                                 info.voiceServerType != WEBRTC_VOICE_SERVER_TYPE
                             ) {
-                                throw VoiceException("Parcel voice server is ${info.voiceServerType}, not WebRTC")
+                                throw VoiceException(
+                                    "Parcel voice server is ${info.voiceServerType}, not WebRTC",
+                                    VoiceFailureKind.PERMANENT,
+                                )
                             }
                             if (info.channelUri.isEmpty()) {
-                                throw VoiceException("Voice is disabled on this parcel")
+                                throw VoiceException("Voice is disabled on this parcel", VoiceFailureKind.PERMANENT)
                             }
                             if (parcelId == null && info.parcelLocalId != 0) {
                                 parcelId = info.parcelLocalId
@@ -288,8 +294,15 @@ class VoiceChannelSession(
             val munged = SdpMunger.mungeSecondLifeOpusSdp(offer)
             pc.setLocalDescription(munged)
 
-            val answer = signaling.provision(provisionUrl, channelFields, munged)
-                ?: throw VoiceException("ProvisionVoiceAccountRequest failed")
+            val answer = when (val provisionResult = signaling.provisionResult(provisionUrl, channelFields, munged)) {
+                is VoiceSignaling.ProvisionResult.Success -> provisionResult.answer
+
+                is VoiceSignaling.ProvisionResult.Failure -> throw VoiceException(
+                    message = provisionResult.reason,
+                    kind = if (provisionResult.retryable) VoiceFailureKind.TRANSIENT else VoiceFailureKind.PERMANENT,
+                    httpStatus = provisionResult.httpCode,
+                )
+            }
             viewerSession = answer.viewerSession
             if (answer.iceServers.isNotEmpty()) {
                 onIceServersProvisioned(answer.iceServers)
@@ -313,10 +326,19 @@ class VoiceChannelSession(
             closePeer()
             throw e
         } catch (e: Exception) {
+            val kind = when {
+                e is HttpStatusException ->
+                    if (e.isPermanentClientError) VoiceFailureKind.PERMANENT else VoiceFailureKind.TRANSIENT
+
+                e is IOException || e is TimeoutException -> VoiceFailureKind.TRANSIENT
+
+                else -> VoiceFailureKind.PERMANENT
+            }
+            val status = (e as? HttpStatusException)?.status
             fail(e.message ?: "Voice failed")
             scope.cancel()
             closePeer()
-            throw VoiceException(e.message ?: "Voice failed")
+            throw VoiceException(e.message ?: "Voice failed", kind = kind, httpStatus = status, cause = e)
         }
     }
 

@@ -1571,6 +1571,143 @@ class MobileNetworkRecoveryTest {
         }
     }
 
+    @Test
+    fun cancellingManualRecoveryCallerDuringReconnectingProbeStillCompletesAndDisconnects(): Unit = runBlocking {
+        val sim = FakeSim("CancelledManualCallerSim")
+        val sc = scope()
+        val callerScope = scope()
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val recovery = ErrorRecoveryManager(monitor, sc)
+        val s =
+            ViewerSession(
+                http = noHttp,
+                scope = sc,
+                networkMonitor = monitor,
+                errorRecoveryManager = recovery,
+                reconnectProbeMs = 300L,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+        val notices = s.notices.recordIn(sc)
+        try {
+            s.connect(login(sim.socket.localPort, sim.agent))
+            assertEquals(ConnectionState.CONNECTED, s.state.value)
+            sim.close()
+
+            val manualCaller =
+                callerScope.launch {
+                    s.requestTransportRecovery(TransportRecoveryTrigger.MANUAL)
+                }
+            val _ =
+                s.state.awaitState(timeoutMs = 5_000, what = "RECONNECTING during second probe") {
+                    it == ConnectionState.RECONNECTING
+                }
+
+            // Cancel the external caller while the second probe is active; the session-owned worker
+            // must finish its bounded cycle and transition cleanly to DISCONNECTED.
+            manualCaller.cancelAndJoin()
+
+            val _ =
+                s.state.awaitState(timeoutMs = 5_000, what = "DISCONNECTED after cancelled caller") {
+                    it == ConnectionState.DISCONNECTED
+                }
+            val _ =
+                notices.awaitStateValue(timeoutMs = 5_000, what = "Disconnected notice") {
+                    it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                }
+            assertEquals(ConnectionState.DISCONNECTED, s.state.value)
+        } finally {
+            s.cancelConnection()
+            callerScope.cancel()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun explicitLogoutDuringActiveHandoverProbeCancelsRecoveryWorkerAndDisconnects(): Unit = runBlocking {
+        FakeSim("LogoutDuringHandoverSim").use { sim ->
+            val sc = scope()
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    reconnectProbeMs = 3_000L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                sim.silent = true
+
+                val handoverCaller = sc.launch { s.probeOrReconnectAfterHandover() }
+                val _ =
+                    s.state.awaitState(timeoutMs = 5_000, what = "RECONNECTING during handover probe") {
+                        it == ConnectionState.RECONNECTING
+                    }
+
+                // Explicit logout while the session-owned worker is probing must cancel the worker
+                // via teardown and transition cleanly to DISCONNECTED.
+                val logoutJob = sc.launch { s.logout() }
+                val _ =
+                    s.state.awaitState(timeoutMs = 3_000, what = "LOGGING_OUT state") {
+                        it == ConnectionState.LOGGING_OUT || it == ConnectionState.DISCONNECTED
+                    }
+                sim.silent = false
+                withTimeout(5_000) { logoutJob.join() }
+                withTimeout(5_000) { handoverCaller.join() }
+                assertEquals(ConnectionState.DISCONNECTED, s.state.value)
+            } finally {
+                s.cancelConnection()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun watchdogEscalatesOrphanedReconnectingStateWhenNoRecoveryWorkerIsActive(): Unit = runBlocking {
+        FakeSim("OrphanedReconnectingSim").use { sim ->
+            val sc = scope()
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    watchdogIntervalMs = 60L,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+
+                s.forceOrphanedReconnectingForTesting()
+                assertEquals(ConnectionState.RECONNECTING, s.state.value)
+
+                val _ =
+                    s.state.awaitState(timeoutMs = 5_000, what = "DISCONNECTED via watchdog safety net") {
+                        it == ConnectionState.DISCONNECTED
+                    }
+                val _ =
+                    notices.awaitStateValue(timeoutMs = 5_000, what = "Disconnected notice") {
+                        it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                    }
+                assertTrue(
+                    "Expected ORPHANED_RECONNECTING_ESCALATED telemetry",
+                    recovery.telemetryLogs.value.any { it.code == "ORPHANED_RECONNECTING_ESCALATED" },
+                )
+            } finally {
+                s.cancelConnection()
+                sc.cancel()
+            }
+        }
+    }
+
     private fun testVoiceEngine(): VoiceEngine = object : VoiceEngine {
         override fun createPeerConnection(iceServers: List<IceServerConfig>): VoicePeerConnection = object : VoicePeerConnection {
             override var listener: VoicePeerListener? = null

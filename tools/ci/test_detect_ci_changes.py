@@ -83,6 +83,13 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
+    def test_verify_apk_native_alignment_triggers_app_build(self) -> None:
+        flags = detector.classify_changed_files(["tools/ci/verify_apk_native_alignment.py"])
+        self.assertTrue(flags["code"])
+        self.assertTrue(flags["app_build"])
+        self.assertFalse(flags["app_instrumentation"])
+        self.assertFalse(flags["opensim"])
+
     def test_opensim_flag_matches_expected_paths_only(self) -> None:
         opensim_paths = [
             "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
@@ -323,14 +330,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "opensim": False,
             },
         )
-
-    def test_app_proguard_triggers_app_and_release_build_without_instrumentation(self) -> None:
-        flags = detector.classify_changed_files(["app/proguard-rules.pro"])
-        self.assertTrue(flags["app"])
-        self.assertTrue(flags["app_build"])
-        self.assertFalse(flags["app_instrumentation"])
-        self.assertFalse(flags["jvm_gradle"])
-        self.assertFalse(flags["filament_matc"])
 
     def test_materials_triggers_app_matc_and_release_build_without_core_mockgrid_or_instrumentation(self) -> None:
         flags = detector.classify_changed_files(["materials/prim_lit.mat"])

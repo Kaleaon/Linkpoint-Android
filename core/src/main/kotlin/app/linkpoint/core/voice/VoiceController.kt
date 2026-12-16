@@ -10,6 +10,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -431,32 +432,165 @@ class VoiceController(
             }
         }
         if (pending != null) {
-            iceRetryJob?.cancel()
-            iceRetryJob = scope.launch {
-                try {
-                    if (!isRecoveryGenerationCurrent(pending.spec, pending.regionGeneration, pending.sessionGeneration)) {
-                        return@launch
-                    }
-                    if (!isOnline()) {
-                        synchronized(offlineRecoveryLock) {
-                            if (pendingOfflineRecovery == null &&
-                                isRecoveryGenerationCurrent(pending.spec, pending.regionGeneration, pending.sessionGeneration)
-                            ) {
-                                pendingOfflineRecovery = pending
-                            }
-                        }
-                        return@launch
-                    }
-                    joinInternal(pending.spec, pending.primary, iceRetryAttempt = 0)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Failure state is mirrored from the retried session.
-                }
-            }
+            launchRecovery(
+                spec = pending.spec,
+                primary = pending.primary,
+                expectedRegionGeneration = pending.regionGeneration,
+                expectedSessionGeneration = pending.sessionGeneration,
+                requiredSession = null,
+                initialAttempt = 1,
+                immediateFirstAttempt = true,
+                resetBudgetOnFirstAttemptSuccess = true,
+            )
             return
         }
         session?.onNetworkHandover()
+    }
+
+    private fun parkPendingOfflineRecovery(
+        spec: VoiceChannelSpec,
+        primary: Boolean,
+        expectedRegionGeneration: Long,
+        expectedSessionGeneration: Long,
+        requiredSession: VoiceChannelSession? = null,
+    ) {
+        synchronized(offlineRecoveryLock) {
+            if (isRecoveryGenerationCurrent(spec, expectedRegionGeneration, expectedSessionGeneration) &&
+                (requiredSession == null || session === requiredSession)
+            ) {
+                pendingOfflineRecovery = PendingOfflineRecovery(
+                    spec = spec,
+                    primary = primary,
+                    regionGeneration = expectedRegionGeneration,
+                    sessionGeneration = expectedSessionGeneration,
+                )
+                _voiceContinuityActive.value = true
+            }
+        }
+    }
+
+    private fun terminateRecoveryContinuity(
+        spec: VoiceChannelSpec,
+        expectedRegionGeneration: Long,
+        expectedSessionGeneration: Long,
+    ) {
+        synchronized(offlineRecoveryLock) {
+            if (isRecoveryGenerationCurrent(spec, expectedRegionGeneration, expectedSessionGeneration)) {
+                pendingOfflineRecovery = null
+            }
+        }
+        synchronized(sessionStateLock) {
+            if (isRecoveryGenerationCurrent(spec, expectedRegionGeneration, expectedSessionGeneration)) {
+                _voiceContinuityActive.value = false
+            }
+        }
+    }
+
+    private fun launchRecovery(
+        spec: VoiceChannelSpec,
+        primary: Boolean,
+        expectedRegionGeneration: Long,
+        expectedSessionGeneration: Long,
+        requiredSession: VoiceChannelSession?,
+        initialAttempt: Int,
+        immediateFirstAttempt: Boolean,
+        resetBudgetOnFirstAttemptSuccess: Boolean,
+    ) {
+        val job: Job
+        synchronized(sessionStateLock) {
+            iceRetryJob?.cancel()
+            var jobRef: Job? = null
+            job = scope.launch(start = CoroutineStart.LAZY) {
+                var currentSessionGen = expectedSessionGeneration
+                var currentRequiredSession = requiredSession
+                var attempt = initialAttempt
+                var backoffStep = 0
+                try {
+                    while (attempt <= MAX_ICE_REPROVISION_ATTEMPTS) {
+                        val immediate = (attempt == initialAttempt) && immediateFirstAttempt
+                        val backoffMs = if (immediate) {
+                            0L
+                        } else {
+                            val delayMs = iceRetryBaseBackoffMs * (1L shl backoffStep.coerceAtMost(4))
+                            backoffStep++
+                            delayMs
+                        }
+                        if (backoffMs > 0L) {
+                            delay(backoffMs)
+                        }
+                        if (!isRecoveryGenerationCurrent(spec, expectedRegionGeneration, currentSessionGen) ||
+                            (currentRequiredSession != null && session !== currentRequiredSession)
+                        ) {
+                            return@launch
+                        }
+                        if (!isOnline()) {
+                            parkPendingOfflineRecovery(
+                                spec = spec,
+                                primary = primary,
+                                expectedRegionGeneration = expectedRegionGeneration,
+                                expectedSessionGeneration = currentSessionGen,
+                                requiredSession = currentRequiredSession,
+                            )
+                            return@launch
+                        }
+                        val joinAttemptBudget = if (attempt == initialAttempt && resetBudgetOnFirstAttemptSuccess) {
+                            0
+                        } else {
+                            attempt
+                        }
+                        try {
+                            joinInternal(
+                                spec = spec,
+                                primary = primary,
+                                iceRetryAttempt = joinAttemptBudget,
+                                isRecovery = true,
+                                expectedRecoveryRegionGeneration = expectedRegionGeneration,
+                                onSessionGenerationAssigned = { newSessionGen, newSession ->
+                                    currentSessionGen = newSessionGen
+                                    currentRequiredSession = newSession
+                                },
+                            )
+                            return@launch
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            if (!isRecoveryGenerationCurrent(spec, expectedRegionGeneration, currentSessionGen)) {
+                                return@launch
+                            }
+                            val retryable = (e as? VoiceException)?.isRetryable == true
+                            if (!retryable) {
+                                terminateRecoveryContinuity(spec, expectedRegionGeneration, currentSessionGen)
+                                return@launch
+                            }
+                            if (!isOnline()) {
+                                parkPendingOfflineRecovery(
+                                    spec = spec,
+                                    primary = primary,
+                                    expectedRegionGeneration = expectedRegionGeneration,
+                                    expectedSessionGeneration = currentSessionGen,
+                                    requiredSession = currentRequiredSession,
+                                )
+                                return@launch
+                            }
+                            if (attempt >= MAX_ICE_REPROVISION_ATTEMPTS) {
+                                terminateRecoveryContinuity(spec, expectedRegionGeneration, currentSessionGen)
+                                return@launch
+                            }
+                            attempt++
+                        }
+                    }
+                } finally {
+                    synchronized(sessionStateLock) {
+                        if (iceRetryJob === jobRef) {
+                            iceRetryJob = null
+                        }
+                    }
+                }
+            }
+            jobRef = job
+            iceRetryJob = job
+        }
+        job.start()
     }
 
     /**
@@ -658,9 +792,24 @@ class VoiceController(
         }
     }
 
-    private suspend fun joinInternal(spec: VoiceChannelSpec, primary: Boolean, iceRetryAttempt: Int) {
+    private suspend fun joinInternal(
+        spec: VoiceChannelSpec,
+        primary: Boolean,
+        iceRetryAttempt: Int,
+        isRecovery: Boolean = false,
+        expectedRecoveryRegionGeneration: Long? = null,
+        onSessionGenerationAssigned: ((Long, VoiceChannelSession) -> Unit)? = null,
+    ) {
         val eng = engine ?: throw VoiceException("No voice engine installed")
         leaveInternal(clearSpatialIntent = false)
+        currentCoroutineContext().ensureActive()
+        if (isRecovery &&
+            expectedRecoveryRegionGeneration != null &&
+            spec is VoiceChannelSpec.Local &&
+            regionGeneration.get() != expectedRecoveryRegionGeneration
+        ) {
+            throw CancellationException("Stale local voice recovery after region change")
+        }
         val startedWithCachedIceServers = cachedIceServers.isNotEmpty()
         val retryTriggered = AtomicBoolean(false)
         val joinRegionGen = regionGeneration.get()
@@ -688,6 +837,7 @@ class VoiceController(
             powerProfile = powerProfile,
         )
         session = s
+        onSessionGenerationAssigned?.invoke(joinSessionGen, s)
         synchronized(knownParticipantsLock) { knownSessionParticipants.clear() }
         mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             s.state.collect {
@@ -785,57 +935,29 @@ class VoiceController(
                     isRecoveryGenerationCurrent(spec, joinRegionGen, joinSessionGen)
                 ) {
                     if (!isOnline()) {
-                        synchronized(offlineRecoveryLock) {
-                            if (isRecoveryGenerationCurrent(spec, joinRegionGen, joinSessionGen) && session === s) {
-                                pendingOfflineRecovery = PendingOfflineRecovery(
-                                    spec = spec,
-                                    primary = primary,
-                                    regionGeneration = joinRegionGen,
-                                    sessionGeneration = joinSessionGen,
-                                )
-                                _voiceContinuityActive.value = true
-                            }
-                        }
+                        parkPendingOfflineRecovery(
+                            spec = spec,
+                            primary = primary,
+                            expectedRegionGeneration = joinRegionGen,
+                            expectedSessionGeneration = joinSessionGen,
+                            requiredSession = s,
+                        )
                     } else if (currentIceRetryAttempt < MAX_ICE_REPROVISION_ATTEMPTS &&
                         retryTriggered.compareAndSet(false, true)
                     ) {
-                        val nextAttempt = currentIceRetryAttempt + 1
                         val immediateTurnRetry = currentIceRetryAttempt == 0 &&
                             !startedWithCachedIceServers &&
                             cachedIceServers.isNotEmpty()
-                        val backoffMs = if (immediateTurnRetry) {
-                            0L
-                        } else {
-                            val shift = (if (currentIceRetryAttempt > 0) currentIceRetryAttempt - 1 else 0).coerceAtMost(4)
-                            iceRetryBaseBackoffMs * (1L shl shift)
-                        }
-                        iceRetryJob = scope.launch {
-                            try {
-                                if (backoffMs > 0L) delay(backoffMs)
-                                if (!isRecoveryGenerationCurrent(spec, joinRegionGen, joinSessionGen) || session !== s) {
-                                    return@launch
-                                }
-                                if (!isOnline()) {
-                                    synchronized(offlineRecoveryLock) {
-                                        if (isRecoveryGenerationCurrent(spec, joinRegionGen, joinSessionGen) && session === s) {
-                                            pendingOfflineRecovery = PendingOfflineRecovery(
-                                                spec = spec,
-                                                primary = primary,
-                                                regionGeneration = joinRegionGen,
-                                                sessionGeneration = joinSessionGen,
-                                            )
-                                            _voiceContinuityActive.value = true
-                                        }
-                                    }
-                                    return@launch
-                                }
-                                joinInternal(spec, primary, iceRetryAttempt = nextAttempt)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                // Failure state is mirrored from the retried session.
-                            }
-                        }
+                        launchRecovery(
+                            spec = spec,
+                            primary = primary,
+                            expectedRegionGeneration = joinRegionGen,
+                            expectedSessionGeneration = joinSessionGen,
+                            requiredSession = s,
+                            initialAttempt = currentIceRetryAttempt + 1,
+                            immediateFirstAttempt = immediateTurnRetry,
+                            resetBudgetOnFirstAttemptSuccess = false,
+                        )
                     } else if (currentIceRetryAttempt >= MAX_ICE_REPROVISION_ATTEMPTS) {
                         synchronized(offlineRecoveryLock) {
                             pendingOfflineRecovery = null
@@ -883,12 +1005,15 @@ class VoiceController(
         } catch (e: Exception) {
             // The session object stays reachable through the flows so the
             // app can read the failure; a later join replaces it.
-            synchronized(sessionStateLock) {
-                if (session === s) {
-                    val hasPendingOffline = synchronized(offlineRecoveryLock) { pendingOfflineRecovery != null }
-                    if (!hasPendingOffline && iceRetryJob?.isActive != true) {
-                        continuityTerminated = true
-                        _voiceContinuityActive.value = false
+            // Recovery-driven joins defer continuity decisions to launchRecovery().
+            if (!isRecovery) {
+                synchronized(sessionStateLock) {
+                    if (session === s) {
+                        val hasPendingOffline = synchronized(offlineRecoveryLock) { pendingOfflineRecovery != null }
+                        if (!hasPendingOffline && iceRetryJob?.isActive != true) {
+                            continuityTerminated = true
+                            _voiceContinuityActive.value = false
+                        }
                     }
                 }
             }
@@ -912,8 +1037,8 @@ class VoiceController(
             val retryJob = iceRetryJob
             if (retryJob != null && retryJob !== currentJob) {
                 retryJob.cancel()
+                iceRetryJob = null
             }
-            iceRetryJob = null
             s = session
             session = null
             activeSpec = null
