@@ -6522,19 +6522,9 @@ class ViewerSession(
             }
 
             is Incoming.AgentCachedTextureResponse -> {
-                val waiter = cachedTextureWaits.remove(m.serialNum)
-                if (m.agentId == agentId || m.agentId == Messages.NULL_UUID) {
-                    for (entry in m.wearables) {
-                        if (entry.textureId != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(entry.textureId)) {
-                            lastBakedTextures[entry.textureIndex] = entry.textureId
-                        }
-                    }
-                }
-                if (waiter != null) {
-                    waiter.complete(m)
-                } else if ((m.agentId == agentId || m.agentId == Messages.NULL_UUID) && circuit != null) {
-                    sendAgentSetAppearance()
-                }
+                if (m.agentId != agentId && m.agentId != Messages.NULL_UUID) return
+                val waiter = cachedTextureWaits.remove(m.serialNum) ?: return
+                val _ = waiter.complete(m)
             }
 
             is Incoming.RebakeAvatarTextures -> {
@@ -13662,7 +13652,10 @@ class ViewerSession(
 
         val cachedByIndex = HashMap<Int, UUID>()
         cachedResponse?.wearables?.forEach { entry ->
-            if (entry.textureId != Messages.NULL_UUID && entry.textureIndex !in forcedRebakeIndices) {
+            if (entry.textureId != Messages.NULL_UUID &&
+                !AvatarTextureSlots.isUnsetTexture(entry.textureId) &&
+                entry.textureIndex !in forcedRebakeIndices
+            ) {
                 cachedByIndex[entry.textureIndex] = entry.textureId
             }
         }
