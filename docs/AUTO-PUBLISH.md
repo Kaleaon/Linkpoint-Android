@@ -51,11 +51,12 @@ Repository administrators can apply or verify both the ruleset (including `merge
 
 `tools/ci/check_repo_guardrails.sh` remains completely offline so pull requests from forks and local developer runs never depend on GitHub API access, and `.github/workflows/publish.yml` does not call live ruleset APIs so transient GitHub API outages cannot block release builds.
 
-To prune historical already-merged `origin/stitch/*` branches left over from before `delete_branch_on_merge` was enabled (while protecting `main` and `stitch/pr-assets`):
+To prune historical already-merged `origin/stitch/*` branches left over from before `delete_branch_on_merge` was enabled — or opt into pruning abandoned unmerged PR-less branches far behind `origin/main` (while protecting `main`, `master`, `stitch/pr-assets`, and any branch with an open PR, and logging deleted SHAs for recoverability):
 
 ```sh
 ./tools/ci/prune_merged_branches.sh --dry-run   # preview merged remote branches to delete
 ./tools/ci/prune_merged_branches.sh             # delete already-merged stitch/* branches
+python3 tools/ci/prune_merged_branches.py --prune-stale-without-pr --min-commits-behind 500 --dry-run
 ```
 
 ## Risk-tiered Dependabot updates (`.github/dependabot.yml`)
