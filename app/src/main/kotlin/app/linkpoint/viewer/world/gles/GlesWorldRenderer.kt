@@ -3732,28 +3732,19 @@ class GlesWorldRenderer(
                 fun loadSlotTexture(
                     slotTexId: UUID?,
                     allowCompactRgb565: Boolean = true,
-                ): GlesTexture? {
-                    if (isJelly || slotTexId == null) return null
-                    val res =
-                        tex.get(
-                            id = slotTexId,
-                            highPriority = highPrioTex,
-                            targetMaxDimension = targetDim,
-                            allowCompactRgb565 = allowCompactRgb565,
-                        )
-                    if (res == null || res.isPreviewMip) {
-                        tex.enqueuePriority(
-                            id = slotTexId,
-                            priorityTier = prioTier,
-                            distanceSq = distSq,
-                            targetMaxDimension = targetDim,
-                            highPriority = highPrioTex,
-                            allowCompactRgb565 = allowCompactRgb565,
-                        )
-                        anyPendingTextures = true
-                    }
-                    return res
-                }
+                    slotMediaId: UUID? = null,
+                ): GlesTexture? = resolveGlesFaceSlotTexture(
+                    textures = tex,
+                    slotTexId = slotTexId,
+                    mediaId = slotMediaId,
+                    isJelly = isJelly,
+                    priorityTier = prioTier,
+                    distanceSq = distSq,
+                    targetMaxDimension = targetDim,
+                    highPriority = highPrioTex,
+                    allowCompactRgb565 = allowCompactRgb565,
+                    onPendingTexture = { anyPendingTextures = true },
+                )
 
                 val destroyEpochBeforeFace = textureDestroyEpoch
                 var glesTex =
@@ -3883,7 +3874,7 @@ class GlesWorldRenderer(
                     d.appliedEmissiveIds[i] = emissiveId
                     normalTex = loadSlotTexture(normalId, allowCompactRgb565 = false)
                     mrTex = loadSlotTexture(mrId, allowCompactRgb565 = false)
-                    emissiveTex = loadSlotTexture(emissiveId)
+                    emissiveTex = loadSlotTexture(emissiveId, slotMediaId = mediaId)
                 } else {
                     touchIfUnbound(tex, d.appliedNormalIds[i], null)
                     touchIfUnbound(tex, d.appliedMrIds[i], null)
@@ -5856,3 +5847,37 @@ internal fun resolveGlesFaceBaseTexture(
     }
     return res
 }
+
+/**
+ * Resolve a non-base-color material slot [GlesTexture] (normal, metallic-roughness, or PBR
+ * emissive) for a world prim face.
+ *
+ * When [slotTexId] matches the face's non-null, non-[FaceAppearance.NULL_ID] [mediaId] (for
+ * example a PBR emissive slot overridden by `effectiveSlotTexture(..., TextureSlot.EMISSIVE,
+ * mediaId)`), this resolves via [GlesTextureCache.getResidentMedia] and never enqueues a priority
+ * asset fetch or marks pending textures.
+ */
+internal fun resolveGlesFaceSlotTexture(
+    textures: GlesTextureCache,
+    slotTexId: UUID?,
+    mediaId: UUID?,
+    isJelly: Boolean,
+    priorityTier: Int,
+    distanceSq: Float,
+    targetMaxDimension: Int,
+    highPriority: Boolean,
+    allowCompactRgb565: Boolean = true,
+    onPendingTexture: () -> Unit,
+): GlesTexture? = resolveGlesFaceBaseTexture(
+    textures = textures,
+    effectiveTexId = slotTexId,
+    mediaId = mediaId,
+    isJelly = isJelly,
+    isInvisibleTex = false,
+    priorityTier = priorityTier,
+    distanceSq = distanceSq,
+    targetMaxDimension = targetMaxDimension,
+    highPriority = highPriority,
+    allowCompactRgb565 = allowCompactRgb565,
+    onPendingTexture = onPendingTexture,
+)
