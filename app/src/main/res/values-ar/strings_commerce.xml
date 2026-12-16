@@ -71,6 +71,13 @@
     <string name="commerce_grid_search_search">البحث %1$s</string>
     <string name="commerce_grid_search_show_on_map">عرض على الخريطة</string>
     <string name="commerce_grid_search_teleport">انتقال فوري</string>
+    <string name="commerce_guardrail_ack_label">لقد راجعت هذا التحذير وأريد المتابعة</string>
+    <string name="commerce_guardrail_daily_cap_exceeded">سترفع هذه الدفعة إنفاق اليوم إلى L$ %1$d، مما يتجاوز الحد اليومي البالغ L$ %2$d.</string>
+    <string name="commerce_guardrail_duplicate_detected">دفع مكرر محتمل: لقد أرسلت بالفعل L$ %1$d إلى %2$s في %3$s.</string>
+    <string name="commerce_guardrail_hard_block_hint">ارفع حد الإنفاق أو خفّفه من شاشة المعاملات لإرسال هذه الدفعة.</string>
+    <string name="commerce_guardrail_hard_block_title">محظور بواسطة ضوابط الإنفاق</string>
+    <string name="commerce_guardrail_single_limit_exceeded">تبلغ هذه الدفعة (L$ %1$d) أو تتجاوز حد الدفعة الواحدة البالغ L$ %2$d.</string>
+    <string name="commerce_guardrail_warning_title">تحذير ضوابط الإنفاق</string>
     <string name="commerce_inventory_properties_discard_body">لم يتم حفظ تغييرات الخصائص للعنصر \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="commerce_inventory_properties_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s بايت UTF-8</string>
@@ -143,6 +150,8 @@
     <string name="commerce_object_buy_remaining_label">\"أبقى\"</string>
     <string name="commerce_object_buy_sale_type">\"النوع المبيع: %1$s\"</string>
     <string name="commerce_object_buy_your_balance_label">توازنك:</string>
+    <string name="commerce_spend_today_summary">إنفاق اليوم: L$ %1$d</string>
+    <string name="commerce_spend_today_with_cap">إنفاق اليوم: L$ %1$d / L$ %2$d</string>
     <string name="commerce_upload_animation_priority_range">أولوية التقدير )٠-٦(</string>
     <string name="commerce_upload_balance_pill">الرصيد: %1$s</string>
     <string name="commerce_upload_land_impact_breakdown">التأثير الأرضي: %1$s ; Download %2$s ; Physics %3$s ; Server %4$s</string>
@@ -150,6 +159,35 @@
     <string name="commerce_upload_quoted_fee_remaining">الرسوم المقدّرة: %1$s  →  المتبقي: %2$s</string>
     <string name="commerce_upload_refresh_balance">الرصيد الحر</string>
     <string name="commerce_upload_server_fee_quote">تقدير رسوم الخادم</string>
+    <string name="transactions_7d_outflow">مصروفات 7 أيام</string>
+    <string name="transactions_clear_history">مسح السجل</string>
+    <string name="transactions_clear_history_confirm">مسح</string>
+    <string name="transactions_clear_history_done">تم مسح سجل L$ المحلي.</string>
+    <string name="transactions_clear_history_message">سيؤدي هذا إلى حذف إيصالات L$ المحلية المحفوظة للحساب النشط على هذا الجهاز نهائيًا.</string>
+    <string name="transactions_clear_history_title">مسح سجل L$؟</string>
+    <string name="transactions_daily_budget_over">تم بلوغ الحد اليومي (+L$ %1$d إضافي)</string>
+    <string name="transactions_daily_budget_progress">L$ %1$d / L$ %2$d اليوم</string>
+    <string name="transactions_daily_budget_title">الميزانية اليومية L$</string>
+    <string name="transactions_export_csv">تصدير CSV</string>
+    <string name="transactions_export_csv_failed">فشل تصدير CSV: %1$s</string>
+    <string name="transactions_export_csv_success">تم تصدير %1$d معاملة إلى CSV.</string>
+    <string name="transactions_guardrails_button">ضوابط الإنفاق</string>
+    <string name="transactions_guardrails_daily_cap_label">الحد اليومي للإنفاق (L$، 0 = إيقاف)</string>
+    <string name="transactions_guardrails_duplicate_window_label">نافذة تنبيه الدفع المكرر (ثوانٍ، 0 = إيقاف)</string>
+    <string name="transactions_guardrails_mode_hard">حظر صارم</string>
+    <string name="transactions_guardrails_mode_label">تطبيق الحد</string>
+    <string name="transactions_guardrails_mode_soft">تحذير مرن</string>
+    <string name="transactions_guardrails_save">حفظ</string>
+    <string name="transactions_guardrails_saved">تم حفظ ضوابط الإنفاق.</string>
+    <string name="transactions_guardrails_single_limit_label">حد التحذير للدفعة الواحدة (L$، 0 = إيقاف)</string>
+    <string name="transactions_guardrails_title">ضوابط إنفاق L$</string>
+    <string name="transactions_today_outflow">مصروفات اليوم</string>
+    <string name="transactions_top_recipients_title">أكثر المستلمين</string>
+    <string name="transactions_window_30d">30 يومًا</string>
+    <string name="transactions_window_7d">7 أيام</string>
+    <string name="transactions_window_all">الكل</string>
+    <string name="transactions_window_session">الجلسة</string>
+    <string name="transactions_window_today">اليوم</string>
     <string name="upload_choose_file">اختر ملف %1$s…</string>
     <string name="upload_folder_current">الملاك الحالي</string>
     <string name="upload_folder_default">التخلف (%1$s)</string>

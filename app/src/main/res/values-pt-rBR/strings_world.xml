@@ -783,8 +783,13 @@
     <string name="world_phototools_shadows">Sombras</string>
     <string name="world_phototools_sky_aurora">O céu Aurora.</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; Environment edita bloqueado por RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_portrait_backdrop">Retrato e fundo de estúdio</string>
     <string name="world_phototools_sun_azimuth">Azimute solar</string>
     <string name="world_phototools_sun_elevation">Elevação do Sol</string>
+    <string name="world_phototools_tab_camera">Câmera</string>
+    <string name="world_phototools_tab_capture">Captura</string>
+    <string name="world_phototools_tab_environment">Céu</string>
+    <string name="world_phototools_tab_look">Visual</string>
     <string name="world_phototools_temperature">Temperatura</string>
     <string name="world_phototools_three_way_color_grading">Gradação de cor em 3 vias</string>
     <string name="world_phototools_tint">Matiz</string>
