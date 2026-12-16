@@ -1739,8 +1739,8 @@ class WorldRenderer(
             .build(engine, sunEntity)
         scene.addEntity(sunEntity)
         gpuTextures.collectActiveTextureIds = ::collectActiveTextureIds
-        gpuTextures.onBeforeDestroyTexture = { textureId, oldTexture, replacement ->
-            materials.onBeforeDestroyTexture(oldTexture, replacement)
+        gpuTextures.onBeforeDestroyTexture = { textureId, oldTexture, replacement, replacementRequiresShaderSrgbDecode ->
+            materials.onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode)
             environmentRenderer.onBeforeDestroyTexture(oldTexture, replacement)
             waterPrimRenderer.onBeforeDestroyTexture(oldTexture, replacement)
             terrain.onBeforeDestroyTexture(oldTexture, replacement)
@@ -4713,7 +4713,7 @@ class WorldRenderer(
         if (effectsBudget.allowProjectorPrefetch) {
             for (spec in specs) {
                 val tex = spec.projectionTexture ?: continue
-                gpuTextures.get(tex, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = true)
+                gpuTextures.get(tex, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
                     ?.let { residentProjectorTextures[tex] = it }
             }
         }
@@ -5007,10 +5007,22 @@ class WorldRenderer(
     ): Pair<MaterialInstance, String> {
         if (o.isAvatar) {
             val baseApp = if (tex != null) WHITE_APPEARANCE else avatarFallbackAppearance(f.faceIndex)
+            val baseNeedsSrgbDecode = tex?.requiresShaderSrgbDecode == true
             return if (tex != null && tex.hasAlpha) {
-                materials.faceLitMasked(baseApp, tex.texture, AVATAR_SKIN_PBR, cutoff = 0.5f) to "prim_lit_mask"
+                materials.faceLitMasked(
+                    baseApp,
+                    tex.texture,
+                    AVATAR_SKIN_PBR,
+                    cutoff = 0.5f,
+                    baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                ) to "prim_lit_mask"
             } else {
-                materials.faceLit(baseApp, tex?.texture, AVATAR_SKIN_PBR) to "prim_lit"
+                materials.faceLit(
+                    baseApp,
+                    tex?.texture,
+                    AVATAR_SKIN_PBR,
+                    baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                ) to "prim_lit"
             }
         }
         val app = faceApp(o, f) ?: WHITE_APPEARANCE
@@ -5085,6 +5097,8 @@ class WorldRenderer(
         }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
         val normalMapIsRg8 = normalTex?.pixelFormat == TexturePixelFormat.RG8
+        val baseTextureRequiresShaderSrgbDecode = tex?.requiresShaderSrgbDecode == true
+        val emissiveTextureRequiresShaderSrgbDecode = emissiveTex?.requiresShaderSrgbDecode == true
         val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
@@ -5100,6 +5114,8 @@ class WorldRenderer(
                     emissiveMask = emissiveMask,
                     legacyNormalUv = legacyNormalUv,
                     normalMapIsRg8 = normalMapIsRg8,
+                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
                     isolationKey = isolationKey,
                 ) to "prim_lit_mask"
 
@@ -5112,6 +5128,8 @@ class WorldRenderer(
                     emissiveMask = emissiveMask,
                     legacyNormalUv = legacyNormalUv,
                     normalMapIsRg8 = normalMapIsRg8,
+                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
                     isolationKey = isolationKey,
                 ) to "prim_lit"
 
@@ -5124,6 +5142,8 @@ class WorldRenderer(
                     emissiveMask = emissiveMask,
                     legacyNormalUv = legacyNormalUv,
                     normalMapIsRg8 = normalMapIsRg8,
+                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
                     isolationKey = isolationKey,
                 ) to "prim_lit_blend"
 

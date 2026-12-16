@@ -776,6 +776,29 @@ internal object SamplerAnisotropyLogic {
  * or retired [MaterialInstance] ever retains a destroyed texture handle at `commit()` time.
  */
 internal object TextureRebindLogic {
+    fun resolveLitColorUseFlag(
+        hasTexture: Boolean,
+        requiresShaderSrgbDecode: Boolean,
+    ): Float = when {
+        !hasTexture -> 0f
+        requiresShaderSrgbDecode -> 2f
+        else -> 1f
+    }
+
+    fun resolveRebindUseFlag(
+        hasReplacement: Boolean,
+        isLitMaterial: Boolean,
+        useFlagParam: String?,
+        replacementRequiresShaderSrgbDecode: Boolean,
+    ): Float? {
+        if (useFlagParam == null) return null
+        if (!hasReplacement) return 0f
+        if (isLitMaterial && (useFlagParam == "uUseTexture" || useFlagParam == "uUseEmissiveMap")) {
+            return if (replacementRequiresShaderSrgbDecode) 2f else 1f
+        }
+        return null
+    }
+
     fun <MI, SLOT> rebindSlots(
         slots: List<SLOT>?,
         hasReplacement: Boolean,
@@ -1640,6 +1663,14 @@ class Materials(
      * instances and aborts with `SIGABRT` if any sampler holds a destroyed texture handle.
      */
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
+        onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode = false)
+    }
+
+    fun onBeforeDestroyTexture(
+        oldTexture: Texture,
+        replacement: Texture?,
+        replacementRequiresShaderSrgbDecode: Boolean,
+    ) {
         val validReplacement = validBindableTexture(replacement)
         val target = validReplacement ?: white
         val slots = TextureBindingIndexLogic.removeTexture(
@@ -1655,8 +1686,14 @@ class Materials(
             isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
             rebindSlot = { slot ->
                 slot.instance.setParameter(slot.textureParam, target, sampler)
-                if (validReplacement == null && slot.useFlagParam != null) {
-                    slot.instance.setParameter(slot.useFlagParam, 0f)
+                val updatedUseFlag = TextureRebindLogic.resolveRebindUseFlag(
+                    hasReplacement = validReplacement != null,
+                    isLitMaterial = slot.cacheKind != CacheKind.UNLIT,
+                    useFlagParam = slot.useFlagParam,
+                    replacementRequiresShaderSrgbDecode = replacementRequiresShaderSrgbDecode,
+                )
+                if (updatedUseFlag != null && slot.useFlagParam != null) {
+                    slot.instance.setParameter(slot.useFlagParam, updatedUseFlag)
                 }
             },
             trackReplacement = { slot ->
@@ -1855,6 +1892,8 @@ class Materials(
         emissiveMask: Boolean = false,
         legacyNormalUv: Boolean = false,
         normalMapIsRg8: Boolean = false,
+        baseTextureRequiresShaderSrgbDecode: Boolean = false,
+        emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
@@ -1867,6 +1906,8 @@ class Materials(
         val km = mrKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
         val isRg8Normal = validNormal != null && normalMapIsRg8
+        val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
+        val emissiveNeedsSrgbDecode = validEmissive != null && emissiveTextureRequiresShaderSrgbDecode
         val key = LitMaterialKey.ofOpaque(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -1881,11 +1922,32 @@ class Materials(
             emissiveMask = emissiveMask,
             legacyNormalUv = legacyNormalUv,
             normalMapIsRg8 = isRg8Normal,
+            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
             isolationKey = isolationKey,
         )
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
-                applyLitParams(mi, CacheKind.LIT, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask, legacyNormalUv, isRg8Normal)
+                applyLitParams(
+                    mi,
+                    CacheKind.LIT,
+                    key,
+                    app,
+                    validTex,
+                    resolved,
+                    k,
+                    kn,
+                    km,
+                    ke,
+                    validNormal,
+                    validMr,
+                    validEmissive,
+                    emissiveMask,
+                    legacyNormalUv,
+                    isRg8Normal,
+                    baseNeedsSrgbDecode,
+                    emissiveNeedsSrgbDecode,
+                )
                 mi.setParameter("uGlow", app.glow)
                 applyCachedLitGlobals(mi, includeFog = true)
             }
@@ -1918,6 +1980,8 @@ class Materials(
         emissiveMask: Boolean = false,
         legacyNormalUv: Boolean = false,
         normalMapIsRg8: Boolean = false,
+        baseTextureRequiresShaderSrgbDecode: Boolean = false,
+        emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
@@ -1930,6 +1994,8 @@ class Materials(
         val km = mrKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
         val isRg8Normal = validNormal != null && normalMapIsRg8
+        val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
+        val emissiveNeedsSrgbDecode = validEmissive != null && emissiveTextureRequiresShaderSrgbDecode
         val key = LitMaterialKey.ofMasked(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -1945,11 +2011,32 @@ class Materials(
             emissiveMask = emissiveMask,
             legacyNormalUv = legacyNormalUv,
             normalMapIsRg8 = isRg8Normal,
+            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
             isolationKey = isolationKey,
         )
         return litMaskedInstances.getOrPut(key) {
             primLitMask.createInstance().also { mi ->
-                applyLitParams(mi, CacheKind.LIT_MASKED, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask, legacyNormalUv, isRg8Normal)
+                applyLitParams(
+                    mi,
+                    CacheKind.LIT_MASKED,
+                    key,
+                    app,
+                    validTex,
+                    resolved,
+                    k,
+                    kn,
+                    km,
+                    ke,
+                    validNormal,
+                    validMr,
+                    validEmissive,
+                    emissiveMask,
+                    legacyNormalUv,
+                    isRg8Normal,
+                    baseNeedsSrgbDecode,
+                    emissiveNeedsSrgbDecode,
+                )
                 mi.setParameter("uGlow", app.glow)
                 mi.setMaskThreshold(cutoff)
                 applyCachedLitGlobals(mi, includeFog = true)
@@ -1977,6 +2064,8 @@ class Materials(
         emissiveMask: Boolean = false,
         legacyNormalUv: Boolean = false,
         normalMapIsRg8: Boolean = false,
+        baseTextureRequiresShaderSrgbDecode: Boolean = false,
+        emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
@@ -1989,6 +2078,8 @@ class Materials(
         val km = mrKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
         val isRg8Normal = validNormal != null && normalMapIsRg8
+        val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
+        val emissiveNeedsSrgbDecode = validEmissive != null && emissiveTextureRequiresShaderSrgbDecode
         val key = LitMaterialKey.ofBlend(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -2003,11 +2094,32 @@ class Materials(
             emissiveMask = emissiveMask,
             legacyNormalUv = legacyNormalUv,
             normalMapIsRg8 = isRg8Normal,
+            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
             isolationKey = isolationKey,
         )
         return litBlendInstances.getOrPut(key) {
             primLitBlend.createInstance().also { mi ->
-                applyLitParams(mi, CacheKind.LIT_BLEND, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask, legacyNormalUv, isRg8Normal)
+                applyLitParams(
+                    mi,
+                    CacheKind.LIT_BLEND,
+                    key,
+                    app,
+                    validTex,
+                    resolved,
+                    k,
+                    kn,
+                    km,
+                    ke,
+                    validNormal,
+                    validMr,
+                    validEmissive,
+                    emissiveMask,
+                    legacyNormalUv,
+                    isRg8Normal,
+                    baseNeedsSrgbDecode,
+                    emissiveNeedsSrgbDecode,
+                )
                 mi.setParameter("uGlow", app.glow)
                 applyCachedLitGlobals(mi, includeFog = true)
             }
@@ -2043,6 +2155,8 @@ class Materials(
         emissiveMask: Boolean,
         legacyNormalUv: Boolean,
         normalMapIsRg8: Boolean = false,
+        baseTextureRequiresShaderSrgbDecode: Boolean = false,
+        emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
     ) {
         val uColor = LitMaterial.resolveLitColor(app, resolved)
         val uEmissive = LitMaterial.resolveLitEmissive(resolved)
@@ -2051,7 +2165,10 @@ class Materials(
         mi.setParameter("uMetallic", resolved.metallic)
         mi.setParameter("uEmissive", uEmissive[0], uEmissive[1], uEmissive[2])
         mi.setParameter("uEmissiveMask", if (emissiveMask) 1f else 0f)
-        mi.setParameter("uUseTexture", if (texture != null) 1f else 0f)
+        mi.setParameter(
+            "uUseTexture",
+            TextureRebindLogic.resolveLitColorUseFlag(texture != null, baseTextureRequiresShaderSrgbDecode),
+        )
         mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
         mi.setParameter("uRotation", app.rotation)
         mi.setParameter("uKhrXform", khr.offsetU, khr.offsetV, khr.scaleU, khr.scaleV)
@@ -2086,7 +2203,10 @@ class Materials(
         mi.setParameter("uKhrMrRotation", km.rotation)
         mi.setParameter("uMetallicRoughnessMap", mrTexture ?: white, sampler)
         trackTextureBinding(mrTexture, mi, cacheKind, cacheKey, "uMetallicRoughnessMap", "uUseMetallicRoughnessMap")
-        mi.setParameter("uUseEmissiveMap", if (emissiveTexture != null) 1f else 0f)
+        mi.setParameter(
+            "uUseEmissiveMap",
+            TextureRebindLogic.resolveLitColorUseFlag(emissiveTexture != null, emissiveTextureRequiresShaderSrgbDecode),
+        )
         mi.setParameter("uKhrEmissiveXform", ke.offsetU, ke.offsetV, ke.scaleU, ke.scaleV)
         mi.setParameter("uKhrEmissiveRotation", ke.rotation)
         mi.setParameter("uEmissiveMap", emissiveTexture ?: white, sampler)

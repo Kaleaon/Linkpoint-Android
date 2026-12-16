@@ -542,6 +542,8 @@ class SharedFramePacingCoordinatorTest {
         assertEquals(DeviceTier.CONSTRAINED, coordinator.currentDeviceTier)
         assertEquals(BudgetTier.BALANCED, downgraded.budget.tier)
         assertEquals(BudgetTier.BALANCED, coordinator.currentBudget.tier)
+        assertTrue(downgraded.budget.preferCompactOpaqueRgb565)
+        assertTrue(coordinator.currentBudget.preferCompactOpaqueRgb565)
 
         // Healthy frames on CONSTRAINED must never step back up to FULL.
         var nowNs = 1_000_000_000L
@@ -555,6 +557,7 @@ class SharedFramePacingCoordinatorTest {
             )
         }
         assertEquals(BudgetTier.BALANCED, coordinator.currentBudget.tier)
+        assertTrue(coordinator.currentBudget.preferCompactOpaqueRgb565)
 
         // Repeating CONSTRAINED is a no-op.
         val repeatConstrained = coordinator.updateDeviceTier(DeviceTier.CONSTRAINED)
@@ -563,6 +566,40 @@ class SharedFramePacingCoordinatorTest {
         assertFalse(repeatConstrained.shadowsDirty)
         assertFalse(repeatConstrained.postProcessingDirty)
         assertFalse(repeatConstrained.budgetTierChanged)
+    }
+
+    @Test
+    fun `updateDeviceTier immediately refreshes preferCompactOpaqueRgb565 when already in BALANCED`() {
+        val coordinator = createCoordinator(deviceTier = DeviceTier.STANDARD)
+        val elevatedSync = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(
+                refreshRateHz = 60f,
+                powerState = DevicePowerState(thermalHeadroom = 0.85f),
+            ),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertEquals(BudgetTier.BALANCED, elevatedSync.budget.tier)
+        assertEquals(BudgetTier.BALANCED, coordinator.currentBudget.tier)
+        assertFalse(elevatedSync.budget.preferCompactOpaqueRgb565)
+
+        // Reclassifying STANDARD -> CONSTRAINED while already in BALANCED immediately enables RGB565 compaction.
+        val toConstrained = coordinator.updateDeviceTier(DeviceTier.CONSTRAINED)
+        assertTrue(toConstrained.tierChanged)
+        assertFalse(toConstrained.budgetTierChanged)
+        assertEquals(BudgetTier.BALANCED, toConstrained.budget.tier)
+        assertTrue(toConstrained.budget.preferCompactOpaqueRgb565)
+        assertTrue(coordinator.currentBudget.preferCompactOpaqueRgb565)
+
+        // Reclassifying CONSTRAINED -> STANDARD while still in BALANCED immediately disables RGB565 compaction.
+        val backToStandard = coordinator.updateDeviceTier(DeviceTier.STANDARD)
+        assertTrue(backToStandard.tierChanged)
+        assertFalse(backToStandard.budgetTierChanged)
+        assertEquals(BudgetTier.BALANCED, backToStandard.budget.tier)
+        assertFalse(backToStandard.budget.preferCompactOpaqueRgb565)
+        assertFalse(coordinator.currentBudget.preferCompactOpaqueRgb565)
     }
 
     @Test
