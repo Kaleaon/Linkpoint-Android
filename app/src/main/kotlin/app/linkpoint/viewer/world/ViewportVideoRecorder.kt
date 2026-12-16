@@ -807,11 +807,6 @@ class ViewportVideoRecorder internal constructor(
                 throw IllegalStateException("Recorder state machine rejected transition to RECORDING")
             }
 
-            val capturedResources = resources
-            drainFuture = worker.submit {
-                drainEncoderLoop(capturedResources)
-            }
-
             _state.value = _state.value.copy(
                 state = VideoRecordingState.RECORDING,
                 resolution = resolution,
@@ -819,6 +814,11 @@ class ViewportVideoRecorder internal constructor(
                 encodedFrames = 0,
                 errorMessage = null,
             )
+
+            val capturedResources = resources
+            drainFuture = worker.submit {
+                drainEncoderLoop(capturedResources)
+            }
             return true
         } catch (e: Exception) {
             destroyActiveSwapChainOnFilamentThread(flushAfter = false)
@@ -1198,14 +1198,14 @@ class ViewportVideoRecorder internal constructor(
             val faultMessage = resources?.faultMessage ?: "Video encoder failed"
             if (stateMachine.state != VideoRecordingState.ERROR) {
                 stateMachine.markFailed(faultMessage, VideoStopReason.ENCODER_ERROR)
-                _state.value = _state.value.copy(
-                    state = VideoRecordingState.ERROR,
-                    elapsedMs = 0L,
-                    encodedFrames = 0,
-                    lastStopReason = VideoStopReason.ENCODER_ERROR,
-                    errorMessage = faultMessage,
-                )
             }
+            _state.value = _state.value.copy(
+                state = VideoRecordingState.ERROR,
+                elapsedMs = 0L,
+                encodedFrames = 0,
+                lastStopReason = VideoStopReason.ENCODER_ERROR,
+                errorMessage = faultMessage,
+            )
             return
         }
 
