@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -284,6 +285,9 @@ fun AppearanceBottomSheet(
                                 role = Role.Tab,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
+                                    if (!selected) {
+                                        performUiAudio(UiInteractionSound.TAB_SWITCH)
+                                    }
                                     activeTab = tab
                                 },
                             )
@@ -1137,6 +1141,7 @@ private fun AppearanceLayoutPackSection(
     glassPausedByPowerPolicy: Boolean = false,
 ) {
     val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
     val activeChrome = LayoutPacks.byKey(currentLayoutKey).navChrome
     val isPipBoy = activeChrome == NavChrome.PIP_BOY
     val supportsGlass = activeChrome.supportsGlassEffects()
@@ -1248,11 +1253,15 @@ private fun AppearanceLayoutPackSection(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         for (pack in pair) {
+                            val isSelected = currentLayoutKey == pack.key
                             LayoutPackTile(
                                 pack = pack,
-                                selected = currentLayoutKey == pack.key,
+                                selected = isSelected,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
+                                    if (isSelected) {
+                                        performUiAudio(UiInteractionSound.SELECTION_TICK)
+                                    }
                                     onSelectLayout(pack.key)
                                 },
                                 modifier = Modifier.weight(1f),
@@ -1277,6 +1286,7 @@ private fun AppearanceColourPackSection(
     val lp = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
     val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
     val activePalette = Palettes.byKey(currentPaletteKey)
     val activeGroup = activePalette.family()
 
@@ -1427,11 +1437,13 @@ private fun AppearanceColourPackSection(
                                     onClickLabel = if (isExpanded) "Minimize ${group.label}" else "Expand ${group.label}",
                                 ) {
                                     performHaptic(HapticEffect.CHIP_TAP)
-                                    expandedGroupKeys = if (isExpanded) {
-                                        expandedGroupKeys - group.name
-                                    } else {
+                                    val nextExpanded = !isExpanded
+                                    expandedGroupKeys = if (nextExpanded) {
                                         expandedGroupKeys + group.name
+                                    } else {
+                                        expandedGroupKeys - group.name
                                     }
+                                    LinkpointUiAudio.performToggle(performUiAudio, nextExpanded)
                                 }
                                 .semantics {
                                     stateDescription = if (isExpanded) "Expanded" else "Minimized"

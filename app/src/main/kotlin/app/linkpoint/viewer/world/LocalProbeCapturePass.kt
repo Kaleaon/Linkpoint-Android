@@ -129,7 +129,7 @@ class LocalProbeCapturePass(
             .levels(CUBEMAP_LEVELS)
             .sampler(Texture.Sampler.SAMPLER_CUBEMAP)
             .format(colorFormat)
-            .usage(Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.SAMPLEABLE)
+            .usage(CUBEMAP_USAGE)
             .build(engine)
     } catch (_: Exception) {
         null
@@ -300,6 +300,14 @@ class LocalProbeCapturePass(
         const val CUBEMAP_LEVELS: Int = 7
         const val MAX_CACHED_PROBES: Int = LocalProbeCaptureScheduler.MAX_CACHED_STATIC_PROBES
         private const val MIN_CAPTURE_NEAR: Float = 0.05f
+
+        /**
+         * Immutable Filament `Texture.Usage` flags for the 7-mip local reflection probe cubemap.
+         * Vulkan requires `GEN_MIPMAPPABLE` (`BLIT_SRC | BLIT_DST`) at `VkImage` creation time so
+         * `Texture.generateMipmaps(engine)` can populate mip levels 1..6 for `IndirectLight`.
+         */
+        internal const val CUBEMAP_USAGE: Int =
+            Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.SAMPLEABLE or Texture.Usage.GEN_MIPMAPPABLE
 
         private val CUBEMAP_FACES: Array<Texture.CubemapFace> = arrayOf(
             Texture.CubemapFace.POSITIVE_X,
