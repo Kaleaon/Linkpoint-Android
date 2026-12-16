@@ -786,7 +786,7 @@ fun ThemedToolPanel(
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     scrollableBody: Boolean = false,
     embeddedInSheet: Boolean = false,
-    playCloseSound: Boolean = !embeddedInSheet,
+    playCloseSound: Boolean = !embeddedInSheet && !LocalModalTransitionAudioActive.current,
     playToggleSound: Boolean = true,
     fillHeight: Boolean = false,
     bodyPaddingOverride: PaddingValues? = null,

@@ -86,6 +86,11 @@ class StreamingCacheController(
         loader.shutdown()
     }
 
+    @Volatile
+    internal var simpleCacheDeleteAction: (File) -> Unit = { dir ->
+        SimpleCache.delete(dir, dbProvider)
+    }
+
     private var okHttpCache: Cache? = null
     private var coilDiskCache: CoilDiskCache? = null
     private var activeCoilImageLoader: ImageLoader? = null
@@ -328,6 +333,34 @@ class StreamingCacheController(
         }
     }
 
+    /**
+     * Drop Media3 SQLite metadata tables and delete files for a streaming cache directory [dir]
+     * (for example an inactive grid's `streaming/` directory before tree deletion). If [dir]
+     * matches the currently open [SimpleCache] directory, releases the active cache first so
+     * Media3 does not reject deletion of an open cache instance.
+     */
+    fun deleteStreamingDirectory(dir: File) {
+        synchronized(lock) {
+            val targetPath = runCatching { dir.canonicalPath }.getOrElse { dir.absolutePath }
+            val activeCachePath = simpleCacheDir?.let { active ->
+                runCatching { active.canonicalPath }.getOrElse { active.absolutePath }
+            }
+            val currentStreamingDir = File(rootDir, STREAMING_DIR)
+            val currentStreamingPath = runCatching { currentStreamingDir.canonicalPath }
+                .getOrElse { currentStreamingDir.absolutePath }
+            if (activeCachePath != null && activeCachePath == targetPath) {
+                releaseSimpleCacheLocked(deleteDir = false)
+            }
+            if (currentStreamingPath == targetPath) {
+                cachedStreamingFallbackBytes = null
+            }
+            if (dir.exists()) {
+                val _ = runCatching { simpleCacheDeleteAction(dir) }
+                DiskByteCache.deleteDirectoryContents(dir)
+            }
+        }
+    }
+
     fun clearDownloadsExtraCache() {
         synchronized(lock) {
             val _ = runCatching { okHttpCache?.evictAll() }
@@ -396,7 +429,8 @@ class StreamingCacheController(
         simpleCache = null
         simpleCacheDir = null
         simpleCacheLimit = -1L
-        if (deleteDir) {
+        if (deleteDir && dir.exists()) {
+            val _ = runCatching { simpleCacheDeleteAction(dir) }
             DiskByteCache.deleteDirectoryContents(dir)
         }
     }

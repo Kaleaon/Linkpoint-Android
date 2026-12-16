@@ -451,6 +451,7 @@
     <string name="inventory_settings_open_eep_desc">이 설정 애셋의 슬라이더를 불러와 편집하거나 사본을 저장합니다</string>
     <string name="inventory_settings_use_shared">공유 환경 사용</string>
     <string name="inventory_settings_use_shared_desc">로컬 재정의를 지우고 지역/구획 조명을 복원합니다</string>
+    <string name="inventory_share_action_short">공유</string>
     <string name="inventory_share_dialog_title">공유 \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">이름 또는 UUID로 디렉터리 검색…</string>
     <string name="inventory_share_empty_friends">친구가 필터를 일치하지 않습니다.</string>
@@ -461,6 +462,16 @@
     <string name="inventory_share_nocopy_body">\"%1$s\"는 복사가 없습니다. %2$s에 게 서둘러 재고에서 제거 됩니다.</string>
     <string name="inventory_share_nocopy_confirm">제품 설명</string>
     <string name="inventory_share_nocopy_title">no-copy 항목?</string>
+    <string name="inventory_share_picker_close_cd">공유 선택기 닫기</string>
+    <string name="inventory_share_picker_empty">여기에 인벤토리 항목이나 폴더가 없습니다.</string>
+    <string name="inventory_share_picker_folder_confirm_action">폴더 공유</string>
+    <string name="inventory_share_picker_folder_confirm_body">\"%1$s\" 폴더와 그 내용을 %2$s님에게 보낼까요?</string>
+    <string name="inventory_share_picker_folder_confirm_title">폴더를 공유할까요?</string>
+    <string name="inventory_share_picker_folder_share_cd">%1$s 폴더 공유</string>
+    <string name="inventory_share_picker_invalid_recipient">인벤토리를 받을 다른 주민을 선택하세요.</string>
+    <string name="inventory_share_picker_open_cd">%1$s님과 인벤토리 공유</string>
+    <string name="inventory_share_picker_search_hint">인벤토리 항목 또는 폴더 검색…</string>
+    <string name="inventory_share_picker_title">%1$s님과 공유</string>
     <string name="inventory_share_search_placeholder">필터 친구 또는 인근 …</string>
     <string name="inventory_share_subtree_load_failed">모든 하위 폴더 내용을 불러오지 못했습니다. 공유하기 전에 다시 시도하세요.</string>
     <string name="inventory_share_success">%2$s에 \"%1$s\"를 제공했습니다.</string>
@@ -590,6 +601,9 @@
     <string name="outfits_detach_all_fallback_success">부착물을 분리했습니다</string>
     <string name="outfits_empty_contents">이 의상에 웨어러블이나 부착물이 없습니다.</string>
     <string name="outfits_expand_contents_cd">의상 구성 보기</string>
+    <string name="outfits_item_remove_from_outfit">의상에서 제거</string>
+    <string name="outfits_item_remove_from_outfit_failed">의상에서 %1$s을(를) 제거할 수 없습니다</string>
+    <string name="outfits_item_removed_from_outfit">의상에서 %1$s을(를) 제거했습니다</string>
     <string name="outfits_load_contents_failed">의상 구성을 불러오지 못했습니다.</string>
     <string name="outfits_loading_contents">의상 구성 불러오는 중…</string>
     <string name="outfits_no_matching_saved">검색과 일치하는 저장된 의상이 없습니다.</string>
@@ -650,6 +664,9 @@
     <string name="phototools_video_status_recording">%1$s 클립 녹화 중 (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$s 파일을 Movies/Linkpoint에 저장했습니다</string>
     <string name="phototools_video_status_stopped_background">앱이 백그라운드로 전환되어 녹화가 중지되었습니다</string>
+    <string name="phototools_video_status_stopped_duration">클립 최대 녹화 시간에 도달해 녹화가 중지되었습니다</string>
+    <string name="phototools_video_status_stopped_policy">전력, 발열 또는 성능 제한으로 녹화가 중지되었습니다</string>
+    <string name="phototools_video_status_stopped_storage">여유 저장 공간이 부족해 녹화가 중지되었습니다</string>
     <string name="phototools_video_status_stopped_thermal">기기 발열 보호를 위해 녹화가 중지되었습니다</string>
     <string name="phototools_video_stop">녹화 중지</string>
     <string name="phototools_video_stopping">클립 저장 중…</string>

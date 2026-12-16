@@ -263,8 +263,9 @@ private fun LslScriptEditorDialogContent(
         hasLoadedSource = hasLoadedSource,
         readOnly = readOnly,
     )
+    val dismissAction = LslScriptEditorLogic.dismissAction(saving = saving, isDirty = isDirty)
     val requestDismiss = {
-        when (LslScriptEditorLogic.dismissAction(saving = saving, isDirty = isDirty)) {
+        when (dismissAction) {
             LslEditorDismissAction.BLOCK -> Unit
             LslEditorDismissAction.CONFIRM_DISCARD -> showDiscardConfirm = true
             LslEditorDismissAction.DISMISS -> onDismiss()
@@ -388,6 +389,12 @@ private fun LslScriptEditorDialogContent(
         title = scriptName,
         subtitle = scriptStatusLabel,
         onDismissRequest = requestDismiss,
+        canDismiss = dismissAction == LslEditorDismissAction.DISMISS,
+        onDismissBlocked = {
+            if (dismissAction == LslEditorDismissAction.CONFIRM_DISCARD) {
+                showDiscardConfirm = true
+            }
+        },
         accentColor = if (!isTaskScript || running) cs.primary else cs.error,
         widthFraction = 0.96f,
         maxWidth = 920.dp,

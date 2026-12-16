@@ -379,6 +379,7 @@ private fun Main(
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
     val profileTarget by host.profileTarget.collectAsState()
+    val inventoryShareTarget by host.inventoryShareTarget.collectAsState()
     val abuseReportTarget by host.abuseReportTarget.collectAsState()
     val snack = remember { SnackbarHostState() }
     val imTarget by host.imTarget.collectAsState()
@@ -1209,6 +1210,13 @@ private fun Main(
                     host = host,
                     target = target,
                     onDismiss = host::dismissAbuseReport,
+                )
+            }
+            inventoryShareTarget?.let { target ->
+                InventorySharePickerSheet(
+                    host = host,
+                    target = target,
+                    onDismiss = host::dismissInventorySharePicker,
                 )
             }
             ExternalTeleportConfirmDialog(host)
