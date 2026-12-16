@@ -187,9 +187,7 @@ class ThemedModalChromeContractTest {
             file.readLines().forEachIndexed { idx, line ->
                 val trimmed = line.trim()
                 if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-                if (relPath != "components/ThemedControls.kt" &&
-                    (alertDialogCallRegex.containsMatchIn(line) || alertDialogImportRegex.containsMatchIn(line))
-                ) {
+                if (alertDialogCallRegex.containsMatchIn(line) || alertDialogImportRegex.containsMatchIn(line)) {
                     violations += "$relPath:${idx + 1} (raw AlertDialog): $trimmed"
                 }
                 if (relPath != "components/ThemedBottomSheet.kt" &&
