@@ -6,6 +6,7 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
@@ -18,6 +19,7 @@ import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.SharedTextureStreamer
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import java.nio.ByteBuffer
@@ -32,6 +34,7 @@ class GpuTexture(
     val isFullyTransparent: Boolean = false,
     val isPreviewMip: Boolean = false,
     val targetMaxDimension: Int = width,
+    val pixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
 )
 
 /**
@@ -112,6 +115,7 @@ class GpuTextures(
         TexturePixelFormat.ETC2_EAC_RGBA8 -> supportsSrgbEtc2Rgba8
         TexturePixelFormat.ETC2_RGB8 -> supportsSrgbEtc2Rgb8
         TexturePixelFormat.RGBA8 -> supportsSrgb8A8
+        TexturePixelFormat.RG8 -> false
     }
 
     private val backend = object : TextureCacheBackend<GpuTexture> {
@@ -284,6 +288,7 @@ class GpuTextures(
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
         colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
         allowCompactRgb565: Boolean = true,
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
     ) {
         coordinator.enqueuePriorityLocal(
             id = id,
@@ -293,6 +298,7 @@ class GpuTextures(
             highPriority = highPriority,
             colorSpace = colorSpace,
             allowCompactRgb565 = allowCompactRgb565,
+            usage = usage,
         )
         sharedPool?.requestTextureAsync(
             fetcher = fetcher,
@@ -302,6 +308,7 @@ class GpuTextures(
             targetMaxDimension = targetMaxDimension,
             highPriority = highPriority,
             enqueueGpuUploadIfPooled = false,
+            usage = usage,
         )
     }
 
@@ -322,7 +329,8 @@ class GpuTextures(
         id: UUID,
         colorSpace: TextureColorSpace = TextureColorSpace.SRGB,
         allowCompactRgb565: Boolean = true,
-    ) = coordinator.recordHint(id, colorSpace, allowCompactRgb565)
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
+    ) = coordinator.recordHint(id, colorSpace, allowCompactRgb565, usage)
 
     /** Warm already-decoded predictive preview mipmaps onto the GPU strictly within spare preload budget. */
     fun warmReadyPrefetches(
@@ -330,17 +338,25 @@ class GpuTextures(
         defaultColorSpace: TextureColorSpace = TextureColorSpace.SRGB,
     ): Int = coordinator.warmReadyPrefetches(maxItems, defaultColorSpace)
 
-    /** Inspect an already-uploaded GPU texture in [colorSpace] without triggering a fetch or upload. */
-    fun peekResident(id: UUID, colorSpace: TextureColorSpace = TextureColorSpace.LINEAR): GpuTexture? = coordinator.peekResident(id, colorSpace)
+    /** Inspect an already-uploaded GPU texture in [colorSpace] and [usage] without triggering a fetch or upload. */
+    fun peekResident(
+        id: UUID,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
+    ): GpuTexture? = coordinator.peekResident(id, colorSpace, usage)
 
-    /** Inspect any already-uploaded GPU texture variant (media, SRGB, or LINEAR) without triggering a fetch. */
+    /** Inspect any already-uploaded GPU texture variant (media, SRGB, LINEAR, or TANGENT_NORMAL) without triggering a fetch. */
     fun peekAnyResident(id: UUID): GpuTexture? = coordinator.peekAnyResident(id)
 
     /** True when this texture is already resident on the GPU at full resolution (not a preview mip). Thread-safe. */
     fun isResidentFull(id: UUID): Boolean = coordinator.isResidentFull(id)
 
-    /** True when this texture is resident at full resolution in [colorSpace]. Thread-safe. */
-    fun isResidentFull(id: UUID, colorSpace: TextureColorSpace): Boolean = coordinator.isResidentFull(id, colorSpace)
+    /** True when this texture is resident at full resolution in [colorSpace] and [usage]. Thread-safe. */
+    fun isResidentFull(
+        id: UUID,
+        colorSpace: TextureColorSpace,
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
+    ): Boolean = coordinator.isResidentFull(id, colorSpace, usage)
 
     /** Test helper for concurrent [isResidentFull] verification on JVM without a native Filament Engine. */
     internal fun markResidentFullForTest(
@@ -386,7 +402,8 @@ class GpuTextures(
         targetMaxDimension: Int = fetcher.maxDimension,
         colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
         allowCompactRgb565: Boolean = true,
-    ): GpuTexture? = coordinator.get(id, highPriority, targetMaxDimension, colorSpace, allowCompactRgb565)
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
+    ): GpuTexture? = coordinator.get(id, highPriority, targetMaxDimension, colorSpace, allowCompactRgb565, usage)
 
     fun failed(id: UUID): Boolean = coordinator.failed(id)
 
@@ -480,6 +497,34 @@ class GpuTextures(
                     }
                 }
                 tex
+            } else if ((d.pixelFormat == TexturePixelFormat.RG8 || (d.usage == TextureUsage.TANGENT_NORMAL && d.isTopDown)) && d.levels.isNotEmpty()) {
+                val levels = d.levels.size.coerceAtLeast(1)
+                val isRg8 = d.pixelFormat == TexturePixelFormat.RG8
+                val internalFormat = if (isRg8) Texture.InternalFormat.RG8 else Texture.InternalFormat.RGBA8
+                val pixelFormat = if (isRg8) Texture.Format.RG else Texture.Format.RGBA
+                val tex =
+                    Texture
+                        .Builder()
+                        .width(d.width)
+                        .height(d.height)
+                        .levels(levels)
+                        .sampler(Texture.Sampler.SAMPLER_2D)
+                        .format(internalFormat)
+                        .usage(Texture.Usage.DEFAULT)
+                        .build(engine)
+                // Pre-renormalized top-down normal mip chain (RG8 for opaque normals, RGBA8 for
+                // alpha-bearing legacy specular glossiness normals). Upload every mip level directly
+                // and skip generateMipmaps so hardware box filtering never corrupts unit-length normals.
+                for (level in 0 until levels) {
+                    val descriptor = createRawUncompressedLevelDescriptor(d.levels[level], pixelFormat, uploadStagingPool)
+                    try {
+                        tex.setImage(engine, level, descriptor)
+                    } catch (err: Throwable) {
+                        uploadStagingPool.release(descriptor.storage as? ByteBuffer)
+                        throw err
+                    }
+                }
+                tex
             } else {
                 val requestedLevels = maxOf(d.levels.size, d.expectedGpuMipLevels()).coerceAtLeast(1)
                 val useRgb565 = shouldUseCompactRgb565(
@@ -539,6 +584,7 @@ class GpuTextures(
             d.isFullyTransparent,
             isPreviewMip = d.isPreviewMip,
             targetMaxDimension = d.targetMaxDimension,
+            pixelFormat = d.pixelFormat,
         )
     }
 
@@ -619,6 +665,8 @@ class GpuTextures(
             !data.isPreviewMip &&
             !data.isFullyTransparent &&
             !data.pixelFormat.isCompressed &&
+            data.pixelFormat == TexturePixelFormat.RGBA8 &&
+            data.usage != TextureUsage.TANGENT_NORMAL &&
             data.levels.isNotEmpty() &&
             data.width > 0 &&
             data.height > 0 &&
@@ -686,6 +734,7 @@ class GpuTextures(
             profile: TextureCompressionProfile,
             format: TexturePixelFormat,
         ): Boolean = format == TexturePixelFormat.RGBA8 ||
+            format == TexturePixelFormat.RG8 ||
             format == profile.opaqueFormat ||
             format == profile.alphaFormat
 
@@ -707,6 +756,8 @@ class GpuTextures(
 
                 TexturePixelFormat.RGBA8 ->
                     if (useSrgb) Texture.InternalFormat.SRGB8_A8 else Texture.InternalFormat.RGBA8
+
+                TexturePixelFormat.RG8 -> Texture.InternalFormat.RG8
             }
         }
 
@@ -726,8 +777,32 @@ class GpuTextures(
                 TexturePixelFormat.ETC2_RGB8 ->
                     if (useSrgb) Texture.CompressedType.ETC2_SRGB8 else Texture.CompressedType.ETC2_RGB8
 
-                TexturePixelFormat.RGBA8 -> null
+                TexturePixelFormat.RGBA8,
+                TexturePixelFormat.RG8,
+                -> null
             }
+        }
+
+        /**
+         * Build a Filament `PixelBufferDescriptor` backed by a direct staging slab containing one
+         * pre-generated uncompressed mip level (e.g. top-down `RG8` or `RGBA8` tangent-space normals).
+         * The slab is recycled strictly inside the completion callback.
+         */
+        internal fun createRawUncompressedLevelDescriptor(
+            levelBytes: ByteArray,
+            format: Texture.Format,
+            stagingPool: NativeBufferPool,
+        ) = run {
+            val buf = stagingPool.acquire(levelBytes.size)
+            val _ = buf.put(levelBytes)
+            val _ = buf.flip()
+            pixelBufferDescriptor(
+                buffer = buf,
+                format = format,
+                type = Texture.Type.UBYTE,
+                callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
+                callback = Runnable { stagingPool.release(buf) },
+            )
         }
 
         /**

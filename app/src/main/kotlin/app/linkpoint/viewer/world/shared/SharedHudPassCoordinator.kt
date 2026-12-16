@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrim
+import app.linkpoint.viewer.ui.runConnectedSessionAction
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudPickHit
 import app.linkpoint.viewer.world.VirtualWorldNode
@@ -65,7 +66,9 @@ class SharedHudPassCoordinator(
         scene = session.scene,
         knownName = session::knownName,
         touchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
-            session.touchObject(localId, faceIndex, position, uv, st, normal, binormal)
+            val _ = runConnectedSessionAction(session) {
+                val _ = session.touchObject(localId, faceIndex, position, uv, st, normal, binormal)
+            }
         },
         requestMesh = meshes::request,
         peekMesh = { id, lod -> meshes.peek(id, lod) },
@@ -201,8 +204,12 @@ class SharedHudPassCoordinator(
         viewHeight: Int,
     ): Boolean {
         val hit = pickAt(visibleIds, transformFor, x, y, viewWidth, viewHeight) ?: return false
-        touchObject(hit.pick.localId, hit.pick.faceIndex, hit.position, hit.pick.uv, hit.pick.st, hit.pick.normal, hit.pick.binormal)
-        return true
+        return try {
+            touchObject(hit.pick.localId, hit.pick.faceIndex, hit.position, hit.pick.uv, hit.pick.st, hit.pick.normal, hit.pick.binormal)
+            true
+        } catch (_: IllegalStateException) {
+            false
+        }
     }
 
     /**
@@ -492,15 +499,23 @@ class SharedHudPassCoordinator(
             val pickPrim = HudPickPrim(localId, placement, liveObj.scale, faces, appearancesFor(liveObj, faces))
             val hit = HudLayout.pick(origin, dir, listOf(pickPrim))
             if (hit != null) {
-                touchObject(hit.localId, hit.faceIndex, position, hit.uv, hit.st, hit.normal, hit.binormal)
-                return true
+                return try {
+                    touchObject(hit.localId, hit.faceIndex, position, hit.uv, hit.st, hit.normal, hit.binormal)
+                    true
+                } catch (_: IllegalStateException) {
+                    false
+                }
             }
         }
 
         val defaultSt = Vec3(0.5f, 0.5f, 0f)
         val defaultUv = HudLayout.stCoords(0.5f, 0.5f, liveObj.textures?.face(0))
-        touchObject(localId, 0, position, defaultUv, defaultSt, Vec3.ZERO, Vec3.ZERO)
-        return true
+        return try {
+            touchObject(localId, 0, position, defaultUv, defaultSt, Vec3.ZERO, Vec3.ZERO)
+            true
+        } catch (_: IllegalStateException) {
+            false
+        }
     }
 
     /** Per-face appearances indexed sparsely by [MeshFace.faceIndex] (required by [HudLayout.pick]). */

@@ -39,6 +39,7 @@ class AdaptiveScreenSizeCullingTest {
         parentId: Long = 0L,
         attachmentPoint: Int = 0,
         sculpt: SculptInfo? = null,
+        isAnimesh: Boolean = false,
         light: LightParams? = null,
         reflectionProbe: ReflectionProbeParams? = null,
         particles: ParticleParams? = null,
@@ -57,6 +58,7 @@ class AdaptiveScreenSizeCullingTest {
         scale = scale,
         params = PrimParams(),
         sculpt = sculpt,
+        isAnimesh = isAnimesh,
         light = light,
         reflectionProbe = reflectionProbe,
         particles = particles,
@@ -467,29 +469,52 @@ class AdaptiveScreenSizeCullingTest {
     }
 
     @Test
-    fun `rigged mesh attachment guard prevents premature culling of normalized-scale mesh attachments`() {
+    fun `mesh and animesh attachments are exempt from scale-based size culling at 40m and 200m`() {
         val mediumDistPos = Vec3(128f, 168f, 25f) // 40 m away
         val veryFarPos = Vec3(128f, 328f, 25f) // 200 m away
+        val tinyScale = Vec3(0.01f, 0.01f, 0.01f)
 
         val mediumAv = avatar(localId = 1L, pos = mediumDistPos)
-        // Rigged mesh attachment with tiny normalized scale (0.01m) is guarded by MESH_ATTACHMENT_MIN_RADIUS (0.25m).
+        // Rigged mesh attachment with tiny normalized scale (0.01m) is exempt from scale-based culling.
         val mediumMeshAtt = prim(
             localId = 2L,
             pos = Vec3.ZERO,
-            scale = Vec3(0.01f, 0.01f, 0.01f),
+            scale = tinyScale,
             parentId = mediumAv.localId,
             attachmentPoint = 5,
             sculpt = SculptInfo(UUID.randomUUID(), type = 5), // SculptKind.MESH
+        )
+        // Non-mesh child prim attached to a mesh attachment root is also exempt.
+        val mediumChildOfMeshAtt = prim(
+            localId = 12L,
+            pos = Vec3.ZERO,
+            scale = tinyScale,
+            parentId = mediumMeshAtt.localId,
+        )
+        // Animesh attachment (and its non-animesh child prim) at 40 m must remain visible.
+        val mediumAnimeshAtt = prim(
+            localId = 8L,
+            pos = Vec3.ZERO,
+            scale = tinyScale,
+            parentId = mediumAv.localId,
+            attachmentPoint = 6,
+            isAnimesh = true,
+        )
+        val mediumAnimeshAttChild = prim(
+            localId = 9L,
+            pos = Vec3.ZERO,
+            scale = tinyScale,
+            parentId = mediumAnimeshAtt.localId,
         )
         // Tiny non-mesh prim attachment (jewelry/ring) at same 40 m distance should cull.
         val mediumTinyPrimAtt = prim(
             localId = 3L,
             pos = Vec3.ZERO,
-            scale = Vec3(0.01f, 0.01f, 0.01f),
+            scale = tinyScale,
             parentId = mediumAv.localId,
             attachmentPoint = 10,
         )
-        // Child prim of a larger attachment root inherits root bounds so parts don't vanish unevenly.
+        // Child prim of a larger non-mesh attachment root inherits root bounds so parts don't vanish unevenly.
         val mediumLargeRoot = prim(
             localId = 4L,
             pos = Vec3.ZERO,
@@ -500,30 +525,58 @@ class AdaptiveScreenSizeCullingTest {
         val mediumTinyChildOfLargeRoot = prim(
             localId = 5L,
             pos = Vec3.ZERO,
-            scale = Vec3(0.01f, 0.01f, 0.01f),
+            scale = tinyScale,
             parentId = mediumLargeRoot.localId,
         )
 
-        // Very distant avatar (200 m) where even the 0.25 m floor projects to ~2.34 px (< 4.0 px throttled).
+        // Very distant avatar (200 m): rigged mesh and animesh attachments remain visible under 4.0 px,
+        // while tiny non-mesh prim attachments still cull.
         val farAv = avatar(localId = 6L, pos = veryFarPos)
         val farMeshAtt = prim(
             localId = 7L,
             pos = Vec3.ZERO,
-            scale = Vec3(0.01f, 0.01f, 0.01f),
+            scale = tinyScale,
             parentId = farAv.localId,
             attachmentPoint = 5,
             sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+        )
+        val farAnimeshAtt = prim(
+            localId = 10L,
+            pos = Vec3.ZERO,
+            scale = tinyScale,
+            parentId = farAv.localId,
+            attachmentPoint = 6,
+            isAnimesh = true,
+        )
+        val farAnimeshAttChild = prim(
+            localId = 11L,
+            pos = Vec3.ZERO,
+            scale = tinyScale,
+            parentId = farAnimeshAtt.localId,
+        )
+        val farTinyPrimAtt = prim(
+            localId = 13L,
+            pos = Vec3.ZERO,
+            scale = tinyScale,
+            parentId = farAv.localId,
+            attachmentPoint = 10,
         )
 
         val scene = SceneStore().apply {
             listOf(
                 mediumAv,
                 mediumMeshAtt,
+                mediumChildOfMeshAtt,
+                mediumAnimeshAtt,
+                mediumAnimeshAttChild,
                 mediumTinyPrimAtt,
                 mediumLargeRoot,
                 mediumTinyChildOfLargeRoot,
                 farAv,
                 farMeshAtt,
+                farAnimeshAtt,
+                farAnimeshAttChild,
+                farTinyPrimAtt,
             ).forEach { putForTest(it) }
         }
 
@@ -562,10 +615,136 @@ class AdaptiveScreenSizeCullingTest {
         )
 
         val visibleIds = indexed.candidates.map { it.obj.localId }.toSet()
-        assertTrue("Normalized-scale mesh attachment at 40m must be protected", mediumMeshAtt.localId in visibleIds)
+        assertTrue("Tiny-scale mesh attachment at 40m must remain visible", mediumMeshAtt.localId in visibleIds)
+        assertTrue("Child of mesh attachment at 40m must remain visible", mediumChildOfMeshAtt.localId in visibleIds)
+        assertTrue("Tiny-scale animesh attachment at 40m must remain visible", mediumAnimeshAtt.localId in visibleIds)
+        assertTrue("Child of animesh attachment at 40m must remain visible", mediumAnimeshAttChild.localId in visibleIds)
         assertTrue("Child prim of large attachment root must inherit root bounds", mediumTinyChildOfLargeRoot.localId in visibleIds)
+        assertTrue("Tiny-scale mesh attachment at 200m under 4px must remain visible", farMeshAtt.localId in visibleIds)
+        assertTrue("Tiny-scale animesh attachment at 200m under 4px must remain visible", farAnimeshAtt.localId in visibleIds)
+        assertTrue("Child of animesh attachment at 200m under 4px must remain visible", farAnimeshAttChild.localId in visibleIds)
         assertFalse("Tiny non-mesh prim attachment at 40m must cull", mediumTinyPrimAtt.localId in visibleIds)
-        assertFalse("Mesh attachment at 200m under 4px threshold must cull", farMeshAtt.localId in visibleIds)
+        assertFalse("Tiny non-mesh prim attachment at 200m must cull", farTinyPrimAtt.localId in visibleIds)
+        assertEquals(2, indexed.culledCount)
+        assertEquals(visibleIds, list.candidates.map { it.obj.localId }.toSet())
+        assertEquals(indexed.culledCount, list.culledCount)
+    }
+
+    @Test
+    fun `world animesh and animesh linkset children are exempt from scale-based size culling at 40m and 200m`() {
+        val mediumDistPos = Vec3(128f, 168f, 25f) // 40 m away
+        val veryFarPos = Vec3(128f, 328f, 25f) // 200 m away
+        val tinyScale = Vec3(0.01f, 0.01f, 0.01f)
+
+        val mediumStandaloneAnimesh = prim(
+            localId = 101L,
+            pos = mediumDistPos,
+            scale = tinyScale,
+            isAnimesh = true,
+        )
+        val mediumAnimeshLinkRoot = prim(
+            localId = 102L,
+            pos = mediumDistPos,
+            scale = tinyScale,
+            isAnimesh = true,
+        )
+        val mediumAnimeshLinkChild = prim(
+            localId = 103L,
+            pos = Vec3.ZERO,
+            scale = tinyScale,
+            parentId = mediumAnimeshLinkRoot.localId,
+            isAnimesh = false,
+        )
+        val mediumTinyPrim = prim(
+            localId = 104L,
+            pos = mediumDistPos,
+            scale = tinyScale,
+        )
+
+        val farStandaloneAnimesh = prim(
+            localId = 201L,
+            pos = veryFarPos,
+            scale = tinyScale,
+            isAnimesh = true,
+        )
+        val farAnimeshLinkRoot = prim(
+            localId = 202L,
+            pos = veryFarPos,
+            scale = tinyScale,
+            isAnimesh = true,
+        )
+        val farAnimeshLinkChild = prim(
+            localId = 203L,
+            pos = Vec3.ZERO,
+            scale = tinyScale,
+            parentId = farAnimeshLinkRoot.localId,
+            isAnimesh = false,
+        )
+        val farTinyPrim = prim(
+            localId = 204L,
+            pos = veryFarPos,
+            scale = tinyScale,
+        )
+
+        val scene = SceneStore().apply {
+            listOf(
+                mediumStandaloneAnimesh,
+                mediumAnimeshLinkRoot,
+                mediumAnimeshLinkChild,
+                mediumTinyPrim,
+                farStandaloneAnimesh,
+                farAnimeshLinkRoot,
+                farAnimeshLinkChild,
+                farTinyPrim,
+            ).forEach { putForTest(it) }
+        }
+
+        val indexed = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = 128f,
+            camY = 128f,
+            camZ = 25f,
+            drawDistanceMeters = 256f,
+            culler = null,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            minScreenSizePx = 4.0f,
+            viewportHeightPx = 1080,
+            fovYDegrees = 60f,
+        )
+        val list = SharedSceneCuller.collectCandidates(
+            all = scene.snapshot(),
+            scene = scene,
+            camX = 128f,
+            camY = 128f,
+            camZ = 25f,
+            drawDistanceMeters = 256f,
+            culler = null,
+            filter = RenderDebugFilter(),
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            minScreenSizePx = 4.0f,
+            viewportHeightPx = 1080,
+            fovYDegrees = 60f,
+        )
+
+        val expectedVisible = setOf(
+            mediumStandaloneAnimesh.localId,
+            mediumAnimeshLinkRoot.localId,
+            mediumAnimeshLinkChild.localId,
+            farStandaloneAnimesh.localId,
+            farAnimeshLinkRoot.localId,
+            farAnimeshLinkChild.localId,
+        )
+        val visibleIds = indexed.candidates.map { it.obj.localId }.toSet()
+        assertEquals(expectedVisible, visibleIds)
+        assertFalse("Tiny non-mesh world prim at 40m must cull", mediumTinyPrim.localId in visibleIds)
+        assertFalse("Tiny non-mesh world prim at 200m must cull", farTinyPrim.localId in visibleIds)
         assertEquals(2, indexed.culledCount)
         assertEquals(visibleIds, list.candidates.map { it.obj.localId }.toSet())
         assertEquals(indexed.culledCount, list.culledCount)

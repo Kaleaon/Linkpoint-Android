@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -248,6 +249,37 @@ fun SoundScreen(host: ViewerHost) {
                                 modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("sound_music_reconnect"),
                             ) {
                                 Icon(Icons.Filled.Refresh, contentDescription = "Reconnect stream")
+                            }
+                        }
+                    }
+                    if (audio.meteredPaused) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("sound_metered_paused_banner"),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.sound_metered_audio_paused_notice),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ThemedButton(
+                                    onClick = { host.parcelAudio.allowPlaybackOnMeteredNetwork() },
+                                    variant = ThemedButtonVariant.PRIMARY,
+                                    modifier = Modifier.testTag("sound_metered_play_anyway"),
+                                ) {
+                                    Text(stringResource(R.string.sound_metered_audio_play_anyway))
+                                }
                             }
                         }
                     }
@@ -1076,6 +1108,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
     val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
+    val notifyMcpApprovals by host.notifyMcpApprovals.collectAsState()
     val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
     val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsState()
     val toneUris by host.notificationToneUris.collectAsState()
@@ -1295,6 +1328,13 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             descRes = R.string.sound_notif_channel_keyword_alerts_desc,
             enabled = keywordAlertConfig.enabled,
             onEnabledChange = host::setKeywordAlertsEnabled,
+        ),
+        NotificationCategoryRowSpec(
+            channel = BackgroundNotificationChannel.MCP_APPROVALS,
+            titleRes = R.string.sound_notif_channel_mcp_approvals_title,
+            descRes = R.string.sound_notif_channel_mcp_approvals_desc,
+            enabled = notifyMcpApprovals,
+            onEnabledChange = host::setNotifyMcpApprovals,
         ),
     )
 

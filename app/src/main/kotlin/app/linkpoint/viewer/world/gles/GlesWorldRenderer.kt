@@ -61,6 +61,7 @@ import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.ObjectChange
+import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.PickHit
@@ -278,6 +279,10 @@ class GlesWorldRenderer(
     private val drawShadowState = GlesDrawShadowState()
     private var textures: GlesTextureCache? = null
     private var envPasses: GlesEnvironmentPasses? = null
+    private val resolveTerrainMaterialBaseColor: (UUID) -> UUID? = { matId ->
+        val _ = materialFetcher?.request(matId)
+        materialFetcher?.peek(matId)?.textures?.get(TextureSlot.BASE_COLOR)
+    }
     private var hudPass: GlesHudPass? = null
     private var postBloomPass: GlesPostBloomPass? = null
     private val avatarTracker = SharedAvatarPoseCoordinator(animFetcher)
@@ -728,6 +733,7 @@ class GlesWorldRenderer(
         governorMaxScale = currentBudget.dynamicResMaxScale,
         governorMinScale = currentBudget.dynamicResMinScale,
         deviceTier = deviceTier,
+        gameMode = displayPowerMonitor.telemetry.value.powerState.gameMode,
     )
 
     private fun syncAppliedRenderScaleStats(
@@ -1390,6 +1396,9 @@ class GlesWorldRenderer(
         drainPendingTrim()
         drainPendingBudget()
         drainPendingGpuCacheFlush()
+        textures?.let {
+            val _ = drainAndUploadGlesMediaFrames(session, it, retainedDrawCache)
+        }
         val selfId = session.selfId
         val selfAv = selfId?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar } }
         ownLocalId = selfAv?.localId
@@ -1495,7 +1504,15 @@ class GlesWorldRenderer(
                 budgetTier = currentBudget.tier,
                 minStep = if (glContext.isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
             )
-            envPasses?.updateTerrain(session.heightmap, region.terrain, region.gridX, region.gridY, nowNanos, step = terrainStep)
+            envPasses?.updateTerrain(
+                session.heightmap,
+                region.terrain,
+                region.gridX,
+                region.gridY,
+                nowNanos,
+                step = terrainStep,
+                resolveMaterialBaseColor = resolveTerrainMaterialBaseColor,
+            )
         }
 
         avatarTracker.updatePoses(
@@ -1532,7 +1549,6 @@ class GlesWorldRenderer(
             updateWornHuds()
             syncLights(pose.eye)
             syncWaterPrims()
-            textures?.pruneMediaTextures(System.currentTimeMillis())
         } else {
             if (motionBatch.localIds.isNotEmpty()) {
                 patchMovedDrawnTransforms(motionBatch.localIds, nowNanos)
@@ -3693,7 +3709,19 @@ class GlesWorldRenderer(
                 }
 
                 val destroyEpochBeforeFace = textureDestroyEpoch
-                var glesTex = if (isInvisibleTex) null else loadSlotTexture(effectiveTexId)
+                var glesTex =
+                    resolveGlesFaceBaseTexture(
+                        textures = tex,
+                        effectiveTexId = effectiveTexId,
+                        mediaId = mediaId,
+                        isJelly = isJelly,
+                        isInvisibleTex = isInvisibleTex,
+                        priorityTier = prioTier,
+                        distanceSq = distSq,
+                        targetMaxDimension = targetDim,
+                        highPriority = highPrioTex,
+                        onPendingTexture = { anyPendingTextures = true },
+                    )
                 val hidden =
                     WorldRenderOptimization.shouldHideTransparentFace(
                         hud = false,
@@ -5558,4 +5586,114 @@ internal fun resolveGlesFaceMaterial(
         specExp = legacySpec?.normalizedSpecExp ?: 0f,
         envIntensity = legacySpec?.normalizedEnvIntensity ?: 0f,
     )
+}
+
+/**
+ * Prune expired media textures, drain queued [ObjectMediaPlayback.MediaFrameEvent]s, upload each
+ * dirty rect into [textures], mark successful creations on [session], and invalidate
+ * [retainedDrawCache] whenever a media texture is newly created or replaced.
+ *
+ * Must be called on the active EGL render thread after `makeCurrent` succeeds.
+ *
+ * @return `true` if at least one media texture was newly created or replaced.
+ */
+internal fun <T> drainAndUploadGlesMediaFrames(
+    session: ViewerSession,
+    textures: GlesTextureCache,
+    retainedDrawCache: RetainedGlesDrawCache<T>,
+    nowMs: Long = System.currentTimeMillis(),
+): Boolean = drainAndUploadGlesMediaFrames(
+    drainFrames = session::drainMediaFrames,
+    mediaImplFor = session::mediaImplFor,
+    markMediaTextureCreated = session::markMediaTextureCreated,
+    textures = textures,
+    retainedDrawCache = retainedDrawCache,
+    nowMs = nowMs,
+)
+
+/**
+ * Core per-frame GLES media drain-and-upload pump decoupled from [ViewerSession] for direct JVM
+ * behavioral testing.
+ *
+ * Must be called on the active EGL render thread after `makeCurrent` succeeds.
+ *
+ * @return `true` if at least one media texture was newly created or replaced.
+ */
+internal fun <T> drainAndUploadGlesMediaFrames(
+    drainFrames: () -> List<ObjectMediaPlayback.MediaFrameEvent>,
+    mediaImplFor: (UUID, Int) -> ObjectMediaPlayback.MediaImplState?,
+    markMediaTextureCreated: (UUID, Int) -> Unit,
+    textures: GlesTextureCache,
+    retainedDrawCache: RetainedGlesDrawCache<T>,
+    nowMs: Long = System.currentTimeMillis(),
+): Boolean {
+    textures.pruneMediaTextures(nowMs)
+    var mediaTextureCreatedOrReplaced = false
+    for (event in drainFrames()) {
+        val impl = mediaImplFor(event.objectId, event.faceIndex) ?: continue
+        val previousGlId = textures.peekResident(impl.mediaTextureId)?.glId
+        if (textures.updateMediaFrame(
+                id = impl.mediaTextureId,
+                frameData = event.frame,
+                backgroundColorArgb = impl.backgroundColorArgb,
+                clearFirst = impl.needsNewTexture,
+            )
+        ) {
+            markMediaTextureCreated(event.objectId, event.faceIndex)
+            val currentGlId = textures.peekResident(impl.mediaTextureId)?.glId
+            if (previousGlId != currentGlId) {
+                mediaTextureCreatedOrReplaced = true
+            }
+        }
+    }
+    if (mediaTextureCreatedOrReplaced) {
+        retainedDrawCache.invalidate()
+    }
+    return mediaTextureCreatedOrReplaced
+}
+
+/**
+ * Resolve the base-color [GlesTexture] for a world prim face.
+ *
+ * Synthetic media UUIDs from [SimObject.mediaTextureIds] are looked up via
+ * [GlesTextureCache.getResidentMedia] and never call [GlesTextureCache.enqueuePriority] or trigger
+ * network texture fetches when a media frame has not arrived yet.
+ */
+internal fun resolveGlesFaceBaseTexture(
+    textures: GlesTextureCache,
+    effectiveTexId: UUID?,
+    mediaId: UUID?,
+    isJelly: Boolean,
+    isInvisibleTex: Boolean,
+    priorityTier: Int,
+    distanceSq: Float,
+    targetMaxDimension: Int,
+    highPriority: Boolean,
+    allowCompactRgb565: Boolean = true,
+    onPendingTexture: () -> Unit,
+): GlesTexture? {
+    if (isJelly || isInvisibleTex || effectiveTexId == null) return null
+    val sanitizedMediaId = mediaId?.takeUnless { it == FaceAppearance.NULL_ID }
+    if (sanitizedMediaId != null && effectiveTexId == sanitizedMediaId) {
+        return textures.getResidentMedia(effectiveTexId)
+    }
+    val res =
+        textures.get(
+            id = effectiveTexId,
+            highPriority = highPriority,
+            targetMaxDimension = targetMaxDimension,
+            allowCompactRgb565 = allowCompactRgb565,
+        )
+    if (res == null || res.isPreviewMip) {
+        textures.enqueuePriority(
+            id = effectiveTexId,
+            priorityTier = priorityTier,
+            distanceSq = distanceSq,
+            targetMaxDimension = targetMaxDimension,
+            highPriority = highPriority,
+            allowCompactRgb565 = allowCompactRgb565,
+        )
+        onPendingTexture()
+    }
+    return res
 }
