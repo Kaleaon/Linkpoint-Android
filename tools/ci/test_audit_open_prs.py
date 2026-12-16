@@ -197,13 +197,24 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             "app/src/main/res/values/strings.xml",
             "docs/AUTO-PUBLISH.md",
             "README.md",
-            "gradle/libs.versions.toml",
             "app/src/main/kotlin/app/linkpoint/viewer/ui/NotMcpScreen.kt",
             "app/src/main/res/xml/other_config.xml",
         )
         for path in safe_samples:
             with self.subTest(path=path):
                 self.assertFalse(audit.is_protected_path(path))
+
+    def test_r8_and_gradle_config_paths_are_protected(self) -> None:
+        protected_samples = (
+            "app/proguard-rules.pro",
+            "app/build.gradle.kts",
+            "gradle.properties",
+            "gradle/libs.versions.toml",
+            "tools/ci/r8_audit_allowlist.json",
+        )
+        for path in protected_samples:
+            with self.subTest(path=path):
+                self.assertTrue(audit.is_protected_path(path))
 
     def test_dynamically_loads_custom_sensitive_paths_policy(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
