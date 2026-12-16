@@ -681,10 +681,16 @@ internal object ConversationBubblePolicy {
     ): String? {
         val targetId = deepLink.targetId ?: return null
         return when {
-            channel == BackgroundNotificationChannel.PRIVATE_IM &&
+            (
+                channel == BackgroundNotificationChannel.PRIVATE_IM ||
+                    channel == BackgroundNotificationChannel.KEYWORD_ALERTS
+                ) &&
                 deepLink.destination == NotificationDestination.PRIVATE_IM -> "conv_im_$targetId"
 
-            channel == BackgroundNotificationChannel.GROUP_CHAT &&
+            (
+                channel == BackgroundNotificationChannel.GROUP_CHAT ||
+                    channel == BackgroundNotificationChannel.KEYWORD_ALERTS
+                ) &&
                 deepLink.destination == NotificationDestination.GROUP_CHAT -> "conv_group_$targetId"
 
             else -> null
@@ -701,7 +707,7 @@ internal object ConversationBubblePolicy {
         return ConversationBubbleSpec(
             shortcutId = shortcutId,
             displayTitle = snapshot.title.trim().ifEmpty { "Linkpoint" },
-            isGroup = snapshot.channel == BackgroundNotificationChannel.GROUP_CHAT,
+            isGroup = snapshot.deepLink.destination == NotificationDestination.GROUP_CHAT,
             deepLink = snapshot.deepLink,
             desiredHeightDp = DEFAULT_DESIRED_HEIGHT_DP,
         )
@@ -853,7 +859,8 @@ internal class AndroidBackgroundNotificationPoster(
                 setAllowBubbles(priorChannel.canBubble())
             } else if (
                 channel == BackgroundNotificationChannel.PRIVATE_IM ||
-                channel == BackgroundNotificationChannel.GROUP_CHAT
+                channel == BackgroundNotificationChannel.GROUP_CHAT ||
+                channel == BackgroundNotificationChannel.KEYWORD_ALERTS
             ) {
                 setAllowBubbles(true)
             }
@@ -1451,30 +1458,37 @@ internal class AndroidBackgroundNotificationPoster(
 
         internal fun reconnectRequestCodeFor(notificationId: Int): Int = RECONNECT_REQUEST_CODE_OFFSET + notificationId
 
-        internal fun resolveDirectReplyTarget(snapshot: UnreadConversationSnapshot): DirectReplyTarget? = when {
-            snapshot.channel == BackgroundNotificationChannel.PRIVATE_IM &&
-                snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
-                (snapshot.replyPeerId != null || snapshot.replySessionId != null) -> DirectReplyTarget.PrivateIm(
-                peerId = snapshot.replyPeerId,
-                sessionId = snapshot.replySessionId,
-                peerName = snapshot.title,
-            )
+        internal fun resolveDirectReplyTarget(snapshot: UnreadConversationSnapshot): DirectReplyTarget? {
+            val isPrivateImChannel = snapshot.channel == BackgroundNotificationChannel.PRIVATE_IM ||
+                snapshot.channel == BackgroundNotificationChannel.KEYWORD_ALERTS
+            val isGroupChatChannel = snapshot.channel == BackgroundNotificationChannel.GROUP_CHAT ||
+                snapshot.channel == BackgroundNotificationChannel.KEYWORD_ALERTS
+            return when {
+                isPrivateImChannel &&
+                    snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
+                    (snapshot.replyPeerId != null || snapshot.replySessionId != null) -> DirectReplyTarget.PrivateIm(
+                    peerId = snapshot.replyPeerId,
+                    sessionId = snapshot.replySessionId,
+                    peerName = snapshot.title,
+                )
 
-            snapshot.channel == BackgroundNotificationChannel.PRIVATE_IM &&
-                snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
-                snapshot.deepLink.targetId != null -> DirectReplyTarget.PrivateIm(
-                peerId = snapshot.deepLink.targetId,
-                sessionId = null,
-                peerName = snapshot.title,
-            )
+                isPrivateImChannel &&
+                    snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
+                    snapshot.deepLink.targetId != null -> DirectReplyTarget.PrivateIm(
+                    peerId = snapshot.deepLink.targetId,
+                    sessionId = null,
+                    peerName = snapshot.title,
+                )
 
-            snapshot.channel == BackgroundNotificationChannel.GROUP_CHAT &&
-                snapshot.deepLink.targetId != null -> DirectReplyTarget.GroupChat(
-                groupId = snapshot.deepLink.targetId,
-                groupName = snapshot.title,
-            )
+                isGroupChatChannel &&
+                    snapshot.deepLink.destination == NotificationDestination.GROUP_CHAT &&
+                    snapshot.deepLink.targetId != null -> DirectReplyTarget.GroupChat(
+                    groupId = snapshot.deepLink.targetId,
+                    groupName = snapshot.title,
+                )
 
-            else -> null
+                else -> null
+            }
         }
     }
 }
