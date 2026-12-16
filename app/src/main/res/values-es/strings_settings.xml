@@ -121,6 +121,12 @@
     <string name="settings_abandon_land_sent">Solicitud enviada para abandonar \"%1$s\".</string>
     <string name="settings_abandon_land_title">¿Abandonar terreno?</string>
     <string name="settings_advanced_rlva_panel_title">Avanzado y RLVa</string>
+    <plurals name="settings_advanced_subtitle_rlva_active">
+        <item quantity="one">RLVa activo (%1$d restricción)</item>
+        <item quantity="many">RLVa activo (%1$d restricciones)</item>
+        <item quantity="other">RLVa activo (%1$d restricciones)</item>
+    </plurals>
+    <string name="settings_advanced_subtitle_rlva_disabled">RLVa desactivado</string>
     <string name="settings_appearance_panel_title">Estudio de tema y diseño</string>
     <string name="settings_appearance_picker_active">Activo: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">Geometría estructural, encuadre, tipografía y cromo de navegación - se combina independientemente con cualquiera de los presets de color %1$s.</string>
@@ -250,6 +256,16 @@
     <string name="settings_developer_settings_tip_while_in_the_3d">Consejo: Mientras que en la vista 3D World, puede cerrar la Superposición de Monitor de Rendimiento directamente desde su encabezado o re-enable en cualquier momento aquí.</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · Dibujo: %2$sm / %3$s objs · VRAM cap: %4$sMB</string>
     <string name="settings_diagnostics_panel_title">Ajustes de desarrollador, diagnóstico e informes de errores</string>
+    <plurals name="settings_diagnostics_subtitle_auto_capture_off">
+        <item quantity="one">%1$d informe registrado · captura automática desactivada</item>
+        <item quantity="many">%1$d informes registrados · captura automática desactivada</item>
+        <item quantity="other">%1$d informes registrados · captura automática desactivada</item>
+    </plurals>
+    <plurals name="settings_diagnostics_subtitle_auto_capture_on">
+        <item quantity="one">%1$d informe registrado · captura automática activada</item>
+        <item quantity="many">%1$d informes registrados · captura automática activada</item>
+        <item quantity="other">%1$d informes registrados · captura automática activada</item>
+    </plurals>
     <string name="settings_estate_tools_abandon_land">Abandonar terreno</string>
     <string name="settings_estate_tools_broadcast">Radiodifusión</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">Aviso de la región de radiodifusión</string>
@@ -310,6 +326,13 @@
     <string name="settings_graphics_aa_summary_gles">Los modos anti-aliasing requieren el motor Filament PBR</string>
     <string name="settings_graphics_aa_title">Antialiasing</string>
     <string name="settings_graphics_panel_title">Gráficos y calidad</string>
+    <string name="settings_graphics_preset_high">Alto</string>
+    <string name="settings_graphics_preset_high_ultra">Alto-Máximo</string>
+    <string name="settings_graphics_preset_low">Bajo</string>
+    <string name="settings_graphics_preset_low_mid">Bajo-Medio</string>
+    <string name="settings_graphics_preset_mid">Medio</string>
+    <string name="settings_graphics_preset_mid_high">Medio-Alto</string>
+    <string name="settings_graphics_preset_ultra">Máximo</string>
     <string name="settings_graphics_settings_detected_tier">Nivel del dispositivo detectado: %1$s · Recomendado: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. Objetivo en vivo: %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Nombre del teléfono (por ejemplo, Clubbing, Photo)</string>
@@ -330,6 +353,8 @@
     <string name="settings_graphics_ssr_summary_off">Off — utiliza sólo reflejos del cielo IBL (más rápido en GPUs móviles)</string>
     <string name="settings_graphics_ssr_summary_on">Activo — refleja superficies cercanas sobre suelos brillantes PBR y agua</string>
     <string name="settings_graphics_ssr_title">Reflexiones de pantalla (SSR)</string>
+    <string name="settings_graphics_subtitle_custom">Personalizado (~%1$s)</string>
+    <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS Eco ahorro</string>
     <string name="settings_graphics_tier_budget">Económico</string>
     <string name="settings_graphics_tier_high_end">Gama alta</string>
     <string name="settings_graphics_tier_low_ram">RAM baja</string>
@@ -711,6 +736,24 @@
     <string name="settings_search_clear_cd">Borrar búsqueda</string>
     <string name="settings_search_empty_message">Ningún panel de ajustes coincide con «%1$s».</string>
     <string name="settings_search_empty_title">No hay ajustes coincidentes</string>
+    <string name="settings_search_keywords_advanced">avanzado restricciones propietarios comandos control</string>
+    <string name="settings_search_keywords_appearance">apariencia tema diseño paleta color oscuro claro estilo</string>
+    <string name="settings_search_keywords_backup_restore_reset">copia de seguridad respaldo restaurar restablecer exportar importar valores predeterminados</string>
+    <string name="settings_search_keywords_brand_header">resumen versión canal paleta diseño aplicación información</string>
+    <string name="settings_search_keywords_chat_translation">chat traducción traducir sin conexión paquete idioma</string>
+    <string name="settings_search_keywords_connection">conexión reconectar wifi batería segundo plano red</string>
+    <string name="settings_search_keywords_controls">controles entrada mando controlador teclado hápticos vibración reducir movimiento texto grande dictado</string>
+    <string name="settings_search_keywords_diagnostics">desarrollador diagnóstico error informe registros fallos rendimiento monitor</string>
+    <string name="settings_search_keywords_display_name">nombre visible nombre de usuario heredado avatar formato</string>
+    <string name="settings_search_keywords_graphics">gráficos calidad fotogramas distancia dibujado sombras detalle ahorro batería memoria</string>
+    <string name="settings_search_keywords_hud_overlay_layout">interfaz superposición diseño escala relleno área segura margen</string>
+    <string name="settings_search_keywords_keyword_alerts">palabras clave alertas chat resaltar mención tono aviso</string>
+    <string name="settings_search_keywords_language">idioma lengua configuración regional traducción región español</string>
+    <string name="settings_search_keywords_local_region">región local entorno pruebas simulador servidor red</string>
+    <string name="settings_search_keywords_lovense">háptico juguete bluetooth intensidad pulso remoto red local</string>
+    <string name="settings_search_keywords_maturity">madurez clasificación general moderado adulto cuenta teletransporte edad</string>
+    <string name="settings_search_keywords_notifications">notificaciones alertas mensajes grupo voz burbujas sonido radar canales</string>
+    <string name="settings_search_keywords_security">seguridad biométrico huella pago desbloquear cuenta</string>
     <string name="settings_search_placeholder">Buscar ajustes (p. ej., Madurez, Notificaciones, RLVa)</string>
     <string name="settings_search_reset_action">Restablecer búsqueda</string>
     <string name="settings_security_biometric_account_summary_off">Desactivado — las cuentas guardadas se autocompletan y cambian sin confirmación biométrica</string>

@@ -133,6 +133,15 @@
     <string name="settings_abandon_land_sent">تم إرسال طلب التخلي عن \"%1$s\".</string>
     <string name="settings_abandon_land_title">التخلي عن الأرض؟</string>
     <string name="settings_advanced_rlva_panel_title">متقدم و RLVa</string>
+    <plurals name="settings_advanced_subtitle_rlva_active">
+        <item quantity="zero">RLVa نشط (%1$d قيود)</item>
+        <item quantity="one">RLVa نشط (قيد واحد %1$d)</item>
+        <item quantity="two">RLVa نشط (قيدان %1$d)</item>
+        <item quantity="few">RLVa نشط (%1$d قيود)</item>
+        <item quantity="many">RLVa نشط (%1$d قيدًا)</item>
+        <item quantity="other">RLVa نشط (%1$d قيد)</item>
+    </plurals>
+    <string name="settings_advanced_subtitle_rlva_disabled">RLVa معطّل</string>
     <string name="settings_appearance_panel_title">استوديو السمة والتخطيط</string>
     <string name="settings_appearance_picker_active">النشط: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">مقاييس هندسية هيكلية، تركيبة، رسم بياني، ملاحية - زوجان مستقلان مع أي من مفترقات لون %1$s.</string>
@@ -268,6 +277,22 @@
     <string name="settings_developer_settings_tip_while_in_the_3d">بينما في عالم 3D يمكنك إغلاق مرصد الأداء مباشرة من رئيسه أو إعادة تشغيله في أي وقت هنا</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">مزامنة رأسية: %1$s · مسافة الرسم: %2$sم / %3$s كائن · حد VRAM: %4$sMB</string>
     <string name="settings_diagnostics_panel_title">إعدادات المطور والتشخيص والإبلاغ عن الأخطاء</string>
+    <plurals name="settings_diagnostics_subtitle_auto_capture_off">
+        <item quantity="zero">%1$d تقارير مسجلة · الالتقاط التلقائي معطّل</item>
+        <item quantity="one">تقرير واحد (%1$d) مسجل · الالتقاط التلقائي معطّل</item>
+        <item quantity="two">تقريران (%1$d) مسجلان · الالتقاط التلقائي معطّل</item>
+        <item quantity="few">%1$d تقارير مسجلة · الالتقاط التلقائي معطّل</item>
+        <item quantity="many">%1$d تقريرًا مسجلًا · الالتقاط التلقائي معطّل</item>
+        <item quantity="other">%1$d تقرير مسجل · الالتقاط التلقائي معطّل</item>
+    </plurals>
+    <plurals name="settings_diagnostics_subtitle_auto_capture_on">
+        <item quantity="zero">%1$d تقارير مسجلة · الالتقاط التلقائي مفعّل</item>
+        <item quantity="one">تقرير واحد (%1$d) مسجل · الالتقاط التلقائي مفعّل</item>
+        <item quantity="two">تقريران (%1$d) مسجلان · الالتقاط التلقائي مفعّل</item>
+        <item quantity="few">%1$d تقارير مسجلة · الالتقاط التلقائي مفعّل</item>
+        <item quantity="many">%1$d تقريرًا مسجلًا · الالتقاط التلقائي مفعّل</item>
+        <item quantity="other">%1$d تقرير مسجل · الالتقاط التلقائي مفعّل</item>
+    </plurals>
     <string name="settings_estate_tools_abandon_land">التخلي عن الأرض</string>
     <string name="settings_estate_tools_broadcast">بث</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">جهاز إرسال</string>
@@ -331,6 +356,13 @@
     <string name="settings_graphics_aa_summary_gles">(أ) وسائل مكافحة التأشيرات تتطلب محرك Filament PBR</string>
     <string name="settings_graphics_aa_title">تنعيم الحواف</string>
     <string name="settings_graphics_panel_title">الرسومات والجودة</string>
+    <string name="settings_graphics_preset_high">عالٍ</string>
+    <string name="settings_graphics_preset_high_ultra">عالٍ-فائق</string>
+    <string name="settings_graphics_preset_low">منخفض</string>
+    <string name="settings_graphics_preset_low_mid">منخفض-متوسط</string>
+    <string name="settings_graphics_preset_mid">متوسط</string>
+    <string name="settings_graphics_preset_mid_high">متوسط-عالٍ</string>
+    <string name="settings_graphics_preset_ultra">فائق</string>
     <string name="settings_graphics_settings_detected_tier">فئة الجهاز المكتشفة: %1$s · الموصى به: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. الهدف المباشر: %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">الاسم السابق (مثل نادي النوادي، الصورة)</string>
@@ -351,6 +383,8 @@
     <string name="settings_graphics_ssr_summary_off">متوقفة - تستخدم انعكاسات السماء IBL فقط (الضباب على وحدات التعبئة العامة المتنقلة)</string>
     <string name="settings_graphics_ssr_summary_on">النشاط - يعكس سطحاً مجاوراً على طابقين معدنيين من طراز PBR والمياه</string>
     <string name="settings_graphics_ssr_title">انعكاسات فضاء الشاشة (SSR)</string>
+    <string name="settings_graphics_subtitle_custom">مخصص (~%1$s)</string>
+    <string name="settings_graphics_subtitle_eco">%1$s · 30 FPS اقتصادي</string>
     <string name="settings_graphics_tier_budget">اقتصادي</string>
     <string name="settings_graphics_tier_high_end">عالٍ</string>
     <string name="settings_graphics_tier_low_ram">ذاكرة محدودة</string>
@@ -753,6 +787,24 @@
     <string name="settings_search_clear_cd">مسح البحث</string>
     <string name="settings_search_empty_message">لا توجد لوحات إعدادات تطابق \"%1$s\".</string>
     <string name="settings_search_empty_title">لا توجد إعدادات مطابقة</string>
+    <string name="settings_search_keywords_advanced">متقدم القيود المالكون الأوامر</string>
+    <string name="settings_search_keywords_appearance">المظهر السمة التخطيط الألوان داكن فاتح النمط</string>
+    <string name="settings_search_keywords_backup_restore_reset">نسخ احتياطي استعادة إعادة تعيين تصدير استيراد الافتراضي</string>
+    <string name="settings_search_keywords_brand_header">نظرة عامة إصدار قناة لوحة ألوان تخطيط معلومات التطبيق</string>
+    <string name="settings_search_keywords_chat_translation">الدردشة الترجمة ترجمة دون اتصال حزمة اللغة</string>
+    <string name="settings_search_keywords_connection">الاتصال إعادة الاتصال واي فاي البطارية الخلفية الشبكة</string>
+    <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز تقليل الحركة خط كبير الإملاء</string>
+    <string name="settings_search_keywords_diagnostics">المطور التشخيص خطأ تقرير السجلات تعطل الأداء المراقبة</string>
+    <string name="settings_search_keywords_display_name">اسم العرض اسم المستخدم القديم الصورة الرمزية التنسيق</string>
+    <string name="settings_search_keywords_graphics">الرسوميات الجودة الإطارات مسافة العرض الظلال التفاصيل توفير البطارية الذاكرة</string>
+    <string name="settings_search_keywords_hud_overlay_layout">التراكب التخطيط المقياس الحشوة المنطقة الآمنة</string>
+    <string name="settings_search_keywords_keyword_alerts">الكلمات المفتاحية تنبيهات الدردشة تمييز إشارة نغمة مراقبة</string>
+    <string name="settings_search_keywords_language">اللغة الإعدادات الإقليمية الترجمة المنطقة العربية</string>
+    <string name="settings_search_keywords_local_region">المنطقة المحلية بيئة تجريبية المحاكي المضيف الشبكة</string>
+    <string name="settings_search_keywords_lovense">لمسي بلوتوث الشدة نبض الشبكة المحلية</string>
+    <string name="settings_search_keywords_maturity">التصنيف العمري عام متوسط بالغ الحساب الانتقال العمر</string>
+    <string name="settings_search_keywords_notifications">الإشعارات التنبيهات الرسائل المجموعة الصوت الفقاعات الرادار القنوات</string>
+    <string name="settings_search_keywords_security">الأمان البصمة القياسات الحيوية الدفع فتح القفل الحساب</string>
     <string name="settings_search_placeholder">ابحث في الإعدادات (مثل التصنيف، الإشعارات، RLVa)</string>
     <string name="settings_search_reset_action">إعادة تعيين البحث</string>
     <string name="settings_security_biometric_account_summary_off">متوقف — يتم ملء الحسابات المحفوظة والتبديل بينها دون تأكيد بالقياسات الحيوية</string>
