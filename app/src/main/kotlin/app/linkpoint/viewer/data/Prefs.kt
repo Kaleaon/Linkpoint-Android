@@ -347,6 +347,9 @@ class Prefs(
     var autoSendDictatedChat: Boolean
         get() = sp.getBoolean("auto_send_dictated_chat", false)
         set(v) = sp.edit { putBoolean("auto_send_dictated_chat", v) }
+    var chatBarCommandLineEnabled: Boolean
+        get() = sp.getBoolean("chat_bar_command_line_enabled", true)
+        set(v) = sp.edit { putBoolean("chat_bar_command_line_enabled", v) }
     var customMusicUrl: String
         get() = sp.getString("custom_music_url", "") ?: ""
         set(v) = sp.edit { putString("custom_music_url", v.trim()) }
@@ -580,6 +583,12 @@ class Prefs(
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
         const val KEY_ACCOUNT_MATURITY_RATING = "account_maturity_rating"
         const val KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX = "account_maturity_rating_v2_"
+        const val KEY_WORLD_MAP_SHOW_PEOPLE = "world_map_show_people"
+        const val KEY_WORLD_MAP_SHOW_INFOHUBS = "world_map_show_infohubs"
+        const val KEY_WORLD_MAP_SHOW_LAND_FOR_SALE = "world_map_show_land_for_sale"
+        const val KEY_WORLD_MAP_SHOW_GENERAL_EVENTS = "world_map_show_general_events"
+        const val KEY_WORLD_MAP_SHOW_MODERATE_EVENTS = "world_map_show_moderate_events"
+        const val KEY_WORLD_MAP_SHOW_ADULT_EVENTS = "world_map_show_adult_events"
         internal const val KEY_CONTACTS_LEGACY = "contacts"
         const val KEY_CONTACTS_V2_PREFIX = "contacts_v2_"
         internal const val KEY_RLVA_TRUSTED_OWNERS_LEGACY = "rlva_trusted_owners"
@@ -1807,6 +1816,36 @@ class Prefs(
         get() = sp.getBoolean(KEY_KEEP_WIFI_ON, true)
         set(v) = sp.edit { putBoolean(KEY_KEEP_WIFI_ON, v) }
 
+    /** World Map overlay: show people dots (nearby avatars & remote AGENT_LOCATIONS, default on). */
+    var worldMapShowPeople: Boolean
+        get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_PEOPLE, true)
+        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_PEOPLE, v) }
+
+    /** World Map overlay: show Infohubs and Telehubs (default on). */
+    var worldMapShowInfohubs: Boolean
+        get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_INFOHUBS, true)
+        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_INFOHUBS, v) }
+
+    /** World Map overlay: show Land for Sale parcels (default on). */
+    var worldMapShowLandForSale: Boolean
+        get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_LAND_FOR_SALE, true)
+        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_LAND_FOR_SALE, v) }
+
+    /** World Map overlay: show General (PG) Events (default on). */
+    var worldMapShowGeneralEvents: Boolean
+        get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_GENERAL_EVENTS, true)
+        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_GENERAL_EVENTS, v) }
+
+    /** World Map overlay: show Moderate Events (default on). */
+    var worldMapShowModerateEvents: Boolean
+        get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_MODERATE_EVENTS, true)
+        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_MODERATE_EVENTS, v) }
+
+    /** World Map overlay: show Adult Events (default off until resident opts in). */
+    var worldMapShowAdultEvents: Boolean
+        get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_ADULT_EVENTS, false)
+        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_ADULT_EVENTS, v) }
+
     /** Keep the 3D Filament scene parked in memory when switching to Chat, Map, or other tabs. */
     var keepWorldSceneInBackground: Boolean
         get() = sp.getBoolean("keep_world_scene_in_background", effectiveDefaultKeepWorldSceneInBackground)
@@ -1946,6 +1985,11 @@ class Prefs(
     var thumbstickPlacement: ThumbstickPlacement
         get() = ThumbstickPlacement.fromKey(sp.getString("thumbstick_placement", null))
         set(v) = sp.edit { putString("thumbstick_placement", v.name) }
+
+    /** 3D viewport double-tap land action (`NONE`, `AUTO_PILOT_WALK`, or `LOCAL_TELEPORT`). */
+    var doubleTapLandAction: DoubleTapLandAction
+        get() = DoubleTapLandAction.fromKey(sp.getString("double_tap_land_action", null))
+        set(v) = sp.edit { putString("double_tap_land_action", v.name) }
 
     /** Global HUD overlay scale (0.50..1.75) and viewport edge padding (0.00..0.30) settings. */
     var hudOverlayLayoutSettings: HudOverlayLayoutSettings
@@ -2557,6 +2601,38 @@ class Prefs(
     var miniMapVisible: Boolean
         get() = sp.getBoolean("minimap_visible", false)
         set(v) = sp.edit { putBoolean("minimap_visible", v) }
+
+    var miniMapAutoCenter: Boolean
+        get() = sp.getBoolean("minimap_auto_center", true)
+        set(v) = sp.edit { putBoolean("minimap_auto_center", v) }
+
+    var miniMapShowChatRings: Boolean
+        get() = sp.getBoolean("minimap_show_chat_rings", true)
+        set(v) = sp.edit { putBoolean("minimap_show_chat_rings", v) }
+
+    var miniMapShowWhisperRing: Boolean
+        get() = sp.getBoolean("minimap_show_whisper_ring", true)
+        set(v) = sp.edit { putBoolean("minimap_show_whisper_ring", v) }
+
+    var miniMapShowChatRing: Boolean
+        get() = sp.getBoolean("minimap_show_chat_ring", true)
+        set(v) = sp.edit { putBoolean("minimap_show_chat_ring", v) }
+
+    var miniMapShowShoutRing: Boolean
+        get() = sp.getBoolean("minimap_show_shout_ring", true)
+        set(v) = sp.edit { putBoolean("minimap_show_shout_ring", v) }
+
+    var miniMapShowObjects: Boolean
+        get() = sp.getBoolean("minimap_show_objects", false)
+        set(v) = sp.edit { putBoolean("minimap_show_objects", v) }
+
+    var miniMapShowPropertyLines: Boolean
+        get() = sp.getBoolean("minimap_show_property_lines", true)
+        set(v) = sp.edit { putBoolean("minimap_show_property_lines", v) }
+
+    var miniMapShowParcelsForSale: Boolean
+        get() = sp.getBoolean("minimap_show_parcels_for_sale", false)
+        set(v) = sp.edit { putBoolean("minimap_show_parcels_for_sale", v) }
 
     var savedPosePresetsJson: String
         get() = sp.getString("avatar_pose_presets_json", "[]") ?: "[]"

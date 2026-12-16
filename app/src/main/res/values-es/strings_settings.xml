@@ -215,6 +215,9 @@
     <string name="settings_cellular_data_saver_title">Ahorro de datos móviles</string>
     <string name="settings_cellular_data_saver_usage_label">Uso medido de la sesión: %1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">Restablecer</string>
+    <string name="settings_chat_bar_command_line_summary_off">Exigir barra inicial para comandos de chat; las palabras sin barra se envían al chat local</string>
+    <string name="settings_chat_bar_command_line_summary_on">Ejecutar comandos de Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sin barra inicial</string>
+    <string name="settings_chat_bar_command_line_title">Línea de comandos en la barra de chat</string>
     <string name="settings_chat_translation_downloaded_packs_header">Paquetes sin conexión descargados</string>
     <string name="settings_chat_translation_local_auto_summary">Traduce automáticamente en línea y en el dispositivo los mensajes cercanos en otros idiomas</string>
     <string name="settings_chat_translation_local_auto_title">Traducir chat local automáticamente</string>
@@ -284,7 +287,7 @@
     <string name="settings_developer_settings_dynres_eco_preload_queued_ready">DynRes=%1$s · Eco=%2$s · Preload=%3$s colado / %4$s listo / %5$s completo</string>
     <string name="settings_developer_settings_export_all_bug_reports_to">Exportar todos los informes de errores a las descargas (%1$s)</string>
     <string name="settings_developer_settings_export_session_telemetry_log_to">Exportar registro de sesión y telemetría a Descargas</string>
-    <string name="settings_developer_settings_open_full_bug_reports_filamat">Informes completos de errores abiertos &amp;gt; Diagnósticos .filamat</string>
+    <string name="settings_developer_settings_open_full_bug_reports_filamat">Abrir informes de errores completos y diagnósticos .filamat</string>
     <string name="settings_developer_settings_tip_while_in_the_3d">Consejo: Mientras que en la vista 3D World, puede cerrar la Superposición de Monitor de Rendimiento directamente desde su encabezado o re-enable en cualquier momento aquí.</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · Dibujo: %2$sm / %3$s objs · VRAM cap: %4$sMB</string>
     <string name="settings_diagnostics_panel_title">Ajustes de desarrollador, diagnóstico e informes de errores</string>
@@ -963,9 +966,16 @@
     <string name="theme_studio_contrast_ink2_bg">Texto atenuado sobre fondo</string>
     <string name="theme_studio_contrast_ink2_surf">Texto atenuado sobre superficie</string>
     <string name="theme_studio_contrast_ink2_surf2">Texto atenuado sobre superficie elevada</string>
+    <string name="theme_studio_contrast_ink2_surface_container">Texto atenuado sobre contenedor de superficie</string>
+    <string name="theme_studio_contrast_ink2_surface_container_high">Texto atenuado sobre contenedor de superficie alto</string>
+    <string name="theme_studio_contrast_ink2_surface_container_low">Texto atenuado sobre contenedor de superficie bajo</string>
     <string name="theme_studio_contrast_ink_bg">Texto sobre fondo</string>
+    <string name="theme_studio_contrast_ink_pric">Texto sobre contenedor primario</string>
     <string name="theme_studio_contrast_ink_surf">Texto sobre superficie</string>
     <string name="theme_studio_contrast_ink_surf2">Texto sobre superficie elevada</string>
+    <string name="theme_studio_contrast_ink_surface_container">Texto sobre contenedor de superficie</string>
+    <string name="theme_studio_contrast_ink_surface_container_high">Texto sobre contenedor de superficie alto</string>
+    <string name="theme_studio_contrast_ink_surface_container_low">Texto sobre contenedor de superficie bajo</string>
     <string name="theme_studio_contrast_muted_bg">Texto de marca de tiempo sobre fondo</string>
     <string name="theme_studio_contrast_muted_surf">Texto de marca de tiempo sobre superficie</string>
     <string name="theme_studio_contrast_muted_surf2">Texto de marca de tiempo sobre superficie elevada</string>
