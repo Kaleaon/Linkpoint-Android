@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -28,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,9 +40,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -79,7 +79,6 @@ import app.linkpoint.core.scene.MiniMapRelationshipKind
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
-import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -93,6 +92,7 @@ import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.cos
@@ -274,8 +274,7 @@ fun WorldMinimapOverlay(
     rlvaCanShowNames: Boolean = true,
     region: RegionInfo? = null,
     mapServerUrl: String? = null,
-    heightmap: Heightmap? = null,
-    terrainVersion: Int = 0,
+    terrainTileBitmapFlow: StateFlow<ImageBitmap?>? = null,
     friendIds: Set<UUID> = emptySet(),
     mutedIds: Set<UUID> = emptySet(),
 ) {
@@ -317,19 +316,6 @@ fun WorldMinimapOverlay(
     val backdropUrl = remember(region?.handle, region?.gridX, region?.gridY, mapServerUrl) {
         if (region != null && region.handle != 0L) {
             MapTiles.tileUrl(region.gridX, region.gridY, mapServerUrl)
-        } else {
-            null
-        }
-    }
-    val terrainBitmap = remember(region?.handle, terrainVersion, region?.waterHeight) {
-        if (region != null && region.handle != 0L && heightmap != null && heightmap.patchCount > 0) {
-            val tileSize = 128
-            val pixels = MapTiles.renderTerrainTileArgb(
-                heights = heightmap.heights,
-                waterHeight = region.waterHeight ?: 20f,
-                size = tileSize,
-            )
-            Bitmap.createBitmap(pixels, tileSize, tileSize, Bitmap.Config.ARGB_8888).asImageBitmap()
         } else {
             null
         }
@@ -381,6 +367,12 @@ fun WorldMinimapOverlay(
             }
         }
         return
+    }
+
+    val terrainBitmap: ImageBitmap? = if (backdropUrl == null && terrainTileBitmapFlow != null) {
+        terrainTileBitmapFlow.collectAsState().value
+    } else {
+        null
     }
 
     ThemedHudSurface(

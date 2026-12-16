@@ -5444,7 +5444,6 @@ internal fun BoxScope.WorldMinimapHud(
     val cameraYawRad by cameraYawFlow.collectAsState()
     val region by host.session.region.collectAsState()
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
-    val terrainVersion by host.session.terrainVersion.collectAsState()
     val friends by host.session.friends.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
     val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
@@ -5459,8 +5458,7 @@ internal fun BoxScope.WorldMinimapHud(
         rlvaCanShowNames = rlvaCanShowNames,
         region = region,
         mapServerUrl = mapServerUrl,
-        heightmap = host.session.heightmap,
-        terrainVersion = terrainVersion,
+        terrainTileBitmapFlow = host.terrainTileBitmap,
         friendIds = friendIds,
         mutedIds = mutedIds,
         onTapWalk = { x, y ->
