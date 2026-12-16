@@ -4528,6 +4528,8 @@ class GlesWorldRenderer(
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
+            postBloomPass?.releaseTargets()
+            envPasses?.releaseShadowTargets()
         }
     }
 

@@ -631,6 +631,7 @@ internal class GlesEnvironmentPasses(
                 gpuOverloaded = gpuOverloaded,
             )
         ) {
+            destroyShadowResources()
             return
         }
         if (depthProgram == null) return
@@ -951,6 +952,15 @@ internal class GlesEnvironmentPasses(
         shadowDepthTex = texId
         shadowSize = targetSize
         return true
+    }
+
+    /**
+     * Release the directional sun shadow framebuffer and depth texture to reclaim VRAM while
+     * keeping other environment resources alive for lazy reallocation on the next active pass.
+     * Must be called while the EGL context is current.
+     */
+    fun releaseShadowTargets() {
+        destroyShadowResources()
     }
 
     private fun destroyShadowResources() {
