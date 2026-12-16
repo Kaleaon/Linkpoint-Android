@@ -609,6 +609,12 @@
     <string name="shell_update_retry">重试</string>
     <string name="shell_update_skip_version">跳过此版本</string>
     <string name="shell_update_up_to_date">最新版本是V%1$s,请检查url=值 (帮助).</string>
+    <string name="system_dialog_experience_allow">允许</string>
+    <string name="system_dialog_experience_block">屏蔽</string>
+    <string name="system_dialog_experience_id_label">体验 ID：%1$s</string>
+    <string name="system_dialog_experience_ignore">忽略</string>
+    <string name="system_dialog_experience_object_label">对象：%1$s</string>
+    <string name="system_dialog_experience_permission_explanation">允许此体验后，其脚本可在不再询问的情况下为您的化身播放动画、附加临时对象、控制镜头以及传送您。</string>
     <string name="tab_chat">聊天</string>
     <string name="tab_friends">好友</string>
     <string name="tab_inventory">物品栏</string>
