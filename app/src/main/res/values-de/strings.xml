@@ -429,6 +429,7 @@
     <string name="inventory_multi_select_done">Ausstiegsauswahlmodus</string>
     <string name="inventory_multi_select_select_all">Alle auswählen</string>
     <string name="inventory_multi_select_toggle">Ausgewählte Positionen</string>
+    <string name="inventory_picker_root_my_inventory">Mein Inventar</string>
     <string name="inventory_properties_acquired">Erworben</string>
     <string name="inventory_properties_asset_uuid">Asset-UUID</string>
     <string name="inventory_properties_copied_uuid">%1$s in die Zwischenablage kopiert.</string>

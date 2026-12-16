@@ -413,6 +413,7 @@
     <string name="inventory_multi_select_done">退出选择模式</string>
     <string name="inventory_multi_select_select_all">全部选择</string>
     <string name="inventory_multi_select_toggle">选择项目</string>
+    <string name="inventory_picker_root_my_inventory">我的物品栏</string>
     <string name="inventory_properties_acquired">获得</string>
     <string name="inventory_properties_asset_uuid">资产 UUID</string>
     <string name="inventory_properties_copied_uuid">已将 %1$s 复制到剪贴板。</string>

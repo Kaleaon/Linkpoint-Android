@@ -493,6 +493,7 @@
     <string name="inventory_multi_select_done">طريقة اختيار المخرج</string>
     <string name="inventory_multi_select_select_all">اختيار جميع</string>
     <string name="inventory_multi_select_toggle">البنود المختارة</string>
+    <string name="inventory_picker_root_my_inventory">مخزوني</string>
     <string name="inventory_properties_acquired">مقتضب</string>
     <string name="inventory_properties_asset_uuid">UUID للأصل</string>
     <string name="inventory_properties_copied_uuid">تم نسخ %1$s إلى الحافظة.</string>

@@ -461,6 +461,7 @@
     <string name="inventory_multi_select_done">Выйти из режима выбора</string>
     <string name="inventory_multi_select_select_all">Выбрать все</string>
     <string name="inventory_multi_select_toggle">Выбрать предметы</string>
+    <string name="inventory_picker_root_my_inventory">Мой инвентарь</string>
     <string name="inventory_properties_acquired">Получено</string>
     <string name="inventory_properties_asset_uuid">UUID ресурса</string>
     <string name="inventory_properties_copied_uuid">%1$s скопирован в буфер обмена.</string>

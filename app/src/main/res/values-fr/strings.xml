@@ -445,6 +445,7 @@
     <string name="inventory_multi_select_done">Mode de sélection de sortie</string>
     <string name="inventory_multi_select_select_all">Tout sélectionner</string>
     <string name="inventory_multi_select_toggle">Sélectionner des éléments</string>
+    <string name="inventory_picker_root_my_inventory">Mon inventaire</string>
     <string name="inventory_properties_acquired">Acquis</string>
     <string name="inventory_properties_asset_uuid">UUID de la ressource</string>
     <string name="inventory_properties_copied_uuid">%1$s copié dans le presse-papiers.</string>

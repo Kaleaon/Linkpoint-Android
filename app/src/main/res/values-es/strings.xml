@@ -445,6 +445,7 @@
     <string name="inventory_multi_select_done">Modo de selección de salida</string>
     <string name="inventory_multi_select_select_all">Seleccione todos</string>
     <string name="inventory_multi_select_toggle">Seleccione elementos</string>
+    <string name="inventory_picker_root_my_inventory">Mi inventario</string>
     <string name="inventory_properties_acquired">Adquirido</string>
     <string name="inventory_properties_asset_uuid">UUID del recurso</string>
     <string name="inventory_properties_copied_uuid">Se copió %1$s al portapapeles.</string>
