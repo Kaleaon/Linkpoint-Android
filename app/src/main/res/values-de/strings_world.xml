@@ -672,8 +672,13 @@
     <string name="world_phototools_shadows">Tiefen</string>
     <string name="world_phototools_sky_aurora">Polarlicht</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; Environment Edits gesperrt von RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_portrait_backdrop">Studio-Porträt &amp; Hintergrund</string>
     <string name="world_phototools_sun_azimuth">Sonnenazimut</string>
     <string name="world_phototools_sun_elevation">Sonnenhöhe</string>
+    <string name="world_phototools_tab_camera">Kamera</string>
+    <string name="world_phototools_tab_capture">Aufnahme</string>
+    <string name="world_phototools_tab_environment">Himmel</string>
+    <string name="world_phototools_tab_look">Stil</string>
     <string name="world_phototools_temperature">Farbtemperatur</string>
     <string name="world_phototools_three_way_color_grading">3-Wege-Farbkorrektur</string>
     <string name="world_phototools_tint">Farbton</string>

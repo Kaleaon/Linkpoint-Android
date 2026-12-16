@@ -662,8 +662,13 @@
     <string name="world_phototools_shadows">阴影</string>
     <string name="world_phototools_sky_aurora">天空奥罗拉</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; 环境编辑由 RLVa 锁定 (@ setenv=n)</string>
+    <string name="world_phototools_studio_portrait_backdrop">影棚人像与背景</string>
     <string name="world_phototools_sun_azimuth">孙亚志</string>
     <string name="world_phototools_sun_elevation">太阳升华</string>
+    <string name="world_phototools_tab_camera">相机</string>
+    <string name="world_phototools_tab_capture">拍摄</string>
+    <string name="world_phototools_tab_environment">天空</string>
+    <string name="world_phototools_tab_look">风格</string>
     <string name="world_phototools_temperature">色温</string>
     <string name="world_phototools_three_way_color_grading">三向调色</string>
     <string name="world_phototools_tint">色调</string>

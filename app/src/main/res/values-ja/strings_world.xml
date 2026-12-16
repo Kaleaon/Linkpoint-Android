@@ -662,8 +662,13 @@
     <string name="world_phototools_shadows">シャドウ</string>
     <string name="world_phototools_sky_aurora">スカイオーロラ</string>
     <string name="world_phototools_sky_env_locked_rlva">RLVa(@setenv=n)でロックされたSky&amp;環境編集</string>
+    <string name="world_phototools_studio_portrait_backdrop">スタジオポートレートと背景</string>
     <string name="world_phototools_sun_azimuth">サン・アツィムス</string>
     <string name="world_phototools_sun_elevation">太陽の上昇</string>
+    <string name="world_phototools_tab_camera">カメラ</string>
+    <string name="world_phototools_tab_capture">撮影</string>
+    <string name="world_phototools_tab_environment">空</string>
+    <string name="world_phototools_tab_look">ルック</string>
     <string name="world_phototools_temperature">色温度</string>
     <string name="world_phototools_three_way_color_grading">3ウェイカラーグレーディング</string>
     <string name="world_phototools_tint">色合い</string>

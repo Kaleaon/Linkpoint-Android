@@ -692,8 +692,13 @@
     <string name="world_phototools_shadows">Тени</string>
     <string name="world_phototools_sky_aurora">Небесное сияние</string>
     <string name="world_phototools_sky_env_locked_rlva">Правка неба и окружения заблокирована RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_portrait_backdrop">Студийный портрет и фон</string>
     <string name="world_phototools_sun_azimuth">Азимут солнца</string>
     <string name="world_phototools_sun_elevation">Высота солнца</string>
+    <string name="world_phototools_tab_camera">Камера</string>
+    <string name="world_phototools_tab_capture">Съемка</string>
+    <string name="world_phototools_tab_environment">Небо</string>
+    <string name="world_phototools_tab_look">Стиль</string>
     <string name="world_phototools_temperature">Температура</string>
     <string name="world_phototools_three_way_color_grading">3-полосная цветокоррекция</string>
     <string name="world_phototools_tint">Оттенок</string>
