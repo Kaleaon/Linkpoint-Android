@@ -471,6 +471,34 @@ class InboundShareAndShortcutsTest {
         assertNotNull(ids)
         assertTrue(LauncherShortcutActions.ID_STATIC_TELEPORT_HOME in ids)
         assertTrue(LauncherShortcutActions.ID_STATIC_UPLOAD_TEXTURE in ids)
+        for (idx in 0 until shortcutNodes.length) {
+            val shortcutNode = shortcutNodes.item(idx)
+            var foundTrampolineTarget = false
+            for (childIdx in 0 until shortcutNode.childNodes.length) {
+                val child = shortcutNode.childNodes.item(childIdx)
+                if (child.nodeName == "intent") {
+                    assertEquals(
+                        "Static shortcuts must target non-exported LauncherShortcutActivity",
+                        "app.linkpoint.viewer.LauncherShortcutActivity",
+                        child.attributes?.getNamedItem("android:targetClass")?.nodeValue,
+                    )
+                    foundTrampolineTarget = true
+                }
+            }
+            assertTrue("Each static shortcut must declare a target intent", foundTrampolineTarget)
+        }
+
+        var shortcutTrampolineFound = false
+        var shortcutTrampolineExported: String? = null
+        for (idx in 0 until activities.length) {
+            val attrs = activities.item(idx).attributes
+            if (attrs?.getNamedItem("android:name")?.nodeValue == ".LauncherShortcutActivity") {
+                shortcutTrampolineFound = true
+                shortcutTrampolineExported = attrs.getNamedItem("android:exported")?.nodeValue
+            }
+        }
+        assertTrue("LauncherShortcutActivity must be declared in AndroidManifest.xml", shortcutTrampolineFound)
+        assertEquals("false", shortcutTrampolineExported)
 
         val shareTargetNodes = shortcutsDoc.getElementsByTagName("share-target")
         assertEquals("shortcuts.xml must declare a share-target for Direct Share", 1, shareTargetNodes.length)
