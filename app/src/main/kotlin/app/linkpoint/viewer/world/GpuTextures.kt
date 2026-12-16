@@ -171,7 +171,16 @@ class GpuTextures(
             allowCompactRgb565: Boolean,
         ): GpuTexture = uploadTexture(id, data, entry, colorSpace, allowCompactRgb565)
 
-        override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GpuTexture = createFilamentMediaTexture(width, height, backgroundColorArgb)
+        override fun supportsSrgbMedia(): Boolean = supportsSrgb8A8
+
+        override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GpuTexture = createFilamentMediaTexture(width, height, backgroundColorArgb, TextureColorSpace.LINEAR)
+
+        override fun createMediaTexture(
+            width: Int,
+            height: Int,
+            backgroundColorArgb: Int,
+            colorSpace: TextureColorSpace,
+        ): GpuTexture = createFilamentMediaTexture(width, height, backgroundColorArgb, colorSpace)
 
         override fun estimateMediaBytes(texture: GpuTexture, requestedWidth: Int, requestedHeight: Int): Long = texture.width.toLong() * texture.height.toLong() * 4L
 
@@ -448,7 +457,10 @@ class GpuTextures(
      * Return a resident media texture for [id] without triggering asset fetches or priority
      * queueing when no media frame has arrived yet or after a media texture was evicted.
      */
-    fun getResidentMedia(id: UUID): GpuTexture? = coordinator.getResidentMedia(id)
+    fun getResidentMedia(
+        id: UUID,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+    ): GpuTexture? = coordinator.getResidentMedia(id, colorSpace)
 
     /**
      * Upload one decoded media frame into its texture (design §6, Phase 5
@@ -475,12 +487,17 @@ class GpuTextures(
         width: Int,
         height: Int,
         backgroundColorArgb: Int,
+        colorSpace: TextureColorSpace,
     ): GpuTexture {
         val (safeW, safeH) = clampMediaTextureDimensions(
             width = width,
             height = height,
             tierMaxDimension = maxMediaTextureDimension,
             hardwareMaxTextureSize = maxTextureSize,
+        )
+        val internalFormat = resolveMediaInternalFormat(
+            colorSpace = colorSpace,
+            supportsSrgb8A8 = supportsSrgb8A8,
         )
         val t =
             Texture
@@ -489,7 +506,7 @@ class GpuTextures(
                 .height(safeH)
                 .levels(1)
                 .sampler(Texture.Sampler.SAMPLER_2D)
-                .format(Texture.InternalFormat.RGBA8)
+                .format(internalFormat)
                 .build(engine)
         val descriptor = createMediaClearPixelBufferDescriptor(safeW, safeH, backgroundColorArgb, uploadStagingPool)
         try {
@@ -736,6 +753,20 @@ class GpuTextures(
             colorSpace == TextureColorSpace.SRGB && supportsSrgb8A8 -> Texture.InternalFormat.SRGB8_A8
             else -> Texture.InternalFormat.RGBA8
         }
+
+        /**
+         * Resolve the Filament [Texture.InternalFormat] for a media texture:
+         * `SRGB8_A8` when [colorSpace] is [TextureColorSpace.SRGB] and supported by the GPU,
+         * otherwise `RGBA8`. Media textures never compact to `RGB565`.
+         */
+        internal fun resolveMediaInternalFormat(
+            colorSpace: TextureColorSpace,
+            supportsSrgb8A8: Boolean,
+        ): Texture.InternalFormat = resolveUncompressedInternalFormat(
+            colorSpace = colorSpace,
+            useCompactRgb565 = false,
+            supportsSrgb8A8 = supportsSrgb8A8,
+        )
 
         /** Exact GPU byte accounting for an uploaded texture (half of RGBA8 when compacted to RGB565). */
         internal fun estimateGpuBytes(

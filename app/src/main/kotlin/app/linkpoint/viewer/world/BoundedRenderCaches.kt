@@ -304,6 +304,8 @@ internal class ActiveRenderEngineRegistry {
         engine.updateDeviceTier(tier)
         return true
     }
+
+    fun currentCameraEyePosition(): app.linkpoint.core.scene.Vec3? = (current() as? WorldRenderEngine)?.currentEyePosition()
 }
 
 /**

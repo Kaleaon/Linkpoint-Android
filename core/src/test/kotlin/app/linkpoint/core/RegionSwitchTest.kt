@@ -6,6 +6,7 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.Caps
@@ -15,6 +16,7 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.FollowCamParam
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
@@ -1407,6 +1409,263 @@ class RegionSwitchTest {
                 } finally {
                     s.logout()
                     scope.cancel()
+                }
+            }
+        }
+    }
+
+    private fun controlChangeBody(vararg entries: Triple<Boolean, Long, Boolean>): ByteArray {
+        val w = WireWriter().u8(entries.size)
+        for ((take, mask, passOn) in entries) {
+            w.bool(take).u32(mask).bool(passOn)
+        }
+        return w.toByteArray()
+    }
+
+    private fun setFollowCamBody(objectId: UUID, vararg props: Pair<Int, Float>): ByteArray {
+        val w = WireWriter().uuid(objectId).u8(props.size)
+        for ((type, value) in props) {
+            w.s32(type).f32(value)
+        }
+        return w.toByteArray()
+    }
+
+    private fun agentUpdateControlFlags(body: ByteArray): Long = ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
+
+    @Test fun crossedRegionPreservesScriptControlsAndFireFlagsWhileTeleportClearsThem() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                FakeSim("Elsewhere", 2000, 2001).use { elsewhere ->
+                    val caps = Caps()
+                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    val s = ViewerSession(
+                        caps.http(),
+                        scope,
+                        eventQueueBaseBackoffMs = 20L,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
+                        arrivalGraceMs = 0L,
+                    )
+                    try {
+                        s.connect(login(west, caps.seed("west")))
+                        val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                        val vehicleMask = AgentControl.AT_POS or AgentControl.YAW_POS or AgentControl.ML_LBUTTON_DOWN
+                        west.inject(
+                            Outgoing(
+                                Msg.ScriptControlChange,
+                                controlChangeBody(Triple(true, vehicleMask, false)),
+                                reliable = true,
+                            ),
+                        )
+                        val captured = s.scriptControls.awaitStateValue(what = "scriptControls captured") {
+                            it.takeIf { st -> st.capturedMask == vehicleMask }
+                        }
+                        assertTrue(captured.hasCapturedControls)
+                        assertTrue(captured.isBlocked(AgentControl.AT_POS))
+
+                        // Hold primary fire in mouselook before crossing the region border.
+                        s.setMovement(forward = 0, strafe = 0, mouselook = true, primaryFire = true)
+                        val _ = west.awaitState(what = "West ML_LBUTTON_DOWN") { f ->
+                            f.agentUpdates.lastOrNull()?.takeIf { agentUpdateControlFlags(it) and AgentControl.ML_LBUTTON_DOWN != 0L }
+                        }
+
+                        // Cross into East: script controls and active fire flags must survive.
+                        caps.queue("west").add(simEvent("CrossedRegion", "RegionData", east, caps.seed("east")))
+                        val _ = s.region.awaitStateValue(what = "East region") { it?.takeIf { r -> r.name == "East" } }
+
+                        assertEquals(vehicleMask, s.scriptControls.value.capturedMask)
+                        assertTrue(s.scriptControls.value.hasCapturedControls)
+                        assertTrue(s.scriptControls.value.isBlocked(AgentControl.AT_POS))
+
+                        // Releasing primary fire in East emits ML_LBUTTON_UP, proving primaryFireHeld survived the crossing.
+                        s.setMovement(forward = 0, strafe = 0, mouselook = true, primaryFire = false)
+                        val upAfterCross = east.awaitState(what = "East ML_LBUTTON_UP after crossing") { f ->
+                            f.agentUpdates.lastOrNull()?.takeIf { agentUpdateControlFlags(it) and AgentControl.ML_LBUTTON_UP != 0L }
+                        }
+                        assertTrue(agentUpdateControlFlags(upAfterCross) and AgentControl.ML_LBUTTON_DOWN == 0L)
+
+                        // Re-press primary fire, then teleport to Elsewhere -> controls and fire flags must clear.
+                        s.setMovement(forward = 0, strafe = 0, mouselook = true, primaryFire = true)
+                        val _ = east.awaitState(what = "East ML_LBUTTON_DOWN before teleport") { f ->
+                            f.agentUpdates.lastOrNull()?.takeIf { agentUpdateControlFlags(it) and AgentControl.ML_LBUTTON_DOWN != 0L }
+                        }
+
+                        caps.queue("east").add(simEvent("TeleportFinish", "Info", elsewhere, caps.seed("elsewhere")))
+                        val _ = s.region.awaitStateValue(what = "Elsewhere region") { it?.takeIf { r -> r.name == "Elsewhere" } }
+
+                        assertEquals(ScriptControlState.NONE, s.scriptControls.value)
+                        assertFalse(s.scriptControls.value.hasCapturedControls)
+
+                        val beforeReleaseCount = elsewhere.agentUpdates.size
+                        s.setMovement(forward = 0, strafe = 0, mouselook = true, primaryFire = false)
+                        val postTeleportUpdate = elsewhere.awaitState(what = "Elsewhere AgentUpdate after teleport") { f ->
+                            f.agentUpdates.getOrNull(beforeReleaseCount)
+                        }
+                        assertEquals(
+                            "Teleport must clear primaryFireHeld so no stale ML_LBUTTON_UP is emitted",
+                            0L,
+                            agentUpdateControlFlags(postTeleportUpdate) and (AgentControl.ML_LBUTTON_UP or AgentControl.LBUTTON_UP),
+                        )
+                    } finally {
+                        s.logout()
+                        scope.cancel()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun crossedRegionRetainsWornAndSeatedFollowCamSourcesAndPrunesStationaryObjects() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                FakeSim("Elsewhere", 2000, 2001).use { elsewhere ->
+                    val caps = Caps()
+                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                    val s = ViewerSession(
+                        caps.http(),
+                        scope,
+                        eventQueueBaseBackoffMs = 20L,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
+                        arrivalGraceMs = 0L,
+                    )
+                    try {
+                        s.connect(login(west, caps.seed("west")))
+                        val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                        val vehicleRootId = UUID.randomUUID()
+                        val vehicleChildId = UUID.randomUUID()
+                        val hudRootId = UUID.randomUUID()
+                        val stationaryId = UUID.randomUUID()
+
+                        // Populate scene: vehicle linkset (root + child), avatar seated on vehicle root, worn HUD, and stationary prim.
+                        s.scene.putForTest(
+                            SimObject(
+                                localId = 100L,
+                                fullId = vehicleRootId,
+                                parentId = 0L,
+                                pcode = PCode.PRIM,
+                                position = Vec3(250f, 128f, 30f),
+                            ),
+                        )
+                        s.scene.putForTest(
+                            SimObject(
+                                localId = 101L,
+                                fullId = vehicleChildId,
+                                parentId = 100L,
+                                pcode = PCode.PRIM,
+                                position = Vec3(0f, 0f, 0.5f),
+                            ),
+                        )
+                        s.scene.putForTest(
+                            SimObject(
+                                localId = 42L,
+                                fullId = west.agent,
+                                parentId = 100L,
+                                pcode = PCode.AVATAR,
+                                position = Vec3(0f, 0f, 1f),
+                                scale = Vec3(0.5f, 0.5f, 1.8f),
+                                rotation = Quat.IDENTITY,
+                            ),
+                        )
+                        s.scene.putForTest(
+                            SimObject(
+                                localId = 200L,
+                                fullId = hudRootId,
+                                parentId = 42L,
+                                attachmentPoint = 31, // HUD Center 2
+                                pcode = PCode.PRIM,
+                            ),
+                        )
+                        s.scene.putForTest(
+                            SimObject(
+                                localId = 300L,
+                                fullId = stationaryId,
+                                parentId = 0L,
+                                pcode = PCode.PRIM,
+                                position = Vec3(120f, 120f, 25f),
+                            ),
+                        )
+                        s.followOwnAvatar()
+                        val _ = s.isSeated.awaitState(what = "isSeated on vehicle") { it }
+
+                        // Stack three FollowCam sources: worn HUD -> seated vehicle child prim -> stationary world prim (top).
+                        west.inject(
+                            Outgoing(
+                                Msg.SetFollowCamProperties,
+                                setFollowCamBody(
+                                    hudRootId,
+                                    FollowCamParam.ACTIVE to 1f,
+                                    FollowCamParam.DISTANCE to 6f,
+                                ),
+                                reliable = true,
+                            ),
+                        )
+                        val _ = s.followCam.awaitStateValue(what = "HUD followCam") {
+                            it?.takeIf { p -> p.sourceObjectId == hudRootId }
+                        }
+
+                        west.inject(
+                            Outgoing(
+                                Msg.SetFollowCamProperties,
+                                setFollowCamBody(
+                                    vehicleChildId,
+                                    FollowCamParam.ACTIVE to 1f,
+                                    FollowCamParam.DISTANCE to 11f,
+                                ),
+                                reliable = true,
+                            ),
+                        )
+                        val _ = s.followCam.awaitStateValue(what = "Vehicle followCam") {
+                            it?.takeIf { p -> p.sourceObjectId == vehicleChildId }
+                        }
+
+                        west.inject(
+                            Outgoing(
+                                Msg.SetFollowCamProperties,
+                                setFollowCamBody(
+                                    stationaryId,
+                                    FollowCamParam.ACTIVE to 1f,
+                                    FollowCamParam.DISTANCE to 18f,
+                                ),
+                                reliable = true,
+                            ),
+                        )
+                        val _ = s.followCam.awaitStateValue(what = "Stationary followCam") {
+                            it?.takeIf { p -> p.sourceObjectId == stationaryId }
+                        }
+
+                        // Cross into East: stationary FollowCam is pruned; seated vehicle child prim becomes active.
+                        caps.queue("west").add(simEvent("CrossedRegion", "RegionData", east, caps.seed("east")))
+                        val _ = s.region.awaitStateValue(what = "East region") { it?.takeIf { r -> r.name == "East" } }
+
+                        val activeAfterCross = s.followCam.value
+                        assertNotNull("Seated vehicle FollowCam must survive CrossedRegion", activeAfterCross)
+                        assertEquals(vehicleChildId, activeAfterCross!!.sourceObjectId)
+                        assertEquals(11f, activeAfterCross.distance, 1e-5f)
+
+                        // Clearing the vehicle FollowCam in East falls back to the surviving worn HUD FollowCam.
+                        east.inject(
+                            Outgoing(
+                                Msg.ClearFollowCamProperties,
+                                WireWriter().uuid(vehicleChildId).toByteArray(),
+                                reliable = true,
+                            ),
+                        )
+                        val hudAfterVehicleClear = s.followCam.awaitStateValue(what = "HUD followCam fallback in East") {
+                            it?.takeIf { p -> p.sourceObjectId == hudRootId }
+                        }
+                        assertEquals(6f, hudAfterVehicleClear.distance, 1e-5f)
+
+                        // Teleport to Elsewhere: FollowCam state is completely cleared even for worn HUDs.
+                        caps.queue("east").add(simEvent("TeleportFinish", "Info", elsewhere, caps.seed("elsewhere")))
+                        val _ = s.region.awaitStateValue(what = "Elsewhere region") { it?.takeIf { r -> r.name == "Elsewhere" } }
+                        assertNull("Teleport must clear FollowCam state", s.followCam.value)
+                    } finally {
+                        s.logout()
+                        scope.cancel()
+                    }
                 }
             }
         }
