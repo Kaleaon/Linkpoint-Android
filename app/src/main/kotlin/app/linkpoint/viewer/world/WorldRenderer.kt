@@ -4707,6 +4707,8 @@ class WorldRenderer(
                     isolationKey = isolationKey,
                     outputLinear = !hud,
                     hud = hud,
+                    pbr = effectivePbr,
+                    khr = khr,
                 ) to "prim_blend"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->
@@ -4719,6 +4721,8 @@ class WorldRenderer(
                     isolationKey = isolationKey,
                     outputLinear = !hud,
                     hud = hud,
+                    pbr = effectivePbr,
+                    khr = khr,
                 ) to "prim"
         }
     }
