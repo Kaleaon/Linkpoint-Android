@@ -185,7 +185,9 @@ fun rememberEstateCovenantState(
         onCovenantIdChanged?.invoke()
         if (!enabled) {
             if (covenantId == null) {
-                state = CovenantLoadState.Loading
+                state = CovenantLoadState.Failed(
+                    context.getString(R.string.shell_reconnecting_action_unavailable),
+                )
             }
             return@LaunchedEffect
         }

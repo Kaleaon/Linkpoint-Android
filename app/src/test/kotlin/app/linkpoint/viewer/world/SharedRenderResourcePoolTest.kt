@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.TestSignal
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
@@ -25,7 +26,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -369,6 +369,8 @@ class SharedRenderResourcePoolTest {
                 maxTexturePoolBytes = 4L * 1024L * 1024L,
                 maxGeometryPoolBytes = 1024L * 1024L,
             )
+        val pooledSignal = TestSignal()
+        pool.textureStreamer.onTexturePooled = { _, _ -> pooledSignal.signal() }
         try {
             val prefetchId = UUID.fromString("11111111-0000-0000-0000-000000000001")
             val worldNearId = UUID.fromString("22222222-0000-0000-0000-000000000002")
@@ -409,17 +411,14 @@ class SharedRenderResourcePoolTest {
             assertTrue("Remaining queued textures should dispatch", more >= 2)
 
             // Wait up to 5s for async decode + off-thread top-down buffer prep to pool all 3.
-            runBlocking {
-                withTimeout(5_000L) {
-                    while (
-                        pool.peekTexture(selfAvatarId) == null ||
-                        pool.peekTexture(worldNearId) == null ||
-                        pool.peekTexture(prefetchId) == null ||
-                        pool.stats().readyForGpuCount < 3
-                    ) {
-                        delay(15L)
-                    }
-                }
+            pooledSignal.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "async texture pool completion for all 3 priorities",
+            ) {
+                pool.peekTexture(selfAvatarId) != null &&
+                    pool.peekTexture(worldNearId) != null &&
+                    pool.peekTexture(prefetchId) != null &&
+                    pool.stats().readyForGpuCount >= 3
             }
 
             val selfEntry = pool.peekTexture(selfAvatarId)
@@ -1030,6 +1029,7 @@ class SharedRenderResourcePoolTest {
     private class ManualExecutorService : AbstractExecutorService() {
         private val tasks = ConcurrentLinkedQueue<Runnable>()
         private val shutdownFlag = AtomicBoolean(false)
+        val taskSubmitted = TestSignal()
 
         val pendingCount: Int
             get() = tasks.size
@@ -1037,6 +1037,7 @@ class SharedRenderResourcePoolTest {
         override fun execute(command: Runnable) {
             if (!shutdownFlag.get()) {
                 val _ = tasks.add(command)
+                taskSubmitted.signal()
             }
         }
 
@@ -1129,13 +1130,10 @@ class SharedRenderResourcePoolTest {
                 ),
             )
             assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
-            runBlocking {
-                withTimeout(5_000L) {
-                    while (manualExecutor.pendingCount == 0) {
-                        delay(10L)
-                    }
-                }
-            }
+            manualExecutor.taskSubmitted.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "manual executor task queued before pool.clear()",
+            ) { manualExecutor.pendingCount > 0 }
             val epochBeforeClear = pool.currentTextureEpoch()
             pool.clear()
             assertTrue("pool.clear() must advance texture epoch", pool.currentTextureEpoch() > epochBeforeClear)
@@ -1161,13 +1159,10 @@ class SharedRenderResourcePoolTest {
                 ),
             )
             assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
-            runBlocking {
-                withTimeout(5_000L) {
-                    while (manualExecutor.pendingCount == 0) {
-                        delay(10L)
-                    }
-                }
-            }
+            manualExecutor.taskSubmitted.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "manual executor task queued before textureStreamer.clear()",
+            ) { manualExecutor.pendingCount > 0 }
             pool.textureStreamer.clear()
             assertTrue(manualExecutor.runAll() >= 1)
             assertNull("Direct textureStreamer.clear() must fence stale pool writes", pool.peekTexture(idB))
@@ -1187,13 +1182,10 @@ class SharedRenderResourcePoolTest {
                 ),
             )
             assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
-            runBlocking {
-                withTimeout(5_000L) {
-                    while (manualExecutor.pendingCount == 0) {
-                        delay(10L)
-                    }
-                }
-            }
+            manualExecutor.taskSubmitted.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "manual executor task queued before trimMemory(aggressive = true)",
+            ) { manualExecutor.pendingCount > 0 }
             pool.trimMemory(aggressive = true)
             assertTrue(manualExecutor.runAll() >= 1)
             assertNull("trimMemory(aggressive = true) must fence stale pool writes", pool.peekTexture(idC))
