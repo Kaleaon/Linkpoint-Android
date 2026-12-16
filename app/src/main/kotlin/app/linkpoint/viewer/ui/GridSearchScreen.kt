@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,6 +49,11 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.calendar.CalendarEventDraft
+import app.linkpoint.viewer.calendar.EventCalendarIntents
+import app.linkpoint.viewer.calendar.EventReminderScheduler
+import app.linkpoint.viewer.calendar.EventReminderStore
+import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -111,6 +117,9 @@ fun GridSearchScreen(host: ViewerHost) {
     var regionDialogOpen by remember { mutableStateOf(false) }
     var regionDraft by rememberSaveable { mutableStateOf(searchState.regionFilter) }
     var profileTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
+    val ctx = LocalContext.current
+    val savedReminders by remember(ctx) { EventReminderStore.observe(ctx) }.collectAsState()
+    var eventReminderDraft by remember { mutableStateOf<CalendarEventDraft?>(null) }
     var selectedPlace by remember { mutableStateOf<ParcelDirectoryInfo?>(null) }
     var selectedEvent by remember { mutableStateOf<Pair<EventDirectoryInfo, UUID>?>(null) }
     var selectedGroup by remember { mutableStateOf<GroupProfile?>(null) }
@@ -1382,6 +1391,8 @@ fun GridSearchScreen(host: ViewerHost) {
 
     // Event Inspector Sheet (resolved via EventInfoRequest -> EventInfoReply)
     selectedEvent?.let { (info, ownerId) ->
+        val eventDraft = remember(info) { EventCalendarIntents.fromEventDirectoryInfo(info) }
+        val existingReminder = savedReminders.firstOrNull { it.id == eventDraft.id }
         ThemedDialog(
             title = info.name.ifBlank { "Event #${info.eventId}" },
             subtitle = buildList {
@@ -1424,6 +1435,42 @@ fun GridSearchScreen(host: ViewerHost) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                ThemedButton(
+                    onClick = {
+                        scope.launch {
+                            val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, eventDraft)
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grid_search_event_save_calendar"),
+                    variant = ThemedButtonVariant.TONAL,
+                ) {
+                    Text(stringResource(R.string.event_action_save_to_calendar))
+                }
+                ThemedButton(
+                    onClick = {
+                        eventReminderDraft = eventDraft
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grid_search_event_remind_me"),
+                    variant = if (existingReminder != null) {
+                        ThemedButtonVariant.PRIMARY
+                    } else {
+                        ThemedButtonVariant.OUTLINED
+                    },
+                ) {
+                    Text(
+                        stringResource(
+                            if (existingReminder != null) {
+                                R.string.event_action_reminder_set
+                            } else {
+                                R.string.event_action_remind_me
+                            },
+                        ),
+                    )
+                }
                 if (ownerId != Messages.NULL_UUID) {
                     ThemedButton(
                         onClick = {
@@ -1505,6 +1552,32 @@ fun GridSearchScreen(host: ViewerHost) {
                 }
             }
         }
+    }
+
+    eventReminderDraft?.let { draft ->
+        val existing = savedReminders.firstOrNull { it.id == draft.id }
+        val scheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
+        val canceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
+        val permDeniedMsg = stringResource(R.string.event_reminder_permission_denied_notice)
+        EventReminderPickerDialog(
+            draft = draft,
+            existingReminder = existing,
+            onSelectLeadTime = { lead ->
+                val reminder = ScheduledEventReminder.fromDraft(draft, lead)
+                val _ = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                val hasPermission = EventReminderScheduler.hasNotificationPermission(ctx)
+                statusIsError = !hasPermission
+                statusMessage = if (hasPermission) scheduledMsg else permDeniedMsg
+                eventReminderDraft = null
+            },
+            onCancelReminder = {
+                EventReminderScheduler.cancelReminder(ctx, draft.id)
+                statusIsError = false
+                statusMessage = canceledMsg
+                eventReminderDraft = null
+            },
+            onDismiss = { eventReminderDraft = null },
+        )
     }
 
     // Group Inspector Sheet (resolved via GroupProfileRequest -> GroupProfileReply)

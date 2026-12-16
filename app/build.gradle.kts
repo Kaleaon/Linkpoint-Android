@@ -309,9 +309,11 @@ abstract class StampReleaseManifestTask : DefaultTask() {
         manifest =
             manifest.replace(
                 Regex("""android:versionName="[^"]*""""),
-                """android:versionName="$name"""",
+                Regex.escapeReplacement("""android:versionName="$name""""),
             )
-        updatedManifest.get().asFile.writeText(manifest, Charsets.UTF_8)
+        val outFile = updatedManifest.get().asFile
+        outFile.parentFile?.mkdirs()
+        outFile.writeText(manifest, Charsets.UTF_8)
     }
 }
 
@@ -398,7 +400,7 @@ dependencies {
     androidTestImplementation(libs.compose.ui.test.junit4)
     // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
     // to androidTest so StartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
-    androidTestImplementation("androidx.work:work-runtime:2.7.1") {
+    androidTestImplementation(libs.androidx.work.runtime) {
         isTransitive = false
     }
 }
@@ -758,6 +760,7 @@ abstract class GenerateDesignTokensTask : org.gradle.api.DefaultTask() {
     }
 }
 
+@org.gradle.api.tasks.CacheableTask
 abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
     @get:org.gradle.api.tasks.InputFile
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
@@ -770,6 +773,9 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
     @get:org.gradle.api.tasks.InputFile
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val palettesFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.OutputFile
+    abstract val reportFile: org.gradle.api.file.RegularFileProperty
 
     @org.gradle.api.tasks.TaskAction
     fun verify() {
@@ -795,6 +801,9 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
                     "\nRun `./gradlew :app:generateDesignTokens` and commit the updated files.",
             )
         }
+        val outFile = reportFile.get().asFile
+        outFile.parentFile?.mkdirs()
+        outFile.writeText("OK\n", Charsets.UTF_8)
     }
 }
 
@@ -910,6 +919,7 @@ val verifyDesignTokensParity =
         snapshotFile.set(canonicalTokensSnapshot)
         layoutPacksFile.set(generatedLayoutPacksKt)
         palettesFile.set(generatedPalettesKt)
+        reportFile.set(layout.buildDirectory.file("reports/design-tokens-parity.txt"))
         mustRunAfter(generateDesignTokens)
     }
 

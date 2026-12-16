@@ -70,7 +70,7 @@ class NativeJ2kDecoderCoalescingTest {
             ): HttpResponse = HttpResponse(405, ByteArray(0))
         }
         val compressCalls = AtomicInteger(0)
-        val compressor = TextureBlockCompressor { _, width, height, format ->
+        val compressor = TextureBlockCompressor { _, width, height, format, _ ->
             compressCalls.incrementAndGet()
             if (!format.isCompressed) return@TextureBlockCompressor null
             val out = ArrayList<ByteArray>()

@@ -203,6 +203,7 @@ fun AreaSearchPanel(
     val showInlineInspect = onClose == null && activeSubView == "inspect"
     var resolvingCount by remember { mutableIntStateOf(0) }
     var sitStandStatus by remember { mutableStateOf<String?>(null) }
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     var teleportStatus by remember { mutableStateOf<String?>(null) }
     var detailsHit by remember { mutableStateOf<PickHit?>(null) }
     val teleportLabel = stringResource(R.string.world_area_search_action_teleport)
@@ -443,17 +444,22 @@ fun AreaSearchPanel(
                     ) {
                         ThemedButton(
                             onClick = {
-                                session.touchObject(
-                                    obj.localId,
-                                    inspectHit.faceIndex,
-                                    inspectHit.worldPoint,
-                                    inspectHit.uv,
-                                    inspectHit.st,
-                                    inspectHit.normal,
-                                    inspectHit.binormal,
-                                )
+                                if (runConnectedSessionAction(session, disconnectedMsg, { sitStandStatus = it }) {
+                                        val _ = session.touchObject(
+                                            obj.localId,
+                                            inspectHit.faceIndex,
+                                            inspectHit.worldPoint,
+                                            inspectHit.uv,
+                                            inspectHit.st,
+                                            inspectHit.normal,
+                                            inspectHit.binormal,
+                                        )
+                                    }
+                                ) {
+                                    sitStandStatus = null
+                                }
                             },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("area_search_inspect_touch"),
                         ) {
                             Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch")
                         }
@@ -497,6 +503,14 @@ fun AreaSearchPanel(
                         ) {
                             Text("Back to Nearby")
                         }
+                    }
+                    sitStandStatus?.let { status ->
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
                     }
                 }
             }
@@ -688,7 +702,12 @@ fun AreaSearchPanel(
                                 null
                             },
                             onTouch = {
-                                session.touchObject(item.localId, 0, item.worldPos, Vec3.ZERO, Vec3.ZERO)
+                                if (runConnectedSessionAction(session, disconnectedMsg, { sitStandStatus = it }) {
+                                        val _ = session.touchObject(item.localId, 0, item.worldPos, Vec3.ZERO, Vec3.ZERO)
+                                    }
+                                ) {
+                                    sitStandStatus = null
+                                }
                             },
                             isSeatedOnItem = isSeated && seatedObjectLocalId != null && seatedObjectLocalId == item.localId,
                             onSit = {

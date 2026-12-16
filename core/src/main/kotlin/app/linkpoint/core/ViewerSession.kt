@@ -67,6 +67,7 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WaterPrim
@@ -5619,7 +5620,23 @@ class ViewerSession(
                     circuit?.send(Messages.completeAgentMovement(agentId, sessionId, code))
                 }
                 _region.update {
-                    val t = if (m.terrainStartHeights != null && m.terrainHeightRanges != null && m.terrainDetail.size == 4) TerrainInfo(m.terrainDetail, m.terrainStartHeights, m.terrainHeightRanges) else null
+                    val t = if (m.terrainStartHeights != null && m.terrainHeightRanges != null && m.terrainDetail.size == 4) {
+                        val materialIds = List(4) { idx ->
+                            m.terrainMaterialIds.getOrNull(idx)?.takeIf { id -> id != Messages.NULL_UUID }
+                        }
+                        val materialTransforms = List(4) { idx ->
+                            m.terrainMaterialTransforms.getOrNull(idx) ?: TextureTransform()
+                        }
+                        TerrainInfo(
+                            detailTextureIds = m.terrainDetail,
+                            startHeights = m.terrainStartHeights,
+                            heightRanges = m.terrainHeightRanges,
+                            materialIds = materialIds,
+                            materialTransforms = materialTransforms,
+                        )
+                    } else {
+                        null
+                    }
                     RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, m.waterHeight, t, m.simOwner, m.isEstateManager, m.regionId ?: it?.regionId)
                 }
                 seedCurrentRegionMapBlock()

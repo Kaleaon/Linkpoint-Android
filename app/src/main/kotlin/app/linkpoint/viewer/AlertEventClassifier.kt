@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
@@ -44,6 +45,7 @@ enum class AlertBackgroundChannel {
     WORLD_ALERTS,
     RADAR_ALERTS,
     KEYWORD_ALERTS,
+    MCP_APPROVALS,
 }
 
 /**
@@ -222,6 +224,15 @@ object AlertEventClassifier {
         backgroundChannel = AlertBackgroundChannel.RADAR_ALERTS,
         senderId = event.avatarId,
         respectDoNotDisturb = true,
+    )
+
+    fun classifyMcpApproval(approval: McpPendingApproval): AlertClassification = AlertClassification(
+        soundEffect = UiSoundEffect.ALERT,
+        backgroundChannel = AlertBackgroundChannel.MCP_APPROVALS,
+        senderId = null,
+        respectDoNotDisturb = true,
+        priority = AlertPriority.HIGH,
+        cooldownBucket = UiSoundCooldownBucket.MCP_APPROVAL,
     )
 
     fun classifyPaymentNotice(notice: PaymentNotice): AlertClassification? = when (notice.status) {
