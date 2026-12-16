@@ -10,6 +10,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.ActiveSoundInfo
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SoundFetcher
+import app.linkpoint.core.audio.SoundHistoryEntry
 import app.linkpoint.core.audio.SoundScene
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.ConnectionState
@@ -38,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -60,6 +62,7 @@ class SoundController(
     maxPcmCacheBytes: Long = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
     private val headTrackingHub: HeadTrackingHub? = null,
     private val voiceAudioRoutingState: StateFlow<VoiceAudioRoutingState>? = null,
+    private val blacklistedSoundIds: () -> Set<UUID> = { emptySet() },
 ) {
     private val backend = AndroidSoundBackend(
         context = context,
@@ -72,6 +75,7 @@ class SoundController(
         backend = backend,
         assets = sounds,
         mutedIds = { session.mutedIds.value },
+        blacklistedSoundIds = blacklistedSoundIds,
     )
     private val _playing = MutableStateFlow(0)
 
@@ -82,6 +86,16 @@ class SoundController(
 
     /** Live list of audible 3D sound sources (for SoundScreen monitoring & 1-tap object mute). */
     val activeSources: StateFlow<List<ActiveSoundInfo>> = _activeSources.asStateFlow()
+
+    private val _soundHistory = MutableStateFlow<List<SoundHistoryEntry>>(emptyList())
+
+    /** Bounded rolling history of recent and active 3D sound events (frozen while [logPaused] is true). */
+    val soundHistory: StateFlow<List<SoundHistoryEntry>> = _soundHistory.asStateFlow()
+
+    private val _logPaused = MutableStateFlow(false)
+
+    /** When true, freezes UI updates to [soundHistory] while active 3D audio playback continues normally. */
+    val logPaused: StateFlow<Boolean> = _logPaused.asStateFlow()
 
     /** Live Android 13+ Spatializer and head-tracking earbud status. */
     val spatializerStatus: StateFlow<SpatializerStatus> = backend.spatializerStatus
@@ -136,6 +150,9 @@ class SoundController(
     init {
         backend.onFinished = { channel ->
             scene.onChannelFinished(channel)
+            if (!_logPaused.value) {
+                _soundHistory.value = scene.soundHistory
+            }
         }
         headTrackingHub?.addListener(headTrackingListener)
         scope.launch { session.soundEvents.collect { scene.onEvent(it) } }
@@ -174,6 +191,7 @@ class SoundController(
             session.region.map { it?.handle }.distinctUntilChanged().collect {
                 scene.stopAll()
                 _activeSources.value = emptyList()
+                _soundHistory.value = emptyList()
             }
         }
         scope.launch {
@@ -187,6 +205,9 @@ class SoundController(
                     backend.suspend()
                     _playing.value = 0
                     _activeSources.value = emptyList()
+                    if (!_logPaused.value) {
+                        _soundHistory.value = scene.soundHistory
+                    }
                 },
                 onResume = {
                     backend.resume()
@@ -197,10 +218,16 @@ class SoundController(
                         val region = session.region.value
                         val me = session.agentPosition.value
                         if (session.state.value != ConnectionState.CONNECTED || region == null || me == null) {
-                            if (_playing.value != 0 || _activeSources.value.isNotEmpty()) {
+                            if (
+                                _playing.value != 0 ||
+                                _activeSources.value.isNotEmpty() ||
+                                _soundHistory.value.isNotEmpty() ||
+                                scene.soundHistory.isNotEmpty()
+                            ) {
                                 scene.stopAll()
                                 _playing.value = 0
                                 _activeSources.value = emptyList()
+                                _soundHistory.value = emptyList()
                             }
                             return@runTickLoop
                         }
@@ -210,6 +237,9 @@ class SoundController(
                         pushVoiceSpatial(region, speakerPos)
                         _playing.value = scene.activeChannels
                         _activeSources.value = scene.activeSources
+                        if (!_logPaused.value) {
+                            _soundHistory.value = scene.soundHistory
+                        }
                     } catch (e: Exception) {
                         Log.w(TAG, "Sound tick failed: ${e.message}")
                     }
@@ -330,11 +360,40 @@ class SoundController(
     /** Reclaim oldest inactive staged `.ogg` files until at least [bytesToFree] bytes are freed. */
     fun reclaimStagedBytes(bytesToFree: Long): PurgeResult = backend.reclaimStagedBytes(bytesToFree)
 
+    /** Freezes or resumes UI updates to [soundHistory] without affecting active audio playback. */
+    fun setLogPaused(paused: Boolean) {
+        _logPaused.value = paused
+        if (!paused) {
+            _soundHistory.value = scene.soundHistory
+        }
+    }
+
+    /** Stops active playback matching [soundId] without clearing the recorded sound history log. */
+    fun stopSound(soundId: UUID) {
+        scene.stopSound(soundId)
+        _playing.value = scene.activeChannels
+        _activeSources.value = scene.activeSources
+        if (!_logPaused.value) {
+            _soundHistory.value = scene.soundHistory
+        }
+    }
+
+    /** Stops all active 3D sound channels without clearing the recorded sound history log. */
+    fun stopAllSounds() {
+        scene.stopActiveSounds()
+        _playing.value = scene.activeChannels
+        _activeSources.value = scene.activeSources
+        if (!_logPaused.value) {
+            _soundHistory.value = scene.soundHistory
+        }
+    }
+
     /** Switch staged sound directory and flush in-memory SoundPool samples while preserving previous grid staged files. */
     fun switchCacheDirectory(newDir: File) {
         scene.stopAll()
         _playing.value = 0
         _activeSources.value = emptyList()
+        _soundHistory.value = emptyList()
         backend.resetForGridSwitch(newDir = newDir, clearOldDir = false)
     }
 
@@ -343,6 +402,7 @@ class SoundController(
         scene.stopAll()
         _playing.value = 0
         _activeSources.value = emptyList()
+        _soundHistory.value = emptyList()
         backend.clearStagedSounds()
     }
 
