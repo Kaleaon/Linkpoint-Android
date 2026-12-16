@@ -2619,7 +2619,7 @@ fun InventoryScreen(host: ViewerHost) {
             error = notecardError,
             body = notecardBody,
             embeddedItems = notecardEmbeddedItems,
-            canEdit = !inv.isLibraryItem(notecard),
+            canEdit = InventoryActionLogic.canEditInventoryItem(inv, notecard),
             onDismiss = { readingNotecard = null },
             onRetryLoad = { notecardReloadNonce++ },
             onEdit = {
@@ -2673,7 +2673,7 @@ fun InventoryScreen(host: ViewerHost) {
             host = host,
             inventoryItem = scriptItem,
             onDismiss = { editingScript = null },
-            readOnly = inv.isLibraryItem(scriptItem),
+            readOnly = !InventoryActionLogic.canEditInventoryItem(inv, scriptItem),
         )
     }
 
@@ -3947,7 +3947,7 @@ internal fun InventoryActionBottomSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) { onPrimaryReadNotecard(resolved) },
                             )
-                            if (caps.canUseItemActions && !inv.isLibraryItem(resolved)) {
+                            if (caps.canUseItemActions && InventoryActionLogic.canEditInventoryItem(inv, item)) {
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
                                     leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
