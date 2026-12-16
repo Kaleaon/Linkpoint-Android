@@ -498,4 +498,44 @@ class DeferredTextureDestroyerTest {
         repeat(4) { assertEquals(0, queue.onFrameCompleted()) }
         assertEquals(1, teardownCached.destroyCount)
     }
+
+    @Test
+    fun `failed prefilter cleanup defers destCubemap by 3 frames after render submission and destroys immediately before render`() {
+        val destroyed = mutableListOf<FakeTexture>()
+        val queue = newQueue(frameDelay = DeferredTextureDestroyQueue.DEFAULT_FRAME_DELAY, destroyedOrder = destroyed)
+
+        // Failure before any renderer.render call destroys destCubemap immediately.
+        val preRenderDest = FakeTexture(4001)
+        LocalProbeTextureLifecycle.cleanupFailedPrefilterTarget(
+            destCubemap = preRenderDest,
+            renderSubmitted = false,
+            retire = { val _ = queue.enqueue(it) },
+            destroyImmediately = { val _ = queue.destroyImmediately(it) },
+        )
+        assertEquals(1, preRenderDest.destroyCount)
+        assertFalse(queue.isPendingDestroy(preRenderDest))
+        assertEquals(0, queue.pendingCount)
+        assertEquals(listOf(preRenderDest), destroyed)
+
+        // Failure during or after a renderer.render call defers destruction by 3 frames.
+        val postRenderDest = FakeTexture(4002)
+        LocalProbeTextureLifecycle.cleanupFailedPrefilterTarget(
+            destCubemap = postRenderDest,
+            renderSubmitted = true,
+            retire = { val _ = queue.enqueue(it) },
+            destroyImmediately = { val _ = queue.destroyImmediately(it) },
+        )
+        assertEquals(0, postRenderDest.destroyCount)
+        assertTrue(queue.isPendingDestroy(postRenderDest))
+        assertEquals(1, queue.pendingCount)
+
+        // Frames 1 and 2 keep postRenderDest alive for in-flight GPU work; frame 3 destroys it once.
+        assertEquals(0, queue.onFrameCompleted())
+        assertEquals(0, queue.onFrameCompleted())
+        assertEquals(0, postRenderDest.destroyCount)
+        assertEquals(1, queue.onFrameCompleted())
+        assertEquals(1, postRenderDest.destroyCount)
+        assertEquals(listOf(preRenderDest, postRenderDest), destroyed)
+        assertEquals(0, queue.pendingCount)
+    }
 }
