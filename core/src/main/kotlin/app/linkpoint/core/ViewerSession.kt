@@ -3892,6 +3892,7 @@ class ViewerSession(
             failTeleportSession("Not connected to Second Life")
             return
         }
+        if (!checkManualTeleportAllowedWhileSeated()) return
         val attempt = startTeleportSession(dest).attemptId
         val lastReq = lastTeleportRequest
         if (dest.equals("home", ignoreCase = true)) {
@@ -11903,6 +11904,7 @@ class ViewerSession(
 
     fun teleportToLandmark(assetId: UUID, name: String = "Landmark") {
         requireConnected()
+        if (!checkManualTeleportAllowedWhileSeated()) return
         if (!rlva.canTeleportLandmark()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting to landmarks is restricted by RLVa"))
             return
@@ -23457,6 +23459,7 @@ class ViewerSession(
      */
     suspend fun teleportToParcel(parcelId: UUID): Boolean {
         requireConnected()
+        if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
             return false
@@ -23498,6 +23501,7 @@ class ViewerSession(
             return teleportToParcel(parcel.parcelId)
         }
         requireConnected()
+        if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
             return false
@@ -27446,6 +27450,7 @@ class ViewerSession(
         requireConnected()
         when (offer) {
             is PendingOffer.Lure -> {
+                if (!checkManualTeleportAllowedWhileSeated()) return
                 if (!rlva.canAcceptTeleportLure(offer.fromAgentId)) {
                     _notices.tryEmit(ViewerNotice.Error("Teleport lures are restricted by RLVa"))
                     return
@@ -28697,12 +28702,22 @@ class ViewerSession(
         }
     }
 
+    private fun checkManualTeleportAllowedWhileSeated(): Boolean {
+        val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+        if ((_isSeated.value || parented) && !rlva.canUnsit()) {
+            _notices.tryEmit(ViewerNotice.Error("Teleporting while seated is restricted by RLVa"))
+            return false
+        }
+        return true
+    }
+
     /**
      * Instant same-region teleport (Aurora-Viewer fast local jump): skips MapNameRequest,
      * child-circuit settling, and any loading overlay while preserving all GPU/scene state.
      */
     fun teleportLocal(x: Float, y: Float, z: Float, recordHistory: Boolean = true): Boolean {
         if (_state.value != ConnectionState.CONNECTED) return false
+        if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
             return false
@@ -28736,6 +28751,7 @@ class ViewerSession(
         recordHistory: Boolean = true,
     ): Boolean {
         requireConnected()
+        if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
             return false
@@ -28774,6 +28790,7 @@ class ViewerSession(
     fun teleportToAvatar(targetId: UUID): Boolean {
         requireConnected()
         if (targetId == agentId) return false
+        if (!checkManualTeleportAllowedWhileSeated()) return false
         val targetPos = resolveAvatarWorldPosition(targetId)
         if (targetPos == null) {
             _notices.tryEmit(ViewerNotice.Error("Resident is not in the current region"))
@@ -28807,6 +28824,7 @@ class ViewerSession(
         requireConnected()
         val st = _teleportHistory.value
         val target = st.backStack.lastOrNull() ?: return false
+        if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
             return false
@@ -28831,6 +28849,7 @@ class ViewerSession(
         requireConnected()
         val st = _teleportHistory.value
         val target = st.forwardStack.lastOrNull() ?: return false
+        if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
             return false
@@ -28853,6 +28872,7 @@ class ViewerSession(
     /** Teleport to a saved recent [TeleportHistoryEntry], using region handle when known. */
     fun teleportToHistoryEntry(entry: TeleportHistoryEntry): Boolean {
         requireConnected()
+        if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
             return false
@@ -28882,6 +28902,7 @@ class ViewerSession(
      */
     suspend fun teleport(regionName: String, x: Float = 128f, y: Float = 128f, z: Float = 30f) {
         requireConnected()
+        if (!checkManualTeleportAllowedWhileSeated()) return
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
             return
@@ -28926,6 +28947,7 @@ class ViewerSession(
 
     fun teleportHome() {
         requireConnected()
+        if (!checkManualTeleportAllowedWhileSeated()) return
         if (!rlva.canTeleportLocation() || !rlva.canTeleportLandmark()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting home is restricted by RLVa"))
             return
