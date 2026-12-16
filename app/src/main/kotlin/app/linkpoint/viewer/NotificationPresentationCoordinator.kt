@@ -62,7 +62,9 @@ class NotificationPresentationCoordinator(
                 }
             }
 
-            NotificationKind.GROUP_NOTICE -> enqueueAlertToast(record)
+            NotificationKind.GROUP_NOTICE,
+            NotificationKind.FRIEND_PRESENCE,
+            -> enqueueAlertToast(record)
 
             NotificationKind.WEB_LINK -> enqueueWebLink(record)
 
@@ -293,7 +295,12 @@ class NotificationPresentationCoordinator(
         }
     }
 
-    private fun coalesceKey(record: NotificationRecord): String = "${record.title.trim()}\u0000${record.subtitle.trim()}\u0000${record.body.trim()}"
+    private fun coalesceKey(record: NotificationRecord): String = if (record.kind == NotificationKind.FRIEND_PRESENCE) {
+        val friendKey = record.senderId?.trim()?.takeIf { it.isNotEmpty() } ?: record.title.trim()
+        "friend_presence\u0000$friendKey"
+    } else {
+        "${record.title.trim()}\u0000${record.subtitle.trim()}\u0000${record.body.trim()}"
+    }
 
     companion object {
         const val MAX_VISIBLE_TOASTS = 2

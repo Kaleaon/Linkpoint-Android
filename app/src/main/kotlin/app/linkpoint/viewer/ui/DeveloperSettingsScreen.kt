@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -104,36 +101,11 @@ internal fun DeveloperSettingsScreen(
     val dynamicResolution by host.dynamicResolutionEnabled.collectAsState()
 
     var exportFeedback by remember { mutableStateOf<String?>(null) }
-    var pendingSafExport by remember { mutableStateOf<BugReportSaveResult.NeedsDocumentPicker?>(null) }
-    val createDocLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(BugReportExporter.MARKDOWN_MIME_TYPE),
-    ) { uri: Uri? ->
-        val pending = pendingSafExport
-        pendingSafExport = null
-        if (uri != null && pending != null) {
-            val writeRes = BugReportExporter.writeToDocumentUri(
-                ctx = ctx,
-                uri = uri,
-                content = pending.content,
-                suggestedName = pending.suggestedFileName,
-            )
-            exportFeedback = when (writeRes) {
-                is BugReportSaveResult.Saved -> "Saved to ${writeRes.locationLabel}"
-                is BugReportSaveResult.NeedsDocumentPicker -> "Pick a destination folder to save ${writeRes.suggestedFileName}."
-                is BugReportSaveResult.Failed -> "Export failed: ${writeRes.reason}"
-            }
-        }
-    }
 
     fun handleSaveResult(res: BugReportSaveResult) {
         when (res) {
             is BugReportSaveResult.Saved -> {
                 exportFeedback = "Saved to ${res.locationLabel}"
-            }
-
-            is BugReportSaveResult.NeedsDocumentPicker -> {
-                pendingSafExport = res
-                createDocLauncher.launch(res.suggestedFileName)
             }
 
             is BugReportSaveResult.Failed -> {

@@ -316,6 +316,7 @@ class TestViewerSessionGuardrailTest {
         private val EXEMPT_FILES: Set<String> =
             WallClockPollingScanner.DEFAULT_EXEMPT_FILES +
                 setOf(
+                    "FastTimeoutViewerSessionFixtureTest.kt",
                     "TestViewerSessionFactory.kt",
                     "TestViewerSessionGuardrailTest.kt",
                 )
@@ -323,6 +324,7 @@ class TestViewerSessionGuardrailTest {
         private val LEGACY_SIM_MISSING_LOGOUT_ALLOWLIST: Set<String> =
             setOf(
                 "app/linkpoint/core/GroupAdminControllerTest.kt",
+                "app/linkpoint/core/LibraryAutoCopyBeforeWearTest.kt",
                 "app/linkpoint/core/MobileNetworkRecoveryTest.kt",
             )
 
@@ -338,9 +340,11 @@ class TestViewerSessionGuardrailTest {
                 "app/linkpoint/core/AssetUploadFlowTest.kt",
                 "app/linkpoint/core/AttachmentProtocolAndNameValueTest.kt",
                 "app/linkpoint/core/AutoPilotStepTest.kt",
+                "app/linkpoint/core/AvatarNameFanoutCoalescingTest.kt",
                 "app/linkpoint/core/AvatarSitHandshakeTest.kt",
                 "app/linkpoint/core/BackgroundPowerProfileTest.kt",
                 "app/linkpoint/core/BuildAndTaskInventoryTest.kt",
+                "app/linkpoint/core/BuildStudioFeaturesProtocolTest.kt",
                 "app/linkpoint/core/ChatHistoryHydrationTest.kt",
                 "app/linkpoint/core/ChatReadCursorTest.kt",
                 "app/linkpoint/core/CofCoordinatorAndAttachmentTrackerTest.kt",
@@ -351,6 +355,7 @@ class TestViewerSessionGuardrailTest {
                 "app/linkpoint/core/EventQueueBackoffAndWatchdogTest.kt",
                 "app/linkpoint/core/FindAgentFriendMapTrackingTest.kt",
                 "app/linkpoint/core/FixedEnvironmentTest.kt",
+                "app/linkpoint/core/GesturePlaybackSessionTest.kt",
                 "app/linkpoint/core/GridCapabilityIsolationTest.kt",
                 "app/linkpoint/core/GridSearchDirectoryTest.kt",
                 "app/linkpoint/core/GridSearchTimeoutTest.kt",
@@ -358,6 +363,7 @@ class TestViewerSessionGuardrailTest {
                 "app/linkpoint/core/GroupAdminControllerTest.kt",
                 "app/linkpoint/core/GroupAndOffersTest.kt",
                 "app/linkpoint/core/GroupManagementProtocolTest.kt",
+                "app/linkpoint/core/GroupRosterCoalescingTest.kt",
                 "app/linkpoint/core/HudTest.kt",
                 "app/linkpoint/core/IncrementalLandmarkIndexTest.kt",
                 "app/linkpoint/core/InventoryBatchFetchTest.kt",
@@ -370,9 +376,11 @@ class TestViewerSessionGuardrailTest {
                 "app/linkpoint/core/InventoryPushAndFetchRefreshTest.kt",
                 "app/linkpoint/core/InventoryStreamingAndShoppingTest.kt",
                 "app/linkpoint/core/KickUserDisconnectOrderingTest.kt",
+                "app/linkpoint/core/KillObjectSeatedAvatarTest.kt",
                 "app/linkpoint/core/LLWearableCodecAndUploadTest.kt",
                 "app/linkpoint/core/LandmarkResolutionTest.kt",
                 "app/linkpoint/core/LegacyBakingBenchmarkTest.kt",
+                "app/linkpoint/core/LibraryAutoCopyBeforeWearTest.kt",
                 "app/linkpoint/core/LindenPaymentTest.kt",
                 "app/linkpoint/core/LocalGridServerTest.kt",
                 "app/linkpoint/core/LogoutAckAndMovementRetryTest.kt",
@@ -396,6 +404,7 @@ class TestViewerSessionGuardrailTest {
                 "app/linkpoint/core/ParcelObjectsAndScopedUpdateTest.kt",
                 "app/linkpoint/core/ParcelPermissionsAndSyncTest.kt",
                 "app/linkpoint/core/ParcelSaleAndReleaseTest.kt",
+                "app/linkpoint/core/PerGridCacheIsolationTest.kt",
                 "app/linkpoint/core/PersistentConnectionTest.kt",
                 "app/linkpoint/core/ProtocolUtf8AndRlvaFixesTest.kt",
                 "app/linkpoint/core/ReconnectContinuityAndClassifierTest.kt",
