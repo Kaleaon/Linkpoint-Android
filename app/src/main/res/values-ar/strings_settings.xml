@@ -1001,9 +1001,16 @@
     <string name="theme_studio_contrast_ink2_bg">النص الخافت على الخلفية</string>
     <string name="theme_studio_contrast_ink2_surf">النص الخافت على السطح</string>
     <string name="theme_studio_contrast_ink2_surf2">النص الخافت على السطح البارز</string>
+    <string name="theme_studio_contrast_ink2_surface_container">النص الخافت على حاوية السطح</string>
+    <string name="theme_studio_contrast_ink2_surface_container_high">النص الخافت على حاوية السطح المرتفعة</string>
+    <string name="theme_studio_contrast_ink2_surface_container_low">النص الخافت على حاوية السطح المنخفضة</string>
     <string name="theme_studio_contrast_ink_bg">النص على الخلفية</string>
+    <string name="theme_studio_contrast_ink_pric">النص على الحاوية الأساسية</string>
     <string name="theme_studio_contrast_ink_surf">النص على السطح</string>
     <string name="theme_studio_contrast_ink_surf2">النص على السطح البارز</string>
+    <string name="theme_studio_contrast_ink_surface_container">النص على حاوية السطح</string>
+    <string name="theme_studio_contrast_ink_surface_container_high">النص على حاوية السطح المرتفعة</string>
+    <string name="theme_studio_contrast_ink_surface_container_low">النص على حاوية السطح المنخفضة</string>
     <string name="theme_studio_contrast_muted_bg">نص الطابع الزمني على الخلفية</string>
     <string name="theme_studio_contrast_muted_surf">نص الطابع الزمني على السطح</string>
     <string name="theme_studio_contrast_muted_surf2">نص الطابع الزمني على السطح البارز</string>

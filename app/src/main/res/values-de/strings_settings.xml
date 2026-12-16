@@ -933,9 +933,16 @@
     <string name="theme_studio_contrast_ink2_bg">Gedämpfter Text auf Hintergrund</string>
     <string name="theme_studio_contrast_ink2_surf">Gedämpfter Text auf Oberfläche</string>
     <string name="theme_studio_contrast_ink2_surf2">Gedämpfter Text auf erhöhter Oberfläche</string>
+    <string name="theme_studio_contrast_ink2_surface_container">Gedämpfter Text auf Oberflächencontainer</string>
+    <string name="theme_studio_contrast_ink2_surface_container_high">Gedämpfter Text auf hohem Oberflächencontainer</string>
+    <string name="theme_studio_contrast_ink2_surface_container_low">Gedämpfter Text auf niedrigem Oberflächencontainer</string>
     <string name="theme_studio_contrast_ink_bg">Text auf Hintergrund</string>
+    <string name="theme_studio_contrast_ink_pric">Text auf Primärcontainer</string>
     <string name="theme_studio_contrast_ink_surf">Text auf Oberfläche</string>
     <string name="theme_studio_contrast_ink_surf2">Text auf erhöhter Oberfläche</string>
+    <string name="theme_studio_contrast_ink_surface_container">Text auf Oberflächencontainer</string>
+    <string name="theme_studio_contrast_ink_surface_container_high">Text auf hohem Oberflächencontainer</string>
+    <string name="theme_studio_contrast_ink_surface_container_low">Text auf niedrigem Oberflächencontainer</string>
     <string name="theme_studio_contrast_muted_bg">Zeitstempel-Text auf Hintergrund</string>
     <string name="theme_studio_contrast_muted_surf">Zeitstempel-Text auf Oberfläche</string>
     <string name="theme_studio_contrast_muted_surf2">Zeitstempel-Text auf erhöhter Oberfläche</string>

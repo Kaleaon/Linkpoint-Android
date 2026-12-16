@@ -950,9 +950,16 @@
     <string name="theme_studio_contrast_ink2_bg">Texto suave sobre fundo</string>
     <string name="theme_studio_contrast_ink2_surf">Texto suave sobre superfície</string>
     <string name="theme_studio_contrast_ink2_surf2">Texto suave sobre superfície elevada</string>
+    <string name="theme_studio_contrast_ink2_surface_container">Texto suave sobre contêiner de superfície</string>
+    <string name="theme_studio_contrast_ink2_surface_container_high">Texto suave sobre contêiner de superfície alto</string>
+    <string name="theme_studio_contrast_ink2_surface_container_low">Texto suave sobre contêiner de superfície baixo</string>
     <string name="theme_studio_contrast_ink_bg">Texto sobre fundo</string>
+    <string name="theme_studio_contrast_ink_pric">Texto sobre contêiner primário</string>
     <string name="theme_studio_contrast_ink_surf">Texto sobre superfície</string>
     <string name="theme_studio_contrast_ink_surf2">Texto sobre superfície elevada</string>
+    <string name="theme_studio_contrast_ink_surface_container">Texto sobre contêiner de superfície</string>
+    <string name="theme_studio_contrast_ink_surface_container_high">Texto sobre contêiner de superfície alto</string>
+    <string name="theme_studio_contrast_ink_surface_container_low">Texto sobre contêiner de superfície baixo</string>
     <string name="theme_studio_contrast_muted_bg">Texto de carimbo de hora sobre fundo</string>
     <string name="theme_studio_contrast_muted_surf">Texto de carimbo de hora sobre superfície</string>
     <string name="theme_studio_contrast_muted_surf2">Texto de carimbo de hora sobre superfície elevada</string>
