@@ -289,6 +289,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_RADAR_ALERTS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_MCP_APPROVALS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_INCOMING_VOICE_CALLS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_MISSED_VOICE_CALLS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_APP_UPDATES, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_CHAT_RANGE, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_DRAW_DISTANCE, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_REGION, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
@@ -368,6 +370,7 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec("ao_profile_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("asset_blacklist_v1_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_OUTFIT_PINNED_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_CONTACT_SETS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("avatar_hover_z_", SettingsCategory.SOCIAL_AO, PrefValueType.FLOAT),
         PrefixPrefKeySpec(Prefs.KEY_NOTIFY_TONE_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(

@@ -255,6 +255,8 @@
         <item quantity="other">Erfasste Steuerungen</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Avatar-Status schließen</string>
+    <string name="world_avatar_health_experiences_subtitle">Erlaubte Erlebnisse prüfen oder widerrufen, die deinen Avatar animieren oder teleportieren</string>
+    <string name="world_avatar_health_experiences_title">Erlebnisse verwalten</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes-on-Mesh-Ebenen und klassische Kleidung neu backen</string>
     <string name="world_avatar_health_force_appearance_title">Aussehen neu laden</string>
     <string name="world_avatar_health_full_reset_button">Vollständiger Avatar-Reset</string>
@@ -597,7 +599,7 @@
     <string name="world_joystick_mode_strafe_cd">Joystick-Horizontalmodus: Strafe. Tippen Sie auf Turn</string>
     <string name="world_joystick_mode_turn">Wendel</string>
     <string name="world_joystick_mode_turn_cd">Joystick-Horizontalmodus: Tippen Sie auf Strafe</string>
-    <string name="world_lsl_script_editor_close">Close Script Editor</string>
+    <string name="world_lsl_script_editor_close">Skript-Editor schließen</string>
     <string name="world_lsl_script_editor_discard_body">Ihre Änderungen zu \"%1$s\" wurden noch nicht gespeichert und kompiliert.</string>
     <string name="world_lsl_script_editor_discard_confirm">Rückwurf</string>
     <string name="world_lsl_script_editor_discard_keep">Bearbeiten</string>
@@ -898,7 +900,7 @@
     <string name="world_sound_clear_sounds">Klare Klänge</string>
     <string name="world_sound_clear_streams">Klare Ströme</string>
     <string name="world_sound_close_player">Enger Spieler</string>
-    <string name="world_sound_custom_stream_url_override_optional">Custom Stream URL Override (optional)</string>
+    <string name="world_sound_custom_stream_url_override_optional">Eigene Stream-URL überschreiben (optional)</string>
     <string name="world_sound_enter_an_http_or_https">Geben Sie eine http:// oder https://stream-URL ein.</string>
     <string name="world_sound_head_tracked_spatial_audio">Kopfverfolgtes Raumklang-Audio</string>
     <string name="world_sound_local_sounds">Lokale Sounds: %1$s / %2$s</string>
@@ -933,7 +935,7 @@
     <string name="world_tool_dock_detent_expanded">Erweiterte Höhe</string>
     <string name="world_tool_dock_detent_peek">Kopfzeilen-Vorschau</string>
     <string name="world_tool_dock_drag_handle_cd">Größe der angedockten Werkzeugleiste ändern</string>
-    <string name="world_tool_dock_expand">Expand Tool Panel</string>
+    <string name="world_tool_dock_expand">Werkzeugleiste erweitern</string>
     <string name="world_tools_avatar_health">Avatar-Status</string>
     <string name="world_tools_close_cd">Weltwerkzeuge schließen</string>
     <string name="world_tools_kill_switch">Not-Aus</string>
@@ -969,7 +971,7 @@
     <string name="world_touch_joystick_state_active">Umzug</string>
     <string name="world_touch_joystick_state_neutral">Neutral</string>
     <string name="world_touch_joystick_state_running">Laufen</string>
-    <string name="world_touch_joystick_strafe_cd">Virtueller Bewegungsjoystick: Ziehen Sie oder verwenden Sie Pfeiltasten zum Laufen, Laufen und Strafen</string>
+    <string name="world_touch_joystick_strafe_cd">Virtueller Bewegungsjoystick: Ziehen Sie oder verwenden Sie die Pfeiltasten zum Gehen, Rennen und Seitwärtsbewegen</string>
     <string name="world_touch_joystick_turn_cd">Virtuelle Bewegung Joystick: ziehen oder Pfeiltasten verwenden, um zu gehen, laufen und drehen</string>
     <string name="world_world_action_beacon">Leuchtfeuer</string>
     <string name="world_world_action_cancel">Abbrechen</string>
