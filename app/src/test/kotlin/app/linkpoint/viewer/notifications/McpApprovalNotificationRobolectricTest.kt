@@ -256,6 +256,7 @@ class McpApprovalNotificationRobolectricTest {
         val initialRev = app.host.notificationChannelRevisions.value[BackgroundNotificationChannel.MCP_APPROVALS] ?: 1
         val customTone = "content://media/internal/audio/media/99"
         app.host.setNotificationTone(BackgroundNotificationChannel.MCP_APPROVALS, customTone)
+        kotlinx.coroutines.runBlocking { app.host.awaitPendingToneRotations() }
         val rotatedRev = app.host.notificationChannelRevisions.value[BackgroundNotificationChannel.MCP_APPROVALS] ?: 1
         assertEquals(initialRev + 1, rotatedRev)
         assertEquals(customTone, app.host.notificationToneUris.value[BackgroundNotificationChannel.MCP_APPROVALS])

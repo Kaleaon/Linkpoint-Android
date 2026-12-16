@@ -146,9 +146,12 @@ internal fun KeywordAlertsSettingsPanel(
     val isSilent = Prefs.isSilentNotificationTone(storedTone)
     val defaultToneLabel = stringResource(R.string.sound_notif_tone_default)
     val silentToneLabel = stringResource(R.string.sound_notif_tone_silent)
-    val resolvedToneTitle = remember(ctx, storedTone, defaultToneLabel, silentToneLabel) {
-        resolveNotificationToneTitle(ctx, storedTone, defaultToneLabel, silentToneLabel)
-    }
+    val resolvedToneTitle = rememberResolvedNotificationToneTitle(
+        context = ctx,
+        toneUri = storedTone,
+        defaultLabel = defaultToneLabel,
+        silentLabel = silentToneLabel,
+    )
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {

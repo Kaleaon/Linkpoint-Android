@@ -22,6 +22,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Rule
@@ -85,6 +86,7 @@ class SoundScreenIncomingCallToneUiTest {
         composeRule.runOnUiThread {
             host.setIncomingVoiceCallRingtone(Prefs.NOTIFICATION_TONE_SILENT)
         }
+        runBlocking { host.awaitPendingToneRotations() }
         composeRule.waitForIdle()
         val _ = switchNode.assertTextContains("Silent", substring = true)
         val _ = previewNode.assertIsNotEnabled()

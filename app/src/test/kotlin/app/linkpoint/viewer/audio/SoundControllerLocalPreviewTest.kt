@@ -6,6 +6,7 @@ import app.linkpoint.core.audio.SoundAssets
 import app.linkpoint.core.audio.SoundBackend
 import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -391,5 +392,123 @@ class SoundControllerLocalPreviewTest {
         assertFalse(coordinator.isTonePreviewFocusActive)
 
         controller.release()
+    }
+
+    @Test
+    fun stoppingDuringBlockingPcmWriteReleasesAudioTrackExactlyOnceFromWriterCoroutine() {
+        val soundId = UUID.randomUUID()
+        val stagedFile = File.createTempFile("staged_blocking_write_test", ".ogg").apply {
+            writeBytes(byteArrayOf(0x4F, 0x67, 0x67, 0x53))
+            deleteOnExit()
+        }
+        val writeEntered = java.util.concurrent.CountDownLatch(1)
+        val unblockWrite = java.util.concurrent.CountDownLatch(1)
+        val releasedLatch = java.util.concurrent.CountDownLatch(1)
+        val writerThreadName = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val releaseThreadNames = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val releaseWhileWriting = java.util.concurrent.atomic.AtomicBoolean(false)
+        val inWrite = java.util.concurrent.atomic.AtomicBoolean(false)
+        val pauseCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val flushCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val stopCalls = java.util.concurrent.atomic.AtomicInteger(0)
+
+        val fakeTrack = object : InventorySoundPreviewController.PcmAudioTrack {
+            override fun setVolume(gain: Float): Int = 0
+            override fun play() = Unit
+            override fun write(audioData: ShortArray, offsetInShorts: Int, sizeInShorts: Int, writeMode: Int): Int {
+                writerThreadName.set(Thread.currentThread().name)
+                inWrite.set(true)
+                try {
+                    writeEntered.countDown()
+                    assertTrue(unblockWrite.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    return -1
+                } finally {
+                    inWrite.set(false)
+                }
+            }
+
+            override fun pause() {
+                val _ = pauseCalls.incrementAndGet()
+                unblockWrite.countDown()
+            }
+
+            override fun flush() {
+                val _ = flushCalls.incrementAndGet()
+                unblockWrite.countDown()
+            }
+
+            override fun stop() {
+                val _ = stopCalls.incrementAndGet()
+                unblockWrite.countDown()
+            }
+
+            override fun release() {
+                if (inWrite.get()) {
+                    releaseWhileWriting.set(true)
+                }
+                val _ = releaseThreadNames.add(Thread.currentThread().name)
+                releasedLatch.countDown()
+            }
+        }
+
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "inventory-pcm-writer-test")
+        }
+        val ioDispatcher = executor.asCoroutineDispatcher()
+        val bridgeScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + ioDispatcher)
+        try {
+            val bridge = InventorySoundPreviewController.AndroidSoundPreviewPlayerBridge(
+                scope = bridgeScope,
+                stagedFileProvider = { id -> if (id == soundId) stagedFile else null },
+                ioDispatcher = ioDispatcher,
+                pcmDecoder = { _, _ -> FloatArray(4096) { 0.25f } },
+                trackFactory = { fakeTrack },
+                minBufferBytesProvider = { 8192 },
+            )
+            val policyBridge = FakePolicyBridge()
+            val focusBridge = FakeFocusBridge()
+            val coordinator = AppAudioFocusCoordinator(focusBridge)
+            val assets = ReadySoundAssets(mutableSetOf(soundId))
+            val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, soundVolume = 1.0f, soundOn = true))
+            val controller = InventorySoundPreviewController(
+                scope = bridgeScope,
+                assets = assets,
+                settings = settings,
+                policyGate = SystemAudioPolicyGate(policyBridge),
+                audioFocusCoordinator = coordinator,
+                isAppInForeground = { true },
+                isVoiceOrRingingActive = { false },
+                bridge = bridge,
+                stagedFileProvider = { id -> if (id == soundId) stagedFile else null },
+            )
+
+            assertTrue(controller.play(soundId))
+            assertTrue("Expected writer coroutine to enter WRITE_BLOCKING", writeEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+            // Stop from caller thread while IO writer is blocked inside write().
+            controller.stop()
+            controller.stop()
+
+            assertTrue("Expected writer coroutine to release AudioTrack", releasedLatch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            // Give any stray work a brief chance to run if there were a double-release bug.
+            Thread.sleep(50L)
+
+            assertFalse("release() must never race with active write()", releaseWhileWriting.get())
+            assertEquals("AudioTrack.release() must be called exactly once", 1, releaseThreadNames.size)
+            assertEquals(
+                "AudioTrack.release() must be invoked solely by the IO writer coroutine thread",
+                writerThreadName.get(),
+                releaseThreadNames.single(),
+            )
+            assertTrue("stop() must signal pause/flush/stop to unblock WRITE_BLOCKING", pauseCalls.get() >= 1 && flushCalls.get() >= 1 && stopCalls.get() >= 1)
+            assertNull(controller.playingSoundId.value)
+            assertFalse(coordinator.isTonePreviewFocusActive)
+
+            controller.release()
+        } finally {
+            bridgeScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            ioDispatcher.close()
+            val _ = executor.shutdownNow()
+        }
     }
 }
