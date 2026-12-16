@@ -11,6 +11,7 @@
 -keep class com.google.android.filament.filamat.** { *; }
 -keep class app.linkpoint.viewer.voice.NativeVoiceApmBridge { *; }
 -keep class app.linkpoint.viewer.world.NativeTextureCompressor { *; }
+-keep class app.linkpoint.viewer.world.NativeJ2kDecoder { *; }
 # Room instantiates generated database implementations reflectively
 # (<Database>_Impl via Room.getGeneratedImplementation), including
 # WorkManager's WorkDatabase_Impl behind the Glance Presence widget.
