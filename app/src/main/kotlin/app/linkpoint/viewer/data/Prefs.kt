@@ -79,6 +79,13 @@ class Prefs(
         get() = sp.getString("layout", "polished") ?: "polished"
         set(v) = sp.edit { putString("layout", v) }
 
+    /** Persisted version 1 custom theme JSON, or empty string when using a built-in palette directly. */
+    var customThemeJson: String
+        get() = sp.getString(KEY_CUSTOM_THEME_JSON, "") ?: ""
+        set(v) = sp.edit {
+            if (v.isBlank()) remove(KEY_CUSTOM_THEME_JSON) else putString(KEY_CUSTOM_THEME_JSON, v)
+        }
+
     /** Persisted BCP-47 language tag, or empty string for System default. */
     var appLanguageTag: String
         get() = sp.getString(KEY_APP_LANGUAGE_TAG, "") ?: ""
@@ -480,6 +487,7 @@ class Prefs(
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
         const val KEY_ACCOUNT_MATURITY_RATING = "account_maturity_rating"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
+        const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"

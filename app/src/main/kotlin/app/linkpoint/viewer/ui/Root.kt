@@ -203,6 +203,7 @@ fun LinkpointApp(host: ViewerHost) {
         )
     }
     val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
+    val customTheme by host.customTheme.collectAsState()
     val appLanguageTag by host.appLanguageTag.collectAsState()
     val systemLayoutDirection = LocalLayoutDirection.current
     val resolvedLayoutDirection = remember(appLanguageTag, systemLayoutDirection) {
@@ -231,6 +232,7 @@ fun LinkpointApp(host: ViewerHost) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
             layout = activePack,
+            customTheme = customTheme,
             crtEffectsEnabled = uiEffects.crtEffectsEnabled,
             glassEffectsEnabled = uiEffects.glassEffectsEnabled,
             decorativeMotionAllowed = uiEffects.decorativeAnimationsEnabled,

@@ -15,6 +15,7 @@ import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.FilamentGraphicsApi
@@ -40,6 +41,7 @@ internal class ViewerHostSettingsBackupController(
         val resolvedPalette = Palettes.byKey(prefs.paletteKey).key
         val resolvedPack = LayoutPacks.byKey(prefs.layoutKey)
         host.palette.value = resolvedPalette
+        host.customTheme.value = CustomThemeCodec.parsePersistedOrNull(prefs.customThemeJson)
         host.layout.value = resolvedPack.key
         host._activeLayoutPack.value = resolvedPack
         val _ = host.layoutPackController.reloadFromStore(resolvedPack.key, resolvedPalette)
