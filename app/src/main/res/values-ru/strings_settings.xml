@@ -980,9 +980,16 @@
     <string name="theme_studio_contrast_ink2_bg">Приглушённый текст на фоне</string>
     <string name="theme_studio_contrast_ink2_surf">Приглушённый текст на поверхности</string>
     <string name="theme_studio_contrast_ink2_surf2">Приглушённый текст на приподнятой поверхности</string>
+    <string name="theme_studio_contrast_ink2_surface_container">Приглушённый текст на контейнере поверхности</string>
+    <string name="theme_studio_contrast_ink2_surface_container_high">Приглушённый текст на высоком контейнере поверхности</string>
+    <string name="theme_studio_contrast_ink2_surface_container_low">Приглушённый текст на низком контейнере поверхности</string>
     <string name="theme_studio_contrast_ink_bg">Текст на фоне</string>
+    <string name="theme_studio_contrast_ink_pric">Текст на основном контейнере</string>
     <string name="theme_studio_contrast_ink_surf">Текст на поверхности</string>
     <string name="theme_studio_contrast_ink_surf2">Текст на приподнятой поверхности</string>
+    <string name="theme_studio_contrast_ink_surface_container">Текст на контейнере поверхности</string>
+    <string name="theme_studio_contrast_ink_surface_container_high">Текст на высоком контейнере поверхности</string>
+    <string name="theme_studio_contrast_ink_surface_container_low">Текст на низком контейнере поверхности</string>
     <string name="theme_studio_contrast_muted_bg">Текст отметки времени на фоне</string>
     <string name="theme_studio_contrast_muted_surf">Текст отметки времени на поверхности</string>
     <string name="theme_studio_contrast_muted_surf2">Текст отметки времени на приподнятой поверхности</string>

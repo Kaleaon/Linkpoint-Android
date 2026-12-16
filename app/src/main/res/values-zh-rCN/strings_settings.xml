@@ -929,9 +929,16 @@
     <string name="theme_studio_contrast_ink2_bg">背景上的次要文本</string>
     <string name="theme_studio_contrast_ink2_surf">表面上的次要文本</string>
     <string name="theme_studio_contrast_ink2_surf2">凸起表面上的次要文本</string>
+    <string name="theme_studio_contrast_ink2_surface_container">表面容器上的次要文本</string>
+    <string name="theme_studio_contrast_ink2_surface_container_high">高表面容器上的次要文本</string>
+    <string name="theme_studio_contrast_ink2_surface_container_low">低表面容器上的次要文本</string>
     <string name="theme_studio_contrast_ink_bg">背景上的文本</string>
+    <string name="theme_studio_contrast_ink_pric">主容器上的文本</string>
     <string name="theme_studio_contrast_ink_surf">表面上的文本</string>
     <string name="theme_studio_contrast_ink_surf2">凸起表面上的文本</string>
+    <string name="theme_studio_contrast_ink_surface_container">表面容器上的文本</string>
+    <string name="theme_studio_contrast_ink_surface_container_high">高表面容器上的文本</string>
+    <string name="theme_studio_contrast_ink_surface_container_low">低表面容器上的文本</string>
     <string name="theme_studio_contrast_muted_bg">背景上的时间戳文本</string>
     <string name="theme_studio_contrast_muted_surf">表面上的时间戳文本</string>
     <string name="theme_studio_contrast_muted_surf2">凸起表面上的时间戳文本</string>

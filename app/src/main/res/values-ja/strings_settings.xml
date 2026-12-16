@@ -929,9 +929,16 @@
     <string name="theme_studio_contrast_ink2_bg">背景上の控えめなテキスト</string>
     <string name="theme_studio_contrast_ink2_surf">サーフェス上の控えめなテキスト</string>
     <string name="theme_studio_contrast_ink2_surf2">浮き出しサーフェス上の控えめなテキスト</string>
+    <string name="theme_studio_contrast_ink2_surface_container">サーフェスコンテナ上の控えめなテキスト</string>
+    <string name="theme_studio_contrast_ink2_surface_container_high">高サーフェスコンテナ上の控えめなテキスト</string>
+    <string name="theme_studio_contrast_ink2_surface_container_low">低サーフェスコンテナ上の控えめなテキスト</string>
     <string name="theme_studio_contrast_ink_bg">背景上のテキスト</string>
+    <string name="theme_studio_contrast_ink_pric">プライマリコンテナ上のテキスト</string>
     <string name="theme_studio_contrast_ink_surf">サーフェス上のテキスト</string>
     <string name="theme_studio_contrast_ink_surf2">浮き出しサーフェス上のテキスト</string>
+    <string name="theme_studio_contrast_ink_surface_container">サーフェスコンテナ上のテキスト</string>
+    <string name="theme_studio_contrast_ink_surface_container_high">高サーフェスコンテナ上のテキスト</string>
+    <string name="theme_studio_contrast_ink_surface_container_low">低サーフェスコンテナ上のテキスト</string>
     <string name="theme_studio_contrast_muted_bg">背景上のタイムスタンプ文字</string>
     <string name="theme_studio_contrast_muted_surf">サーフェス上のタイムスタンプ文字</string>
     <string name="theme_studio_contrast_muted_surf2">浮き出しサーフェス上のタイムスタンプ文字</string>

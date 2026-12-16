@@ -963,9 +963,16 @@
     <string name="theme_studio_contrast_ink2_bg">Texto atenuado sobre fondo</string>
     <string name="theme_studio_contrast_ink2_surf">Texto atenuado sobre superficie</string>
     <string name="theme_studio_contrast_ink2_surf2">Texto atenuado sobre superficie elevada</string>
+    <string name="theme_studio_contrast_ink2_surface_container">Texto atenuado sobre contenedor de superficie</string>
+    <string name="theme_studio_contrast_ink2_surface_container_high">Texto atenuado sobre contenedor de superficie alto</string>
+    <string name="theme_studio_contrast_ink2_surface_container_low">Texto atenuado sobre contenedor de superficie bajo</string>
     <string name="theme_studio_contrast_ink_bg">Texto sobre fondo</string>
+    <string name="theme_studio_contrast_ink_pric">Texto sobre contenedor primario</string>
     <string name="theme_studio_contrast_ink_surf">Texto sobre superficie</string>
     <string name="theme_studio_contrast_ink_surf2">Texto sobre superficie elevada</string>
+    <string name="theme_studio_contrast_ink_surface_container">Texto sobre contenedor de superficie</string>
+    <string name="theme_studio_contrast_ink_surface_container_high">Texto sobre contenedor de superficie alto</string>
+    <string name="theme_studio_contrast_ink_surface_container_low">Texto sobre contenedor de superficie bajo</string>
     <string name="theme_studio_contrast_muted_bg">Texto de marca de tiempo sobre fondo</string>
     <string name="theme_studio_contrast_muted_surf">Texto de marca de tiempo sobre superficie</string>
     <string name="theme_studio_contrast_muted_surf2">Texto de marca de tiempo sobre superficie elevada</string>

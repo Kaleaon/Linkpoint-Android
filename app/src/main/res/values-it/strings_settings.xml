@@ -963,9 +963,16 @@
     <string name="theme_studio_contrast_ink2_bg">Testo attenuato su sfondo</string>
     <string name="theme_studio_contrast_ink2_surf">Testo attenuato su superficie</string>
     <string name="theme_studio_contrast_ink2_surf2">Testo attenuato su superficie rialzata</string>
+    <string name="theme_studio_contrast_ink2_surface_container">Testo attenuato su contenitore di superficie</string>
+    <string name="theme_studio_contrast_ink2_surface_container_high">Testo attenuato su contenitore di superficie alto</string>
+    <string name="theme_studio_contrast_ink2_surface_container_low">Testo attenuato su contenitore di superficie basso</string>
     <string name="theme_studio_contrast_ink_bg">Testo su sfondo</string>
+    <string name="theme_studio_contrast_ink_pric">Testo su contenitore primario</string>
     <string name="theme_studio_contrast_ink_surf">Testo su superficie</string>
     <string name="theme_studio_contrast_ink_surf2">Testo su superficie rialzata</string>
+    <string name="theme_studio_contrast_ink_surface_container">Testo su contenitore di superficie</string>
+    <string name="theme_studio_contrast_ink_surface_container_high">Testo su contenitore di superficie alto</string>
+    <string name="theme_studio_contrast_ink_surface_container_low">Testo su contenitore di superficie basso</string>
     <string name="theme_studio_contrast_muted_bg">Testo orario su sfondo</string>
     <string name="theme_studio_contrast_muted_surf">Testo orario su superficie</string>
     <string name="theme_studio_contrast_muted_surf2">Testo orario su superficie rialzata</string>
