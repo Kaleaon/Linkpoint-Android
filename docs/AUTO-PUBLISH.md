@@ -51,7 +51,16 @@ Repository administrators can apply or verify both the ruleset (including `merge
 
 `tools/ci/check_repo_guardrails.sh` remains completely offline so pull requests from forks and local developer runs never depend on GitHub API access, and `.github/workflows/publish.yml` does not call live ruleset APIs so transient GitHub API outages cannot block release builds.
 
-To prune historical already-merged `origin/stitch/*` branches left over from before `delete_branch_on_merge` was enabled — or opt into pruning abandoned unmerged PR-less branches far behind `origin/main` (while protecting `main`, `master`, `stitch/pr-assets`, and any branch with an open PR, and logging deleted SHAs for recoverability):
+### Automated remote branch hygiene (`.github/workflows/branch-hygiene.yml`)
+
+`.github/workflows/branch-hygiene.yml` automates remote branch cleanup using `tools/ci/prune_merged_branches.py` with top-level `permissions: contents: read`, job-scoped `contents: write` and `pull-requests: read`, and `concurrency: cancel-in-progress: false` so active deletion loops are never interrupted mid-run:
+
+- **Daily schedule (`0 3 * * *`):** Runs live cleanup to delete already-merged `origin/stitch/*` branches (`--fetch`) and stale unmerged PR-less `origin/stitch/*` branches at least `500` commits behind `origin/main` (`--prune-stale-without-pr --min-commits-behind 500`).
+- **Manual `workflow_dispatch`:** Exposes `dry_run` (default `true`), `prune_stale` (default `true`), and `min_commits_behind` (default `500`) so maintainers can preview eligible branches before rerunning with `dry_run: false`.
+- **Protection & recovery log format:** `main`, `master`, `HEAD`, `stitch/pr-assets`, and all open pull request branches (verified fail-closed via the GitHub API) are always protected. Every run writes merged and stale candidate counts, full 40-character commit SHAs, and recovery commands to `GITHUB_STEP_SUMMARY` in the format:
+  `Deleted origin/<branch> (sha=<40-char-sha>; recover with: git push origin <40-char-sha>:refs/heads/<branch>)`.
+
+To run the same branch cleanup manually from the shell:
 
 ```sh
 ./tools/ci/prune_merged_branches.sh --dry-run   # preview merged remote branches to delete
