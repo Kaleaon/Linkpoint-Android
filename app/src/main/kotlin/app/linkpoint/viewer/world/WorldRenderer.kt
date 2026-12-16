@@ -1025,7 +1025,17 @@ class WorldRenderer(
     private var latestAuroraFrame: AuroraAtmosphereFrame? = null
     private var viewportWidth = 1
     private var viewportHeight = 1
-    private val terrain = TerrainRenderer(engine, scene, materials, gpuTextures, materialFetcher, textureFetcherRef)
+    private val terrain = TerrainRenderer(
+        engine = engine,
+        scene = scene,
+        materials = materials,
+        textures = gpuTextures,
+        materialFetcher = materialFetcher,
+        textureFetcher = textureFetcherRef,
+        deviceTier = deviceTier,
+        maxTextureDimension = textureFetcherRef.maxDimension,
+        textureDestroyer = textureDestroyer,
+    )
     private val particleBatches = HashMap<Pair<UUID, Boolean>, Pair<ParticleBatch, MaterialInstance>>()
     private val particleTextureApplied = HashSet<Pair<UUID, Boolean>>()
     private val particleBatchTextures = HashMap<Pair<UUID, Boolean>, Texture>()
@@ -7662,6 +7672,7 @@ class WorldRenderer(
         val tier = pendingTrim.consumeTier() ?: return
         val aggressive = tier.isAggressive
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
+        terrain.trimMemory(tier)
         materials.trimCaches(aggressive)
         reclaimUnusedRetiredMaterials()
         val activeFaces = collectActiveGpuFaces()
@@ -7675,14 +7686,37 @@ class WorldRenderer(
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
-            materials.bindProjectorShadowMap(null, null)
-            projectorShadowTargetValid = false
-            projectorShadowWasActive = false
-            projectorShadowLastProjector = null
-            projectorShadowFramesSinceRedraw = 0
-            projectorShadowSceneMotionDirty = false
-            projectorShadowAvatarMoved = false
-            projectorShadowPass.releaseTargets()
+            runAggressiveOffscreenPassTeardown(
+                unbindAndReleaseProjectorShadow = {
+                    materials.bindProjectorShadowMap(null, null)
+                    projectorShadowTargetValid = false
+                    projectorShadowWasActive = false
+                    projectorShadowLastProjector = null
+                    projectorShadowFramesSinceRedraw = 0
+                    projectorShadowSceneMotionDirty = false
+                    projectorShadowAvatarMoved = false
+                    projectorShadowPass.releaseTargets()
+                },
+                unbindAndReleaseRefraction = ::releaseRefractionTargets,
+                unbindPlanarMirror = {
+                    materials.bindPlanarMirrorMap(null, null)
+                    planarMirrorTargetValid = false
+                    planarMirrorWasActive = false
+                    planarMirrorLastLocalId = null
+                    planarMirrorLastMatrix = null
+                    planarMirrorFramesSinceRedraw = 0
+                },
+                releasePlanarMirrorTarget = { planarMirrorPass.releaseTarget() },
+                hasActiveLocalProbe = activeLocalProbeTexture != null,
+                restoreOutdoorReflections = {
+                    activeLocalProbeTexture = null
+                    if (dynamicSkyIbl && ibl.updateReflections(engine, scene, reflections.reflections)) {
+                        stats = stats.copy(iblRebuilds = ibl.rebuilds)
+                    }
+                },
+                hasAllocatedLocalProbeTargets = localProbeCapturePass.hasAllocatedTargets,
+                releaseLocalProbeTargets = { localProbeCapturePass.releaseTargets() },
+            )
         }
         if (fromStoppedHandler) {
             engine.flushAndWait()
@@ -7696,6 +7730,7 @@ class WorldRenderer(
         deviceTier = nextTier
         val tierResult = framePacing.updateDeviceTier(nextTier)
         materials.updateDeviceTier(nextTier)
+        terrain.updateDeviceTier(nextTier, textureFetcherRef.maxDimension)
         reclaimUnusedRetiredMaterials()
         vsyncDirty = true
         if (tierResult.renderScaleDirty) {
@@ -7763,6 +7798,7 @@ class WorldRenderer(
         if (request.flushTextures) {
             predictivePreloadCoordinator.clearWarmQueue()
             gpuTextures.flushCachedTextures()
+            terrain.updateDeviceTier(deviceTier, textureFetcherRef.maxDimension)
         }
         if (request.flushGeometry) {
             staticInstancePool.destroyAll()
@@ -8853,3 +8889,31 @@ internal fun resolveLegacyMaterialCompletionVersion(
 internal fun hasPendingLegacyMaterials(
     legacyMaterialFetcher: LegacyMaterialFetcher?,
 ): Boolean = (legacyMaterialFetcher?.pending ?: 0) > 0
+
+/**
+ * Pure-Kotlin teardown coordinator executed by [WorldRenderer.drainPendingTrim] under
+ * [MemoryTrimTier.AGGRESSIVE]. Enforces unbind-before-release ordering across projector shadows,
+ * mono/stereo water refraction, planar mirror reflections, and local reflection probes so
+ * `FMaterialInstance::commit()` and `IndirectLight` never sample a retired Filament texture.
+ */
+internal inline fun runAggressiveOffscreenPassTeardown(
+    unbindAndReleaseProjectorShadow: () -> Unit,
+    unbindAndReleaseRefraction: () -> Unit,
+    unbindPlanarMirror: () -> Unit,
+    releasePlanarMirrorTarget: () -> Unit,
+    hasActiveLocalProbe: Boolean,
+    restoreOutdoorReflections: () -> Unit,
+    hasAllocatedLocalProbeTargets: Boolean,
+    releaseLocalProbeTargets: () -> Unit,
+) {
+    unbindAndReleaseProjectorShadow()
+    unbindAndReleaseRefraction()
+    unbindPlanarMirror()
+    releasePlanarMirrorTarget()
+    if (hasActiveLocalProbe) {
+        restoreOutdoorReflections()
+    }
+    if (hasAllocatedLocalProbeTargets) {
+        releaseLocalProbeTargets()
+    }
+}

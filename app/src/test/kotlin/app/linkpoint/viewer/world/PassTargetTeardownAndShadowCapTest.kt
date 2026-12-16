@@ -343,6 +343,154 @@ class PassTargetTeardownAndShadowCapTest {
         assertEquals("r8_1", pingPong.fallbackColorTexture)
     }
 
+    @Test
+    fun aggressiveOffscreenPassTeardownUnbindsSamplersAndIblBeforeRetiringTargets() {
+        val events = mutableListOf<String>()
+        val destroyed = mutableListOf<String>()
+        val deferredQueue = DeferredTextureDestroyQueue<String>(
+            frameDelay = DeferredTextureDestroyQueue.DEFAULT_FRAME_DELAY,
+            isAlive = { true },
+            destroy = { destroyed += it },
+        )
+
+        var refractionBound = true
+        var monoRefractionAllocated = true
+        var stereoLeftAllocated = true
+        var stereoRightAllocated = true
+
+        var planarMirrorBound = true
+        var planarMirrorTargetValid = true
+        var planarMirrorWasActive = true
+        var planarMirrorLastLocalId: Long? = 42L
+        var planarMirrorLastMatrix: FloatArray? = FloatArray(16) { 1f }
+        var planarMirrorFramesSinceRedraw = 3
+        var planarMirrorAllocated = true
+
+        var activeLocalProbeTexture: String? = "probe_cached_0"
+        var localProbeTargetsAllocated = true
+
+        runAggressiveOffscreenPassTeardown(
+            unbindAndReleaseProjectorShadow = {
+                events += "unbind_projector"
+                val _ = deferredQueue.enqueue("projector_depth_0")
+                events += "release_projector"
+            },
+            unbindAndReleaseRefraction = {
+                refractionBound = false
+                events += "unbind_refraction"
+                if (monoRefractionAllocated) {
+                    monoRefractionAllocated = false
+                    val _ = deferredQueue.enqueue("refraction_mono_color")
+                    val _ = deferredQueue.enqueue("refraction_mono_depth")
+                }
+                if (stereoLeftAllocated) {
+                    stereoLeftAllocated = false
+                    val _ = deferredQueue.enqueue("refraction_left_color")
+                    val _ = deferredQueue.enqueue("refraction_left_depth")
+                }
+                if (stereoRightAllocated) {
+                    stereoRightAllocated = false
+                    val _ = deferredQueue.enqueue("refraction_right_color")
+                    val _ = deferredQueue.enqueue("refraction_right_depth")
+                }
+                events += "release_refraction"
+            },
+            unbindPlanarMirror = {
+                planarMirrorBound = false
+                planarMirrorTargetValid = false
+                planarMirrorWasActive = false
+                planarMirrorLastLocalId = null
+                planarMirrorLastMatrix = null
+                planarMirrorFramesSinceRedraw = 0
+                events += "unbind_planar_mirror"
+            },
+            releasePlanarMirrorTarget = {
+                assertFalse("Planar mirror must be unbound before releaseTarget()", planarMirrorBound)
+                planarMirrorAllocated = false
+                val _ = deferredQueue.enqueue("mirror_color")
+                val _ = deferredQueue.enqueue("mirror_depth")
+                events += "release_planar_mirror"
+            },
+            hasActiveLocalProbe = activeLocalProbeTexture != null,
+            restoreOutdoorReflections = {
+                activeLocalProbeTexture = null
+                events += "restore_outdoor_ibl"
+            },
+            hasAllocatedLocalProbeTargets = localProbeTargetsAllocated,
+            releaseLocalProbeTargets = {
+                assertNull("Active local probe must be cleared before releaseTargets()", activeLocalProbeTexture)
+                localProbeTargetsAllocated = false
+                LocalProbeTextureLifecycle.releaseTargets(
+                    staging = "probe_staging",
+                    depth = "probe_depth",
+                    cached = listOf("probe_cached_0", "probe_cached_1"),
+                    retire = { val _ = deferredQueue.enqueue(it) },
+                )
+                events += "release_local_probe"
+            },
+        )
+
+        assertFalse(refractionBound)
+        assertFalse(monoRefractionAllocated)
+        assertFalse(stereoLeftAllocated)
+        assertFalse(stereoRightAllocated)
+        assertFalse(planarMirrorBound)
+        assertFalse(planarMirrorTargetValid)
+        assertFalse(planarMirrorWasActive)
+        assertNull(planarMirrorLastLocalId)
+        assertNull(planarMirrorLastMatrix)
+        assertEquals(0, planarMirrorFramesSinceRedraw)
+        assertFalse(planarMirrorAllocated)
+        assertNull(activeLocalProbeTexture)
+        assertFalse(localProbeTargetsAllocated)
+
+        assertEquals(
+            listOf(
+                "unbind_projector",
+                "release_projector",
+                "unbind_refraction",
+                "release_refraction",
+                "unbind_planar_mirror",
+                "release_planar_mirror",
+                "restore_outdoor_ibl",
+                "release_local_probe",
+            ),
+            events,
+        )
+        assertEquals(
+            "All offscreen targets must be queued for safe retirement",
+            13,
+            deferredQueue.pendingCount,
+        )
+        assertTrue("Foreground trim must defer native destruction until in-flight frames complete", destroyed.isEmpty())
+
+        // Background stopped-handler path flushes immediately after engine.flushAndWait().
+        assertEquals(13, deferredQueue.flushAll())
+        assertEquals(0, deferredQueue.pendingCount)
+        assertEquals(13, destroyed.size)
+    }
+
+    @Test
+    fun aggressiveOffscreenPassTeardownSkipsIblRestoreAndProbeReleaseWhenUnallocated() {
+        val events = mutableListOf<String>()
+
+        runAggressiveOffscreenPassTeardown(
+            unbindAndReleaseProjectorShadow = { events += "projector" },
+            unbindAndReleaseRefraction = { events += "refraction" },
+            unbindPlanarMirror = { events += "unbind_mirror" },
+            releasePlanarMirrorTarget = { events += "release_mirror" },
+            hasActiveLocalProbe = false,
+            restoreOutdoorReflections = { events += "restore_ibl" },
+            hasAllocatedLocalProbeTargets = false,
+            releaseLocalProbeTargets = { events += "release_probe" },
+        )
+
+        assertEquals(
+            listOf("projector", "refraction", "unbind_mirror", "release_mirror"),
+            events,
+        )
+    }
+
     private fun seedAllocatedPostFbos(pass: GlesPostBloomPass, quadVbo: Int) {
         setIntField(pass, "quadVbo", quadVbo)
         setIntField(pass, "sceneFbo", 10)
