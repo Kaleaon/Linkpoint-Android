@@ -641,6 +641,9 @@
     <string name="outfits_detach_all_fallback_success">Anexos desanexados</string>
     <string name="outfits_empty_contents">Nenhum vestível ou anexo neste visual.</string>
     <string name="outfits_expand_contents_cd">Mostrar conteúdo do visual</string>
+    <string name="outfits_item_remove_from_outfit">Remover do traje</string>
+    <string name="outfits_item_remove_from_outfit_failed">Não foi possível remover %1$s do traje</string>
+    <string name="outfits_item_removed_from_outfit">%1$s removido do traje</string>
     <string name="outfits_load_contents_failed">Não foi possível carregar o conteúdo do visual.</string>
     <string name="outfits_loading_contents">Carregando conteúdo do visual…</string>
     <string name="outfits_no_matching_saved">Nenhum visual salvo corresponde à sua busca.</string>

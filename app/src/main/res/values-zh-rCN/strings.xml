@@ -601,6 +601,9 @@
     <string name="outfits_detach_all_fallback_success">已卸下附件</string>
     <string name="outfits_empty_contents">此服装中没有穿戴物或附件。</string>
     <string name="outfits_expand_contents_cd">显示服装内容</string>
+    <string name="outfits_item_remove_from_outfit">从装扮中移除</string>
+    <string name="outfits_item_remove_from_outfit_failed">无法从装扮中移除 %1$s</string>
+    <string name="outfits_item_removed_from_outfit">已从装扮中移除 %1$s</string>
     <string name="outfits_load_contents_failed">无法加载服装内容。</string>
     <string name="outfits_loading_contents">正在加载服装内容…</string>
     <string name="outfits_no_matching_saved">没有已保存的服装符合您的搜索。</string>

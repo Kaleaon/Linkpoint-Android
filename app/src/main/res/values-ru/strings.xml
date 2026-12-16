@@ -661,6 +661,9 @@
     <string name="outfits_detach_all_fallback_success">Аксессуары сняты</string>
     <string name="outfits_empty_contents">В этом наряде нет одежды или аксессуаров.</string>
     <string name="outfits_expand_contents_cd">Показать содержимое наряда</string>
+    <string name="outfits_item_remove_from_outfit">Удалить из наряда</string>
+    <string name="outfits_item_remove_from_outfit_failed">Не удалось удалить %1$s из наряда</string>
+    <string name="outfits_item_removed_from_outfit">Удалено из наряда: %1$s</string>
     <string name="outfits_load_contents_failed">Не удалось загрузить содержимое наряда.</string>
     <string name="outfits_loading_contents">Загрузка содержимого наряда…</string>
     <string name="outfits_no_matching_saved">Нет сохранённых нарядов, соответствующих поиску.</string>

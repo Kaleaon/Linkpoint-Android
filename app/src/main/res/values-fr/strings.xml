@@ -641,6 +641,9 @@
     <string name="outfits_detach_all_fallback_success">Attachements détachés</string>
     <string name="outfits_empty_contents">Aucun vêtement ni attachement dans cette tenue.</string>
     <string name="outfits_expand_contents_cd">Afficher le contenu de la tenue</string>
+    <string name="outfits_item_remove_from_outfit">Retirer de la tenue</string>
+    <string name="outfits_item_remove_from_outfit_failed">Impossible de retirer %1$s de la tenue</string>
+    <string name="outfits_item_removed_from_outfit">%1$s retiré de la tenue</string>
     <string name="outfits_load_contents_failed">Impossible de charger le contenu de la tenue.</string>
     <string name="outfits_loading_contents">Chargement du contenu de la tenue…</string>
     <string name="outfits_no_matching_saved">Aucune tenue enregistrée ne correspond à votre recherche.</string>

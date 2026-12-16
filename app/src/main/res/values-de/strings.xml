@@ -621,6 +621,9 @@
     <string name="outfits_detach_all_fallback_success">Anhänge abgenommen</string>
     <string name="outfits_empty_contents">Keine Kleidung oder Anhänge in diesem Outfit.</string>
     <string name="outfits_expand_contents_cd">Outfit-Inhalt anzeigen</string>
+    <string name="outfits_item_remove_from_outfit">Aus Outfit entfernen</string>
+    <string name="outfits_item_remove_from_outfit_failed">%1$s konnte nicht aus dem Outfit entfernt werden</string>
+    <string name="outfits_item_removed_from_outfit">%1$s aus Outfit entfernt</string>
     <string name="outfits_load_contents_failed">Outfit-Inhalt konnte nicht geladen werden.</string>
     <string name="outfits_loading_contents">Outfit-Inhalt wird geladen…</string>
     <string name="outfits_no_matching_saved">Keine gespeicherten Outfits entsprechen deiner Suche.</string>
