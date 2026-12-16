@@ -353,6 +353,9 @@
     <string name="settings_estate_top_objects_teleported">Teletransportando para %1$s.</string>
     <string name="settings_estate_top_objects_title">Principais objetos da propriedade</string>
     <string name="settings_estate_top_objects_unnamed_object">Objeto sem nome</string>
+    <string name="settings_gamepad_rumble_summary_off">Desativada — a háptica do mundo permanece no telefone mesmo usando um controle</string>
+    <string name="settings_gamepad_rumble_summary_on">Ativada — envia vibração de motor duplo ao controle Bluetooth ativo no Android 12+</string>
+    <string name="settings_gamepad_rumble_title">Vibração do controle</string>
     <string name="settings_graphics_aa_summary">Suaviza as bordas irregulares usando FXAA, TAA temporal, ou 4x MSAA em Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA e MSAA pararam enquanto Battery Saver está ativa.</string>
     <string name="settings_graphics_aa_summary_constrained">TAA e MSAA 4x ficam desativados em dispositivos limitados; Nenhum e FXAA continuam disponíveis</string>
@@ -869,6 +872,14 @@
     <string name="settings_sell_land_uuid_invalid">Informe um UUID de residente válido.</string>
     <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint é um visualizador de terceiros de código aberto, não é feito por, afiliado ou endossado pelo Laboratório Linden.</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_world_haptics_intensity_label">Intensidade da háptica do mundo</string>
+    <string name="settings_world_haptics_intensity_summary">Ajusta a força das ondas do telefone e da vibração do controle Bluetooth</string>
+    <string name="settings_world_haptics_quiet_mode_summary_off">Desativado — as vibrações do mundo seguem o controle de intensidade e Não perturbe</string>
+    <string name="settings_world_haptics_quiet_mode_summary_on">Ativo — silencia vibrações de eventos do mundo mantendo o retorno tátil básico da interface</string>
+    <string name="settings_world_haptics_quiet_mode_title">Modo silencioso</string>
+    <string name="settings_world_haptics_summary_off">Desativada — eventos do mundo não acionam vibrações no telefone ou no controle</string>
+    <string name="settings_world_haptics_summary_on">Ativada — vibrações texturizadas para colisões, teleportes, pagamentos em L$, sentar e pousos</string>
+    <string name="settings_world_haptics_title">Háptica de eventos do mundo</string>
     <string name="sound_metered_audio_paused_notice">O áudio da parcela está pausado pela economia de dados móveis para proteger seu plano.</string>
     <string name="sound_metered_audio_play_anyway">Reproduzir mesmo assim</string>
     <string name="sound_notif_channel_group_chat_desc">Chat e avisos de grupo</string>

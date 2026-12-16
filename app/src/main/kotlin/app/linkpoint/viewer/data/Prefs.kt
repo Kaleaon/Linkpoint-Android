@@ -1160,6 +1160,26 @@ class Prefs(
         get() = sp.getBoolean("haptic_feedback_enabled", true)
         set(v) = sp.edit { putBoolean("haptic_feedback_enabled", v) }
 
+    /** Textured phone LRA waveforms for Second Life world events (collisions, teleports, payments, sit, landing). */
+    var worldHapticsEnabled: Boolean
+        get() = sp.getBoolean("world_haptics_enabled", true)
+        set(v) = sp.edit { putBoolean("world_haptics_enabled", v) }
+
+    /** Dual-motor Bluetooth gamepad rumble routed to the active controller on API 31+. */
+    var gamepadRumbleEnabled: Boolean
+        get() = sp.getBoolean("gamepad_rumble_enabled", true)
+        set(v) = sp.edit { putBoolean("gamepad_rumble_enabled", v) }
+
+    /** Intensity multiplier (`0.0f..1.0f`) for world event phone haptics and gamepad rumble. */
+    var worldHapticsIntensity: Float
+        get() = sp.getFloat("world_haptics_intensity", 0.8f).coerceIn(0f, 1f)
+        set(v) = sp.edit { putFloat("world_haptics_intensity", v.coerceIn(0f, 1f)) }
+
+    /** Quiet mode immediately suppresses world event vibrations without disabling UI touch haptics. */
+    var worldHapticsQuietMode: Boolean
+        get() = sp.getBoolean("world_haptics_quiet_mode", false)
+        set(v) = sp.edit { putBoolean("world_haptics_quiet_mode", v) }
+
     /** In-app reduced motion toggle (supplements Android Settings.Global.ANIMATOR_DURATION_SCALE). */
     var reduceMotionEnabled: Boolean
         get() = sp.getBoolean("reduce_motion_enabled", false)
