@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.LocalProbeCaptureScheduler
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.Vec3
@@ -53,6 +54,13 @@ class LocalProbeCapturePass(
         get() = depthTexture != null || stagingCubemap != null || activeFaceRenderTarget != null || scheduler.cachedCount > 0
 
     init {
+        // Capture indoor cubemaps at fixed normalized 1.0f exposure (f/1.0, 1.2s, ISO 100);
+        // IndirectLight feeds scene lighting where the main camera applies adaptive exposure once.
+        camera.setExposure(
+            FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP,
+            FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS,
+            FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO,
+        )
         view.scene = scene
         view.camera = camera
         // Include world geometry, water, and non-shadow-casting effects/sky; exclude MIRROR_LAYER

@@ -6597,6 +6597,8 @@ class WorldRenderer(
             return
         }
         camera.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)
+        planarMirrorPass.setExposure(plan)
+        planarMirrorTargetValid = false
         appliedCameraExposurePlan = plan
     }
 
