@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
@@ -221,6 +222,50 @@ internal fun filterAddToTaskInventoryCandidates(
             }
         }
     return filtered.sortedBy { it.name.lowercase() }.take(80)
+}
+
+@Composable
+private fun TransformSectionHeader(
+    title: String,
+    copyContentDescription: String,
+    pasteContentDescription: String,
+    pasteEnabled: Boolean,
+    copyTag: String,
+    pasteTag: String,
+    onCopy: () -> Unit,
+    onPaste: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ThemedSectionTitle(
+            title = title,
+            modifier = Modifier.weight(1f),
+        )
+        ThemedIconButton(
+            onClick = onCopy,
+            modifier = Modifier.testTag(copyTag),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.ContentCopy,
+                contentDescription = copyContentDescription,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        ThemedIconButton(
+            onClick = onPaste,
+            enabled = pasteEnabled,
+            modifier = Modifier.testTag(pasteTag),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.ContentPaste,
+                contentDescription = pasteContentDescription,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
 }
 
 /**
@@ -980,7 +1025,16 @@ fun BuildStudioSheet(
                             variant = ThemedButtonVariant.OUTLINED,
                         ) { Text(stringResource(R.string.world_build_studio_update_name_description)) }
 
-                        ThemedSectionTitle(
+                        val transformClipboard by host.buildTransformClipboard.collectAsState()
+                        val copiedPosStatus = stringResource(R.string.world_build_studio_position_copied)
+                        val pastedPosStatus = stringResource(R.string.world_build_studio_position_pasted)
+                        val copiedSizeStatus = stringResource(R.string.world_build_studio_size_copied)
+                        val pastedSizeStatus = stringResource(R.string.world_build_studio_size_pasted)
+                        val copiedRotStatus = stringResource(R.string.world_build_studio_rotation_copied)
+                        val pastedRotStatus = stringResource(R.string.world_build_studio_rotation_pasted)
+
+                        TransformSectionHeader(
+                            title =
                             stringResource(
                                 if (isChildPrim) {
                                     R.string.world_build_studio_local_offset_section
@@ -988,6 +1042,38 @@ fun BuildStudioSheet(
                                     R.string.world_build_studio_region_pos_section
                                 },
                             ),
+                            copyContentDescription = stringResource(R.string.world_build_studio_copy_position_cd),
+                            pasteContentDescription = stringResource(R.string.world_build_studio_paste_position_cd),
+                            pasteEnabled = transformClipboard.position != null,
+                            copyTag = "build_copy_pos",
+                            pasteTag = "build_paste_pos",
+                            onCopy = {
+                                val parsedPx = LocaleFormatters.parseDecimalFloat(px)
+                                val parsedPy = LocaleFormatters.parseDecimalFloat(py)
+                                val parsedPz = LocaleFormatters.parseDecimalFloat(pz)
+                                transformErrors = transformErrors.copy(
+                                    px = if (parsedPx == null) invalidNumberMsg else null,
+                                    py = if (parsedPy == null) invalidNumberMsg else null,
+                                    pz = if (parsedPz == null) invalidNumberMsg else null,
+                                )
+                                if (parsedPx == null || parsedPy == null || parsedPz == null) {
+                                    setStatus(fixInvalidNumbersStatus, isError = true)
+                                } else {
+                                    host.buildTransformClipboard.value =
+                                        host.buildTransformClipboard.value.copy(
+                                            position = Vec3(parsedPx, parsedPy, parsedPz),
+                                        )
+                                    setStatus(copiedPosStatus)
+                                }
+                            },
+                            onPaste = {
+                                val copied = transformClipboard.position ?: return@TransformSectionHeader
+                                px = LocaleFormatters.formatDecimal(copied.x, decimals = 3)
+                                py = LocaleFormatters.formatDecimal(copied.y, decimals = 3)
+                                pz = LocaleFormatters.formatDecimal(copied.z, decimals = 3)
+                                transformErrors = transformErrors.copy(px = null, py = null, pz = null)
+                                setStatus(pastedPosStatus)
+                            },
                         )
                         ResponsiveAxisTripleRow(
                             firstValue = px,
@@ -1019,7 +1105,41 @@ fun BuildStudioSheet(
                             decimals = 3,
                             stepTagPrefix = "build_pos",
                         )
-                        ThemedSectionTitle(stringResource(R.string.world_build_studio_size_section))
+                        TransformSectionHeader(
+                            title = stringResource(R.string.world_build_studio_size_section),
+                            copyContentDescription = stringResource(R.string.world_build_studio_copy_size_cd),
+                            pasteContentDescription = stringResource(R.string.world_build_studio_paste_size_cd),
+                            pasteEnabled = transformClipboard.size != null,
+                            copyTag = "build_copy_size",
+                            pasteTag = "build_paste_size",
+                            onCopy = {
+                                val parsedSx = LocaleFormatters.parseDecimalFloat(sx)
+                                val parsedSy = LocaleFormatters.parseDecimalFloat(sy)
+                                val parsedSz = LocaleFormatters.parseDecimalFloat(sz)
+                                transformErrors = transformErrors.copy(
+                                    sx = if (parsedSx == null) invalidNumberMsg else null,
+                                    sy = if (parsedSy == null) invalidNumberMsg else null,
+                                    sz = if (parsedSz == null) invalidNumberMsg else null,
+                                )
+                                if (parsedSx == null || parsedSy == null || parsedSz == null) {
+                                    setStatus(fixInvalidNumbersStatus, isError = true)
+                                } else {
+                                    host.buildTransformClipboard.value =
+                                        host.buildTransformClipboard.value.copy(
+                                            size = Vec3(parsedSx, parsedSy, parsedSz),
+                                        )
+                                    setStatus(copiedSizeStatus)
+                                }
+                            },
+                            onPaste = {
+                                val copied = transformClipboard.size ?: return@TransformSectionHeader
+                                sx = LocaleFormatters.formatDecimal(copied.x, decimals = 3)
+                                sy = LocaleFormatters.formatDecimal(copied.y, decimals = 3)
+                                sz = LocaleFormatters.formatDecimal(copied.z, decimals = 3)
+                                transformErrors = transformErrors.copy(sx = null, sy = null, sz = null)
+                                setStatus(pastedSizeStatus)
+                            },
+                        )
                         ResponsiveAxisTripleRow(
                             firstValue = sx,
                             onFirstChange = {
@@ -1051,7 +1171,41 @@ fun BuildStudioSheet(
                             valueRange = 0.01f..64f,
                             stepTagPrefix = "build_size",
                         )
-                        ThemedSectionTitle(stringResource(R.string.world_build_studio_rotation_section))
+                        TransformSectionHeader(
+                            title = stringResource(R.string.world_build_studio_rotation_section),
+                            copyContentDescription = stringResource(R.string.world_build_studio_copy_rotation_cd),
+                            pasteContentDescription = stringResource(R.string.world_build_studio_paste_rotation_cd),
+                            pasteEnabled = transformClipboard.rotationDegrees != null,
+                            copyTag = "build_copy_rot",
+                            pasteTag = "build_paste_rot",
+                            onCopy = {
+                                val parsedRx = LocaleFormatters.parseDecimalFloat(rx)
+                                val parsedRy = LocaleFormatters.parseDecimalFloat(ry)
+                                val parsedRz = LocaleFormatters.parseDecimalFloat(rz)
+                                transformErrors = transformErrors.copy(
+                                    rx = if (parsedRx == null) invalidNumberMsg else null,
+                                    ry = if (parsedRy == null) invalidNumberMsg else null,
+                                    rz = if (parsedRz == null) invalidNumberMsg else null,
+                                )
+                                if (parsedRx == null || parsedRy == null || parsedRz == null) {
+                                    setStatus(fixInvalidNumbersStatus, isError = true)
+                                } else {
+                                    host.buildTransformClipboard.value =
+                                        host.buildTransformClipboard.value.copy(
+                                            rotationDegrees = Vec3(parsedRx, parsedRy, parsedRz),
+                                        )
+                                    setStatus(copiedRotStatus)
+                                }
+                            },
+                            onPaste = {
+                                val copied = transformClipboard.rotationDegrees ?: return@TransformSectionHeader
+                                rx = LocaleFormatters.formatDecimal(copied.x, decimals = 1)
+                                ry = LocaleFormatters.formatDecimal(copied.y, decimals = 1)
+                                rz = LocaleFormatters.formatDecimal(copied.z, decimals = 1)
+                                transformErrors = transformErrors.copy(rx = null, ry = null, rz = null)
+                                setStatus(pastedRotStatus)
+                            },
+                        )
                         ResponsiveAxisTripleRow(
                             firstValue = rx,
                             onFirstChange = {
