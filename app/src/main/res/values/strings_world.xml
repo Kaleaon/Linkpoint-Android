@@ -113,7 +113,6 @@
     <string name="hud_layout_reset_button">Reset HUD Layout</string>
     <string name="hud_layout_section_title">HUD Overlays &amp; Padding</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Active</string>
-    <string name="offline_grid_cached_grids_cleared_notice">Cleared cache for %1$s.</string>
     <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
     <string name="outfits_avatar_health_open_button">Open</string>
@@ -254,6 +253,8 @@
         <item quantity="other">Captured controls</item>
     </plurals>
     <string name="world_avatar_health_close_cd">Close Avatar Health</string>
+    <string name="world_avatar_health_experiences_subtitle">Review or revoke allowed Experiences animating or teleporting your avatar</string>
+    <string name="world_avatar_health_experiences_title">Manage Experiences</string>
     <string name="world_avatar_health_force_appearance_subtitle">Rebake Bakes on Mesh layers and classic wearables</string>
     <string name="world_avatar_health_force_appearance_title">Force Appearance Update</string>
     <string name="world_avatar_health_full_reset_button">Full Avatar Reset</string>
@@ -303,6 +304,9 @@
     <string name="world_build_studio_close">Close</string>
     <string name="world_build_studio_copy_all_to_inventory">Copy All to Inventory</string>
     <string name="world_build_studio_copy_and_wear">Copy &amp; Wear</string>
+    <string name="world_build_studio_copy_position_cd">Copy position</string>
+    <string name="world_build_studio_copy_rotation_cd">Copy rotation</string>
+    <string name="world_build_studio_copy_size_cd">Copy size</string>
     <string name="world_build_studio_custom_uuid">Custom UUID</string>
     <string name="world_build_studio_delink">Delink</string>
     <string name="world_build_studio_description">Description</string>
@@ -384,6 +388,9 @@
     <string name="world_build_studio_open_full_perms">Open Full Perms Tab</string>
     <string name="world_build_studio_part_child_badge">Child %1$d of %2$d</string>
     <string name="world_build_studio_part_root_badge">Root (1 of %1$d)</string>
+    <string name="world_build_studio_paste_position_cd">Paste position</string>
+    <string name="world_build_studio_paste_rotation_cd">Paste rotation</string>
+    <string name="world_build_studio_paste_size_cd">Paste size</string>
     <string name="world_build_studio_pbr_alpha_blend">Blend</string>
     <string name="world_build_studio_pbr_alpha_cutoff">Alpha Cutoff</string>
     <string name="world_build_studio_pbr_alpha_mask">Mask</string>
@@ -440,6 +447,8 @@
     <string name="world_build_studio_picker_title_material">Pick PBR Material</string>
     <string name="world_build_studio_picker_title_texture">Pick Texture</string>
     <string name="world_build_studio_picker_up">Up</string>
+    <string name="world_build_studio_position_copied">Copied position</string>
+    <string name="world_build_studio_position_pasted">Pasted position</string>
     <string name="world_build_studio_position_section">Position (m)</string>
     <string name="world_build_studio_prev_part">Previous part</string>
     <string name="world_build_studio_price_l">Price (L$)</string>
@@ -455,6 +464,8 @@
     <string name="world_build_studio_rot_y">Rot Y</string>
     <string name="world_build_studio_rot_z">Rot Z</string>
     <string name="world_build_studio_rotation">Rotation</string>
+    <string name="world_build_studio_rotation_copied">Copied rotation</string>
+    <string name="world_build_studio_rotation_pasted">Pasted rotation</string>
     <string name="world_build_studio_rotation_section">Rotation (deg)</string>
     <string name="world_build_studio_script_reset">Reset script</string>
     <string name="world_build_studio_script_reset_status">Reset %1$s</string>
@@ -495,6 +506,8 @@
         <item quantity="other">%1$d prims selected · Root #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Set Sale</string>
+    <string name="world_build_studio_size_copied">Copied size</string>
+    <string name="world_build_studio_size_pasted">Pasted size</string>
     <string name="world_build_studio_size_section">Size (m)</string>
     <string name="world_build_studio_size_x">Size X</string>
     <string name="world_build_studio_size_y">Size Y</string>
@@ -833,6 +846,8 @@
     <string name="world_quick_prefs_audio_world">World</string>
     <string name="world_quick_prefs_avatar_nameplates">Avatar Nameplates</string>
     <string name="world_quick_prefs_camera_motion_section">Camera Motion</string>
+    <string name="world_quick_prefs_double_tap_land_section">Double-Tap on Land</string>
+    <string name="world_quick_prefs_double_tap_land_summary">Double-tap open terrain or surfaces in the 3D viewport to walk or teleport locally</string>
     <string name="world_quick_prefs_gyro_look_summary">Tilt phone to look around in handheld mode</string>
     <string name="world_quick_prefs_gyro_look_title">Gyroscope Look</string>
     <string name="world_quick_prefs_gyro_paused_stereo">Paused while Stereo VR head tracking is active</string>

@@ -61,6 +61,9 @@ class WorldSurfaceView @JvmOverloads constructor(
     /** Invoked by [performClick] with the recorded touch coordinates (or viewport center on assistive click). */
     var onSurfaceTap: ((x: Float, y: Float) -> Boolean)? = null
 
+    /** Invoked when a double-tap gesture completes on the 3D viewport, bypassing single-tap [performClick]. */
+    var onSurfaceDoubleTap: ((x: Float, y: Float) -> Boolean)? = null
+
     /** Invoked whenever this [WorldSurfaceView] gains or loses View focus. */
     var onViewportFocusChanged: ((hasFocus: Boolean) -> Unit)? = null
 
@@ -149,6 +152,9 @@ class WorldSurfaceView @JvmOverloads constructor(
         pendingTapX = x
         pendingTapY = y
     }
+
+    /** Dispatch a completed double-tap at viewport coordinates ([x], [y]). */
+    fun dispatchSurfaceDoubleTap(x: Float, y: Float): Boolean = onSurfaceDoubleTap?.invoke(x, y) ?: false
 
     /** Notify accessibility services that virtual HUD / 3D world nodes may have updated. */
     fun invalidateVirtualNodes() {

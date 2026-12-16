@@ -143,11 +143,14 @@ import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.LovenseApiResult
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.SlurlDestination
@@ -184,6 +187,7 @@ import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
+import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
@@ -242,6 +246,7 @@ import app.linkpoint.viewer.ui.components.WorldHapticEngine
 import app.linkpoint.viewer.ui.components.WorldHapticSessionBridge
 import app.linkpoint.viewer.ui.components.WorldHapticSettings
 import app.linkpoint.viewer.update.UpdateController
+import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.voice.IncomingCallRingtoneController
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
@@ -291,6 +296,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -718,6 +724,13 @@ data class PhototoolsSkyState(
     val activeAssetId: UUID? = null,
 )
 
+/** Session-scoped clipboard for Build Studio transform copy/paste across prim selections. */
+data class BuildTransformClipboard(
+    val position: Vec3? = null,
+    val size: Vec3? = null,
+    val rotationDegrees: Vec3? = null,
+)
+
 /**
  * Application-scoped owner of the live session, so a rotation or a backgrounded activity does not
  * drop the connection. A foreground service keeps the process alive while logged in.
@@ -804,6 +817,8 @@ class ViewerHost(
             prefs = prefs,
             scope = scope,
             appInForeground = appInForeground,
+            doNotDisturb = session.doNotDisturb,
+            notifyAppUpdates = notifyAppUpdates,
         )
     }
 
@@ -819,10 +834,11 @@ class ViewerHost(
         EndpointPolicy.PUBLIC_ONLY
     }
     val hasExternalCacheDir: Boolean get() = app.externalCacheDir != null
-    private fun resolveCacheRoot(external: Boolean): File {
+    private fun resolveCacheRootPath(external: Boolean): File {
         val base = if (external) (app.externalCacheDir ?: app.cacheDir) else app.cacheDir
-        return File(base, "linkpoint_cache").apply { mkdirs() }
+        return File(base, "linkpoint_cache")
     }
+    private fun resolveCacheRoot(external: Boolean): File = resolveCacheRootPath(external).apply { mkdirs() }
 
     private val initialGrid: Grid = Grid.byKey(prefs.gridKey, prefs.loadCustomGrids())
     private val initialGridCacheKey: String = GridCacheKey.fromGrid(initialGrid).also {
@@ -853,8 +869,10 @@ class ViewerHost(
         return if (androidReported > 0L) androidReported else resolved.usableSpace.coerceAtLeast(0L)
     }
 
+    private val effectiveInitialExternal: Boolean = prefs.cacheLocationExternal && hasExternalCacheDir
+
     val caches: AssetCacheManager = AssetCacheManager(
-        initialRootDir = resolveCacheRoot(prefs.cacheLocationExternal),
+        initialRootDir = resolveCacheRoot(effectiveInitialExternal),
         initialTotalLimitBytes = prefs.cacheTotalLimitMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
         initialPolicy = DiskSpacePolicy(
             minFreeDiskBytes = prefs.cacheMinFreeDiskMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
@@ -912,6 +930,7 @@ class ViewerHost(
             ),
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
+        initialExternalLocation = effectiveInitialExternal,
     )
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
@@ -1532,6 +1551,7 @@ class ViewerHost(
     fun enterWorld(grid: Grid, displayName: String) {
         require(grid.kind == DestinationKind.LINKPOINT_WORLD) { "not a world destination" }
         autoReconnectController.cancel()
+        retainedGrid = null
         outboundChatQueue.clear()
         clearSessionNotifications()
         prefs.gridKey = grid.key
@@ -1555,6 +1575,7 @@ class ViewerHost(
     val movementControlStyle = MutableStateFlow(prefs.movementControlStyle)
     val joystickHorizontalMode = MutableStateFlow(prefs.joystickHorizontalMode)
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
+    val doubleTapLandAction = MutableStateFlow(prefs.doubleTapLandAction)
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
     val chatTranslationTargetLanguage = MutableStateFlow(prefs.chatTranslationTargetLanguage)
@@ -1599,6 +1620,8 @@ class ViewerHost(
         prefs = prefs,
     )
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
+    val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
+    private var batchTeleportJob: Job? = null
     val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
     private val aoController = ClientAoController()
@@ -1615,6 +1638,7 @@ class ViewerHost(
             override fun taskInventories(): Map<UUID, List<TaskInventoryItem>> = session.taskInventories.value
             override val inventoryDeliveries get() = session.inventoryDeliveries
             override fun folderItemIds(folderId: UUID): Set<UUID> = session.inventory.value.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
+            override fun resolveInventoryItem(item: InventoryItem): InventoryItem = session.inventory.value.resolveItem(item)
             override fun isWritableUnpackParent(item: InventoryItem): Boolean = isWritableUnpackParentFolder(session.inventory.value, item)
             override fun receivedItemsOrObjectsFolderId(): UUID = resolvePersonalUnpackFallbackFolderId(
                 session.inventory.value,
@@ -1844,6 +1868,8 @@ class ViewerHost(
     val radarAlertToast = MutableStateFlow(prefs.radarAlertToast)
     val radarAlertSound = MutableStateFlow(prefs.radarAlertSound)
     val notifyIncomingVoiceCalls = MutableStateFlow(prefs.notifyIncomingVoiceCalls)
+    val notifyMissedVoiceCalls = MutableStateFlow(prefs.notifyMissedVoiceCalls)
+    val notifyAppUpdates = MutableStateFlow(prefs.notifyAppUpdates)
     val notifyChatBubbles = MutableStateFlow(prefs.notifyChatBubbles)
     val keywordAlertConfig = MutableStateFlow(prefs.loadKeywordAlertConfig())
 
@@ -1881,6 +1907,18 @@ class ViewerHost(
     )
 
     val incomingVoiceCallChannelRevision = MutableStateFlow(prefs.incomingVoiceCallChannelRevision)
+
+    val missedVoiceCallToneUri = MutableStateFlow(
+        normalizeNotificationToneUri(prefs.missedVoiceCallToneUri),
+    )
+
+    val missedVoiceCallChannelRevision = MutableStateFlow(prefs.missedVoiceCallChannelRevision)
+
+    val appUpdatesToneUri = MutableStateFlow(
+        normalizeNotificationToneUri(prefs.appUpdatesToneUri),
+    )
+
+    val appUpdatesChannelRevision = MutableStateFlow(prefs.appUpdatesChannelRevision)
 
     /** Loops the user's configured ringtone for foreground incoming voice calls while ducking parcel media. */
     val incomingCallRingtone = IncomingCallRingtoneController(
@@ -1920,6 +1958,12 @@ class ViewerHost(
         uriString = incomingVoiceCallRingtoneUri.value,
         ringtoneType = android.media.RingtoneManager.TYPE_RINGTONE,
     )
+
+    /** Previews the configured missed voice call notification tone under OS policy and focus arbitration. */
+    fun previewMissedVoiceCallTone(): Boolean = notificationTonePreview.preview(missedVoiceCallToneUri.value)
+
+    /** Previews the configured app updates notification tone under OS policy and focus arbitration. */
+    fun previewAppUpdatesTone(): Boolean = notificationTonePreview.preview(appUpdatesToneUri.value)
 
     /** Stops any active notification tone preview and releases its transient focus lease. */
     fun stopNotificationTonePreview() = notificationTonePreview.stop()
@@ -2173,6 +2217,7 @@ class ViewerHost(
     private fun syncVoiceAndMediaForegroundService(
         snapshot: VoiceServiceSyncSnapshot = currentVoiceServiceSyncSnapshot(),
         foregroundEligible: Boolean = appInForeground.value,
+        startIfNotRunning: Boolean = true,
     ) {
         reconcileForegroundServiceOnForegroundReturn(
             connectionState = session.state.value,
@@ -2180,7 +2225,7 @@ class ViewerHost(
             loginInProgress = loginUi.value is LoginUi.Working,
             autoReconnectState = autoReconnectState.value,
             autoReconnectActive = isAutoReconnectActive(),
-            onStartService = if (foregroundEligible) {
+            onStartService = if (startIfNotRunning && foregroundEligible) {
                 { statusText ->
                     syncForegroundService(
                         statusOverride = statusText,
@@ -2213,7 +2258,18 @@ class ViewerHost(
         )
     }
 
-    private fun resolveActiveGrid(): Grid = retainedGrid ?: Grid.byKey(prefs.gridKey, customGrids.value)
+    private fun isLindenSessionActiveOrReconnecting(): Boolean = isEffectiveSessionActive(
+        connectionState = session.state.value,
+        loginInProgress = loginUi.value is LoginUi.Working,
+        autoReconnectActive = isAutoReconnectActive(),
+    )
+
+    private fun resolveActiveGrid(): Grid = resolveActiveGridState(
+        retainedGrid = retainedGrid,
+        lindenSessionActiveOrReconnecting = isLindenSessionActiveOrReconnecting(),
+        selectedGridKey = prefs.gridKey,
+        customGrids = customGrids.value,
+    )
 
     internal fun refreshActiveGrid() {
         _activeGrid.value = resolveActiveGrid()
@@ -2301,7 +2357,12 @@ class ViewerHost(
     // Retained for auto-relogin only (Lumiya keeps authParams in memory for the
     // process lifetime). Cleared on explicit logout / alt switch; never persisted
     // beyond the existing opt-in saved-password store.
-    @Volatile private var userWantsConnected = false
+    private val _userWantsConnected = MutableStateFlow(false)
+    private var userWantsConnected: Boolean
+        get() = _userWantsConnected.value
+        set(value) {
+            _userWantsConnected.value = value
+        }
 
     @Volatile private var retainedGrid: Grid? = null
 
@@ -2739,6 +2800,7 @@ class ViewerHost(
         chatScreenVisible.value = next > 0
     }
     val subViews = ScreenSubViewRegistry()
+    val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
@@ -2956,16 +3018,19 @@ class ViewerHost(
             }
         }
         scope.launch {
-            networkMonitor.isMetered.collect { metered ->
-                if (!metered) return@collect
-                while (networkMonitor.isMetered.value) {
-                    val bytes = meteredTrafficTracker.sample(isMeteredNow = true)
-                    _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
-                        meteredSessionBytes = bytes,
-                        budgetMb = cellularDataBudgetMb.value,
-                    )
-                    kotlinx.coroutines.delay(METERED_TRAFFIC_POLL_INTERVAL_MS)
-                }
+            runMeteredTrafficPollingScheduler(
+                isMetered = networkMonitor.isMetered,
+                connectionState = session.state,
+                appInForeground = appInForeground,
+                budgetMb = cellularDataBudgetMb,
+                foregroundIntervalMs = METERED_TRAFFIC_FOREGROUND_POLL_INTERVAL_MS,
+                backgroundIntervalMs = METERED_TRAFFIC_BACKGROUND_POLL_INTERVAL_MS,
+            ) {
+                val bytes = meteredTrafficTracker.sample(isMeteredNow = true)
+                _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
+                    meteredSessionBytes = bytes,
+                    budgetMb = cellularDataBudgetMb.value,
+                )
             }
         }
         scope.launch {
@@ -3065,6 +3130,18 @@ class ViewerHost(
         }
         scope.launch {
             var reconnectWakeLockHeld = false
+            combine(session.state, networkMonitor.isOnline) { state, isOnline ->
+                state to isOnline
+            }.distinctUntilChanged().collect { (state, isOnline) ->
+                reconnectWakeLockHeld = syncReconnectWakeLockForState(
+                    state = state,
+                    isOnline = isOnline,
+                    currentlyHeld = reconnectWakeLockHeld,
+                    locks = powerAndWifiLocks,
+                )
+            }
+        }
+        scope.launch {
             var seenNonDisconnectedState = false
             session.state.collect { st ->
                 if (st != ConnectionState.DISCONNECTED) {
@@ -3074,11 +3151,6 @@ class ViewerHost(
                 if (st != ConnectionState.DISCONNECTED) {
                     syncPowerWifiLock(state = st)
                 }
-                reconnectWakeLockHeld = syncReconnectWakeLockForState(
-                    state = st,
-                    currentlyHeld = reconnectWakeLockHeld,
-                    locks = powerAndWifiLocks,
-                )
                 if (st == ConnectionState.CONNECTING) {
                     connectivityObserver.start()
                     syncForegroundService()
@@ -3119,6 +3191,7 @@ class ViewerHost(
                     dismissedImThreads.bindAccount(accountKey)
                     lindenLedger.bindAccount(accountKey)
                     pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
+                    contactSetState.value = prefs.loadContactSets(accountKey)
                     aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                     assetBlacklistStore.loadPermanent(
                         entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
@@ -3371,11 +3444,18 @@ class ViewerHost(
                     return@collect
                 }
                 val muted = session.mutedIds.value
+                val activeContactSets = contactSetState.value
                 val newlyOnline = friends.filter { f ->
-                    f.online == true && prevOnline[f.id] != true && f.id !in muted
+                    f.online == true &&
+                        prevOnline[f.id] != true &&
+                        f.id !in muted &&
+                        ContactSets.shouldNotifyPresence(activeContactSets, f.id)
                 }
                 val newlyOffline = friends.filter { f ->
-                    f.online == false && prevOnline[f.id] == true && f.id !in muted
+                    f.online == false &&
+                        prevOnline[f.id] == true &&
+                        f.id !in muted &&
+                        ContactSets.shouldNotifyPresence(activeContactSets, f.id)
                 }
                 prevOnline = friends.associate { it.id to it.online }
                 if (newlyOnline.isEmpty() && newlyOffline.isEmpty()) return@collect
@@ -3385,7 +3465,9 @@ class ViewerHost(
                 val offlineBody = app.getString(R.string.friend_presence_offline)
                 val fallbackName = app.getString(R.string.notif_fallback_resident)
                 fun emitPresenceToast(friend: app.linkpoint.core.model.Friend, online: Boolean) {
-                    val displayName = friend.name?.trim()?.takeIf { it.isNotEmpty() }
+                    val alias = ContactSets.aliasFor(activeContactSets, friend.id)
+                    val displayName = alias
+                        ?: friend.name?.trim()?.takeIf { it.isNotEmpty() }
                         ?: session.knownName(friend.id)?.trim()?.takeIf { it.isNotEmpty() }
                         ?: fallbackName
                     val statusTag = if (online) {
@@ -3639,6 +3721,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            chatTranslationController.resetSessionState()
                         }
                         if (!userInitiatedLogout) {
                             lastDisconnectNotice.value = DisconnectNotice(
@@ -3693,6 +3776,7 @@ class ViewerHost(
                     is AutoReconnectState.Attempting -> syncForegroundService(statusOverride = "Reconnecting (${st.attempt}/${st.maxAttempts})…")
 
                     is AutoReconnectState.Exhausted -> {
+                        refreshActiveGrid()
                         if (session.state.value == ConnectionState.DISCONNECTED) {
                             val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
                             if (drainedIds.isNotEmpty()) {
@@ -3704,7 +3788,7 @@ class ViewerHost(
                         }
                     }
 
-                    AutoReconnectState.Idle -> Unit
+                    AutoReconnectState.Idle -> refreshActiveGrid()
                 }
             }
         }
@@ -3777,28 +3861,11 @@ class ViewerHost(
                     notificationTonePreview.stop()
                     inventorySoundPreview.stop()
                 }
-                val state = session.state.value
-                if (state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING) {
-                    val voiceActive = snap.voiceState == VoiceSessionState.CONNECTED ||
-                        snap.voiceState == VoiceSessionState.CONNECTING ||
-                        snap.voiceContinuityActive
-                    val statusText = if (state == ConnectionState.RECONNECTING) "Reconnecting…" else "Connected"
-                    withContext(Dispatchers.Main) {
-                        ViewerService.syncMediaAndVoice(
-                            context = app,
-                            statusText = statusText,
-                            voiceActive = voiceActive,
-                            voiceConnecting = snap.voiceState == VoiceSessionState.CONNECTING,
-                            voiceMuted = snap.microphoneMuted,
-                            voiceSpeakerOn = snap.voiceSpeakerOn,
-                            voiceCallLabel = snap.activeCallLabel,
-                            mediaActive = snap.mediaActive,
-                            nowPlaying = snap.nowPlayingBanner,
-                            foregroundEligible = appInForeground.value,
-                            masterMuted = snap.masterMuted,
-                        )
-                    }
-                }
+                syncVoiceAndMediaForegroundService(
+                    snapshot = snap,
+                    foregroundEligible = appInForeground.value,
+                    startIfNotRunning = false,
+                )
             }
         }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
@@ -4102,7 +4169,7 @@ class ViewerHost(
             if (
                 shouldPostMissedVoiceCallNotification(
                     doNotDisturb = session.doNotDisturb.value,
-                    notifyIncomingVoiceCalls = notifyIncomingVoiceCalls.value,
+                    notifyMissedVoiceCalls = notifyMissedVoiceCalls.value,
                     appInForeground = appInForeground.value,
                 )
             ) {
@@ -4190,12 +4257,12 @@ class ViewerHost(
         lastDisconnectWasKick = false
         autoReconnectController.resetIfExhausted()
         retainedGrid = grid
-        refreshActiveGrid()
         retainedName = name
         retainedSecret = if (isLocalGrid) "" else password
         retainedRemember = remember
         activeEndpointPolicy.set(endpointPolicyForGrid(grid))
         loginUi.value = LoginUi.Working
+        refreshActiveGrid()
         syncPowerWifiLock(loginInProgress = true)
         lastDisconnectNotice.value = null
         userInitiatedLogout = false
@@ -4367,6 +4434,7 @@ class ViewerHost(
                 if (loginUi.value !is LoginUi.NeedsMfa) {
                     syncPowerWifiLock()
                 }
+                refreshActiveGrid()
             }
         }
     }
@@ -4378,9 +4446,11 @@ class ViewerHost(
         loginJob?.cancel()
         loginJob = null
         loginUi.value = LoginUi.Idle
+        refreshActiveGrid()
         outboundChatQueue.clear()
         clearSessionNotifications()
         session.clearReconnectSnapshot()
+        chatTranslationController.resetSessionState()
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
             userInitiatedLogout = true
             scope.launch {
@@ -4519,10 +4589,14 @@ class ViewerHost(
 
     private fun clearAccountScopedState() {
         pinnedOutfitIds.value = emptySet()
+        contactSetState.value = ContactSetState.EMPTY
+        batchTeleportJob?.cancel()
+        batchTeleportJob = null
         aoProfile.value = AoProfile()
         aoController.reset()
         aoRuntime.value = AoRuntimeState()
         assetBlacklistStore.clearAll()
+        lindenLedger.reset()
     }
 
     private suspend fun switchActiveGridCacheLocked(
@@ -4550,7 +4624,7 @@ class ViewerHost(
         }
         chatTranslationController.resetSessionState()
         withContext(Dispatchers.Main) {
-            parcelAudio.releaseActivePlayersForCacheReset()
+            parcelAudio.release()
             webViewStorage.onGridSwitched(targetKey)
         }
         withContext(Dispatchers.IO) {
@@ -4583,6 +4657,7 @@ class ViewerHost(
         animations.clear()
         sounds.clear()
         session.settingsAssets.clear()
+        session.clearLandmarkAssetCache()
         sharedRenderPool.clear()
         activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true)
         streamingCache.clearMemoryCache()
@@ -4607,18 +4682,36 @@ class ViewerHost(
             } else {
                 "Moved cache to internal storage."
             }
+        val alreadyActiveMessage =
+            if (effectiveExternal) {
+                "Cache is already using external storage."
+            } else {
+                "Cache is already using internal storage."
+            }
         val _ = cacheOperationCoordinator.launchGuarded(
             runningLabel = runningLabel,
             failureFallback = "Could not move cache storage location.",
         ) {
             gridCacheMutex.withLock {
+                val newRoot = resolveCacheRootPath(effectiveExternal)
+                if (newRoot.absolutePath == caches.baseRootDirectory().absolutePath) {
+                    val _ = caches.configureLocation(newRoot, isExternal = effectiveExternal, clearOldLocation = false)
+                    prefs.cacheLocationExternal = effectiveExternal
+                    val _ = runCatching { cacheOverview.value = caches.overview() }
+                    return@withLock alreadyActiveMessage
+                }
                 withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
                 try {
                     backgroundCache.resetPendingWrites()
-                    val newRoot = resolveCacheRoot(effectiveExternal)
-                    streamingCache.clearStreamingCache()
-                    streamingCache.clearDownloadsExtraCache()
-                    caches.configureLocation(newRoot, isExternal = effectiveExternal, clearOldLocation = true)
+                    val result = caches.configureLocation(
+                        newRootDir = newRoot,
+                        isExternal = effectiveExternal,
+                        clearOldLocation = true,
+                        onTargetPrepared = {
+                            streamingCache.clearStreamingCache()
+                            streamingCache.clearDownloadsExtraCache()
+                        },
+                    )
                     prefs.cacheLocationExternal = effectiveExternal
                     val activeGridRoot = caches.rootDirectory()
                     inventorySoundPreview.stop()
@@ -4630,7 +4723,11 @@ class ViewerHost(
                         newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
                         newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                     )
-                    successMessage
+                    if (result.cleanupWarnings.isEmpty()) {
+                        successMessage
+                    } else {
+                        "$successMessage (${result.cleanupWarnings.joinToString("; ")})"
+                    }
                 } finally {
                     val _ = runCatching { cacheOverview.value = caches.overview() }
                     withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
@@ -4701,6 +4798,7 @@ class ViewerHost(
                             sculpts.clear()
                             animations.clear()
                             session.settingsAssets.clear()
+                            session.clearLandmarkAssetCache()
                             sharedRenderPool.clear()
                             activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
                         }
@@ -4972,9 +5070,9 @@ class ViewerHost(
                         isAutoReconnect = true,
                     )
                     awaitReconnectAttempt(
-                        isUserWantingConnected = { userWantsConnected },
-                        connectionState = { session.state.value },
-                        loginUiState = { loginUi.value },
+                        userWantsConnected = _userWantsConnected,
+                        connectionState = session.state,
+                        loginUiState = loginUi,
                         onNeedsMfa = {
                             val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
                             stopViewerService()
@@ -4982,6 +5080,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            chatTranslationController.resetSessionState()
                         },
                         onPermanentFailure = {
                             val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
@@ -4990,6 +5089,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            chatTranslationController.resetSessionState()
                         },
                         onTimeoutCleanup = {
                             loginJob?.cancel()
@@ -5010,6 +5110,7 @@ class ViewerHost(
                     clearSessionNotifications()
                 }
                 session.clearReconnectSnapshot()
+                chatTranslationController.resetSessionState()
             },
         )
     }
@@ -5191,12 +5292,15 @@ class ViewerHost(
         quickRoutineRunner.stop("Session ended")
         outboundChatQueue.clear()
         activeBeacon.value = null
+        focusCameraTarget.value = null
         clearDiagnosticOverlays()
         paymentTarget.value = null
         profileTarget.value = null
+        imTarget.value = null
         inventoryShareTarget.value = null
         pendingChatDropPayload.value = null
         inventoryShareFeedback.value = null
+        pendingInventoryReveal.value = null
         abuseReportTarget.value = null
         groupTarget.value = null
         conferenceTarget.value = null
@@ -5205,6 +5309,9 @@ class ViewerHost(
         pendingTeleportPrompt.value = null
         pendingMapDestination.value = null
         pendingChatCommandPrompt.value = null
+        pendingEepEditorSettingsItem.value = null
+        pendingOpenEepEditor.value = false
+        lastCapturedSnapshot.value = null
         groupInspectorJob?.cancel()
         groupInspectorState.value = null
         parcelInspectorJob?.cancel()
@@ -5221,6 +5328,7 @@ class ViewerHost(
         incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
         subViews.reset()
+        buildTransformClipboard.value = BuildTransformClipboard()
         appearanceDraft.reset(selfId = null, appearance = null)
     }
 
@@ -5231,12 +5339,14 @@ class ViewerHost(
 
     fun logout() {
         userWantsConnected = false
+        retainedGrid = null
         retainedSecret = ""
         retainedRemember = false
         autoReconnectController.cancel()
         loginJob?.cancel()
         loginJob = null
         loginUi.value = LoginUi.Idle
+        refreshActiveGrid()
         session.clearRetainedChat()
         clearSessionTransientState(userInitiated = true)
         voiceLiveCaptions.resetForDisconnect()
@@ -5499,10 +5609,11 @@ class ViewerHost(
                 get() = this@ViewerHost.customGrids.value
 
             override fun onDisconnectedTeleport(destination: SlurlDestination, resolvedGridKey: String?) {
+                retainedGrid = null
                 resolvedGridKey?.let {
                     prefs.gridKey = it
-                    refreshActiveGrid()
                 }
+                refreshActiveGrid()
                 prefs.startLocation = destination.toStartLocationUri()
                 pendingLoginDestination.value = destination
             }
@@ -6611,6 +6722,7 @@ class ViewerHost(
         if (!on) {
             autoReconnectController.cancel()
             if (session.state.value == ConnectionState.DISCONNECTED) {
+                chatTranslationController.resetSessionState()
                 stopSessionForegroundService()
             }
         }
@@ -6713,6 +6825,14 @@ class ViewerHost(
     fun setNotifyIncomingVoiceCalls(on: Boolean) {
         prefs.notifyIncomingVoiceCalls = on
         notifyIncomingVoiceCalls.value = on
+    }
+    fun setNotifyMissedVoiceCalls(on: Boolean) {
+        prefs.notifyMissedVoiceCalls = on
+        notifyMissedVoiceCalls.value = on
+    }
+    fun setNotifyAppUpdates(on: Boolean) {
+        prefs.notifyAppUpdates = on
+        notifyAppUpdates.value = on
     }
     fun setNotifyChatBubbles(on: Boolean) {
         prefs.notifyChatBubbles = on
@@ -6829,6 +6949,72 @@ class ViewerHost(
         incomingVoiceCallRingtoneUri.value = cleanUri
         incomingVoiceCallChannelRevision.value = nextRevision
         val _ = VoiceCallNotifications.rotateIncomingCallChannel(
+            context = app,
+            previousRevision = previousRevision,
+            newRevision = nextRevision,
+            toneUri = cleanUri,
+        )
+    }
+
+    /**
+     * Persists [toneUri] for missed voice calls, increments the device-local missed call
+     * channel revision counter, creates the new `voice_missed_call_v<revision>` channel with
+     * `USAGE_NOTIFICATION`, and deletes the superseded channel ID.
+     */
+    fun setMissedVoiceCallTone(toneUri: String?) {
+        val cleanUri = normalizeNotificationToneUri(toneUri)
+        val currentUri = normalizeNotificationToneUri(missedVoiceCallToneUri.value)
+        val previousRevision = missedVoiceCallChannelRevision.value
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+        if (
+            cleanUri == currentUri &&
+            VoiceCallNotifications.currentMissedCallChannelSoundMatches(
+                context = app,
+                revision = previousRevision,
+                expectedToneUri = cleanUri,
+            )
+        ) {
+            return
+        }
+        val nextRevision = previousRevision + 1
+        prefs.missedVoiceCallToneUri = cleanUri
+        prefs.missedVoiceCallChannelRevision = nextRevision
+        missedVoiceCallToneUri.value = cleanUri
+        missedVoiceCallChannelRevision.value = nextRevision
+        val _ = VoiceCallNotifications.rotateMissedCallChannel(
+            context = app,
+            previousRevision = previousRevision,
+            newRevision = nextRevision,
+            toneUri = cleanUri,
+        )
+    }
+
+    /**
+     * Persists [toneUri] for app updates, increments the device-local app updates channel
+     * revision counter, creates the new `app_updates_v<revision>` channel with
+     * `USAGE_NOTIFICATION`, and deletes the superseded channel ID.
+     */
+    fun setAppUpdatesTone(toneUri: String?) {
+        val cleanUri = normalizeNotificationToneUri(toneUri)
+        val currentUri = normalizeNotificationToneUri(appUpdatesToneUri.value)
+        val previousRevision = appUpdatesChannelRevision.value
+            .coerceAtLeast(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
+        if (
+            cleanUri == currentUri &&
+            UpdateNotifications.currentChannelSoundMatches(
+                context = app,
+                revision = previousRevision,
+                expectedToneUri = cleanUri,
+            )
+        ) {
+            return
+        }
+        val nextRevision = previousRevision + 1
+        prefs.appUpdatesToneUri = cleanUri
+        prefs.appUpdatesChannelRevision = nextRevision
+        appUpdatesToneUri.value = cleanUri
+        appUpdatesChannelRevision.value = nextRevision
+        val _ = UpdateNotifications.rotateChannel(
             context = app,
             previousRevision = previousRevision,
             newRevision = nextRevision,
@@ -7541,6 +7727,9 @@ class ViewerHost(
         val updated = prefs.addCustomGrid(grid)
         customGrids.value = updated
         prefs.gridKey = grid.key
+        if (!isLindenSessionActiveOrReconnecting()) {
+            retainedGrid = null
+        }
         refreshActiveGrid()
         grid
     }
@@ -7550,9 +7739,18 @@ class ViewerHost(
         if (cleanKey.isEmpty()) return
         val removed = customGrids.value.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
+        val currentRetained = retainedGrid
+        val retainedMatchesDeleted = currentRetained != null && (
+            currentRetained.key.trim().lowercase(Locale.ROOT) == cleanKey ||
+                GridCacheKey.fromGrid(currentRetained) == removedCacheKey
+            )
         val wasActiveGrid = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
             activeGridCacheKey.value == removedCacheKey ||
-            prefs.activeGridCacheKey == removedCacheKey
+            prefs.activeGridCacheKey == removedCacheKey ||
+            retainedMatchesDeleted
+        if (retainedMatchesDeleted) {
+            retainedGrid = null
+        }
         val updated = prefs.removeCustomGrid(key)
         customGrids.value = updated
         savedAccounts.value = prefs.loadSavedAccounts()
@@ -8140,6 +8338,11 @@ class ViewerHost(
         thumbstickPlacement.value = placement
     }
 
+    fun setDoubleTapLandAction(action: DoubleTapLandAction) {
+        prefs.doubleTapLandAction = action
+        doubleTapLandAction.value = action
+    }
+
     fun updateHudOverlayLayoutSettings(
         transform: (HudOverlayLayoutSettings) -> HudOverlayLayoutSettings,
     ) {
@@ -8289,6 +8492,137 @@ class ViewerHost(
     fun deleteOutfitLookbookEntry(folderId: UUID) {
         pinnedOutfitIds.value = outfitLookbookStore.deleteOutfit(activeAccountKey(), folderId)
         outfitThumbnailRevision.value += 1L
+    }
+
+    fun reloadContactSets() {
+        contactSetState.value = prefs.loadContactSets(activeAccountKey())
+    }
+
+    /** Shared cross-surface resolver for Contact Set colors, badges, aliases, and presence alert rules. */
+    fun resolveContactSet(
+        residentId: UUID?,
+        isBlocked: Boolean = false,
+    ): ResolvedContactSetInfo = ContactSets.resolve(
+        state = contactSetState.value,
+        residentId = residentId,
+        isBlocked = isBlocked,
+    )
+
+    private fun updateContactSetsState(transform: (ContactSetState) -> ContactSetState) {
+        val current = contactSetState.value
+        val updated = transform(current)
+        if (updated == current) return
+        contactSetState.value = updated
+        prefs.saveContactSets(activeAccountKey(), updated)
+    }
+
+    fun createContactSet(
+        name: String,
+        colorArgb: Long = ContactSets.DEFAULT_COLOR_ARGB,
+        notifyPresence: Boolean = true,
+        sortByOnline: Boolean = true,
+        memberIds: Collection<UUID> = emptyList(),
+    ) {
+        updateContactSetsState { state ->
+            ContactSets.createSet(
+                state = state,
+                name = name,
+                colorArgb = colorArgb,
+                notifyPresence = notifyPresence,
+                sortByOnline = sortByOnline,
+                memberIds = memberIds,
+            )
+        }
+    }
+
+    fun updateContactSet(
+        setId: String,
+        name: String,
+        colorArgb: Long,
+        notifyPresence: Boolean,
+        sortByOnline: Boolean,
+    ) {
+        updateContactSetsState { state ->
+            ContactSets.updateSet(
+                state = state,
+                setId = setId,
+                name = name,
+                colorArgb = colorArgb,
+                notifyPresence = notifyPresence,
+                sortByOnline = sortByOnline,
+            )
+        }
+    }
+
+    fun deleteContactSet(setId: String) {
+        updateContactSetsState { state -> ContactSets.deleteSet(state, setId) }
+    }
+
+    fun setContactSetMembership(
+        setId: String,
+        residentId: UUID,
+        isMember: Boolean,
+    ) {
+        updateContactSetsState { state ->
+            ContactSets.setMembership(state, setId, residentId, isMember)
+        }
+    }
+
+    fun setContactSetMembers(
+        setId: String,
+        memberIds: Collection<UUID>,
+    ) {
+        updateContactSetsState { state ->
+            ContactSets.setMembers(state, setId, memberIds)
+        }
+    }
+
+    fun setContactAlias(
+        residentId: UUID,
+        alias: String?,
+    ) {
+        updateContactSetsState { state ->
+            ContactSets.setAlias(state, residentId, alias)
+        }
+    }
+
+    /**
+     * Rate-limited batch teleport offer sender for Contact Sets.
+     * Enforces connection checks, self/null filtering, a recipient cap, and a safe inter-offer delay
+     * to prevent accidental grid spam.
+     */
+    fun offerBatchTeleport(
+        recipientIds: Collection<UUID>,
+        message: String = "Join me",
+        onComplete: ((sentCount: Int) -> Unit)? = null,
+    ) {
+        val selfId = session.selfId
+        val targets = recipientIds
+            .asSequence()
+            .filter { it != Messages.NULL_UUID && it != selfId }
+            .distinct()
+            .take(ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS)
+            .toList()
+        if (targets.isEmpty() || session.state.value != ConnectionState.CONNECTED) {
+            onComplete?.invoke(0)
+            return
+        }
+        val cleanMessage = message.trim().ifEmpty { "Join me" }
+        batchTeleportJob?.cancel()
+        batchTeleportJob = scope.launch {
+            var sent = 0
+            for ((index, targetId) in targets.withIndex()) {
+                if (session.state.value != ConnectionState.CONNECTED) break
+                val ok = runCatching {
+                    session.offerTeleport(targetId, cleanMessage)
+                }.isSuccess
+                if (ok) sent++
+                if (index + 1 < targets.size) {
+                    delay(ContactSets.BATCH_TELEPORT_INTERVAL_MS)
+                }
+            }
+            onComplete?.invoke(sent)
+        }
     }
 
     /**
@@ -8743,6 +9077,7 @@ class ViewerHost(
         }
         val removedScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
         val _ = outfitLookbookStore.clearAccount(removedScope)
+        lindenLedger.clearAccount(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
         refreshOutfitLookbookState()
@@ -8755,9 +9090,11 @@ class ViewerHost(
      */
     fun switchToSavedAccount(profile: SavedAccountProfile) {
         userWantsConnected = false
+        retainedGrid = null
         retainedSecret = ""
         retainedRemember = false
         autoReconnectController.cancel()
+        refreshActiveGrid()
         clearSessionTransientState(userInitiated = true)
         scope.launch {
             if (session.state.value != ConnectionState.DISCONNECTED) {
@@ -8768,6 +9105,7 @@ class ViewerHost(
                     delay(100L)
                 }
             }
+            retainedGrid = null
             prefs.gridKey = profile.gridKey
             refreshActiveGrid()
             prefs.rememberedName = profile.residentName
@@ -9027,6 +9365,26 @@ internal fun isEffectiveSessionActive(
 }
 
 /**
+ * Resolves the active [Grid] for [ViewerHost.activeGrid]. Returns [retainedGrid] only when a
+ * Linden session is active or auto-reconnecting and the retained grid still exists in built-in
+ * grids or [customGrids]; otherwise falls back to [Grid.byKey] for [selectedGridKey].
+ */
+internal fun resolveActiveGridState(
+    retainedGrid: Grid?,
+    lindenSessionActiveOrReconnecting: Boolean,
+    selectedGridKey: String,
+    customGrids: List<Grid>,
+): Grid {
+    if (retainedGrid != null && lindenSessionActiveOrReconnecting) {
+        val retainedKey = retainedGrid.key.trim().lowercase(Locale.ROOT)
+        val exists = Grid.ALL.any { it.key.trim().lowercase(Locale.ROOT) == retainedKey } ||
+            customGrids.any { it.key.trim().lowercase(Locale.ROOT) == retainedKey }
+        if (exists) return retainedGrid
+    }
+    return Grid.byKey(selectedGridKey, customGrids)
+}
+
+/**
  * Returns true when a cancelled or failed login attempt should stop [ViewerService]:
  * the session is still disconnected, auto-reconnect is not active, and no newer `loginJob`
  * has replaced the aborted login attempt.
@@ -9188,41 +9546,93 @@ internal fun shouldRecordCriticalMessageSeen(
     failureCode: String?,
 ): Boolean = !isAutoReconnect && failureCode == "critical_message"
 
+private sealed class ReconnectAttemptOutcome {
+    data object Connected : ReconnectAttemptOutcome()
+    data object NeedsMfa : ReconnectAttemptOutcome()
+    data class PermanentFailure(val code: String?) : ReconnectAttemptOutcome()
+    data object Retry : ReconnectAttemptOutcome()
+    data object UserAborted : ReconnectAttemptOutcome()
+}
+
 internal suspend fun awaitReconnectAttempt(
-    isUserWantingConnected: () -> Boolean,
-    connectionState: () -> ConnectionState,
-    loginUiState: () -> LoginUi,
+    userWantsConnected: StateFlow<Boolean>,
+    connectionState: StateFlow<ConnectionState>,
+    loginUiState: StateFlow<LoginUi>,
     onNeedsMfa: () -> Unit,
     onPermanentFailure: (code: String?) -> Unit = { _ -> onNeedsMfa() },
     onTimeoutCleanup: suspend () -> Unit,
     timeoutMs: Long = 45_000L,
-    pollIntervalMs: Long = 500L,
 ): ReconnectAttemptResult {
-    var waitedMs = 0L
-    while (waitedMs < timeoutMs && isUserWantingConnected()) {
-        if (connectionState() == ConnectionState.CONNECTED) {
-            return ReconnectAttemptResult.CONNECTED
-        }
-        val ui = loginUiState()
-        if (ui is LoginUi.NeedsMfa) {
-            onNeedsMfa()
-            return ReconnectAttemptResult.ABORT
-        }
-        if (ui is LoginUi.Failed && connectionState() == ConnectionState.DISCONNECTED) {
-            if (LoginRetryClassifier.classify(ui.code) == ReconnectAttemptResult.ABORT) {
-                onPermanentFailure(ui.code)
-                return ReconnectAttemptResult.ABORT
+    var seenAttemptActivity = false
+    val outcome = withTimeoutOrNull(timeoutMs) {
+        combine(
+            userWantsConnected,
+            connectionState,
+            loginUiState,
+        ) { wantsConnected, state, ui ->
+            Triple(wantsConnected, state, ui)
+        }.mapNotNull { (wantsConnected, state, ui) ->
+            when {
+                !wantsConnected -> ReconnectAttemptOutcome.UserAborted
+
+                state == ConnectionState.CONNECTED -> ReconnectAttemptOutcome.Connected
+
+                ui is LoginUi.NeedsMfa -> ReconnectAttemptOutcome.NeedsMfa
+
+                ui is LoginUi.Failed && state == ConnectionState.DISCONNECTED -> {
+                    if (LoginRetryClassifier.classify(ui.code) == ReconnectAttemptResult.ABORT) {
+                        ReconnectAttemptOutcome.PermanentFailure(ui.code)
+                    } else {
+                        ReconnectAttemptOutcome.Retry
+                    }
+                }
+
+                state == ConnectionState.CONNECTING || ui is LoginUi.Working -> {
+                    seenAttemptActivity = true
+                    null
+                }
+
+                seenAttemptActivity && state == ConnectionState.DISCONNECTED && ui is LoginUi.Idle -> {
+                    ReconnectAttemptOutcome.Retry
+                }
+
+                else -> null
             }
-            return ReconnectAttemptResult.RETRY
+        }.first()
+    }
+
+    return when (outcome) {
+        ReconnectAttemptOutcome.Connected -> ReconnectAttemptResult.CONNECTED
+
+        ReconnectAttemptOutcome.NeedsMfa -> {
+            onNeedsMfa()
+            ReconnectAttemptResult.ABORT
         }
-        delay(pollIntervalMs)
-        waitedMs += pollIntervalMs
+
+        is ReconnectAttemptOutcome.PermanentFailure -> {
+            onPermanentFailure(outcome.code)
+            ReconnectAttemptResult.ABORT
+        }
+
+        ReconnectAttemptOutcome.Retry -> ReconnectAttemptResult.RETRY
+
+        ReconnectAttemptOutcome.UserAborted -> {
+            onTimeoutCleanup()
+            ReconnectAttemptResult.ABORT
+        }
+
+        null -> {
+            if (!userWantsConnected.value) {
+                onTimeoutCleanup()
+                ReconnectAttemptResult.ABORT
+            } else if (connectionState.value == ConnectionState.CONNECTED) {
+                ReconnectAttemptResult.CONNECTED
+            } else {
+                onTimeoutCleanup()
+                ReconnectAttemptResult.RETRY
+            }
+        }
     }
-    if (connectionState() == ConnectionState.CONNECTED) {
-        return ReconnectAttemptResult.CONNECTED
-    }
-    onTimeoutCleanup()
-    return ReconnectAttemptResult.RETRY
 }
 
 internal enum class IncomingCallAlertMode {
@@ -9280,13 +9690,13 @@ internal fun shouldShowIncomingVoiceCallNotification(
 
 /**
  * Returns true when a missed voice call may post an Android notification:
- * Do Not Disturb is off, incoming voice call alerts are enabled, and the app is backgrounded.
+ * Do Not Disturb is off, missed voice call alerts are enabled, and the app is backgrounded.
  */
 internal fun shouldPostMissedVoiceCallNotification(
     doNotDisturb: Boolean,
-    notifyIncomingVoiceCalls: Boolean,
+    notifyMissedVoiceCalls: Boolean,
     appInForeground: Boolean,
-): Boolean = !doNotDisturb && notifyIncomingVoiceCalls && !appInForeground
+): Boolean = !doNotDisturb && notifyMissedVoiceCalls && !appInForeground
 
 /** Returns true only when [requestedCallId] is non-blank and matches the pending incoming [pendingCallId]. */
 internal fun matchesIncomingCallForAccept(
@@ -9458,7 +9868,65 @@ internal fun resolveGridCacheDisplayLabel(
     return gridKey
 }
 
-private const val METERED_TRAFFIC_POLL_INTERVAL_MS = 5_000L
+internal const val METERED_TRAFFIC_FOREGROUND_POLL_INTERVAL_MS =
+    CellularDataSaverPolicy.DEFAULT_FOREGROUND_POLL_INTERVAL_MS
+internal const val METERED_TRAFFIC_BACKGROUND_POLL_INTERVAL_MS =
+    CellularDataSaverPolicy.DEFAULT_BACKGROUND_POLL_INTERVAL_MS
+
+private data class MeteredTrafficPollState(
+    val isMetered: Boolean,
+    val isSessionActive: Boolean,
+    val isForeground: Boolean,
+    val pollIntervalMs: Long?,
+)
+
+/**
+ * Event-driven scheduler for periodic metered [MeteredSessionTrafficTracker] sampling.
+ * Suspends with zero wakeups when unmetered, disconnected, or backgrounded without a cellular
+ * data budget. Samples once on every metered state transition so cumulative byte deltas stay
+ * accurate when entering background, returning to foreground, or disconnecting.
+ */
+internal suspend fun runMeteredTrafficPollingScheduler(
+    isMetered: StateFlow<Boolean>,
+    connectionState: StateFlow<ConnectionState>,
+    appInForeground: StateFlow<Boolean>,
+    budgetMb: StateFlow<Int>,
+    foregroundIntervalMs: Long = METERED_TRAFFIC_FOREGROUND_POLL_INTERVAL_MS,
+    backgroundIntervalMs: Long = METERED_TRAFFIC_BACKGROUND_POLL_INTERVAL_MS,
+    onSample: () -> Unit,
+) {
+    combine(
+        isMetered,
+        connectionState,
+        appInForeground,
+        budgetMb,
+    ) { metered, connState, foreground, budget ->
+        val sessionActive = isEffectiveSessionActive(connState)
+        MeteredTrafficPollState(
+            isMetered = metered,
+            isSessionActive = sessionActive,
+            isForeground = foreground,
+            pollIntervalMs = CellularDataSaverPolicy.resolveTrafficPollIntervalMs(
+                isMetered = metered,
+                isSessionActive = sessionActive,
+                isForeground = foreground,
+                budgetMb = budget,
+                foregroundIntervalMs = foregroundIntervalMs,
+                backgroundIntervalMs = backgroundIntervalMs,
+            ),
+        )
+    }
+        .distinctUntilChanged()
+        .collectLatest { state ->
+            if (!state.isMetered) return@collectLatest
+            onSample()
+            val intervalMs = state.pollIntervalMs ?: return@collectLatest
+            while (currentCoroutineContext().isActive) {
+                delay(intervalMs)
+                onSample()
+            }
+        }
+}
 
 /**
  * One-shot cross-screen request to switch to Inventory, resolve [itemId] to its original item

@@ -180,10 +180,19 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var onStylusContextMenu: ((PickHit) -> Unit)?
         get() = null
         set(_) {}
+    var doubleTapLandEnabled: Boolean
+        get() = false
+        set(_) {}
+    var onWorldDoubleTap: ((Vec3) -> Unit)?
+        get() = null
+        set(_) {}
     var onWorldSecondaryPick: ((PickHit) -> Unit)?
         get() = null
         set(_) {}
     var onHudMediaPick: ((PickHit) -> Unit)?
+        get() = null
+        set(_) {}
+    var onHudClickAction: ((PickHit, Int) -> Unit)?
         get() = null
         set(_) {}
     var diagnosticPickMode: Boolean

@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
+import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import java.util.UUID
 import java.util.concurrent.Executor
@@ -47,6 +48,8 @@ class SharedViewportPickCoordinator(
     private val onWorldSecondaryPickProvider: () -> ((PickHit) -> Unit)? = { null },
     private val onDiagnosticPickProvider: () -> ((List<DiagnosticPickHit>) -> Unit)?,
     private val pickExecutor: Executor,
+    private val heightmapProvider: () -> Heightmap? = { null },
+    private val onWorldDoubleTapProvider: () -> ((Vec3) -> Unit)? = { null },
 ) {
     constructor(
         threadName: String,
@@ -69,6 +72,7 @@ class SharedViewportPickCoordinator(
         onWorldPickProvider: () -> ((PickHit) -> Unit)?,
         onWorldSecondaryPickProvider: () -> ((PickHit) -> Unit)? = { null },
         onDiagnosticPickProvider: () -> ((List<DiagnosticPickHit>) -> Unit)?,
+        onWorldDoubleTapProvider: () -> ((Vec3) -> Unit)? = { null },
     ) : this(
         scene = session.scene,
         cameraRig = cameraRig,
@@ -93,6 +97,8 @@ class SharedViewportPickCoordinator(
         pickExecutor = Executors.newSingleThreadExecutor { r ->
             Thread(r, threadName).apply { isDaemon = true }
         },
+        heightmapProvider = { session.heightmap },
+        onWorldDoubleTapProvider = onWorldDoubleTapProvider,
     )
 
     private val pickGeneration = AtomicLong(0L)
@@ -232,6 +238,94 @@ class SharedViewportPickCoordinator(
             if (!isDestroyed() && pickGeneration.get() == gen) {
                 postToMainThread {
                     if (!isDestroyed()) onHit(hit)
+                }
+            }
+        }
+        return true
+    }
+
+    /**
+     * Resolve a 3D viewport double-tap against both non-avatar world objects and the region
+     * [Heightmap], selecting the closest surface hit and delivering its world coordinates to
+     * [onWorldDoubleTapProvider] on the main thread.
+     */
+    fun dispatchViewportDoubleTap(
+        hostView: View,
+        tapX: Float,
+        tapY: Float,
+    ): Boolean = dispatchViewportDoubleTap(
+        hostView = hostView,
+        tapX = tapX,
+        tapY = tapY,
+        viewWidth = hostView.width,
+        viewHeight = hostView.height,
+        postToMainThread = { action -> hostView.post(action) },
+    )
+
+    fun dispatchViewportDoubleTap(
+        hostView: View?,
+        tapX: Float,
+        tapY: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+        postToMainThread: (() -> Unit) -> Unit,
+    ): Boolean {
+        if (viewWidth <= 0 || viewHeight <= 0) return false
+        if (isDiagnosticPickMode() || hudControls.isHudEditActive()) return false
+        if (hudControls.hitsVisibleHud(tapX, tapY, viewWidth, viewHeight)) return false
+        val pose = lastCameraPoseProvider()
+        val fov = fovDegreesProvider()
+        val stereoEyes = resolveStereoEyes(viewWidth)
+        val eyeMap = cameraRig.resolveEyeViewport(
+            xPx = tapX,
+            yPx = tapY,
+            viewWidth = viewWidth,
+            viewHeight = viewHeight,
+            stereoEnabled = isStereoPreviewEnabled(),
+            monoPose = pose,
+            stereoEyes = stereoEyes,
+        )
+        val activePose = eyeMap.pose
+        val gen = pickGeneration.incrementAndGet()
+        val ignoreId = ownLocalIdProvider()
+        pickExecutor.execute {
+            if (isDestroyed() || pickGeneration.get() != gen) return@execute
+            val ray = WorldPicker.screenToRay(
+                normX = eyeMap.normX,
+                normY = eyeMap.normY,
+                eye = activePose.eye,
+                lookAt = activePose.center,
+                upHint = activePose.up,
+                fovYDegrees = fov,
+                aspect = eyeMap.aspect,
+            )
+            val blacklist = assetBlacklistProvider()
+            val objectHit = WorldPicker.pick(
+                ray = ray,
+                scene = scene,
+                ignoreLocalId = ignoreId,
+                geometryProvider = pickingSupport::cpuFacesForPick,
+                transformProvider = pickingSupport::pickTransformForObject,
+                isRiggedProvider = pickingSupport::isRiggedMeshObject,
+                derenderedIds = blacklist.objectAndAvatarIds,
+                selfAvatarId = selfAvatarIdProvider(),
+                ignoreAvatars = true,
+            )
+            val terrainHit = heightmapProvider()?.raycast(ray)
+            val resolvedPoint = when {
+                objectHit != null && terrainHit != null -> {
+                    if (objectHit.distance <= terrainHit.distance) objectHit.worldPoint else terrainHit.worldPoint
+                }
+
+                objectHit != null -> objectHit.worldPoint
+
+                terrainHit != null -> terrainHit.worldPoint
+
+                else -> null
+            }
+            if (resolvedPoint != null && !isDestroyed() && pickGeneration.get() == gen) {
+                postToMainThread {
+                    if (!isDestroyed()) onWorldDoubleTapProvider()?.invoke(resolvedPoint)
                 }
             }
         }
