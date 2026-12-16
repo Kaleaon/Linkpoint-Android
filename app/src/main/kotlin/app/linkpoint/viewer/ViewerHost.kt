@@ -3604,6 +3604,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            chatTranslationController.resetSessionState()
                         }
                         if (!userInitiatedLogout) {
                             lastDisconnectNotice.value = DisconnectNotice(
@@ -4346,6 +4347,7 @@ class ViewerHost(
         outboundChatQueue.clear()
         clearSessionNotifications()
         session.clearReconnectSnapshot()
+        chatTranslationController.resetSessionState()
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
             userInitiatedLogout = true
             scope.launch {
@@ -4942,6 +4944,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            chatTranslationController.resetSessionState()
                         },
                         onPermanentFailure = {
                             val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
@@ -4950,6 +4953,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            chatTranslationController.resetSessionState()
                         },
                         onTimeoutCleanup = {
                             loginJob?.cancel()
@@ -4970,6 +4974,7 @@ class ViewerHost(
                     clearSessionNotifications()
                 }
                 session.clearReconnectSnapshot()
+                chatTranslationController.resetSessionState()
             },
         )
     }
@@ -6530,6 +6535,7 @@ class ViewerHost(
         if (!on) {
             autoReconnectController.cancel()
             if (session.state.value == ConnectionState.DISCONNECTED) {
+                chatTranslationController.resetSessionState()
                 stopSessionForegroundService()
             }
         }
