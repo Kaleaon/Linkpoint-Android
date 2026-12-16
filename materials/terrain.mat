@@ -18,6 +18,9 @@ material {
     reflections : screenspace,
     blending : opaque,
     postLightingBlending : transparent,
+    specularAntiAliasing : true,
+    specularAmbientOcclusion : bentNormals,
+    multiBounceAmbientOcclusion : true,
     variantFilter : [ skinning, vsm, stereo ],
     parameters : [
         { type : sampler2d, name : uComposition, precision : high },
