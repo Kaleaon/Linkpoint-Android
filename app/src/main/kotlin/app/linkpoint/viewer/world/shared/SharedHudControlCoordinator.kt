@@ -3,7 +3,11 @@ package app.linkpoint.viewer.world.shared
 import android.view.View
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.scene.HudLayout
+import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
+import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.ui.SharedMediaLogic
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.runConnectedSessionAction
@@ -13,6 +17,7 @@ import app.linkpoint.viewer.world.HudPickHit
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldSurfaceView
+import java.util.UUID
 
 /**
  * Shared HUD control, layout, tap-dispatch, focused-prim activation, and touch-grab coordinator
@@ -36,6 +41,9 @@ class SharedHudControlCoordinator(
     private val beginTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Boolean,
     private val updateTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Unit,
     private val endTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Unit,
+    private val sceneObjectProvider: (Long) -> SimObject? = { null },
+    private val mediaImplProvider: (UUID, Int) -> MediaImplState? = { _, _ -> null },
+    private val onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
 ) {
     constructor(
         session: ViewerSession,
@@ -49,6 +57,7 @@ class SharedHudControlCoordinator(
         pickHud: (hudRootId: Long, x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> HudPickHit?,
         onTap: (x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> Boolean,
         activateVirtualPrim: (localId: Long, centerX: Float, centerY: Float, viewWidth: Int, viewHeight: Int) -> Boolean,
+        onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     ) : this(
         multiHudState = multiHudState,
         wornHudTracker = SharedWornHudTracker(session.scene, session::knownName),
@@ -82,6 +91,9 @@ class SharedHudControlCoordinator(
         endTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
             val _ = session.endTouchObject(localId, faceIndex, position, uv, st, normal, binormal)
         },
+        sceneObjectProvider = { localId -> session.scene.get(localId) },
+        mediaImplProvider = { fullId, faceIndex -> session.mediaImplFor(fullId, faceIndex) },
+        onHudMediaPickProvider = onHudMediaPickProvider,
     )
 
     @Volatile
@@ -319,6 +331,36 @@ class SharedHudControlCoordinator(
         val hudEditActive = isHudEditActive()
         if (!hudEditActive && !isDiagnosticPickMode() && !isStereoPreviewEnabled() && visibleHudIds.isNotEmpty() && viewWidth > 0 && viewHeight > 0) {
             val hit = pickAt(x, y, viewWidth, viewHeight)
+            if (hit != null) {
+                val liveObj = sceneObjectProvider(hit.pick.localId)
+                val onMediaPick = onHudMediaPickProvider()
+                if (liveObj != null && onMediaPick != null) {
+                    val mediaImpl = liveObj.fullId?.let { mediaImplProvider(it, hit.pick.faceIndex) }
+                    val resolved = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
+                        obj = liveObj,
+                        pickedFaceIndex = hit.pick.faceIndex,
+                        mediaImpl = mediaImpl,
+                        settingAllows = true,
+                    )
+                    if (resolved != null) {
+                        cancelActiveHudGrab()
+                        performHaptic(view, HapticEffect.HUD_TAP)
+                        onMediaPick(
+                            buildHudMediaPickHit(
+                                obj = liveObj,
+                                faceIndex = resolved.faceIndex,
+                                position = hit.position,
+                                localPos = hit.pick.position,
+                                uv = hit.pick.uv,
+                                st = hit.pick.st,
+                                normal = hit.pick.normal,
+                                binormal = hit.pick.binormal,
+                            ),
+                        )
+                        return true
+                    }
+                }
+            }
             val started = if (hit != null) {
                 try {
                     beginTouchObject(

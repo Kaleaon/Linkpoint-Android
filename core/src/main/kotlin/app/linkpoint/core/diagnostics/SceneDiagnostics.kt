@@ -1,5 +1,6 @@
 package app.linkpoint.core.diagnostics
 
+import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
@@ -8,6 +9,7 @@ import app.linkpoint.core.scene.Ray3
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import java.time.Instant
+import java.util.EnumSet
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -42,7 +44,67 @@ data class RenderDebugFilter(
     val enableDynamicResolution: Boolean = true,
     val hiddenLocalIds: Set<Long> = emptySet(),
     val isolatedLocalId: Long? = null,
+    val showScriptedBeacons: Boolean = false,
+    val showTouchScriptedBeacons: Boolean = false,
+    val showPhysicalBeacons: Boolean = false,
+    val showSoundBeacons: Boolean = false,
+    val showParticleBeacons: Boolean = false,
+    val showMediaBeacons: Boolean = false,
+    val highlightTransparent: Boolean = false,
+    val beaconWidthMeters: Float = DEFAULT_BEACON_WIDTH_METERS,
+    val beaconRangeMeters: Float = DEFAULT_BEACON_RANGE_METERS,
 ) {
+    val enabledBeaconCategories: Set<BeaconCategory>
+        get() {
+            val out = EnumSet.noneOf(BeaconCategory::class.java)
+            if (showScriptedBeacons) out.add(BeaconCategory.SCRIPTED)
+            if (showTouchScriptedBeacons) out.add(BeaconCategory.TOUCH_SCRIPTED)
+            if (showPhysicalBeacons) out.add(BeaconCategory.PHYSICAL)
+            if (showSoundBeacons) out.add(BeaconCategory.SOUND)
+            if (showParticleBeacons) out.add(BeaconCategory.PARTICLE)
+            if (showMediaBeacons) out.add(BeaconCategory.MEDIA)
+            return out
+        }
+
+    val hasActiveCategoryBeacons: Boolean
+        get() = showScriptedBeacons ||
+            showTouchScriptedBeacons ||
+            showPhysicalBeacons ||
+            showSoundBeacons ||
+            showParticleBeacons ||
+            showMediaBeacons
+
+    val hasActiveDiagnosticOverlays: Boolean
+        get() = hasActiveCategoryBeacons || highlightTransparent
+
+    fun isBeaconCategoryEnabled(category: BeaconCategory): Boolean = when (category) {
+        BeaconCategory.SCRIPTED -> showScriptedBeacons
+        BeaconCategory.TOUCH_SCRIPTED -> showTouchScriptedBeacons
+        BeaconCategory.PHYSICAL -> showPhysicalBeacons
+        BeaconCategory.SOUND -> showSoundBeacons
+        BeaconCategory.PARTICLE -> showParticleBeacons
+        BeaconCategory.MEDIA -> showMediaBeacons
+    }
+
+    fun withBeaconCategory(category: BeaconCategory, enabled: Boolean): RenderDebugFilter = when (category) {
+        BeaconCategory.SCRIPTED -> copy(showScriptedBeacons = enabled)
+        BeaconCategory.TOUCH_SCRIPTED -> copy(showTouchScriptedBeacons = enabled)
+        BeaconCategory.PHYSICAL -> copy(showPhysicalBeacons = enabled)
+        BeaconCategory.SOUND -> copy(showSoundBeacons = enabled)
+        BeaconCategory.PARTICLE -> copy(showParticleBeacons = enabled)
+        BeaconCategory.MEDIA -> copy(showMediaBeacons = enabled)
+    }
+
+    fun clearDiagnosticOverlays(): RenderDebugFilter = copy(
+        showScriptedBeacons = false,
+        showTouchScriptedBeacons = false,
+        showPhysicalBeacons = false,
+        showSoundBeacons = false,
+        showParticleBeacons = false,
+        showMediaBeacons = false,
+        highlightTransparent = false,
+    )
+
     val hasActiveOverrides: Boolean
         get() = !showSelfAvatar ||
             !showSelfAttachments ||
@@ -63,7 +125,18 @@ data class RenderDebugFilter(
             showFilamentViewFog ||
             !enableDynamicResolution ||
             hiddenLocalIds.isNotEmpty() ||
-            isolatedLocalId != null
+            isolatedLocalId != null ||
+            hasActiveCategoryBeacons ||
+            highlightTransparent
+
+    companion object {
+        const val DEFAULT_BEACON_WIDTH_METERS: Float = 0.22f
+        const val MIN_BEACON_WIDTH_METERS: Float = 0.08f
+        const val MAX_BEACON_WIDTH_METERS: Float = 1.0f
+        const val DEFAULT_BEACON_RANGE_METERS: Float = 128f
+        const val MIN_BEACON_RANGE_METERS: Float = 16f
+        const val MAX_BEACON_RANGE_METERS: Float = 256f
+    }
 
     fun shouldDrawObject(
         localId: Long,

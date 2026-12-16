@@ -101,6 +101,8 @@ class AutoBugReporter(
 
     private val breadcrumbLock = Any()
     private val breadcrumbs = ArrayDeque<BugBreadcrumb>(MAX_BREADCRUMBS)
+    private val _breadcrumbRevision = MutableStateFlow(0L)
+    internal val breadcrumbRevision: StateFlow<Long> = _breadcrumbRevision.asStateFlow()
     private val storeLock = Any()
     private val diskLoadLock = Any()
     private val uploadMutex = Mutex()
@@ -310,6 +312,7 @@ class AutoBugReporter(
             if (last != null && last.category == category && last.message == sanitized) return
             if (breadcrumbs.size >= MAX_BREADCRUMBS) breadcrumbs.removeFirst()
             breadcrumbs.addLast(BugBreadcrumb(System.currentTimeMillis(), category, sanitized))
+            _breadcrumbRevision.value += 1L
         }
     }
 

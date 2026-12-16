@@ -1182,6 +1182,64 @@ class SceneStore(
         return pos to rot
     }
 
+    /**
+     * Resolves the non-avatar linkset root for [o]: for worn attachments returns the attachment
+     * root (never the avatar), for world objects returns [root] when non-avatar, and returns
+     * null for avatars themselves or when the parent chain is broken.
+     */
+    fun linksetRoot(o: SimObject): SimObject? {
+        if (o.isAvatar) return null
+        val resolved = attachmentRoot(o) ?: root(o) ?: return null
+        return if (resolved.isAvatar) null else resolved
+    }
+
+    /**
+     * Deterministic linkset membership for [o]: resolves the non-avatar linkset root via
+     * [linksetRoot] (`attachmentRoot(o) ?: root(o)`) and returns the root first followed by
+     * all non-avatar descendants sorted by [SimObject.localId] ascending.
+     *
+     * Seated avatars (and their worn attachments) are excluded from the returned list. Returns
+     * `emptyList()` when [o] is an avatar, or `listOf(o)` if the parent chain is broken.
+     */
+    fun linksetMembers(o: SimObject): List<SimObject> {
+        if (o.isAvatar) return emptyList()
+        val rootObj = linksetRoot(o) ?: return listOf(o)
+        val visited = HashSet<Long>()
+        visited.add(rootObj.localId)
+        val descendants = ArrayList<SimObject>()
+        var frontier = ArrayList<Long>()
+        childrenByParent[rootObj.localId]?.forEach { cid ->
+            if (!visited.add(cid)) return@forEach
+            val child = objects[cid] ?: return@forEach
+            if (child.isAvatar) return@forEach
+            descendants += child
+            frontier += child.localId
+        }
+        var depth = 1
+        while (frontier.isNotEmpty() && depth++ <= 8) {
+            var next: ArrayList<Long>? = null
+            for (i in 0 until frontier.size) {
+                val children = childrenByParent[frontier[i]] ?: continue
+                for (cid in children) {
+                    if (!visited.add(cid)) continue
+                    val child = objects[cid] ?: continue
+                    if (child.isAvatar) continue
+                    descendants += child
+                    val n = next ?: ArrayList<Long>().also { next = it }
+                    n += child.localId
+                }
+            }
+            frontier = next ?: break
+        }
+        if (descendants.size > 1) {
+            descendants.sortBy { it.localId }
+        }
+        val out = ArrayList<SimObject>(1 + descendants.size)
+        out += rootObj
+        out.addAll(descendants)
+        return out
+    }
+
     /** Every object in [root]'s linkset: the root itself plus all descendants, root first ($O(\text{members})$). */
     fun members(root: SimObject): List<SimObject> {
         val out = ArrayList<SimObject>()

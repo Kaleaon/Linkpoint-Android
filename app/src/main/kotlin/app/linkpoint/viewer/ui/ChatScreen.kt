@@ -68,9 +68,11 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.isLocalGroupModerator
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.LandmarkAssetParser
@@ -528,6 +530,7 @@ fun ChatScreen(host: ViewerHost) {
                     isConnected = isConnected,
                     onOpenFullLog = { showLogsSheet = true },
                     onActiveGroupChanged = { activeGroupThreadName = it },
+                    onSendIm = { id, name -> openDirectImThread(host, id, name) },
                 )
             }
         }
@@ -731,6 +734,7 @@ internal fun BubbleChatPanel(
                     isConnected = isConnected,
                     clearNotificationOnOpen = false,
                     onActiveConversationChanged = onActiveConversationChanged,
+                    onSendIm = null,
                 )
             } else {
                 val imLines = remember(chat) { chat.filter { it.kind == ChatKind.IM } }
@@ -864,6 +868,7 @@ private fun LocalChat(
                 }
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
+            onSendIm = { id, name -> openDirectImThread(host, id, name) },
             onTeleportLandmark = { dest ->
                 host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
             },
@@ -2250,6 +2255,7 @@ private fun GroupsChat(
     onOpenFullLog: (() -> Unit)? = null,
     onActiveGroupChanged: ((String?) -> Unit)? = null,
     onActiveConversationChanged: ((String?) -> Unit)? = null,
+    onSendIm: ((id: UUID, name: String) -> Unit)? = null,
 ) {
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val groups by host.session.groups.collectAsState()
@@ -2345,6 +2351,31 @@ private fun GroupsChat(
         byId.values.toList()
     }
 
+    var groupSearchQuery by remember { mutableStateOf("") }
+    var groupSortMode by remember { mutableStateOf(GroupListSortMode.RECENT_ACTIVITY) }
+
+    val displayedGroups = remember(
+        allGroups,
+        groupSearchQuery,
+        groupSortMode,
+        activeSessions,
+        groupChat,
+        groupNotices,
+        unreadGroups,
+        unreadGroupNotices,
+    ) {
+        GroupListSortFilter.filterAndSort(
+            groups = allGroups,
+            query = groupSearchQuery,
+            sortMode = groupSortMode,
+            activeSessions = activeSessions,
+            groupChat = groupChat,
+            groupNotices = groupNotices,
+            unreadChatCounts = unreadGroups,
+            unreadNoticeCounts = unreadGroupNotices,
+        )
+    }
+
     val gid = openGroupId
     val look = LocalLinkpointLook.current
 
@@ -2357,7 +2388,7 @@ private fun GroupsChat(
                     .testTag("group_chat_live_region"),
             )
         }
-        if (look.look.chips && allGroups.isNotEmpty()) {
+        if (look.look.chips && displayedGroups.isNotEmpty()) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
@@ -2371,7 +2402,7 @@ private fun GroupsChat(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    for (g in allGroups) {
+                    for (g in displayedGroups) {
                         val isActive = gid == g.id
                         ThemedHudChip(
                             label = g.name.ifBlank { "—" },
@@ -2401,6 +2432,30 @@ private fun GroupsChat(
                 return
             }
 
+            GroupSearchAndSortControls(
+                query = groupSearchQuery,
+                onQueryChange = { groupSearchQuery = it },
+                sortMode = groupSortMode,
+                onSortModeChange = { groupSortMode = it },
+                worldInput = host.worldInput,
+                testTagPrefix = "group_chat",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+
+            if (displayedGroups.isEmpty()) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GroupEmptyFilterState(
+                        query = groupSearchQuery,
+                        onReset = { groupSearchQuery = "" },
+                        testTagPrefix = "group_chat",
+                    )
+                }
+                return
+            }
+
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.TopCenter,
@@ -2413,7 +2468,7 @@ private fun GroupsChat(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
-                    items(allGroups, key = { it.id }) { g ->
+                    items(displayedGroups, key = { it.id }) { g ->
                         val messages = groupChat[g.id].orEmpty()
                         val last = messages.lastOrNull()
                         val isActive = g.id in activeSessions
@@ -2819,6 +2874,7 @@ private fun GroupsChat(
                                 keywordHighlightColor = keywordAlertStyle.spanForeground,
                                 keywordAlertStyle = keywordAlertStyle,
                                 onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
+                                onSendIm = onSendIm,
                                 onToggleBlock = { senderId, senderName, _, currentlyMuted ->
                                     val _ = runConnectedSessionAction(
                                         session = host.session,
@@ -2865,6 +2921,7 @@ private fun GroupsChat(
                                 ) {
                                     LiveGroupRosterPanel(
                                         host = host,
+                                        groupId = gid,
                                         groupName = resolvedGroupName,
                                         lines = lines,
                                         mutedIds = mutedIds,
@@ -2896,6 +2953,7 @@ private fun GroupsChat(
                                 ) {
                                     LiveGroupRosterPanel(
                                         host = host,
+                                        groupId = gid,
                                         groupName = resolvedGroupName,
                                         lines = lines,
                                         mutedIds = mutedIds,
@@ -2993,6 +3051,7 @@ private fun GroupsChat(
 @Composable
 private fun LiveGroupRosterPanel(
     host: ViewerHost,
+    groupId: UUID,
     groupName: String,
     lines: List<GroupChatEntry>,
     mutedIds: Set<UUID>,
@@ -3001,6 +3060,23 @@ private fun LiveGroupRosterPanel(
     onToggleBlock: (UUID, String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scope = rememberCoroutineScope()
+    val fallbackError = stringResource(R.string.social_chat_group_roster_moderation_failed)
+    var pendingMuteOverrides by remember(groupId) { mutableStateOf<Map<UUID, Pair<Boolean, Boolean>>>(emptyMap()) }
+    var moderationError by remember(groupId) { mutableStateOf<String?>(null) }
+
+    val groups by host.session.groups.collectAsState()
+    val groupRosters by host.session.groupSessionRosters.collectAsState()
+    val liveRoster = remember(groupRosters, groupId) { groupRosters[groupId].orEmpty() }
+    val canModerate = remember(groupId, host.session.selfId, groups, liveRoster) {
+        isLocalGroupModerator(
+            groupId = groupId,
+            selfId = host.session.selfId,
+            groups = groups,
+            liveRoster = liveRoster,
+        )
+    }
+
     GroupRosterStateCollector(
         lines = lines,
         friendsFlow = host.session.friends,
@@ -3008,6 +3084,8 @@ private fun LiveGroupRosterPanel(
         contactsFlow = host.contacts,
         mutedIds = mutedIds,
         selfId = host.session.selfId,
+        liveParticipants = liveRoster,
+        knownNamesFlow = host.session.knownNames,
     ) { rosterParticipants ->
         GroupRosterPanel(
             groupName = groupName,
@@ -3015,6 +3093,26 @@ private fun LiveGroupRosterPanel(
             onClose = onClose,
             onOpenProfile = onOpenProfile,
             onToggleBlock = onToggleBlock,
+            canModerate = canModerate,
+            pendingMuteOverrides = pendingMuteOverrides,
+            moderationError = moderationError,
+            onDismissError = { moderationError = null },
+            onToggleGroupMute = { targetId, nextTextMuted, nextVoiceMuted ->
+                moderationError = null
+                pendingMuteOverrides = pendingMuteOverrides + (targetId to (nextTextMuted to nextVoiceMuted))
+                scope.launch {
+                    val result = host.session.setGroupParticipantMute(
+                        groupId = groupId,
+                        targetAgentId = targetId,
+                        muteText = nextTextMuted,
+                        muteVoice = nextVoiceMuted,
+                    )
+                    pendingMuteOverrides = pendingMuteOverrides - targetId
+                    if (!result.ok) {
+                        moderationError = result.errorMessage ?: fallbackError
+                    }
+                }
+            },
             modifier = modifier,
         )
     }
@@ -3029,13 +3127,16 @@ internal fun GroupRosterStateCollector(
     mutedIds: Set<UUID>,
     selfId: UUID?,
     onComposed: (() -> Unit)? = null,
+    liveParticipants: Map<UUID, GroupSessionParticipant> = emptyMap(),
+    knownNamesFlow: StateFlow<Map<UUID, String>>? = null,
     content: @Composable (List<GroupRosterParticipant>) -> Unit,
 ) {
     onComposed?.invoke()
     val friends by friendsFlow.collectAsState()
     val nearby by nearbyFlow.collectAsState()
     val contacts by contactsFlow.collectAsState()
-    val rosterParticipants = remember(lines, friends, nearby, contacts, mutedIds, selfId) {
+    val knownNames = knownNamesFlow?.collectAsState()?.value.orEmpty()
+    val rosterParticipants = remember(lines, friends, nearby, contacts, mutedIds, selfId, liveParticipants, knownNames) {
         buildGroupRosterParticipants(
             lines = lines,
             friends = friends,
@@ -3043,6 +3144,8 @@ internal fun GroupRosterStateCollector(
             contacts = contacts,
             mutedIds = mutedIds,
             selfId = selfId,
+            liveParticipants = liveParticipants,
+            knownNames = knownNames,
         )
     }
     content(rosterParticipants)
@@ -3113,6 +3216,29 @@ internal fun ConferenceChatEntry.toTranscriptMessage(): TranscriptMessage {
     )
 }
 
+internal fun canSendImForMessage(
+    readOnly: Boolean,
+    hasSendImHandler: Boolean,
+    msg: TranscriptMessage,
+    selfId: UUID?,
+): Boolean = !readOnly &&
+    hasSendImHandler &&
+    !msg.outgoing &&
+    !msg.isObject &&
+    !msg.isSystem &&
+    msg.senderId != null &&
+    msg.senderId != app.linkpoint.core.net.Messages.NULL_UUID &&
+    msg.senderId != selfId
+
+private fun openDirectImThread(
+    host: ViewerHost,
+    id: UUID,
+    name: String,
+) {
+    host.imTarget.value = id to name.ifBlank { "Resident" }
+    host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TranscriptList(
@@ -3130,6 +3256,7 @@ internal fun TranscriptList(
     onDeclineLure: ((PendingOffer.Lure) -> Unit)? = null,
     onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)? = null,
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
+    onSendIm: ((id: UUID, name: String) -> Unit)? = null,
     onTeleportLandmark: ((SlurlDestination) -> Unit)? = null,
     onViewLandmarkOnMap: ((SlurlDestination) -> Unit)? = null,
     onSaveLandmark: ((SlurlDestination) -> Unit)? = null,
@@ -3187,6 +3314,7 @@ internal fun TranscriptList(
                 onToggleBlock = { id, name, isObject, currentlyMuted ->
                     onToggleBlock?.invoke(id, name, isObject, currentlyMuted)
                 },
+                onSendIm = onSendIm,
                 onTranslateMessage = onTranslateMessage?.let { translate ->
                     { action -> translate(action.messageId, action.bodyText) }
                 },
@@ -3218,6 +3346,12 @@ internal fun TranscriptList(
                         .format(chatTimeFmt.withLocale(Locale.getDefault()))
                 val senderId = msg.senderId
                 val canBlock = !readOnly && onToggleBlock != null && !msg.outgoing && senderId != null && senderId != selfId
+                val canSendIm = canSendImForMessage(
+                    readOnly = readOnly,
+                    hasSendImHandler = onSendIm != null,
+                    msg = msg,
+                    selfId = selfId,
+                )
                 val isMuted = senderId != null && senderId in mutedIds
                 val landmarks = remember(msg.bodyText, readOnly) {
                     if (readOnly) emptyList() else extractSlurlDestinations(msg.bodyText)
@@ -3251,6 +3385,7 @@ internal fun TranscriptList(
                             isObject = msg.isObject,
                             canBlock = canBlock,
                             isMuted = isMuted,
+                            canSendIm = canSendIm,
                             canTranslate = canTranslate,
                             isTranslated = translatedEntry != null,
                             showingOriginal = translatedEntry?.showingOriginal == true,

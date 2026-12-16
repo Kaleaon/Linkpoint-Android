@@ -62,6 +62,7 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -112,11 +113,16 @@ object ObjectBuySheetLogic {
         balance: Int?,
         contentsLoaded: Boolean,
         submitting: Boolean,
+        guardrailBlocked: Boolean = false,
+        requiresGuardrailAck: Boolean = false,
+        guardrailAcknowledged: Boolean = false,
     ): Boolean {
         if (submitting) return false
         if (isUnaffordable(balance, price)) return false
         if (requiresVerifiedBalance(price) && balance == null) return false
         if (requiresVerifiedContents(saleType) && !contentsLoaded) return false
+        if (guardrailBlocked) return false
+        if (requiresGuardrailAck && !guardrailAcknowledged) return false
         return true
     }
 
@@ -204,6 +210,8 @@ fun ObjectBuySheet(
     val balance by session.balance.collectAsState()
     val taskInventories by session.taskInventories.collectAsState()
     val customGrids by host.customGrids.collectAsState()
+    val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsState()
+    val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsState()
     val activeGrid = remember(host.prefs.gridKey, customGrids) {
         Grid.byKey(host.prefs.gridKey, customGrids)
     }
@@ -220,6 +228,7 @@ fun ObjectBuySheet(
     var loadAttempt by remember(obj.localId, targetId) { mutableIntStateOf(0) }
     var contentsError by remember(obj.localId, targetId) { mutableStateOf<String?>(null) }
     var balanceError by remember(obj.localId, targetId) { mutableStateOf<String?>(null) }
+    var guardrailAcknowledged by remember(obj.localId, targetId, props.salePrice) { mutableStateOf(false) }
 
     LaunchedEffect(contents != null) {
         if (contents != null) contentsError = null
@@ -273,6 +282,16 @@ fun ObjectBuySheet(
     }
 
     val price = props.salePrice.coerceAtLeast(0)
+    val objectTitle = props.name.ifBlank { displayName }
+    val guardrailEvaluation = remember(price, targetId, objectTitle, ledgerNotices, spendGuardrails) {
+        LindenSpendGuardrailEvaluator.evaluate(
+            amount = price,
+            targetId = targetId,
+            targetName = objectTitle,
+            ledger = ledgerNotices,
+            config = spendGuardrails,
+        )
+    }
     val remaining = ObjectBuySheetLogic.remainingBalance(balance, price)
     val unaffordable = ObjectBuySheetLogic.isUnaffordable(balance, price)
     val offerBuyLinden = ObjectBuySheetLogic.shouldOfferBuyLinden(
@@ -291,6 +310,9 @@ fun ObjectBuySheet(
         balance = balance,
         contentsLoaded = contents != null,
         submitting = submitting,
+        guardrailBlocked = guardrailEvaluation.isHardBlocked,
+        requiresGuardrailAck = guardrailEvaluation.requiresExplicitConfirmation,
+        guardrailAcknowledged = guardrailAcknowledged,
     )
     val blockedReason = ObjectBuySheetLogic.confirmBlockedReason(
         price = price,
@@ -406,6 +428,33 @@ fun ObjectBuySheet(
                         color = if (unaffordable) cs.error else cs.primary,
                     )
                 }
+            }
+            HorizontalDivider(color = cs.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cs.surfaceContainerLow)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .testTag("object_buy_daily_spend_summary"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (spendGuardrails.dailyCapLinden > 0) {
+                        stringResource(
+                            R.string.commerce_spend_today_with_cap,
+                            guardrailEvaluation.todayOutflowLinden,
+                            spendGuardrails.dailyCapLinden,
+                        )
+                    } else {
+                        stringResource(
+                            R.string.commerce_spend_today_summary,
+                            guardrailEvaluation.todayOutflowLinden,
+                        )
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (guardrailEvaluation.exceedsDailyCap) cs.error else cs.onSurfaceVariant,
+                )
             }
             HorizontalDivider(color = cs.outlineVariant)
 
@@ -681,6 +730,18 @@ fun ObjectBuySheet(
                             }
                         }
                     }
+                }
+
+                if (guardrailEvaluation.hasAnyAlert && !unaffordable) {
+                    SpendGuardrailBanner(
+                        evaluation = guardrailEvaluation,
+                        paymentAmount = price,
+                        acknowledged = guardrailAcknowledged,
+                        onAcknowledgedChange = { guardrailAcknowledged = it },
+                        bannerTestTag = "object_buy_guardrail_banner",
+                        ackToggleTestTag = "object_buy_guardrail_ack_toggle",
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
                 }
 
                 feedbackError?.let { err ->
