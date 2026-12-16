@@ -35,6 +35,7 @@ FIXTURE_FILES = (
     "AGENTS.md",
     "README.md",
     "app/build.gradle.kts",
+    "app/proguard-rules.pro",
     "app/src/main/AndroidManifest.xml",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
@@ -1263,6 +1264,39 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     ".githooks/pre-commit: must not use non-portable GNU grep -P / --perl-regexp flags",
                     result.stderr,
                 )
+
+    def test_fails_when_release_minification_is_disabled(self) -> None:
+        fixture = self._create_repo_fixture()
+        gradle_path = fixture / "app/build.gradle.kts"
+        content = gradle_path.read_text(encoding="utf-8")
+        self.assertIn("isMinifyEnabled = true", content)
+        gradle_path.write_text(
+            content.replace("isMinifyEnabled = true", "isMinifyEnabled = false", 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "app/build.gradle.kts: release buildType must enable isMinifyEnabled = true and isShrinkResources = true",
+            result.stderr,
+        )
+
+    def test_fails_when_publish_uses_placeholder_mapping_fallback(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        publish_path = fixture / ".github/workflows/publish.yml"
+        content = publish_path.read_text(encoding="utf-8")
+        publish_path.write_text(
+            content + '\n# No R8 mapping: placeholder fallback\n',
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "publish.yml: must fail closed when mapping.txt is missing instead of writing a placeholder notice",
+            result.stderr,
+        )
 
 
 class _SynchronizedTestResult:

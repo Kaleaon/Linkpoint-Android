@@ -101,11 +101,13 @@ APP_BUILD_RE = re.compile(
     r"^("
     r"app/src/main/"
     r"|app/build\.gradle"
+    r"|app/proguard"
     r"|core/src/main/"
     r"|core/build\.gradle"
     r"|materials/"
     r"|\.github/actions/setup-android-sdk/"
     r"|tools/ci/verify_apk_native_alignment\.py$"
+    r"|tools/ci/verify_release_apk_r8\.py$"
     r")"
 )
 

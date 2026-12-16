@@ -25,7 +25,7 @@ import java.io.File
  *    packaging resources.excludes is not a source exclusion), and every
  *    .kt/.java file in the repo lives under a src/<set>/ tree where a
  *    source set compiles it — nothing on disk is silently uncompiled;
- *  - files the build scripts name directly (lint baseline, git hook,
+ *  - files the build scripts name directly (ProGuard rules, git hook,
  *    MockGrid entry points) exist, and no debug.keystore
  *    is committed to the repo;
  *  - version/release metadata has one canonical source (cycle 452):
@@ -319,6 +319,7 @@ class BuildManifestIntegrityTest {
     fun filesNamedDirectlyByBuildScriptsExist() {
         val root = repoRoot()
         for (rel in listOf(
+            "app/proguard-rules.pro",
             ".githooks/pre-commit",
             ".githooks/pre-push",
             "mockgrid/src/main/kotlin/MockGridMain.kt",

@@ -223,6 +223,15 @@ jobs:
             fi
           fi
 
+      - name: Upload release build failure reports
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: publish-failure-reports-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/mapping/release/configuration.txt
+          if-no-files-found: ignore
+
       - name: Verify release APK signature and prepare APK, symbol archives, and SHA-256 checksums
         id: apk
         env:
@@ -232,17 +241,22 @@ jobs:
           set -euo pipefail
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
           MAPPING_SRC="app/build/outputs/mapping/release/mapping.txt"
+          CONFIG_SRC="app/build/outputs/mapping/release/configuration.txt"
+          MANIFEST_SRC="app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml"
           NATIVE_SYMBOLS_ZIP="app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip"
           NATIVE_SYMBOLS_DIR="app/build/intermediates/native_debug_metadata/release/extractReleaseNativeDebugMetadata/out"
 
           test -f "$APK_SRC"
-          if [ ! -f "$MAPPING_SRC" ]; then
-            # Release builds are not minified (Joe's directive, Dec 15,
-            # 2026), so R8 produces no mapping. Ship a note in its place
-            # so the mapping archive/checksum steps below still hold.
-            mkdir -p "$(dirname "$MAPPING_SRC")"
-            printf '%s\n' "No R8 mapping: this release build is not minified, so class and method names in stack traces are unobfuscated." > "$MAPPING_SRC"
+          if [ ! -s "$MAPPING_SRC" ]; then
+            echo "ERROR: R8 mapping file '$MAPPING_SRC' is missing or empty. Release builds must be minified with R8." >&2
+            exit 1
           fi
+          ./tools/ci/verify_release_apk_r8.py \
+            --sdk-dir "$SDK_DIR" \
+            --mapping "$MAPPING_SRC" \
+            --configuration "$CONFIG_SRC" \
+            --merged-manifest "$MANIFEST_SRC" \
+            "$APK_SRC"
           APKSIGNER="${SDK_DIR}/build-tools/37.0.0/apksigner"
           test -x "$APKSIGNER"
           CERT_INFO="$("$APKSIGNER" verify --min-sdk-version 29 --print-certs "$APK_SRC")"

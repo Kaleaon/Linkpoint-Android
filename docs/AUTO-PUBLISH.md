@@ -8,7 +8,7 @@ Every `pull_request`, `merge_group` (GitHub Merge Queue), and manual `workflow_d
 
 1. **Core & MockGrid JVM Tests** (`verify / Core & MockGrid JVM Tests`) — runs purely on JDK 21 without setting up the Android SDK by skipping `:app` in `settings.gradle.kts` (`-Plinkpoint.jvmOnly=true`), running `spotlessCheck` (ratcheted against the PR/merge-queue/push base on `pull_request`, `merge_group`, and `push` events, or in unratcheted full-repository mode via `-PspotlessRatchetFrom=none` on `schedule` and manual `workflow_dispatch` runs), `:core:test`, `:mockgrid:test`, and (when `verify_mockgrid_oar` is enabled) `:mockgrid:runOar` with `--dependency-verification=strict --build-cache --no-daemon`
 2. **Android App Unit Tests & Lint** (`verify / Android App Unit Tests & Lint`) — compiles and checks Filament `.filamat` freshness, then runs `./gradlew :app:verifyDesignTokensParity :app:testNativeTexcomp :app:testDebugUnitTest :app:checkDebugAarMetadata :app:lintDebug --dependency-verification=strict --continue --build-cache --no-daemon`
-3. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint
+3. **Android App Debug & Release APKs** (`verify / Android App Debug & Release APKs`) — runs `./gradlew :app:checkReleaseAarMetadata :app:assembleRelease --dependency-verification=strict --continue --build-cache --no-daemon` in parallel with tests and lint, then verifies native ABI parity/16 KB alignment (`tools/ci/verify_apk_native_alignment.py`) and R8 mapping/configuration plus minified startup classes (`tools/ci/verify_release_apk_r8.py`)
 4. **Android App Instrumentation & JNI Tests** (`verify / Android App Instrumentation & JNI Tests`) — provisions the Android API 34 ATD system image and runs `./gradlew :app:pixel6Api34AtdDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --dependency-verification=strict --build-cache --no-daemon --stacktrace`
 
 Pull-request runs configure `gradle/actions/setup-gradle@v5` with `cache-read-only: true` so `.github/workflows/publish.yml` remains the sole `main` Gradle cache writer. Android jobs cache `platforms/android-37.0` + `build-tools/37.0.0` in a user-owned directory (`~/.cache/android-sdk-37`) via `actions/cache@v5` (key `android-sdk-linux-37.0-37.0.0-v2`) and symlink them into `$ANDROID_HOME`, avoiding root-owned path restore errors while re-accepting SDK licenses on every run and skipping `sdkmanager` package downloads on cache hits. On failure, JUnit XML and Android Lint reports are uploaded as workflow artifacts.
@@ -113,13 +113,17 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
    - Verifies the release APK signature with
      `apksigner verify --min-sdk-version 29 --print-certs` (rejecting
      `CN=Android Debug` and the retired `debug.keystore` certificate),
-     verifies native ABI parity and 16 KB alignment via
+     fails closed if `app/build/outputs/mapping/release/mapping.txt` is
+     missing or empty (minified release builds and `mapping.txt` uploads are
+     mandatory), verifies R8 mapping/configuration and minified startup
+     classes via `tools/ci/verify_release_apk_r8.py`, verifies native ABI
+     parity and 16 KB alignment via
      `tools/ci/verify_apk_native_alignment.py`, then
      packages and verifies `sha256sum -c` for:
      - `Linkpoint-<versionName>.apk` + `.sha256`
-     - `Linkpoint-<versionName>-mapping.zip` + `.sha256` (the R8 `mapping.txt`
-       compressed with `zip -9 -j`, with `SourceFile` and `LineNumberTable`
-       retained for `retrace`)
+     - `Linkpoint-<versionName>-mapping.zip` + `.sha256` (mandatory R8
+       `mapping.txt` compressed with `zip -9 -j`, with `SourceFile` and
+       `LineNumberTable` retained for `retrace`)
      - `Linkpoint-<versionName>-native-symbols.zip` + `.sha256` (extracted via
        `ndk.debugSymbolLevel = "FULL"` whenever unstripped native `.so`
        libraries are present; skipped cleanly when all bundled `.so` libraries

@@ -430,6 +430,32 @@ jobs:
             --expected-abis arm64-v8a,armeabi-v7a \
             "$APK_SRC"
 
+      - name: Verify R8 mapping and minified release APK startup classes
+        env:
+          SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
+        run: |
+          set -euo pipefail
+          APK_SRC="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          fi
+          test -f "$APK_SRC"
+          ./tools/ci/verify_release_apk_r8.py \
+            --sdk-dir "$SDK_DIR" \
+            --mapping app/build/outputs/mapping/release/mapping.txt \
+            --configuration app/build/outputs/mapping/release/configuration.txt \
+            --merged-manifest app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml \
+            "$APK_SRC"
+
+      - name: Upload R8 configuration
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: app-build-reports-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/mapping/release/configuration.txt
+          if-no-files-found: ignore
+
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
     needs: [preflight]

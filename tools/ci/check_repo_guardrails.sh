@@ -64,6 +64,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
     "tools/ci/verify_apk_native_alignment.py"
+    "tools/ci/verify_release_apk_r8.py"
 )
 
 in_git_repo=false
@@ -1347,6 +1348,28 @@ else
       errors << "AGENTS.md: must not claim vital lint runs during :app:assembleRelease when app/build.gradle.kts sets checkReleaseBuilds = false"
     end
   end
+
+  unless app_gradle_text.include?("isMinifyEnabled = true") && app_gradle_text.include?("isShrinkResources = true")
+    errors << "app/build.gradle.kts: release buildType must enable isMinifyEnabled = true and isShrinkResources = true"
+  end
+  unless app_gradle_text.include?("proguard-rules.pro")
+    errors << "app/build.gradle.kts: release buildType must configure proguard-rules.pro"
+  end
+  proguard_path = File.join(repo_root, "app", "proguard-rules.pro")
+  if !File.exist?(proguard_path)
+    errors << "app/proguard-rules.pro: required file not found"
+  else
+    proguard_text = File.read(proguard_path, encoding: "UTF-8")
+    unless proguard_text.include?("com.google.firebase.components.ComponentRegistrar") &&
+           proguard_text.include?("com.google.mlkit.common.internal.**")
+      errors << "app/proguard-rules.pro: must keep com.google.firebase.components.ComponentRegistrar and com.google.mlkit.common.internal.**"
+    end
+  end
+end
+
+publish_raw_text = File.read(publish_path, encoding: "UTF-8")
+if publish_raw_text.include?("No R8 mapping:")
+  errors << "publish.yml: must fail closed when mapping.txt is missing instead of writing a placeholder notice"
 end
 
 app_build_job = reusable_jobs["app-build"]
