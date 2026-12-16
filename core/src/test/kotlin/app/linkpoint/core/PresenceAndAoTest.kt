@@ -10,8 +10,11 @@ import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
+import app.linkpoint.core.tools.PresenceAutoReplyDecision
+import app.linkpoint.core.tools.PresenceAutoReplyMode
 import app.linkpoint.core.tools.PresenceAutoReplyPolicy
 import app.linkpoint.core.tools.PresenceConfig
+import app.linkpoint.core.tools.PresenceInactivityTracker
 import app.linkpoint.core.tools.PresenceStatus
 import org.junit.Assert.*
 import org.junit.Test
@@ -33,19 +36,19 @@ class PresenceAndAoTest {
         val away = PresenceConfig(status = PresenceStatus.AWAY, awayMessage = "Grabbing coffee!")
         // First IM from Alice gets a reply
         assertEquals(
-            "Grabbing coffee!",
+            PresenceAutoReplyDecision(PresenceAutoReplyMode.AWAY, "Grabbing coffee!"),
             policy.evaluateReply(away, alice, selfId, fromGroup = false, isStandardAgentIm = true, nowMs = 1_000L),
         )
         // Within cooldown: suppressed
         assertNull(policy.evaluateReply(away, alice, selfId, fromGroup = false, isStandardAgentIm = true, nowMs = 5_000L))
         // Different sender Bob: replied immediately
         assertEquals(
-            "Grabbing coffee!",
+            PresenceAutoReplyDecision(PresenceAutoReplyMode.AWAY, "Grabbing coffee!"),
             policy.evaluateReply(away, bob, selfId, fromGroup = false, isStandardAgentIm = true, nowMs = 5_000L),
         )
         // After cooldown expires for Alice: replies again
         assertEquals(
-            "Grabbing coffee!",
+            PresenceAutoReplyDecision(PresenceAutoReplyMode.AWAY, "Grabbing coffee!"),
             policy.evaluateReply(away, alice, selfId, fromGroup = false, isStandardAgentIm = true, nowMs = 12_000L),
         )
 
@@ -54,6 +57,168 @@ class PresenceAndAoTest {
         assertNull(policy.evaluateReply(busy, selfId, selfId, fromGroup = false, isStandardAgentIm = true, nowMs = 20_000L))
         assertNull(policy.evaluateReply(busy, UUID.randomUUID(), selfId, fromGroup = true, isStandardAgentIm = true, nowMs = 20_000L))
         assertNull(policy.evaluateReply(busy, UUID.randomUUID(), selfId, fromGroup = false, isStandardAgentIm = false, nowMs = 20_000L))
+    }
+
+    @Test
+    fun `PresenceAutoReplyPolicy enforces deterministic precedence across muted, Busy, Away, standalone, and non-friend modes`() {
+        val policy = PresenceAutoReplyPolicy(cooldownMs = 10_000L)
+        val selfId = UUID.randomUUID()
+        val allEnabled = PresenceConfig(
+            status = PresenceStatus.BUSY,
+            awayMessage = "Away msg",
+            busyMessage = "Busy msg",
+            autoResponseEnabled = true,
+            autoResponseMessage = "Standalone msg",
+            autoResponseNonFriendsEnabled = true,
+            autoResponseNonFriendsMessage = "Non-friend msg",
+            autoResponseMutedEnabled = true,
+            autoResponseMutedMessage = "Muted msg",
+        )
+
+        // 1. Muted beats Busy, Away, Standalone, and Non-Friend
+        assertEquals(
+            PresenceAutoReplyDecision(PresenceAutoReplyMode.MUTED, "Muted msg"),
+            policy.evaluateReply(
+                config = allEnabled,
+                senderId = UUID.randomUUID(),
+                selfId = selfId,
+                fromGroup = false,
+                isStandardAgentIm = true,
+                nowMs = 1_000L,
+                isFriend = false,
+                isMuted = true,
+            ),
+        )
+
+        // Muted sender with muted autoresponse disabled must NOT fall through to Busy/Away/Standalone
+        assertNull(
+            policy.evaluateReply(
+                config = allEnabled.copy(autoResponseMutedEnabled = false),
+                senderId = UUID.randomUUID(),
+                selfId = selfId,
+                fromGroup = false,
+                isStandardAgentIm = true,
+                nowMs = 1_000L,
+                isFriend = false,
+                isMuted = true,
+            ),
+        )
+
+        // 2. Busy beats Away, Standalone, and Non-Friend when not muted
+        assertEquals(
+            PresenceAutoReplyDecision(PresenceAutoReplyMode.BUSY, "Busy msg"),
+            policy.evaluateReply(
+                config = allEnabled,
+                senderId = UUID.randomUUID(),
+                selfId = selfId,
+                fromGroup = false,
+                isStandardAgentIm = true,
+                nowMs = 1_000L,
+                isFriend = false,
+                isMuted = false,
+            ),
+        )
+
+        // 3. Away beats Standalone and Non-Friend
+        assertEquals(
+            PresenceAutoReplyDecision(PresenceAutoReplyMode.AWAY, "Away msg"),
+            policy.evaluateReply(
+                config = allEnabled.copy(status = PresenceStatus.AWAY),
+                senderId = UUID.randomUUID(),
+                selfId = selfId,
+                fromGroup = false,
+                isStandardAgentIm = true,
+                nowMs = 1_000L,
+                isFriend = false,
+                isMuted = false,
+            ),
+        )
+
+        // 4. Standalone Autoresponse beats Non-Friend when Online (for both friends and non-friends)
+        assertEquals(
+            PresenceAutoReplyDecision(PresenceAutoReplyMode.AUTO_RESPONSE, "Standalone msg"),
+            policy.evaluateReply(
+                config = allEnabled.copy(status = PresenceStatus.ONLINE),
+                senderId = UUID.randomUUID(),
+                selfId = selfId,
+                fromGroup = false,
+                isStandardAgentIm = true,
+                nowMs = 1_000L,
+                isFriend = true,
+                isMuted = false,
+            ),
+        )
+
+        // 5. Non-Friend Autoresponse fires only for non-friends when Online and standalone is disabled
+        val nonFriendOnly = allEnabled.copy(status = PresenceStatus.ONLINE, autoResponseEnabled = false)
+        assertNull(
+            policy.evaluateReply(
+                config = nonFriendOnly,
+                senderId = UUID.randomUUID(),
+                selfId = selfId,
+                fromGroup = false,
+                isStandardAgentIm = true,
+                nowMs = 1_000L,
+                isFriend = true,
+                isMuted = false,
+            ),
+        )
+        assertEquals(
+            PresenceAutoReplyDecision(PresenceAutoReplyMode.NON_FRIEND, "Non-friend msg"),
+            policy.evaluateReply(
+                config = nonFriendOnly,
+                senderId = UUID.randomUUID(),
+                selfId = selfId,
+                fromGroup = false,
+                isStandardAgentIm = true,
+                nowMs = 1_000L,
+                isFriend = false,
+                isMuted = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `PresenceInactivityTracker handles timeout expiry, activity recovery, background away, and manual preservation`() {
+        val tracker = PresenceInactivityTracker(initialActivityMs = 1_000L)
+        val disabledCfg = PresenceConfig(status = PresenceStatus.ONLINE, autoAwayTimeoutSeconds = 0)
+        val timeoutCfg = PresenceConfig(status = PresenceStatus.ONLINE, autoAwayTimeoutSeconds = 60)
+
+        // Timeout 0 disables auto-away
+        assertNull(tracker.remainingTimeoutMs(disabledCfg, PresenceStatus.ONLINE, nowMs = 999_000L))
+        assertNull(tracker.evaluateTimeout(disabledCfg, PresenceStatus.ONLINE, nowMs = 999_000L))
+        assertFalse(tracker.autoAwayActive)
+
+        // Clock jitter below lastActivityMs never overflows or triggers early
+        assertEquals(0L, tracker.elapsedInactivityMs(nowMs = 500L))
+        assertEquals(60_000L, tracker.remainingTimeoutMs(timeoutCfg, PresenceStatus.ONLINE, nowMs = 500L))
+
+        // Before expiry: still Online
+        assertEquals(10_000L, tracker.remainingTimeoutMs(timeoutCfg, PresenceStatus.ONLINE, nowMs = 51_000L))
+        assertNull(tracker.evaluateTimeout(timeoutCfg, PresenceStatus.ONLINE, nowMs = 51_000L))
+
+        // At/after expiry: transitions to automatic Away
+        assertEquals(PresenceStatus.AWAY, tracker.evaluateTimeout(timeoutCfg, PresenceStatus.ONLINE, nowMs = 61_000L))
+        assertTrue(tracker.autoAwayActive)
+
+        // Activity restores automatic Away back to Online
+        assertEquals(PresenceStatus.ONLINE, tracker.recordActivity(nowMs = 65_000L, currentStatus = PresenceStatus.AWAY))
+        assertFalse(tracker.autoAwayActive)
+        assertEquals(65_000L, tracker.lastActivityMs)
+
+        // Manual Away and manual Busy are never cleared by recordActivity
+        tracker.onManualStatusSelected(PresenceStatus.AWAY, nowMs = 70_000L)
+        assertFalse(tracker.autoAwayActive)
+        assertNull(tracker.recordActivity(nowMs = 75_000L, currentStatus = PresenceStatus.AWAY))
+        tracker.onManualStatusSelected(PresenceStatus.BUSY, nowMs = 80_000L)
+        assertNull(tracker.recordActivity(nowMs = 85_000L, currentStatus = PresenceStatus.BUSY))
+
+        // Background auto-away marks autoAwayActive and recovers on activity
+        val bgCfg = PresenceConfig(status = PresenceStatus.ONLINE, autoAwayOnBackground = true)
+        assertEquals(PresenceStatus.AWAY, tracker.onBackgrounded(bgCfg, PresenceStatus.ONLINE, nowMs = 90_000L))
+        assertTrue(tracker.autoAwayActive)
+        assertEquals(PresenceStatus.ONLINE, tracker.recordActivity(nowMs = 95_000L, currentStatus = PresenceStatus.AWAY))
+        assertFalse(tracker.autoAwayActive)
     }
 
     @Test

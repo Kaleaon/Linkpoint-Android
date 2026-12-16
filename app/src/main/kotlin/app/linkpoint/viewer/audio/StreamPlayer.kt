@@ -16,12 +16,13 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.metadata.icy.IcyHeaders
 import androidx.media3.extractor.metadata.icy.IcyInfo
 import app.linkpoint.core.audio.ResolvedStream
 import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.viewer.data.StreamingCacheController
+import app.linkpoint.viewer.media.MediaPlayerFactory
+import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.net.BlockedMediaTargetException
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import kotlinx.coroutines.CoroutineScope
@@ -63,6 +64,8 @@ data class StreamMeta(
 internal class StreamPlayer(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val mediaPlayerFactory: MediaPlayerFactory,
+    private val isPrimaryAudio: Boolean = false,
     private val cacheController: StreamingCacheController? = null,
     private val onPlayerChanged: (ExoPlayer?) -> Unit = {},
     private val onAudioBecomingNoisy: () -> Unit = {},
@@ -157,6 +160,7 @@ internal class StreamPlayer(
         player = null
         if (previousPlayer != null) {
             onPlayerChanged(null)
+            mediaPlayerFactory.unregister(previousPlayer)
             val _ = runCatching { previousPlayer.stop() }
             val _ = runCatching { previousPlayer.release() }
         }
@@ -398,6 +402,7 @@ internal class StreamPlayer(
         player = null
         if (previousPlayer != null) {
             onPlayerChanged(null)
+            mediaPlayerFactory.unregister(previousPlayer)
             val _ = runCatching { previousPlayer.release() }
         }
         val audioAttrs = AudioAttributes.Builder()
@@ -406,11 +411,16 @@ internal class StreamPlayer(
             .build()
 
         val dsFactory = currentDataSourceFactory()
-        val exo = ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dsFactory))
-            .setAudioAttributes(audioAttrs, false) // AudioFocus coordinated by AppAudioFocusCoordinator
-            .setHandleAudioBecomingNoisy(true) // pause when headphones unplug
-            .build()
+        val exo = mediaPlayerFactory.createPlayer(
+            context = context,
+            role = MediaPlayerRole.AUDIO_STREAM,
+            dataSourceFactory = dsFactory,
+            isPrimaryAudio = isPrimaryAudio,
+        ) { builder ->
+            val _ = builder
+                .setAudioAttributes(audioAttrs, false) // AudioFocus coordinated by AppAudioFocusCoordinator
+                .setHandleAudioBecomingNoisy(true) // pause when headphones unplug
+        }
 
         exo.volume = currentVolume
         exo.repeatMode = if (wantLoop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF

@@ -4,17 +4,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AreaSearchItem
+import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -300,5 +306,279 @@ class RadarPolarScopeAndInlineActionsTest {
         val _ = composeRule.onNodeWithTag("radar_object_mute_owner_$objLocalId").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("radar_object_block_$objLocalId").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("radar_object_report_$objLocalId").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w420dp-h900dp")
+    fun avatarSearchFilterChipsEmptyStateAndPolarScopeUnfilteredWorkEndToEnd() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nearFriendId = UUID(0L, 5001L)
+        val farFriendId = UUID(0L, 5002L)
+        val skyStrangerId = UUID(0L, 5003L)
+        setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(id = nearFriendId, name = "Maya Vance", online = true, rightsGiven = 0, rightsHas = 0),
+                Friend(id = farFriendId, name = "Liam Brooks", online = true, rightsGiven = 0, rightsHas = 0),
+            ),
+        )
+        setSessionFlow(
+            app.host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(nearFriendId, "Maya Vance", x = 134, y = 128, z = 26, distance = 6.0),
+                NearbyAvatar(skyStrangerId, "Sky Walker", x = 138, y = 128, z = 65, distance = 10.0),
+                NearbyAvatar(farFriendId, "Liam Brooks", x = 178, y = 128, z = 25, distance = 50.0),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(420.dp).height(900.dp)) {
+                    RadarScreen(app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Touch targets meet >= 48dp requirement.
+        val _ = composeRule.onNodeWithTag("radar_filter_all").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("radar_filter_chat").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("radar_filter_friends").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("radar_filter_same_altitude").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("radar_sort_chip").assertHeightIsAtLeast(48.dp)
+
+        // Search filters case-insensitively and updates census header with filtered vs total count.
+        composeRule.onNodeWithTag("radar_search_input").performTextInput("liam")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_census_header").assertTextContains("1 of 3", substring = true)
+        val _ = composeRule.onNodeWithTag("radar_row_$farFriendId").assertIsDisplayed()
+        composeRule.onNodeWithTag("radar_row_$nearFriendId").assertDoesNotExist()
+        // Polar scope remains bound to unfiltered nearby data (nearest target is still Maya at 6m, not Liam at 50m).
+        val _ = composeRule.onNodeWithText("nearest 6m", substring = true).assertIsDisplayed()
+
+        // Clear search button has >= 48dp target and restores all rows.
+        val _ = composeRule.onNodeWithTag("radar_search_clear").assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_row_$nearFriendId").assertIsDisplayed()
+
+        // Chat <=20m filter excludes Liam (50m).
+        val _ = composeRule.onNodeWithTag("radar_filter_chat").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_census_header").assertTextContains("2 of 3", substring = true)
+        composeRule.onNodeWithTag("radar_row_$farFriendId").assertDoesNotExist()
+
+        // Friends filter keeps Maya and Liam, excludes Sky Walker.
+        val _ = composeRule.onNodeWithTag("radar_filter_friends").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_census_header").assertTextContains("2 of 3", substring = true)
+        composeRule.onNodeWithTag("radar_row_$skyStrangerId").assertDoesNotExist()
+
+        // Same Altitude filter excludes Sky Walker (z=65 vs self z=25).
+        val _ = composeRule.onNodeWithTag("radar_filter_same_altitude").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_census_header").assertTextContains("2 of 3", substring = true)
+        composeRule.onNodeWithTag("radar_row_$skyStrangerId").assertDoesNotExist()
+
+        // Zero-match query shows dedicated empty state with Clear filters button.
+        composeRule.onNodeWithTag("radar_search_input").performTextInput("nomatchxyz")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_filtered_empty").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("radar_clear_filters_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("radar_filtered_empty").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("radar_census_header").assertTextContains("3 avatars", substring = true)
+
+        // Switching to object mode and back resets search/filter/sort state cleanly.
+        composeRule.onNodeWithTag("radar_search_input").performTextInput("liam")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_census_header").assertTextContains("1 of 3", substring = true)
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "object")
+        composeRule.waitForIdle()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_census_header").assertTextContains("3 avatars", substring = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp")
+    fun avatarSortMenuReordersImmediatelyEvenWhenFreezeOrderIsEnabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val zedId = UUID(0L, 6001L)
+        val alphaFriendId = UUID(0L, 6002L)
+        setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(Friend(id = alphaFriendId, name = "Alpha Friend", online = true, rightsGiven = 0, rightsHas = 0)),
+        )
+        setSessionFlow(
+            app.host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(zedId, "Zed Close", x = 132, y = 128, z = 25, distance = 4.0),
+                NearbyAvatar(alphaFriendId, "Alpha Friend", x = 168, y = 128, z = 25, distance = 40.0),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(720.dp).height(840.dp)) {
+                    RadarScreen(app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Enable Freeze Order while default Distance sort puts Zed above Alpha.
+        val _ = composeRule.onNodeWithTag("radar_toggle_freeze_order").performClick()
+        composeRule.waitForIdle()
+        val zedBeforeTop = composeRule.onNodeWithTag("radar_row_$zedId").fetchSemanticsNode().boundsInRoot.top
+        val alphaBeforeTop = composeRule.onNodeWithTag("radar_row_$alphaFriendId").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Zed (4m) should appear above Alpha (40m) under Distance sort", zedBeforeTop < alphaBeforeTop)
+
+        // Switch sort to Friends first while Freeze Order is active: reorder applies immediately.
+        val _ = composeRule.onNodeWithTag("radar_sort_chip").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_sort_option_friends_first")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val zedAfterTop = composeRule.onNodeWithTag("radar_row_$zedId").fetchSemanticsNode().boundsInRoot.top
+        val alphaAfterTop = composeRule.onNodeWithTag("radar_row_$alphaFriendId").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Alpha Friend should move above Zed immediately when sort changes even while frozen", alphaAfterTop < zedAfterTop)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp")
+    fun objectModeSearchFilterChipsAndSortMenuWorkEndToEnd() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scriptedId = 801L
+        val lightId = 802L
+        setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        app.host.session.scene.putForTest(
+            SimObject(
+                localId = scriptedId,
+                fullId = UUID(0L, scriptedId),
+                pcode = PCode.PRIM,
+                position = Vec3(134f, 128f, 45f),
+                text = "Zebra Vendor",
+                updateFlags = 0x00000004L, // FLAG_SCRIPTED
+            ),
+        )
+        app.host.session.scene.putForTest(
+            SimObject(
+                localId = lightId,
+                fullId = UUID(0L, lightId),
+                pcode = PCode.PRIM,
+                position = Vec3(158f, 128f, 25f),
+                text = "Alpha Lantern",
+                light = LightParams(1f, 1f, 1f, 1f, 10f, 0.75f, 0.06f),
+            ),
+        )
+
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "object")
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(720.dp).height(840.dp)) {
+                    RadarScreen(app.host)
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("radar_object_row_$scriptedId").fetchSemanticsNode()
+                val _ = composeRule.onNodeWithTag("radar_object_row_$lightId").fetchSemanticsNode()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Scripted chip filters to Zebra Vendor only.
+        val _ = composeRule.onNodeWithTag("radar_object_filter_scripted").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("radar_object_row_$lightId").assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("radar_object_row_$scriptedId").assertIsDisplayed()
+
+        // Lights chip filters to Alpha Lantern only.
+        val _ = composeRule.onNodeWithTag("radar_object_filter_lights").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("radar_object_row_$scriptedId").assertDoesNotExist()
+                val _ = composeRule.onNodeWithTag("radar_object_row_$lightId").fetchSemanticsNode()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Return to All and sort by Altitude: Alpha Lantern (z=25, delta=0m) moves above Zebra Vendor (z=45, delta=+20m).
+        val _ = composeRule.onNodeWithTag("radar_object_filter_all").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("radar_object_row_$scriptedId").fetchSemanticsNode()
+                val _ = composeRule.onNodeWithTag("radar_object_row_$lightId").fetchSemanticsNode()
+                true
+            }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("radar_sort_chip").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_sort_option_altitude")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val lightTop = composeRule.onNodeWithTag("radar_object_row_$lightId").fetchSemanticsNode().boundsInRoot.top
+                val scriptedTop = composeRule.onNodeWithTag("radar_object_row_$scriptedId").fetchSemanticsNode().boundsInRoot.top
+                lightTop < scriptedTop
+            }.getOrDefault(false)
+        }
+    }
+
+    @Test
+    fun rlvaHideNamesAndHideLocationDisableRestrictedRadarControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val targetId = UUID(0L, 7001L)
+        setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            app.host.session,
+            "_nearby",
+            listOf(NearbyAvatar(targetId, "Secret Name", x = 132, y = 128, z = 25, distance = 4.0)),
+        )
+        app.host.session.setRlvaEnabled(true)
+        val _ = app.host.session.rlva.processCommand(UUID(0L, 9999L), "Lock", "@shownames=n,showloc=n")
+        app.host.rlvaEnabled.value = true
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.width(420.dp).height(900.dp)) {
+                        RadarScreen(app.host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("radar_search_input").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("radar_filter_same_altitude").assertIsNotEnabled()
+
+            val _ = composeRule.onNodeWithTag("radar_sort_chip").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("radar_sort_option_name").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("radar_sort_option_altitude").assertIsNotEnabled()
+        } finally {
+            app.host.session.rlva.clearAll()
+            app.host.session.setRlvaEnabled(false)
+            app.host.rlvaEnabled.value = false
+        }
     }
 }

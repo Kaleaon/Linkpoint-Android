@@ -185,6 +185,55 @@ class NoWallClockPollingGuardrailTest {
     }
 
     @Test
+    fun rejectsTightKotlinTimingHelperBenchmarkAssertions() {
+        val sample =
+            """
+            package app.linkpoint.core
+            class TightKotlinTimingBenchTest {
+                fun trailingLambdaMeasureNanoTime() {
+                    val cachedCountNs = measureNanoTime {
+                        doWork()
+                    }
+                    assertTrue("too slow", cachedCountNs < 50_000_000L)
+                }
+                fun parenthesizedMeasureTimeMillis() {
+                    val elapsedMs = measureTimeMillis({ doWork() })
+                    assertTrue(elapsedMs < 50L)
+                }
+                fun qualifiedMeasureNanoTime() {
+                    val scanNs = kotlin.system.measureNanoTime {
+                        doWork()
+                    }
+                    val scanMs = scanNs / 1_000_000.0
+                    assertTrue("scan too slow", scanMs < 50.0)
+                }
+                fun qualifiedMeasureTimeWithWholeNanos() {
+                    val elapsed = kotlin.time.measureTime {
+                        doWork()
+                    }
+                    assertTrue(elapsed.inWholeNanoseconds < 50_000_000L)
+                }
+                fun measureTimeWithWholeMillisAndDurationLiterals() {
+                    val elapsed = measureTime {
+                        doWork()
+                    }
+                    assertTrue(elapsed.inWholeMilliseconds < 50L)
+                    assertTrue(elapsed < 50.milliseconds)
+                    assertTrue(elapsed < 50_000_000.nanoseconds)
+                }
+            }
+            """.trimIndent()
+
+        val violations = WallClockPollingScanner.scanSource("TightKotlinTimingBenchTest.kt", sample)
+        assertEquals("Expected 7 tight Kotlin timing helper violations, got: $violations", 7, violations.size)
+        assertTrue(
+            violations.all {
+                it.reason.contains("Tight System.nanoTime()") && it.reason.contains("Kotlin timing helper")
+            },
+        )
+    }
+
+    @Test
     fun acceptsLegitimateTimingAssertionsBlockingSocketsAndNonPollingRepeats() {
         val sample =
             """
@@ -202,6 +251,18 @@ class NoWallClockPollingGuardrailTest {
                     val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
                     assertTrue("must fail within 1s", elapsedMs < 1_000L)
                     assertTrue("expected emissions <= 4", emissions.get() <= 4)
+                }
+                fun coarseKotlinTimingHelperAssertions() {
+                    val elapsedMs = measureTimeMillis { doRequest() }
+                    assertTrue("must complete within 1s", elapsedMs < 1_000L)
+                    assertTrue("non-timing count", emissions.get() <= 4)
+                    val elapsedNs = measureNanoTime { doRequest() }
+                    assertTrue("must complete within 1s", elapsedNs < 1_000_000_000L)
+                    val elapsed = measureTime { doRequest() }
+                    assertTrue(elapsed.inWholeMilliseconds < 1_000L)
+                    assertTrue(elapsed.inWholeNanoseconds < 1_000_000_000L)
+                    assertTrue(elapsed < 1_000.milliseconds)
+                    assertTrue(elapsed < 1.seconds)
                 }
                 fun blockingSocketReceiveLoop() {
                     val deadline = System.currentTimeMillis() + 5_000L

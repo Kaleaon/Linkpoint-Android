@@ -11,11 +11,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,6 +44,7 @@ import app.linkpoint.viewer.ui.BubbleChatPanel
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -129,15 +130,14 @@ class BubbleChatActivity : ComponentActivity() {
                         decorativeMotionAllowed = fallbackUiEffects.decorativeAnimationsEnabled,
                     ) {
                         Surface(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .systemBarsPadding()
-                                .imePadding(),
+                            modifier = Modifier.fillMaxSize(),
                             color = MaterialTheme.colorScheme.background,
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .safeAreaChromePadding()
+                                    .imePadding()
                                     .padding(24.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -196,21 +196,25 @@ class BubbleChatActivity : ComponentActivity() {
                         largeTypeEnabled = largeTypeEnabled,
                     ) {
                         Surface(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .systemBarsPadding()
-                                .imePadding(),
+                            modifier = Modifier.fillMaxSize(),
                             color = MaterialTheme.colorScheme.background,
                         ) {
-                            BubbleChatPanel(
-                                host = host,
-                                deepLink = deepLink,
-                                onOpenInFullApp = { openInMainApp(deepLink) },
-                                onActiveConversationChanged = { conversationKey ->
-                                    activeConversationKey = conversationKey
-                                    syncOpenBubbleConversation()
-                                },
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .safeAreaChromePadding()
+                                    .imePadding(),
+                            ) {
+                                BubbleChatPanel(
+                                    host = host,
+                                    deepLink = deepLink,
+                                    onOpenInFullApp = { openInMainApp(deepLink) },
+                                    onActiveConversationChanged = { conversationKey ->
+                                        activeConversationKey = conversationKey
+                                        syncOpenBubbleConversation()
+                                    },
+                                )
+                            }
                         }
                     }
                 }

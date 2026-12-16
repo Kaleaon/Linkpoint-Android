@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ConferenceChatEntry
+import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationRecord
@@ -55,6 +56,7 @@ class ForegroundAlertRouter(
     private val isGroupMuted: (UUID) -> Boolean = { false },
     private val mcpPendingApprovals: StateFlow<List<McpPendingApproval>> = MutableStateFlow(emptyList()),
     private val isMcpApprovalsEnabled: () -> Boolean = { true },
+    private val experiencePermissions: StateFlow<List<ExperiencePermissionPrompt>> = MutableStateFlow(emptyList()),
 ) {
     private val started = AtomicBoolean(false)
 
@@ -67,6 +69,7 @@ class ForegroundAlertRouter(
         observeOffers()
         observeDialogs()
         observeScriptPermissions()
+        observeExperiencePermissions()
         observePaymentNotices()
         observeGroupNotices()
         observeRadarPresence()
@@ -268,6 +271,31 @@ class ForegroundAlertRouter(
                     }
                 }
                 activePermissionKeys = currentKeys
+            }
+        }
+    }
+
+    private fun observeExperiencePermissions() {
+        val _ = scope.launch {
+            var activeExperienceIds = emptySet<UUID>()
+            var firstEmission = true
+            experiencePermissions.collect { prompts ->
+                val currentIds = prompts.mapTo(HashSet()) { it.experienceId }
+                if (firstEmission) {
+                    firstEmission = false
+                    activeExperienceIds = currentIds
+                    return@collect
+                }
+                if (prompts.isEmpty()) {
+                    activeExperienceIds = emptySet()
+                    return@collect
+                }
+                for (prompt in prompts) {
+                    if (prompt.experienceId !in activeExperienceIds) {
+                        dispatch(AlertEventClassifier.classifyExperiencePermission(prompt))
+                    }
+                }
+                activeExperienceIds = currentIds
             }
         }
     }

@@ -42,6 +42,7 @@ FIXTURE_FILES = (
     "gradle/verification-metadata.xml",
     "gradlew",
     "tools/compile_materials.sh",
+    "tools/opensim/install_libgdiplus.sh",
 )
 
 STUB_STRINGS_XML = (
@@ -469,6 +470,51 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("publish.yml (job release", result.stderr)
         self.assertIn("actions/download-artifact must specify a non-empty name", result.stderr)
+
+    def test_fails_when_publish_release_create_omits_draft_flag(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            '            gh release create "$RELEASE_TAG" \\\n'
+            '              --draft \\\n'
+        )
+        replacement = '            gh release create "$RELEASE_TAG" \\\n'
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job release)", result.stderr)
+        self.assertIn("every gh release create invocation must pass --draft", result.stderr)
+
+    def test_fails_when_publish_release_omits_draft_promotion(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = '            gh release edit "$RELEASE_TAG" --draft=false --latest="${IS_LATEST}"\n'
+        replacement = '            gh release edit "$RELEASE_TAG" --latest="${IS_LATEST}"\n'
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job release)", result.stderr)
+        self.assertIn("must promote draft release via gh release edit --draft=false", result.stderr)
+
+    def test_fails_when_publish_release_upload_omits_clobber(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = '            if gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber; then\n'
+        replacement = '            if gh release upload "$RELEASE_TAG" "${ASSETS[@]}"; then\n'
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job release)", result.stderr)
+        self.assertIn("must upload release assets via gh release upload with --clobber", result.stderr)
 
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -1163,7 +1209,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         required_checks = (
             "python3 -m unittest discover -s tools/ci",
             "python3 -m unittest discover -s tools/opensim",
-            ":app:compileDebugAndroidTestKotlin",
         )
         for rel_path in (".githooks/pre-commit", "AGENTS.md"):
             for check in required_checks:
@@ -1208,6 +1253,72 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(":app:testNativeTexcomp", content)
                 target_path.write_text(
                     content.replace(":app:testNativeTexcomp", "REMOVED_TASK"),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_native_j2k_task(self) -> None:
+        cases = (
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                '.githooks/pre-commit: missing required CI task ":app:testNativeJ2k"',
+            ),
+            (
+                "AGENTS.md",
+                (),
+                'AGENTS.md: missing required CI task ":app:testNativeJ2k"',
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                (".github",),
+                'reusable-verify.yml: expected active CI task ":app:testNativeJ2k" not found in workflow steps',
+            ),
+        )
+        for rel_path, writable_dirs, expected_error in cases:
+            with self.subTest(file=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                self.assertIn(":app:testNativeJ2k", content)
+                target_path.write_text(
+                    content.replace(":app:testNativeJ2k", "REMOVED_TASK"),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_android_test_compile_task(self) -> None:
+        cases = (
+            (
+                ".githooks/pre-commit",
+                (".githooks",),
+                '.githooks/pre-commit: missing required CI task ":app:compileDebugAndroidTestKotlin"',
+            ),
+            (
+                "AGENTS.md",
+                (),
+                'AGENTS.md: missing required CI task ":app:compileDebugAndroidTestKotlin"',
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                (".github",),
+                'reusable-verify.yml: expected active CI task ":app:compileDebugAndroidTestKotlin" not found in workflow steps',
+            ),
+        )
+        for rel_path, writable_dirs, expected_error in cases:
+            with self.subTest(file=rel_path):
+                fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                self.assertIn(":app:compileDebugAndroidTestKotlin", content)
+                target_path.write_text(
+                    content.replace(":app:compileDebugAndroidTestKotlin", "REMOVED_TASK"),
                     encoding="utf-8",
                 )
 
@@ -1289,6 +1400,92 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("app/proguard-rules.pro:", result.stderr)
         self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
 
+    def test_no_r8_guardrail_rejects_multiline_settings_and_consumer_proguard_rules(self) -> None:
+        cases = (
+            ("isMinifyEnabled =\n                true", "isMinifyEnabled = true"),
+            ("isMinifyEnabled\n                = true", "isMinifyEnabled = true"),
+            ("isShrinkResources =\n                /* comment */\n                true", "isShrinkResources = true"),
+            ("setMinifyEnabled(\n                true\n            )", "isMinifyEnabled = true"),
+            ('consumerProguardFiles("consumer-rules.txt")', "proguardFiles"),
+            ('consumerProguardFile("consumer-single.txt")', "proguardFiles"),
+        )
+        for snippet, expected_fragment in cases:
+            with self.subTest(snippet=snippet):
+                fixture = self._create_repo_fixture()
+                gradle_path = fixture / "app/build.gradle.kts"
+                content = gradle_path.read_text(encoding="utf-8")
+                target = "            isMinifyEnabled = false\n"
+                self.assertIn(target, content)
+                expected_line_no = content[: content.index(target)].count("\n") + 2
+                gradle_path.write_text(
+                    content.replace(target, f"{target}            {snippet}\n", 1),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"app/build.gradle.kts:{expected_line_no}:", result.stderr)
+                self.assertIn(expected_fragment, result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+    def test_no_r8_guardrail_handles_nested_kotlin_block_comments_and_strings(self) -> None:
+        fixture = self._create_repo_fixture()
+        gradle_path = fixture / "app/build.gradle.kts"
+        content = gradle_path.read_text(encoding="utf-8")
+        probe = (
+            "\n/* Outer comment\n"
+            "   /* Nested Kotlin block comment */\n"
+            "   Still commented: isMinifyEnabled = true\n"
+            '   consumerProguardFiles("rules.txt")\n'
+            "*/\n"
+            'val escapedProbe = "escaped \\" /* not a comment"\n'
+            'val rawProbe = """/* not a comment // also not */"""\n'
+            "/* Unclosed block comment at EOF with isShrinkResources = true\n"
+        )
+        gradle_path.write_text(content + probe, encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected nested block comments and string literals to pass.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("no-R8 policy verified", result.stdout)
+
+        # Verify /* inside string literals does not swallow a real violation after the string.
+        violation_probe = (
+            '\nval escapedProbe = "escaped \\" /* not a comment"\n'
+            'val rawProbe = """/* not a comment """\n'
+            "isMinifyEnabled = true\n"
+        )
+        gradle_path.write_text(content + violation_probe, encoding="utf-8")
+        result_violation = self._run_guardrails(fixture)
+        self.assertNotEqual(result_violation.returncode, 0)
+        self.assertIn("isMinifyEnabled = true", result_violation.stderr)
+
+    def test_no_r8_guardrail_rejects_gitignored_pro_files_in_git_checkout(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=FIXTURE_DIRS)
+        subprocess.run(["git", "init"], cwd=fixture, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "add", "-A"], cwd=fixture, check=True, capture_output=True, text=True)
+
+        (fixture / ".gitignore").write_text("*.pro\n", encoding="utf-8")
+        pro_path = fixture / "app/local-ignored.pro"
+        pro_path.write_text("-keep class app.linkpoint.** { *; }\n", encoding="utf-8")
+
+        ignore_check = subprocess.run(
+            ["git", "check-ignore", "app/local-ignored.pro"],
+            cwd=fixture,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(ignore_check.returncode, 0, msg="Expected app/local-ignored.pro to be gitignored")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("app/local-ignored.pro:", result.stderr)
+        self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
     def test_no_r8_guardrail_rejects_r8_audit_and_minified_debug_in_workflows(self) -> None:
         cases = (
             (
@@ -1314,6 +1511,63 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"{rel_wf}:", result.stderr)
                 self.assertIn(expected_fragment, result.stderr)
                 self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+    def test_fails_when_install_libgdiplus_script_is_not_executable(self) -> None:
+        fixture = self._create_repo_fixture()
+        script_path = fixture / "tools/opensim/install_libgdiplus.sh"
+        script_path.chmod(script_path.stat().st_mode & ~(stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("'tools/opensim/install_libgdiplus.sh' is not executable on disk", result.stderr)
+
+    def test_fails_when_workflow_invokes_bare_apt_get(self) -> None:
+        cases = (
+            (
+                ".github/workflows/opensim-live.yml",
+                "        run: ./tools/opensim/install_libgdiplus.sh\n",
+                "        run: |\n          sudo apt-get update\n          sudo apt-get install -y libgdiplus\n",
+                "opensim-live.yml",
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                "      - name: Verify repository guardrails\n",
+                "      - name: Bad apt step\n        run: apt-get install -y curl\n      - name: Verify repository guardrails\n",
+                "reusable-verify.yml",
+            ),
+        )
+        for rel_wf, target, replacement, wf_label in cases:
+            with self.subTest(workflow=rel_wf):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / rel_wf
+                content = wf_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(wf_label, result.stderr)
+                self.assertIn("bare apt-get invocation is forbidden in workflows", result.stderr)
+
+    def test_passes_when_workflow_comment_mentions_apt_get(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        wf_path = fixture / ".github/workflows/opensim-live.yml"
+        content = wf_path.read_text(encoding="utf-8")
+        target = "        run: ./tools/opensim/install_libgdiplus.sh\n"
+        replacement = (
+            "        run: |\n"
+            "          # Use helper instead of bare apt-get install\n"
+            "          ./tools/opensim/install_libgdiplus.sh\n"
+        )
+        self.assertIn(target, content)
+        wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0 when apt-get appears only in a shell comment.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
 
 
 class _SynchronizedTestResult:

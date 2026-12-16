@@ -111,7 +111,7 @@ object StreamUrlResolver {
             if (host.startsWith("[") && !host.endsWith("]")) return IpLiteralParseResult.Invalid
             val inner = host.removePrefix("[").removeSuffix("]")
             if (inner.isEmpty() || inner.contains('%')) return IpLiteralParseResult.Invalid
-            val bytes = parseIpv6Bytes(inner) ?: return IpLiteralParseResult.Invalid
+            val bytes = EndpointPolicy.parseIpv6LiteralBytes(inner) ?: return IpLiteralParseResult.Invalid
             val addr = runCatching { InetAddress.getByAddress(bytes) }.getOrNull()
                 ?: return IpLiteralParseResult.Invalid
             return IpLiteralParseResult.Valid(addr)
@@ -190,69 +190,6 @@ object StreamUrlResolver {
             ((packed ushr 8) and 0xFFL).toByte(),
             (packed and 0xFFL).toByte(),
         )
-    }
-
-    private fun parseIpv6Bytes(input: String): ByteArray? {
-        val doubleColonIdx = input.indexOf("::")
-        if (doubleColonIdx >= 0 && input.indexOf("::", doubleColonIdx + 2) >= 0) {
-            return null
-        }
-
-        val leftPart = if (doubleColonIdx >= 0) input.substring(0, doubleColonIdx) else input
-        val rightPart = if (doubleColonIdx >= 0) input.substring(doubleColonIdx + 2) else ""
-
-        if (leftPart.startsWith(":") || leftPart.endsWith(":")) return null
-        if (rightPart.startsWith(":") || rightPart.endsWith(":")) return null
-
-        val leftTokens = if (leftPart.isEmpty()) emptyList() else leftPart.split(':')
-        val rightTokens = if (rightPart.isEmpty()) emptyList() else rightPart.split(':')
-
-        val leftWords = parseIpv6Tokens(leftTokens, allowTrailingIpv4 = doubleColonIdx < 0) ?: return null
-        val rightWords = parseIpv6Tokens(rightTokens, allowTrailingIpv4 = doubleColonIdx >= 0) ?: return null
-
-        val totalWords = leftWords.size + rightWords.size
-        if (doubleColonIdx < 0) {
-            if (totalWords != 8) return null
-        } else {
-            if (totalWords >= 8) return null
-        }
-
-        val out = ByteArray(16)
-        var pos = 0
-        for (w in leftWords) {
-            out[pos++] = ((w ushr 8) and 0xFF).toByte()
-            out[pos++] = (w and 0xFF).toByte()
-        }
-        val missingWords = 8 - totalWords
-        pos += missingWords * 2
-        for (w in rightWords) {
-            out[pos++] = ((w ushr 8) and 0xFF).toByte()
-            out[pos++] = (w and 0xFF).toByte()
-        }
-        return out
-    }
-
-    private fun parseIpv6Tokens(tokens: List<String>, allowTrailingIpv4: Boolean): List<Int>? {
-        val words = ArrayList<Int>(tokens.size + 1)
-        for (i in tokens.indices) {
-            val token = tokens[i]
-            if (token.isEmpty()) return null
-            if (token.contains('.')) {
-                if (!allowTrailingIpv4 || i != tokens.lastIndex) return null
-                val parts = token.split('.')
-                if (parts.size != 4 || parts.any { it.isEmpty() || !it.all(Char::isDigit) }) return null
-                val v4 = parseIpv4Bytes(parts) ?: return null
-                val hi = ((v4[0].toInt() and 0xFF) shl 8) or (v4[1].toInt() and 0xFF)
-                val lo = ((v4[2].toInt() and 0xFF) shl 8) or (v4[3].toInt() and 0xFF)
-                words.add(hi)
-                words.add(lo)
-            } else {
-                if (token.length > 4 || !token.all { it.isHexDigit() }) return null
-                val value = token.toIntOrNull(16) ?: return null
-                words.add(value)
-            }
-        }
-        return words
     }
 
     private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'

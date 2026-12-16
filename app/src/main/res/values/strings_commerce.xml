@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="commerce_asset_upload_preview_c_convert_dae_gltf_2_0">Convert .dae → glTF 2.0</string>
     <string name="commerce_asset_upload_preview_c_converting_collada_xml_geometries_normal">Converting Collada XML geometries, normals, UVs, and materials to binary glTF 2.0 (.glb)…</string>
     <string name="commerce_asset_upload_preview_c_mesh_ready_tris">Mesh ready (%1$s tris)</string>
@@ -70,6 +70,13 @@
     <string name="commerce_grid_search_search">Search %1$s</string>
     <string name="commerce_grid_search_show_on_map">Show on Map</string>
     <string name="commerce_grid_search_teleport">Teleport</string>
+    <string name="commerce_guardrail_ack_label">I have reviewed this warning and want to continue</string>
+    <string name="commerce_guardrail_daily_cap_exceeded" tools:ignore="PluralsCandidate">This payment brings today\'s spend to L$ %1$d, exceeding your L$ %2$d daily limit.</string>
+    <string name="commerce_guardrail_duplicate_detected">Possible duplicate payment: you already sent L$ %1$d to %2$s at %3$s.</string>
+    <string name="commerce_guardrail_hard_block_hint">Raise or relax your spend limit in Transactions to send this payment.</string>
+    <string name="commerce_guardrail_hard_block_title">Blocked by Spend Guardrail</string>
+    <string name="commerce_guardrail_single_limit_exceeded" tools:ignore="PluralsCandidate">This payment (L$ %1$d) meets or exceeds your L$ %2$d single-payment threshold.</string>
+    <string name="commerce_guardrail_warning_title">Spend Guardrail Warning</string>
     <string name="commerce_inventory_properties_discard_body">Your property changes for \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_inventory_properties_discard_title">Discard unsaved changes?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$s bytes UTF-8</string>
@@ -138,6 +145,8 @@
     <string name="commerce_object_buy_remaining_label">"Remaining: "</string>
     <string name="commerce_object_buy_sale_type">"Sale type: %1$s · "</string>
     <string name="commerce_object_buy_your_balance_label">"Your balance: "</string>
+    <string name="commerce_spend_today_summary">Today\'s spend: L$ %1$d</string>
+    <string name="commerce_spend_today_with_cap">Today\'s spend: L$ %1$d / L$ %2$d</string>
     <string name="commerce_upload_animation_priority_range">Animation Priority (0–6)</string>
     <string name="commerce_upload_balance_pill">Balance: %1$s</string>
     <string name="commerce_upload_land_impact_breakdown">Land Impact: %1$s  ·  Download %2$s · Physics %3$s · Server %4$s</string>
@@ -145,6 +154,35 @@
     <string name="commerce_upload_quoted_fee_remaining">Quoted Fee: %1$s  →  Remaining: %2$s</string>
     <string name="commerce_upload_refresh_balance">Refresh Balance</string>
     <string name="commerce_upload_server_fee_quote">SERVER FEE QUOTE</string>
+    <string name="transactions_7d_outflow">7-Day Outflow</string>
+    <string name="transactions_clear_history">Clear History</string>
+    <string name="transactions_clear_history_confirm">Clear</string>
+    <string name="transactions_clear_history_done">Local L$ ledger cleared.</string>
+    <string name="transactions_clear_history_message">This permanently deletes stored local L$ receipts for the active account on this device.</string>
+    <string name="transactions_clear_history_title">Clear L$ Ledger History?</string>
+    <string name="transactions_daily_budget_over" tools:ignore="PluralsCandidate">Daily limit reached (+L$ %1$d over)</string>
+    <string name="transactions_daily_budget_progress" tools:ignore="PluralsCandidate">L$ %1$d / L$ %2$d today</string>
+    <string name="transactions_daily_budget_title">Daily L$ Budget</string>
+    <string name="transactions_export_csv">Export CSV</string>
+    <string name="transactions_export_csv_failed">CSV export failed: %1$s</string>
+    <string name="transactions_export_csv_success" tools:ignore="PluralsCandidate">Exported %1$d transactions to CSV.</string>
+    <string name="transactions_guardrails_button">Spend Guardrails</string>
+    <string name="transactions_guardrails_daily_cap_label">Daily spend cap (L$, 0 = off)</string>
+    <string name="transactions_guardrails_duplicate_window_label">Duplicate-payment alert window (seconds, 0 = off)</string>
+    <string name="transactions_guardrails_mode_hard">Hard Block</string>
+    <string name="transactions_guardrails_mode_label">Limit Enforcement</string>
+    <string name="transactions_guardrails_mode_soft">Soft Warning</string>
+    <string name="transactions_guardrails_save">Save</string>
+    <string name="transactions_guardrails_saved">Spend guardrails saved.</string>
+    <string name="transactions_guardrails_single_limit_label">Single-payment warning threshold (L$, 0 = off)</string>
+    <string name="transactions_guardrails_title">L$ Spend Guardrails</string>
+    <string name="transactions_today_outflow">Today Outflow</string>
+    <string name="transactions_top_recipients_title">Top Recipients</string>
+    <string name="transactions_window_30d">30 Days</string>
+    <string name="transactions_window_7d">7 Days</string>
+    <string name="transactions_window_all">All</string>
+    <string name="transactions_window_session">Session</string>
+    <string name="transactions_window_today">Today</string>
     <string name="upload_choose_file">Choose %1$s File…</string>
     <string name="upload_folder_current">Current Folder</string>
     <string name="upload_folder_default">Default (%1$s)</string>

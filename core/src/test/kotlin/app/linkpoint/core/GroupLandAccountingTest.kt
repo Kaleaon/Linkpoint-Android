@@ -6,6 +6,8 @@ import app.linkpoint.core.model.GroupAccountDetails
 import app.linkpoint.core.model.GroupAccountSummary
 import app.linkpoint.core.model.GroupAccountTransaction
 import app.linkpoint.core.model.GroupAccountTransactions
+import app.linkpoint.core.model.GroupAccountingSubView
+import app.linkpoint.core.model.GroupContributionResult
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.GroupPowers
@@ -419,8 +421,9 @@ class GroupLandAccountingTest {
         var profileRefreshCount = 0
         val errors = mutableListOf<String>()
 
+        var connected = true
         val controller = GroupLandAccountingController(
-            requireConnected = {},
+            requireConnected = { check(connected) { "Not connected to Second Life" } },
             agentId = { agentId },
             sessionId = { sessionId },
             hasGroupPower = { _, _ -> false },
@@ -431,12 +434,20 @@ class GroupLandAccountingTest {
             onErrorNotice = { errors += it },
         )
 
-        assertFalse(controller.setGroupContribution(groupId, -64))
+        assertEquals(GroupContributionResult.InvalidAmount, controller.setGroupContribution(groupId, -64))
         assertTrue(sent.isEmpty())
         assertEquals(0, agentDataRefreshCount)
         assertEquals(1, errors.size)
 
-        assertTrue(controller.setGroupContribution(groupId, 2048))
+        connected = false
+        assertEquals(GroupContributionResult.NotConnected, controller.setGroupContribution(groupId, 2048))
+        assertTrue(sent.isEmpty())
+        assertEquals(0, agentDataRefreshCount)
+        assertEquals(0, profileRefreshCount)
+        assertEquals(2, errors.size)
+
+        connected = true
+        assertEquals(GroupContributionResult.Submitted, controller.setGroupContribution(groupId, 2048))
         assertEquals(1, sent.size)
         assertEquals(Msg.SetGroupContribution, sent.single().id)
         assertEquals(1, agentDataRefreshCount)
@@ -600,7 +611,191 @@ class GroupLandAccountingTest {
                 val state = map[groupId]
                 state != null && !state.loadingSummary
             }[groupId]!!
-            assertEquals(GroupLandAccountingController.TIMEOUT_ERROR_MESSAGE, accountingAfterTimeout.error)
+            assertEquals(GroupLandAccountingController.TIMEOUT_ERROR_MESSAGE, accountingAfterTimeout.summaryError)
+            assertNull(accountingAfterTimeout.detailsError)
+            assertNull(accountingAfterTimeout.transactionsError)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun controllerChangingIntervalClearsAllThreeAccountingSnapshots() {
+        val controller = GroupLandAccountingController(
+            requireConnected = {},
+            agentId = { agentId },
+            sessionId = { sessionId },
+            hasGroupPower = { _, _ -> true },
+            sendPacket = {},
+            requestAgentDataUpdate = {},
+            requestGroupProfile = {},
+            onSystemMessage = {},
+            onErrorNotice = {},
+        )
+
+        fun populateAllSnapshots(intervalDays: Int, interval: Int) {
+            val sumReq = controller.requestAccountSummary(groupId, intervalDays = intervalDays, currentInterval = interval)!!
+            controller.onGroupAccountSummaryReply(
+                Incoming.GroupAccountSummaryReply(
+                    GroupAccountSummary(
+                        groupId = groupId,
+                        requestId = sumReq,
+                        intervalDays = intervalDays,
+                        currentInterval = interval,
+                        startDate = "Week $interval",
+                        balance = 5000,
+                        totalCredits = 1000,
+                        totalDebits = 200,
+                    ),
+                ),
+            )
+            val detReq = controller.requestAccountDetails(groupId, intervalDays = intervalDays, currentInterval = interval)!!
+            controller.onGroupAccountDetailsReply(
+                Incoming.GroupAccountDetailsReply(
+                    GroupAccountDetails(
+                        groupId = groupId,
+                        requestId = detReq,
+                        intervalDays = intervalDays,
+                        currentInterval = interval,
+                        startDate = "Week $interval",
+                        items = listOf(GroupAccountDetailEntry("Land Tax", -50)),
+                    ),
+                ),
+            )
+            val txReq = controller.requestAccountTransactions(groupId, intervalDays = intervalDays, currentInterval = interval)!!
+            controller.onGroupAccountTransactionsReply(
+                Incoming.GroupAccountTransactionsReply(
+                    GroupAccountTransactions(
+                        groupId = groupId,
+                        requestId = txReq,
+                        intervalDays = intervalDays,
+                        currentInterval = interval,
+                        startDate = "Week $interval",
+                        items = listOf(GroupAccountTransaction("10:00", "Alice", 5008, "Banner", 100)),
+                    ),
+                ),
+            )
+            val populated = controller.groupAccounting.value[groupId]!!
+            assertNotNull(populated.summary)
+            assertNotNull(populated.details)
+            assertNotNull(populated.transactions)
+        }
+
+        // Changing currentInterval via requestAccountSummary clears all three snapshots
+        populateAllSnapshots(intervalDays = 7, interval = 0)
+        val _ = controller.requestAccountSummary(groupId, intervalDays = 7, currentInterval = 1)
+        val afterSummaryPeriodChange = controller.groupAccounting.value[groupId]!!
+        assertEquals(1, afterSummaryPeriodChange.currentInterval)
+        assertNull(afterSummaryPeriodChange.summary)
+        assertNull(afterSummaryPeriodChange.details)
+        assertNull(afterSummaryPeriodChange.transactions)
+        assertTrue(afterSummaryPeriodChange.loadingSummary)
+
+        // Changing currentInterval via requestAccountDetails clears all three snapshots
+        populateAllSnapshots(intervalDays = 7, interval = 1)
+        val _ = controller.requestAccountDetails(groupId, intervalDays = 7, currentInterval = 2)
+        val afterDetailsPeriodChange = controller.groupAccounting.value[groupId]!!
+        assertEquals(2, afterDetailsPeriodChange.currentInterval)
+        assertNull(afterDetailsPeriodChange.summary)
+        assertNull(afterDetailsPeriodChange.details)
+        assertNull(afterDetailsPeriodChange.transactions)
+        assertTrue(afterDetailsPeriodChange.loadingDetails)
+
+        // Changing currentInterval via requestAccountTransactions clears all three snapshots
+        populateAllSnapshots(intervalDays = 7, interval = 2)
+        val _ = controller.requestAccountTransactions(groupId, intervalDays = 7, currentInterval = 3)
+        val afterTxPeriodChange = controller.groupAccounting.value[groupId]!!
+        assertEquals(3, afterTxPeriodChange.currentInterval)
+        assertNull(afterTxPeriodChange.summary)
+        assertNull(afterTxPeriodChange.details)
+        assertNull(afterTxPeriodChange.transactions)
+        assertTrue(afterTxPeriodChange.loadingTransactions)
+
+        // Changing intervalDays also clears all three snapshots
+        populateAllSnapshots(intervalDays = 7, interval = 3)
+        val _ = controller.requestAccountSummary(groupId, intervalDays = 14, currentInterval = 3)
+        val afterIntervalDaysChange = controller.groupAccounting.value[groupId]!!
+        assertEquals(14, afterIntervalDaysChange.intervalDays)
+        assertNull(afterIntervalDaysChange.summary)
+        assertNull(afterIntervalDaysChange.details)
+        assertNull(afterIntervalDaysChange.transactions)
+    }
+
+    @Test
+    fun controllerIsolatesPerSubTabTimeoutAndOfflineErrors() = runBlocking {
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val controller = GroupLandAccountingController(
+                requireConnected = {},
+                agentId = { agentId },
+                sessionId = { sessionId },
+                hasGroupPower = { _, _ -> true },
+                sendPacket = {},
+                requestAgentDataUpdate = {},
+                requestGroupProfile = {},
+                onSystemMessage = {},
+                onErrorNotice = {},
+                scope = testScope,
+                requestTimeoutMs = 25L,
+            )
+
+            // Timeout on details must not affect planning or sales error slots
+            val _ = controller.requestAccountDetails(groupId, intervalDays = 7, currentInterval = 0)
+            val afterDetailsTimeout = controller.groupAccounting.first { map ->
+                val state = map[groupId]
+                state != null && !state.loadingDetails && state.detailsError != null
+            }[groupId]!!
+            assertEquals(GroupLandAccountingController.TIMEOUT_ERROR_MESSAGE, afterDetailsTimeout.detailsError)
+            assertNull(afterDetailsTimeout.summaryError)
+            assertNull(afterDetailsTimeout.transactionsError)
+
+            // Offline error recorded on sales must not overwrite detailsError
+            controller.recordAccountingError(
+                groupId = groupId,
+                subView = GroupAccountingSubView.SALES,
+                message = "Not connected to simulator",
+                currentInterval = 0,
+            )
+            val afterSalesOffline = controller.groupAccounting.value[groupId]!!
+            assertEquals(GroupLandAccountingController.TIMEOUT_ERROR_MESSAGE, afterSalesOffline.detailsError)
+            assertEquals("Not connected to simulator", afterSalesOffline.transactionsError)
+            assertNull(afterSalesOffline.summaryError)
+
+            // Successful summary request + reply for the same interval must not clear detailsError or transactionsError
+            val sumReq = controller.requestAccountSummary(groupId, intervalDays = 7, currentInterval = 0)!!
+            controller.onGroupAccountSummaryReply(
+                Incoming.GroupAccountSummaryReply(
+                    GroupAccountSummary(
+                        groupId = groupId,
+                        requestId = sumReq,
+                        intervalDays = 7,
+                        currentInterval = 0,
+                        startDate = "2026-12-08",
+                        balance = 2500,
+                        totalCredits = 500,
+                        totalDebits = 100,
+                    ),
+                ),
+            )
+            val afterSummaryReply = controller.groupAccounting.value[groupId]!!
+            assertNotNull(afterSummaryReply.summary)
+            assertNull(afterSummaryReply.summaryError)
+            assertEquals(GroupLandAccountingController.TIMEOUT_ERROR_MESSAGE, afterSummaryReply.detailsError)
+            assertEquals("Not connected to simulator", afterSummaryReply.transactionsError)
+
+            // Offline error recorded on a different interval clears stale snapshots and isolates the error
+            controller.recordAccountingError(
+                groupId = groupId,
+                subView = GroupAccountingSubView.PLANNING,
+                message = "Offline for prior week",
+                currentInterval = 1,
+            )
+            val afterOfflinePeriodChange = controller.groupAccounting.value[groupId]!!
+            assertEquals(1, afterOfflinePeriodChange.currentInterval)
+            assertNull(afterOfflinePeriodChange.summary)
+            assertEquals("Offline for prior week", afterOfflinePeriodChange.summaryError)
+            assertNull(afterOfflinePeriodChange.detailsError)
+            assertNull(afterOfflinePeriodChange.transactionsError)
         } finally {
             testScope.cancel()
         }
