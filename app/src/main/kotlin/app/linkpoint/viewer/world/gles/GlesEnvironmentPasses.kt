@@ -12,6 +12,7 @@ import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.starAlpha
 import app.linkpoint.core.model.TerrainInfo
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -19,14 +20,19 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.HudExtents
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPrimPlacement
+import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleSprite
+import app.linkpoint.core.scene.ResolvedAlphaKind
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureAnimParams
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.blurHappySize
@@ -1676,6 +1682,7 @@ internal class GlesHudPass(
     lodFactorProvider: () -> Float = { 2f },
     geometrySignature: (SimObject) -> Int = { it.params.hashCode() },
     private val uploadFacesOverride: ((SimObject, Int) -> List<GlesMeshBuffer>?)? = null,
+    private val materialFetcher: MaterialFetcher? = null,
 ) {
     private data class HudMember(
         val obj: SimObject,
@@ -1713,6 +1720,23 @@ internal class GlesHudPass(
         Matrix.orthoM(orthoProj, 0, -aspect, aspect, -1f, 1f, -10f, 10f)
     }
 
+    private fun resolvePbr(
+        obj: SimObject,
+        faceIndex: Int,
+        requestFetch: Boolean,
+    ): ResolvedPbr? {
+        val matId = obj.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val matOverride = session.scene.overridesFor(obj.localId)?.get(faceIndex)
+        if (matId == null && matOverride == null) return null
+        val fetched = if (matId != null) {
+            if (requestFetch) materialFetcher?.request(matId)
+            materialFetcher?.peek(matId)
+        } else {
+            null
+        }
+        return ResolvedPbr.resolve(fetched, matOverride)
+    }
+
     /** Record all texture UUIDs currently bound to displayed HUD prim faces. */
     fun collectActiveTextures(out: MutableSet<UUID>) {
         for (slot in slots.values) {
@@ -1722,7 +1746,8 @@ internal class GlesHudPass(
                     val buf = m.faces[i]
                     val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
                     val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
-                    GlesHudDrawPlanner.preloadTextureId(app, mediaId)?.let { out += it }
+                    val pbr = resolvePbr(liveObj, buf.faceIndex, requestFetch = false)
+                    GlesHudDrawPlanner.preloadTextureId(app, mediaId, pbr)?.let { out += it }
                 }
             }
         }
@@ -1788,7 +1813,8 @@ internal class GlesHudPass(
                     val buf = m.faces[i]
                     val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
                     val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
-                    val texId = GlesHudDrawPlanner.preloadTextureId(app, mediaId) ?: continue
+                    val pbr = resolvePbr(liveObj, buf.faceIndex, requestFetch = true)
+                    val texId = GlesHudDrawPlanner.preloadTextureId(app, mediaId, pbr) ?: continue
                     if (!textures.isResidentFull(texId)) {
                         textures.enqueuePriority(
                             id = texId,
@@ -1834,6 +1860,7 @@ internal class GlesHudPass(
                     val buf = m.faces[i]
                     val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
                     val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                    val pbr = resolvePbr(liveObj, buf.faceIndex, requestFetch = true)
                     candidates += GlesHudFaceCandidate(
                         orderIndex = orderIndex,
                         viewZ = viewZ,
@@ -1843,6 +1870,7 @@ internal class GlesHudPass(
                         faceIndex = buf.faceIndex,
                         textureAnim = liveObj.textureAnim,
                         mediaTextureId = mediaId,
+                        pbr = pbr,
                     )
                 }
             }
@@ -1888,6 +1916,20 @@ internal class GlesHudPass(
                 )
                 GLES20.glUniform2f(program.uniform("uUvRot"), cos(cmd.rotation), sin(cmd.rotation))
                 GLES20.glUniform1f(program.uniform("uAlphaCutoff"), cmd.alphaCutoff)
+                val khr = cmd.khrBase
+                GLES20.glUniform4f(
+                    program.uniform("uKhrBaseXform"),
+                    khr?.offsetU ?: 0f,
+                    khr?.offsetV ?: 0f,
+                    khr?.scaleU ?: 1f,
+                    khr?.scaleV ?: 1f,
+                )
+                val khrRot = khr?.rotation ?: 0f
+                GLES20.glUniform2f(
+                    program.uniform("uKhrBaseRot"),
+                    if (khrRot != 0f) cos(khrRot) else 1f,
+                    if (khrRot != 0f) sin(khrRot) else 0f,
+                )
                 GlesGeometryBuilder.drawMesh(program, cmd.mesh)
             },
         )
@@ -2103,6 +2145,7 @@ internal data class GlesHudFaceCandidate<T>(
     val faceIndex: Int = 0,
     val textureAnim: TextureAnimParams? = null,
     val mediaTextureId: UUID? = null,
+    val pbr: ResolvedPbr? = null,
 )
 
 internal data class GlesHudDrawCommand<T>(
@@ -2122,6 +2165,7 @@ internal data class GlesHudDrawCommand<T>(
     val rotation: Float,
     val alphaCutoff: Float,
     val textureFlipY: Boolean = false,
+    val khrBase: TextureTransform? = null,
 )
 
 internal data class GlesHudDrawPlan<T>(
@@ -2155,11 +2199,15 @@ internal object GlesHudDrawPlanner {
     private val DEFAULT_WHITE = floatArrayOf(1f, 1f, 1f, 1f)
     private val DEFAULT_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, DEFAULT_WHITE, 1f, 1f, 0f)
 
-    /** Returns the texture UUID to pre-upload for [app] / [mediaTextureId], skipping unset and invisible sentinel textures. */
-    fun preloadTextureId(app: FaceAppearance?, mediaTextureId: UUID? = null): UUID? {
+    /** Returns the texture UUID to pre-upload for [app] / [mediaTextureId] / [pbr], skipping unset and invisible sentinel textures. */
+    fun preloadTextureId(
+        app: FaceAppearance?,
+        mediaTextureId: UUID? = null,
+        pbr: ResolvedPbr? = null,
+    ): UUID? {
         val rawTexId = if (app?.hasTexture == true) app.textureId else null
         val sanitizedMediaId = mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
-        val texId = effectiveBaseColorTexture(null, rawTexId, sanitizedMediaId) ?: return null
+        val texId = effectiveBaseColorTexture(pbr, rawTexId, sanitizedMediaId) ?: return null
         return if (AvatarTextureSlots.isInvisibleTexture(texId)) null else texId
     }
 
@@ -2184,38 +2232,54 @@ internal object GlesHudDrawPlanner {
             } else {
                 baseApp
             }
+            val pbr = candidate.pbr
             val c = app?.color ?: DEFAULT_WHITE
-            if (c[3] < 0.01f) continue
+            val baseFactor = pbr?.baseColor
+            val r = c[0] * (baseFactor?.getOrElse(0) { 1f } ?: 1f)
+            val g = c[1] * (baseFactor?.getOrElse(1) { 1f } ?: 1f)
+            val b = c[2] * (baseFactor?.getOrElse(2) { 1f } ?: 1f)
+            val effectiveAlpha = (c[3] * (baseFactor?.getOrElse(3) { 1f } ?: 1f)).coerceIn(0f, 1f)
+            if (pbr?.alphaMode != AlphaMode.OPAQUE && effectiveAlpha < 0.01f) continue
             val rawTexId = if (app?.hasTexture == true) app.textureId else null
             val sanitizedMediaId = candidate.mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
-            val texId = effectiveBaseColorTexture(null, rawTexId, sanitizedMediaId)
+            val texId = effectiveBaseColorTexture(pbr, rawTexId, sanitizedMediaId)
             if (AvatarTextureSlots.isInvisibleTexture(texId)) continue
             val tex = texId?.let(resolveTexture)
-            if (tex?.isFullyTransparent == true) continue
+            if (pbr?.alphaMode != AlphaMode.OPAQUE && tex?.isFullyTransparent == true) continue
             val resolvedAlpha = AlphaResolver.resolve(
                 hud = true,
                 isInvisibleTexture = false,
-                faceAlpha = c[3],
+                faceAlpha = effectiveAlpha,
                 textureHasAlpha = tex?.hasAlpha == true,
-                textureFullyTransparent = false,
+                textureFullyTransparent = tex?.isFullyTransparent == true,
+                pbrAlphaMode = pbr?.alphaMode,
+                pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
             )
+            val khrBase = pbr?.textures?.get(TextureSlot.BASE_COLOR)
+                ?.let { pbr.transforms[TextureSlot.BASE_COLOR] }
+            val alphaCutoff = when (resolvedAlpha.kind) {
+                ResolvedAlphaKind.BLEND -> 0.01f
+                ResolvedAlphaKind.MASK -> resolvedAlpha.alphaCutoff
+                ResolvedAlphaKind.OPAQUE, ResolvedAlphaKind.HIDDEN -> 0f
+            }
             val cmd = GlesHudDrawCommand(
                 orderIndex = candidate.orderIndex,
                 viewZ = candidate.viewZ,
                 modelMatrix = candidate.modelMatrix,
                 mesh = candidate.mesh,
                 glTextureId = tex?.glId ?: whiteTextureId,
-                r = c[0],
-                g = c[1],
-                b = c[2],
-                a = c[3],
+                r = r,
+                g = g,
+                b = b,
+                a = if (resolvedAlpha.isOpaque) 1f else effectiveAlpha,
                 repeatU = app?.repeatU ?: 1f,
                 repeatV = app?.repeatV ?: 1f,
                 offsetU = app?.offsetU ?: 0f,
                 offsetV = app?.offsetV ?: 0f,
                 rotation = app?.rotation ?: 0f,
-                alphaCutoff = if (resolvedAlpha.isBlended) 0.01f else 0f,
+                alphaCutoff = alphaCutoff,
                 textureFlipY = tex?.isTopDown == true,
+                khrBase = khrBase,
             )
             if (resolvedAlpha.isBlended) {
                 blended += cmd

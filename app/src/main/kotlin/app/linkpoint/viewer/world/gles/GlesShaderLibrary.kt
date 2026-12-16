@@ -416,7 +416,18 @@ object GlesShaderCatalog {
         }
 
         GlesShaderProgramId.HUD -> {
-            listOf("uOrthoProj", "uModel", "uTex", "uTexFlipY", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff")
+            listOf(
+                "uOrthoProj",
+                "uModel",
+                "uTex",
+                "uTexFlipY",
+                "uColor",
+                "uUvTransform",
+                "uUvRot",
+                "uAlphaCutoff",
+                "uKhrBaseXform",
+                "uKhrBaseRot",
+            )
         }
 
         GlesShaderProgramId.GOD_RAYS -> {
@@ -1145,13 +1156,19 @@ object GlesShaderCatalog {
                 uniform float uTexFlipY;
                 uniform vec4 uColor;
                 uniform float uAlphaCutoff;
+                uniform vec4 uKhrBaseXform;
+                uniform vec2 uKhrBaseRot;
                 ${d.outDecl}
+                vec2 khrUv(vec2 uv, vec4 xform, vec2 rot) {
+                    vec2 kuv = uv * xform.zw;
+                    return vec2(kuv.x * rot.x + kuv.y * rot.y, -kuv.x * rot.y + kuv.y * rot.x) + xform.xy;
+                }
                 void main() {
-                    vec2 sampleUv = vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTexFlipY));
+                    vec2 baseUv = khrUv(vUv, uKhrBaseXform, uKhrBaseRot);
+                    vec2 sampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
                     vec4 base = ${d.texFn}(uTex, sampleUv) * uColor;
                     if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
-                    if (base.a < 0.01) discard;
-                    ${d.outAssign} = base;
+                    ${d.outAssign} = vec4(base.rgb, uAlphaCutoff > 0.0 ? base.a : 1.0);
                 }
             """.trimIndent(),
         )
