@@ -599,6 +599,7 @@ class GlesWorldRenderer(
     private val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
     private val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
+    private val presentationPacing = GlesPresentationPacingPolicy()
 
     @Volatile private var attachedSurface: WorldSurfaceView? = null
 
@@ -995,6 +996,7 @@ class GlesWorldRenderer(
         if (!started && !destroyed) {
             started = true
             val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
+            presentationPacing.reset()
             vsyncDirty = true
             displayPowerMonitor.start(attachedSurface?.display)
             Choreographer.getInstance().postFrameCallback(this)
@@ -1006,6 +1008,7 @@ class GlesWorldRenderer(
         started = false
         lastFrameNanos = 0L
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
+        presentationPacing.reset()
         projectedLabels.reset()
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
@@ -1018,6 +1021,7 @@ class GlesWorldRenderer(
             GlesEglStatus.OK -> {
                 ensureGlInitialized()
                 surfaceFrameRateApplier.reset()
+                presentationPacing.reset()
                 vsyncDirty = true
             }
 
@@ -1058,6 +1062,7 @@ class GlesWorldRenderer(
         appliedFixedSurfaceWidth = 0
         appliedFixedSurfaceHeight = 0
         surfaceFrameRateApplier.reset()
+        presentationPacing.reset()
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = false, resetLoadState = true)
         // Keep EGLContext + shaders + VBOs + GL textures alive on the 1x1 pbuffer so
         // switching tabs (background retention) resumes instantaneously without rebuilding.
@@ -1183,6 +1188,7 @@ class GlesWorldRenderer(
         syncAppliedRenderScaleStats(scale = 1.0f, dynamicResActive = false)
         renderScaleDirty = true
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
+        presentationPacing.reset()
         lastAppliedMaxBonesSupported = -1
         forceSync = true
 
@@ -1207,6 +1213,7 @@ class GlesWorldRenderer(
         if (!glInitialized) return
         if (!glContext.hasWindowSurface) {
             framePacing.resetPresentedTimestamp()
+            presentationPacing.reset()
             if (backgroundWarmupEnabled && !effectiveBatterySaver) {
                 if (lastBackgroundWarmupNanos == 0L ||
                     frameTimeNanos - lastBackgroundWarmupNanos >= BACKGROUND_WARMUP_INTERVAL_NS
@@ -1263,6 +1270,7 @@ class GlesWorldRenderer(
 
             GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> {
                 framePacing.resetPresentedTimestamp()
+                presentationPacing.reset()
                 return
             }
         }
@@ -1272,9 +1280,21 @@ class GlesWorldRenderer(
 
         updateSceneAndCamera(dt, frameTimeNanos)
         renderFrame(frameTimeNanos)
+        val telemetry = displayPowerMonitor.telemetry.value
+        val presentationTimeNanos = if (glContext.supportsPresentationTime) {
+            presentationPacing.computePresentationTimeNanos(
+                frameTimeNanos = frameTimeNanos,
+                decision = decision,
+                telemetry = telemetry,
+                capturingCubemap = capturingCubemap,
+            )
+        } else {
+            presentationPacing.reset()
+            null
+        }
         val swapStartNs = System.nanoTime()
         val workNanos = swapStartNs - workStartNs
-        when (glContext.swapBuffersStatus()) {
+        when (glContext.swapBuffersStatus(presentationTimeNanos)) {
             GlesEglStatus.OK -> Unit
 
             GlesEglStatus.CONTEXT_LOST -> {
@@ -1284,6 +1304,7 @@ class GlesWorldRenderer(
 
             GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> {
                 framePacing.resetPresentedTimestamp()
+                presentationPacing.reset()
                 return
             }
         }
@@ -1293,10 +1314,11 @@ class GlesWorldRenderer(
             frameTimeNanos = frameTimeNanos,
             workNanos = workNanos,
             batterySaverEnabled = batterySaverEnabled,
-            thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+            thermalPressure = telemetry.powerState.thermalPressure,
             capturingCubemap = capturingCubemap,
             targetFps = decision.targetFps,
             gpuWaitNanos = swapWaitNanos,
+            presentationTimeNanos = presentationTimeNanos,
         )
         performanceHintController.reportActualWorkDuration(
             totalDurationNanos = frameResult.adpfTotalDurationNanos,
@@ -4493,6 +4515,13 @@ class GlesWorldRenderer(
             forceSync = true
         }
         if (syncResult.vsyncDirty) {
+            presentationPacing.onVSyncDecisionChanged(syncResult.decision)
+            val _ = glContext.setSwapInterval(
+                GlesPresentationPacingPolicy.resolveFallbackSwapInterval(
+                    decision = syncResult.decision,
+                    supportsPresentationTime = glContext.supportsPresentationTime,
+                ),
+            )
             applySurfaceFrameRate(attachedSurface?.holder?.surface, syncResult.decision)
             performanceHintController.updateTargetFps(syncResult.decision.targetFps)
             stats = stats.copy(
