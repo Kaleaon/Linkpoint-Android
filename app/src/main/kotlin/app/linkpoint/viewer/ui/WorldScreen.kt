@@ -726,6 +726,15 @@ fun WorldScreen(
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
     var buildMultiSelectMode by remember { mutableStateOf(false) }
     var buildMultiSelectedIds by remember { mutableStateOf<List<Long>>(emptyList()) }
+    LaunchedEffect(renderer, selectedPick, buildStudioTarget, buildMultiSelectedIds, quickBuyTarget, sharedMediaTarget) {
+        val ids = LinkedHashSet<Long>()
+        selectedPick?.obj?.localId?.let { ids += it }
+        buildStudioTarget?.first?.obj?.localId?.let { ids += it }
+        ids += buildMultiSelectedIds
+        quickBuyTarget?.obj?.localId?.let { ids += it }
+        sharedMediaTarget?.first?.obj?.localId?.let { ids += it }
+        renderer.selectedLocalIds = ids
+    }
     var quickTouchBanner by remember { mutableStateOf<Pair<PickHit, String>?>(null) }
     var activeTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()

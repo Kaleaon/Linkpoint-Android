@@ -564,6 +564,17 @@ class GlesWorldRenderer(
 
     @Volatile override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
 
+    @Volatile override var selectedLocalIds: Set<Long> = emptySet()
+        set(value) {
+            if (field != value) {
+                field = if (value.isEmpty()) emptySet() else HashSet(value)
+                bgPrepWorker.invalidate()
+                forceSync = true
+            }
+        }
+
+    private val lastVisibleCandidateIds = HashSet<Long>()
+
     private val projectedLabels = SharedProjectedWorldLabelCoordinator()
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
 
@@ -1711,6 +1722,14 @@ class GlesWorldRenderer(
         val blVer = blacklistVersion.get()
         val derenderedIds = blacklist.objectAndAvatarIds
         val selfUuid = session.selfId
+        val minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
+            deviceTier = deviceTier,
+            thermalTier = framePacing.appliedThermalTier,
+            batterySaverEnabled = batterySaverEnabled,
+        )
+        val vpHeight = viewportHeight
+        val currentFov = fovDegrees
+        val exemptIds = selectedLocalIds
         val culling =
             bgPrepWorker.consumeIfFresh(
                 sceneVersion = sceneVersion,
@@ -1721,6 +1740,10 @@ class GlesWorldRenderer(
                 selfLocalId = selfLocalId,
                 blacklistVersion = blVer,
                 camForward = camForward,
+                minScreenSizePx = minScreenSizePx,
+                viewportHeightPx = vpHeight,
+                fovYDegrees = currentFov,
+                exemptLocalIds = exemptIds,
             ) ?: SharedSceneCuller.collectCandidates(
                 scene = session.scene,
                 camX = camPos[0],
@@ -1735,7 +1758,17 @@ class GlesWorldRenderer(
                 isJellyDolled = avatarTracker::isJellyDolled,
                 derenderedIds = derenderedIds,
                 selfAvatarId = selfUuid,
+                minScreenSizePx = minScreenSizePx,
+                viewportHeightPx = vpHeight,
+                fovYDegrees = currentFov,
+                exemptLocalIds = exemptIds,
+                priorVisibleLocalIds = lastVisibleCandidateIds,
             )
+        val candidates = culling.candidates
+        lastVisibleCandidateIds.clear()
+        for (c in candidates) {
+            lastVisibleCandidateIds += c.obj.localId
+        }
         val jellySnapshot = HashSet<Long>()
         for (av in session.scene.avatars()) {
             if (avatarTracker.isJellyDolled(av.localId)) jellySnapshot += av.localId
@@ -1754,8 +1787,12 @@ class GlesWorldRenderer(
             selfAvatarId = selfUuid,
             blacklistVersion = blVer,
             camForward = camForward,
+            minScreenSizePx = minScreenSizePx,
+            viewportHeightPx = vpHeight,
+            fovYDegrees = currentFov,
+            exemptLocalIds = exemptIds,
+            priorVisibleLocalIds = lastVisibleCandidateIds,
         )
-        val candidates = culling.candidates
         val avatarsCount = culling.avatarsCount
         val attachmentsCount = culling.attachmentsCount
         val culled = culling.culledCount

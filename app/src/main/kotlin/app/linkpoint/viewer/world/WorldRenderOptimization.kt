@@ -684,6 +684,11 @@ object WorldRenderOptimization {
     const val SHADOW_TINY_OBJECT_RADIUS = 0.28f
     const val SHADOW_TINY_OBJECT_MAX_DISTANCE = 28f
     const val SHADOW_MIN_OPAQUE_ALPHA = 0.35f
+    const val SCREEN_SIZE_CULL_MIN_PX_HIGH_END = 1.5f
+    const val SCREEN_SIZE_CULL_MIN_PX_STANDARD = 2.0f
+    const val SCREEN_SIZE_CULL_MIN_PX_CONSTRAINED = 3.0f
+    const val SCREEN_SIZE_CULL_MIN_PX_PRE_THROTTLE = 3.0f
+    const val SCREEN_SIZE_CULL_MIN_PX_THROTTLED = 4.0f
     const val STREAMING_SYNC_INTERVAL_NS = 120_000_000L
     const val IDLE_SYNC_INTERVAL_NS = 500_000_000L
     const val PRIORITY_AVATAR_RANGE_METERS = 32f
@@ -976,6 +981,35 @@ object WorldRenderOptimization {
             if (!hasShadowingFace) return false
         }
         return true
+    }
+
+    /**
+     * Resolve the minimum projected screen-space diameter (in pixels) below which distant world
+     * objects and non-self avatar attachments are culled by [app.linkpoint.viewer.world.shared.SharedSceneCuller].
+     *
+     * Scales monotonically with hardware capability and power/thermal pressure:
+     * - `HIGH_END` normal: `1.5 px`
+     * - `STANDARD` normal: `2.0 px`
+     * - `CONSTRAINED` or `ThermalHeadroomTier.PRE_THROTTLE`: `3.0 px`
+     * - `ThermalHeadroomTier.THROTTLED` or Battery Saver: `4.0 px`
+     */
+    fun resolveScreenSizeCullMinPx(
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+        batterySaverEnabled: Boolean = false,
+    ): Float {
+        if (batterySaverEnabled || thermalTier == ThermalHeadroomTier.THROTTLED) {
+            return SCREEN_SIZE_CULL_MIN_PX_THROTTLED
+        }
+        val tierBase = when (deviceTier) {
+            DeviceTier.HIGH_END -> SCREEN_SIZE_CULL_MIN_PX_HIGH_END
+            DeviceTier.STANDARD -> SCREEN_SIZE_CULL_MIN_PX_STANDARD
+            DeviceTier.CONSTRAINED -> SCREEN_SIZE_CULL_MIN_PX_CONSTRAINED
+        }
+        return when (thermalTier) {
+            ThermalHeadroomTier.PRE_THROTTLE -> maxOf(tierBase, SCREEN_SIZE_CULL_MIN_PX_PRE_THROTTLE)
+            else -> tierBase
+        }
     }
 
     /**
