@@ -1264,8 +1264,7 @@ class AutoBugReporter(
 
     /**
      * Saves a sanitized Markdown copy of [report] into the device's `Downloads/Linkpoint` folder
-     * (Android 10+ via MediaStore, zero storage permissions) or returns
-     * [BugReportSaveResult.NeedsDocumentPicker] on Android 8–9 for the system Save dialog.
+     * via `MediaStore.Downloads` with zero runtime storage permissions.
      */
     fun saveReportToDownloads(
         ctx: Context?,
