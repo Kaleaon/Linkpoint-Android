@@ -219,6 +219,17 @@ internal class SynchronizedLruMap<K, V>(
         synchronized(lock) { map.putAll(from) }
     }
 
+    fun putAllIfChanged(from: Map<out K, V>): Boolean = synchronized(lock) {
+        var changed = false
+        for ((key, value) in from) {
+            if (map[key] != value) {
+                val _ = map.put(key, value)
+                changed = true
+            }
+        }
+        changed
+    }
+
     fun containsKey(key: K): Boolean = synchronized(lock) { map.containsKey(key) }
 
     fun compute(key: K, remappingFunction: (K, V?) -> V?): V? = synchronized(lock) { map.compute(key, remappingFunction) }
@@ -1294,6 +1305,7 @@ class ViewerSession(
     private val pendingGroupNameRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val objectPropertiesDirty = java.util.concurrent.atomic.AtomicBoolean(false)
     private val knownNamesDirty = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val avatarNamesDirty = java.util.concurrent.atomic.AtomicBoolean(false)
     private val objectOwnersDirty = java.util.concurrent.atomic.AtomicBoolean(false)
     private val groupOwnedObjectsDirty = java.util.concurrent.atomic.AtomicBoolean(false)
     private val objectMetadataFlushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1781,6 +1793,7 @@ class ViewerSession(
         names.clear()
         requestedNames.clear()
         knownNamesDirty.set(false)
+        avatarNamesDirty.set(false)
         _knownNames.value = emptyMap()
         _avatarNames.value = emptyMap()
         _avatarGroups.value = emptyMap()
@@ -2655,6 +2668,7 @@ class ViewerSession(
         _waterPrims.value = emptyMap()
         waterPrimTracker.clear()
         displayNameCache.clear()
+        avatarNamesDirty.set(false)
         _avatarNames.value = emptyMap()
         _avatarGroups.value = emptyMap()
         setDisplayNameWait?.cancel()
@@ -4807,6 +4821,7 @@ class ViewerSession(
             "DisplayNameUpdate" -> {
                 val updated = displayNameCache.onDisplayNameUpdate(e.body)
                 if (updated == null) {
+                    avatarNamesDirty.set(false)
                     _avatarNames.value = displayNameCache.snapshot()
                 }
             }
@@ -6840,29 +6855,63 @@ class ViewerSession(
         rebuildFormattedKnownNames()
     }
 
-    /**
-     * Fill blank [ChatEntry.peerName] on outgoing IMs from the learned [names].
-     * Entries recorded with an explicit peer name keep it. Called from both name
-     * resolution paths (legacy `UUIDNameReply` and `GetDisplayNames` updates) so
-     * backfill does not depend on which transport resolved the name.
-     */
-    private fun backfillOutgoingImPeerNames() {
-        _chat.update { list ->
-            var changed = false
-            val updated = list.map { e ->
-                if (e.kind == ChatKind.IM && e.outgoing && e.peerName.isNullOrBlank()) {
-                    val resolved = e.fromId?.let { names[it] }
-                    if (!resolved.isNullOrBlank()) {
-                        changed = true
-                        e.copy(peerName = resolved)
-                    } else {
-                        e
+    private inline fun <T> MutableStateFlow<List<T>>.updateIfChanged(
+        transform: (T) -> T,
+    ) {
+        while (true) {
+            val list = value
+            if (list.isEmpty()) return
+            var updated: ArrayList<T>? = null
+            for (i in list.indices) {
+                val item = list[i]
+                val next = transform(item)
+                if (next !== item) {
+                    if (updated == null) {
+                        updated = ArrayList<T>(list.size)
+                        for (j in 0 until i) {
+                            updated += list[j]
+                        }
                     }
-                } else {
-                    e
+                    updated += next
+                } else if (updated != null) {
+                    updated += item
                 }
             }
-            if (changed) updated else list
+            if (updated == null) return
+            if (compareAndSet(list, updated)) return
+        }
+    }
+
+    /**
+     * Fill blank [ChatEntry.peerName] on outgoing IMs from the changed [updatedNames] delta.
+     * Entries recorded with an explicit peer name keep it. Skips list allocation when no
+     * outgoing IM matches a key in [updatedNames].
+     */
+    private fun backfillOutgoingImPeerNames(updatedNames: Map<UUID, String>) {
+        if (updatedNames.isEmpty()) return
+        _chat.updateIfChanged { e ->
+            if (e.kind == ChatKind.IM && e.outgoing && e.peerName.isNullOrBlank()) {
+                val resolved = e.fromId?.let { updatedNames[it] }
+                if (!resolved.isNullOrBlank()) e.copy(peerName = resolved) else e
+            } else {
+                e
+            }
+        }
+    }
+
+    private fun applyNearbyNameUpdates(formattedUpdates: Map<UUID, String>) {
+        var nearbyMatched = false
+        _nearby.updateIfChanged { av ->
+            val resolved = formattedUpdates[av.id]
+            if (resolved != null) {
+                nearbyMatched = true
+                if (av.name != resolved) av.copy(name = resolved) else av
+            } else {
+                av
+            }
+        }
+        if (nearbyMatched || radarPresenceTracker.hasAnyTracked(formattedUpdates.keys)) {
+            radarPresenceTracker.updateKnownNames { id -> formattedUpdates[id] }
         }
     }
 
@@ -6873,44 +6922,103 @@ class ViewerSession(
     private fun applyAvatarNameUpdates(updated: Map<UUID, AvatarName>) {
         if (updated.isEmpty()) return
         val format = _displayNameFormat.value
-        for ((id, avatarName) in updated) {
-            names[id] = avatarName.format(format)
-        }
-        _avatarNames.value = displayNameCache.snapshot()
-        knownNamesDirty.set(false)
-        _knownNames.value = names.toMap()
-        _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
-        backfillOutgoingImPeerNames()
-        _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
-        _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
-        _parcelObjectOwners.update { list ->
-            list.map { o -> if (!o.isGroupOwned) names[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
-        }
-        _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
-        _meanCollisions.update { list ->
-            list.map { ev ->
-                if (ev.perpetratorName == null) names[ev.perpetratorId]?.let { ev.copy(perpetratorName = it) } ?: ev else ev
+        val formattedUpdates: Map<UUID, String> = if (updated.size == 1) {
+            val (id, avatarName) = updated.entries.first()
+            java.util.Collections.singletonMap(id, avatarName.format(format))
+        } else {
+            HashMap<UUID, String>(updated.size).also { map ->
+                for ((id, avatarName) in updated) {
+                    map[id] = avatarName.format(format)
+                }
             }
         }
-        coarse?.let { applyCoarse(it) }
+        if (names.putAllIfChanged(formattedUpdates)) {
+            knownNamesDirty.set(true)
+        }
+        avatarNamesDirty.set(true)
+        scheduleObjectMetadataFlush()
+        _friends.updateIfChanged { f ->
+            val resolved = formattedUpdates[f.id]
+            if (resolved != null && f.name != resolved) f.copy(name = resolved) else f
+        }
+        backfillOutgoingImPeerNames(formattedUpdates)
+        _parcelAllowedList.updateIfChanged { e ->
+            val resolved = formattedUpdates[e.agentId]
+            if (resolved != null && e.name != resolved) e.copy(name = resolved) else e
+        }
+        _parcelBannedList.updateIfChanged { e ->
+            val resolved = formattedUpdates[e.agentId]
+            if (resolved != null && e.name != resolved) e.copy(name = resolved) else e
+        }
+        _parcelObjectOwners.updateIfChanged { o ->
+            if (!o.isGroupOwned) {
+                val resolved = formattedUpdates[o.ownerId]
+                if (resolved != null && o.name != resolved) o.copy(name = resolved) else o
+            } else {
+                o
+            }
+        }
+        _muteList.updateIfChanged { e ->
+            if (e.name.isBlank()) {
+                val resolved = formattedUpdates[e.id]
+                if (resolved != null && e.name != resolved) e.copy(name = resolved) else e
+            } else {
+                e
+            }
+        }
+        _meanCollisions.updateIfChanged { ev ->
+            if (ev.perpetratorName == null) {
+                val resolved = formattedUpdates[ev.perpetratorId]
+                if (resolved != null) ev.copy(perpetratorName = resolved) else ev
+            } else {
+                ev
+            }
+        }
+        applyNearbyNameUpdates(formattedUpdates)
     }
 
     private fun rebuildFormattedKnownNames() {
         val format = _displayNameFormat.value
         val snapshot = displayNameCache.snapshot()
         if (snapshot.isEmpty()) return
+        val formattedUpdates = HashMap<UUID, String>(snapshot.size)
         for ((id, avatarName) in snapshot) {
-            names[id] = avatarName.format(format)
+            formattedUpdates[id] = avatarName.format(format)
         }
+        val _ = names.putAllIfChanged(formattedUpdates)
+        knownNamesDirty.set(false)
         _knownNames.value = names.toMap()
-        _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
-        _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
-        _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
-        _parcelObjectOwners.update { list ->
-            list.map { o -> if (!o.isGroupOwned) names[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
+        avatarNamesDirty.set(false)
+        _avatarNames.value = snapshot
+        _friends.updateIfChanged { f ->
+            val resolved = formattedUpdates[f.id]
+            if (resolved != null && f.name != resolved) f.copy(name = resolved) else f
         }
-        _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
-        coarse?.let { applyCoarse(it) }
+        _parcelAllowedList.updateIfChanged { e ->
+            val resolved = formattedUpdates[e.agentId]
+            if (resolved != null && e.name != resolved) e.copy(name = resolved) else e
+        }
+        _parcelBannedList.updateIfChanged { e ->
+            val resolved = formattedUpdates[e.agentId]
+            if (resolved != null && e.name != resolved) e.copy(name = resolved) else e
+        }
+        _parcelObjectOwners.updateIfChanged { o ->
+            if (!o.isGroupOwned) {
+                val resolved = formattedUpdates[o.ownerId]
+                if (resolved != null && o.name != resolved) o.copy(name = resolved) else o
+            } else {
+                o
+            }
+        }
+        _muteList.updateIfChanged { e ->
+            if (e.name.isBlank()) {
+                val resolved = formattedUpdates[e.id]
+                if (resolved != null && e.name != resolved) e.copy(name = resolved) else e
+            } else {
+                e
+            }
+        }
+        applyNearbyNameUpdates(formattedUpdates)
     }
 
     private fun sendLegacyUuidNameRequest(wanted: List<UUID>) {
@@ -23481,9 +23589,9 @@ class ViewerSession(
 
     /**
      * Immediately publish any coalesced object metadata (`objectProperties`, `knownNames`,
-     * `objectOwners`, `groupOwnedObjects`) and dispatch batched owner/group name lookups.
-     * Invoked automatically on the coalescing window and on session logout; also callable
-     * from deterministic unit tests.
+     * `avatarNames`, `objectOwners`, `groupOwnedObjects`) and dispatch batched owner/group
+     * name lookups. Invoked automatically on the coalescing window and on session logout;
+     * also callable from deterministic unit tests.
      */
     fun flushPendingObjectMetadata() {
         flushPendingObjectMetadata(fromScheduledJob = false)
@@ -23503,6 +23611,9 @@ class ViewerSession(
         }
         if (knownNamesDirty.getAndSet(false)) {
             _knownNames.value = names.toMap()
+        }
+        if (avatarNamesDirty.getAndSet(false)) {
+            _avatarNames.value = displayNameCache.snapshot()
         }
         if (objectOwnersDirty.getAndSet(false)) {
             _objectOwners.value = objectOwnersBacking.toMap()
@@ -23540,6 +23651,7 @@ class ViewerSession(
         }
         objectPropertiesDirty.set(false)
         knownNamesDirty.set(false)
+        avatarNamesDirty.set(false)
         objectOwnersDirty.set(false)
         groupOwnedObjectsDirty.set(false)
         pendingOwnerNameRequests.clear()
@@ -23552,6 +23664,7 @@ class ViewerSession(
         _groupOwnedObjects.value = emptySet()
         if (clearKnownNames) {
             _knownNames.value = emptyMap()
+            _avatarNames.value = emptyMap()
         }
     }
 
