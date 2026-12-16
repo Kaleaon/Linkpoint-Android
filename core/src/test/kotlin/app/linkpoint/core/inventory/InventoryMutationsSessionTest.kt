@@ -3908,4 +3908,61 @@ class InventoryMutationsSessionTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun udpMoveAndDeleteMutationsIncrementSourceAndTargetParentFolderVersions(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = false, calls = calls)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "http://sim.test/seed"))
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { it.containsKey("FetchInventoryDescendents2") }
+                assertNull(session.capabilities.value["InventoryAPIv3"])
+
+                session.fetchInventoryFolder(notecardsId)
+
+                fun versionOf(folderId: UUID): Int = requireNotNull(session.inventory.value.folders[folderId]).version
+
+                // 1. Move folder (childFolderId: userFolderId -> rootId) increments both source and target parents.
+                val rootBeforeMove = versionOf(rootId)
+                val userBeforeMove = versionOf(userFolderId)
+                session.moveInventoryFolderAsync(childFolderId, rootId)
+                assertEquals(userBeforeMove + 1, versionOf(userFolderId))
+                assertEquals(rootBeforeMove + 1, versionOf(rootId))
+
+                // 2. Move item across folders (notecardItemId: notecardsId -> userFolderId) increments both parents.
+                val notecardsBeforeMove = versionOf(notecardsId)
+                val userBeforeItemMove = versionOf(userFolderId)
+                session.moveInventoryItemAsync(notecardItemId, userFolderId)
+                assertEquals(notecardsBeforeMove + 1, versionOf(notecardsId))
+                assertEquals(userBeforeItemMove + 1, versionOf(userFolderId))
+
+                // 3. Same-folder item move/rename increments the folder version only once.
+                val userBeforeInPlace = versionOf(userFolderId)
+                session.moveInventoryItemAsync(notecardItemId, userFolderId, newName = "In-Place Renamed")
+                assertEquals(userBeforeInPlace + 1, versionOf(userFolderId))
+
+                // 4. Delete item (notecardItemId in userFolderId) increments source parent folder version.
+                val userBeforeItemDelete = versionOf(userFolderId)
+                session.removeInventoryItemAsync(notecardItemId)
+                assertEquals(userBeforeItemDelete + 1, versionOf(userFolderId))
+
+                // 5. Delete folder (childFolderId under rootId) increments parent folder version.
+                val rootBeforeFolderDelete = versionOf(rootId)
+                session.removeInventoryFolderAsync(childFolderId)
+                assertEquals(rootBeforeFolderDelete + 1, versionOf(rootId))
+
+                // 6. Deleting an uncached item completes safely without changing known folder versions.
+                val userBeforeUnknownDelete = versionOf(userFolderId)
+                val rootBeforeUnknownDelete = versionOf(rootId)
+                session.removeInventoryItemAsync(UUID.fromString("99999999-0000-4000-8000-000000000099"))
+                assertEquals(userBeforeUnknownDelete, versionOf(userFolderId))
+                assertEquals(rootBeforeUnknownDelete, versionOf(rootId))
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }
