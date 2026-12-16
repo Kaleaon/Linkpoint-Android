@@ -420,6 +420,14 @@ class LitMaterialTest {
     }
 
     @Test
+    fun resolveFaceDoubleSidedAlwaysEnablesDoubleSidedForHudAndPreservesPbrFlagForWorldFaces() {
+        assertTrue(resolveFaceDoubleSided(hud = true, effectivePbrDoubleSided = false))
+        assertTrue(resolveFaceDoubleSided(hud = true, effectivePbrDoubleSided = true))
+        assertFalse(resolveFaceDoubleSided(hud = false, effectivePbrDoubleSided = false))
+        assertTrue(resolveFaceDoubleSided(hud = false, effectivePbrDoubleSided = true))
+    }
+
+    @Test
     fun litMaterialKeysSeparateEmissiveMaskInstancesAcrossOpaqueMaskedAndBlend() {
         val face = app()
         val pbr = LitMaterial.LEGACY_PRIM_PBR
