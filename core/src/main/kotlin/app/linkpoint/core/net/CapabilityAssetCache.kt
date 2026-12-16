@@ -200,6 +200,7 @@ internal class CapabilityAssetCache<T>(
                             val _ = cache.remove(id, job)
                             throw IOException("No capability for $label $id")
                         }
+                        val expectedDirGen = diskCache?.dirGeneration()
                         val r = http.get(
                             capabilityAssetUrl(activeCap, queryParam, id),
                             headers,
@@ -211,7 +212,9 @@ internal class CapabilityAssetCache<T>(
                         }
                         if (!r.ok) throw IOException("$label $id: HTTP ${r.status}")
                         diskCache?.takeIf { it.enabled }?.let { dc ->
-                            withContext(ioDispatcher) { dc.put(cacheKey, r.body) }
+                            withContext(ioDispatcher) {
+                                dc.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
+                            }
                         }
                         r.body
                     }

@@ -266,4 +266,40 @@ class MeshFetcherTest {
             scope.cancel()
         }
     }
+
+    @Test fun updateCacheLimitsEnforcesMaxDecodedCacheBytesAndEvictsExcessImmediately() = runBlocking {
+        val asset = twoLodAsset()
+        val (f, scope) = fetcher(asset = asset)
+        try {
+            val ids = (1L..4L).map { UUID(20L, it) }
+            var singleMeshBytes = 0L
+            for (meshId in ids) {
+                val decoded = f.request(meshId)!!.await().getOrThrow()
+                if (singleMeshBytes == 0L) {
+                    singleMeshBytes = MeshFetcher.estimateDecodedMeshBytes(decoded)
+                }
+            }
+            assertEquals(4, f.decodedCacheEntryCount)
+            assertTrue(f.decodedCacheBytes >= singleMeshBytes * 4L)
+
+            val byteCap = singleMeshBytes * 2L + 32L
+            f.updateCacheLimits(
+                maxRawCacheBytes = MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
+                maxDecodedEntries = MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES,
+                maxDecodedCacheBytes = byteCap,
+            )
+
+            assertEquals(byteCap, f.maxDecodedCacheBytes)
+            assertTrue(
+                "decodedCacheBytes (${f.decodedCacheBytes}) must stay <= $byteCap",
+                f.decodedCacheBytes <= byteCap,
+            )
+            assertTrue(
+                "decodedCacheEntryCount (${f.decodedCacheEntryCount}) must shrink to <= 2",
+                f.decodedCacheEntryCount <= 2,
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
 }

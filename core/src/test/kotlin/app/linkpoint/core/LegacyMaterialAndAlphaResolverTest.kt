@@ -650,5 +650,71 @@ class LegacyMaterialAndAlphaResolverTest {
         val gltfDefault = ResolvedPbr.resolve(null, null)
         assertEquals(1.0f, gltfDefault.metallic, 0f)
         assertEquals(1.0f, gltfDefault.roughness, 0f)
+        assertNull(gltfDefault.legacySpecular)
+    }
+
+    @Test
+    fun `LegacyMaterial toDielectricPbr preserves SpecMap, SpecTransform, SpecColor, SpecExp, and EnvIntensity`() {
+        val specUuid = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val specXform = TextureTransform(offsetU = -0.15f, offsetV = 0.35f, scaleU = 4f, scaleV = 2f, rotation = -0.75f)
+        val legacy = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.NONE,
+            specMap = specUuid,
+            specTransform = specXform,
+            specColorR = 0.9f,
+            specColorG = 0.6f,
+            specColorB = 0.3f,
+            specColorA = 1.0f,
+            specExp = 192,
+            envIntensity = 128,
+        )
+
+        val pbr = legacy.toDielectricPbr()
+        val legacySpec = pbr.legacySpecular
+        assertNotNull("toDielectricPbr must preserve legacySpecular parameters", legacySpec)
+        legacySpec!!
+        assertEquals(specUuid, legacySpec.specMap)
+        assertEquals(specXform, legacySpec.specTransform)
+        assertEquals(0.9f, legacySpec.specColorR, 1e-6f)
+        assertEquals(0.6f, legacySpec.specColorG, 1e-6f)
+        assertEquals(0.3f, legacySpec.specColorB, 1e-6f)
+        assertEquals(192, legacySpec.specExp)
+        assertEquals(128, legacySpec.envIntensity)
+        assertEquals(192f / 255f, legacySpec.normalizedSpecExp, 1e-6f)
+        assertEquals(128f / 255f, legacySpec.normalizedEnvIntensity, 1e-6f)
+        assertEquals(0.0f, pbr.metallic, 0f)
+        assertTrue(
+            "Fallback dielectric roughness must respect MIN_DIELECTRIC_ROUGHNESS",
+            pbr.roughness in LegacyMaterial.MIN_DIELECTRIC_ROUGHNESS..1.0f,
+        )
+
+        // Changing any legacy specular field changes ResolvedPbr.fingerprint().
+        val baseFp = pbr.fingerprint()
+        val mutated = listOf(
+            legacy.copy(specMap = UUID.fromString("11111111-2222-3333-4444-555555555555")),
+            legacy.copy(specTransform = TextureTransform(scaleU = 8f)),
+            legacy.copy(specColorR = 0.2f),
+            legacy.copy(specExp = 64),
+            legacy.copy(envIntensity = 240),
+        )
+        for (variant in mutated) {
+            assertNotEquals("ResolvedPbr fingerprint must detect legacySpecular change", baseFp, variant.toDielectricPbr().fingerprint())
+        }
+
+        // Out-of-range inputs are clamped cleanly.
+        val clamped = LegacyMaterial(
+            specColorR = 2.0f,
+            specColorG = -0.5f,
+            specColorB = 0.5f,
+            specExp = 999,
+            envIntensity = -10,
+        ).toDielectricPbr()
+        val clampedSpec = clamped.legacySpecular!!
+        assertEquals(1.0f, clampedSpec.specColorR, 0f)
+        assertEquals(0.0f, clampedSpec.specColorG, 0f)
+        assertEquals(0.5f, clampedSpec.specColorB, 0f)
+        assertEquals(255, clampedSpec.specExp)
+        assertEquals(0, clampedSpec.envIntensity)
+        assertTrue(clamped.roughness >= LegacyMaterial.MIN_DIELECTRIC_ROUGHNESS)
     }
 }
