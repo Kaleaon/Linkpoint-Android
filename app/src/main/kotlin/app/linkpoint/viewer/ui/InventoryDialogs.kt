@@ -346,7 +346,7 @@ internal fun ResidentPickerDialog(
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = {
+                label = {
                     Text(
                         stringResource(
                             if (selectedTab == 2) {

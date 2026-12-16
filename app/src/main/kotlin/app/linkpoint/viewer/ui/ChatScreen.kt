@@ -3405,6 +3405,7 @@ private fun Composer(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
+                    accessibilityLabel = hint,
                     isError = errorMessage != null,
                     supportingText = errorMessage?.let { msg ->
                         {
