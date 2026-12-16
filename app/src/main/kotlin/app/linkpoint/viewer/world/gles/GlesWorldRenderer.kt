@@ -267,6 +267,7 @@ class GlesWorldRenderer(
     private val glContext = GlesContextManager()
     private var shaders: GlesShaderLibrary? = null
     private val uniformBuffers = GlesUniformBuffers()
+    private val drawShadowState = GlesDrawShadowState()
     private var textures: GlesTextureCache? = null
     private var envPasses: GlesEnvironmentPasses? = null
     private var hudPass: GlesHudPass? = null
@@ -670,6 +671,7 @@ class GlesWorldRenderer(
     private var textureDestroyEpoch: Long = 0L
     private var hasPendingDrawTextures: Boolean = true
     private var lastMaterialCompletionVersion: Long = -1L
+    private var lastLegacyMaterialCompletionVersion: Long = -1L
     private val renderScaleController = GlesRenderScaleController()
 
     @Volatile private var renderScaleDirty = true
@@ -1096,6 +1098,7 @@ class GlesWorldRenderer(
             uniformBuffers.init()
         }
         val env = GlesEnvironmentPasses(texCache, isEs3 = glContext.isEs3).also { it.initGpuResources() }
+        texCache.collectActiveTextureIds = ::collectActiveTextureIds
         texCache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
             textureDestroyEpoch++
             val replacementFlipY = replacementGlId?.takeIf { it != 0 }?.let { texCache.isTopDownGlId(it) } ?: false
@@ -2754,16 +2757,20 @@ class GlesWorldRenderer(
         sharedPool.pumpAsyncStreams(textureFetcher)
         val preUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
         val matVersion = materialFetcher?.completionVersion ?: 0L
+        val legacyMatVersion = legacyMaterialFetcher?.completionVersion ?: 0L
         if (shouldInvalidateDrawCacheForTextures(
                 preUploadedCount = preUploaded.size,
                 hasPendingDrawTextures = hasPendingDrawTextures,
                 materialVersion = matVersion,
                 lastMaterialVersion = lastMaterialCompletionVersion,
+                legacyMaterialVersion = legacyMatVersion,
+                lastLegacyMaterialVersion = lastLegacyMaterialCompletionVersion,
             )
         ) {
             retainedDrawCache.invalidate()
         }
         lastMaterialCompletionVersion = matVersion
+        lastLegacyMaterialCompletionVersion = legacyMatVersion
         @Suppress("ktlint:standard:multiline-expression-wrapping")
         val buckets = retainedDrawCache.getOrRebuild(
             sceneVersion = session.scene.structuralVersion,
@@ -3279,6 +3286,9 @@ class GlesWorldRenderer(
                     val effectiveTexId = if (isJelly || bomHidden || resolved.isInvisible) null else resolved.textureId
                     d.appliedIsBom[i] = resolved.isBom
                     d.appliedTextureIds[i] = effectiveTexId
+                    d.appliedNormalIds[i] = null
+                    d.appliedMrIds[i] = null
+                    d.appliedEmissiveIds[i] = null
                     val highPrioTex = auroraSettings.progressiveAvatarStreaming
                     val glesTex =
                         effectiveTexId?.let { texId ->
@@ -3409,14 +3419,33 @@ class GlesWorldRenderer(
                 }
                 d.appliedIsBom[i] = isBom
                 d.appliedTextureIds[i] = effectiveTexId
+                d.appliedNormalIds[i] = null
+                d.appliedMrIds[i] = null
+                d.appliedEmissiveIds[i] = null
 
                 val highPrioTex = auroraSettings.progressiveAvatarStreaming && ownerAv != null
 
-                fun loadSlotTexture(slotTexId: UUID?): GlesTexture? {
+                fun loadSlotTexture(
+                    slotTexId: UUID?,
+                    allowCompactRgb565: Boolean = true,
+                ): GlesTexture? {
                     if (isJelly || slotTexId == null) return null
-                    val res = tex.get(slotTexId, highPriority = highPrioTex, targetMaxDimension = targetDim)
+                    val res =
+                        tex.get(
+                            id = slotTexId,
+                            highPriority = highPrioTex,
+                            targetMaxDimension = targetDim,
+                            allowCompactRgb565 = allowCompactRgb565,
+                        )
                     if (res == null || res.isPreviewMip) {
-                        tex.enqueuePriority(slotTexId, prioTier, distSq, targetDim, highPriority = highPrioTex)
+                        tex.enqueuePriority(
+                            id = slotTexId,
+                            priorityTier = prioTier,
+                            distanceSq = distSq,
+                            targetMaxDimension = targetDim,
+                            highPriority = highPrioTex,
+                            allowCompactRgb565 = allowCompactRgb565,
+                        )
                         anyPendingTextures = true
                     }
                     return res
@@ -3455,7 +3484,8 @@ class GlesWorldRenderer(
                             ownerAppearance = ownerAppState,
                             ownerAvatarTextures = ownerAv?.textures,
                         )
-                    normalTex = loadSlotTexture(normalId)
+                    d.appliedNormalIds[i] = normalId
+                    normalTex = loadSlotTexture(normalId, allowCompactRgb565 = false)
                     if (pbr != null) {
                         val rawMrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, mediaId)
                         val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
@@ -3475,7 +3505,9 @@ class GlesWorldRenderer(
                             } else {
                                 rawEmissiveId
                             }
-                        mrTex = loadSlotTexture(mrId)
+                        d.appliedMrIds[i] = mrId
+                        d.appliedEmissiveIds[i] = emissiveId
+                        mrTex = loadSlotTexture(mrId, allowCompactRgb565 = false)
                         emissiveTex = loadSlotTexture(emissiveId)
                     }
                 }
@@ -3641,23 +3673,22 @@ class GlesWorldRenderer(
     }
 
     private fun uploadKhrUniform(
-        prog: GlesProgram,
-        xformName: String,
-        rotName: String,
+        slot: Int,
+        xLoc: Int,
+        rLoc: Int,
         khr: TextureTransform?,
     ) {
-        val xLoc = prog.uniform(xformName)
-        val rLoc = prog.uniform(rotName)
-        if (xLoc >= 0) {
-            if (khr != null) {
-                GLES20.glUniform4f(xLoc, khr.offsetU, khr.offsetV, khr.scaleU, khr.scaleV)
-            } else {
-                GLES20.glUniform4f(xLoc, 0f, 0f, 1f, 1f)
-            }
+        val ou = khr?.offsetU ?: 0f
+        val ov = khr?.offsetV ?: 0f
+        val su = khr?.scaleU ?: 1f
+        val sv = khr?.scaleV ?: 1f
+        if (drawShadowState.shouldUploadKhrXform(slot, xLoc, ou, ov, su, sv)) {
+            GLES20.glUniform4f(xLoc, ou, ov, su, sv)
         }
-        if (rLoc >= 0) {
-            if (khr != null && khr.rotation != 0f) {
-                GLES20.glUniform2f(rLoc, cos(khr.rotation), sin(khr.rotation))
+        val rot = khr?.rotation ?: 0f
+        if (drawShadowState.shouldUploadKhrRot(slot, rLoc, rot)) {
+            if (rot != 0f) {
+                GLES20.glUniform2f(rLoc, cos(rot), sin(rot))
             } else {
                 GLES20.glUniform2f(rLoc, 1f, 0f)
             }
@@ -3674,6 +3705,7 @@ class GlesWorldRenderer(
         isTransparentPass: Boolean,
         cameraPos: FloatArray,
     ) {
+        drawShadowState.beginPass()
         var activeProg: GlesProgram? = null
         var boundTex = -1
         var boundNormalTex = -1
@@ -3695,7 +3727,10 @@ class GlesWorldRenderer(
             if (prog !== activeProg) {
                 prog.use()
                 activeProg = prog
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                drawShadowState.reset()
+                if (drawShadowState.shouldActivateTextureUnit(0)) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                }
                 GLES20.glUniform1i(prog.uniform("uTex"), 0)
                 if (isEs3 && isLitProg) {
                     val normLoc = prog.uniform("uNormalMap")
@@ -3706,13 +3741,14 @@ class GlesWorldRenderer(
                     if (emLoc >= 0) GLES20.glUniform1i(emLoc, 3)
                     val shLoc = prog.uniform("uShadowMap")
                     if (shLoc >= 0) {
-                        GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
+                        if (drawShadowState.shouldActivateTextureUnit(4)) {
+                            GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
+                        }
                         GLES20.glBindTexture(
                             GLES20.GL_TEXTURE_2D,
                             if (shadowActive) env.shadowMapTexId else tex.whiteTextureId,
                         )
                         GLES20.glUniform1i(shLoc, 4)
-                        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                     }
                     val lvpLoc = prog.uniform("uLightViewProj")
                     if (lvpLoc >= 0) {
@@ -3772,8 +3808,8 @@ class GlesWorldRenderer(
                         lastBoneMatrices = item.boneMatrices
                     }
                 } else {
-                    val bonesLoc = prog.uniform("uBones")
-                    if (bonesLoc >= 0) {
+                    val bonesLoc = prog.uBonesLoc
+                    if (drawShadowState.shouldUploadBones(bonesLoc, item.boneMatrices, count)) {
                         GLES20.glUniformMatrix4fv(bonesLoc, count, false, item.boneMatrices, 0)
                     }
                 }
@@ -3781,7 +3817,9 @@ class GlesWorldRenderer(
 
             val glTexId = if (item.textureGlId != 0) item.textureGlId else tex.whiteTextureId
             if (glTexId != boundTex) {
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                if (drawShadowState.shouldActivateTextureUnit(0)) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                }
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTexId)
                 boundTex = glTexId
             }
@@ -3795,13 +3833,17 @@ class GlesWorldRenderer(
                         tex.whiteTextureId
                     }
                 if (normGlId != boundNormalTex) {
-                    GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+                    if (drawShadowState.shouldActivateTextureUnit(1)) {
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+                    }
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, normGlId)
                     boundNormalTex = normGlId
                 }
                 val mrGlId = if (item.hasMrMap && item.mrTexGlId != 0) item.mrTexGlId else tex.whiteTextureId
                 if (mrGlId != boundMrTex) {
-                    GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+                    if (drawShadowState.shouldActivateTextureUnit(2)) {
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+                    }
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mrGlId)
                     boundMrTex = mrGlId
                 }
@@ -3814,17 +3856,25 @@ class GlesWorldRenderer(
                         tex.whiteTextureId
                     }
                 if (emGlId != boundEmissiveTex) {
-                    GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+                    if (drawShadowState.shouldActivateTextureUnit(3)) {
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+                    }
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, emGlId)
                     boundEmissiveTex = emGlId
                 }
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                val pbrParamsLoc = prog.uniform("uPbrParams")
-                if (pbrParamsLoc >= 0) {
-                    GLES20.glUniform4f(pbrParamsLoc, item.metallic, item.roughness, if (item.isPbr) 1f else 0f, 0f)
+                val pbrParamsLoc = prog.uPbrParamsLoc
+                val isPbrFlag = if (item.isPbr) 1f else 0f
+                if (drawShadowState.shouldUploadPbrParams(pbrParamsLoc, item.metallic, item.roughness, isPbrFlag)) {
+                    GLES20.glUniform4f(pbrParamsLoc, item.metallic, item.roughness, isPbrFlag, 0f)
                 }
-                val pbrFlagsLoc = prog.uniform("uPbrMapFlags")
-                if (pbrFlagsLoc >= 0) {
+                val pbrFlagsLoc = prog.uPbrMapFlagsLoc
+                if (drawShadowState.shouldUploadPbrMapFlags(
+                        pbrFlagsLoc,
+                        item.hasNormalMap,
+                        item.hasMrMap,
+                        item.hasEmissiveMap,
+                    )
+                ) {
                     GLES20.glUniform4f(
                         pbrFlagsLoc,
                         if (item.hasNormalMap) 1f else 0f,
@@ -3833,41 +3883,94 @@ class GlesWorldRenderer(
                         0f,
                     )
                 }
-                val pbrFlipLoc = prog.uniform("uPbrMapFlipY")
-                if (pbrFlipLoc >= 0) {
+                val pbrFlipLoc = prog.uPbrMapFlipYLoc
+                val normalFlip = item.hasNormalMap && item.normalTexGlId != 0 && item.normalTexFlipY
+                val mrFlip = item.hasMrMap && item.mrTexGlId != 0 && item.mrTexFlipY
+                val emissiveFlip = item.hasEmissiveMap && item.emissiveTexGlId != 0 && item.emissiveTexFlipY
+                if (drawShadowState.shouldUploadPbrMapFlipY(pbrFlipLoc, normalFlip, mrFlip, emissiveFlip)) {
                     GLES20.glUniform4f(
                         pbrFlipLoc,
-                        if (item.hasNormalMap && item.normalTexGlId != 0 && item.normalTexFlipY) 1f else 0f,
-                        if (item.hasMrMap && item.mrTexGlId != 0 && item.mrTexFlipY) 1f else 0f,
-                        if (item.hasEmissiveMap && item.emissiveTexGlId != 0 && item.emissiveTexFlipY) 1f else 0f,
+                        if (normalFlip) 1f else 0f,
+                        if (mrFlip) 1f else 0f,
+                        if (emissiveFlip) 1f else 0f,
                         0f,
                     )
                 }
-                uploadKhrUniform(prog, "uKhrBaseXform", "uKhrBaseRot", item.baseKhr)
-                uploadKhrUniform(prog, "uKhrNormalXform", "uKhrNormalRot", item.normalKhr)
-                uploadKhrUniform(prog, "uKhrMrXform", "uKhrMrRot", item.mrKhr)
-                uploadKhrUniform(prog, "uKhrEmissiveXform", "uKhrEmissiveRot", item.emissiveKhr)
+                uploadKhrUniform(
+                    GlesDrawShadowState.KHR_SLOT_BASE,
+                    prog.uKhrBaseXformLoc,
+                    prog.uKhrBaseRotLoc,
+                    item.baseKhr,
+                )
+                uploadKhrUniform(
+                    GlesDrawShadowState.KHR_SLOT_NORMAL,
+                    prog.uKhrNormalXformLoc,
+                    prog.uKhrNormalRotLoc,
+                    item.normalKhr,
+                )
+                uploadKhrUniform(
+                    GlesDrawShadowState.KHR_SLOT_MR,
+                    prog.uKhrMrXformLoc,
+                    prog.uKhrMrRotLoc,
+                    item.mrKhr,
+                )
+                uploadKhrUniform(
+                    GlesDrawShadowState.KHR_SLOT_EMISSIVE,
+                    prog.uKhrEmissiveXformLoc,
+                    prog.uKhrEmissiveRotLoc,
+                    item.emissiveKhr,
+                )
             }
-            val emissiveLoc = prog.uniform("uEmissiveFactor")
-            if (emissiveLoc >= 0) {
+            val emissiveLoc = prog.uEmissiveFactorLoc
+            if (drawShadowState.shouldUploadEmissiveFactor(emissiveLoc, item.emissiveR, item.emissiveG, item.emissiveB)) {
                 GLES20.glUniform3f(emissiveLoc, item.emissiveR, item.emissiveG, item.emissiveB)
             }
-            GLES20.glUniformMatrix4fv(prog.uniform("uModel"), 1, false, item.modelMatrix, 0)
-            GLES20.glUniform4f(prog.uniform("uColor"), item.colorR, item.colorG, item.colorB, item.colorA)
-            GLES20.glUniform4f(prog.uniform("uUvTransform"), item.repeatU, item.repeatV, item.offsetU, item.offsetV)
-            GLES20.glUniform2f(prog.uniform("uUvRot"), item.cosRot, item.sinRot)
-            val texFlipLoc = prog.uniform("uTexFlipY")
-            if (texFlipLoc >= 0) {
-                GLES20.glUniform1f(texFlipLoc, if (item.textureGlId != 0 && item.textureFlipY) 1f else 0f)
+            val modelLoc = prog.uModelLoc
+            if (drawShadowState.shouldUploadModel(modelLoc, item.modelMatrix)) {
+                GLES20.glUniformMatrix4fv(modelLoc, 1, false, item.modelMatrix, 0)
             }
-            GLES20.glUniform1f(prog.uniform("uAlphaCutoff"), item.alphaCutoff)
-            GLES20.glUniform1f(prog.uniform("uGlow"), item.glow)
-            val fullbrightLoc = prog.uniform("uFullbright")
-            if (fullbrightLoc >= 0) {
+            val colorLoc = prog.uColorLoc
+            if (drawShadowState.shouldUploadColor(colorLoc, item.colorR, item.colorG, item.colorB, item.colorA)) {
+                GLES20.glUniform4f(colorLoc, item.colorR, item.colorG, item.colorB, item.colorA)
+            }
+            val uvTransformLoc = prog.uUvTransformLoc
+            if (drawShadowState.shouldUploadUvTransform(
+                    uvTransformLoc,
+                    item.repeatU,
+                    item.repeatV,
+                    item.offsetU,
+                    item.offsetV,
+                )
+            ) {
+                GLES20.glUniform4f(uvTransformLoc, item.repeatU, item.repeatV, item.offsetU, item.offsetV)
+            }
+            val uvRotLoc = prog.uUvRotLoc
+            if (drawShadowState.shouldUploadUvRot(uvRotLoc, item.cosRot, item.sinRot)) {
+                GLES20.glUniform2f(uvRotLoc, item.cosRot, item.sinRot)
+            }
+            val texFlipLoc = prog.uTexFlipYLoc
+            val texFlip = item.textureGlId != 0 && item.textureFlipY
+            if (drawShadowState.shouldUploadTexFlipY(texFlipLoc, texFlip)) {
+                GLES20.glUniform1f(texFlipLoc, if (texFlip) 1f else 0f)
+            }
+            val alphaCutoffLoc = prog.uAlphaCutoffLoc
+            if (drawShadowState.shouldUploadAlphaCutoff(alphaCutoffLoc, item.alphaCutoff)) {
+                GLES20.glUniform1f(alphaCutoffLoc, item.alphaCutoff)
+            }
+            val glowLoc = prog.uGlowLoc
+            if (drawShadowState.shouldUploadGlow(glowLoc, item.glow)) {
+                GLES20.glUniform1f(glowLoc, item.glow)
+            }
+            val fullbrightLoc = prog.uFullbrightLoc
+            if (drawShadowState.shouldUploadFullbright(fullbrightLoc, item.fullbright)) {
                 GLES20.glUniform1f(fullbrightLoc, if (item.fullbright) 1f else 0f)
             }
 
             GlesGeometryBuilder.drawMesh(prog, item.mesh)
+        }
+
+        if (drawShadowState.shouldRestoreTextureUnit0()) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         }
     }
 
@@ -4099,6 +4202,22 @@ class GlesWorldRenderer(
         meshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
         pickingSupport.clearSculptFaceCache()
+    }
+
+    private fun collectActiveTextureIds(): Set<UUID> {
+        val active = HashSet<UUID>(drawn.size * 2)
+        for (d in drawn.values) {
+            for (id in d.appliedTextureIds) if (id != null) active += id
+            for (id in d.appliedNormalIds) if (id != null) active += id
+            for (id in d.appliedMrIds) if (id != null) active += id
+            for (id in d.appliedEmissiveIds) if (id != null) active += id
+        }
+        envPasses?.collectActiveTextures(active)
+        hudPass?.collectActiveTextures(active)
+        for (key in particleBatches.keys) {
+            active += key.first
+        }
+        return active
     }
 
     private fun collectActiveMeshBuffers(): Set<GlesMeshBuffer> {
@@ -4379,7 +4498,11 @@ internal fun shouldInvalidateDrawCacheForTextures(
     hasPendingDrawTextures: Boolean,
     materialVersion: Long,
     lastMaterialVersion: Long,
-): Boolean = preUploadedCount > 0 || (hasPendingDrawTextures && materialVersion != lastMaterialVersion)
+    legacyMaterialVersion: Long = 0L,
+    lastLegacyMaterialVersion: Long = 0L,
+): Boolean = preUploadedCount > 0 ||
+    (hasPendingDrawTextures && materialVersion != lastMaterialVersion) ||
+    legacyMaterialVersion != lastLegacyMaterialVersion
 
 /**
  * Pure-Kotlin gate deciding whether optional OpenGL ES passes (offscreen bloom, depth of field,
@@ -4551,6 +4674,309 @@ internal fun computeGlesObjectSignature(
     h = h * 31 + (if (gpuSkinningEnabled) 1 else 0)
     h = h * 31 + maxBonesSupported
     return h
+}
+
+/**
+ * Pure-Kotlin draw-loop shadow-state tracker allocated once on [GlesWorldRenderer] to skip
+ * redundant `GLES20.glUniform*` and `GLES20.glActiveTexture` JNI calls when consecutive draw
+ * items share unchanged state.
+ *
+ * All fields are primitives or fixed-size primitive arrays (zero per-draw allocations).
+ * Negative uniform locations (`loc < 0`, e.g. absent PBR uniforms on ES 2.0 fallback) skip both
+ * state mutation and uploads. IEEE-754 `Float.NaN != Float.NaN` naturally forces re-upload.
+ */
+internal class GlesDrawShadowState {
+    var activeTextureUnit: Int = -1
+        private set
+
+    private var lastBoneMatrices: FloatArray? = null
+    private var lastBoneCount: Int = -1
+
+    private var pbrParamsValid = false
+    private var lastMetallic = 0f
+    private var lastRoughness = 0f
+    private var lastIsPbrFlag = 0f
+
+    private var lastPbrMapFlagsMask = -1
+    private var lastPbrMapFlipYMask = -1
+
+    private val khrXformValid = BooleanArray(KHR_SLOT_COUNT)
+    private val khrOffsetU = FloatArray(KHR_SLOT_COUNT)
+    private val khrOffsetV = FloatArray(KHR_SLOT_COUNT)
+    private val khrScaleU = FloatArray(KHR_SLOT_COUNT)
+    private val khrScaleV = FloatArray(KHR_SLOT_COUNT)
+
+    private val khrRotValid = BooleanArray(KHR_SLOT_COUNT)
+    private val khrRotation = FloatArray(KHR_SLOT_COUNT)
+
+    private var emissiveValid = false
+    private var lastEmissiveR = 0f
+    private var lastEmissiveG = 0f
+    private var lastEmissiveB = 0f
+
+    private var lastModelMatrix: FloatArray? = null
+
+    private var colorValid = false
+    private var lastColorR = 0f
+    private var lastColorG = 0f
+    private var lastColorB = 0f
+    private var lastColorA = 0f
+
+    private var uvTransformValid = false
+    private var lastRepeatU = 0f
+    private var lastRepeatV = 0f
+    private var lastOffsetU = 0f
+    private var lastOffsetV = 0f
+
+    private var uvRotValid = false
+    private var lastCosRot = 0f
+    private var lastSinRot = 0f
+
+    private var lastTexFlipY = -1
+
+    private var alphaCutoffValid = false
+    private var lastAlphaCutoff = 0f
+
+    private var glowValid = false
+    private var lastGlow = 0f
+
+    private var lastFullbright = -1
+
+    /** Reset all per-program uniform shadow state and mark the active texture unit unknown for a new bucket pass. */
+    fun beginPass() {
+        reset()
+        activeTextureUnit = -1
+    }
+
+    /** Reset all per-program uniform shadow state (called on every `prog !== activeProg` switch or new pass). */
+    fun reset() {
+        lastBoneMatrices = null
+        lastBoneCount = -1
+        pbrParamsValid = false
+        lastPbrMapFlagsMask = -1
+        lastPbrMapFlipYMask = -1
+        khrXformValid.fill(false)
+        khrRotValid.fill(false)
+        emissiveValid = false
+        lastModelMatrix = null
+        colorValid = false
+        uvTransformValid = false
+        uvRotValid = false
+        lastTexFlipY = -1
+        alphaCutoffValid = false
+        glowValid = false
+        lastFullbright = -1
+    }
+
+    fun shouldActivateTextureUnit(unit: Int): Boolean {
+        if (activeTextureUnit == unit) return false
+        activeTextureUnit = unit
+        return true
+    }
+
+    /**
+     * Returns true if a non-zero texture unit (1..4) is currently active so `drawBucket()` can
+     * restore `GL_TEXTURE0` before returning to downstream passes (water, particles, HUD).
+     */
+    fun shouldRestoreTextureUnit0(): Boolean {
+        if (activeTextureUnit <= 0) return false
+        activeTextureUnit = 0
+        return true
+    }
+
+    fun shouldUploadBones(loc: Int, boneMatrices: FloatArray, count: Int): Boolean {
+        if (loc < 0) return false
+        if (lastBoneMatrices === boneMatrices && lastBoneCount == count) return false
+        lastBoneMatrices = boneMatrices
+        lastBoneCount = count
+        return true
+    }
+
+    fun shouldUploadPbrParams(loc: Int, metallic: Float, roughness: Float, isPbrFlag: Float): Boolean {
+        if (loc < 0) return false
+        if (pbrParamsValid &&
+            lastMetallic == metallic &&
+            lastRoughness == roughness &&
+            lastIsPbrFlag == isPbrFlag
+        ) {
+            return false
+        }
+        pbrParamsValid = true
+        lastMetallic = metallic
+        lastRoughness = roughness
+        lastIsPbrFlag = isPbrFlag
+        return true
+    }
+
+    fun shouldUploadPbrMapFlags(
+        loc: Int,
+        hasNormalMap: Boolean,
+        hasMrMap: Boolean,
+        hasEmissiveMap: Boolean,
+    ): Boolean {
+        if (loc < 0) return false
+        val mask =
+            (if (hasNormalMap) 1 else 0) or
+                (if (hasMrMap) 2 else 0) or
+                (if (hasEmissiveMap) 4 else 0)
+        if (mask == lastPbrMapFlagsMask) return false
+        lastPbrMapFlagsMask = mask
+        return true
+    }
+
+    fun shouldUploadPbrMapFlipY(
+        loc: Int,
+        normalFlip: Boolean,
+        mrFlip: Boolean,
+        emissiveFlip: Boolean,
+    ): Boolean {
+        if (loc < 0) return false
+        val mask =
+            (if (normalFlip) 1 else 0) or
+                (if (mrFlip) 2 else 0) or
+                (if (emissiveFlip) 4 else 0)
+        if (mask == lastPbrMapFlipYMask) return false
+        lastPbrMapFlipYMask = mask
+        return true
+    }
+
+    fun shouldUploadKhrXform(
+        slot: Int,
+        loc: Int,
+        offsetU: Float,
+        offsetV: Float,
+        scaleU: Float,
+        scaleV: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (khrXformValid[slot] &&
+            khrOffsetU[slot] == offsetU &&
+            khrOffsetV[slot] == offsetV &&
+            khrScaleU[slot] == scaleU &&
+            khrScaleV[slot] == scaleV
+        ) {
+            return false
+        }
+        khrXformValid[slot] = true
+        khrOffsetU[slot] = offsetU
+        khrOffsetV[slot] = offsetV
+        khrScaleU[slot] = scaleU
+        khrScaleV[slot] = scaleV
+        return true
+    }
+
+    fun shouldUploadKhrRot(slot: Int, loc: Int, rotation: Float): Boolean {
+        if (loc < 0) return false
+        if (khrRotValid[slot] && khrRotation[slot] == rotation) return false
+        khrRotValid[slot] = true
+        khrRotation[slot] = rotation
+        return true
+    }
+
+    fun shouldUploadEmissiveFactor(loc: Int, r: Float, g: Float, b: Float): Boolean {
+        if (loc < 0) return false
+        if (emissiveValid && lastEmissiveR == r && lastEmissiveG == g && lastEmissiveB == b) {
+            return false
+        }
+        emissiveValid = true
+        lastEmissiveR = r
+        lastEmissiveG = g
+        lastEmissiveB = b
+        return true
+    }
+
+    fun shouldUploadModel(loc: Int, modelMatrix: FloatArray): Boolean {
+        if (loc < 0) return false
+        if (lastModelMatrix === modelMatrix) return false
+        lastModelMatrix = modelMatrix
+        return true
+    }
+
+    fun shouldUploadColor(loc: Int, r: Float, g: Float, b: Float, a: Float): Boolean {
+        if (loc < 0) return false
+        if (colorValid && lastColorR == r && lastColorG == g && lastColorB == b && lastColorA == a) {
+            return false
+        }
+        colorValid = true
+        lastColorR = r
+        lastColorG = g
+        lastColorB = b
+        lastColorA = a
+        return true
+    }
+
+    fun shouldUploadUvTransform(
+        loc: Int,
+        repeatU: Float,
+        repeatV: Float,
+        offsetU: Float,
+        offsetV: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (uvTransformValid &&
+            lastRepeatU == repeatU &&
+            lastRepeatV == repeatV &&
+            lastOffsetU == offsetU &&
+            lastOffsetV == offsetV
+        ) {
+            return false
+        }
+        uvTransformValid = true
+        lastRepeatU = repeatU
+        lastRepeatV = repeatV
+        lastOffsetU = offsetU
+        lastOffsetV = offsetV
+        return true
+    }
+
+    fun shouldUploadUvRot(loc: Int, cosRot: Float, sinRot: Float): Boolean {
+        if (loc < 0) return false
+        if (uvRotValid && lastCosRot == cosRot && lastSinRot == sinRot) return false
+        uvRotValid = true
+        lastCosRot = cosRot
+        lastSinRot = sinRot
+        return true
+    }
+
+    fun shouldUploadTexFlipY(loc: Int, flipY: Boolean): Boolean {
+        if (loc < 0) return false
+        val v = if (flipY) 1 else 0
+        if (v == lastTexFlipY) return false
+        lastTexFlipY = v
+        return true
+    }
+
+    fun shouldUploadAlphaCutoff(loc: Int, alphaCutoff: Float): Boolean {
+        if (loc < 0) return false
+        if (alphaCutoffValid && lastAlphaCutoff == alphaCutoff) return false
+        alphaCutoffValid = true
+        lastAlphaCutoff = alphaCutoff
+        return true
+    }
+
+    fun shouldUploadGlow(loc: Int, glow: Float): Boolean {
+        if (loc < 0) return false
+        if (glowValid && lastGlow == glow) return false
+        glowValid = true
+        lastGlow = glow
+        return true
+    }
+
+    fun shouldUploadFullbright(loc: Int, fullbright: Boolean): Boolean {
+        if (loc < 0) return false
+        val v = if (fullbright) 1 else 0
+        if (v == lastFullbright) return false
+        lastFullbright = v
+        return true
+    }
+
+    companion object {
+        const val KHR_SLOT_BASE = 0
+        const val KHR_SLOT_NORMAL = 1
+        const val KHR_SLOT_MR = 2
+        const val KHR_SLOT_EMISSIVE = 3
+        const val KHR_SLOT_COUNT = 4
+    }
 }
 
 /**

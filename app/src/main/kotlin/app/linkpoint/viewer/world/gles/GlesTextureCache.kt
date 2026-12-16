@@ -164,7 +164,22 @@ internal class GlesTextureCache(
         override fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format)
         override fun isValid(texture: GlesTexture): Boolean = texture.glId != 0
         override fun estimateBytes(data: TextureData): Long = estimatedGlBytes(data)
-        override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): GlesTexture = uploadTexture(id, data)
+
+        override fun estimateBytes(
+            data: TextureData,
+            colorSpace: TextureColorSpace,
+            allowCompactRgb565: Boolean,
+        ): Long = estimatedGlBytes(data, allowCompactRgb565)
+
+        override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): GlesTexture = uploadTexture(id, data, allowCompactRgb565 = true)
+
+        override fun upload(
+            id: UUID,
+            data: TextureData,
+            entry: SharedTextureEntry?,
+            colorSpace: TextureColorSpace,
+            allowCompactRgb565: Boolean,
+        ): GlesTexture = uploadTexture(id, data, allowCompactRgb565)
         override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GlesTexture = createGlMediaTexture(width, height, backgroundColorArgb)
 
         override fun uploadMediaSubRect(texture: GlesTexture, frame: MediaFrame) {
@@ -222,6 +237,16 @@ internal class GlesTextureCache(
             coordinator.budgetBytes = value
         }
 
+    /**
+     * Lazy on-demand collector of texture UUIDs currently bound to active scene surfaces.
+     * Invoked only when an upload exceeds [budgetBytes] or during a foreground [trimMemory] pass.
+     */
+    var collectActiveTextureIds: (() -> Set<UUID>)?
+        get() = coordinator.collectActiveTextureIds
+        set(value) {
+            coordinator.collectActiveTextureIds = value
+        }
+
     /** Update GPU texture budget and immediately evict non-active textures on the GL render thread. */
     fun applyBudgetBytes(newBudgetBytes: Long) {
         coordinator.applyBudgetBytes(newBudgetBytes)
@@ -275,8 +300,16 @@ internal class GlesTextureCache(
         distanceSq: Float,
         targetMaxDimension: Int = fetcher.maxDimension,
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
+        allowCompactRgb565: Boolean = true,
     ) {
-        coordinator.enqueuePriorityLocal(id, priorityTier, distanceSq, targetMaxDimension, highPriority)
+        coordinator.enqueuePriorityLocal(
+            id = id,
+            priorityTier = priorityTier,
+            distanceSq = distanceSq,
+            targetMaxDimension = targetMaxDimension,
+            highPriority = highPriority,
+            allowCompactRgb565 = allowCompactRgb565,
+        )
         sharedPool?.requestTextureAsync(
             fetcher = fetcher,
             id = id,
@@ -337,13 +370,25 @@ internal class GlesTextureCache(
         id: UUID,
         highPriority: Boolean = false,
         targetMaxDimension: Int = fetcher.maxDimension,
-    ): GlesTexture? = coordinator.get(id, highPriority, targetMaxDimension)
+        allowCompactRgb565: Boolean = true,
+    ): GlesTexture? = coordinator.get(
+        id = id,
+        highPriority = highPriority,
+        targetMaxDimension = targetMaxDimension,
+        allowCompactRgb565 = allowCompactRgb565,
+    )
 
-    private fun shouldUseCompactRgb565(d: TextureData): Boolean = preferCompactOpaqueRgb565 && !d.hasAlpha && !d.isPreviewMip && !d.isFullyTransparent &&
+    private fun shouldUseCompactRgb565(
+        d: TextureData,
+        allowCompactRgb565: Boolean = true,
+    ): Boolean = preferCompactOpaqueRgb565 && allowCompactRgb565 && !d.hasAlpha && !d.isPreviewMip && !d.isFullyTransparent &&
         !d.pixelFormat.isCompressed && d.levels.isNotEmpty() &&
         d.width > 0 && d.height > 0 && d.levels[0].size == d.width * d.height * 4
 
-    internal fun estimatedGlBytes(d: TextureData): Long = if (shouldUseCompactRgb565(d)) {
+    internal fun estimatedGlBytes(
+        d: TextureData,
+        allowCompactRgb565: Boolean = true,
+    ): Long = if (shouldUseCompactRgb565(d, allowCompactRgb565)) {
         TextureEviction.gpuBytesRgb565(d)
     } else {
         TextureEviction.gpuBytes(d)
@@ -405,6 +450,7 @@ internal class GlesTextureCache(
     private fun uploadTexture(
         id: UUID,
         d: TextureData,
+        allowCompactRgb565: Boolean = true,
     ): GlesTexture {
         if (d.width <= 0 || d.height <= 0 || d.levels.isEmpty()) {
             return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
@@ -425,7 +471,7 @@ internal class GlesTextureCache(
         val pot = isPowerOfTwo(uploadW) && isPowerOfTwo(uploadH)
         val canMipmap = (isEs3 || pot) && uploadW > 1 && uploadH > 1
         val wrapMode = if (isEs3 || pot) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
-        val useRgb565 = shouldUseCompactRgb565(d) && base.size == uploadW * uploadH * 4
+        val useRgb565 = shouldUseCompactRgb565(d, allowCompactRgb565) && base.size == uploadW * uploadH * 4
         val payload = if (useRgb565) TextureOps.packRgb565(base, uploadW * uploadH) else base
 
         uploadPool.withScratch(payload.size) { buf ->

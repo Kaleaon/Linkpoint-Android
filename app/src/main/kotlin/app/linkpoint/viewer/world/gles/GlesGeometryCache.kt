@@ -255,11 +255,11 @@ internal object GlesGeometryBuilder {
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, buffer.ibo)
 
         val stride = if (buffer.isRigged) RIGGED_STRIDE else STATIC_STRIDE
-        val locPos = program.attrib("aPosition")
-        val locNrm = program.attrib("aNormal")
-        val locUv = program.attrib("aUv")
-        val locJoints = if (buffer.isRigged) program.attrib("aJoints") else -1
-        val locWeights = if (buffer.isRigged) program.attrib("aWeights") else -1
+        val locPos = program.aPositionLoc
+        val locNrm = program.aNormalLoc
+        val locUv = program.aUvLoc
+        val locJoints = if (buffer.isRigged) program.aJointsLoc else -1
+        val locWeights = if (buffer.isRigged) program.aWeightsLoc else -1
 
         if (locPos >= 0) {
             GLES20.glEnableVertexAttribArray(locPos)

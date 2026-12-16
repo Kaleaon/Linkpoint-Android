@@ -10,7 +10,6 @@ import app.linkpoint.core.model.ShapeSaveResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Caps
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
@@ -308,10 +307,9 @@ class ShapeSaveAndBakeStatusTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 fakeHttp,
                 scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 appearanceBakeDebounceMs = 10L,
             )
             val observedStates = CopyOnWriteArrayList<AppearanceSyncState>()
@@ -518,7 +516,7 @@ class ShapeSaveAndBakeStatusTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(fakeHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp, scope)
             try {
                 val login = buildLogin(sim, rootId, cofId, bodyPartsId)
                 val secureId = UUID.fromString(login.secureSessionId)
@@ -684,7 +682,11 @@ class ShapeSaveAndBakeStatusTest {
         }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val session = fastTestViewerSession(fakeHttp, scope)
+        val session = createTestViewerSession(
+            fakeHttp,
+            scope,
+            udpFolderFetchTimeoutMs = 10L,
+        )
         try {
             // 1. Disconnected calls must never throw and must emit Failed state.
             assertFalse(session.saveAndSyncShape(VisualParams.defaultParams()))
@@ -873,7 +875,7 @@ class ShapeSaveAndBakeStatusTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = fastTestViewerSession(fakeHttp, scope)
+            val session = createTestViewerSession(fakeHttp, scope)
             val secureId = UUID.randomUUID()
             var handledUploads = 0
             val txToAsset = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
@@ -1210,7 +1212,7 @@ class ShapeSaveAndBakeStatusTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(fakeHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp, scope)
             val secureId = UUID.randomUUID()
             var handledUploads = 0
             val txToAsset = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
@@ -1513,7 +1515,7 @@ class ShapeSaveAndBakeStatusTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(fakeHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp, scope)
             val secureId = UUID.randomUUID()
             var handledUploads = 0
             val uploadResponder = scope.launch {

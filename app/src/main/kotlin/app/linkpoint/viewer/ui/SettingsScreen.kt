@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
@@ -89,6 +90,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -196,6 +199,7 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -210,6 +214,10 @@ import kotlin.math.roundToInt
 private fun AccountMaturitySettingsPanel(
     host: ViewerHost,
     presetGroup: PaletteFamily,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -248,6 +256,10 @@ private fun AccountMaturitySettingsPanel(
         title = stringResource(R.string.settings_maturity_title),
         subtitle = subtitle,
         accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, presetGroup, cs, lp),
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
         modifier = Modifier.testTag(SETTINGS_MATURITY_PANEL_KEY),
     ) {
         Column(
@@ -344,7 +356,232 @@ private fun AccountMaturitySettingsPanel(
     }
 }
 
+internal const val SETTINGS_BRAND_HEADER_KEY = "settings_brand_header"
+internal const val SETTINGS_APPEARANCE_PANEL_KEY = "settings_appearance_panel"
+internal const val SETTINGS_LANGUAGE_PANEL_KEY = "settings_language_panel"
+internal const val SETTINGS_DISPLAY_NAME_PANEL_KEY = "settings_display_name_panel"
 internal const val SETTINGS_MATURITY_PANEL_KEY = "settings_account_maturity_panel"
+internal const val SETTINGS_GRAPHICS_PANEL_KEY = "settings_graphics_panel"
+internal const val SETTINGS_CONTROLS_PANEL_KEY = "settings_controls_panel"
+internal const val SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY = "settings_hud_overlay_layout_panel"
+internal const val SETTINGS_CHAT_TRANSLATION_PANEL_KEY = "settings_chat_translation_panel"
+internal const val SETTINGS_LOVENSE_PANEL_KEY = "settings_lovense_panel"
+internal const val SETTINGS_ADVANCED_PANEL_KEY = "settings_advanced_panel"
+internal const val SETTINGS_LOCAL_REGION_PANEL_KEY = "settings_local_region_panel"
+internal const val SETTINGS_SECURITY_PANEL_KEY = "settings_security_panel"
+internal const val SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY = "settings_backup_restore_reset_panel"
+internal const val SETTINGS_DIAGNOSTICS_PANEL_KEY = "settings_diagnostics_panel"
+
+internal enum class SettingsPanelCategory {
+    OVERVIEW,
+    APPEARANCE,
+    NOTIFICATIONS,
+    CONNECTIVITY,
+    GRAPHICS,
+    CONTROLS,
+    INTEGRATIONS,
+    SECURITY,
+    STORAGE,
+    DIAGNOSTICS,
+}
+
+internal data class SettingsPanelDescriptor(
+    val key: String,
+    @StringRes val titleRes: Int,
+    val keywords: List<String>,
+    val category: SettingsPanelCategory,
+    val defaultExpanded: Boolean = true,
+    val collapsible: Boolean = true,
+)
+
+internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
+    SettingsPanelDescriptor(
+        key = SETTINGS_BRAND_HEADER_KEY,
+        titleRes = R.string.settings_brand_header_title,
+        keywords = listOf("linkpoint", "overview", "version", "channel", "palette", "layout"),
+        category = SettingsPanelCategory.OVERVIEW,
+        defaultExpanded = true,
+        collapsible = false,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_APPEARANCE_PANEL_KEY,
+        titleRes = R.string.settings_appearance_panel_title,
+        keywords = listOf("appearance", "theme", "layout", "palette", "color", "colour", "crt", "dark", "light"),
+        category = SettingsPanelCategory.APPEARANCE,
+        defaultExpanded = true,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_LANGUAGE_PANEL_KEY,
+        titleRes = R.string.settings_language_title,
+        keywords = listOf("language", "locale", "translation", "region", "rtl", "english"),
+        category = SettingsPanelCategory.APPEARANCE,
+        defaultExpanded = true,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_DISPLAY_NAME_PANEL_KEY,
+        titleRes = R.string.social_display_name_format_title,
+        keywords = listOf("display", "name", "username", "legacy", "avatar", "format"),
+        category = SettingsPanelCategory.APPEARANCE,
+        defaultExpanded = true,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_KEYWORD_ALERTS_PANEL_KEY,
+        titleRes = R.string.settings_keyword_alerts_title,
+        keywords = listOf("keyword", "alerts", "chat", "highlight", "mention", "tone", "watch"),
+        category = SettingsPanelCategory.NOTIFICATIONS,
+        defaultExpanded = true,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_NOTIFICATIONS_PANEL_KEY,
+        titleRes = R.string.settings_notifications_panel_title,
+        keywords = listOf("notifications", "alerts", "im", "group", "voice", "bubbles", "sound", "radar", "channels"),
+        category = SettingsPanelCategory.NOTIFICATIONS,
+        defaultExpanded = true,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_CONNECTION_PANEL_KEY,
+        titleRes = R.string.settings_connection_panel_title,
+        keywords = listOf("connection", "reconnect", "wifi", "battery", "background", "network"),
+        category = SettingsPanelCategory.CONNECTIVITY,
+        defaultExpanded = true,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_MATURITY_PANEL_KEY,
+        titleRes = R.string.settings_maturity_title,
+        keywords = listOf("maturity", "rating", "general", "moderate", "adult", "account", "teleport", "age"),
+        category = SettingsPanelCategory.APPEARANCE,
+        defaultExpanded = true,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_GRAPHICS_PANEL_KEY,
+        titleRes = R.string.settings_graphics_panel_title,
+        keywords = listOf(
+            "graphics",
+            "quality",
+            "fps",
+            "draw",
+            "distance",
+            "shadows",
+            "lod",
+            "filament",
+            "battery",
+            "saver",
+            "vram",
+            "arc",
+            "xr",
+            "aa",
+        ),
+        category = SettingsPanelCategory.GRAPHICS,
+        defaultExpanded = true,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_CONTROLS_PANEL_KEY,
+        titleRes = R.string.settings_controls_panel_title,
+        keywords = listOf(
+            "controls",
+            "input",
+            "gamepad",
+            "controller",
+            "keyboard",
+            "haptics",
+            "vibration",
+            "reduce",
+            "motion",
+            "large",
+            "type",
+            "dictation",
+        ),
+        category = SettingsPanelCategory.CONTROLS,
+        defaultExpanded = true,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
+        titleRes = R.string.hud_layout_section_title,
+        keywords = listOf("hud", "overlay", "layout", "scale", "padding", "safe", "area"),
+        category = SettingsPanelCategory.CONTROLS,
+        defaultExpanded = true,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_CHAT_TRANSLATION_PANEL_KEY,
+        titleRes = R.string.settings_chat_translation_title,
+        keywords = listOf("chat", "translation", "translate", "ml", "offline", "language", "pack"),
+        category = SettingsPanelCategory.NOTIFICATIONS,
+        defaultExpanded = true,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_LOVENSE_PANEL_KEY,
+        titleRes = R.string.settings_lovense_panel_title,
+        keywords = listOf("lovense", "haptic", "toy", "bluetooth", "intensity", "pulse", "lan"),
+        category = SettingsPanelCategory.INTEGRATIONS,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_ADVANCED_PANEL_KEY,
+        titleRes = R.string.settings_advanced_rlva_panel_title,
+        keywords = listOf("advanced", "rlva", "rlv", "restrained", "love", "restrictions", "owners", "commands"),
+        category = SettingsPanelCategory.INTEGRATIONS,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_LOCAL_REGION_PANEL_KEY,
+        titleRes = R.string.settings_local_region_panel_title,
+        keywords = listOf("local", "region", "sandbox", "opensim", "simulator", "host", "lan", "grid"),
+        category = SettingsPanelCategory.INTEGRATIONS,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_SECURITY_PANEL_KEY,
+        titleRes = R.string.settings_security_panel_title,
+        keywords = listOf("security", "biometric", "fingerprint", "payment", "linden", "unlock", "account"),
+        category = SettingsPanelCategory.SECURITY,
+        defaultExpanded = true,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
+        titleRes = R.string.settings_backup_panel_title,
+        keywords = listOf("backup", "restore", "reset", "export", "import", "json", "defaults"),
+        category = SettingsPanelCategory.STORAGE,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_DIAGNOSTICS_PANEL_KEY,
+        titleRes = R.string.settings_diagnostics_panel_title,
+        keywords = listOf("developer", "diagnostics", "bug", "report", "logs", "crash", "performance", "monitor"),
+        category = SettingsPanelCategory.DIAGNOSTICS,
+        defaultExpanded = false,
+    ),
+)
+
+internal fun resolveSettingsPanelIndex(
+    descriptors: List<SettingsPanelDescriptor>,
+    targetKey: String,
+): Int = descriptors.indexOfFirst { it.key == targetKey }
+
+internal fun defaultSettingsPanelExpandedState(
+    descriptors: List<SettingsPanelDescriptor> = SETTINGS_PANEL_DESCRIPTORS,
+): Map<String, Boolean> = descriptors.associate { it.key to it.defaultExpanded }
+
+internal fun filterSettingsPanels(
+    descriptors: List<SettingsPanelDescriptor>,
+    query: String,
+    titleProvider: (SettingsPanelDescriptor) -> String,
+    subtitleProvider: (SettingsPanelDescriptor) -> String = { "" },
+): List<SettingsPanelDescriptor> {
+    val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (tokens.isEmpty()) return descriptors
+    return descriptors.filter { descriptor ->
+        val searchable = buildString {
+            append(titleProvider(descriptor))
+            append(' ')
+            append(subtitleProvider(descriptor))
+            for (keyword in descriptor.keywords) {
+                append(' ')
+                append(keyword)
+            }
+        }.lowercase()
+        tokens.all { token -> searchable.contains(token) }
+    }
+}
 
 @StringRes
 internal fun maturityRatingLabelResId(rating: app.linkpoint.core.model.MaturityRating): Int = when (rating) {
@@ -470,21 +707,100 @@ internal fun SettingsScreen(
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_SETTINGS] ?: "prefs"
     val settingsListState = rememberLazyListState()
+    val settingsScrollScope = rememberCoroutineScope()
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var expandedPanels by rememberSaveable(
+        stateSaver = listSaver(
+            save = { map -> map.entries.map { (k, v) -> "$k=${if (v) "1" else "0"}" } },
+            restore = { saved ->
+                defaultSettingsPanelExpandedState().toMutableMap().apply {
+                    for (entry in saved) {
+                        val idx = entry.lastIndexOf('=')
+                        if (idx > 0) {
+                            this[entry.substring(0, idx)] = entry.substring(idx + 1) == "1"
+                        }
+                    }
+                }
+            },
+        ),
+    ) {
+        mutableStateOf(defaultSettingsPanelExpandedState())
+    }
+    fun isPanelExpanded(descriptor: SettingsPanelDescriptor): Boolean = if (!descriptor.collapsible) true else expandedPanels[descriptor.key] ?: descriptor.defaultExpanded
+    fun togglePanelExpanded(descriptor: SettingsPanelDescriptor) {
+        if (!descriptor.collapsible) return
+        val currentlyExpanded = isPanelExpanded(descriptor)
+        expandedPanels = expandedPanels + (descriptor.key to !currentlyExpanded)
+    }
+
+    val panelTitles = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
+        descriptor.key to stringResource(descriptor.titleRes)
+    }
+    val lovenseSubtitle = when {
+        !lovenseConfig.enabled -> stringResource(R.string.settings_lovense_subtitle_disabled)
+
+        lovenseStatus.panicStopped -> stringResource(R.string.settings_lovense_subtitle_paused)
+
+        lovenseStatus.toys.isNotEmpty() -> pluralStringResource(
+            R.plurals.settings_lovense_subtitle_toys,
+            lovenseStatus.toys.size,
+            lovenseStatus.toys.size,
+            lovenseConfig.intensityCap,
+        )
+
+        else -> stringResource(
+            R.string.settings_lovense_subtitle_enabled,
+            lovenseConfig.host,
+            lovenseConfig.intensityCap,
+        )
+    }
+    val advancedSubtitle = if (rlvaEnabled) {
+        "RLVa active (${rlvaRestrictions.size} restrictions)"
+    } else {
+        "RLVa disabled"
+    }
+    val diagnosticsSubtitle = "${reportCount.size} recorded · " +
+        if (autoCapture) "auto-capture on" else "auto-capture off"
+    val panelSubtitles = mapOf(
+        SETTINGS_BRAND_HEADER_KEY to "${activeLayout.name} · ${activePalette.name} · ${activeGroup.label}",
+        SETTINGS_GRAPHICS_PANEL_KEY to graphicsLabel,
+        SETTINGS_LOVENSE_PANEL_KEY to lovenseSubtitle,
+        SETTINGS_ADVANCED_PANEL_KEY to advancedSubtitle,
+        SETTINGS_DIAGNOSTICS_PANEL_KEY to diagnosticsSubtitle,
+    )
+    val visibleDescriptors = remember(searchQuery, panelTitles, panelSubtitles) {
+        filterSettingsPanels(
+            descriptors = SETTINGS_PANEL_DESCRIPTORS,
+            query = searchQuery,
+            titleProvider = { descriptor -> panelTitles[descriptor.key].orEmpty() },
+            subtitleProvider = { descriptor -> panelSubtitles[descriptor.key].orEmpty() },
+        )
+    }
+
     val pendingScrollTargetKey by host.openSettingsTargetKey.collectAsState()
     LaunchedEffect(pendingScrollTargetKey) {
         val targetKey = pendingScrollTargetKey ?: return@LaunchedEffect
+        val needsRecompose = activeSubView != "prefs" || searchQuery.isNotBlank()
         if (activeSubView != "prefs") {
             host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
         }
-        val targetIndex =
-            when (targetKey) {
-                SETTINGS_NOTIFICATIONS_PANEL_KEY -> 4
-                SETTINGS_CONNECTION_PANEL_KEY -> 5
-                SETTINGS_MATURITY_PANEL_KEY -> 6
-                else -> -1
-            }
+        searchQuery = ""
+        expandedPanels = expandedPanels + (targetKey to true)
+        if (needsRecompose) {
+            snapshotFlow {
+                val currentSubView = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_SETTINGS] ?: "prefs"
+                currentSubView == "prefs" &&
+                    searchQuery.isEmpty() &&
+                    settingsListState.layoutInfo.totalItemsCount >= SETTINGS_PANEL_DESCRIPTORS.size
+            }.first { it }
+            withFrameNanos { }
+        }
+        val targetIndex = resolveSettingsPanelIndex(SETTINGS_PANEL_DESCRIPTORS, targetKey)
         if (targetIndex >= 0) {
             settingsListState.animateScrollToItem(targetIndex)
+            if (settingsListState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+                settingsListState.scrollToItem(targetIndex)
+            }
         }
         host.openSettingsTargetKey.value = null
     }
@@ -497,857 +813,1013 @@ internal fun SettingsScreen(
             .testTag("settings_screen_root"),
         contentAlignment = Alignment.TopCenter,
     ) {
-        LazyColumn(
-            state = settingsListState,
-            modifier =
-            Modifier
+        Column(
+            modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 760.dp)
-                .testTag(if (activeSubView == "cache") "settings_cache_section" else "settings_prefs_section"),
-            contentPadding = PaddingValues(activeLayout.spacingUnit + 4.dp),
-            verticalArrangement = Arrangement.spacedBy(listGap),
+                .widthIn(max = 760.dp),
         ) {
-            if (activeSubView == "cache") {
-                storageAndCacheSettingsItems(host)
-            } else {
-                item(key = "settings_brand_header") {
-                    SettingsHeroBanner(
-                        host = host,
-                        palette = activePalette,
-                        layout = activeLayout,
-                        activeGraphicsLabel = graphicsLabel,
-                    )
-                }
-                item(key = "settings_appearance_panel") {
-                    val crtEnabled by host.crtEffectsEnabled.collectAsState()
-                    var showAppearanceStudio by rememberSaveable { mutableStateOf(false) }
-                    AppearanceStudioLauncherCard(
-                        currentLayoutKey = currentLayout,
-                        currentPaletteKey = currentPalette,
-                        crtEffectsEnabled = crtEnabled,
-                        onOpenStudio = { showAppearanceStudio = true },
-                    )
-                    if (showAppearanceStudio) {
-                        AppearanceBottomSheet(host = host, onDismiss = { showAppearanceStudio = false })
-                    }
-                }
-                item(key = "settings_language_panel") {
-                    val appLanguageTag by host.appLanguageTag.collectAsState()
-                    var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
-                    val context = LocalContext.current
-                    val configuration = LocalConfiguration.current
-                    val systemLocale = remember(context, configuration) {
-                        AppLocaleController.resolveSystemLocale(context)
-                    }
-                    val activeLanguageSummary = if (appLanguageTag.isBlank()) {
-                        stringResource(
-                            R.string.settings_language_system_default_summary,
-                            AppLanguages.systemDefaultNativeName(systemLocale),
-                        )
-                    } else {
-                        AppLanguages.resolveActive(appLanguageTag, systemLocale).nativeName
-                    }
-                    ThemedToolPanel(
-                        title = stringResource(R.string.settings_language_title),
-                        subtitle = activeLanguageSummary,
-                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
-                        modifier = Modifier.testTag("settings_language_panel"),
-                    ) {
-                        ThemedButton(
-                            onClick = { showLanguagePicker = true },
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("settings_language_picker_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Language,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.settings_language_change_action))
-                        }
-                    }
-                    if (showLanguagePicker) {
-                        LanguagePickerSheet(host = host, onDismiss = { showLanguagePicker = false })
-                    }
-                }
-                item(key = "settings_display_name_panel") {
-                    val displayNameFormat by host.session.displayNameFormat.collectAsState()
-                    val currentFormatLabel =
-                        stringResource(
-                            when (displayNameFormat) {
-                                DisplayNameFormat.DISPLAY_NAME_ONLY -> {
-                                    R.string.social_display_name_format_display_only
-                                }
-
-                                DisplayNameFormat.DISPLAY_NAME_WITH_USERNAME -> {
-                                    R.string.social_display_name_format_display_and_username
-                                }
-
-                                DisplayNameFormat.LEGACY_ONLY -> {
-                                    R.string.social_display_name_format_legacy_only
-                                }
-                            },
-                        )
-                    ThemedToolPanel(
-                        title = stringResource(R.string.social_display_name_format_title),
-                        subtitle = currentFormatLabel,
-                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
-                        modifier = Modifier.testTag("settings_display_name_panel"),
-                    ) {
-                        val options =
-                            listOf(
-                                DisplayNameFormat.DISPLAY_NAME_WITH_USERNAME to
-                                    R.string.social_display_name_format_display_and_username,
-                                DisplayNameFormat.DISPLAY_NAME_ONLY to R.string.social_display_name_format_display_only,
-                                DisplayNameFormat.LEGACY_ONLY to R.string.social_display_name_format_legacy_only,
-                            )
-                        for ((fmt, labelRes) in options) {
-                            ThemedRadioRow(
-                                title = stringResource(labelRes),
-                                selected = displayNameFormat == fmt,
-                                onClick = { host.setDisplayNameFormat(fmt) },
-                                modifier = Modifier.testTag("settings_display_name_format_${fmt.name.lowercase()}"),
-                            )
-                        }
-                    }
-                }
-                item(key = SETTINGS_KEYWORD_ALERTS_PANEL_KEY) {
-                    KeywordAlertsSettingsPanel(
-                        host = host,
-                        presetGroup = activeGroup,
-                    )
-                }
-                item(key = SETTINGS_NOTIFICATIONS_PANEL_KEY) {
-                    NotificationsSettingsPanel(
-                        host = host,
-                        presetGroup = activeGroup,
-                        onOpenSoundNotifications = onOpenSoundNotifications,
-                    )
-                }
-                item(key = SETTINGS_CONNECTION_PANEL_KEY) {
-                    ConnectionSettingsPanel(
-                        host = host,
-                        presetGroup = activeGroup,
-                    )
-                }
-                item(key = SETTINGS_MATURITY_PANEL_KEY) {
-                    AccountMaturitySettingsPanel(
-                        host = host,
-                        presetGroup = activeGroup,
-                    )
-                }
-                item(key = "settings_graphics_panel") {
-                    GraphicsSettingsPanel(
-                        host = host,
-                        presetGroup = activeGroup,
-                    )
-                }
-                item(key = "settings_controls_panel") {
-                    val inputCfg by host.worldInput.config.collectAsState()
-                    val connectedPads by host.worldInput.connectedGamepads.collectAsState()
-                    val presetName = remember(inputCfg) { inputCfg.matchingGamepadPreset()?.label ?: "Custom" }
-                    val jumpPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.JUMP_FLY_UP] ?: 0)
-                    val flyPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.TOGGLE_FLY] ?: 0)
-
-                    ThemedToolPanel(
-                        title = "Controls & Input",
-                        subtitle =
-                        if (connectedPads.isNotEmpty()) {
-                            "${connectedPads.first()} · $presetName Gamepad"
-                        } else if (hapticsEnabled) {
-                            "Tactile haptics active · $presetName SL Controls"
-                        } else {
-                            "Tactile haptics off · $presetName SL Controls"
-                        },
-                        accentColor =
-                        SettingsThemeStyle.sectionAccent(
-                            SettingsSectionRole.CONTROLS,
-                            activeGroup,
-                            cs,
-                            lp,
+            if (activeSubView != "cache") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = activeLayout.spacingUnit + 4.dp,
+                            end = activeLayout.spacingUnit + 4.dp,
+                            top = activeLayout.spacingUnit + 4.dp,
+                            bottom = 4.dp,
                         ),
-                    ) {
-                        ThemedSwitchRow(
-                            title = "Tactile Haptic Feedback",
-                            summary =
-                            if (hapticsEnabled) {
-                                "Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)"
-                            } else {
-                                "Disabled — no vibration feedback for 3D viewport or settings controls"
-                            },
-                            checked = hapticsEnabled,
-                            onCheckedChange = { enabled ->
-                                host.setHapticFeedbackEnabled(enabled)
-                                if (enabled) {
-                                    // Immediate confirmation pulse when re-enabling haptics
-                                    LinkpointHaptics.performToggle(settingsView, checked = true, enabled = true)
-                                }
-                            },
-                            modifier = Modifier.testTag("settings_haptics_toggle"),
-                        )
-                        ThemedSwitchRow(
-                            title = stringResource(R.string.settings_large_type_title),
-                            summary =
-                            stringResource(
-                                if (largeTypeEnabled) {
-                                    R.string.settings_large_type_summary_on
-                                } else {
-                                    R.string.settings_large_type_summary_off
-                                },
-                            ),
-                            checked = largeTypeEnabled,
-                            onCheckedChange = { enabled -> host.setLargeTypeEnabled(enabled) },
-                            modifier = Modifier.testTag("settings_large_type_toggle"),
-                        )
-                        ThemedSwitchRow(
-                            title = stringResource(R.string.settings_reduce_motion),
-                            summary =
-                            stringResource(
-                                if (reduceMotionEnabled) {
-                                    R.string.settings_reduce_motion_enabled_summary
-                                } else {
-                                    R.string.settings_reduce_motion_disabled_summary
-                                },
-                            ),
-                            checked = reduceMotionEnabled,
-                            onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
-                            modifier = Modifier.testTag("settings_reduce_motion_toggle"),
-                        )
-                        ThemedSwitchRow(
-                            title = stringResource(R.string.settings_auto_send_dictated_chat_title),
-                            summary =
-                            stringResource(
-                                if (autoSendDictatedChat) {
-                                    R.string.settings_auto_send_dictated_chat_summary_on
-                                } else {
-                                    R.string.settings_auto_send_dictated_chat_summary_off
-                                },
-                            ),
-                            checked = autoSendDictatedChat,
-                            onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
-                            modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
-                        )
-                        ThemedCard(
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
+                ) {
+                    ThemedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = {
                             Text(
-                                text = stringResource(R.string.shell_more_controller_l_stick_move_r, jumpPad, flyPad),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            )
-                        }
-                        ThemedButton(
-                            onClick = onOpenControls,
-                            shape = buttonShape,
-                            modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_open_controls"),
-                            variant = ThemedButtonVariant.TONAL,
-                        ) {
-                            Icon(Icons.Filled.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.shell_more_visual_game_controller_key_mapping))
-                        }
-                    }
-                }
-                item(key = "settings_hud_overlay_layout_panel") {
-                    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
-                    ThemedToolPanel(
-                        title = stringResource(R.string.hud_layout_section_title),
-                        subtitle = stringResource(
-                            R.string.hud_layout_panel_subtitle,
-                            hudOverlayLayout.globalScalePercent,
-                            hudOverlayLayout.horizontalPaddingPercent,
-                            hudOverlayLayout.topPaddingPercent,
-                            hudOverlayLayout.bottomPaddingPercent,
-                        ),
-                        accentColor = SettingsThemeStyle.sectionAccent(
-                            SettingsSectionRole.CONTROLS,
-                            activeGroup,
-                            cs,
-                            lp,
-                        ),
-                        modifier = Modifier.testTag("settings_hud_overlay_layout_panel"),
-                    ) {
-                        HudOverlayLayoutControls(
-                            settings = hudOverlayLayout,
-                            onGlobalScaleChange = host::setGlobalHudScale,
-                            onHorizontalPaddingChange = host::setHudHorizontalPadding,
-                            onTopPaddingChange = host::setHudTopPadding,
-                            onBottomPaddingChange = host::setHudBottomPadding,
-                            onSelectPreset = host::applyHudPaddingPreset,
-                            onReset = host::resetHudOverlayLayoutSettings,
-                            tagPrefix = "settings_hud_layout",
-                            showSummary = true,
-                        )
-                    }
-                }
-                item(key = "settings_chat_translation_panel") {
-                    ChatTranslationSettingsPanel(
-                        host = host,
-                        presetGroup = activeGroup,
-                    )
-                }
-                item(key = "settings_lovense_panel") {
-                    ThemedToolPanel(
-                        title = stringResource(R.string.settings_lovense_panel_title),
-                        subtitle = when {
-                            !lovenseConfig.enabled -> stringResource(R.string.settings_lovense_subtitle_disabled)
-
-                            lovenseStatus.panicStopped -> stringResource(R.string.settings_lovense_subtitle_paused)
-
-                            lovenseStatus.toys.isNotEmpty() -> pluralStringResource(
-                                R.plurals.settings_lovense_subtitle_toys,
-                                lovenseStatus.toys.size,
-                                lovenseStatus.toys.size,
-                                lovenseConfig.intensityCap,
-                            )
-
-                            else -> stringResource(
-                                R.string.settings_lovense_subtitle_enabled,
-                                lovenseConfig.host,
-                                lovenseConfig.intensityCap,
+                                text = stringResource(R.string.settings_search_placeholder),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
-                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
-                    ) {
-                        ThemedSwitchRow(
-                            title = stringResource(R.string.settings_lovense_enable_title),
-                            summary =
-                            if (lovenseConfig.enabled) {
-                                stringResource(R.string.settings_lovense_enable_summary_on)
-                            } else {
-                                stringResource(R.string.settings_lovense_enable_summary_off)
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = null,
+                            )
+                        },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                IconButton(
+                                    onClick = {
+                                        searchQuery = ""
+                                        settingsScrollScope.launch {
+                                            snapshotFlow { settingsListState.layoutInfo.totalItemsCount }
+                                                .first { it >= SETTINGS_PANEL_DESCRIPTORS.size }
+                                            settingsListState.scrollToItem(0)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("settings_search_clear"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.settings_search_clear_cd),
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_search_input"),
+                    )
+                }
+            }
+            LazyColumn(
+                state = settingsListState,
+                modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag(if (activeSubView == "cache") "settings_cache_section" else "settings_prefs_section"),
+                contentPadding = PaddingValues(activeLayout.spacingUnit + 4.dp),
+                verticalArrangement = Arrangement.spacedBy(listGap),
+            ) {
+                if (activeSubView == "cache") {
+                    storageAndCacheSettingsItems(host)
+                } else if (visibleDescriptors.isEmpty()) {
+                    item(key = "settings_search_empty_state") {
+                        LinkpointStateBlock(
+                            kind = StateBlockKind.EMPTY,
+                            title = stringResource(R.string.settings_search_empty_title),
+                            message = stringResource(R.string.settings_search_empty_message, searchQuery.trim()),
+                            actionLabel = stringResource(R.string.settings_search_reset_action),
+                            onAction = {
+                                searchQuery = ""
+                                settingsScrollScope.launch {
+                                    snapshotFlow { settingsListState.layoutInfo.totalItemsCount }
+                                        .first { it >= SETTINGS_PANEL_DESCRIPTORS.size }
+                                    settingsListState.scrollToItem(0)
+                                }
                             },
-                            checked = lovenseConfig.enabled,
-                            onCheckedChange = { host.setLovenseEnabled(it) },
-                            modifier = Modifier.testTag("settings_lovense_toggle"),
+                            scrollable = false,
+                            modifier = Modifier.testTag("settings_search_empty_state"),
                         )
-                        if (lovenseConfig.enabled) {
-                            ThemedTextField(
-                                value = lovenseHostText,
-                                onValueChange = { lovenseHostText = it },
-                                label = { Text(stringResource(R.string.settings_lovense_host_label)) },
-                                singleLine = true,
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_lovense_host_field"),
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                ThemedTextField(
-                                    value = lovenseHttpPortText,
-                                    onValueChange = { lovenseHttpPortText = it.filter { ch -> ch.isDigit() }.take(5) },
-                                    label = { Text(stringResource(R.string.settings_lovense_http_port_label)) },
-                                    singleLine = true,
-                                    modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .testTag("settings_lovense_http_port_field"),
-                                )
-                                ThemedTextField(
-                                    value = lovenseHttpsPortText,
-                                    onValueChange = { lovenseHttpsPortText = it.filter { ch -> ch.isDigit() }.take(5) },
-                                    label = { Text(stringResource(R.string.settings_lovense_https_port_label)) },
-                                    singleLine = true,
-                                    modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .testTag("settings_lovense_https_port_field"),
+                    }
+                } else {
+                    for (descriptor in visibleDescriptors) {
+                        val panelExpanded = isPanelExpanded(descriptor)
+                        val togglePanel = { togglePanelExpanded(descriptor) }
+                        val headerTag = "${descriptor.key}_header"
+                        when (descriptor.key) {
+                            SETTINGS_BRAND_HEADER_KEY -> item(key = "settings_brand_header") {
+                                SettingsHeroBanner(
+                                    host = host,
+                                    palette = activePalette,
+                                    layout = activeLayout,
+                                    activeGraphicsLabel = graphicsLabel,
                                 )
                             }
-                            ThemedSwitchRow(
-                                title = stringResource(R.string.settings_lovense_https_title),
-                                summary = stringResource(R.string.settings_lovense_https_summary),
-                                checked = lovenseConfig.useHttps,
-                                onCheckedChange = { useHttps ->
-                                    host.updateLovenseEndpoint(
-                                        host = lovenseHostText,
-                                        httpPort = lovenseHttpPortText.toIntOrNull() ?: lovenseConfig.httpPort,
-                                        httpsPort = lovenseHttpsPortText.toIntOrNull() ?: lovenseConfig.httpsPort,
-                                        useHttps = useHttps,
+
+                            SETTINGS_APPEARANCE_PANEL_KEY -> item(key = "settings_appearance_panel") {
+                                val crtEnabled by host.crtEffectsEnabled.collectAsState()
+                                var showAppearanceStudio by rememberSaveable { mutableStateOf(false) }
+                                AppearanceStudioLauncherCard(
+                                    currentLayoutKey = currentLayout,
+                                    currentPaletteKey = currentPalette,
+                                    crtEffectsEnabled = crtEnabled,
+                                    onOpenStudio = { showAppearanceStudio = true },
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                                if (showAppearanceStudio) {
+                                    AppearanceBottomSheet(host = host, onDismiss = { showAppearanceStudio = false })
+                                }
+                            }
+
+                            SETTINGS_LANGUAGE_PANEL_KEY -> item(key = "settings_language_panel") {
+                                val appLanguageTag by host.appLanguageTag.collectAsState()
+                                var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
+                                val context = LocalContext.current
+                                val configuration = LocalConfiguration.current
+                                val systemLocale = remember(context, configuration) {
+                                    AppLocaleController.resolveSystemLocale(context)
+                                }
+                                val activeLanguageSummary = if (appLanguageTag.isBlank()) {
+                                    stringResource(
+                                        R.string.settings_language_system_default_summary,
+                                        AppLanguages.systemDefaultNativeName(systemLocale),
                                     )
-                                },
-                                modifier = Modifier.testTag("settings_lovense_https_toggle"),
-                            )
-                            ThemedButton(
-                                onClick = {
-                                    val candidateHost = lovenseHostText.trim().ifBlank { LovenseConfig.DEFAULT_HOST }
-                                    if (!LovenseLocalTlsPolicy.isAllowedLocalEndpointHost(candidateHost)) {
-                                        lovenseFeedback =
-                                            "Host must be 127.0.0.1, localhost, or a private LAN IP / .lovense.club host."
-                                    } else {
-                                        host.updateLovenseEndpoint(
-                                            host = candidateHost,
-                                            httpPort = lovenseHttpPortText.toIntOrNull() ?: lovenseConfig.httpPort,
-                                            httpsPort = lovenseHttpsPortText.toIntOrNull() ?: lovenseConfig.httpsPort,
-                                            useHttps = lovenseConfig.useHttps,
+                                } else {
+                                    AppLanguages.resolveActive(appLanguageTag, systemLocale).nativeName
+                                }
+                                ThemedToolPanel(
+                                    title = stringResource(R.string.settings_language_title),
+                                    subtitle = activeLanguageSummary,
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                    modifier = Modifier.testTag("settings_language_panel"),
+                                ) {
+                                    ThemedButton(
+                                        onClick = { showLanguagePicker = true },
+                                        variant = ThemedButtonVariant.TONAL,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("settings_language_picker_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Language,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
                                         )
-                                        lovenseFeedback =
-                                            "Saved endpoint: ${LovenseLocalTlsPolicy.buildCommandUrl(
-                                                host.lovenseConfig.value,
-                                            )}"
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(R.string.settings_language_change_action))
                                     }
-                                },
-                                shape = buttonShape,
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("settings_lovense_save_endpoint_button"),
-                            ) {
-                                Text(stringResource(R.string.settings_lovense_save_endpoint))
-                            }
-                            ThemedLabeledSlider(
-                                label = stringResource(R.string.settings_lovense_intensity_cap_label),
-                                value = lovenseConfig.intensityCap.toFloat(),
-                                onValueChange = { host.setLovenseIntensityCap(it.roundToInt()) },
-                                sliderModifier = Modifier.testTag("settings_lovense_intensity_slider"),
-                                valueRange =
-                                LovenseConfig.MIN_INTENSITY_CAP.toFloat()..LovenseConfig.MAX_INTENSITY_CAP.toFloat(),
-                                steps = LovenseConfig.MAX_INTENSITY_CAP - LovenseConfig.MIN_INTENSITY_CAP - 1,
-                                unit = SliderValueUnit.INTEGER,
-                                valueFormatter = { v -> "${v.roundToInt()} / 20 (${v.roundToInt() * 5}%)" },
-                                summary = stringResource(R.string.settings_lovense_intensity_cap_summary),
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                ThemedButton(
-                                    enabled = !lovenseBusy,
-                                    onClick = {
-                                        lovenseBusy = true
-                                        lovenseFeedback = "Discovering toys…"
-                                        lovenseScope.launch {
-                                            try {
-                                                val res = host.discoverLovenseToys()
-                                                lovenseFeedback = if (res.ok) {
-                                                    if (res.toys.isEmpty()) {
-                                                        "Connected — no paired toys reported"
-                                                    } else {
-                                                        "Found ${res.toys.size} toy(s): ${res.toys.joinToString { it.displayName }}"
-                                                    }
-                                                } else {
-                                                    "Discovery failed: ${res.message}"
-                                                }
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (e: Exception) {
-                                                lovenseFeedback = "Discovery error: ${e.message ?: "unreachable"}"
-                                            } finally {
-                                                lovenseBusy = false
-                                            }
-                                        }
-                                    },
-                                    shape = buttonShape,
-                                    variant = ThemedButtonVariant.TONAL,
-                                    modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("settings_lovense_discover_button"),
-                                ) {
-                                    Text(stringResource(R.string.settings_lovense_discover_toys))
                                 }
-                                ThemedButton(
-                                    enabled = !lovenseBusy,
-                                    onClick = {
-                                        lovenseBusy = true
-                                        lovenseFeedback = "Sending test pulse…"
-                                        lovenseScope.launch {
-                                            try {
-                                                val res = host.sendLovenseTestPulse()
-                                                lovenseFeedback =
-                                                    if (res.ok) "Test pulse sent!" else "Test pulse failed: ${res.message}"
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (e: Exception) {
-                                                lovenseFeedback = "Test pulse error: ${e.message ?: "unreachable"}"
-                                            } finally {
-                                                lovenseBusy = false
-                                            }
-                                        }
-                                    },
-                                    shape = buttonShape,
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("settings_lovense_test_pulse_button"),
-                                ) {
-                                    Text(stringResource(R.string.settings_lovense_test_pulse))
+                                if (showLanguagePicker) {
+                                    LanguagePickerSheet(host = host, onDismiss = { showLanguagePicker = false })
                                 }
                             }
-                            val statusLine = lovenseFeedback ?: lovenseStatus.lastError?.let { "Error: $it" }
-                            if (!statusLine.isNullOrBlank()) {
-                                Text(
-                                    text = statusLine,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (lovenseStatus.lastError != null) cs.error else cs.onSurfaceVariant,
-                                    modifier = Modifier.linkpointPoliteStatus(),
-                                )
-                            }
-                            if (lovenseStatus.toys.isNotEmpty()) {
-                                ThemedSectionTitle(
+
+                            SETTINGS_DISPLAY_NAME_PANEL_KEY -> item(key = "settings_display_name_panel") {
+                                val displayNameFormat by host.session.displayNameFormat.collectAsState()
+                                val currentFormatLabel =
                                     stringResource(
-                                        R.string.settings_lovense_discovered_toys_header,
-                                        lovenseStatus.toys.size,
-                                    ),
-                                )
-                                for (toy in lovenseStatus.toys) {
-                                    val bat = if (toy.battery >= 0) "${toy.battery}%" else "—"
-                                    val stateLabel =
-                                        if (toy.connected) {
-                                            stringResource(R.string.settings_lovense_status_online)
-                                        } else {
-                                            stringResource(R.string.settings_lovense_status_offline)
-                                        }
-                                    Text(
-                                        text =
-                                        stringResource(
-                                            R.string.settings_lovense_toy_item,
-                                            toy.displayName,
-                                            stateLabel,
-                                            bat,
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurface,
+                                        when (displayNameFormat) {
+                                            DisplayNameFormat.DISPLAY_NAME_ONLY -> {
+                                                R.string.social_display_name_format_display_only
+                                            }
+
+                                            DisplayNameFormat.DISPLAY_NAME_WITH_USERNAME -> {
+                                                R.string.social_display_name_format_display_and_username
+                                            }
+
+                                            DisplayNameFormat.LEGACY_ONLY -> {
+                                                R.string.social_display_name_format_legacy_only
+                                            }
+                                        },
                                     )
+                                ThemedToolPanel(
+                                    title = stringResource(R.string.social_display_name_format_title),
+                                    subtitle = currentFormatLabel,
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                    modifier = Modifier.testTag("settings_display_name_panel"),
+                                ) {
+                                    val options =
+                                        listOf(
+                                            DisplayNameFormat.DISPLAY_NAME_WITH_USERNAME to
+                                                R.string.social_display_name_format_display_and_username,
+                                            DisplayNameFormat.DISPLAY_NAME_ONLY to R.string.social_display_name_format_display_only,
+                                            DisplayNameFormat.LEGACY_ONLY to R.string.social_display_name_format_legacy_only,
+                                        )
+                                    for ((fmt, labelRes) in options) {
+                                        ThemedRadioRow(
+                                            title = stringResource(labelRes),
+                                            selected = displayNameFormat == fmt,
+                                            onClick = { host.setDisplayNameFormat(fmt) },
+                                            modifier = Modifier.testTag("settings_display_name_format_${fmt.name.lowercase()}"),
+                                        )
+                                    }
                                 }
                             }
-                            if (lovenseConfig.trustedOwners.isNotEmpty()) {
-                                ThemedSectionTitle(
-                                    stringResource(
-                                        R.string.settings_lovense_trusted_owners_header,
-                                        lovenseConfig.trustedOwners.size,
-                                    ),
+
+                            SETTINGS_KEYWORD_ALERTS_PANEL_KEY -> item(key = SETTINGS_KEYWORD_ALERTS_PANEL_KEY) {
+                                KeywordAlertsSettingsPanel(
+                                    host = host,
+                                    presetGroup = activeGroup,
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
                                 )
-                                for (ownerId in lovenseConfig.trustedOwners) {
-                                    val label = host.session.knownName(ownerId) ?: ownerId.toString().take(13)
-                                    Row(
+                            }
+
+                            SETTINGS_NOTIFICATIONS_PANEL_KEY -> item(key = SETTINGS_NOTIFICATIONS_PANEL_KEY) {
+                                NotificationsSettingsPanel(
+                                    host = host,
+                                    presetGroup = activeGroup,
+                                    onOpenSoundNotifications = onOpenSoundNotifications,
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
+                            SETTINGS_CONNECTION_PANEL_KEY -> item(key = SETTINGS_CONNECTION_PANEL_KEY) {
+                                ConnectionSettingsPanel(
+                                    host = host,
+                                    presetGroup = activeGroup,
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
+                            SETTINGS_MATURITY_PANEL_KEY -> item(key = SETTINGS_MATURITY_PANEL_KEY) {
+                                AccountMaturitySettingsPanel(
+                                    host = host,
+                                    presetGroup = activeGroup,
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
+                            SETTINGS_GRAPHICS_PANEL_KEY -> item(key = "settings_graphics_panel") {
+                                GraphicsSettingsPanel(
+                                    host = host,
+                                    presetGroup = activeGroup,
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
+                            SETTINGS_CONTROLS_PANEL_KEY -> item(key = "settings_controls_panel") {
+                                val inputCfg by host.worldInput.config.collectAsState()
+                                val connectedPads by host.worldInput.connectedGamepads.collectAsState()
+                                val presetName = remember(inputCfg) { inputCfg.matchingGamepadPreset()?.label ?: "Custom" }
+                                val jumpPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.JUMP_FLY_UP] ?: 0)
+                                val flyPad = KeyChord.gamepadButtonLabel(inputCfg.gamepadBindings[WorldAction.TOGGLE_FLY] ?: 0)
+
+                                ThemedToolPanel(
+                                    title = stringResource(R.string.settings_controls_panel_title),
+                                    subtitle =
+                                    if (connectedPads.isNotEmpty()) {
+                                        "${connectedPads.first()} · $presetName Gamepad"
+                                    } else if (hapticsEnabled) {
+                                        "Tactile haptics active · $presetName SL Controls"
+                                    } else {
+                                        "Tactile haptics off · $presetName SL Controls"
+                                    },
+                                    accentColor =
+                                    SettingsThemeStyle.sectionAccent(
+                                        SettingsSectionRole.CONTROLS,
+                                        activeGroup,
+                                        cs,
+                                        lp,
+                                    ),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                    modifier = Modifier.testTag("settings_controls_panel"),
+                                ) {
+                                    ThemedSwitchRow(
+                                        title = "Tactile Haptic Feedback",
+                                        summary =
+                                        if (hapticsEnabled) {
+                                            "Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)"
+                                        } else {
+                                            "Disabled — no vibration feedback for 3D viewport or settings controls"
+                                        },
+                                        checked = hapticsEnabled,
+                                        onCheckedChange = { enabled ->
+                                            host.setHapticFeedbackEnabled(enabled)
+                                            if (enabled) {
+                                                // Immediate confirmation pulse when re-enabling haptics
+                                                LinkpointHaptics.performToggle(settingsView, checked = true, enabled = true)
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("settings_haptics_toggle"),
+                                    )
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_large_type_title),
+                                        summary =
+                                        stringResource(
+                                            if (largeTypeEnabled) {
+                                                R.string.settings_large_type_summary_on
+                                            } else {
+                                                R.string.settings_large_type_summary_off
+                                            },
+                                        ),
+                                        checked = largeTypeEnabled,
+                                        onCheckedChange = { enabled -> host.setLargeTypeEnabled(enabled) },
+                                        modifier = Modifier.testTag("settings_large_type_toggle"),
+                                    )
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_reduce_motion),
+                                        summary =
+                                        stringResource(
+                                            if (reduceMotionEnabled) {
+                                                R.string.settings_reduce_motion_enabled_summary
+                                            } else {
+                                                R.string.settings_reduce_motion_disabled_summary
+                                            },
+                                        ),
+                                        checked = reduceMotionEnabled,
+                                        onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
+                                        modifier = Modifier.testTag("settings_reduce_motion_toggle"),
+                                    )
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_auto_send_dictated_chat_title),
+                                        summary =
+                                        stringResource(
+                                            if (autoSendDictatedChat) {
+                                                R.string.settings_auto_send_dictated_chat_summary_on
+                                            } else {
+                                                R.string.settings_auto_send_dictated_chat_summary_off
+                                            },
+                                        ),
+                                        checked = autoSendDictatedChat,
+                                        onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
+                                        modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
+                                    )
+                                    ThemedCard(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            modifier = Modifier.weight(1f),
+                                            text = stringResource(R.string.shell_more_controller_l_stick_move_r, jumpPad, flyPad),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                         )
-                                        ThemedButton(
-                                            onClick = { host.revokeLovenseOwner(ownerId) },
-                                            variant = ThemedButtonVariant.TEXT,
-                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                        ) {
-                                            Text(stringResource(R.string.settings_lovense_revoke))
-                                        }
                                     }
-                                }
-                            }
-                            ThemedButton(
-                                onClick = { showLovenseControl = !showLovenseControl },
-                                shape = buttonShape,
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("settings_lovense_control_button"),
-                            ) {
-                                Text(
-                                    if (showLovenseControl) {
-                                        stringResource(R.string.settings_lovense_hide_control_sheet)
-                                    } else {
-                                        stringResource(R.string.settings_lovense_open_control_sheet)
-                                    },
-                                )
-                            }
-                            if (showLovenseControl) {
-                                LovenseControlSheet(host = host, onClose = { showLovenseControl = false })
-                            }
-                        }
-                    }
-                }
-                item(key = "settings_advanced_panel") {
-                    ThemedToolPanel(
-                        title = "Advanced & RLVa",
-                        subtitle =
-                        if (rlvaEnabled) {
-                            "RLVa active (${rlvaRestrictions.size} restrictions)"
-                        } else {
-                            "RLVa disabled"
-                        },
-                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
-                    ) {
-                        ThemedSwitchRow(
-                            title = "Enable RLVa (RestrainedLove API)",
-                            summary = if (rlvaEnabled) {
-                                "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
-                            } else {
-                                "Off by default — all scripted viewer restrictions are ignored"
-                            },
-                            checked = rlvaEnabled,
-                            onCheckedChange = { host.setRlvaEnabled(it) },
-                            modifier = Modifier.testTag("settings_rlva_toggle"),
-                        )
-                        if (rlvaEnabled) {
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
-                            ThemedSectionTitle(stringResource(R.string.settings_rlva_owner_verification_title))
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                ThemedChip(
-                                    selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.OWNER_ONLY,
-                                    onClick = { host.setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.OWNER_ONLY) },
-                                    label = { Text(stringResource(R.string.settings_rlva_mode_owner_only)) },
-                                    modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("settings_rlva_mode_owner_only"),
-                                )
-                                ThemedChip(
-                                    selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.TRUSTED_OWNERS,
-                                    onClick = {
-                                        host.setRlvaOwnerVerificationMode(
-                                            RlvaOwnerVerificationMode.TRUSTED_OWNERS,
-                                        )
-                                    },
-                                    label = { Text(stringResource(R.string.settings_rlva_mode_trusted_owners)) },
-                                    modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("settings_rlva_mode_trusted_owners"),
-                                )
-                                ThemedChip(
-                                    selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.ALLOW_ALL,
-                                    onClick = { host.setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.ALLOW_ALL) },
-                                    label = { Text(stringResource(R.string.settings_rlva_mode_allow_all)) },
-                                    modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("settings_rlva_mode_allow_all"),
-                                )
-                            }
-                            Text(
-                                text = when (rlvaOwnerVerificationMode) {
-                                    RlvaOwnerVerificationMode.OWNER_ONLY ->
-                                        stringResource(R.string.settings_rlva_mode_owner_only_desc)
-
-                                    RlvaOwnerVerificationMode.TRUSTED_OWNERS ->
-                                        stringResource(R.string.settings_rlva_mode_trusted_owners_desc)
-
-                                    RlvaOwnerVerificationMode.ALLOW_ALL ->
-                                        stringResource(R.string.settings_rlva_mode_allow_all_desc)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color =
-                                if (rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.ALLOW_ALL) {
-                                    cs.error
-                                } else {
-                                    cs.onSurfaceVariant
-                                },
-                            )
-                            if (rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.TRUSTED_OWNERS) {
-                                Text(
-                                    text =
-                                    stringResource(
-                                        R.string.settings_rlva_trusted_owners_header,
-                                        rlvaTrustedOwners.size,
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = cs.onSurface,
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    ThemedTextField(
-                                        value = rlvaTrustedOwnerInput,
-                                        onValueChange = {
-                                            rlvaTrustedOwnerInput = it
-                                            rlvaTrustedOwnerInvalid = false
-                                        },
-                                        label = { Text(stringResource(R.string.settings_rlva_trusted_owner_uuid_label)) },
-                                        singleLine = true,
-                                        isError = rlvaTrustedOwnerInvalid,
-                                        errorMessage =
-                                        if (rlvaTrustedOwnerInvalid) {
-                                            stringResource(R.string.settings_rlva_trusted_owner_invalid)
-                                        } else {
-                                            null
-                                        },
-                                        modifier =
-                                        Modifier
-                                            .weight(1f)
-                                            .testTag("settings_rlva_trusted_owner_input"),
-                                    )
                                     ThemedButton(
-                                        onClick = {
-                                            val parsed =
-                                                runCatching {
-                                                    UUID.fromString(
-                                                        rlvaTrustedOwnerInput.trim(),
-                                                    )
-                                                }.getOrNull()
-                                            if (parsed != null && host.addRlvaTrustedOwner(parsed)) {
-                                                rlvaTrustedOwnerInput = ""
-                                                rlvaTrustedOwnerInvalid = false
-                                            } else {
-                                                rlvaTrustedOwnerInvalid = true
-                                            }
-                                        },
+                                        onClick = onOpenControls,
                                         shape = buttonShape,
                                         modifier =
                                         Modifier
+                                            .fillMaxWidth()
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("settings_rlva_trusted_owner_add"),
+                                            .testTag("settings_open_controls"),
+                                        variant = ThemedButtonVariant.TONAL,
                                     ) {
-                                        Text(stringResource(R.string.settings_rlva_trusted_owner_add))
+                                        Icon(Icons.Filled.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(R.string.shell_more_visual_game_controller_key_mapping))
                                     }
                                 }
-                                if (rlvaTrustedOwners.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.settings_rlva_trusted_owner_empty),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
+                            }
+
+                            SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY -> item(key = "settings_hud_overlay_layout_panel") {
+                                val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
+                                ThemedToolPanel(
+                                    title = stringResource(R.string.hud_layout_section_title),
+                                    subtitle = stringResource(
+                                        R.string.hud_layout_panel_subtitle,
+                                        hudOverlayLayout.globalScalePercent,
+                                        hudOverlayLayout.horizontalPaddingPercent,
+                                        hudOverlayLayout.topPaddingPercent,
+                                        hudOverlayLayout.bottomPaddingPercent,
+                                    ),
+                                    accentColor = SettingsThemeStyle.sectionAccent(
+                                        SettingsSectionRole.CONTROLS,
+                                        activeGroup,
+                                        cs,
+                                        lp,
+                                    ),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                    modifier = Modifier.testTag("settings_hud_overlay_layout_panel"),
+                                ) {
+                                    HudOverlayLayoutControls(
+                                        settings = hudOverlayLayout,
+                                        onGlobalScaleChange = host::setGlobalHudScale,
+                                        onHorizontalPaddingChange = host::setHudHorizontalPadding,
+                                        onTopPaddingChange = host::setHudTopPadding,
+                                        onBottomPaddingChange = host::setHudBottomPadding,
+                                        onSelectPreset = host::applyHudPaddingPreset,
+                                        onReset = host::resetHudOverlayLayoutSettings,
+                                        tagPrefix = "settings_hud_layout",
+                                        showSummary = true,
                                     )
-                                } else {
-                                    val sortedOwners =
-                                        remember(rlvaTrustedOwners) {
-                                            rlvaTrustedOwners.sortedBy { it.toString() }
+                                }
+                            }
+
+                            SETTINGS_CHAT_TRANSLATION_PANEL_KEY -> item(key = "settings_chat_translation_panel") {
+                                ChatTranslationSettingsPanel(
+                                    host = host,
+                                    presetGroup = activeGroup,
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
+                            SETTINGS_LOVENSE_PANEL_KEY -> item(key = "settings_lovense_panel") {
+                                ThemedToolPanel(
+                                    title = stringResource(R.string.settings_lovense_panel_title),
+                                    subtitle = lovenseSubtitle,
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                    modifier = Modifier.testTag("settings_lovense_panel"),
+                                ) {
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_lovense_enable_title),
+                                        summary =
+                                        if (lovenseConfig.enabled) {
+                                            stringResource(R.string.settings_lovense_enable_summary_on)
+                                        } else {
+                                            stringResource(R.string.settings_lovense_enable_summary_off)
+                                        },
+                                        checked = lovenseConfig.enabled,
+                                        onCheckedChange = { host.setLovenseEnabled(it) },
+                                        modifier = Modifier.testTag("settings_lovense_toggle"),
+                                    )
+                                    if (lovenseConfig.enabled) {
+                                        ThemedTextField(
+                                            value = lovenseHostText,
+                                            onValueChange = { lovenseHostText = it },
+                                            label = { Text(stringResource(R.string.settings_lovense_host_label)) },
+                                            singleLine = true,
+                                            modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .testTag("settings_lovense_host_field"),
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            ThemedTextField(
+                                                value = lovenseHttpPortText,
+                                                onValueChange = { lovenseHttpPortText = it.filter { ch -> ch.isDigit() }.take(5) },
+                                                label = { Text(stringResource(R.string.settings_lovense_http_port_label)) },
+                                                singleLine = true,
+                                                modifier =
+                                                Modifier
+                                                    .weight(1f)
+                                                    .testTag("settings_lovense_http_port_field"),
+                                            )
+                                            ThemedTextField(
+                                                value = lovenseHttpsPortText,
+                                                onValueChange = { lovenseHttpsPortText = it.filter { ch -> ch.isDigit() }.take(5) },
+                                                label = { Text(stringResource(R.string.settings_lovense_https_port_label)) },
+                                                singleLine = true,
+                                                modifier =
+                                                Modifier
+                                                    .weight(1f)
+                                                    .testTag("settings_lovense_https_port_field"),
+                                            )
                                         }
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        for (ownerId in sortedOwners) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                        ThemedSwitchRow(
+                                            title = stringResource(R.string.settings_lovense_https_title),
+                                            summary = stringResource(R.string.settings_lovense_https_summary),
+                                            checked = lovenseConfig.useHttps,
+                                            onCheckedChange = { useHttps ->
+                                                host.updateLovenseEndpoint(
+                                                    host = lovenseHostText,
+                                                    httpPort = lovenseHttpPortText.toIntOrNull() ?: lovenseConfig.httpPort,
+                                                    httpsPort = lovenseHttpsPortText.toIntOrNull() ?: lovenseConfig.httpsPort,
+                                                    useHttps = useHttps,
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("settings_lovense_https_toggle"),
+                                        )
+                                        ThemedButton(
+                                            onClick = {
+                                                val candidateHost = lovenseHostText.trim().ifBlank { LovenseConfig.DEFAULT_HOST }
+                                                if (!LovenseLocalTlsPolicy.isAllowedLocalEndpointHost(candidateHost)) {
+                                                    lovenseFeedback =
+                                                        "Host must be 127.0.0.1, localhost, or a private LAN IP / .lovense.club host."
+                                                } else {
+                                                    host.updateLovenseEndpoint(
+                                                        host = candidateHost,
+                                                        httpPort = lovenseHttpPortText.toIntOrNull() ?: lovenseConfig.httpPort,
+                                                        httpsPort = lovenseHttpsPortText.toIntOrNull() ?: lovenseConfig.httpsPort,
+                                                        useHttps = lovenseConfig.useHttps,
+                                                    )
+                                                    lovenseFeedback =
+                                                        "Saved endpoint: ${LovenseLocalTlsPolicy.buildCommandUrl(
+                                                            host.lovenseConfig.value,
+                                                        )}"
+                                                }
+                                            },
+                                            shape = buttonShape,
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                            modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("settings_lovense_save_endpoint_button"),
+                                        ) {
+                                            Text(stringResource(R.string.settings_lovense_save_endpoint))
+                                        }
+                                        ThemedLabeledSlider(
+                                            label = stringResource(R.string.settings_lovense_intensity_cap_label),
+                                            value = lovenseConfig.intensityCap.toFloat(),
+                                            onValueChange = { host.setLovenseIntensityCap(it.roundToInt()) },
+                                            sliderModifier = Modifier.testTag("settings_lovense_intensity_slider"),
+                                            valueRange =
+                                            LovenseConfig.MIN_INTENSITY_CAP.toFloat()..LovenseConfig.MAX_INTENSITY_CAP.toFloat(),
+                                            steps = LovenseConfig.MAX_INTENSITY_CAP - LovenseConfig.MIN_INTENSITY_CAP - 1,
+                                            unit = SliderValueUnit.INTEGER,
+                                            valueFormatter = { v -> "${v.roundToInt()} / 20 (${v.roundToInt() * 5}%)" },
+                                            summary = stringResource(R.string.settings_lovense_intensity_cap_summary),
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            ThemedButton(
+                                                enabled = !lovenseBusy,
+                                                onClick = {
+                                                    lovenseBusy = true
+                                                    lovenseFeedback = "Discovering toys…"
+                                                    lovenseScope.launch {
+                                                        try {
+                                                            val res = host.discoverLovenseToys()
+                                                            lovenseFeedback = if (res.ok) {
+                                                                if (res.toys.isEmpty()) {
+                                                                    "Connected — no paired toys reported"
+                                                                } else {
+                                                                    "Found ${res.toys.size} toy(s): ${res.toys.joinToString { it.displayName }}"
+                                                                }
+                                                            } else {
+                                                                "Discovery failed: ${res.message}"
+                                                            }
+                                                        } catch (e: CancellationException) {
+                                                            throw e
+                                                        } catch (e: Exception) {
+                                                            lovenseFeedback = "Discovery error: ${e.message ?: "unreachable"}"
+                                                        } finally {
+                                                            lovenseBusy = false
+                                                        }
+                                                    }
+                                                },
+                                                shape = buttonShape,
+                                                variant = ThemedButtonVariant.TONAL,
+                                                modifier =
+                                                Modifier
+                                                    .weight(1f)
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("settings_lovense_discover_button"),
                                             ) {
+                                                Text(stringResource(R.string.settings_lovense_discover_toys))
+                                            }
+                                            ThemedButton(
+                                                enabled = !lovenseBusy,
+                                                onClick = {
+                                                    lovenseBusy = true
+                                                    lovenseFeedback = "Sending test pulse…"
+                                                    lovenseScope.launch {
+                                                        try {
+                                                            val res = host.sendLovenseTestPulse()
+                                                            lovenseFeedback =
+                                                                if (res.ok) "Test pulse sent!" else "Test pulse failed: ${res.message}"
+                                                        } catch (e: CancellationException) {
+                                                            throw e
+                                                        } catch (e: Exception) {
+                                                            lovenseFeedback = "Test pulse error: ${e.message ?: "unreachable"}"
+                                                        } finally {
+                                                            lovenseBusy = false
+                                                        }
+                                                    }
+                                                },
+                                                shape = buttonShape,
+                                                variant = ThemedButtonVariant.OUTLINED,
+                                                modifier =
+                                                Modifier
+                                                    .weight(1f)
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("settings_lovense_test_pulse_button"),
+                                            ) {
+                                                Text(stringResource(R.string.settings_lovense_test_pulse))
+                                            }
+                                        }
+                                        val statusLine = lovenseFeedback ?: lovenseStatus.lastError?.let { "Error: $it" }
+                                        if (!statusLine.isNullOrBlank()) {
+                                            Text(
+                                                text = statusLine,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (lovenseStatus.lastError != null) cs.error else cs.onSurfaceVariant,
+                                                modifier = Modifier.linkpointPoliteStatus(),
+                                            )
+                                        }
+                                        if (lovenseStatus.toys.isNotEmpty()) {
+                                            ThemedSectionTitle(
+                                                stringResource(
+                                                    R.string.settings_lovense_discovered_toys_header,
+                                                    lovenseStatus.toys.size,
+                                                ),
+                                            )
+                                            for (toy in lovenseStatus.toys) {
+                                                val bat = if (toy.battery >= 0) "${toy.battery}%" else "—"
+                                                val stateLabel =
+                                                    if (toy.connected) {
+                                                        stringResource(R.string.settings_lovense_status_online)
+                                                    } else {
+                                                        stringResource(R.string.settings_lovense_status_offline)
+                                                    }
                                                 Text(
-                                                    text = ownerId.toString(),
+                                                    text =
+                                                    stringResource(
+                                                        R.string.settings_lovense_toy_item,
+                                                        toy.displayName,
+                                                        stateLabel,
+                                                        bat,
+                                                    ),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = cs.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f),
                                                 )
-                                                IconButton(
-                                                    onClick = { host.removeRlvaTrustedOwner(ownerId) },
-                                                    modifier =
-                                                    Modifier
-                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                        .testTag("settings_rlva_trusted_owner_remove_$ownerId"),
+                                            }
+                                        }
+                                        if (lovenseConfig.trustedOwners.isNotEmpty()) {
+                                            ThemedSectionTitle(
+                                                stringResource(
+                                                    R.string.settings_lovense_trusted_owners_header,
+                                                    lovenseConfig.trustedOwners.size,
+                                                ),
+                                            )
+                                            for (ownerId in lovenseConfig.trustedOwners) {
+                                                val label = host.session.knownName(ownerId) ?: ownerId.toString().take(13)
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically,
                                                 ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Delete,
-                                                        contentDescription =
-                                                        stringResource(
-                                                            R.string.settings_rlva_remove_trusted_owner_cd,
-                                                            ownerId.toString(),
-                                                        ),
+                                                    Text(
+                                                        text = label,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        modifier = Modifier.weight(1f),
                                                     )
+                                                    ThemedButton(
+                                                        onClick = { host.revokeLovenseOwner(ownerId) },
+                                                        variant = ThemedButtonVariant.TEXT,
+                                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                                    ) {
+                                                        Text(stringResource(R.string.settings_lovense_revoke))
+                                                    }
                                                 }
                                             }
                                         }
+                                        ThemedButton(
+                                            onClick = { showLovenseControl = !showLovenseControl },
+                                            shape = buttonShape,
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                            modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("settings_lovense_control_button"),
+                                        ) {
+                                            Text(
+                                                if (showLovenseControl) {
+                                                    stringResource(R.string.settings_lovense_hide_control_sheet)
+                                                } else {
+                                                    stringResource(R.string.settings_lovense_open_control_sheet)
+                                                },
+                                            )
+                                        }
+                                        if (showLovenseControl) {
+                                            LovenseControlSheet(host = host, onClose = { showLovenseControl = false })
+                                        }
                                     }
                                 }
                             }
-                            ThemedButton(
-                                onClick = { showRlvaAudit = !showRlvaAudit },
-                                shape = buttonShape,
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("settings_rlva_audit_button"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Text(
+
+                            SETTINGS_ADVANCED_PANEL_KEY -> item(key = "settings_advanced_panel") {
+                                ThemedToolPanel(
+                                    title = stringResource(R.string.settings_advanced_rlva_panel_title),
+                                    subtitle = advancedSubtitle,
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                    modifier = Modifier.testTag("settings_advanced_panel"),
+                                ) {
+                                    ThemedSwitchRow(
+                                        title = "Enable RLVa (RestrainedLove API)",
+                                        summary = if (rlvaEnabled) {
+                                            "Active (${rlvaRestrictions.size} restrictions) — objects you wear can issue @commands"
+                                        } else {
+                                            "Off by default — all scripted viewer restrictions are ignored"
+                                        },
+                                        checked = rlvaEnabled,
+                                        onCheckedChange = { host.setRlvaEnabled(it) },
+                                        modifier = Modifier.testTag("settings_rlva_toggle"),
+                                    )
+                                    if (rlvaEnabled) {
+                                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+                                        ThemedSectionTitle(stringResource(R.string.settings_rlva_owner_verification_title))
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            ThemedChip(
+                                                selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.OWNER_ONLY,
+                                                onClick = { host.setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.OWNER_ONLY) },
+                                                label = { Text(stringResource(R.string.settings_rlva_mode_owner_only)) },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("settings_rlva_mode_owner_only"),
+                                            )
+                                            ThemedChip(
+                                                selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.TRUSTED_OWNERS,
+                                                onClick = {
+                                                    host.setRlvaOwnerVerificationMode(
+                                                        RlvaOwnerVerificationMode.TRUSTED_OWNERS,
+                                                    )
+                                                },
+                                                label = { Text(stringResource(R.string.settings_rlva_mode_trusted_owners)) },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("settings_rlva_mode_trusted_owners"),
+                                            )
+                                            ThemedChip(
+                                                selected = rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.ALLOW_ALL,
+                                                onClick = { host.setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.ALLOW_ALL) },
+                                                label = { Text(stringResource(R.string.settings_rlva_mode_allow_all)) },
+                                                modifier =
+                                                Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("settings_rlva_mode_allow_all"),
+                                            )
+                                        }
+                                        Text(
+                                            text = when (rlvaOwnerVerificationMode) {
+                                                RlvaOwnerVerificationMode.OWNER_ONLY ->
+                                                    stringResource(R.string.settings_rlva_mode_owner_only_desc)
+
+                                                RlvaOwnerVerificationMode.TRUSTED_OWNERS ->
+                                                    stringResource(R.string.settings_rlva_mode_trusted_owners_desc)
+
+                                                RlvaOwnerVerificationMode.ALLOW_ALL ->
+                                                    stringResource(R.string.settings_rlva_mode_allow_all_desc)
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color =
+                                            if (rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.ALLOW_ALL) {
+                                                cs.error
+                                            } else {
+                                                cs.onSurfaceVariant
+                                            },
+                                        )
+                                        if (rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.TRUSTED_OWNERS) {
+                                            Text(
+                                                text =
+                                                stringResource(
+                                                    R.string.settings_rlva_trusted_owners_header,
+                                                    rlvaTrustedOwners.size,
+                                                ),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = cs.onSurface,
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                ThemedTextField(
+                                                    value = rlvaTrustedOwnerInput,
+                                                    onValueChange = {
+                                                        rlvaTrustedOwnerInput = it
+                                                        rlvaTrustedOwnerInvalid = false
+                                                    },
+                                                    label = { Text(stringResource(R.string.settings_rlva_trusted_owner_uuid_label)) },
+                                                    singleLine = true,
+                                                    isError = rlvaTrustedOwnerInvalid,
+                                                    errorMessage =
+                                                    if (rlvaTrustedOwnerInvalid) {
+                                                        stringResource(R.string.settings_rlva_trusted_owner_invalid)
+                                                    } else {
+                                                        null
+                                                    },
+                                                    modifier =
+                                                    Modifier
+                                                        .weight(1f)
+                                                        .testTag("settings_rlva_trusted_owner_input"),
+                                                )
+                                                ThemedButton(
+                                                    onClick = {
+                                                        val parsed =
+                                                            runCatching {
+                                                                UUID.fromString(
+                                                                    rlvaTrustedOwnerInput.trim(),
+                                                                )
+                                                            }.getOrNull()
+                                                        if (parsed != null && host.addRlvaTrustedOwner(parsed)) {
+                                                            rlvaTrustedOwnerInput = ""
+                                                            rlvaTrustedOwnerInvalid = false
+                                                        } else {
+                                                            rlvaTrustedOwnerInvalid = true
+                                                        }
+                                                    },
+                                                    shape = buttonShape,
+                                                    modifier =
+                                                    Modifier
+                                                        .defaultMinSize(minHeight = 48.dp)
+                                                        .testTag("settings_rlva_trusted_owner_add"),
+                                                ) {
+                                                    Text(stringResource(R.string.settings_rlva_trusted_owner_add))
+                                                }
+                                            }
+                                            if (rlvaTrustedOwners.isEmpty()) {
+                                                Text(
+                                                    text = stringResource(R.string.settings_rlva_trusted_owner_empty),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = cs.onSurfaceVariant,
+                                                )
+                                            } else {
+                                                val sortedOwners =
+                                                    remember(rlvaTrustedOwners) {
+                                                        rlvaTrustedOwners.sortedBy { it.toString() }
+                                                    }
+                                                Column(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    for (ownerId in sortedOwners) {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                        ) {
+                                                            Text(
+                                                                text = ownerId.toString(),
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = cs.onSurface,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f),
+                                                            )
+                                                            IconButton(
+                                                                onClick = { host.removeRlvaTrustedOwner(ownerId) },
+                                                                modifier =
+                                                                Modifier
+                                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                                    .testTag("settings_rlva_trusted_owner_remove_$ownerId"),
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Filled.Delete,
+                                                                    contentDescription =
+                                                                    stringResource(
+                                                                        R.string.settings_rlva_remove_trusted_owner_cd,
+                                                                        ownerId.toString(),
+                                                                    ),
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        ThemedButton(
+                                            onClick = { showRlvaAudit = !showRlvaAudit },
+                                            shape = buttonShape,
+                                            modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("settings_rlva_audit_button"),
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                        ) {
+                                            Text(
+                                                if (showRlvaAudit) {
+                                                    "Hide Active Restrictions"
+                                                } else {
+                                                    "Inspect Active Restrictions (${rlvaRestrictions.size})"
+                                                },
+                                            )
+                                        }
+                                    }
                                     if (showRlvaAudit) {
-                                        "Hide Active Restrictions"
-                                    } else {
-                                        "Inspect Active Restrictions (${rlvaRestrictions.size})"
-                                    },
+                                        RlvaAuditSheet(host = host, onClose = { showRlvaAudit = false })
+                                    }
+                                }
+                            }
+
+                            SETTINGS_LOCAL_REGION_PANEL_KEY -> item(key = "settings_local_region_panel") {
+                                LocalRegionSettingsPanel(
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
                                 )
                             }
-                        }
-                        if (showRlvaAudit) {
-                            RlvaAuditSheet(host = host, onClose = { showRlvaAudit = false })
-                        }
-                    }
-                }
-                item(key = "settings_local_region_panel") {
-                    LocalRegionSettingsPanel(
-                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
-                    )
-                }
-                item(key = "settings_security_panel") {
-                    SecurityBiometricSettingsPanel(
-                        host = host,
-                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
-                        buttonShape = buttonShape,
-                    )
-                }
-                item(key = "settings_backup_restore_reset_panel") {
-                    BackupRestoreResetSection(
-                        host = host,
-                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.STORAGE, activeGroup, cs, lp),
-                    )
-                }
-                item(key = "settings_diagnostics_panel") {
-                    ThemedToolPanel(
-                        title = "Developer Settings, Diagnostics & Bug Reporting",
-                        subtitle =
-                        "${reportCount.size} recorded · " +
-                            if (autoCapture) "auto-capture on" else "auto-capture off",
-                        accentColor =
-                        SettingsThemeStyle.sectionAccent(
-                            SettingsSectionRole.DIAGNOSTICS,
-                            activeGroup,
-                            cs,
-                            lp,
-                        ),
-                    ) {
-                        ThemedButton(
-                            onClick = onOpenDeveloperSettings,
-                            shape = buttonShape,
-                            modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_open_developer_settings"),
-                            variant = ThemedButtonVariant.TONAL,
-                        ) {
-                            Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(
-                                    R.string.shell_more_developer_settings_3d_hud_log,
-                                    if (developerMode) "On" else "Off",
-                                    if (autoSaveDownloads) "On" else "Off",
-                                    if (performanceMonitor) "On" else "Off",
-                                ),
-                            )
+
+                            SETTINGS_SECURITY_PANEL_KEY -> item(key = "settings_security_panel") {
+                                SecurityBiometricSettingsPanel(
+                                    host = host,
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                                    buttonShape = buttonShape,
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
+                            SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY -> item(key = "settings_backup_restore_reset_panel") {
+                                BackupRestoreResetSection(
+                                    host = host,
+                                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.STORAGE, activeGroup, cs, lp),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
+                            SETTINGS_DIAGNOSTICS_PANEL_KEY -> item(key = "settings_diagnostics_panel") {
+                                ThemedToolPanel(
+                                    title = stringResource(R.string.settings_diagnostics_panel_title),
+                                    subtitle = diagnosticsSubtitle,
+                                    accentColor =
+                                    SettingsThemeStyle.sectionAccent(
+                                        SettingsSectionRole.DIAGNOSTICS,
+                                        activeGroup,
+                                        cs,
+                                        lp,
+                                    ),
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                    modifier = Modifier.testTag("settings_diagnostics_panel"),
+                                ) {
+                                    ThemedButton(
+                                        onClick = onOpenDeveloperSettings,
+                                        shape = buttonShape,
+                                        modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("settings_open_developer_settings"),
+                                        variant = ThemedButtonVariant.TONAL,
+                                    ) {
+                                        Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            stringResource(
+                                                R.string.shell_more_developer_settings_3d_hud_log,
+                                                if (developerMode) "On" else "Off",
+                                                if (autoSaveDownloads) "On" else "Off",
+                                                if (performanceMonitor) "On" else "Off",
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1361,6 +1833,10 @@ private fun SecurityBiometricSettingsPanel(
     host: ViewerHost,
     accentColor: Color,
     buttonShape: androidx.compose.ui.graphics.Shape,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -1404,6 +1880,10 @@ private fun SecurityBiometricSettingsPanel(
         title = stringResource(R.string.settings_security_panel_title),
         subtitle = subtitle,
         accentColor = accentColor,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
         modifier = Modifier.testTag("settings_security_panel"),
     ) {
         if (!capability.isAvailable) {
@@ -1514,7 +1994,13 @@ private fun SecurityBiometricSettingsPanel(
 }
 
 @Composable
-internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.Color) {
+internal fun LocalRegionSettingsPanel(
+    accentColor: androidx.compose.ui.graphics.Color,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
+) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -1579,7 +2065,7 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
     }
 
     ThemedToolPanel(
-        title = "Your Local Region",
+        title = stringResource(R.string.settings_local_region_panel_title),
         subtitle =
         when {
             status is LocalGridStatus.Starting -> "Starting the single-region simulator"
@@ -1589,6 +2075,11 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
             else -> "Host the fixed Linkpoint single-region sandbox"
         },
         accentColor = accentColor,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
+        modifier = Modifier.testTag("settings_local_region_panel"),
     ) {
         Text(
             stringResource(R.string.shell_more_a_compact_single_region_opensim),
