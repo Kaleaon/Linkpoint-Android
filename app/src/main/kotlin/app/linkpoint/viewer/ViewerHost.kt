@@ -3235,6 +3235,13 @@ class ViewerHost(
                     notificationDrawerOpen.value = false
                     placesDrawerOpen.value = false
                     pendingMapRegionQuery.value = null
+                    if (seenNonDisconnectedState) {
+                        mcpPolicy.resetSessionState(
+                            reason = if (willAutoReconnect) "disconnect_reconnecting" else "disconnect",
+                            clearAuditLog = !willAutoReconnect,
+                        )
+                        mcpApprovalNotifications.cancelForSessionReset()
+                    }
                     if (!willAutoReconnect) {
                         chatTranslationController.resetSessionState()
                         if (wasUserInitiatedLogout) {
@@ -4571,6 +4578,8 @@ class ViewerHost(
             clearAccountScopedState()
         }
         chatTranslationController.resetSessionState()
+        mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
+        mcpApprovalNotifications.cancelForSessionReset()
         withContext(Dispatchers.Main) {
             parcelAudio.releaseActivePlayersForCacheReset()
             webViewStorage.onGridSwitched(targetKey)
@@ -5211,6 +5220,11 @@ class ViewerHost(
             pendingInboundTextShare.value = null
         }
         quickRoutineRunner.stop("Session ended")
+        mcpPolicy.resetSessionState(
+            reason = if (userInitiated) "session_logout_or_switch" else "session_reset",
+            clearAuditLog = true,
+        )
+        mcpApprovalNotifications.cancelForSessionReset()
         outboundChatQueue.clear()
         activeBeacon.value = null
         clearDiagnosticOverlays()
