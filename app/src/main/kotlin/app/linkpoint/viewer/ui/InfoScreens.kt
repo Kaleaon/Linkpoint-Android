@@ -4745,7 +4745,11 @@ fun GroupsScreen(host: ViewerHost) {
         val parcelsState = parcelsMap[current.id] ?: GroupParcelsState(groupId = current.id)
         val accountingState = accountingMap[current.id] ?: GroupAccountingState(groupId = current.id)
         val totalContributedTier = remember(membersState) {
-            if (membersState.complete) membersState.members.sumOf { it.contribution } else null
+            if (membersState.complete) {
+                membersState.totalContribution ?: membersState.members.sumOf { it.contribution }
+            } else {
+                null
+            }
         }
         val teleportFailedMsg = stringResource(R.string.group_land_teleport_failed)
         val landOfflineMsg = stringResource(R.string.group_land_offline_error)
@@ -4828,6 +4832,27 @@ fun GroupsScreen(host: ViewerHost) {
                 val matchesRole = selectedRoleFilter == null ||
                     roleLabel.equals(selectedRoleFilter, ignoreCase = true)
                 matchesQuery && matchesRole
+            }
+        }
+
+        val displayedMembers = remember(filteredMembers, visibleMemberLimit) {
+            filteredMembers.take(visibleMemberLimit)
+        }
+        val missingDisplayedMemberIds = remember(activeTab, displayedMembers, knownNames) {
+            if (activeTab != GroupDetailTab.MEMBERS) {
+                emptyList()
+            } else {
+                displayedMembers
+                    .asSequence()
+                    .map { it.agentId }
+                    .filter { it != Messages.NULL_UUID && !knownNames.containsKey(it) }
+                    .toList()
+            }
+        }
+
+        LaunchedEffect(missingDisplayedMemberIds, isConnected) {
+            if (isConnected && missingDisplayedMemberIds.isNotEmpty()) {
+                host.session.requestNames(missingDisplayedMemberIds)
             }
         }
 
@@ -5299,8 +5324,6 @@ fun GroupsScreen(host: ViewerHost) {
                                     )
                                 }
                             }
-
-                            val displayedMembers = filteredMembers.take(visibleMemberLimit)
 
                             if (membersState.loading && membersState.members.isEmpty()) {
                                 item(key = "grp_members_loading") {
