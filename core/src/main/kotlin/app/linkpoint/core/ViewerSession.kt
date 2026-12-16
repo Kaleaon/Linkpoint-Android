@@ -12104,6 +12104,55 @@ class ViewerSession(
         )
     }
 
+    /**
+     * Launch a tracked legacy UDP bake serialized by [legacyBakeMutex] and registered in
+     * [appearanceBakeJob] before starting so concurrent bake requests, region transitions, and
+     * disconnects always cancel in-flight bakes safely.
+     */
+    private fun launchTrackedLegacyBake(
+        forcedRebakeIndices: Set<Int>,
+        visualParamsOverride: ByteArray? = null,
+        parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
+        bakingMessage: String = "Requesting grid bake…",
+        successMessage: String = "Appearance synced to grid",
+    ): Job {
+        val job = scope.launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
+            val selfJob = coroutineContext[Job]
+            var terminalStateEmitted = false
+            try {
+                legacyBakeMutex.withLock {
+                    currentCoroutineContext().ensureActive()
+                    _appearanceSyncState.value = AppearanceSyncState.Baking(bakingMessage)
+                    try {
+                        performLegacyBake(
+                            forcedRebakeIndices = forcedRebakeIndices,
+                            visualParamsOverride = visualParamsOverride,
+                            parsedWearablesSeed = parsedWearablesSeed,
+                        )
+                        terminalStateEmitted = true
+                        _appearanceSyncState.value = AppearanceSyncState.Succeeded(successMessage)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        terminalStateEmitted = true
+                        _appearanceSyncState.value = AppearanceSyncState.Failed(
+                            message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
+                            retryable = true,
+                        )
+                    }
+                }
+            } finally {
+                val clearedSelf = appearanceBakeJob.compareAndSet(selfJob, null)
+                if (!terminalStateEmitted && (clearedSelf || appearanceBakeJob.get() == null)) {
+                    _appearanceSyncState.value = AppearanceSyncState.Idle
+                }
+            }
+        }
+        appearanceBakeJob.getAndSet(job)?.cancel()
+        val _ = job.start()
+        return job
+    }
+
     /** Schedule the off-UI-thread legacy UDP baking pipeline, cancelling any superseded in-flight bake job. */
     private fun scheduleLegacyBake(isRebake: Boolean, forcedRebakeIndices: Set<Int>) {
         if (_state.value != ConnectionState.CONNECTED) return
@@ -12118,34 +12167,7 @@ class ViewerSession(
             sendAgentSetAppearance()
             return
         }
-        val nextJob = scope.launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
-            val selfJob = coroutineContext[Job]
-            legacyBakeMutex.withLock {
-                kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
-                var terminalStateEmitted = false
-                try {
-                    performLegacyBake(forcedRebakeIndices)
-                    terminalStateEmitted = true
-                    _appearanceSyncState.value = AppearanceSyncState.Succeeded("Appearance synced to grid")
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    terminalStateEmitted = true
-                    _appearanceSyncState.value = AppearanceSyncState.Failed(
-                        message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
-                        retryable = true,
-                    )
-                } finally {
-                    val clearedSelf = appearanceBakeJob.compareAndSet(selfJob, null)
-                    if (!terminalStateEmitted && (clearedSelf || appearanceBakeJob.get() == null)) {
-                        _appearanceSyncState.value = AppearanceSyncState.Idle
-                    }
-                }
-            }
-        }
-        appearanceBakeJob.getAndSet(nextJob)?.cancel()
-        val _ = nextJob.start()
+        val _ = launchTrackedLegacyBake(forcedRebakeIndices = forcedRebakeIndices)
     }
 
     private data class PendingLegacyBakeLayer(
@@ -15303,25 +15325,13 @@ class ViewerSession(
             } else {
                 emptySet()
             }
-            appearanceBakeJob.getAndSet(null)?.cancel()
-            _appearanceSyncState.value = AppearanceSyncState.Baking("Baking appearance…")
-            try {
-                withContext(Dispatchers.Default) {
-                    performLegacyBake(
-                        forcedRebakeIndices = forcedIndices,
-                        visualParamsOverride = visualParams,
-                        parsedWearablesSeed = parsedWearablesSeed,
-                    )
-                }
-                _appearanceSyncState.value = AppearanceSyncState.Succeeded(successMessage)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _appearanceSyncState.value = AppearanceSyncState.Failed(
-                    message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
-                    retryable = true,
-                )
-            }
+            launchTrackedLegacyBake(
+                forcedRebakeIndices = forcedIndices,
+                visualParamsOverride = visualParams,
+                parsedWearablesSeed = parsedWearablesSeed,
+                bakingMessage = "Baking appearance…",
+                successMessage = successMessage,
+            ).join()
         }
     }
 
