@@ -39,6 +39,7 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.model.ParcelObjectOwner
+import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -376,6 +377,20 @@ sealed class Incoming {
         val message: String,
         val extraParams: List<Pair<String, String>> = emptyList(),
     ) : Incoming()
+
+    /** ParcelOverlay (High 24): one 1024-byte quadrant (SequenceID 0..3) of the region's 64x64 parcel overlay. */
+    data class ParcelOverlay(
+        val sequenceId: Int,
+        val data: ByteArray,
+    ) : Incoming() {
+        override fun equals(other: Any?): Boolean = this === other || (
+            other is ParcelOverlay &&
+                sequenceId == other.sequenceId &&
+                data.contentEquals(other.data)
+            )
+
+        override fun hashCode(): Int = 31 * sequenceId + data.contentHashCode()
+    }
 
     /** AgentAlertMessage (Low 135): targeted simulator alert for a specific agent, optionally modal. */
     data class AgentAlertMessage(
@@ -3484,6 +3499,76 @@ object Messages {
         true,
     )
 
+    /**
+     * Request parcel properties for a region rectangle (`ParcelPropertiesRequest`, Medium 11).
+     * Bounds are snapped to the 4m parcel grid (`0f..256f`).
+     */
+    fun parcelPropertiesRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        sequenceId: Int,
+        west: Float,
+        south: Float,
+        east: Float,
+        north: Float,
+        snapSelection: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.ParcelPropertiesRequest,
+        agentData(agentId, sessionId)
+            .s32(sequenceId)
+            .f32(ParcelSelectionBounds.snapCoordinate(west))
+            .f32(ParcelSelectionBounds.snapCoordinate(south))
+            .f32(ParcelSelectionBounds.snapCoordinate(east))
+            .f32(ParcelSelectionBounds.snapCoordinate(north))
+            .bool(snapSelection)
+            .toByteArray(),
+        true,
+    )
+
+    /**
+     * Subdivide an owned parcel along a 4m-aligned rectangle (`ParcelDivide`, Low 211).
+     * Bounds are snapped to the 4m parcel grid (`0f..256f`).
+     */
+    fun parcelDivide(
+        agentId: UUID,
+        sessionId: UUID,
+        west: Float,
+        south: Float,
+        east: Float,
+        north: Float,
+    ): Outgoing = Outgoing(
+        Msg.ParcelDivide,
+        agentData(agentId, sessionId)
+            .f32(ParcelSelectionBounds.snapCoordinate(west))
+            .f32(ParcelSelectionBounds.snapCoordinate(south))
+            .f32(ParcelSelectionBounds.snapCoordinate(east))
+            .f32(ParcelSelectionBounds.snapCoordinate(north))
+            .toByteArray(),
+        true,
+    )
+
+    /**
+     * Join adjacent same-owner parcels spanning a 4m-aligned rectangle (`ParcelJoin`, Low 210).
+     * Bounds are snapped to the 4m parcel grid (`0f..256f`).
+     */
+    fun parcelJoin(
+        agentId: UUID,
+        sessionId: UUID,
+        west: Float,
+        south: Float,
+        east: Float,
+        north: Float,
+    ): Outgoing = Outgoing(
+        Msg.ParcelJoin,
+        agentData(agentId, sessionId)
+            .f32(ParcelSelectionBounds.snapCoordinate(west))
+            .f32(ParcelSelectionBounds.snapCoordinate(south))
+            .f32(ParcelSelectionBounds.snapCoordinate(east))
+            .f32(ParcelSelectionBounds.snapCoordinate(north))
+            .toByteArray(),
+        true,
+    )
+
     fun estateCovenantRequest(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
         Msg.EstateCovenantRequest,
         agentData(agentId, sessionId).toByteArray(),
@@ -4241,6 +4326,8 @@ object Messages {
             }
 
             Msg.ParcelMediaCommandMessage -> Incoming.ParcelMediaCommand(r.u32(), r.u32(), r.f32())
+
+            Msg.ParcelOverlay -> Incoming.ParcelOverlay(sequenceId = r.s32(), data = r.bin2())
 
             Msg.ScriptDialog -> {
                 // Data block, then the variable Buttons block (one Variable 1 label each).

@@ -284,6 +284,19 @@ class SharedHudControlCoordinator(
         return false
     }
 
+    /** Hit-test visible worn HUDs at screen coordinates ([x], [y]), or return null when none hit. */
+    fun pickVisibleHudAt(
+        x: Float,
+        y: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+    ): HudPickHit? {
+        if (isDestroyed() || isStereoPreviewEnabled() || visibleHudIds.isEmpty() || viewWidth <= 0 || viewHeight <= 0) {
+            return null
+        }
+        return pickAt(x, y, viewWidth, viewHeight)
+    }
+
     /**
      * Attempt to handle a viewport tap on visible HUDs.
      *
