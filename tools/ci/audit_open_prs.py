@@ -15,7 +15,6 @@ Never rewrites Git history or pushes to any PR branch.
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import json
 import os
 import subprocess
@@ -24,22 +23,17 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-try:
-    from detect_ci_changes import (
-        DEFAULT_POLICY_REL_PATH,
-        load_sensitive_path_policy,
-        path_matches_pattern,
-    )
-except ImportError:  # pragma: no cover - fallback when imported as tools.ci.audit_open_prs
-    from tools.ci.detect_ci_changes import (
-        DEFAULT_POLICY_REL_PATH,
-        load_sensitive_path_policy,
-        path_matches_pattern,
-    )
+_CI_DIR = str(Path(__file__).resolve().parent)
+if _CI_DIR not in sys.path:
+    sys.path.insert(0, _CI_DIR)
+
+import sensitive_paths  # noqa: E402
+
+_sensitive_paths = sensitive_paths
 
 COMMENT_MARKER = "<!-- linkpoint-pr-audit -->"
 
@@ -62,16 +56,7 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
     },
 }
 
-# Baseline exclusions that supplement canonical patterns in .github/sensitive-paths.json.
-PROTECTED_PATH_PREFIXES: tuple[str, ...] = (
-    "core/",
-)
-
-PROTECTED_PATH_GLOBS: tuple[str, ...] = (
-    "gradle/verification-*",
-)
-
-DEFAULT_SENSITIVE_PATHS = str(DEFAULT_POLICY_REL_PATH)
+DEFAULT_SENSITIVE_PATHS = str(_sensitive_paths.DEFAULT_POLICY_REL_PATH)
 
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
     "verify / Sensitive Path Gate",
@@ -79,7 +64,7 @@ DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
     "OpenSim Live Gate",
 )
 
-DEFAULT_MERGE_METHOD = "SQUASH"
+DEFAULT_MERGE_METHOD = "MERGE"
 DEFAULT_STALE_THRESHOLD = 20
 MAX_PAGINATION_PAGES = 20
 
@@ -475,72 +460,52 @@ def load_ruleset_config(ruleset_path: Path) -> tuple[tuple[str, ...], str]:
 
 def normalize_repo_path(path: str) -> str:
     """Normalize a repository-relative path for prefix/glob matching."""
-    cleaned = path.strip().replace("\\", "/")
-    while cleaned.startswith("./"):
-        cleaned = cleaned[2:]
-    return cleaned.lstrip("/")
-
-
-def load_protected_path_patterns(
-    repo_root: str = ".",
-    sensitive_paths: str | Path | None = None,
-) -> tuple[str, ...]:
-    """Load canonical sensitive path patterns from .github/sensitive-paths.json."""
-    policy = load_sensitive_path_policy(repo_root=repo_root, policy_path=sensitive_paths)
-    seen: set[str] = set()
-    patterns: list[str] = []
-    for category_patterns in policy.values():
-        for pattern in category_patterns:
-            if pattern not in seen:
-                seen.add(pattern)
-                patterns.append(pattern)
-    return tuple(patterns)
+    return sensitive_paths.normalize_repo_path(path)
 
 
 def is_protected_path(
     path: str,
-    sensitive_patterns: Sequence[str] | None = None,
+    policy: dict[str, list[str]] | None = None,
     *,
-    repo_root: str = ".",
+    repo_root: str | Path = ".",
+    policy_path: str | Path | None = None,
     sensitive_paths: str | Path | None = None,
 ) -> bool:
-    """Return True if path falls under any auto-merge-excluded sensitive or baseline path."""
+    """Return True if path falls under any auto-merge-excluded sensitive path."""
     normalized = normalize_repo_path(path)
     if not normalized:
         return False
-    for prefix in PROTECTED_PATH_PREFIXES:
-        if normalized.startswith(prefix):
-            return True
-    for pattern in PROTECTED_PATH_GLOBS:
-        if fnmatch.fnmatch(normalized, pattern):
-            return True
-    patterns = (
-        sensitive_patterns
-        if sensitive_patterns is not None
-        else load_protected_path_patterns(repo_root=repo_root, sensitive_paths=sensitive_paths)
+    effective_policy_path = policy_path if policy_path is not None else sensitive_paths
+    resolved_policy = (
+        policy
+        if policy is not None
+        else _sensitive_paths.load_sensitive_path_policy(
+            repo_root=repo_root,
+            policy_path=effective_policy_path,
+        )
     )
-    return any(path_matches_pattern(normalized, pattern) for pattern in patterns)
+    return _sensitive_paths.path_matches_policy(normalized, resolved_policy)
 
 
 def find_protected_paths(
     changed_files: Iterable[str],
-    sensitive_patterns: Sequence[str] | None = None,
+    policy: dict[str, list[str]] | None = None,
     *,
-    repo_root: str = ".",
+    repo_root: str | Path = ".",
+    policy_path: str | Path | None = None,
     sensitive_paths: str | Path | None = None,
 ) -> tuple[str, ...]:
     """Return sorted unique changed file paths that match protected path rules."""
-    patterns = (
-        sensitive_patterns
-        if sensitive_patterns is not None
-        else load_protected_path_patterns(repo_root=repo_root, sensitive_paths=sensitive_paths)
+    effective_policy_path = policy_path if policy_path is not None else sensitive_paths
+    resolved_policy = (
+        policy
+        if policy is not None
+        else _sensitive_paths.load_sensitive_path_policy(
+            repo_root=repo_root,
+            policy_path=effective_policy_path,
+        )
     )
-    matches = {
-        normalize_repo_path(path)
-        for path in changed_files
-        if is_protected_path(path, sensitive_patterns=patterns)
-    }
-    return tuple(sorted(matches))
+    return _sensitive_paths.find_sensitive_paths(changed_files, resolved_policy)
 
 
 def _context_sort_key(ctx: dict[str, Any]) -> tuple[str, str]:
@@ -729,9 +694,11 @@ def classify_pr(
     pr: PullRequestSnapshot,
     required_checks: Sequence[str],
     stale_threshold: int = DEFAULT_STALE_THRESHOLD,
-    sensitive_patterns: Sequence[str] | None = None,
+    *,
+    sensitive_policy: dict[str, list[str]] | None = None,
+    repo_root: str | Path = ".",
+    policy_path: str | Path | None = None,
     sensitive_paths: str | Path | None = None,
-    repo_root: str = ".",
     policy_error: str | None = None,
 ) -> AuditDecision:
     """Classify an open non-draft PR and compute desired labels and auto-merge eligibility."""
@@ -747,19 +714,21 @@ def classify_pr(
 
     exclusion_reasons: list[str] = []
     effective_policy_error = policy_error
+    effective_policy_path = policy_path if policy_path is not None else sensitive_paths
+    protected_paths: tuple[str, ...] = ()
     if effective_policy_error is None:
         try:
-            protected_paths = find_protected_paths(
-                pr.changed_files,
-                sensitive_patterns=sensitive_patterns,
-                repo_root=repo_root,
-                sensitive_paths=sensitive_paths,
+            policy = (
+                sensitive_policy
+                if sensitive_policy is not None
+                else _sensitive_paths.load_sensitive_path_policy(
+                    repo_root=repo_root,
+                    policy_path=effective_policy_path,
+                )
             )
-        except (OSError, ValueError) as exc:
+            protected_paths = find_protected_paths(pr.changed_files, policy=policy)
+        except Exception as exc:
             effective_policy_error = str(exc) or exc.__class__.__name__
-            protected_paths = find_protected_paths(pr.changed_files, sensitive_patterns=())
-    else:
-        protected_paths = find_protected_paths(pr.changed_files, sensitive_patterns=())
 
     if pr.is_cross_repository:
         exclusion_reasons.append("PR originates from an external fork")
@@ -1356,18 +1325,29 @@ def audit_pull_requests(
     stale_threshold: int = DEFAULT_STALE_THRESHOLD,
     dry_run: bool = False,
     repo_root: str | None = None,
+    sensitive_policy: dict[str, list[str]] | None = None,
+    policy_path: str | Path | None = None,
     sensitive_paths: str | Path | None = None,
 ) -> list[dict[str, Any]]:
     """Audit a sequence of open non-draft PRs deterministically."""
-    sensitive_patterns: tuple[str, ...] | None = None
+    resolved_policy = sensitive_policy
     policy_error: str | None = None
-    try:
-        sensitive_patterns = load_protected_path_patterns(
-            repo_root=repo_root or ".",
-            sensitive_paths=sensitive_paths,
-        )
-    except (OSError, ValueError) as exc:
-        policy_error = str(exc) or exc.__class__.__name__
+    if resolved_policy is None:
+        explicit_policy_path = policy_path if policy_path is not None else sensitive_paths
+        effective_policy_path: str | Path | None
+        if explicit_policy_path is not None:
+            effective_policy_path = explicit_policy_path
+        elif repo_root is not None:
+            effective_policy_path = Path(repo_root) / _sensitive_paths.DEFAULT_POLICY_REL_PATH
+        else:
+            effective_policy_path = None
+        try:
+            resolved_policy = _sensitive_paths.load_sensitive_path_policy(
+                repo_root=repo_root or ".",
+                policy_path=effective_policy_path,
+            )
+        except Exception as exc:
+            policy_error = str(exc) or exc.__class__.__name__
 
     results: list[dict[str, Any]] = []
     for pr in sorted(pull_requests, key=lambda item: item.number):
@@ -1392,7 +1372,7 @@ def audit_pull_requests(
             enriched,
             required_checks=required_checks,
             stale_threshold=stale_threshold,
-            sensitive_patterns=sensitive_patterns,
+            sensitive_policy=resolved_policy,
             policy_error=policy_error,
         )
         plan = plan_actions(enriched, decision)
@@ -1521,6 +1501,27 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
+    raw_sensitive_paths = (
+        Path(args.sensitive_paths)
+        if args.sensitive_paths
+        else _sensitive_paths.DEFAULT_POLICY_REL_PATH
+    )
+    sensitive_paths_file = (
+        raw_sensitive_paths
+        if raw_sensitive_paths.is_absolute()
+        else Path(args.repo_root) / raw_sensitive_paths
+    )
+    try:
+        sensitive_policy = _sensitive_paths.load_sensitive_path_policy(
+            policy_path=sensitive_paths_file,
+        )
+    except Exception as exc:
+        print(
+            f"audit_open_prs error: failed to load sensitive-paths policy from {sensitive_paths_file}: {exc}",
+            file=sys.stderr,
+        )
+        return 1
+
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
     if not token:
         print(
@@ -1543,7 +1544,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         stale_threshold=args.stale_threshold,
         dry_run=args.dry_run,
         repo_root=args.repo_root,
-        sensitive_paths=args.sensitive_paths,
+        sensitive_policy=sensitive_policy,
     )
 
     if args.json:

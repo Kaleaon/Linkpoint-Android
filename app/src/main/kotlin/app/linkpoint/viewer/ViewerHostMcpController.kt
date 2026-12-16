@@ -15,6 +15,9 @@ import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import java.util.UUID
@@ -68,6 +71,7 @@ internal class ViewerHostMcpController(
             .putExtra(McpBridgeService.EXTRA_RELAY_URL, host.mcpRelayUrl.value)
             .putExtra(McpBridgeService.EXTRA_PORT, host.mcpPort.value)
         if (enabled) {
+            host.ensureMcpTokensLoadedAsync()
             try {
                 host.app.startForegroundService(intent)
             } catch (e: Exception) {
@@ -129,20 +133,28 @@ internal class ViewerHostMcpController(
     }
 
     fun rotateMcpBearerToken() {
-        val next = host.prefs.rotateMcpBearerToken()
-        host.mcpBearerToken.value = next
-        if (host.mcpStatus.value is McpRuntimeStatus.Running) {
-            setMcpServerEnabled(true)
+        val _ = host.scope.launch(Dispatchers.IO) {
+            host.mcpTokensMutex.withLock {
+                val next = host.prefs.rotateMcpBearerToken()
+                host.mcpBearerToken.value = next
+            }
+            if (host.mcpStatus.value is McpRuntimeStatus.Running) {
+                setMcpServerEnabled(true)
+            }
         }
     }
 
     fun rotateMcpRelayToken() {
-        val next = host.prefs.rotateMcpRelayToken()
-        host.mcpRelayToken.value = next
-        if (host.mcpStatus.value is McpRuntimeStatus.Running &&
-            host.mcpAccessScope.value == McpAccessScope.INTERNET_RELAY
-        ) {
-            setMcpServerEnabled(true)
+        val _ = host.scope.launch(Dispatchers.IO) {
+            host.mcpTokensMutex.withLock {
+                val next = host.prefs.rotateMcpRelayToken()
+                host.mcpRelayToken.value = next
+            }
+            if (host.mcpStatus.value is McpRuntimeStatus.Running &&
+                host.mcpAccessScope.value == McpAccessScope.INTERNET_RELAY
+            ) {
+                setMcpServerEnabled(true)
+            }
         }
     }
 

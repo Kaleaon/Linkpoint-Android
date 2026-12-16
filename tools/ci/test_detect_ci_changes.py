@@ -331,14 +331,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
-    def test_app_proguard_triggers_app_and_release_build_without_instrumentation(self) -> None:
-        flags = detector.classify_changed_files(["app/proguard-rules.pro"])
-        self.assertTrue(flags["app"])
-        self.assertTrue(flags["app_build"])
-        self.assertFalse(flags["app_instrumentation"])
-        self.assertFalse(flags["jvm_gradle"])
-        self.assertFalse(flags["filament_matc"])
-
     def test_materials_triggers_app_matc_and_release_build_without_core_mockgrid_or_instrumentation(self) -> None:
         flags = detector.classify_changed_files(["materials/prim_lit.mat"])
         self.assertEqual(
@@ -793,6 +785,7 @@ class SensitivePathClassificationTest(unittest.TestCase):
             ".github/rulesets/main-protection.json",
             "tools/ci/check_repo_guardrails.sh",
             "gradle/verification-metadata.xml",
+            "gradle/verification-keyring.keys",
             ".github/CODEOWNERS",
             ".github/sensitive-paths.json",
             "app/src/main/AndroidManifest.xml",

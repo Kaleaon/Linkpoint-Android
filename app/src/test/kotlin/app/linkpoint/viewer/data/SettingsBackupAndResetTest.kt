@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.content.SharedPreferences
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.DisplayNameFormat
@@ -10,6 +11,7 @@ import app.linkpoint.core.tools.AoAnimEntry
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSlot
+import app.linkpoint.core.tools.Contact
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -678,5 +680,98 @@ class SettingsBackupAndResetTest {
         targetPrefs.restoreSettingsRollback(rollback)
         assertEquals(listOf(customRoutine), targetPrefs.loadCustomRoutines())
         assertEquals(listOf(customRule), targetPrefs.loadAutomationRules())
+    }
+
+    @Test
+    fun gridScopedV2KeysResolveInRegistryAndRoundTripThroughBackupAndRestore() {
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+
+        val maturityResolved = PrefsKeyRegistry.resolve("${Prefs.KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$agniScope")
+        assertNotNull(maturityResolved)
+        assertEquals(SettingsCategory.GRIDS_NAVIGATION, maturityResolved!!.category)
+        assertEquals(PrefValueType.STRING, maturityResolved.valueType)
+
+        for (prefix in listOf(
+            Prefs.KEY_CONTACTS_V2_PREFIX,
+            Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX,
+            Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX,
+            Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX,
+        )) {
+            val resolved = PrefsKeyRegistry.resolve("$prefix$agniScope")
+            assertNotNull("Expected $prefix$agniScope to resolve", resolved)
+            assertEquals(SettingsCategory.SOCIAL_AO, resolved!!.category)
+            assertEquals(PrefValueType.STRING, resolved.valueType)
+        }
+
+        val sourceSp = BackupTestSharedPreferences()
+        val sourcePrefs = Prefs(sourceSp)
+        val agniOwner = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000001")
+        val osgridOwner = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000002")
+        val agniContact = Contact(id = agniOwner.toString(), name = "Agni Contact", note = "", savedAt = 10L, updatedAt = 10L)
+        val osgridContact = Contact(id = osgridOwner.toString(), name = "OSgrid Contact", note = "", savedAt = 20L, updatedAt = 20L)
+
+        sourcePrefs.saveContacts(listOf(agniContact), agniScope)
+        sourcePrefs.saveRlvaTrustedOwners(setOf(agniOwner), agniScope)
+        sourcePrefs.saveLovenseTrustedOwners(setOf(agniOwner), agniScope)
+        sourcePrefs.saveChatTranslationAutoThreadIds(setOf("im:$agniOwner"), agniScope)
+        sourcePrefs.saveLastSyncedMaturityRating("M", agniScope)
+
+        sourcePrefs.saveContacts(listOf(osgridContact), osgridScope)
+        sourcePrefs.saveRlvaTrustedOwners(setOf(osgridOwner), osgridScope)
+        sourcePrefs.saveLovenseTrustedOwners(setOf(osgridOwner), osgridScope)
+        sourcePrefs.saveChatTranslationAutoThreadIds(setOf("im:$osgridOwner"), osgridScope)
+        sourcePrefs.saveLastSyncedMaturityRating("A", osgridScope)
+
+        val exported = sourcePrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.GRIDS_NAVIGATION, SettingsCategory.SOCIAL_AO),
+            now = Instant.parse("2026-12-15T12:00:00Z"),
+        )
+        val json = SettingsBackupCodec.encode(exported)
+        val parsed = SettingsBackupCodec.decode(json)
+        assertTrue("Expected valid backup parse, got $parsed", parsed is SettingsBackupParseResult.Success)
+        val decoded = (parsed as SettingsBackupParseResult.Success).document
+
+        val targetSp = BackupTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        val _ = targetPrefs.importSettingsBackup(
+            decoded,
+            setOf(SettingsCategory.GRIDS_NAVIGATION, SettingsCategory.SOCIAL_AO),
+        )
+
+        assertEquals(listOf(agniContact), targetPrefs.loadContacts(agniScope))
+        assertEquals(setOf(agniOwner), targetPrefs.loadRlvaTrustedOwners(agniScope))
+        assertEquals(setOf(agniOwner), targetPrefs.loadLovenseTrustedOwners(agniScope))
+        assertEquals(setOf("im:$agniOwner"), targetPrefs.loadChatTranslationAutoThreadIds(agniScope))
+        assertEquals("M", targetPrefs.loadLastSyncedMaturityRating(agniScope))
+
+        assertEquals(listOf(osgridContact), targetPrefs.loadContacts(osgridScope))
+        assertEquals(setOf(osgridOwner), targetPrefs.loadRlvaTrustedOwners(osgridScope))
+        assertEquals(setOf(osgridOwner), targetPrefs.loadLovenseTrustedOwners(osgridScope))
+        assertEquals(setOf("im:$osgridOwner"), targetPrefs.loadChatTranslationAutoThreadIds(osgridScope))
+        assertEquals("A", targetPrefs.loadLastSyncedMaturityRating(osgridScope))
+
+        // Legacy backup files with unscoped exact keys must still decode cleanly.
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "exportedAtUtc": "2026-12-13T00:00:00Z",
+              "appVersion": "2.4.0",
+              "categories": {
+                "grids_navigation": {
+                  "account_maturity_rating": { "type": "string", "value": "A" }
+                },
+                "social_ao": {
+                  "contacts": { "type": "string", "value": "[]" },
+                  "rlva_trusted_owners": { "type": "string", "value": "$agniOwner" },
+                  "lovense_trusted_owners": { "type": "string", "value": "$osgridOwner" },
+                  "chat_translation_auto_threads": { "type": "string", "value": "im:$agniOwner" }
+                }
+              }
+            }
+        """.trimIndent()
+        val legacyParsed = SettingsBackupCodec.decode(legacyJson)
+        assertTrue("Legacy backup with unscoped keys must decode cleanly, got $legacyParsed", legacyParsed is SettingsBackupParseResult.Success)
     }
 }

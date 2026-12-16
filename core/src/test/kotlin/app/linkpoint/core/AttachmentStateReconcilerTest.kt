@@ -6,7 +6,6 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
@@ -272,7 +271,7 @@ class AttachmentStateReconcilerTest {
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(noopHttp(), scope)
                 try {
                     session.connect(buildLogin(sim1, rootId, cofId))
                     val permItem = InventoryItem(permItemId, rootId, "Permanent Collar", 6, 6, "", UUID.randomUUID())
@@ -398,7 +397,7 @@ class AttachmentStateReconcilerTest {
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(noopHttp(), scope)
                 session.regionTransitionAttachmentGraceMs = 150L
                 try {
                     session.connect(buildLogin(sim1, rootId, cofId))
@@ -458,7 +457,7 @@ class AttachmentStateReconcilerTest {
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(noopHttp(), scope)
                 session.regionTransitionAttachmentGraceMs = 30_000L
                 try {
                     session.connect(buildLogin(sim1, rootId, cofId))
@@ -608,7 +607,7 @@ class AttachmentStateReconcilerTest {
         TestSim(agentId).use { sim1 ->
             TestSim(agentId).use { sim2 ->
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(noopHttp(), scope)
                 session.regionTransitionAttachmentGraceMs = 200L
                 try {
                     session.connect(buildLogin(sim1, rootId, cofId))
@@ -797,7 +796,7 @@ class AttachmentStateReconcilerTest {
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
                 val oldItem = InventoryItem(oldItemId, rootId, "Old Jacket", 6, 6, "", UUID.randomUUID())
@@ -883,7 +882,7 @@ class AttachmentStateReconcilerTest {
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
                     buildLogin(
@@ -956,7 +955,7 @@ class AttachmentStateReconcilerTest {
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
                     buildLogin(
@@ -1097,6 +1096,55 @@ class AttachmentStateReconcilerTest {
                             Outgoing(
                                 Msg.LogoutReply,
                                 WireWriter().uuid(agent).uuid(agent).u8(1).uuid(UUID(0, 0)).toByteArray(),
+                                true,
+                            ),
+                        )
+                    }
+
+                    Msg.LinkInventoryItem -> {
+                        val r = WireReader(p.body)
+                        r.uuid()
+                        r.uuid()
+                        val callbackId = r.u32()
+                        val folderId = r.uuid()
+                        val transactionId = r.uuid()
+                        val oldItemId = r.uuid()
+                        val assetType = r.u8()
+                        val invType = r.u8()
+                        val name = r.str1()
+                        val description = r.str1()
+                        val linkId = UUID.randomUUID()
+                        send(
+                            Outgoing(
+                                Msg.UpdateCreateInventoryItem,
+                                WireWriter()
+                                    .uuid(agent)
+                                    .bool(true)
+                                    .uuid(transactionId)
+                                    .u8(1)
+                                    .uuid(linkId)
+                                    .uuid(folderId)
+                                    .u32(callbackId)
+                                    .uuid(agent)
+                                    .uuid(agent)
+                                    .uuid(Messages.NULL_UUID)
+                                    .u32(0x7FFFFFFFL)
+                                    .u32(0x7FFFFFFFL)
+                                    .u32(0L)
+                                    .u32(0L)
+                                    .u32(0x7FFFFFFFL)
+                                    .bool(false)
+                                    .uuid(oldItemId)
+                                    .u8(assetType and 0xFF)
+                                    .u8(invType and 0xFF)
+                                    .u32(0L)
+                                    .u8(0)
+                                    .s32(0)
+                                    .str1(name)
+                                    .str1(description)
+                                    .s32(0)
+                                    .u32(0L)
+                                    .toByteArray(),
                                 true,
                             ),
                         )
