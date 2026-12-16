@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
@@ -65,6 +66,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -226,11 +228,16 @@ fun PhototoolsDrawer(
     val effectiveVideoResolution = remember(selectedVideoResolution, deviceTier) {
         VideoResolution.clampForTier(selectedVideoResolution, deviceTier)
     }
-    val backendCap =
-        remember(renderBackendStatus) {
-            resolveRenderBackendCapabilities(renderBackendStatus)
-        }
     val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
+    val controlCap =
+        remember(renderBackendStatus, deviceTier, batterySaverEnabled) {
+            resolveGraphicsControlCapabilities(
+                status = renderBackendStatus,
+                deviceTier = deviceTier,
+                batterySaverEnabled = batterySaverEnabled,
+            )
+        }
+    val backendCap = controlCap.backend
     val backendCapability =
         remember(renderBackendStatus, batterySaverEnabled) {
             resolvePhototoolsBackendCapability(renderBackendStatus, batterySaverEnabled)
@@ -277,6 +284,7 @@ fun PhototoolsDrawer(
         }
     }
     var lookPresetName by rememberSaveable { mutableStateOf("") }
+    var cameraPresetName by rememberSaveable { mutableStateOf("") }
 
     ThemedToolPanel(
         title = "Phototools Studio",
@@ -726,9 +734,58 @@ fun PhototoolsDrawer(
             }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle(stringResource(R.string.world_phototools_atmosphere_aurora))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedSectionTitle(stringResource(R.string.world_phototools_atmosphere_aurora))
+                controlCap.optionalPostFxBadgeKey?.let { badgeKey ->
+                    BackendCapabilityBadge(badgeKey.localizedLabel())
+                }
+            }
+            controlCap.phototoolsPostFxNoticeKey?.let { noticeKey ->
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = cs.surfaceContainerLow.copy(alpha = 0.85f),
+                    contentColor = cs.onSurfaceVariant,
+                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("phototools_postfx_cap_notice"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = cs.secondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(
+                                when (noticeKey) {
+                                    PhototoolsPostFxNoticeKey.BATTERY_SAVER ->
+                                        R.string.settings_graphics_phototools_postfx_battery_saver_notice
+
+                                    PhototoolsPostFxNoticeKey.CONSTRAINED_TIER ->
+                                        R.string.settings_graphics_phototools_postfx_constrained_notice
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             ThemedChip(
-                selected = auroraSettings.skyAuroraForcePreview,
+                selected = controlCap.skyAuroraEnabled && auroraSettings.skyAuroraForcePreview,
+                enabled = controlCap.skyAuroraEnabled,
                 onClick = { host.setAuroraSkyForcePreview(!auroraSettings.skyAuroraForcePreview) },
                 label = { Text(stringResource(R.string.world_phototools_force_sky_aurora_preview)) },
                 modifier =
@@ -736,9 +793,20 @@ fun PhototoolsDrawer(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("phototools_aurora_preview"),
             )
+            val phototoolsGodRaysBadgeLabel = controlCap.godRaysBadgeKey?.localizedLabel()
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_god_rays),
+                summary = when (controlCap.godRaysSummaryKey) {
+                    OptionalPostFxSummaryKey.BATTERY_SAVER ->
+                        stringResource(R.string.settings_graphics_god_rays_summary_battery_saver)
+
+                    OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
+                        stringResource(R.string.settings_graphics_god_rays_summary_constrained)
+
+                    OptionalPostFxSummaryKey.AVAILABLE -> null
+                },
                 value = auroraSettings.godRaysIntensity,
+                enabled = controlCap.godRaysEnabled,
                 onValueChange = {
                     if (!auroraSettings.godRaysEnabled && it > 0.01f) {
                         host.setAuroraGodRaysEnabled(true)
@@ -748,10 +816,24 @@ fun PhototoolsDrawer(
                 valueRange = 0f..1f,
                 unit = SliderValueUnit.PERCENT,
                 sliderModifier = Modifier.testTag("phototools_god_rays_slider"),
+                titleAccessory = phototoolsGodRaysBadgeLabel?.let { badgeLabel ->
+                    { BackendCapabilityBadge(badgeLabel) }
+                },
             )
+            val phototoolsSkyAuroraBadgeLabel = controlCap.skyAuroraBadgeKey?.localizedLabel()
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_sky_aurora),
+                summary = when (controlCap.skyAuroraSummaryKey) {
+                    OptionalPostFxSummaryKey.BATTERY_SAVER ->
+                        stringResource(R.string.settings_graphics_sky_aurora_summary_battery_saver)
+
+                    OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
+                        stringResource(R.string.settings_graphics_sky_aurora_summary_constrained)
+
+                    OptionalPostFxSummaryKey.AVAILABLE -> null
+                },
                 value = auroraSettings.skyAuroraIntensity,
+                enabled = controlCap.skyAuroraEnabled,
                 onValueChange = {
                     if (!auroraSettings.skyAuroraEnabled && it > 0.01f) {
                         host.setAuroraSkyEnabled(true)
@@ -761,6 +843,9 @@ fun PhototoolsDrawer(
                 valueRange = 0f..1f,
                 unit = SliderValueUnit.PERCENT,
                 sliderModifier = Modifier.testTag("phototools_aurora_intensity"),
+                titleAccessory = phototoolsSkyAuroraBadgeLabel?.let { badgeLabel ->
+                    { BackendCapabilityBadge(badgeLabel) }
+                },
             )
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_fog_density),
@@ -770,14 +855,30 @@ fun PhototoolsDrawer(
                 unit = SliderValueUnit.MULTIPLIER,
                 sliderModifier = Modifier.testTag("phototools_fog_density"),
             )
+            val phototoolsBloomBadgeLabel = controlCap.bloomStrengthBadgeKey?.localizedLabel()
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_bloom_strength),
+                summary = when (controlCap.bloomStrengthSummaryKey(glowOn)) {
+                    BloomStrengthSummaryKey.BATTERY_SAVER ->
+                        stringResource(R.string.settings_graphics_bloom_strength_summary_battery_saver)
+
+                    BloomStrengthSummaryKey.CONSTRAINED_TIER ->
+                        stringResource(R.string.settings_graphics_bloom_strength_summary_constrained)
+
+                    BloomStrengthSummaryKey.NEEDS_GLOW ->
+                        stringResource(R.string.settings_graphics_bloom_strength_summary_needs_glow)
+
+                    BloomStrengthSummaryKey.ENABLED -> null
+                },
                 value = auroraSettings.bloomStrength,
                 onValueChange = host::setAuroraBloomStrength,
                 valueRange = 0f..1.5f,
-                enabled = glowOn,
+                enabled = controlCap.isBloomStrengthEnabled(glowOn),
                 unit = SliderValueUnit.MULTIPLIER,
                 sliderModifier = Modifier.testTag("phototools_bloom_strength"),
+                titleAccessory = phototoolsBloomBadgeLabel?.let { badgeLabel ->
+                    { BackendCapabilityBadge(badgeLabel) }
+                },
             )
 
             if (backendCap.phototoolsGlesNotice != null) {
@@ -1138,24 +1239,23 @@ fun PhototoolsDrawer(
                 modifier = Modifier.testTag("phototools_isolate_self"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            val filamentOverridesEnabled = !backendCap.isGlesActive && !batterySaverEnabled
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_phototools_quality_overrides))
-                if (backendCap.isGlesActive) {
-                    backendCap.dynamicSkyIblBadge?.let { BackendCapabilityBadge(it) }
+                controlCap.ssaoBadgeKey?.let { badgeKey ->
+                    BackendCapabilityBadge(badgeKey.localizedLabel())
                 }
             }
-            if (backendCap.isGlesActive || batterySaverEnabled) {
+            controlCap.phototoolsQualityNoteKey?.let { noteKey ->
                 Text(
                     text = stringResource(
-                        if (backendCap.isGlesActive) {
-                            R.string.world_phototools_quality_gles_note
-                        } else {
-                            R.string.world_phototools_quality_battery_saver_note
+                        when (noteKey) {
+                            PhototoolsQualityNoteKey.GLES -> R.string.world_phototools_quality_gles_note
+                            PhototoolsQualityNoteKey.BATTERY_SAVER -> R.string.world_phototools_quality_battery_saver_note
+                            PhototoolsQualityNoteKey.CONSTRAINED_TIER -> R.string.settings_graphics_phototools_quality_constrained_note
                         },
                     ),
                     style = MaterialTheme.typography.labelSmall,
@@ -1166,7 +1266,7 @@ fun PhototoolsDrawer(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .alpha(if (filamentOverridesEnabled) 1f else 0.55f),
+                    .alpha(if (controlCap.filamentQualityEnabled) 1f else 0.55f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
@@ -1181,10 +1281,11 @@ fun PhototoolsDrawer(
                         .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode)
                     for (mode in AntiAliasingMode.entries) {
                         ThemedChip(
-                            selected = antiAliasingMode == mode,
-                            enabled = filamentOverridesEnabled,
+                            selected = effectiveAaMode == mode,
+                            enabled = controlCap.isAntiAliasingModeEnabled(mode),
                             onClick = { host.setAntiAliasingMode(mode) },
                             label = { Text(mode.shortLabel) },
                             modifier = Modifier.testTag("phototools_aa_${mode.key}"),
@@ -1203,10 +1304,11 @@ fun PhototoolsDrawer(
                         .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val effectiveSsao = controlCap.effectiveSsaoQuality(ssaoQuality)
                     for (quality in SsaoQuality.entries) {
                         ThemedChip(
-                            selected = ssaoQuality == quality,
-                            enabled = filamentOverridesEnabled,
+                            selected = effectiveSsao == quality,
+                            enabled = controlCap.ssaoEnabled,
                             onClick = { host.setSsaoQuality(quality) },
                             label = { Text(quality.shortLabel) },
                             modifier = Modifier.testTag("phototools_ssao_${quality.key}"),
@@ -1215,9 +1317,23 @@ fun PhototoolsDrawer(
                 }
                 ThemedSwitchRow(
                     title = stringResource(R.string.world_phototools_quality_ssr_title),
-                    summary = stringResource(R.string.world_phototools_quality_ssr_summary),
-                    checked = filamentOverridesEnabled && dynamicSkyIbl && ssrEnabled,
-                    enabled = filamentOverridesEnabled && dynamicSkyIbl,
+                    summary = stringResource(
+                        when (controlCap.ssrSummaryKey(ssrEnabled, dynamicSkyIbl)) {
+                            SsrSummaryKey.GLES -> R.string.settings_graphics_ssr_summary_gles
+
+                            SsrSummaryKey.BATTERY_SAVER -> R.string.settings_graphics_ssr_summary_battery_saver
+
+                            SsrSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssr_summary_constrained
+
+                            SsrSummaryKey.NEEDS_IBL -> R.string.world_phototools_quality_ssr_summary
+
+                            SsrSummaryKey.ENABLED,
+                            SsrSummaryKey.DISABLED,
+                            -> R.string.world_phototools_quality_ssr_summary
+                        },
+                    ),
+                    checked = controlCap.effectiveSsrChecked(ssrEnabled, dynamicSkyIbl),
+                    enabled = controlCap.isSsrEnabled(dynamicSkyIbl),
                     onCheckedChange = { host.setSsrEnabled(it) },
                     modifier = Modifier.testTag("phototools_ssr_switch"),
                 )
@@ -1377,26 +1493,36 @@ fun PhototoolsDrawer(
                     )
                 }
 
+                ThemedTextField(
+                    value = cameraPresetName,
+                    onValueChange = { cameraPresetName = it.take(CameraBookmarkCodec.MAX_NAME_LENGTH) },
+                    label = { Text(stringResource(R.string.world_phototools_camera_preset_name)) },
+                    singleLine = true,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("phototools_camera_preset_name_input"),
+                )
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     ThemedHudChip(
                         label = stringResource(R.string.world_phototools_save_preset),
                         icon = Icons.Filled.BookmarkAdd,
                         onClick = {
-                            val idx = bookmarks.size + 1
+                            val resolvedName = resolveCameraPresetName(
+                                rawInput = cameraPresetName,
+                                existingBookmarks = bookmarks,
+                                fovDeg = fovDeg,
+                                rollDeg = rollDeg,
+                            )
                             host.addCameraBookmark(
-                                CameraBookmark(
-                                    id = UUID.randomUUID().toString(),
-                                    name = "Shot #$idx (${fovDeg.roundToInt()}°, ${formatSignedDegrees(rollDeg)})",
-                                    yaw = cameraRig.yaw,
-                                    pitch = cameraRig.pitch,
-                                    distance = cameraRig.distance,
-                                    fovDegrees = cameraRig.fovDegrees,
-                                    mode = cameraRig.mode,
-                                    focusTarget = cameraRig.focusTarget?.fallbackPosition,
-                                    freeOffset = cameraRig.freeOffset,
-                                    rollDegrees = cameraRig.rollDegrees,
+                                captureCameraBookmark(
+                                    cameraRig = cameraRig,
+                                    name = resolvedName,
                                 ),
                             )
+                            cameraPresetName = ""
                         },
                         modifier = Modifier.weight(1f).testTag("phototools_save_bookmark"),
                     )
@@ -1439,7 +1565,23 @@ fun PhototoolsDrawer(
                                     }
                                     onCameraChanged()
                                 },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).testTag("phototools_saved_bookmark_${b.id}"),
+                            )
+                            ThemedEntityIconButton(
+                                actionLabel = stringResource(R.string.world_phototools_overwrite_preset),
+                                entityName = b.name,
+                                icon = Icons.Filled.Save,
+                                iconSize = 18.dp,
+                                onClick = {
+                                    host.addCameraBookmark(
+                                        captureCameraBookmark(
+                                            cameraRig = cameraRig,
+                                            name = b.name,
+                                            id = b.id,
+                                        ),
+                                    )
+                                },
+                                modifier = Modifier.testTag("phototools_overwrite_bookmark_${b.id}"),
                             )
                             ThemedEntityIconButton(
                                 actionLabel = "Delete preset",
@@ -1447,6 +1589,7 @@ fun PhototoolsDrawer(
                                 icon = Icons.Filled.Delete,
                                 iconSize = 18.dp,
                                 onClick = { host.removeCameraBookmark(b.name) },
+                                modifier = Modifier.testTag("phototools_delete_bookmark_${b.id}"),
                             )
                         }
                     }
@@ -1461,6 +1604,43 @@ private fun formatSignedDegrees(value: Float): String {
     val rounded = value.roundToInt()
     return if (rounded > 0) "+$rounded°" else "$rounded°"
 }
+
+internal fun resolveCameraPresetName(
+    rawInput: String,
+    existingBookmarks: List<CameraBookmark>,
+    fovDeg: Float,
+    rollDeg: Float,
+): String {
+    val sanitized = CameraBookmarkCodec.sanitizeName(rawInput)
+    if (sanitized.isNotEmpty()) return sanitized
+    val existingNames = existingBookmarks.mapTo(HashSet(existingBookmarks.size)) {
+        CameraBookmarkCodec.sanitizeName(it.name)
+    }
+    val suffix = "(${fovDeg.roundToInt()}°, ${formatSignedDegrees(rollDeg)})"
+    var idx = 1
+    while (true) {
+        val candidate = "Shot #$idx $suffix"
+        if (candidate !in existingNames) return candidate
+        idx++
+    }
+}
+
+internal fun captureCameraBookmark(
+    cameraRig: CameraRig,
+    name: String,
+    id: String = UUID.randomUUID().toString(),
+): CameraBookmark = CameraBookmark(
+    id = id,
+    name = name,
+    yaw = cameraRig.yaw,
+    pitch = cameraRig.pitch,
+    distance = cameraRig.distance,
+    fovDegrees = cameraRig.fovDegrees,
+    mode = cameraRig.mode,
+    focusTarget = cameraRig.focusTarget?.fallbackPosition,
+    freeOffset = cameraRig.freeOffset,
+    rollDegrees = cameraRig.rollDegrees,
+)
 
 internal fun formatSignedPercent(value: Float): String {
     val pct = (value * 100f).roundToInt()

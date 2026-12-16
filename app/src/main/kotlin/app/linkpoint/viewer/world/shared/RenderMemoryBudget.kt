@@ -34,9 +34,9 @@ object RenderMemoryBudget {
     const val BYTES_PER_MIB: Long = 1024L * 1024L
 
     // Physical RAM class thresholds (accounting for ~5-10% kernel/modem carve-out on Android).
-    private const val RAM_CLASS_2GB_MAX_MB: Long = 2304L
-    private const val RAM_CLASS_3GB_MAX_MB: Long = 3328L
-    private const val RAM_CLASS_4GB_MAX_MB: Long = 4608L
+    internal const val RAM_CLASS_2GB_MAX_MB: Long = 2304L
+    internal const val RAM_CLASS_3GB_MAX_MB: Long = 3328L
+    internal const val RAM_CLASS_4GB_MAX_MB: Long = 4608L
     private const val RAM_CLASS_6GB_MAX_MB: Long = 6656L
 
     /** Safe Java-heap-derived VRAM ceiling (40% of [maxJavaHeapBytes], floored at [MIN_VRAM_BUDGET_MB]). */

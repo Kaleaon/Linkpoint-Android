@@ -1,11 +1,23 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeReason
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.login.Grid
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -369,6 +381,180 @@ class InactiveGridCacheSweepTest {
         assertTrue("Newly active grid's texture file must survive concurrent sweep", aditiTex.exists())
         assertTrue(aditiDir.exists())
         assertFalse("Remaining inactive grid (OSgrid) should be trimmed instead", osgridDl.exists())
+    }
+
+    @Test
+    fun activeEvictionSerializesWithSwitchConfigureLocationAndClearGridWithoutBlockingLockReaders() {
+        val baseDir = File(tempRoot, "active-eviction-serialization")
+        val relocatedDir = File(tempRoot, "active-eviction-relocated")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val now = 40_000_000L
+
+        val reclaimEntered = CountDownLatch(1)
+        val reclaimRelease = CountDownLatch(1)
+        val pausedOnce = AtomicBoolean(false)
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 100_000L,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                highWaterRatio = 0.70f,
+                lowWaterRatio = 0.50f,
+                maxAssetAgeMs = 60_000L,
+                autoPurgeEnabled = true,
+            ),
+            externalReclaimer = { bucket, _ ->
+                if (bucket == CacheBucket.DOWNLOADS && pausedOnce.compareAndSet(false, true)) {
+                    reclaimEntered.countDown()
+                    val _ = reclaimRelease.await(5, TimeUnit.SECONDS)
+                }
+                PurgeResult()
+            },
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+        manager.setBucketEnabled(CacheBucket.STREAMING, false)
+
+        // Populate active grid above high-water (70 KB) within per-bucket limits so
+        // reclaimExternalBuckets and purgeOldestAcrossBuckets run.
+        assertTrue(manager.downloads.putImmediate("active-dl-old", ByteArray(2_000) { 1 }, timestampMs = now - 120_000L))
+        assertTrue(manager.textures.putImmediate("active-tex-1", ByteArray(20_000) { 2 }, timestampMs = now - 10_000L))
+        assertTrue(manager.textures.putImmediate("active-tex-2", ByteArray(20_000) { 3 }, timestampMs = now - 5_000L))
+        assertTrue(manager.meshesAssets.putImmediate("active-mesh-1", ByteArray(20_000) { 4 }, timestampMs = now - 4_000L))
+        assertTrue(manager.gltfAssets.putImmediate("active-gltf-1", ByteArray(15_000) { 5 }, timestampMs = now - 3_000L))
+
+        // Also seed an inactive grid so deleteInactiveUnit runs in the same sweep.
+        val osgridDir = manager.gridDirectory(osgridKey)
+        val _ = writeFile(File(osgridDir, "${CacheBucket.DOWNLOADS.dirName}/os_stale.dat"), 2_000, now - 120_000L)
+
+        val purgeError = AtomicReference<Throwable?>(null)
+        val purgeThread = Thread {
+            try {
+                val _ = manager.autoPurgeIfNeeded(nowMs = now, forceSweep = true)
+            } catch (t: Throwable) {
+                purgeError.set(t)
+            }
+        }
+        purgeThread.start()
+        assertTrue(
+            "autoPurgeIfNeeded should pause inside externalReclaimer under mutationLock",
+            reclaimEntered.await(5, TimeUnit.SECONDS),
+        )
+
+        // Lock readers must remain non-blocking even while purgeLock -> mutationLock are both held.
+        assertEquals(agniKey, manager.activeGridKey())
+        assertEquals(100_000L, manager.totalLimitBytes())
+        assertTrue(manager.isBucketEnabled(CacheBucket.TEXTURES))
+
+        // Concurrent switchGrid must wait on mutationLock until reclaimExternalBuckets releases it.
+        val switchDone = CountDownLatch(1)
+        val switchError = AtomicReference<Throwable?>(null)
+        val switchThread = Thread {
+            try {
+                val _ = manager.switchGrid(aditiKey)
+            } catch (t: Throwable) {
+                switchError.set(t)
+            } finally {
+                switchDone.countDown()
+            }
+        }
+        switchThread.start()
+        assertFalse(
+            "switchGrid must wait on mutationLock while autoPurgeIfNeeded holds it",
+            switchDone.await(150, TimeUnit.MILLISECONDS),
+        )
+
+        reclaimRelease.countDown()
+        purgeThread.join(5_000L)
+        switchThread.join(5_000L)
+        assertNull(purgeError.get())
+        assertNull(switchError.get())
+        assertEquals(aditiKey, manager.activeGridKey())
+
+        // Stress concurrent autoPurgeIfNeeded against switchGrid, configureLocation, and clearGrid.
+        val errors = AtomicReference<Throwable?>(null)
+        val stressStart = CountDownLatch(1)
+        val purger = Thread {
+            try {
+                val _ = stressStart.await(5, TimeUnit.SECONDS)
+                repeat(12) { idx ->
+                    val _ = manager.autoPurgeIfNeeded(nowMs = now + idx * 1_000L, forceSweep = true)
+                }
+            } catch (t: Throwable) {
+                val _ = errors.compareAndSet(null, t)
+            }
+        }
+        val mutator = Thread {
+            try {
+                val _ = stressStart.await(5, TimeUnit.SECONDS)
+                val _ = manager.switchGrid(agniKey)
+                manager.clearGrid(osgridKey)
+                manager.configureLocation(relocatedDir, isExternal = true, clearOldLocation = true)
+                val _ = manager.switchGrid(aditiKey)
+                manager.clearGrid(agniKey)
+            } catch (t: Throwable) {
+                val _ = errors.compareAndSet(null, t)
+            }
+        }
+        purger.start()
+        mutator.start()
+        stressStart.countDown()
+        purger.join(10_000L)
+        mutator.join(10_000L)
+        assertNull("Concurrent purge and mutations must not throw or deadlock", errors.get())
+        assertEquals(aditiKey, manager.activeGridKey())
+        assertEquals(relocatedDir.absolutePath, manager.baseRootDirectory().absolutePath)
+    }
+
+    @Test
+    fun backgroundAssetCacheEngineSerializesSweepsWithSweepMutexAndSupportsLockedMaintenance() = runBlocking {
+        val baseDir = File(tempRoot, "bg-sweep-mutex")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+        val mutex = Mutex()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = scope,
+            sweepMutex = mutex,
+        )
+        try {
+            val lockedMaintenanceRan = CompletableDeferred<Unit>()
+            val externalMaintenanceDone = CompletableDeferred<Unit>()
+
+            mutex.withLock {
+                // Calling runMaintenanceNow() while sweepMutex is held must wait rather than run concurrently.
+                val _ = scope.launch {
+                    val _ = engine.runMaintenanceNow(forceSweep = true)
+                    externalMaintenanceDone.complete(Unit)
+                }
+                // Calling runMaintenanceNowLocked() while already holding sweepMutex must complete without deadlocking.
+                val _ = withTimeout(5_000L) {
+                    engine.runMaintenanceNowLocked(forceSweep = true)
+                }
+                lockedMaintenanceRan.complete(Unit)
+                assertFalse(
+                    "runMaintenanceNow must remain suspended while sweepMutex is held",
+                    externalMaintenanceDone.isCompleted,
+                )
+            }
+
+            withTimeout(5_000L) {
+                lockedMaintenanceRan.await()
+                externalMaintenanceDone.await()
+            }
+        } finally {
+            engine.stop()
+            scope.cancel()
+        }
     }
 
     private fun writeFile(file: File, sizeBytes: Int, lastModifiedMs: Long): File {

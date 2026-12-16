@@ -305,8 +305,10 @@ class DeviceTierTest {
 
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
             val defaults = DeviceTierDefaults.forTier(tier)
+            val expectedShadowDetail = if (tier == DeviceTier.STANDARD) 1 else SHADOW_DETAIL_DEFAULT
+            val expectedShadowScale = if (tier == DeviceTier.STANDARD) 0.75f else 1.0f
             assertEquals(tier, defaults.tier)
-            assertEquals(SHADOW_DETAIL_DEFAULT, defaults.shadowDetail)
+            assertEquals(expectedShadowDetail, defaults.shadowDetail)
             assertEquals("medium", defaults.ssaoQualityKey)
             assertEquals(GLOW_DEFAULT, defaults.glowOn)
             assertTrue(defaults.dynamicSkyIbl)
@@ -317,7 +319,7 @@ class DeviceTierTest {
             assertEquals(1.25f, defaults.lodFactor, 0.001f)
             assertEquals(AvatarComplexity.DEFAULT_MAX_COMPLEXITY, defaults.maxAvatarComplexity)
             assertEquals("fxaa", defaults.antiAliasingModeKey)
-            assertEquals(1.0f, defaults.shadowResolutionScale, 0.001f)
+            assertEquals(expectedShadowScale, defaults.shadowResolutionScale, 0.001f)
             assertEquals("auto", defaults.frameRateCapKey)
             assertTrue(defaults.predictiveTexturePreloading)
             assertTrue(defaults.keepWorldSceneInBackground)

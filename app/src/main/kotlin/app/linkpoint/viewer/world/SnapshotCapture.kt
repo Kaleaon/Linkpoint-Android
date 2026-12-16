@@ -33,11 +33,14 @@ import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.util.XmlSupport
 import app.linkpoint.viewer.ui.AssetUploadLogic
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -1242,6 +1245,22 @@ object SnapshotCapture {
         )
     }
 
+    private inline fun <T> withUriInputStream(
+        context: Context,
+        uri: Uri,
+        block: (InputStream) -> T,
+    ): T? = try {
+        context.contentResolver.openInputStream(uri)?.use(block)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: IOException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
     /**
      * Decode a user-selected Photo Picker (`PickVisualMedia`) URI into a shareable JPEG + compact
      * endpoint thumbnail without requiring broad storage permissions.
@@ -1253,9 +1272,11 @@ object SnapshotCapture {
         quality: Int = 82,
     ): CapturedSnapshot? = withContext(Dispatchers.IO) {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            BitmapFactory.decodeStream(input, null, bounds)
-        } ?: return@withContext null
+        val boundsRead = withUriInputStream(context, uri) { input ->
+            val _ = BitmapFactory.decodeStream(input, null, bounds)
+            true
+        }
+        if (boundsRead != true) return@withContext null
         val srcW = bounds.outWidth
         val srcH = bounds.outHeight
         if (srcW <= 0 || srcH <= 0) return@withContext null
@@ -1267,7 +1288,7 @@ object SnapshotCapture {
             inSampleSize = sampleSize
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val decoded = context.contentResolver.openInputStream(uri)?.use { input ->
+        val decoded = withUriInputStream(context, uri) { input ->
             BitmapFactory.decodeStream(input, null, opts)
         } ?: return@withContext null
         prepareSnapshotFromBitmap(

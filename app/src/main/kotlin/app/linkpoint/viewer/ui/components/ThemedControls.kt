@@ -874,8 +874,10 @@ fun ThemedIconButton(
     enabled: Boolean = true,
     colors: IconButtonColors = IconButtonDefaults.iconButtonColors(),
     interactionSource: MutableInteractionSource? = null,
+    playInteractionSound: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val sizedModifier = modifier
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -884,7 +886,12 @@ fun ThemedIconButton(
 
     CompositionLocalProvider(LocalFocusRingShape provides CircleShape) {
         IconButton(
-            onClick = onClick,
+            onClick = {
+                if (playInteractionSound) {
+                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                }
+                onClick()
+            },
             modifier = sizedModifier,
             enabled = enabled,
             colors = colors,
@@ -909,8 +916,10 @@ fun ThemedFilledTonalIconButton(
     shape: Shape = CircleShape,
     colors: IconButtonColors = IconButtonDefaults.filledTonalIconButtonColors(),
     interactionSource: MutableInteractionSource? = null,
+    playInteractionSound: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val sizedModifier = modifier
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -919,7 +928,12 @@ fun ThemedFilledTonalIconButton(
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         FilledTonalIconButton(
-            onClick = onClick,
+            onClick = {
+                if (playInteractionSound) {
+                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                }
+                onClick()
+            },
             modifier = sizedModifier,
             enabled = enabled,
             shape = shape,
@@ -948,8 +962,10 @@ fun ThemedDropdownMenuItem(
     colors: MenuItemColors = MenuDefaults.itemColors(),
     contentPadding: PaddingValues = MenuDefaults.DropdownMenuItemContentPadding,
     interactionSource: MutableInteractionSource? = null,
+    playInteractionSound: Boolean = true,
 ) {
     val look = LocalLinkpointLook.current
+    val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val sizedModifier = modifier
         .defaultMinSize(minHeight = 48.dp)
@@ -959,7 +975,12 @@ fun ThemedDropdownMenuItem(
     CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {
         DropdownMenuItem(
             text = text,
-            onClick = onClick,
+            onClick = {
+                if (playInteractionSound) {
+                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                }
+                onClick()
+            },
             modifier = sizedModifier,
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
@@ -990,9 +1011,11 @@ fun ThemedClickableSurface(
     shadowElevation: Dp = 0.dp,
     border: BorderStroke? = null,
     interactionSource: MutableInteractionSource? = null,
+    playInteractionSound: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val sizedModifier = modifier
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1001,7 +1024,12 @@ fun ThemedClickableSurface(
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         Surface(
-            onClick = onClick,
+            onClick = {
+                if (playInteractionSound) {
+                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                }
+                onClick()
+            },
             modifier = sizedModifier,
             enabled = enabled,
             shape = shape,

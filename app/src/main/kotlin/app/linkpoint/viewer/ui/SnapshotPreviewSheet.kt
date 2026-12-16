@@ -420,6 +420,7 @@ fun SnapshotPreviewSheet(
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("snapshot_preview_close"),
+                        playInteractionSound = false,
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
