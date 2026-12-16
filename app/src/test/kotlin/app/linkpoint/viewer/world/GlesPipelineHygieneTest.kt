@@ -154,6 +154,32 @@ class GlesPipelineHygieneTest {
     }
 
     @Test
+    fun offscreenColorFormatPolicySelectsRgba8WhenHdrIsNotRequired() {
+        assertEquals(
+            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA8),
+            GlesOffscreenFormatPolicy.colorTargetCandidates(isEs3 = true, requireHdr = false),
+        )
+        assertEquals(
+            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA_ES2),
+            GlesOffscreenFormatPolicy.colorTargetCandidates(isEs3 = false, requireHdr = false),
+        )
+
+        val probedEs3Sdr = mutableListOf<String>()
+        val sdrTarget =
+            GlesOffscreenFormatPolicy.selectColorTarget(isEs3 = true, requireHdr = false) { spec ->
+                probedEs3Sdr += spec.label
+                true
+            }
+        assertEquals(GlesOffscreenFormatPolicy.SPEC_RGBA8, sdrTarget)
+        assertFalse(sdrTarget!!.isHdrFloat)
+        assertEquals(listOf(GlesOffscreenFormatPolicy.SPEC_RGBA8.label), probedEs3Sdr)
+
+        val hdrTarget = GlesOffscreenFormatPolicy.selectColorTarget(isEs3 = true, requireHdr = true) { true }
+        assertEquals(GlesOffscreenFormatPolicy.SPEC_RGBA16F, hdrTarget)
+        assertTrue(hdrTarget!!.isHdrFloat)
+    }
+
+    @Test
     fun eglErrorPolicyDistinguishesContextLostFromSurfaceErrors() {
         assertEquals(
             GlesEglStatus.OK,
