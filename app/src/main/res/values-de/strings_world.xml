@@ -559,6 +559,10 @@
     <string name="world_shared_media_scrubber_state">%1$s von %2$s</string>
     <string name="world_shared_media_subtitle">Eigentümer: %1$s · %2$.1f m · Gesicht %3$d</string>
     <string name="world_shared_media_unsupported">Nicht unterstützter Medientyp</string>
+    <string name="world_shared_media_url_label">Medien-URL</string>
+    <string name="world_shared_media_url_placeholder">Medien-URL eingeben</string>
+    <string name="world_shared_media_video_cd">Videoplayer für geteilte Medien</string>
+    <string name="world_shared_media_webview_cd">Webseite für geteilte Medien</string>
     <string name="world_sound_active_nearby_sound_sources">Aktive nahe gelegene Soundquellen</string>
     <string name="world_sound_clear_sounds">Klare Klänge</string>
     <string name="world_sound_clear_streams">Klare Ströme</string>

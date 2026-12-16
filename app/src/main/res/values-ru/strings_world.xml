@@ -577,6 +577,10 @@
     <string name="world_shared_media_scrubber_state">%1$s из %2$s</string>
     <string name="world_shared_media_subtitle">Владелец: %1$s · %2$.1f м · Грань %3$d</string>
     <string name="world_shared_media_unsupported">Неподдерживаемый тип медиа</string>
+    <string name="world_shared_media_url_label">URL медиа</string>
+    <string name="world_shared_media_url_placeholder">Введите URL медиа</string>
+    <string name="world_shared_media_video_cd">Видеоплеер общих медиа</string>
+    <string name="world_shared_media_webview_cd">Веб-страница общих медиа</string>
     <string name="world_sound_active_nearby_sound_sources">Активные источники звука рядом</string>
     <string name="world_sound_clear_sounds">Очистить звуки</string>
     <string name="world_sound_clear_streams">Очистить потоки</string>

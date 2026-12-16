@@ -550,6 +550,10 @@
     <string name="world_shared_media_scrubber_state">%1$s의 %2$s</string>
     <string name="world_shared_media_subtitle">소유자: %1$s · %2$.1f m · 얼굴 %3$d</string>
     <string name="world_shared_media_unsupported">지원되는 매체 유형</string>
+    <string name="world_shared_media_url_label">미디어 URL</string>
+    <string name="world_shared_media_url_placeholder">미디어 URL 입력</string>
+    <string name="world_shared_media_video_cd">공유 미디어 동영상 플레이어</string>
+    <string name="world_shared_media_webview_cd">공유 미디어 웹 페이지</string>
     <string name="world_sound_active_nearby_sound_sources">Active Nearby 사운드 소스</string>
     <string name="world_sound_clear_sounds">맑음</string>
     <string name="world_sound_clear_streams">명확한 Streams</string>

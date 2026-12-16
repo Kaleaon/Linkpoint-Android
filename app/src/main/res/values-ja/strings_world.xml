@@ -550,6 +550,10 @@
     <string name="world_shared_media_scrubber_state">%1$sの%2$s</string>
     <string name="world_shared_media_subtitle">所有者: %1$s ・ %2$.1f m ・ 顔 %3$d</string>
     <string name="world_shared_media_unsupported">サポートされていないメディアタイプ</string>
+    <string name="world_shared_media_url_label">メディアURL</string>
+    <string name="world_shared_media_url_placeholder">メディアURLを入力</string>
+    <string name="world_shared_media_video_cd">共有メディア動画プレーヤー</string>
+    <string name="world_shared_media_webview_cd">共有メディアWebページ</string>
     <string name="world_sound_active_nearby_sound_sources">アクティブ近くのサウンドソース</string>
     <string name="world_sound_clear_sounds">クリアなサウンド</string>
     <string name="world_sound_clear_streams">クリアストリーム</string>
