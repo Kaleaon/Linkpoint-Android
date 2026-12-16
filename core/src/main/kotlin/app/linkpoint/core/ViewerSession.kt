@@ -26989,6 +26989,16 @@ class ViewerSession(
     /** The simulator's name for an object or agent id, if one has been learned this session (object names arrive via properties). */
     fun knownName(id: UUID): String? = names[id]
 
+    /** The simulator's name for a group UUID, if one has been learned this session. */
+    fun knownGroupName(id: UUID): String? = resolveGroupNameOrNull(id)
+        ?: _groupProfiles.value[id]?.name?.takeIf { it.isNotBlank() && it != "—" }
+
+    /** Request names for a batch of group UUIDs (nil and already-cached UUIDs skipped). */
+    fun requestGroupNames(ids: Collection<UUID>) {
+        if (_state.value != ConnectionState.CONNECTED || ids.isEmpty()) return
+        requestGroupNames(ids.toList())
+    }
+
     /** Request display/legacy names for a batch of avatar UUIDs (nil UUIDs skipped). */
     fun requestAvatarNames(ids: Collection<UUID>) {
         ensureNamesRequested(ids.toList())
