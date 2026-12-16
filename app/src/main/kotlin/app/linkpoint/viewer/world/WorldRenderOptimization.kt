@@ -684,6 +684,11 @@ object WorldRenderOptimization {
     const val SHADOW_TINY_OBJECT_RADIUS = 0.28f
     const val SHADOW_TINY_OBJECT_MAX_DISTANCE = 28f
     const val SHADOW_MIN_OPAQUE_ALPHA = 0.35f
+    const val SCREEN_SIZE_CULL_MIN_PX_HIGH_END = 1.5f
+    const val SCREEN_SIZE_CULL_MIN_PX_STANDARD = 2.0f
+    const val SCREEN_SIZE_CULL_MIN_PX_CONSTRAINED = 3.0f
+    const val SCREEN_SIZE_CULL_MIN_PX_PRE_THROTTLE = 3.0f
+    const val SCREEN_SIZE_CULL_MIN_PX_THROTTLED = 4.0f
     const val STREAMING_SYNC_INTERVAL_NS = 120_000_000L
     const val IDLE_SYNC_INTERVAL_NS = 500_000_000L
     const val PRIORITY_AVATAR_RANGE_METERS = 32f
@@ -735,21 +740,29 @@ object WorldRenderOptimization {
         val taaUpscalingEnabled: Boolean = false,
         val taaUpscalingFactor: Float = DISABLED_TAA_UPSCALING_FACTOR,
         val guardBandEnabled: Boolean = false,
+        val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.MEDIUM,
+        val ssaoUpsampling: FilamentQualityLevel = FilamentQualityLevel.LOW,
+        val ssaoBentNormals: Boolean = false,
+        val ssaoSsctEnabled: Boolean = false,
     )
 
     /**
-     * Resolve safe Filament 1.81.1 AA, TAA upscaling, SSAO, SSR, and guard-band options for the
-     * active graphics settings and power/thermal envelope.
+     * Resolve safe Filament 1.81.1 AA, TAA upscaling, HDR color buffer precision, SSAO, SSR, and
+     * guard-band options for the active graphics settings and power/thermal envelope.
      *
      * - Automatically disables SSAO, TAA, TAA upscaling, MSAA, SSR, and the screen-space guard
-     *   band when [batterySaverEnabled] or [thermalThrottling] is active to protect mobile frame
-     *   pacing.
+     *   band, and steps HDR color buffer precision down to `MEDIUM` (`R11F_G11F_B10F`), when
+     *   [batterySaverEnabled], [gpuOverloaded], or [thermalThrottling] is active or on
+     *   `DeviceTier.CONSTRAINED` to protect mobile frame pacing and memory bandwidth.
      * - Enables SSR only when [dynamicSkyIbl] is also active so reflection rays have an IBL fallback.
      * - Enables TAA upscaling ([DEFAULT_TAA_UPSCALING_FACTOR]) when both TAA and
      *   [dynamicResolutionActive] are active and [fsrUpscalingActive] is `false`. When FSR 1.0
      *   `ULTRA` dynamic-resolution upscaling is already active, TAA stays at
      *   [DISABLED_TAA_UPSCALING_FACTOR] (`1.0f`) anti-aliasing only so spatial and temporal
      *   upscaling passes never stack on the same Filament `View`.
+     * - Enables bilateral SSAO upsampling (`HIGH`) whenever SSAO runs at `0.5f` resolution, enables
+     *   bent normals on unthrottled `SsaoQuality.HIGH` presets (`4..6`), and enables SSCT contact
+     *   shadows on unthrottled `HIGH_ULTRA` and `ULTRA` presets (`5..6`) on non-constrained tiers.
      * - Enables the screen-space guard band whenever Bloom, SSAO, or SSR is active (and not
      *   throttled) to prevent dark SSAO edge halos, clipped SSR reflections, and bloom edge falloff.
      * - Sets [QualityPostOptionsProfile.requiresPostProcessing] whenever TAA or SSR is enabled so
@@ -770,11 +783,32 @@ object WorldRenderOptimization {
         fsrUpscalingActive: Boolean = false,
         bloomEnabled: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        gpuOverloaded: Boolean = false,
+        presetLevel: Int = when (ssaoQuality) {
+            SsaoQuality.OFF -> GraphicsPreset.LOW.level
+            SsaoQuality.LOW -> GraphicsPreset.LOW_MID.level
+            SsaoQuality.MEDIUM -> GraphicsPreset.MID.level
+            SsaoQuality.HIGH -> GraphicsPreset.HIGH.level
+        },
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val throttled = batterySaverEnabled || thermalThrottling || !tierPolicy.allowHeavyPostAndAa
+        val throttled = batterySaverEnabled ||
+            gpuOverloaded ||
+            thermalThrottling ||
+            !tierPolicy.allowHeavyPostAndAa
+        val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
         val effectiveSsao = if (throttled) SsaoQuality.OFF else ssaoQuality
         val effectiveSsr = !throttled && ssrEnabled && dynamicSkyIbl
+
+        val hdrColorBufferQuality = if (
+            !throttled &&
+            clampedPresetLevel >= GraphicsPreset.HIGH.level &&
+            tierPolicy.hdrColorBufferQuality >= FilamentQualityLevel.HIGH
+        ) {
+            FilamentQualityLevel.HIGH
+        } else {
+            FilamentQualityLevel.MEDIUM
+        }
 
         val wantTaa = !throttled && antiAliasingMode == AntiAliasingMode.TAA
         val requiresPost = wantTaa || effectiveSsr
@@ -803,6 +837,18 @@ object WorldRenderOptimization {
             SsaoQuality.HIGH -> 1.0f
             SsaoQuality.OFF, SsaoQuality.LOW, SsaoQuality.MEDIUM -> 0.5f
         }
+        val ssaoUpsampling = if (ssaoEnabled && ssaoResolution < 1.0f) {
+            FilamentQualityLevel.HIGH
+        } else {
+            FilamentQualityLevel.LOW
+        }
+        val ssaoBentNormals = !throttled &&
+            effectiveSsao == SsaoQuality.HIGH &&
+            clampedPresetLevel >= GraphicsPreset.HIGH.level
+        val ssaoSsctEnabled = !throttled &&
+            effectiveSsao == SsaoQuality.HIGH &&
+            clampedPresetLevel >= GraphicsPreset.HIGH_ULTRA.level &&
+            deviceTier != DeviceTier.CONSTRAINED
         val ssaoRadius = when (effectiveSsao) {
             SsaoQuality.OFF, SsaoQuality.LOW -> 0.30f
             SsaoQuality.MEDIUM -> 0.35f
@@ -839,6 +885,10 @@ object WorldRenderOptimization {
             taaUpscalingEnabled = taaUpscalingEnabled,
             taaUpscalingFactor = taaUpscalingFactor,
             guardBandEnabled = guardBandEnabled,
+            hdrColorBufferQuality = hdrColorBufferQuality,
+            ssaoUpsampling = ssaoUpsampling,
+            ssaoBentNormals = ssaoBentNormals,
+            ssaoSsctEnabled = ssaoSsctEnabled,
         )
     }
 
@@ -935,6 +985,35 @@ object WorldRenderOptimization {
             if (!hasShadowingFace) return false
         }
         return true
+    }
+
+    /**
+     * Resolve the minimum projected screen-space diameter (in pixels) below which distant world
+     * objects and non-self avatar attachments are culled by [app.linkpoint.viewer.world.shared.SharedSceneCuller].
+     *
+     * Scales monotonically with hardware capability and power/thermal pressure:
+     * - `HIGH_END` normal: `1.5 px`
+     * - `STANDARD` normal: `2.0 px`
+     * - `CONSTRAINED` or `ThermalHeadroomTier.PRE_THROTTLE`: `3.0 px`
+     * - `ThermalHeadroomTier.THROTTLED` or Battery Saver: `4.0 px`
+     */
+    fun resolveScreenSizeCullMinPx(
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+        batterySaverEnabled: Boolean = false,
+    ): Float {
+        if (batterySaverEnabled || thermalTier == ThermalHeadroomTier.THROTTLED) {
+            return SCREEN_SIZE_CULL_MIN_PX_THROTTLED
+        }
+        val tierBase = when (deviceTier) {
+            DeviceTier.HIGH_END -> SCREEN_SIZE_CULL_MIN_PX_HIGH_END
+            DeviceTier.STANDARD -> SCREEN_SIZE_CULL_MIN_PX_STANDARD
+            DeviceTier.CONSTRAINED -> SCREEN_SIZE_CULL_MIN_PX_CONSTRAINED
+        }
+        return when (thermalTier) {
+            ThermalHeadroomTier.PRE_THROTTLE -> maxOf(tierBase, SCREEN_SIZE_CULL_MIN_PX_PRE_THROTTLE)
+            else -> tierBase
+        }
     }
 
     /**
@@ -1177,7 +1256,11 @@ object WorldRenderOptimization {
         allowLitBlend: Boolean = true,
     ): FilamentFaceShader {
         if (hud) {
-            return if (resolvedAlpha.isBlended) FilamentFaceShader.UNLIT_BLEND else FilamentFaceShader.UNLIT_OPAQUE
+            return if (resolvedAlpha.isBlended || resolvedAlpha.isMasked) {
+                FilamentFaceShader.UNLIT_BLEND
+            } else {
+                FilamentFaceShader.UNLIT_OPAQUE
+            }
         }
         return when (resolvedAlpha.kind) {
             ResolvedAlphaKind.HIDDEN -> FilamentFaceShader.HIDDEN

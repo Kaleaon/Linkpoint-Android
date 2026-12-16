@@ -99,6 +99,8 @@ class MlKitChatTranslationEngine internal constructor(
     )
 
     private val lock = Any()
+    private val cacheLock = Any()
+    private var cacheGeneration = 0L
     private val languageIdentifier: LanguageIdentifier by lazy {
         LanguageIdentification.getClient(
             LanguageIdentificationOptions.Builder()
@@ -159,6 +161,7 @@ class MlKitChatTranslationEngine internal constructor(
             ?: return@withContext TranslationResult.Skipped(TranslationSkipReason.UNSUPPORTED_LANGUAGE)
 
         val normalizedHint = sourceLanguageHint?.let { SupportedTranslationLanguages.normalizeCode(it) }
+        val generationAtStart = synchronized(cacheLock) { cacheGeneration }
         cache.get(trimmed, normalizedTarget, normalizedHint)?.let { cached ->
             return@withContext cached
         }
@@ -212,9 +215,13 @@ class MlKitChatTranslationEngine internal constructor(
                 fromCache = false,
             )
             governance?.recordUsage(sourceCode, normalizedTarget)
-            cache.put(trimmed, normalizedTarget, normalizedHint, result)
-            if (normalizedHint == null) {
-                cache.put(trimmed, normalizedTarget, sourceCode, result)
+            synchronized(cacheLock) {
+                if (cacheGeneration == generationAtStart) {
+                    cache.put(trimmed, normalizedTarget, normalizedHint, result)
+                    if (normalizedHint == null) {
+                        cache.put(trimmed, normalizedTarget, sourceCode, result)
+                    }
+                }
             }
             result
         } catch (e: CancellationException) {
@@ -292,7 +299,7 @@ class MlKitChatTranslationEngine internal constructor(
                 }
             }
             governance?.removeUsage(normalized)
-            cache.clear()
+            clearCache()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -310,6 +317,13 @@ class MlKitChatTranslationEngine internal constructor(
         }
     }
 
+    override fun clearCache() {
+        synchronized(cacheLock) {
+            cacheGeneration++
+            cache.clear()
+        }
+    }
+
     override fun close() {
         synchronized(lock) {
             for (translator in translators.values) {
@@ -318,7 +332,7 @@ class MlKitChatTranslationEngine internal constructor(
             translators.clear()
         }
         val _ = runCatching { languageIdentifier.close() }
-        cache.clear()
+        clearCache()
     }
 
     private fun getOrCreateTranslator(

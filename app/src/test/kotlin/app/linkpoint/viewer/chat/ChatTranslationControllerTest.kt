@@ -5,11 +5,16 @@ import app.linkpoint.core.chat.ChatTranslationEngine
 import app.linkpoint.core.chat.LanguagePackDownloadState
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.chat.TranslationSkipReason
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -24,8 +29,10 @@ private class FakeChatTranslationEngine : ChatTranslationEngine {
     var failModelDownloadWith: String? = null
     var detectedLanguage: String = "es"
     var translateCalls = 0
+    var clearCacheCalls = 0
     var lastAllowDownload: Boolean? = null
     var lastRequireWifi: Boolean? = null
+    var onTranslate: (suspend (text: String, targetLanguage: String, allowDownload: Boolean) -> TranslationResult?)? = null
 
     override suspend fun identifyLanguage(text: String): String? = detectedLanguage
 
@@ -41,6 +48,7 @@ private class FakeChatTranslationEngine : ChatTranslationEngine {
         translateCalls++
         lastAllowDownload = allowDownload
         lastRequireWifi = requireWifi
+        onTranslate?.invoke(text, targetLanguage, allowDownload)?.let { return it }
         failTranslationWith?.let { return TranslationResult.Error(it) }
         val src = sourceLanguageHint ?: detectedLanguage
         if (src == targetLanguage) {
@@ -78,6 +86,10 @@ private class FakeChatTranslationEngine : ChatTranslationEngine {
     override suspend fun deleteModel(languageCode: String): Result<Unit> {
         downloadedModels.remove(languageCode)
         return Result.success(Unit)
+    }
+
+    override fun clearCache() {
+        clearCacheCalls++
     }
 
     override fun close() = Unit
@@ -375,5 +387,206 @@ class ChatTranslationControllerTest {
         val cleared = controller.clearNonTargetLanguagePacks()
         assertEquals(1, cleared)
         assertEquals(setOf("en", "es"), engine.downloadedModels)
+    }
+
+    @Test
+    fun resetSessionStateClearsTransientFlowsPreservesDownloadedModelsAndClearsEngineCache() = runTest {
+        val engine = FakeChatTranslationEngine()
+        var metered = false
+        val controller = createController(
+            engine = engine,
+            scope = this,
+            wifiOnly = { true },
+            isMetered = { metered },
+        )
+
+        controller.downloadLanguagePack("ja")
+        advanceUntilIdle()
+        assertTrue("ja" in controller.downloadedModels.value)
+        assertEquals(
+            LanguagePackDownloadState.Downloaded("ja"),
+            controller.packDownloadStates.value["ja"],
+        )
+
+        controller.autoTranslateIncoming(
+            conversationId = ChatTranslationController.LOCAL_CONVERSATION_ID,
+            messageId = 10L,
+            rawText = "Hola mundo",
+            isOutgoing = false,
+        )
+        advanceUntilIdle()
+        assertNotNull(controller.messageStates.value[10L])
+        assertEquals("es", controller.conversationDetectedLanguages.value[ChatTranslationController.LOCAL_CONVERSATION_ID])
+
+        engine.requireModelDownload = true
+        engine.detectedLanguage = "de"
+        metered = true
+        controller.translateMessage(messageId = 11L, rawText = "Guten Tag")
+        advanceUntilIdle()
+        assertNotNull(controller.pendingDownloadPrompt.value)
+
+        controller.resetSessionState()
+
+        assertTrue(controller.messageStates.value.isEmpty())
+        assertTrue(controller.conversationDetectedLanguages.value.isEmpty())
+        assertNull(controller.pendingDownloadPrompt.value)
+        assertEquals(1, engine.clearCacheCalls)
+        assertTrue("ja" in controller.downloadedModels.value)
+        assertEquals(
+            LanguagePackDownloadState.Downloaded("ja"),
+            controller.packDownloadStates.value["ja"],
+        )
+
+        // autoTranslatedIds was cleared, so messageId 10L can be auto-translated again in a new session.
+        engine.requireModelDownload = false
+        engine.detectedLanguage = "es"
+        metered = false
+        val callsBefore = engine.translateCalls
+        controller.autoTranslateIncoming(
+            conversationId = ChatTranslationController.LOCAL_CONVERSATION_ID,
+            messageId = 10L,
+            rawText = "Hola de nuevo",
+            isOutgoing = false,
+        )
+        advanceUntilIdle()
+        assertEquals(callsBefore + 1, engine.translateCalls)
+        assertNotNull(controller.messageStates.value[10L])
+    }
+
+    @Test
+    fun resetSessionStateCancelsInFlightJobsAndDropsLateCompletions() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var cancelled = false
+        val engine = FakeChatTranslationEngine().apply {
+            onTranslate = { text, target, _ ->
+                if (text == "cancellable") {
+                    val _ = started.complete(Unit)
+                    try {
+                        release.await()
+                    } finally {
+                        cancelled = true
+                    }
+                    TranslationResult.Translated("late", "es", target)
+                } else {
+                    withContext(NonCancellable) {
+                        release.await()
+                    }
+                    TranslationResult.Translated("stale", "es", target)
+                }
+            }
+        }
+        val controller = createController(engine, this)
+
+        controller.translateMessage(
+            messageId = 1L,
+            rawText = "cancellable",
+            conversationId = ChatTranslationController.LOCAL_CONVERSATION_ID,
+        )
+        controller.autoTranslateIncoming(
+            conversationId = ChatTranslationController.imConversationId("peer-1"),
+            messageId = 2L,
+            rawText = "non-cancellable",
+            isOutgoing = false,
+        )
+        runCurrent()
+        started.await()
+
+        controller.resetSessionState()
+        val _ = release.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue("In-flight translation job must be cancelled on resetSessionState", cancelled)
+        assertTrue(controller.messageStates.value.isEmpty())
+        assertTrue(controller.conversationDetectedLanguages.value.isEmpty())
+        assertNull(controller.pendingDownloadPrompt.value)
+    }
+
+    @Test
+    fun staleJobFinallyDoesNotRemoveNewSessionJobWithSameMessageId() = runTest {
+        val firstStarted = CompletableDeferred<Unit>()
+        val firstRelease = CompletableDeferred<Unit>()
+        val secondStarted = CompletableDeferred<Unit>()
+        val secondRelease = CompletableDeferred<Unit>()
+        var secondCancelled = false
+        val engine = FakeChatTranslationEngine().apply {
+            onTranslate = { text, target, _ ->
+                if (text == "grid-a") {
+                    val _ = firstStarted.complete(Unit)
+                    withContext(NonCancellable) {
+                        firstRelease.await()
+                    }
+                    TranslationResult.Translated("stale-a", "es", target)
+                } else {
+                    val _ = secondStarted.complete(Unit)
+                    try {
+                        secondRelease.await()
+                    } finally {
+                        secondCancelled = true
+                    }
+                    TranslationResult.Translated("fresh-b", "es", target)
+                }
+            }
+        }
+        val controller = createController(engine, this)
+
+        controller.translateMessage(messageId = 7L, rawText = "grid-a")
+        runCurrent()
+        firstStarted.await()
+
+        controller.resetSessionState()
+
+        controller.translateMessage(messageId = 7L, rawText = "grid-b")
+        runCurrent()
+        secondStarted.await()
+
+        // Let the stale job finish and run its finally block while the new job for messageId 7L is active.
+        val _ = firstRelease.complete(Unit)
+        runCurrent()
+
+        // A subsequent reset must still find and cancel the new job for messageId 7L.
+        controller.resetSessionState()
+        advanceUntilIdle()
+
+        assertTrue("New session job must remain tracked and be cancelled by subsequent reset", secondCancelled)
+        assertTrue(controller.messageStates.value.isEmpty())
+    }
+
+    @Test
+    fun resetSessionStateDropsLateTranslateOutgoingPromptAndResult() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val engine = FakeChatTranslationEngine().apply {
+            onTranslate = { _, target, _ ->
+                val _ = started.complete(Unit)
+                withContext(NonCancellable) {
+                    release.await()
+                }
+                TranslationResult.ModelDownloadRequired(
+                    sourceLanguage = "en",
+                    targetLanguage = target,
+                    estimatedSizeMb = 30,
+                )
+            }
+        }
+        val controller = createController(
+            engine = engine,
+            scope = this,
+            wifiOnly = { true },
+            isMetered = { true },
+        )
+
+        val deferred = async {
+            controller.translateOutgoing(text = "Hello there", replyTargetLanguage = "ja")
+        }
+        runCurrent()
+        started.await()
+
+        controller.resetSessionState()
+        val _ = release.complete(Unit)
+        val result = deferred.await()
+
+        assertTrue(result is TranslationResult.Skipped)
+        assertNull(controller.pendingDownloadPrompt.value)
     }
 }

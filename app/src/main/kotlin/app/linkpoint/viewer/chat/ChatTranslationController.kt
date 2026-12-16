@@ -81,6 +81,33 @@ class ChatTranslationController(
     private val inFlightJobs = HashMap<Long, Job>()
     private val autoTranslatedIds = HashSet<Long>()
     private val stateLock = Any()
+    private var sessionEpoch = 0L
+
+    private fun isSessionEpochCurrent(expectedEpoch: Long): Boolean = synchronized(stateLock) {
+        sessionEpoch == expectedEpoch
+    }
+
+    /**
+     * Clears all transient per-session and per-grid translation state, cancels active translation
+     * jobs, and empties the engine's in-memory cache while preserving downloaded offline language
+     * packs.
+     */
+    fun resetSessionState() {
+        val jobsToCancel = synchronized(stateLock) {
+            sessionEpoch++
+            val snapshot = inFlightJobs.values.toList()
+            inFlightJobs.clear()
+            autoTranslatedIds.clear()
+            _messageStates.value = emptyMap()
+            _conversationDetectedLanguages.value = emptyMap()
+            _pendingDownloadPrompt.value = null
+            snapshot
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+        engine.clearCache()
+    }
 
     /**
      * Translates a single message on demand (from `ChatMessageActionSheet` or retry).
@@ -107,9 +134,11 @@ class ChatTranslationController(
         }
         val targetLang = SupportedTranslationLanguages.normalizeCode(targetLanguageProvider()) ?: "en"
         synchronized(stateLock) {
+            val capturedEpoch = sessionEpoch
             inFlightJobs[messageId]?.cancel()
             _messageStates.update { it + (messageId to MessageTranslationState.Loading) }
-            inFlightJobs[messageId] = scope.launch {
+            val job = scope.launch {
+                val currentJob = coroutineContext[Job]
                 try {
                     val wifiOnly = wifiOnlyProvider()
                     val metered = isMeteredNetworkProvider()
@@ -124,22 +153,27 @@ class ChatTranslationController(
                     val resolved = when (firstAttempt) {
                         is TranslationResult.ModelDownloadRequired -> {
                             if (!canAutoDownload) {
-                                _pendingDownloadPrompt.value = PendingModelDownloadPrompt(
-                                    sourceLanguage = firstAttempt.sourceLanguage,
-                                    targetLanguage = firstAttempt.targetLanguage,
-                                    estimatedSizeMb = firstAttempt.estimatedSizeMb,
-                                    isMeteredConnection = metered,
-                                    wifiOnlyEnabled = wifiOnly,
-                                    messageId = messageId,
-                                    rawText = rawText,
-                                    isLowStorage = lowStorage,
-                                )
-                                _messageStates.update { it - messageId }
+                                synchronized(stateLock) {
+                                    if (sessionEpoch != capturedEpoch) return@launch
+                                    _pendingDownloadPrompt.value = PendingModelDownloadPrompt(
+                                        sourceLanguage = firstAttempt.sourceLanguage,
+                                        targetLanguage = firstAttempt.targetLanguage,
+                                        estimatedSizeMb = firstAttempt.estimatedSizeMb,
+                                        isMeteredConnection = metered,
+                                        wifiOnlyEnabled = wifiOnly,
+                                        messageId = messageId,
+                                        rawText = rawText,
+                                        isLowStorage = lowStorage,
+                                    )
+                                    _messageStates.update { it - messageId }
+                                }
                                 return@launch
                             }
+                            if (!isSessionEpochCurrent(capturedEpoch)) return@launch
                             evictExcessModelsBeforeDownload(
                                 setOf(firstAttempt.sourceLanguage, firstAttempt.targetLanguage),
                             )
+                            if (!isSessionEpochCurrent(capturedEpoch)) return@launch
                             engine.translate(
                                 text = rawText,
                                 targetLanguage = targetLang,
@@ -151,18 +185,27 @@ class ChatTranslationController(
 
                         else -> firstAttempt
                     }
-                    applyMessageResult(messageId, conversationId, resolved)
+                    applyMessageResult(messageId, conversationId, resolved, capturedEpoch)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    _messageStates.update {
-                        it + (messageId to MessageTranslationState.Error(e.message ?: "Translation failed"))
+                    synchronized(stateLock) {
+                        if (sessionEpoch == capturedEpoch) {
+                            _messageStates.update {
+                                it + (messageId to MessageTranslationState.Error(e.message ?: "Translation failed"))
+                            }
+                        }
                     }
                 } finally {
                     synchronized(stateLock) {
-                        val _ = inFlightJobs.remove(messageId)
+                        if (sessionEpoch == capturedEpoch && inFlightJobs[messageId] === currentJob) {
+                            val _ = inFlightJobs.remove(messageId)
+                        }
                     }
                 }
+            }
+            if (job.isActive) {
+                inFlightJobs[messageId] = job
             }
         }
     }
@@ -182,19 +225,15 @@ class ChatTranslationController(
         if (isOutgoing || TranslationExclusionPolicy.shouldExclude(rawText, isSystemMessage = isSystemMessage)) {
             return
         }
-        val shouldStart = synchronized(stateLock) {
-            if (messageId in autoTranslatedIds || _messageStates.value.containsKey(messageId)) {
-                false
-            } else {
-                val _ = autoTranslatedIds.add(messageId)
-                true
-            }
-        }
-        if (!shouldStart) return
-
         val targetLang = SupportedTranslationLanguages.normalizeCode(targetLanguageProvider()) ?: "en"
         synchronized(stateLock) {
-            inFlightJobs[messageId] = scope.launch {
+            if (messageId in autoTranslatedIds || _messageStates.value.containsKey(messageId)) {
+                return
+            }
+            val _ = autoTranslatedIds.add(messageId)
+            val capturedEpoch = sessionEpoch
+            val job = scope.launch {
+                val currentJob = coroutineContext[Job]
                 try {
                     val wifiOnly = wifiOnlyProvider()
                     val metered = isMeteredNetworkProvider()
@@ -211,9 +250,11 @@ class ChatTranslationController(
                             if (!canAutoDownload) {
                                 firstAttempt
                             } else {
+                                if (!isSessionEpochCurrent(capturedEpoch)) return@launch
                                 evictExcessModelsBeforeDownload(
                                     setOf(firstAttempt.sourceLanguage, firstAttempt.targetLanguage),
                                 )
+                                if (!isSessionEpochCurrent(capturedEpoch)) return@launch
                                 engine.translate(
                                     text = rawText,
                                     targetLanguage = targetLang,
@@ -226,53 +267,65 @@ class ChatTranslationController(
 
                         else -> firstAttempt
                     }
-                    when (result) {
-                        is TranslationResult.Translated -> {
-                            governance?.recordUsage(result.sourceLanguage, result.targetLanguage)
-                            _messageStates.update {
-                                it + (
-                                    messageId to MessageTranslationState.Translated(
-                                        translatedText = result.translatedText,
+                    var shouldRefreshModels = false
+                    synchronized(stateLock) {
+                        if (sessionEpoch != capturedEpoch) return@launch
+                        when (result) {
+                            is TranslationResult.Translated -> {
+                                governance?.recordUsage(result.sourceLanguage, result.targetLanguage)
+                                _messageStates.update {
+                                    it + (
+                                        messageId to MessageTranslationState.Translated(
+                                            translatedText = result.translatedText,
+                                            sourceLanguage = result.sourceLanguage,
+                                            targetLanguage = result.targetLanguage,
+                                            showingOriginal = false,
+                                        )
+                                        )
+                                }
+                                _conversationDetectedLanguages.update { it + (conversationId to result.sourceLanguage) }
+                                shouldRefreshModels = true
+                            }
+
+                            is TranslationResult.ModelDownloadRequired -> {
+                                // Surface prompt once if none is currently pending
+                                if (_pendingDownloadPrompt.value == null) {
+                                    _pendingDownloadPrompt.value = PendingModelDownloadPrompt(
                                         sourceLanguage = result.sourceLanguage,
                                         targetLanguage = result.targetLanguage,
-                                        showingOriginal = false,
+                                        estimatedSizeMb = result.estimatedSizeMb,
+                                        isMeteredConnection = metered,
+                                        wifiOnlyEnabled = wifiOnly,
+                                        messageId = messageId,
+                                        rawText = rawText,
+                                        isLowStorage = lowStorage,
                                     )
-                                    )
+                                }
                             }
-                            _conversationDetectedLanguages.update { it + (conversationId to result.sourceLanguage) }
-                            refreshDownloadedModelsAsync()
-                        }
 
-                        is TranslationResult.ModelDownloadRequired -> {
-                            // Surface prompt once if none is currently pending
-                            if (_pendingDownloadPrompt.value == null) {
-                                _pendingDownloadPrompt.value = PendingModelDownloadPrompt(
-                                    sourceLanguage = result.sourceLanguage,
-                                    targetLanguage = result.targetLanguage,
-                                    estimatedSizeMb = result.estimatedSizeMb,
-                                    isMeteredConnection = metered,
-                                    wifiOnlyEnabled = wifiOnly,
-                                    messageId = messageId,
-                                    rawText = rawText,
-                                    isLowStorage = lowStorage,
-                                )
+                            is TranslationResult.Skipped -> Unit
+
+                            is TranslationResult.Error -> {
+                                // Keep auto-translate silent on transient errors unless explicitly requested
                             }
                         }
-
-                        is TranslationResult.Skipped -> Unit
-
-                        is TranslationResult.Error -> {
-                            // Keep auto-translate silent on transient errors unless explicitly requested
-                        }
+                    }
+                    if (shouldRefreshModels) {
+                        refreshDownloadedModelsAsync()
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                 } finally {
                     synchronized(stateLock) {
-                        val _ = inFlightJobs.remove(messageId)
+                        if (sessionEpoch == capturedEpoch && inFlightJobs[messageId] === currentJob) {
+                            val _ = inFlightJobs.remove(messageId)
+                        }
                     }
                 }
+            }
+            if (job.isActive) {
+                inFlightJobs[messageId] = job
             }
         }
     }
@@ -314,6 +367,7 @@ class ChatTranslationController(
         ) {
             return TranslationResult.Skipped(app.linkpoint.core.chat.TranslationSkipReason.EXCLUDED_CONTENT)
         }
+        val capturedEpoch = synchronized(stateLock) { sessionEpoch }
         val wifiOnly = wifiOnlyProvider()
         val metered = isMeteredNetworkProvider()
         val lowStorage = governance?.hasSufficientFreeDisk() == false
@@ -329,9 +383,15 @@ class ChatTranslationController(
                 if (!canAutoDownload) {
                     firstAttempt
                 } else {
+                    if (!isSessionEpochCurrent(capturedEpoch)) {
+                        return TranslationResult.Skipped(app.linkpoint.core.chat.TranslationSkipReason.BLANK)
+                    }
                     evictExcessModelsBeforeDownload(
                         setOf(firstAttempt.sourceLanguage, firstAttempt.targetLanguage),
                     )
+                    if (!isSessionEpochCurrent(capturedEpoch)) {
+                        return TranslationResult.Skipped(app.linkpoint.core.chat.TranslationSkipReason.BLANK)
+                    }
                     engine.translate(
                         text = text,
                         targetLanguage = replyTargetLanguage,
@@ -344,20 +404,25 @@ class ChatTranslationController(
 
             else -> firstAttempt
         }
-        if (result is TranslationResult.Translated) {
-            governance?.recordUsage(result.sourceLanguage, result.targetLanguage)
-        }
-        if (result is TranslationResult.ModelDownloadRequired && _pendingDownloadPrompt.value == null) {
-            _pendingDownloadPrompt.value = PendingModelDownloadPrompt(
-                sourceLanguage = result.sourceLanguage,
-                targetLanguage = result.targetLanguage,
-                estimatedSizeMb = result.estimatedSizeMb,
-                isMeteredConnection = metered,
-                wifiOnlyEnabled = wifiOnly,
-                messageId = null,
-                rawText = null,
-                isLowStorage = lowStorage,
-            )
+        synchronized(stateLock) {
+            if (sessionEpoch != capturedEpoch) {
+                return TranslationResult.Skipped(app.linkpoint.core.chat.TranslationSkipReason.BLANK)
+            }
+            if (result is TranslationResult.Translated) {
+                governance?.recordUsage(result.sourceLanguage, result.targetLanguage)
+            }
+            if (result is TranslationResult.ModelDownloadRequired && _pendingDownloadPrompt.value == null) {
+                _pendingDownloadPrompt.value = PendingModelDownloadPrompt(
+                    sourceLanguage = result.sourceLanguage,
+                    targetLanguage = result.targetLanguage,
+                    estimatedSizeMb = result.estimatedSizeMb,
+                    isMeteredConnection = metered,
+                    wifiOnlyEnabled = wifiOnly,
+                    messageId = null,
+                    rawText = null,
+                    isLowStorage = lowStorage,
+                )
+            }
         }
         return result
     }
@@ -543,12 +608,15 @@ class ChatTranslationController(
     }
 
     fun close() {
-        synchronized(stateLock) {
-            for (job in inFlightJobs.values) {
-                job.cancel()
-            }
+        val jobsToCancel = synchronized(stateLock) {
+            sessionEpoch++
+            val snapshot = inFlightJobs.values.toList()
             inFlightJobs.clear()
             autoTranslatedIds.clear()
+            snapshot
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
         }
         engine.close()
     }
@@ -557,41 +625,49 @@ class ChatTranslationController(
         messageId: Long,
         conversationId: String?,
         result: TranslationResult,
+        expectedEpoch: Long,
     ) {
-        when (result) {
-            is TranslationResult.Translated -> {
-                governance?.recordUsage(result.sourceLanguage, result.targetLanguage)
-                _messageStates.update {
-                    it + (
-                        messageId to MessageTranslationState.Translated(
-                            translatedText = result.translatedText,
-                            sourceLanguage = result.sourceLanguage,
-                            targetLanguage = result.targetLanguage,
-                            showingOriginal = false,
-                        )
-                        )
+        var shouldRefreshModels = false
+        synchronized(stateLock) {
+            if (sessionEpoch != expectedEpoch) return
+            when (result) {
+                is TranslationResult.Translated -> {
+                    governance?.recordUsage(result.sourceLanguage, result.targetLanguage)
+                    _messageStates.update {
+                        it + (
+                            messageId to MessageTranslationState.Translated(
+                                translatedText = result.translatedText,
+                                sourceLanguage = result.sourceLanguage,
+                                targetLanguage = result.targetLanguage,
+                                showingOriginal = false,
+                            )
+                            )
+                    }
+                    if (conversationId != null) {
+                        _conversationDetectedLanguages.update { it + (conversationId to result.sourceLanguage) }
+                    }
+                    shouldRefreshModels = true
                 }
-                if (conversationId != null) {
-                    _conversationDetectedLanguages.update { it + (conversationId to result.sourceLanguage) }
-                }
-                refreshDownloadedModelsAsync()
-            }
 
-            is TranslationResult.Skipped -> {
-                _messageStates.update { it - messageId }
-            }
+                is TranslationResult.Skipped -> {
+                    _messageStates.update { it - messageId }
+                }
 
-            is TranslationResult.ModelDownloadRequired -> {
-                _messageStates.update {
-                    it + (messageId to MessageTranslationState.Error("Offline language pack required"))
+                is TranslationResult.ModelDownloadRequired -> {
+                    _messageStates.update {
+                        it + (messageId to MessageTranslationState.Error("Offline language pack required"))
+                    }
+                }
+
+                is TranslationResult.Error -> {
+                    _messageStates.update {
+                        it + (messageId to MessageTranslationState.Error(result.message))
+                    }
                 }
             }
-
-            is TranslationResult.Error -> {
-                _messageStates.update {
-                    it + (messageId to MessageTranslationState.Error(result.message))
-                }
-            }
+        }
+        if (shouldRefreshModels) {
+            refreshDownloadedModelsAsync()
         }
     }
 

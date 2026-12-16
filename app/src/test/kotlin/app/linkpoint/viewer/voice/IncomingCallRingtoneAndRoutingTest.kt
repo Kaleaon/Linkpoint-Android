@@ -8,6 +8,7 @@ import app.linkpoint.viewer.IncomingCallAlertMode
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.MediaFocusState
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.incomingCallAlertSnapshots
 import app.linkpoint.viewer.resolveIncomingCallAlertMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -17,6 +18,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -30,10 +32,12 @@ class IncomingCallRingtoneAndRoutingTest {
         var stopCalls = 0
         val activeTokens = LinkedHashSet<Long>()
         val stoppedTokens = mutableListOf<Long>()
+        val playedUris = mutableListOf<String?>()
         var onPlay: ((Long) -> Unit)? = null
 
-        override fun play(token: Long): Boolean {
+        override fun play(token: Long, uriString: String?): Boolean {
             playCalls++
+            playedUris += uriString
             onPlay?.invoke(token)
             val _ = activeTokens.add(token)
             return true
@@ -484,6 +488,46 @@ class IncomingCallRingtoneAndRoutingTest {
         assertFalse(controller.isRinging.value)
         assertFalse(coordinator.isRingtoneFocusActive)
         assertTrue(ringtoneBridge.activeTokens.isEmpty())
+    }
+
+    @Test
+    fun `foreground ringtone forwards custom URI, falls back to null default, and suppresses silent without acquiring focus`() {
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val ringtoneBridge = FakeRingtoneBridge()
+        var configuredUri: String? = "content://media/internal/audio/media/77"
+        val controller = IncomingCallRingtoneController(
+            audioFocusCoordinator = coordinator,
+            bridge = ringtoneBridge,
+            ringtoneUriProvider = { configuredUri },
+        )
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+
+        // Custom URI is passed through to the ringtone bridge.
+        controller.start("call-custom")
+        assertTrue(controller.isRinging.value)
+        assertEquals(listOf("content://media/internal/audio/media/77"), ringtoneBridge.playedUris)
+        controller.stop()
+
+        // Null URI falls back to default ringtone.
+        configuredUri = null
+        controller.start("call-default")
+        assertTrue(controller.isRinging.value)
+        assertNull(ringtoneBridge.playedUris.last())
+        controller.stop()
+
+        val focusRequestsBeforeSilent = focusBridge.ringtoneRequestCount
+        val playCallsBeforeSilent = ringtoneBridge.playCalls
+
+        // Silent sentinel suppresses playback and skips ringtone audio focus acquisition & media ducking.
+        configuredUri = Prefs.NOTIFICATION_TONE_SILENT
+        controller.start("call-silent-pref")
+        assertFalse(controller.isRinging.value)
+        assertFalse(coordinator.isRingtoneFocusActive)
+        assertEquals(playCallsBeforeSilent, ringtoneBridge.playCalls)
+        assertEquals(focusRequestsBeforeSilent, focusBridge.ringtoneRequestCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
     }
 
     @Test

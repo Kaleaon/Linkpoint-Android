@@ -522,7 +522,7 @@ class LookTokenAndControlContractTest {
         val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         assertTrue("WorldScreen must read LocalLinkpointLook", worldScreen.contains("LocalLinkpointLook.current"))
         assertTrue("WorldScreen must use look.buttonShape on HUD buttons", worldScreen.contains("shape = look.buttonShape"))
-        assertTrue("WorldScreen must use layout.dragHandleShape() on docked tool handle", worldScreen.contains("layout.dragHandleShape()"))
+        assertTrue("WorldScreen must use ThemedDockedSheetSurface on docked tool host", worldScreen.contains("ThemedDockedSheetSurface("))
 
         val skinControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt")
         val checkboxBody = skinControls.substringAfter("fun SkinCheckboxIndicator(").substringBefore("fun SkinRadioIndicator(")
