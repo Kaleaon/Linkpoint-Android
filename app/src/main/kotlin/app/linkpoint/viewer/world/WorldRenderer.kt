@@ -1073,6 +1073,11 @@ class WorldRenderer(
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
     @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
 
+    @Volatile override var onWorldSecondaryPick: ((PickHit) -> Unit)? = null
+
+    private val _hoveredWorldTarget = MutableStateFlow<ViewportHoverTarget?>(null)
+    override val hoveredWorldTarget: StateFlow<ViewportHoverTarget?> = _hoveredWorldTarget.asStateFlow()
+
     /** Callback invoked on the main thread when the user activates a worn HUD Shared Media face. */
     @Volatile override var onHudMediaPick: ((PickHit) -> Unit)? = null
 
@@ -1204,9 +1209,28 @@ class WorldRenderer(
 
     @Volatile override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
 
-    /** One-shot callback invoked once after the first Filament frame finishes `renderer.endFrame()`. */
-    @Volatile internal var onFirstFrameRendered: (() -> Unit)? = null
-    private var firstFrameReported = false
+    /**
+     * One-shot callback invoked once after Filament's backend completes the first window frame
+     * (via [SwapChain.setFrameCompletedCallback] dispatched on [mainHandler]).
+     */
+    private val firstFrameGate = FirstFrameSignalGate()
+    internal var onFirstFrameRendered: (() -> Unit)?
+        get() = firstFrameGate.onFirstFrameRendered
+        set(value) {
+            firstFrameGate.onFirstFrameRendered = value
+        }
+    private var firstFrameCallbackSwapChain: SwapChain? = null
+    private val firstFrameCompletedRunnable: Runnable = Runnable {
+        if (destroyed) return@Runnable
+        clearFirstFrameCallback()
+        val _ = firstFrameGate.onBackendFrameCompleted()
+    }
+
+    private fun clearFirstFrameCallback() {
+        mainHandler.removeCallbacks(firstFrameCompletedRunnable)
+        firstFrameCallbackSwapChain?.setFrameCompletedCallback(null, null)
+        firstFrameCallbackSwapChain = null
+    }
 
     /**
      * Dynamic-sky IBL flag (design §6; Settings → Graphics, default on). Written from
@@ -1467,6 +1491,7 @@ class WorldRenderer(
         assetBlacklistProvider = { assetBlacklist },
         buildDiagnosticRayTargets = ::buildDiagnosticRayTargetsOnMainThread,
         onWorldPickProvider = { onWorldPick },
+        onWorldSecondaryPickProvider = { onWorldSecondaryPick },
         onDiagnosticPickProvider = { onDiagnosticPick },
     )
 
@@ -1924,10 +1949,62 @@ class WorldRenderer(
         sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
         sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
         sv.virtualNodeClickHandler = { node, width, height -> handleVirtualNodeClick(node, width, height) }
-        sv.setOnTouchListener(createTouchController())
+        val touchController = createTouchController()
+        sv.isPointerGestureActiveProvider = { touchController.isPointerGestureActive }
+        sv.onMouseHover = { x, y, width, height -> dispatchViewportHover(sv, x, y, width, height) }
+        sv.onMouseHoverExit = { clearViewportHover() }
+        sv.setOnTouchListener(touchController)
     }
 
     private fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportTap(hostView, tapX, tapY)
+
+    private fun dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
+        viewportPicker.dispatchViewportHover(
+            hoverX = hoverX,
+            hoverY = hoverY,
+            viewWidth = viewWidth,
+            viewHeight = viewHeight,
+            resolveHudLabel = { localId, hudRootId -> resolveHoverHudLabel(localId, hudRootId) },
+            resolveWorldLabel = { hit -> resolveHoverWorldLabel(hit) },
+            postToMainThread = { action -> sv.post(action) },
+            onHoverTarget = { target ->
+                _hoveredWorldTarget.value = target
+                if (attachedSurface === sv) {
+                    sv.applyHoverPointerIcon(target?.isInteractive == true)
+                }
+            },
+        )
+    }
+
+    private fun clearViewportHover() {
+        viewportPicker.clearHover()
+        _hoveredWorldTarget.value = null
+    }
+
+    private fun resolveHoverHudLabel(localId: Long, hudRootId: Long): String {
+        val prim = session.scene.get(localId)
+        val root = session.scene.get(hudRootId)
+        val primProps = session.objectPropertiesFor(localId, prim?.fullId)
+        val rootProps = session.objectPropertiesFor(hudRootId, root?.fullId)
+        return primProps?.name?.takeIf { it.isNotBlank() }
+            ?: prim?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+            ?: rootProps?.name?.takeIf { it.isNotBlank() }
+            ?: root?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+            ?: "HUD #$localId"
+    }
+
+    private fun resolveHoverWorldLabel(hit: PickHit): String {
+        val targetId = hit.fullId ?: hit.obj.fullId
+        return if (hit.isAvatar) {
+            targetId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+                ?: "Resident"
+        } else {
+            val props = session.objectPropertiesFor(hit.obj.localId, targetId)
+            props?.name?.takeIf { it.isNotBlank() }
+                ?: targetId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+                ?: "Object #${hit.obj.localId}"
+        }
+    }
 
     override fun start() {
         if (!started) {
@@ -1961,6 +2038,7 @@ class WorldRenderer(
         if (!destroyed && holder.surface.isValid) {
             lastBackgroundWarmupNanos = 0L
             framePacing.resetPresentedTimestamp()
+            clearFirstFrameCallback()
             // Use CONFIG_DEFAULT so Display P3 wide-color-gamut Activity windows are not clamped to
             // sRGB and unlit sRGB materials are never double-encoded when post-processing is off.
             swapChainCoordinator.onSurfaceCreated {
@@ -2024,6 +2102,7 @@ class WorldRenderer(
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (destroyed) return
         surfaceFrameRateApplier.reset()
+        clearFirstFrameCallback()
         swapChainCoordinator.onSurfaceDestroyed()
         lastBackgroundWarmupNanos = 0L
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = false, resetLoadState = true)
@@ -2074,6 +2153,7 @@ class WorldRenderer(
             framePacing.resetPresentedTimestamp()
             return
         }
+        drainPendingDeviceTier()
         syncVSyncAndDisplayInfo()
         val decision = currentVSyncDecision
         val capturingCubemap = cubemapPoseOverride != null
@@ -2086,6 +2166,11 @@ class WorldRenderer(
         }
         val workStartNs = System.nanoTime()
         if (renderer.beginFrame(sc, frameTimeNanos)) {
+            if (!firstFrameGate.hasCompleted && firstFrameCallbackSwapChain !== sc) {
+                clearFirstFrameCallback()
+                sc.setFrameCompletedCallback(mainHandler, firstFrameCompletedRunnable)
+                firstFrameCallbackSwapChain = sc
+            }
             framePacing.lastRenderedFrameNanos = frameTimeNanos
             val dt = if (lastFrame == 0L) 0.016f else ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
             lastFrame = frameTimeNanos
@@ -2518,12 +2603,6 @@ class WorldRenderer(
             } finally {
                 renderer.endFrame()
             }
-            if (!firstFrameReported) {
-                firstFrameReported = true
-                val callback = onFirstFrameRendered
-                onFirstFrameRendered = null
-                callback?.invoke()
-            }
             val activeRecorder = videoRecorder
             val currentVideoState = activeRecorder?.state?.value?.state
             if (activeRecorder != null &&
@@ -2824,7 +2903,10 @@ class WorldRenderer(
             if (terrain.update(session.heightmap, region.terrain, region.gridX, region.gridY, now, step = terrainStep)) {
                 projectorShadowSceneMotionDirty = true
             }
-            terrain.updateDetail(region.terrain)
+            terrain.updateDetail(
+                region.terrain,
+                textureCapabilityUrl = session.capabilities.value["GetTexture"],
+            )
         }
         val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(
             session.scene,
@@ -7519,6 +7601,12 @@ class WorldRenderer(
         onHudGrabCancel = hudControls::onHudGrabCancel,
         isHapticsEnabled = { hapticsEnabled },
         onFallbackTap = { view, x, y -> dispatchViewportTap(view, x, y) },
+        onSecondaryClick = { view, x, y ->
+            val _ = viewportPicker.dispatchSecondaryPick(view, x, y)
+        },
+        onAltPrimaryFocusDown = { view, x, y ->
+            viewportPicker.dispatchAltFocusPick(view, x, y)
+        },
     )
 
     // ---- 3D render diagnostics & tap-to-inspect ------------------------------------------------
@@ -7582,6 +7670,7 @@ class WorldRenderer(
         val tierResult = framePacing.updateDeviceTier(nextTier)
         materials.updateDeviceTier(nextTier)
         reclaimUnusedRetiredMaterials()
+        vsyncDirty = true
         if (tierResult.renderScaleDirty) {
             dynamicResDirty = true
             syncDynamicResolution()
@@ -7595,6 +7684,29 @@ class WorldRenderer(
             syncQualityPostOptions()
         }
         forceSync = true
+        val powerPolicy = currentPowerLoadPolicy()
+        if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(dynamicSkyIbl, nextTier, powerPolicy)) {
+            if (activeLocalProbeTexture != null) {
+                activeLocalProbeTexture = null
+                if (dynamicSkyIbl && ibl.updateReflections(engine, scene, reflections.reflections)) {
+                    stats = stats.copy(iblRebuilds = ibl.rebuilds)
+                }
+            }
+            if (localProbeCapturePass.hasAllocatedTargets) {
+                localProbeCapturePass.releaseTargets()
+            }
+        }
+        if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(shadowDetail, nextTier, powerPolicy)) {
+            materials.bindPlanarMirrorMap(null, null)
+            planarMirrorWasActive = false
+            planarMirrorLastLocalId = null
+            planarMirrorFramesSinceRedraw = 0
+            if (planarMirrorPass.isReady) {
+                planarMirrorPass.releaseTarget()
+                planarMirrorTargetValid = false
+                planarMirrorLastMatrix = null
+            }
+        }
     }
 
     private fun drainPendingBudget() {
@@ -8037,7 +8149,8 @@ class WorldRenderer(
     override fun destroy() {
         if (destroyed) return
         destroyed = true
-        onFirstFrameRendered = null
+        clearFirstFrameCallback()
+        firstFrameGate.markDestroyed()
         trimDispatcher.cancel()
         cancelPendingMaterialWarmups()
         videoRecorder?.destroy()
