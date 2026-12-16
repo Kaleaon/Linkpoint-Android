@@ -28,6 +28,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
@@ -398,7 +399,7 @@ class MainActivity :
             NotificationDeepLink.clearFromIntent(intent)
             host.handleNotificationDeepLink(deepLink)
         }
-        if (intent.action == Intent.ACTION_SEND) {
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
             val mimeType = intent.type
             val parsed = InboundShareParser.parseIntent(intent)
             val sourceAppLabel = resolveReferrerAppLabel()
@@ -442,12 +443,79 @@ class MainActivity :
                     }
                 }
 
+                is InboundShareResult.SharedImageBatch -> {
+                    val uris = parsed.uriStrings.mapNotNull { raw -> runCatching { raw.toUri() }.getOrNull() }
+                    if (uris.isEmpty()) {
+                        Toast.makeText(this, getString(R.string.inbound_share_error_invalid_uri), Toast.LENGTH_SHORT).show()
+                        return
+                    }
+                    if (parsed.truncatedCount > 0) {
+                        Toast.makeText(
+                            this,
+                            getString(R.string.inbound_share_batch_truncated, InboundShareParser.MAX_SHARED_IMAGE_BATCH_COUNT),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    lifecycleScope.launch {
+                        val stagedBatch = withContext(Dispatchers.IO) {
+                            InboundShareStager.stageSharedUris(applicationContext, uris)
+                        }
+                        if (stagedBatch.oversizedCount > 0) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                resources.getQuantityString(
+                                    R.plurals.inbound_share_batch_skipped_oversized,
+                                    stagedBatch.oversizedCount,
+                                    stagedBatch.oversizedCount,
+                                    InboundShareParser.MAX_SHARED_IMAGE_MB,
+                                ),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                        if (stagedBatch.readyItems.isNotEmpty()) {
+                            host.handleInboundSharedImageBatch(
+                                batchDirPath = stagedBatch.batchDir.absolutePath,
+                                items = stagedBatch.readyItems.map { item ->
+                                    PendingInboundUpload.StagedImageItem(
+                                        filePath = item.file.absolutePath,
+                                        displayName = item.displayName,
+                                    )
+                                },
+                                sourceAppLabel = sourceAppLabel,
+                            )
+                        } else if (stagedBatch.oversizedCount == 0) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                getString(R.string.inbound_share_error_unreadable),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }
+
                 is InboundShareResult.SharedSlurl -> {
                     val _ = host.handleExternalSlurl(parsed.slurl)
                 }
 
                 is InboundShareResult.SharedText -> {
-                    host.handleInboundSharedText(parsed.text, parsed.subject)
+                    val directTarget = parsed.directShareTarget
+                    if (directTarget != null) {
+                        parsed.shortcutId?.let { id ->
+                            val _ = runCatching { ShortcutManagerCompat.reportShortcutUsed(applicationContext, id) }
+                        }
+                        host.handleDirectShareText(
+                            target = directTarget,
+                            text = parsed.text,
+                            subject = parsed.subject,
+                            sourceAppLabel = sourceAppLabel,
+                        )
+                    } else {
+                        host.handleInboundSharedText(
+                            text = parsed.text,
+                            subject = parsed.subject,
+                            sourceAppLabel = sourceAppLabel,
+                        )
+                    }
                 }
 
                 is InboundShareResult.InvalidUri -> {

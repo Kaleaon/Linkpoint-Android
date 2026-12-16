@@ -1282,6 +1282,7 @@ private fun Main(
         }
         SimulatorAlertModalDialog(host)
         LoadUrlCautionModal(host)
+        InboundShareDestinationSheet(host)
     }
 }
 
