@@ -120,6 +120,7 @@
     <string name="group_bans_panel_subtitle">このグループへの参加・再参加がブロックされている住人</string>
     <string name="group_bans_panel_title">追放された住人</string>
     <string name="group_charter_section">カレンダー</string>
+    <string name="group_chat_muted_cd">グループチャットはミュート中</string>
     <string name="group_create_charter_label">規約</string>
     <string name="group_create_confirm_action">L$100 を支払って作成</string>
     <string name="group_create_confirm_body">\"%1$s\" の作成を確認してください。Second Life によりグループ作成料 L$100 が請求されます。</string>
@@ -204,6 +205,18 @@
     <string name="group_members_loading">ロードメンバーのロスター…</string>
     <string name="group_membership_default_title">グループ会員</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
+    <string name="group_mute_chip_cd">グループチャットをミュートまたはスヌーズ</string>
+    <string name="group_mute_chip_label">ミュート</string>
+    <string name="group_mute_option_15m">15分間スヌーズ</string>
+    <string name="group_mute_option_1h">1時間スヌーズ</string>
+    <string name="group_mute_option_indefinite">無期限にミュート</string>
+    <string name="group_mute_option_unmute">ミュート解除</string>
+    <string name="group_mute_option_until_relog">再ログインまでミュート</string>
+    <string name="group_mute_status_indefinite">ミュート中</string>
+    <plurals name="group_mute_status_snoozed_short">
+        <item quantity="other">スヌーズ中 %1$d分</item>
+    </plurals>
+    <string name="group_mute_status_until_relog">再ログインまで</string>
     <string name="group_post_notice_attachment_label">在庫の添付ファイル(任意)</string>
     <string name="group_post_notice_attachment_none">なし</string>
     <string name="group_post_notice_body">新着情報</string>
@@ -214,6 +227,14 @@
     <string name="group_post_notice_send">送信通知</string>
     <string name="group_post_notice_subject">演題名:</string>
     <string name="group_post_notice_title">投稿グループ 通知</string>
+    <string name="group_pref_mute_chat">グループチャットをミュート</string>
+    <string name="group_pref_mute_chat_cd">%1$s のグループチャットをミュートまたはスヌーズ</string>
+    <string name="group_pref_mute_status_active">通知オン</string>
+    <string name="group_pref_mute_status_indefinite">無期限にミュート中</string>
+    <plurals name="group_pref_mute_status_snoozed">
+        <item quantity="other">スヌーズ中（残り%1$d分）</item>
+    </plurals>
+    <string name="group_pref_mute_status_until_relog">再ログインまでスヌーズ中</string>
     <string name="group_pref_receive_notices">グループ通知を受け取る</string>
     <string name="group_pref_receive_notices_desc">このグループから着信通知や添付ファイルを提供</string>
     <string name="group_pref_show_in_profile">プロフィールを表示</string>
