@@ -6,6 +6,7 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ResolvedAlphaKind
@@ -2052,5 +2053,200 @@ class WorldRenderOptimizationTest {
         assertTrue(upgradePrefs.graphicsAutoTierApplied)
         assertEquals(256f, upgradePrefs.drawDistanceMeters, 0.001f)
         assertEquals(2, upgradePrefs.shadowDetail)
+    }
+
+    @Test
+    fun `resolveWorldViewAntiAliasing eliminates concurrent MSAA across Mid-High through Ultra presets`() {
+        val unthrottled = FilamentPowerLoadPolicy()
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val midHighProfile = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = GraphicsPreset.MID_HIGH.antiAliasingMode,
+                ssaoQuality = GraphicsPreset.MID_HIGH.ssaoQuality,
+                ssrEnabled = GraphicsPreset.MID_HIGH.ssrEnabled,
+                dynamicSkyIbl = GraphicsPreset.MID_HIGH.dynamicSkyIbl,
+                postProcessingActive = true,
+                deviceTier = tier,
+            )
+            val midHighAa = resolveWorldViewAntiAliasing(
+                profile = midHighProfile,
+                powerPolicy = unthrottled,
+                deviceTier = tier,
+            )
+            assertTrue("MID_HIGH on $tier must enable FXAA", midHighAa.fxaaEnabled)
+            assertFalse("MID_HIGH on $tier must disable TAA", midHighAa.taaEnabled)
+            assertFalse("MID_HIGH on $tier must not run concurrent MSAA", midHighAa.msaaEnabled)
+            assertEquals("MID_HIGH on $tier must keep msaaSampleCount = 1", 1, midHighAa.msaaSampleCount)
+
+            for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
+                val profile = WorldRenderOptimization.resolveQualityPostOptions(
+                    antiAliasingMode = preset.antiAliasingMode,
+                    ssaoQuality = preset.ssaoQuality,
+                    ssrEnabled = preset.ssrEnabled,
+                    dynamicSkyIbl = preset.dynamicSkyIbl,
+                    postProcessingActive = true,
+                    dynamicResolutionActive = true,
+                    deviceTier = tier,
+                )
+                val resolvedAa = resolveWorldViewAntiAliasing(
+                    profile = profile,
+                    powerPolicy = unthrottled,
+                    deviceTier = tier,
+                )
+                assertFalse("${preset.name} on $tier must not enable FXAA alongside TAA", resolvedAa.fxaaEnabled)
+                assertTrue("${preset.name} on $tier must enable TAA", resolvedAa.taaEnabled)
+                assertEquals(
+                    WorldRenderOptimization.DEFAULT_TAA_UPSCALING_FACTOR,
+                    resolvedAa.taaUpscalingFactor,
+                    0.001f,
+                )
+                assertFalse("${preset.name} on $tier must not run concurrent MSAA", resolvedAa.msaaEnabled)
+                assertEquals("${preset.name} on $tier must keep msaaSampleCount = 1", 1, resolvedAa.msaaSampleCount)
+            }
+        }
+    }
+
+    @Test
+    fun `resolveWorldViewAntiAliasing keeps MSAA_4X, NONE, and TAA fallback mutually exclusive`() {
+        val unthrottled = FilamentPowerLoadPolicy()
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val msaaProfile = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.MSAA_4X,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                postProcessingActive = true,
+                deviceTier = tier,
+            )
+            val msaaAa = resolveWorldViewAntiAliasing(
+                profile = msaaProfile,
+                powerPolicy = unthrottled,
+                deviceTier = tier,
+            )
+            assertFalse("MSAA_4X on $tier must not enable FXAA", msaaAa.fxaaEnabled)
+            assertFalse("MSAA_4X on $tier must not enable TAA", msaaAa.taaEnabled)
+            assertEquals(
+                WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR,
+                msaaAa.taaUpscalingFactor,
+                0.001f,
+            )
+            assertTrue("MSAA_4X on $tier must enable MSAA", msaaAa.msaaEnabled)
+            assertEquals("MSAA_4X on $tier must use 4x MSAA", 4, msaaAa.msaaSampleCount)
+
+            val noneProfile = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.NONE,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                postProcessingActive = true,
+                deviceTier = tier,
+            )
+            val noneAa = resolveWorldViewAntiAliasing(
+                profile = noneProfile,
+                powerPolicy = unthrottled,
+                deviceTier = tier,
+            )
+            assertFalse("NONE on $tier must disable FXAA", noneAa.fxaaEnabled)
+            assertFalse("NONE on $tier must disable TAA", noneAa.taaEnabled)
+            assertFalse("NONE on $tier must disable MSAA", noneAa.msaaEnabled)
+            assertEquals("NONE on $tier must keep msaaSampleCount = 1", 1, noneAa.msaaSampleCount)
+
+            val taaNoPostProfile = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                postProcessingActive = false,
+                deviceTier = tier,
+            )
+            val taaFallbackAa = resolveWorldViewAntiAliasing(
+                profile = taaNoPostProfile,
+                powerPolicy = unthrottled,
+                deviceTier = tier,
+            )
+            assertFalse("TAA fallback on $tier must not enable FXAA", taaFallbackAa.fxaaEnabled)
+            assertFalse("TAA fallback on $tier must disable TAA", taaFallbackAa.taaEnabled)
+            assertTrue("TAA fallback on $tier must enable MSAA", taaFallbackAa.msaaEnabled)
+            assertEquals("TAA fallback on $tier must use 4x MSAA", 4, taaFallbackAa.msaaSampleCount)
+        }
+    }
+
+    @Test
+    fun `resolveWorldViewAntiAliasing disables TAA and MSAA on constrained devices and throttled policies`() {
+        val throttledCases = listOf(
+            "CONSTRAINED" to (DeviceTier.CONSTRAINED to FilamentPowerLoadPolicy()),
+            "batterySaver" to (DeviceTier.HIGH_END to FilamentPowerLoadPolicy(batterySaverEnabled = true)),
+            "gpuOverloaded" to (DeviceTier.HIGH_END to FilamentPowerLoadPolicy(gpuOverloaded = true)),
+            "thermalThrottling" to (DeviceTier.HIGH_END to FilamentPowerLoadPolicy(thermalThrottling = true)),
+            "conserveMode" to (DeviceTier.STANDARD to FilamentPowerLoadPolicy(conserveMode = true)),
+        )
+
+        for ((label, caseConfig) in throttledCases) {
+            val (tier, powerPolicy) = caseConfig
+            for (mode in listOf(AntiAliasingMode.TAA, AntiAliasingMode.MSAA_4X, AntiAliasingMode.FXAA, AntiAliasingMode.NONE)) {
+                val profile = WorldRenderOptimization.resolveQualityPostOptions(
+                    antiAliasingMode = mode,
+                    ssaoQuality = SsaoQuality.HIGH,
+                    ssrEnabled = true,
+                    dynamicSkyIbl = true,
+                    postProcessingActive = true,
+                    batterySaverEnabled = powerPolicy.batterySaverEnabled,
+                    thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.gpuOverloaded || powerPolicy.conserveMode,
+                    dynamicResolutionActive = true,
+                    deviceTier = tier,
+                )
+                val resolvedAa = resolveWorldViewAntiAliasing(
+                    profile = profile,
+                    powerPolicy = powerPolicy,
+                    deviceTier = tier,
+                )
+                assertEquals("$label ($mode) FXAA mismatch", mode == AntiAliasingMode.FXAA, resolvedAa.fxaaEnabled)
+                assertFalse("$label ($mode) must disable TAA", resolvedAa.taaEnabled)
+                assertEquals(
+                    WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR,
+                    resolvedAa.taaUpscalingFactor,
+                    0.001f,
+                )
+                assertFalse("$label ($mode) must disable MSAA", resolvedAa.msaaEnabled)
+                assertEquals("$label ($mode) must keep msaaSampleCount = 1", 1, resolvedAa.msaaSampleCount)
+            }
+        }
+
+        // Also verify resolveWorldViewAntiAliasing enforces throttling even if passed an unthrottled profile.
+        val unthrottledTaaProfile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            dynamicResolutionActive = true,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        val clampedTaa = resolveWorldViewAntiAliasing(
+            profile = unthrottledTaaProfile,
+            powerPolicy = FilamentPowerLoadPolicy(thermalThrottling = true),
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertFalse(clampedTaa.taaEnabled)
+        assertEquals(WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR, clampedTaa.taaUpscalingFactor, 0.001f)
+        assertFalse(clampedTaa.msaaEnabled)
+        assertEquals(1, clampedTaa.msaaSampleCount)
+
+        val unthrottledMsaaProfile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.MSAA_4X,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        val clampedMsaa = resolveWorldViewAntiAliasing(
+            profile = unthrottledMsaaProfile,
+            powerPolicy = FilamentPowerLoadPolicy(),
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse(clampedMsaa.fxaaEnabled)
+        assertFalse(clampedMsaa.taaEnabled)
+        assertFalse(clampedMsaa.msaaEnabled)
+        assertEquals(1, clampedMsaa.msaaSampleCount)
     }
 }
