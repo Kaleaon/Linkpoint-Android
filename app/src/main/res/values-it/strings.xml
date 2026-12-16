@@ -748,6 +748,10 @@
     <string name="qs_tile_away_label">Linkpoint Assente</string>
     <string name="qs_tile_busy_label">Linkpoint Occupato</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_privacy_shield_label">Scudo privacy</string>
+    <string name="qs_tile_privacy_shield_off">Disattivo</string>
+    <string name="qs_tile_privacy_shield_on">Protetto</string>
+    <string name="qs_tile_privacy_shield_recording">Auto (Registrazione)</string>
     <string name="qs_tile_voice_mic_live">Mic attivo</string>
     <string name="qs_tile_voice_mute_label">Voce Linkpoint</string>
     <string name="qs_tile_voice_off">Voce spenta</string>

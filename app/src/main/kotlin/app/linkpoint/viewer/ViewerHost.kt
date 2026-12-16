@@ -224,12 +224,14 @@ import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
+import app.linkpoint.viewer.theme.DeviceHardwareTier
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
+import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.PaymentTarget
@@ -714,6 +716,13 @@ data class PhototoolsSkyState(
     val sunAzimuthDeg: Float = 45f,
     val sunElevationDeg: Float = 55f,
     val activeAssetId: UUID? = null,
+)
+
+/** Session-scoped clipboard for Build Studio transform copy/paste across prim selections. */
+data class BuildTransformClipboard(
+    val position: Vec3? = null,
+    val size: Vec3? = null,
+    val rotationDegrees: Vec3? = null,
 )
 
 /**
@@ -1346,6 +1355,15 @@ class ViewerHost(
         applyPersistedPermissions(prefs.loadMcpToolPermissions())
     }
 
+    /** Centralized unified Privacy Shield state (manual toggle + automatic recording protection). */
+    private val privacyShieldController = PrivacyShieldController(
+        initialManualEnabled = prefs.privacyShieldManualEnabled,
+        persistManualEnabled = { enabled -> prefs.privacyShieldManualEnabled = enabled },
+        onStateChanged = { requestQuickSettingsTilesRefresh(app) },
+    )
+
+    val privacyShieldState: StateFlow<PrivacyShieldState> = privacyShieldController.state
+
     /** Centralized pure-Kotlin foreground sound router for live session flows and presented alerts. */
     val foregroundAlertRouter = ForegroundAlertRouter(
         scope = scope,
@@ -1381,6 +1399,7 @@ class ViewerHost(
         isGroupMuted = { isGroupMuted(it) },
         mcpPendingApprovals = mcpPolicy.pendingApprovals,
         isMcpApprovalsEnabled = { notifyMcpApprovals.value },
+        isPrivacyShieldActive = { privacyShieldState.value.isActive },
         experiencePermissions = session.experiencePermissions,
     )
 
@@ -1390,6 +1409,15 @@ class ViewerHost(
         isDoNotDisturb = { session.doNotDisturb.value },
         onPlayAlertSound = { record -> foregroundAlertRouter.onNotificationPresented(record) },
         onMarkNotificationRead = { session.markNotificationRead(it) },
+        isPrivacyShieldActive = { privacyShieldState.value.isActive },
+        redactToast = { record ->
+            val localized = LocalizedContextProvider.wrap(app)
+            PrivacyShieldPolicy.redactNotificationToast(
+                record = record,
+                redactedTitle = localized.getString(R.string.privacy_shield_redacted_notification_title),
+                redactedBody = localized.getString(R.string.privacy_shield_redacted_notification_body),
+            )
+        },
     )
 
     /** Active floating non-modal simulator alert toasts (capped at 2). */
@@ -2490,19 +2518,25 @@ class ViewerHost(
     val glassEffectsEnabled = MutableStateFlow(prefs.glassEffectsEnabled)
 
     /**
-     * Live effective UI effects policy combining user preferences, startup hardware tier,
+     * Live effective UI effects policy combining user preferences, live [deviceTierState],
      * live power/thermal telemetry from [displayPowerMonitor], and reduced-motion preference.
      */
     val uiEffectsState: StateFlow<UiEffectsState> = combine(
         crtEffectsEnabled,
         glassEffectsEnabled,
+        deviceTierState,
         displayPowerMonitor.telemetry,
         reduceMotionEnabled,
-    ) { crtPref, glassPref, telemetry, reduceMotion ->
+    ) { crtPref, glassPref, tier, telemetry, reduceMotion ->
+        val effectiveHardwareTier = if (tier == DeviceTier.CONSTRAINED) {
+            DeviceHardwareTier.CONSTRAINED
+        } else {
+            prefs.hardwareTier
+        }
         UiEffectsPolicy.resolve(
             crtPreference = crtPref,
             glassPreference = glassPref,
-            hardwareTier = prefs.hardwareTier,
+            hardwareTier = effectiveHardwareTier,
             powerState = telemetry.powerState,
             reducedMotion = reduceMotion,
         )
@@ -2512,7 +2546,11 @@ class ViewerHost(
         initialValue = UiEffectsPolicy.resolve(
             crtPreference = prefs.crtEffectsEnabled,
             glassPreference = prefs.glassEffectsEnabled,
-            hardwareTier = prefs.hardwareTier,
+            hardwareTier = if (_deviceTier.value == DeviceTier.CONSTRAINED) {
+                DeviceHardwareTier.CONSTRAINED
+            } else {
+                prefs.hardwareTier
+            },
             powerState = displayPowerMonitor.telemetry.value.powerState,
             reducedMotion = prefs.reduceMotionEnabled,
         ),
@@ -2709,6 +2747,7 @@ class ViewerHost(
         chatScreenVisible.value = next > 0
     }
     val subViews = ScreenSubViewRegistry()
+    val buildTransformClipboard = MutableStateFlow(BuildTransformClipboard())
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
@@ -4415,34 +4454,39 @@ class ViewerHost(
         }
     }
 
+    @Volatile
+    internal var lastCacheLimitReconfigureJob: kotlinx.coroutines.Job? = null
+
+    internal fun applyCacheTotalLimitMbAsync(limitMb: Int): kotlinx.coroutines.Job = scope.launch(Dispatchers.IO) {
+        gridCacheMutex.withLock {
+            caches.setTotalLimitMb(limitMb)
+            val needsStreamReset = streamingCache.streamingBytesUsed() > caches.bucketLimitBytes(CacheBucket.STREAMING)
+            if (needsStreamReset) {
+                withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+            }
+            try {
+                streamingCache.reconfigure(
+                    newRootDir = caches.rootDirectory(),
+                    newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
+                    newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+                    newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
+                    newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+                )
+                caches.enforceGlobalBudget()
+                cacheOverview.value = caches.overview()
+            } finally {
+                if (needsStreamReset) {
+                    withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
+                }
+            }
+        }
+    }.also { lastCacheLimitReconfigureJob = it }
+
     fun setCacheTotalLimitMb(limitMb: Int) {
         prefs.cacheTotalLimitMb = limitMb
         val applied = prefs.cacheTotalLimitMb
         cacheTotalLimitMb.value = applied
-        scope.launch(Dispatchers.IO) {
-            gridCacheMutex.withLock {
-                caches.setTotalLimitMb(applied)
-                val needsStreamReset = streamingCache.streamingBytesUsed() > caches.bucketLimitBytes(CacheBucket.STREAMING)
-                if (needsStreamReset) {
-                    withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-                }
-                try {
-                    streamingCache.reconfigure(
-                        newRootDir = caches.rootDirectory(),
-                        newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
-                        newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
-                        newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
-                        newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
-                    )
-                    caches.enforceGlobalBudget()
-                    cacheOverview.value = caches.overview()
-                } finally {
-                    if (needsStreamReset) {
-                        withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
-                    }
-                }
-            }
-        }
+        val _ = applyCacheTotalLimitMbAsync(applied)
     }
 
     /** Runs [action] while holding [gridCacheMutex] to serialize cache configuration and transitions. */
@@ -5200,11 +5244,13 @@ class ViewerHost(
         clearUntilRelogGroupSnoozes()
         pendingMapRegionQuery.value = null
         clearSessionNotifications()
+        privacyShieldController.resetTransientNotices()
         chatTranslationController.resetSessionState()
         silencedIncomingCallId.value = null
         incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
         subViews.reset()
+        buildTransformClipboard.value = BuildTransformClipboard()
         appearanceDraft.reset(selfId = null, appearance = null)
     }
 
@@ -6208,6 +6254,28 @@ class ViewerHost(
         showAvatarNameplates.value = enabled
     }
 
+    fun setPrivacyShieldManualEnabled(enabled: Boolean) {
+        privacyShieldController.setManualEnabled(enabled)
+    }
+
+    fun togglePrivacyShieldManual(): Boolean = privacyShieldController.toggleManualEnabled()
+
+    fun onScreenRecordingStateChanged(recordingVisible: Boolean) {
+        privacyShieldController.onScreenRecordingStateChanged(recordingVisible)
+    }
+
+    fun onScreenCaptured() {
+        privacyShieldController.onScreenCaptured()
+    }
+
+    fun dismissPrivacyShieldScreenshotNotice() {
+        privacyShieldController.dismissScreenshotNotice()
+    }
+
+    internal fun syncPrivacyShieldFromPrefs() {
+        privacyShieldController.syncFromPersistedManualEnabled(prefs.privacyShieldManualEnabled)
+    }
+
     fun setAntiAliasingMode(mode: AntiAliasingMode) {
         prefs.antiAliasingMode = mode
         antiAliasingMode.value = mode
@@ -6338,10 +6406,22 @@ class ViewerHost(
         materials.updateCacheLimits(profile.materialCacheBytes)
         sculpts.updateCacheLimits(profile.sculptCacheBytes)
         textures.updateCacheLimits(
-            maxDecodedCacheBytes = profile.textureDecodedCacheBytes,
-            maxMipCacheBytes = profile.textureMipCacheBytes,
+            maxDecodedCacheBytes = minOf(
+                profile.textureDecodedCacheBytes,
+                textureMemoryTier.maxDecodedCacheBytes,
+            ),
+            maxMipCacheBytes = minOf(
+                profile.textureMipCacheBytes,
+                textureMemoryTier.maxMipCacheBytes,
+            ),
             maxStagedRawBytes = profile.textureStagedRawBytes,
         )
+        legacyMaterials.updateCacheLimits(profile.legacyMaterialCacheEntries)
+        animations.updateCacheLimits(profile.animCacheBytes)
+        sounds.updateCacheLimits(profile.soundRawCacheBytes)
+        soundController.updateCacheLimits(profile.soundPcmCacheBytes)
+        backgroundCache.updateCacheLimits(profile.backgroundPendingWriteBytes)
+        streamingCache.updateCacheLimits(profile.coilMemoryCacheBytes)
     }
 
     fun setVramBudgetMb(mb: Int) {
@@ -6364,9 +6444,14 @@ class ViewerHost(
     }
 
     internal fun applyMaxTextureDimension(dimension: Int) {
-        maxTextureDimension.value = dimension.coerceIn(
-            TextureFetcher.MIN_PRELOAD_MIP_DIM,
+        val ceiling = minOf(
             TextureFetcher.MAX_SUPPORTED_DIMENSION,
+            textures.tierMaxDimension,
+            textures.hardwareMaxDimension,
+        )
+        maxTextureDimension.value = dimension.coerceIn(
+            TextureFetcher.MIN_PRELOAD_MIP_DIM.coerceAtMost(ceiling),
+            ceiling,
         )
         syncCellularDataSaverRuntime()
     }
@@ -7280,6 +7365,10 @@ class ViewerHost(
         (app as? LinkpointApp)?.updateRuntimeDeviceTier(profile, newTier)
         _deviceHardwareProfile.value = profile
         _deviceTier.value = newTier
+        webViewStorage.updateMaxProfiles(nextDefaults.maxWebViewProfiles)
+        chatLogStore.updateMaxLogBytes(nextDefaults.chatLogMaxBytes)
+        session.applyDeviceTier(newTier)
+        val _ = activeRenderEngineRegistry.dispatchDeviceTier(newTier)
 
         if (!prefs.hasPersistedKey("shadow_detail")) {
             shadowDetail.value = prefs.shadowDetail
@@ -7318,7 +7407,6 @@ class ViewerHost(
                 flushGeometry = false,
             )
         }
-        val _ = activeRenderEngineRegistry.dispatchUpdateDeviceTier(newTier)
         if (!prefs.hasPersistedKey("mesh_lod_factor")) {
             lodFactor.value = prefs.lodFactor
         }
@@ -7349,7 +7437,9 @@ class ViewerHost(
             glassEffectsEnabled.value = prefs.glassEffectsEnabled
         }
         if (!prefs.hasPersistedKey("cache_total_limit_mb")) {
-            cacheTotalLimitMb.value = prefs.cacheTotalLimitMb
+            val resolvedLimitMb = prefs.cacheTotalLimitMb
+            cacheTotalLimitMb.value = resolvedLimitMb
+            val _ = applyCacheTotalLimitMbAsync(resolvedLimitMb)
         }
         val updateGodRays = !prefs.hasPersistedKey("aurora_god_rays_enabled")
         val updateSkyAurora = !prefs.hasPersistedKey("aurora_sky_enabled")
