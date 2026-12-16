@@ -89,8 +89,11 @@
     <string name="teleport_error_no_home">Você não tem um local de casa definido.</string>
     <string name="teleport_error_no_host">Não foi possível localizar o destino do teletransporte. A região pode estar offline ou não existir mais.</string>
     <string name="teleport_error_no_response">A região de destino não respondeu à solicitação de teletransporte.</string>
+    <string name="teleport_error_parcel_full">O terreno de destino está cheio.</string>
     <string name="teleport_error_payment_info_required">O destino exige informações de pagamento cadastradas.</string>
     <string name="teleport_error_region_full">A região de destino está cheia.</string>
+    <string name="teleport_error_region_restarting">A região de destino está reiniciando. Tente novamente em alguns minutos.</string>
+    <string name="teleport_error_sitting">Você não pode se teletransportar enquanto estiver sentado. Levante-se e tente novamente.</string>
     <string name="teleport_error_too_many_requests">Muitas solicitações de teletransporte. Aguarde um momento e tente novamente.</string>
     <string name="teleport_failed_with_reason">Falha no teletransporte: %1$s</string>
     <string name="teleport_maturity_account_current_only">Classificação da conta: %1$s</string>

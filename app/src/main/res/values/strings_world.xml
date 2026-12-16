@@ -86,8 +86,11 @@
     <string name="teleport_error_no_home">You do not have a home location set.</string>
     <string name="teleport_error_no_host">Unable to locate teleport destination. The region may be offline or no longer exists.</string>
     <string name="teleport_error_no_response">The destination region did not respond to the teleport request.</string>
+    <string name="teleport_error_parcel_full">The destination parcel is full.</string>
     <string name="teleport_error_payment_info_required">The destination requires payment information on file.</string>
     <string name="teleport_error_region_full">The destination region is full.</string>
+    <string name="teleport_error_region_restarting">The destination region is restarting. Please try again in a few minutes.</string>
+    <string name="teleport_error_sitting">You cannot teleport while sitting. Stand up and try again.</string>
     <string name="teleport_error_too_many_requests">Too many teleport requests. Please wait a moment and try again.</string>
     <string name="teleport_failed_with_reason">Teleport failed: %1$s</string>
     <string name="teleport_maturity_account_current_only">Account rating: %1$s</string>

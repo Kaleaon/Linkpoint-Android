@@ -89,8 +89,11 @@
     <string name="teleport_error_no_home">No tienes una ubicación de inicio configurada.</string>
     <string name="teleport_error_no_host">No se pudo localizar el destino del teletransporte. La región puede estar desconectada o ya no existir.</string>
     <string name="teleport_error_no_response">La región de destino no respondió a la solicitud de teletransporte.</string>
+    <string name="teleport_error_parcel_full">La parcela de destino está llena.</string>
     <string name="teleport_error_payment_info_required">El destino requiere información de pago registrada.</string>
     <string name="teleport_error_region_full">La región de destino está llena.</string>
+    <string name="teleport_error_region_restarting">La región de destino se está reiniciando. Inténtalo de nuevo en unos minutos.</string>
+    <string name="teleport_error_sitting">No puedes teletransportarte mientras estás sentado. Levántate e inténtalo de nuevo.</string>
     <string name="teleport_error_too_many_requests">Demasiadas solicitudes de teletransporte. Espera un momento e inténtalo de nuevo.</string>
     <string name="teleport_failed_with_reason">Error de teletransporte: %1$s</string>
     <string name="teleport_maturity_account_current_only">Clasificación de la cuenta: %1$s</string>

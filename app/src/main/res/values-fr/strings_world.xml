@@ -89,8 +89,11 @@
     <string name="teleport_error_no_home">Vous n\'avez pas défini de lieu de domicile.</string>
     <string name="teleport_error_no_host">Impossible de localiser la destination de téléportation. La région est peut-être hors ligne ou n\'existe plus.</string>
     <string name="teleport_error_no_response">La région de destination n\'a pas répondu à la demande de téléportation.</string>
+    <string name="teleport_error_parcel_full">La parcelle de destination est pleine.</string>
     <string name="teleport_error_payment_info_required">La destination nécessite des informations de paiement enregistrées.</string>
     <string name="teleport_error_region_full">La région de destination est pleine.</string>
+    <string name="teleport_error_region_restarting">La région de destination est en cours de redémarrage. Veuillez réessayer dans quelques minutes.</string>
+    <string name="teleport_error_sitting">Vous ne pouvez pas vous téléporter en étant assis. Levez-vous et réessayez.</string>
     <string name="teleport_error_too_many_requests">Trop de demandes de téléportation. Veuillez patienter un instant avant de réessayer.</string>
     <string name="teleport_failed_with_reason">Échec de la téléportation : %1$s</string>
     <string name="teleport_maturity_account_current_only">Maturité du compte : %1$s</string>
