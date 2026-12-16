@@ -149,6 +149,8 @@
     <string name="more_outfits_subtitle">Образы, аксессуары и фигура</string>
     <string name="more_parcel_label">Земля и управление участком</string>
     <string name="more_parcel_subtitle">Сведения об участке, медиа и права доступа</string>
+    <string name="more_places_label">Места</string>
+    <string name="more_places_subtitle">Избранное, закладки, история, SLurl и направления</string>
     <string name="more_report_abuse_label">Пожаловаться на нарушение</string>
     <string name="more_report_abuse_subtitle">Сообщить о домогательствах, грифинге и нарушении правил</string>
     <string name="more_section_avatar_creation">Аватар и творчество</string>

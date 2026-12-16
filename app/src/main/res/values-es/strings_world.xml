@@ -506,6 +506,8 @@
     <string name="world_phototools_white_balance">Balance de blancos</string>
     <string name="world_phototools_wind_strength">Fuerza de viento</string>
     <string name="world_places_clear_history">Historia clara</string>
+    <string name="world_places_destinations_collapse">Contraer</string>
+    <string name="world_places_destinations_expand">Expandir</string>
     <string name="world_places_destinations_hint">Toca cualquier enlace SLurl para teletransportarte</string>
     <string name="world_places_destinations_open_fullscreen">Abrir en pantalla completa</string>
     <string name="world_places_destinations_reload">Recargar</string>

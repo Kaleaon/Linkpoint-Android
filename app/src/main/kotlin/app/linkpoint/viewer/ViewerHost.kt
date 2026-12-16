@@ -191,6 +191,7 @@ import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.PaymentTarget
+import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
@@ -860,8 +861,11 @@ class ViewerHost(
     /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
     val notificationDrawerOpen = MutableStateFlow(false)
 
-    /** Controls the unified Places modal drawer (Favorites, Landmarks, History). */
+    /** Controls the unified Places modal drawer (Favorites, Landmarks, History, Destinations). */
     val placesDrawerOpen = MutableStateFlow(false)
+
+    /** Active tab requested when opening [PlacesDrawer]. */
+    val placesDrawerTab = MutableStateFlow(PlacesTab.FAVORITES)
 
     /** Pending region name to search and preview on the World Map (e.g. triggered from Places History). */
     val pendingMapRegionQuery = MutableStateFlow<String?>(null)
@@ -878,7 +882,8 @@ class ViewerHost(
         closeNotificationDrawerIfOpen(notificationDrawerOpen, session::markAllNotificationsRead)
     }
 
-    fun openPlacesDrawer() {
+    fun openPlacesDrawer(initialTab: PlacesTab = PlacesTab.FAVORITES) {
+        placesDrawerTab.value = initialTab
         placesDrawerOpen.value = true
         session.loadPlacesFolders()
     }

@@ -488,6 +488,8 @@
     <string name="world_phototools_white_balance">白平衡</string>
     <string name="world_phototools_wind_strength">风力</string>
     <string name="world_places_clear_history">清除历史</string>
+    <string name="world_places_destinations_collapse">收起</string>
+    <string name="world_places_destinations_expand">展开</string>
     <string name="world_places_destinations_hint">点击任意 SLurl 链接即可传送</string>
     <string name="world_places_destinations_open_fullscreen">全屏打开</string>
     <string name="world_places_destinations_reload">重新加载</string>

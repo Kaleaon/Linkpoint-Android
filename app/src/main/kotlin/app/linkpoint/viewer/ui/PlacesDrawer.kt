@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +23,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.CloseFullscreen
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Map
@@ -32,6 +39,7 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +62,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
@@ -69,6 +80,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -89,26 +101,51 @@ import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import kotlinx.coroutines.launch
 
-internal enum class PlacesTab {
+enum class PlacesTab {
     FAVORITES,
     LANDMARKS,
     HISTORY,
     DESTINATIONS,
 }
 
+internal data class QuickTeleportTarget(
+    val region: String,
+    val x: Float,
+    val y: Float,
+    val z: Float,
+)
+
 internal object PlacesUiLogic {
     fun destinationsUrlForGrid(grid: Grid): String = selectHttpsSplashUrl(grid.destinationsUrl)
 
-    fun availableTabs(destinationsUrl: String): List<PlacesTab> = if (destinationsUrl.isNotBlank()) {
-        listOf(PlacesTab.FAVORITES, PlacesTab.LANDMARKS, PlacesTab.HISTORY, PlacesTab.DESTINATIONS)
-    } else {
-        listOf(PlacesTab.FAVORITES, PlacesTab.LANDMARKS, PlacesTab.HISTORY)
-    }
+    fun availableTabs(
+        @Suppress("UNUSED_PARAMETER") destinationsUrl: String = "",
+    ): List<PlacesTab> = listOf(PlacesTab.FAVORITES, PlacesTab.LANDMARKS, PlacesTab.HISTORY, PlacesTab.DESTINATIONS)
 
-    fun resolveSelectedTab(current: PlacesTab, destinationsUrl: String): PlacesTab = if (current == PlacesTab.DESTINATIONS && destinationsUrl.isBlank()) {
-        PlacesTab.FAVORITES
-    } else {
-        current
+    fun resolveSelectedTab(
+        current: PlacesTab,
+        @Suppress("UNUSED_PARAMETER") destinationsUrl: String = "",
+    ): PlacesTab = current
+
+    fun parseQuickTeleportInput(raw: String): QuickTeleportTarget? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val parsed = SlurlParser.parseUrl(trimmed)
+        if (parsed != null) {
+            return QuickTeleportTarget(
+                region = parsed.region,
+                x = parsed.x.toFloat(),
+                y = parsed.y.toFloat(),
+                z = parsed.z.toFloat(),
+            )
+        }
+        val parts = trimmed.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+        val region = parts.firstOrNull().orEmpty()
+        if (region.isEmpty()) return null
+        val x = parts.getOrNull(1)?.toFloatOrNull() ?: 128f
+        val y = parts.getOrNull(2)?.toFloatOrNull() ?: 128f
+        val z = parts.getOrNull(3)?.toFloatOrNull() ?: 25f
+        return QuickTeleportTarget(region = region, x = x, y = y, z = z)
     }
 
     fun canExecuteLocationTeleport(
@@ -321,32 +358,44 @@ fun PlacesDrawer(
     val allLandmarks by host.session.allLandmarks.collectAsState()
     val inv by host.session.inventory.collectAsState()
     val recentLocations by host.recentTeleportLocations.collectAsState()
+    val teleportHistory by host.session.teleportHistory.collectAsState()
     val showFavoritesBar by host.showFavoritesBar.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val landmarkTeleportAllowed = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canTeleportLandmark()
     }
+    val locationTeleportAllowed = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canTeleportLocation()
+    }
+    val canLocationTeleport = PlacesUiLogic.canExecuteLocationTeleport(
+        connectionState = sessionState,
+        rlvaEnabled = rlvaEnabled,
+        canTeleportLocation = locationTeleportAllowed,
+    )
     val activeGrid by host.activeGrid.collectAsState()
     val destinationsUrl = remember(activeGrid) {
         PlacesUiLogic.destinationsUrlForGrid(activeGrid)
     }
 
-    var selectedTab by rememberSaveable { mutableStateOf(PlacesTab.FAVORITES) }
+    val requestedTab by host.placesDrawerTab.collectAsState()
+    var selectedTab by rememberSaveable { mutableStateOf(requestedTab) }
+    var destinationsExpanded by rememberSaveable { mutableStateOf(false) }
+    var slurlInput by rememberSaveable { mutableStateOf("") }
     var destinationsReloadNonce by remember { mutableIntStateOf(0) }
     var landmarkFilter by rememberSaveable { mutableStateOf("") }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var qrLocationToShare by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val slurlFocusRequester = remember { FocusRequester() }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val currentRegion by host.session.region.collectAsState()
     val currentPos by host.session.agentPosition.collectAsState()
 
     val effectiveTab = PlacesUiLogic.resolveSelectedTab(selectedTab, destinationsUrl)
-    LaunchedEffect(destinationsUrl) {
-        if (selectedTab == PlacesTab.DESTINATIONS && destinationsUrl.isBlank()) {
-            selectedTab = PlacesTab.FAVORITES
-        }
+    val isFullWidth = effectiveTab == PlacesTab.DESTINATIONS && destinationsExpanded
+    LaunchedEffect(requestedTab) {
+        selectedTab = requestedTab
     }
 
     LaunchedEffect(isConnected) {
@@ -364,6 +413,15 @@ fun PlacesDrawer(
 
     val placesTitle = stringResource(R.string.world_map_places)
     val reducedMotion = rememberReducedMotionEnabled()
+    val drawerWidthFraction by animateFloatAsState(
+        targetValue = if (isFullWidth) 1f else 0.90f,
+        label = "places_drawer_width_fraction",
+    )
+    val effectiveWidthFraction = if (reducedMotion) {
+        if (isFullWidth) 1f else 0.90f
+    } else {
+        drawerWidthFraction
+    }
     var backProgress by remember { mutableFloatStateOf(0f) }
     val scrimAlpha = PredictiveBackDefaults.computeDrawerTransform(
         progress = backProgress,
@@ -385,11 +443,11 @@ fun PlacesDrawer(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .fillMaxWidth(0.90f)
-                .widthIn(max = 420.dp),
+                .fillMaxWidth(effectiveWidthFraction)
+                .then(if (isFullWidth) Modifier else Modifier.widthIn(max = 420.dp)),
         ) {
             Surface(
-                shape = LocalLinkpointLayout.current.startDockedDrawerShape(),
+                shape = if (isFullWidth) RectangleShape else LocalLinkpointLayout.current.startDockedDrawerShape(),
                 color = cs.surfaceContainer,
                 contentColor = cs.onSurface,
                 border = BorderStroke(1.dp, cs.outlineVariant),
@@ -436,6 +494,7 @@ fun PlacesDrawer(
                         },
                         scrollableBody = false,
                         embeddedInSheet = true,
+                        fillHeight = true,
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         if (!isConnected) {
@@ -450,6 +509,144 @@ fun PlacesDrawer(
                                 modifier = Modifier.padding(bottom = 6.dp),
                             )
                         }
+
+                        // Quick-teleport SLURL / Region/x/y/z bar
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ThemedTextField(
+                                value = slurlInput,
+                                onValueChange = {
+                                    slurlInput = it
+                                    statusMessage = null
+                                },
+                                placeholder = { Text(stringResource(R.string.dest_teleport_slurl_label)) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(slurlFocusRequester)
+                                    .worldTextInputFocus(host.worldInput)
+                                    .testTag("places_slurl_input"),
+                            )
+                            ThemedButton(
+                                enabled = canLocationTeleport && slurlInput.isNotBlank(),
+                                onClick = {
+                                    val target = PlacesUiLogic.parseQuickTeleportInput(slurlInput)
+                                    if (target != null && canLocationTeleport) {
+                                        scope.launch {
+                                            if (runConnectedSessionAction(
+                                                    host.session,
+                                                    disconnectedMsg,
+                                                    { statusMessage = it },
+                                                ) {
+                                                    host.session.teleport(
+                                                        target.region,
+                                                        target.x,
+                                                        target.y,
+                                                        target.z,
+                                                    )
+                                                }
+                                            ) {
+                                                onDismiss()
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("places_slurl_go_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Explore,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.dest_teleport_go),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+
+                        if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("places_tp_back_forward_row"),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ThemedButton(
+                                    onClick = {
+                                        if (canLocationTeleport && runConnectedSessionAction(
+                                                host.session,
+                                                disconnectedMsg,
+                                                { statusMessage = it },
+                                            ) {
+                                                host.session.teleportBack()
+                                            }
+                                        ) {
+                                            onDismiss()
+                                        }
+                                    },
+                                    enabled = canLocationTeleport && teleportHistory.canGoBack,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("places_tp_back_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.shell_root_tp_back),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                ThemedButton(
+                                    onClick = {
+                                        if (canLocationTeleport && runConnectedSessionAction(
+                                                host.session,
+                                                disconnectedMsg,
+                                                { statusMessage = it },
+                                            ) {
+                                                host.session.teleportForward()
+                                            }
+                                        ) {
+                                            onDismiss()
+                                        }
+                                    },
+                                    enabled = canLocationTeleport && teleportHistory.canGoForward,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("places_tp_forward_button"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.shell_root_tp_forward),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(6.dp))
 
                         // Accessible Favorites Bar visibility toggle
                         Row(
@@ -486,7 +683,10 @@ fun PlacesDrawer(
                             PlacesTabChip(
                                 label = stringResource(R.string.world_places_tab_favorites),
                                 selected = effectiveTab == PlacesTab.FAVORITES,
-                                onClick = { selectedTab = PlacesTab.FAVORITES },
+                                onClick = {
+                                    selectedTab = PlacesTab.FAVORITES
+                                    host.placesDrawerTab.value = PlacesTab.FAVORITES
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("places_tab_favorites"),
@@ -494,7 +694,10 @@ fun PlacesDrawer(
                             PlacesTabChip(
                                 label = stringResource(R.string.world_places_tab_landmarks),
                                 selected = effectiveTab == PlacesTab.LANDMARKS,
-                                onClick = { selectedTab = PlacesTab.LANDMARKS },
+                                onClick = {
+                                    selectedTab = PlacesTab.LANDMARKS
+                                    host.placesDrawerTab.value = PlacesTab.LANDMARKS
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("places_tab_landmarks"),
@@ -502,21 +705,25 @@ fun PlacesDrawer(
                             PlacesTabChip(
                                 label = stringResource(R.string.world_places_tab_history),
                                 selected = effectiveTab == PlacesTab.HISTORY,
-                                onClick = { selectedTab = PlacesTab.HISTORY },
+                                onClick = {
+                                    selectedTab = PlacesTab.HISTORY
+                                    host.placesDrawerTab.value = PlacesTab.HISTORY
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("places_tab_history"),
                             )
-                            if (destinationsUrl.isNotBlank()) {
-                                PlacesTabChip(
-                                    label = stringResource(R.string.world_places_tab_destinations),
-                                    selected = effectiveTab == PlacesTab.DESTINATIONS,
-                                    onClick = { selectedTab = PlacesTab.DESTINATIONS },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("places_tab_destinations"),
-                                )
-                            }
+                            PlacesTabChip(
+                                label = stringResource(R.string.world_places_tab_destinations),
+                                selected = effectiveTab == PlacesTab.DESTINATIONS,
+                                onClick = {
+                                    selectedTab = PlacesTab.DESTINATIONS
+                                    host.placesDrawerTab.value = PlacesTab.DESTINATIONS
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("places_tab_destinations"),
+                            )
                         }
 
                         Spacer(Modifier.height(10.dp))
@@ -648,9 +855,9 @@ fun PlacesDrawer(
                                         ) { entry ->
                                             PlacesHistoryRow(
                                                 entry = entry,
-                                                canTeleport = isConnected,
+                                                canTeleport = canLocationTeleport,
                                                 onTeleport = {
-                                                    if (isConnected) {
+                                                    if (canLocationTeleport) {
                                                         host.teleportToHistoryLocation(entry)
                                                         onDismiss()
                                                     }
@@ -685,113 +892,193 @@ fun PlacesDrawer(
                             }
 
                             PlacesTab.DESTINATIONS -> {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth()
-                                        .testTag("places_destinations_pane"),
-                                ) {
-                                    // Slim browser top bar
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(bottom = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Public,
-                                            contentDescription = null,
-                                            tint = cs.primary,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.world_places_destinations_hint),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        IconButton(
-                                            onClick = { destinationsReloadNonce++ },
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("places_destinations_reload_icon"),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Refresh,
-                                                contentDescription = stringResource(R.string.world_places_destinations_reload_cd),
-                                                tint = cs.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                    }
-                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                                    SlurlWebView(
-                                        url = destinationsUrl,
-                                        reloadKey = "places-destinations-${activeGrid.key}-$destinationsReloadNonce",
-                                        gridCacheKey = GridCacheKey.fromGrid(activeGrid),
-                                        webViewStorage = host.webViewStorage,
-                                        onSlurlSelected = { dest ->
-                                            host.pendingTeleportPrompt.value = dest
-                                            onDismiss()
-                                        },
+                                if (destinationsUrl.isBlank()) {
+                                    Column(
                                         modifier = Modifier
                                             .weight(1f)
                                             .fillMaxWidth()
-                                            .testTag("places_destinations_webview"),
-                                    )
-                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                                    Spacer(Modifier.height(8.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(vertical = 8.dp)
+                                            .testTag("places_destinations_empty_state"),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        ThemedButton(
-                                            onClick = {
-                                                onDismiss()
-                                                host.requestAppNavigation(
-                                                    tab = "MORE",
-                                                    moreScreen = "DESTINATIONS",
+                                        Text(
+                                            text = stringResource(R.string.dest_guide_empty_title),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = cs.onSurface,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.dest_guide_empty_body, activeGrid.label),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            ThemedButton(
+                                                onClick = {
+                                                    onDismiss()
+                                                    host.requestAppNavigation(
+                                                        tab = "MORE",
+                                                        moreScreen = "GRID_SEARCH",
+                                                    )
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("places_destinations_empty_open_search"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Search,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
                                                 )
-                                            },
-                                            variant = ThemedButtonVariant.OUTLINED,
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    text = stringResource(R.string.dest_guide_open_grid_search),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            ThemedButton(
+                                                onClick = {
+                                                    val _ = runCatching { slurlFocusRequester.requestFocus() }
+                                                },
+                                                variant = ThemedButtonVariant.OUTLINED,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("places_destinations_empty_focus_slurl"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Explore,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    text = stringResource(R.string.dest_guide_open_teleport),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                            .testTag("places_destinations_pane"),
+                                    ) {
+                                        // Slim browser top bar
+                                        Row(
                                             modifier = Modifier
-                                                .weight(1f)
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("places_destinations_open_fullscreen"),
+                                                .fillMaxWidth()
+                                                .padding(bottom = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.OpenInFull,
+                                                imageVector = Icons.Filled.Public,
                                                 contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
+                                                tint = cs.primary,
+                                                modifier = Modifier.size(16.dp),
                                             )
-                                            Spacer(Modifier.width(6.dp))
                                             Text(
-                                                text = stringResource(R.string.world_places_destinations_open_fullscreen),
+                                                text = stringResource(R.string.world_places_destinations_hint),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
                                             )
+                                            IconButton(
+                                                onClick = { destinationsReloadNonce++ },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("places_destinations_reload_icon"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Refresh,
+                                                    contentDescription = stringResource(R.string.world_places_destinations_reload_cd),
+                                                    tint = cs.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
                                         }
-                                        ThemedButton(
-                                            onClick = { destinationsReloadNonce++ },
-                                            variant = ThemedButtonVariant.TEXT,
+                                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                                        SlurlWebView(
+                                            url = destinationsUrl,
+                                            reloadKey = "places-destinations-${activeGrid.key}-$destinationsReloadNonce",
+                                            gridCacheKey = GridCacheKey.fromGrid(activeGrid),
+                                            webViewStorage = host.webViewStorage,
+                                            onSlurlSelected = { dest ->
+                                                host.pendingTeleportPrompt.value = dest
+                                                onDismiss()
+                                            },
                                             modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("places_destinations_reload"),
+                                                .weight(1f)
+                                                .fillMaxWidth()
+                                                .testTag("places_destinations_webview"),
+                                        )
+                                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Refresh,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                text = stringResource(R.string.world_places_destinations_reload),
-                                                maxLines = 1,
-                                            )
+                                            ThemedButton(
+                                                onClick = { destinationsExpanded = !destinationsExpanded },
+                                                variant = ThemedButtonVariant.OUTLINED,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("places_destinations_open_fullscreen"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (destinationsExpanded) {
+                                                        Icons.Filled.CloseFullscreen
+                                                    } else {
+                                                        Icons.Filled.OpenInFull
+                                                    },
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    text = stringResource(
+                                                        if (destinationsExpanded) {
+                                                            R.string.world_places_destinations_collapse
+                                                        } else {
+                                                            R.string.world_places_destinations_expand
+                                                        },
+                                                    ),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            ThemedButton(
+                                                onClick = { destinationsReloadNonce++ },
+                                                variant = ThemedButtonVariant.TEXT,
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("places_destinations_reload"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Refresh,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(
+                                                    text = stringResource(R.string.world_places_destinations_reload),
+                                                    maxLines = 1,
+                                                )
+                                            }
                                         }
                                     }
                                 }

@@ -533,6 +533,8 @@
     <string name="world_phototools_white_balance">توازن اللون الأبيض</string>
     <string name="world_phototools_wind_strength">قوة الرياح</string>
     <string name="world_places_clear_history">التاريخ الواضح</string>
+    <string name="world_places_destinations_collapse">طي</string>
+    <string name="world_places_destinations_expand">توسيع</string>
     <string name="world_places_destinations_hint">اضغط على أي رابط SLurl للانتقال داخل العالم</string>
     <string name="world_places_destinations_open_fullscreen">فتح بملء الشاشة</string>
     <string name="world_places_destinations_reload">إعادة التحميل</string>

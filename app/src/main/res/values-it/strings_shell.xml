@@ -145,6 +145,8 @@
     <string name="more_outfits_subtitle">Look, accessori e forma</string>
     <string name="more_parcel_label">Gestione terreno e lotto</string>
     <string name="more_parcel_subtitle">Info lotto, media e strumenti di accesso</string>
+    <string name="more_places_label">Luoghi</string>
+    <string name="more_places_subtitle">Preferiti, segnaposto, cronologia, SLurl e destinazioni</string>
     <string name="more_report_abuse_label">Segnala abuso</string>
     <string name="more_report_abuse_subtitle">Segnala molestie, griefing e violazioni dei TdS</string>
     <string name="more_section_avatar_creation">Avatar e creazione</string>

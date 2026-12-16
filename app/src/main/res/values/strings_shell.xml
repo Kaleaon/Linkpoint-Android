@@ -141,6 +141,8 @@
     <string name="more_outfits_subtitle">Looks, attachments &amp; shape</string>
     <string name="more_parcel_label">Land &amp; parcel admin</string>
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
+    <string name="more_places_label">Places</string>
+    <string name="more_places_subtitle">Favorites, landmarks, history, SLurl &amp; destinations</string>
     <string name="more_report_abuse_label">Report Abuse</string>
     <string name="more_report_abuse_subtitle">Report harassment, griefing &amp; TOS violations</string>
     <string name="more_section_avatar_creation">Avatar &amp; Creation</string>

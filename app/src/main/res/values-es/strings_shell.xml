@@ -145,6 +145,8 @@
     <string name="more_outfits_subtitle">Mira, apegos \" forma</string>
     <string name="more_parcel_label">Land &amp;amp; package admin</string>
     <string name="more_parcel_subtitle">Información del Parcel, medios &amp;amp; herramientas de acceso</string>
+    <string name="more_places_label">Lugares</string>
+    <string name="more_places_subtitle">Favoritos, hitos, historial, SLurl y destinos</string>
     <string name="more_report_abuse_label">Denuncia de abusos</string>
     <string name="more_report_abuse_subtitle">Report harassment, paining \" TOS violations</string>
     <string name="more_section_avatar_creation">Avatar &amp;amp; Creation</string>

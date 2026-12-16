@@ -488,6 +488,8 @@
     <string name="world_phototools_white_balance">화이트 밸런스</string>
     <string name="world_phototools_wind_strength">공급 능력</string>
     <string name="world_places_clear_history">명확한 역사</string>
+    <string name="world_places_destinations_collapse">접기</string>
+    <string name="world_places_destinations_expand">펼치기</string>
     <string name="world_places_destinations_hint">SLurl 링크를 탭하여 월드 내로 텔레포트</string>
     <string name="world_places_destinations_open_fullscreen">전체 화면으로 열기</string>
     <string name="world_places_destinations_reload">새로고침</string>

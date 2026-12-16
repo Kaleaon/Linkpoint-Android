@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
@@ -313,17 +314,23 @@ private enum class MoreScreen(
         icon = Icons.Filled.AccountBalanceWallet,
         section = MoreSection.WORLD_SOCIAL,
     ),
+    PLACES(
+        labelRes = R.string.more_places_label,
+        subtitleRes = R.string.more_places_subtitle,
+        icon = Icons.Filled.Place,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
     TELEPORT(
         labelRes = R.string.more_teleport_label,
         subtitleRes = R.string.more_teleport_subtitle,
         icon = Icons.Filled.Explore,
-        section = MoreSection.WORLD_SOCIAL,
+        section = null,
     ),
     DESTINATIONS(
         labelRes = R.string.more_destinations_label,
         subtitleRes = R.string.more_destinations_subtitle,
         icon = Icons.Filled.Public,
-        section = MoreSection.WORLD_SOCIAL,
+        section = null,
     ),
     SOUND(
         labelRes = R.string.more_sound_label,
@@ -440,11 +447,30 @@ fun MoreScreen(
             backStack = emptyList()
         } else {
             MoreScreen.entries.firstOrNull { it.name.equals(targetName, ignoreCase = true) }?.let { target ->
-                if (target == MoreScreen.NOTICES) {
-                    backStack = emptyList()
-                    host.openNotificationDrawer()
-                } else {
-                    backStack = MoreRouteStack.encode(listOf(target))
+                when (target) {
+                    MoreScreen.NOTICES -> {
+                        backStack = emptyList()
+                        host.openNotificationDrawer()
+                    }
+
+                    MoreScreen.PLACES -> {
+                        backStack = emptyList()
+                        host.openPlacesDrawer(PlacesTab.FAVORITES)
+                    }
+
+                    MoreScreen.TELEPORT -> {
+                        backStack = emptyList()
+                        host.openPlacesDrawer(PlacesTab.LANDMARKS)
+                    }
+
+                    MoreScreen.DESTINATIONS -> {
+                        backStack = emptyList()
+                        host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+                    }
+
+                    else -> {
+                        backStack = MoreRouteStack.encode(listOf(target))
+                    }
                 }
             }
         }
@@ -472,6 +498,9 @@ fun MoreScreen(
             when (target) {
                 MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
                 MoreScreen.NOTICES -> host.openNotificationDrawer()
+                MoreScreen.PLACES -> host.openPlacesDrawer(PlacesTab.FAVORITES)
+                MoreScreen.TELEPORT -> host.openPlacesDrawer(PlacesTab.LANDMARKS)
+                MoreScreen.DESTINATIONS -> host.openPlacesDrawer(PlacesTab.DESTINATIONS)
                 else -> openRoute(target)
             }
         }
@@ -975,13 +1004,26 @@ fun MoreScreen(
 
                 MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
 
-                MoreScreen.TELEPORT -> TeleportScreen(host)
+                MoreScreen.PLACES -> {
+                    LaunchedEffect(Unit) {
+                        host.openPlacesDrawer(PlacesTab.FAVORITES)
+                        navigateBack()
+                    }
+                }
 
-                MoreScreen.DESTINATIONS -> DestinationsGuideScreen(
-                    host = host,
-                    onOpenGridSearch = { openRoute(MoreScreen.GRID_SEARCH, pushCurrent = true) },
-                    onOpenTeleport = { openRoute(MoreScreen.TELEPORT, pushCurrent = true) },
-                )
+                MoreScreen.TELEPORT -> {
+                    LaunchedEffect(Unit) {
+                        host.openPlacesDrawer(PlacesTab.LANDMARKS)
+                        navigateBack()
+                    }
+                }
+
+                MoreScreen.DESTINATIONS -> {
+                    LaunchedEffect(Unit) {
+                        host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+                        navigateBack()
+                    }
+                }
 
                 MoreScreen.SOUND -> SoundScreen(host)
 

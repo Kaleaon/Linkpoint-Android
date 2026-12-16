@@ -488,6 +488,8 @@
     <string name="world_phototools_white_balance">ホワイトバランス</string>
     <string name="world_phototools_wind_strength">風力強さ</string>
     <string name="world_places_clear_history">明確な歴史</string>
+    <string name="world_places_destinations_collapse">折りたたむ</string>
+    <string name="world_places_destinations_expand">展開</string>
     <string name="world_places_destinations_hint">SLurlリンクをタップしてワールド内へテレポート</string>
     <string name="world_places_destinations_open_fullscreen">全画面で開く</string>
     <string name="world_places_destinations_reload">再読み込み</string>

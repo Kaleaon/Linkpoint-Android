@@ -496,6 +496,8 @@
     <string name="world_phototools_white_balance">White Balance</string>
     <string name="world_phototools_wind_strength">Wind Strength</string>
     <string name="world_places_clear_history">Clear History</string>
+    <string name="world_places_destinations_collapse">Collapse</string>
+    <string name="world_places_destinations_expand">Expand</string>
     <string name="world_places_destinations_hint">Tap any SLurl link to teleport in-world</string>
     <string name="world_places_destinations_open_fullscreen">Open Full Screen</string>
     <string name="world_places_destinations_reload">Reload</string>
