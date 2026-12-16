@@ -2092,7 +2092,7 @@ class GlesWorldRenderer(
                 val initialPose =
                     if (isAnimesh) {
                         avatarTracker.animeshPoseFor(animeshRootId!!)
-                            ?: AvatarRig.computePose(animeshRoot.scale.z.coerceIn(0.5f, 3f))
+                            ?: AvatarRig.computeAnimeshPose()
                     } else {
                         avatarTracker.poseFor(ownerAv!!.localId) ?: AvatarRig.computePose(ownerAv.scale.z)
                     }
