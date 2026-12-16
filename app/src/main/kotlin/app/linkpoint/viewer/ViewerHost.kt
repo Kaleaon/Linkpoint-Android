@@ -277,6 +277,7 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -741,6 +742,7 @@ class ViewerHost(
     val bugReporter: AutoBugReporter = AutoBugReporter(app, prefs),
     private val httpOverride: Http? = null,
     initialEndpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+    scopeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -751,7 +753,7 @@ class ViewerHost(
     private val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
     private val mcpController by lazy { ViewerHostMcpController(this) }
     private val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + bugReporter.coroutineExceptionHandler)
+    val scope = CoroutineScope(SupervisorJob() + scopeDispatcher + bugReporter.coroutineExceptionHandler)
     internal val _deviceHardwareProfile = MutableStateFlow(
         (app as? LinkpointApp)?.deviceHardwareProfile ?: DeviceCapabilityProbe.probeHardwareProfile(app),
     )
