@@ -26,14 +26,26 @@ internal class AppearanceDraftController(
     private val lock = Any()
     private var activeSelfId: UUID? = null
     private var lastReportedDirty: Boolean = false
+    private val history = BodyShapeEditHistory()
 
     private val _state = MutableStateFlow(BodyShapeEditorState())
     val state: StateFlow<BodyShapeEditorState> = _state.asStateFlow()
 
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+
+    private val _canRedo = MutableStateFlow(false)
+    val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+
+    private fun syncHistoryFlagsLocked() {
+        _canUndo.value = history.canUndo
+        _canRedo.value = history.canRedo
+    }
+
     /**
      * Bind the controller to [selfId]. If [selfId] differs from the previously active avatar ID,
-     * resets the draft state, re-hydrates from [appearance], and clears the session dirty flag
-     * if it was previously active.
+     * resets the draft state, clears undo/redo history, re-hydrates from [appearance], and clears
+     * the session dirty flag if it was previously active.
      */
     fun bindSelfId(
         selfId: UUID?,
@@ -42,6 +54,8 @@ internal class AppearanceDraftController(
         synchronized(lock) {
             if (selfId != activeSelfId) {
                 activeSelfId = selfId
+                history.clear()
+                syncHistoryFlagsLocked()
                 val _ = commitLocked(BodyShapeEditorState.initial(appearance))
                 return
             }
@@ -62,6 +76,8 @@ internal class AppearanceDraftController(
     ) {
         synchronized(lock) {
             activeSelfId = selfId
+            history.clear()
+            syncHistoryFlagsLocked()
             val _ = commitLocked(BodyShapeEditorState.initial(appearance))
         }
     }
@@ -73,6 +89,8 @@ internal class AppearanceDraftController(
         synchronized(lock) {
             if (selfId != activeSelfId) {
                 activeSelfId = selfId
+                history.clear()
+                syncHistoryFlagsLocked()
                 val _ = commitLocked(BodyShapeEditorState.initial(appearance))
                 return
             }
@@ -80,13 +98,52 @@ internal class AppearanceDraftController(
         }
     }
 
-    fun onSliderChanged(spec: ShapeSliderSpec, normalized: Float): BodyShapeEditorState = updateAndReturnLocked { it.onSliderChanged(spec, normalized) }
+    fun onSliderChanged(spec: ShapeSliderSpec, normalized: Float): BodyShapeEditorState = synchronized(lock) {
+        history.beginSliderEdit(_state.value)
+        commitLocked(_state.value.onSliderChanged(spec, normalized))
+    }
 
-    fun onRevert(): BodyShapeEditorState = updateAndReturnLocked { it.onRevert() }
+    /** Records a single undoable history step when a slider drag or stepper tap completes. */
+    fun commitSliderEdit() {
+        synchronized(lock) {
+            history.commitSliderEdit(_state.value)
+            syncHistoryFlagsLocked()
+        }
+    }
 
-    fun onDiscardAll(): BodyShapeEditorState = updateAndReturnLocked { it.onDiscardAll() }
+    fun onRevert(): BodyShapeEditorState = synchronized(lock) {
+        val before = _state.value.snapshot()
+        val after = commitLocked(_state.value.onRevert())
+        history.recordDiscreteEdit(before, after)
+        syncHistoryFlagsLocked()
+        after
+    }
 
-    fun onResetNeutral(): BodyShapeEditorState = updateAndReturnLocked { it.onResetNeutral() }
+    fun onDiscardAll(): BodyShapeEditorState = synchronized(lock) {
+        history.clear()
+        syncHistoryFlagsLocked()
+        commitLocked(_state.value.onDiscardAll())
+    }
+
+    fun onResetNeutral(): BodyShapeEditorState = synchronized(lock) {
+        val before = _state.value.snapshot()
+        val after = commitLocked(_state.value.onResetNeutral())
+        history.recordDiscreteEdit(before, after)
+        syncHistoryFlagsLocked()
+        after
+    }
+
+    fun undo(): BodyShapeEditorState? = synchronized(lock) {
+        val restored = history.undo() ?: return@synchronized null
+        syncHistoryFlagsLocked()
+        commitLocked(restored)
+    }
+
+    fun redo(): BodyShapeEditorState? = synchronized(lock) {
+        val restored = history.redo() ?: return@synchronized null
+        syncHistoryFlagsLocked()
+        commitLocked(restored)
+    }
 
     fun onSyncStarted() {
         updateLocked { it.onSyncStarted() }
@@ -97,7 +154,14 @@ internal class AppearanceDraftController(
     }
 
     fun onSyncStateChanged(syncState: AppearanceSyncState) {
-        updateLocked { it.onSyncStateChanged(syncState) }
+        synchronized(lock) {
+            val wasPending = _state.value.syncPending
+            val _ = commitLocked(_state.value.onSyncStateChanged(syncState))
+            if (wasPending && syncState is AppearanceSyncState.Succeeded) {
+                history.clear()
+                syncHistoryFlagsLocked()
+            }
+        }
     }
 
     fun onWearableLoading(slot: WearableType, itemId: UUID? = null) {
@@ -127,7 +191,13 @@ internal class AppearanceDraftController(
         itemId: UUID? = null,
         newItemId: UUID? = itemId,
     ) {
-        updateLocked { it.onWearableSaved(slot, savedWearable, itemId, newItemId) }
+        synchronized(lock) {
+            val _ = commitLocked(_state.value.onWearableSaved(slot, savedWearable, itemId, newItemId))
+            if (slot == WearableType.SHAPE) {
+                history.clear()
+                syncHistoryFlagsLocked()
+            }
+        }
     }
 
     fun onWearableDiscarded(slot: WearableType, itemId: UUID? = null): BodyShapeEditorState = updateAndReturnLocked { it.onWearableDiscarded(slot, itemId) }

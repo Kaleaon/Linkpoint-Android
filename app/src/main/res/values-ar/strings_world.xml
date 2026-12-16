@@ -176,6 +176,10 @@
     <string name="world_avatar_health_stop_revoke_subtitle">إيقاف الحركات وإلغاء صلاحيات النصوص البرمجية وتحرير عناصر التحكم</string>
     <string name="world_avatar_health_stop_revoke_title">إيقاف الحركات وإلغاء الصلاحيات</string>
     <string name="world_avatar_health_title">حالة الصورة الرمزية</string>
+    <string name="world_build_axis_decrease_cd">تقليل %1$s بمقدار %2$s</string>
+    <string name="world_build_axis_increase_cd">زيادة %1$s بمقدار %2$s</string>
+    <string name="world_build_axis_step_group_cd">حجم الخطوة</string>
+    <string name="world_build_redo_applied">تمت إعادة تعديل الكائن</string>
     <string name="world_build_studio_add_item">البند</string>
     <string name="world_build_studio_add_item_empty">لا يوجد تطابق مع أصناف المخزون المحملة، فتح الملفات في المخزون لتحميل المواد.</string>
     <string name="world_build_studio_add_item_search">أصناف المخزون المحملة</string>
@@ -305,6 +309,7 @@
     <string name="world_build_studio_tab_texture">النص</string>
     <string name="world_build_studio_texture_uuid">النص UUID</string>
     <string name="world_build_studio_update_name_description">الاسم المستكمل</string>
+    <string name="world_build_undo_applied">تم التراجع عن آخر تعديل للكائن</string>
     <string name="world_cam_pitch_down_cd">كاميرا الخياطة</string>
     <string name="world_cam_pitch_up_cd">آلة تصوير</string>
     <string name="world_cam_section_adjust">زوم بيتش</string>

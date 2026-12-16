@@ -161,6 +161,10 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Ferma le animazioni, revoca i permessi script e rilascia i controlli</string>
     <string name="world_avatar_health_stop_revoke_title">Ferma animazioni e revoca permessi</string>
     <string name="world_avatar_health_title">Salute avatar</string>
+    <string name="world_build_axis_decrease_cd">Diminuisci %1$s di %2$s</string>
+    <string name="world_build_axis_increase_cd">Aumenta %1$s di %2$s</string>
+    <string name="world_build_axis_step_group_cd">Ampiezza passo</string>
+    <string name="world_build_redo_applied">Modifica oggetto ripetuta</string>
     <string name="world_build_studio_add_item">Aggiungi elemento</string>
     <string name="world_build_studio_add_item_empty">Nessun elemento caricato corrisponde. Apri le cartelle nell\'Inventario per caricare gli elementi.</string>
     <string name="world_build_studio_add_item_search">Filtra elementi dell\'inventario caricati</string>
@@ -287,6 +291,7 @@
     <string name="world_build_studio_tab_texture">Texture</string>
     <string name="world_build_studio_texture_uuid">UUID texture</string>
     <string name="world_build_studio_update_name_description">Aggiorna nome e descrizione</string>
+    <string name="world_build_undo_applied">Ultima modifica oggetto annullata</string>
     <string name="world_cam_pitch_down_cd">Inclina telecamera verso il basso</string>
     <string name="world_cam_pitch_up_cd">Inclina telecamera verso l\'alto</string>
     <string name="world_cam_section_adjust">Zoom e inclinazione</string>

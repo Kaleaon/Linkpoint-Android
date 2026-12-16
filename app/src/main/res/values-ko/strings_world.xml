@@ -151,6 +151,10 @@
     <string name="world_avatar_health_stop_revoke_subtitle">애니메이션 중지, 스크립트 권한 철회 및 제어 해제</string>
     <string name="world_avatar_health_stop_revoke_title">애니메이션 중지 및 권한 철회</string>
     <string name="world_avatar_health_title">아바타 상태</string>
+    <string name="world_build_axis_decrease_cd">%1$s을(를) %2$s만큼 감소</string>
+    <string name="world_build_axis_increase_cd">%1$s을(를) %2$s만큼 증가</string>
+    <string name="world_build_axis_step_group_cd">단계 크기</string>
+    <string name="world_build_redo_applied">오브젝트 편집을 다시 실행했습니다</string>
     <string name="world_build_studio_add_item">제품 설명</string>
     <string name="world_build_studio_add_item_empty">로드된 재고 항목 일치 없음. 재고목록에 있는 폴더를 열고 아이템을 로드합니다.</string>
     <string name="world_build_studio_add_item_search">필터 적재 된 재고 항목</string>
@@ -275,6 +279,7 @@
     <string name="world_build_studio_tab_texture">제품 정보</string>
     <string name="world_build_studio_texture_uuid">짜임새 UUID</string>
     <string name="world_build_studio_update_name_description">업데이트 이름 및 설명</string>
+    <string name="world_build_undo_applied">마지막 오브젝트 편집을 실행 취소했습니다</string>
     <string name="world_cam_pitch_down_cd">피치 카메라 다운</string>
     <string name="world_cam_pitch_up_cd">피치 카메라 업</string>
     <string name="world_cam_section_adjust">줌 &amp; 피치</string>

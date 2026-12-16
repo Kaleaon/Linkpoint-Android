@@ -6,9 +6,11 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -35,11 +37,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -86,6 +94,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -93,6 +103,7 @@ import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -104,6 +115,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -114,6 +126,7 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFocusRingShape
@@ -1756,7 +1769,13 @@ fun ThemedFlowActionRow(
  * Accessible labeled [Slider] exposing `contentDescription = label` and domain-formatted
  * `stateDescription` (`%`, `°`, `MB`, `mm`, `m`, `x`) so TalkBack announces both the control's
  * name and real-world value instead of raw normalized floats (WCAG 2.2 SC 4.1.2, ARIA6).
+ *
+ * When precision options ([precisionStep], [allowDirectInput], [defaultValue]) are supplied,
+ * renders flanking 48dp `-` / `+` micro-steppers, a tappable bordered value readout pill that
+ * opens a numeric entry [ThemedDialog], and double-tap reset to [defaultValue]. All precision
+ * options default to disabled so compact non-studio callers preserve their existing layout.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ThemedLabeledSlider(
     label: String,
@@ -1772,6 +1791,11 @@ fun ThemedLabeledSlider(
     summary: String? = null,
     showHeader: Boolean = true,
     onValueChangeFinished: (() -> Unit)? = null,
+    precisionStep: Float? = null,
+    defaultValue: Float? = null,
+    allowDirectInput: Boolean = false,
+    worldInput: WorldInputController? = null,
+    testTagPrefix: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
@@ -1784,6 +1808,30 @@ fun ThemedLabeledSlider(
     }
     val formattedValue = valueFormatter?.invoke(value)
         ?: AccessibleControlsDefaults.formatSliderValue(value, unit)
+    val useValuePill = allowDirectInput || defaultValue != null
+    val inputScale = if (
+        unit == SliderValueUnit.PERCENT &&
+        valueFormatter == null &&
+        valueRange.start >= -0.0001f &&
+        valueRange.endInclusive <= 1.0001f
+    ) {
+        100f
+    } else {
+        1f
+    }
+    var showNumericDialog by remember { mutableStateOf(false) }
+
+    fun applyDiscreteValue(target: Float, effect: HapticEffect) {
+        val clamped = target.coerceIn(valueRange.start, valueRange.endInclusive)
+        performHaptic(effect)
+        if (effect == HapticEffect.SLIDER_STEP) {
+            performUiAudio(UiInteractionSound.SLIDER_DETENT)
+        } else {
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
+        }
+        onValueChange(clamped)
+        onValueChangeFinished?.invoke()
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -1802,11 +1850,76 @@ fun ThemedLabeledSlider(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    text = formattedValue,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (enabled) cs.primary else cs.onSurfaceVariant,
-                )
+                if (useValuePill) {
+                    val pillCd = stringResource(R.string.shell_slider_value_pill_cd, label, formattedValue)
+                    val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
+                    val pillTagModifier = if (testTagPrefix != null) {
+                        Modifier.testTag("${testTagPrefix}_value_pill")
+                    } else {
+                        Modifier
+                    }
+                    Box(
+                        contentAlignment = Alignment.CenterEnd,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                                minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                            )
+                            .then(pillTagModifier)
+                            .combinedClickable(
+                                enabled = enabled,
+                                role = Role.Button,
+                                onClick = {
+                                    if (allowDirectInput) {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                                        showNumericDialog = true
+                                    }
+                                },
+                                onDoubleClick = if (defaultValue != null) {
+                                    {
+                                        applyDiscreteValue(defaultValue, HapticEffect.CONFIRM)
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = pillCd
+                                stateDescription = formattedValue
+                                if (defaultValue != null && enabled) {
+                                    customActions = listOf(
+                                        CustomAccessibilityAction(resetActionLabel) {
+                                            applyDiscreteValue(defaultValue, HapticEffect.CONFIRM)
+                                            true
+                                        },
+                                    )
+                                }
+                            },
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = cs.surfaceContainerLowest,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (enabled) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.5f),
+                            ),
+                        ) {
+                            Text(
+                                text = formattedValue,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (enabled) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = formattedValue,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (enabled) cs.primary else cs.onSurfaceVariant,
+                    )
+                }
             }
         }
         if (!summary.isNullOrBlank()) {
@@ -1816,28 +1929,321 @@ fun ThemedLabeledSlider(
                 color = cs.onSurfaceVariant,
             )
         }
-        SkinSlider(
-            value = value,
-            onValueChange = { next ->
-                if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
-                    performHaptic(HapticEffect.SLIDER_STEP)
-                    performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                }
-                onValueChange(next)
-            },
-            valueRange = valueRange,
-            steps = steps,
-            enabled = enabled,
-            onValueChangeFinished = onValueChangeFinished,
-            modifier = sliderModifier
-                .fillMaxWidth()
-                .semantics(
-                    properties = AccessibleControlsDefaults.buildSliderSemantics(
-                        label = label,
-                        formattedState = formattedValue,
+        if (precisionStep != null && precisionStep > 0f) {
+            val canDecrease = enabled && value > valueRange.start + 1e-5f
+            val canIncrease = enabled && value < valueRange.endInclusive - 1e-5f
+            val decCd = stringResource(R.string.shell_slider_decrease_cd, label)
+            val incCd = stringResource(R.string.shell_slider_increase_cd, label)
+            val decTagModifier = if (testTagPrefix != null) {
+                Modifier.testTag("${testTagPrefix}_step_dec")
+            } else {
+                Modifier
+            }
+            val incTagModifier = if (testTagPrefix != null) {
+                Modifier.testTag("${testTagPrefix}_step_inc")
+            } else {
+                Modifier
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = cs.surfaceContainer,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (canDecrease) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f),
                     ),
-                ),
+                ) {
+                    IconButton(
+                        onClick = {
+                            val next = stepPrecisionSliderValue(value, -precisionStep, valueRange)
+                            applyDiscreteValue(next, HapticEffect.SLIDER_STEP)
+                        },
+                        enabled = canDecrease,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                                minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                            )
+                            .then(decTagModifier),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Remove,
+                            contentDescription = decCd,
+                            tint = if (canDecrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                SkinSlider(
+                    value = value,
+                    onValueChange = { next ->
+                        if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
+                            performHaptic(HapticEffect.SLIDER_STEP)
+                            performUiAudio(UiInteractionSound.SLIDER_DETENT)
+                        }
+                        onValueChange(next)
+                    },
+                    valueRange = valueRange,
+                    steps = steps,
+                    enabled = enabled,
+                    onValueChangeFinished = onValueChangeFinished,
+                    modifier = sliderModifier
+                        .weight(1f)
+                        .semantics(
+                            properties = AccessibleControlsDefaults.buildSliderSemantics(
+                                label = label,
+                                formattedState = formattedValue,
+                            ),
+                        ),
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = cs.surfaceContainer,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (canIncrease) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f),
+                    ),
+                ) {
+                    IconButton(
+                        onClick = {
+                            val next = stepPrecisionSliderValue(value, precisionStep, valueRange)
+                            applyDiscreteValue(next, HapticEffect.SLIDER_STEP)
+                        },
+                        enabled = canIncrease,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                                minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                            )
+                            .then(incTagModifier),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = incCd,
+                            tint = if (canIncrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        } else {
+            SkinSlider(
+                value = value,
+                onValueChange = { next ->
+                    if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
+                        performHaptic(HapticEffect.SLIDER_STEP)
+                        performUiAudio(UiInteractionSound.SLIDER_DETENT)
+                    }
+                    onValueChange(next)
+                },
+                valueRange = valueRange,
+                steps = steps,
+                enabled = enabled,
+                onValueChangeFinished = onValueChangeFinished,
+                modifier = sliderModifier
+                    .fillMaxWidth()
+                    .semantics(
+                        properties = AccessibleControlsDefaults.buildSliderSemantics(
+                            label = label,
+                            formattedState = formattedValue,
+                        ),
+                    ),
+            )
+        }
+    }
+
+    if (showNumericDialog && allowDirectInput) {
+        SliderNumericEntryDialog(
+            label = label,
+            currentValue = value,
+            valueRange = valueRange,
+            inputScale = inputScale,
+            worldInput = worldInput,
+            testTagPrefix = testTagPrefix,
+            onDismiss = { showNumericDialog = false },
+            onConfirm = { newValue ->
+                showNumericDialog = false
+                applyDiscreteValue(newValue, HapticEffect.CONFIRM)
+            },
         )
+    }
+}
+
+internal fun stepPrecisionSliderValue(
+    current: Float,
+    delta: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+): Float {
+    val raw = (current + delta).coerceIn(valueRange.start, valueRange.endInclusive)
+    // Snap cleanly to avoid IEEE-754 drift (e.g. 0.01f + 0.02f = 0.030000001f).
+    val stepAbs = kotlin.math.abs(delta)
+    if (stepAbs <= 0f) return raw
+    val scaled = kotlin.math.round((raw - valueRange.start) / stepAbs) * stepAbs + valueRange.start
+    return scaled.coerceIn(valueRange.start, valueRange.endInclusive)
+}
+
+@Composable
+private fun SliderNumericEntryDialog(
+    label: String,
+    currentValue: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    inputScale: Float,
+    worldInput: WorldInputController?,
+    testTagPrefix: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (Float) -> Unit,
+) {
+    val performHaptic = rememberHapticPerformer()
+    val minDisplay = valueRange.start * inputScale
+    val maxDisplay = valueRange.endInclusive * inputScale
+    val maxDecimals = if (inputScale >= 100f || (maxDisplay - minDisplay) >= 20f) 0 else 2
+    val initialText = remember(currentValue, inputScale) {
+        LocaleFormatters.formatTrimmedDecimal((currentValue * inputScale).toDouble(), maxDecimals = maxDecimals)
+    }
+    var text by remember(initialText) { mutableStateOf(initialText) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val minText = LocaleFormatters.formatTrimmedDecimal(minDisplay.toDouble(), maxDecimals = maxDecimals)
+    val maxText = LocaleFormatters.formatTrimmedDecimal(maxDisplay.toDouble(), maxDecimals = maxDecimals)
+    val invalidError = stringResource(R.string.shell_slider_numeric_error_invalid)
+    val rangeError = stringResource(R.string.shell_slider_numeric_error_range, minText, maxText)
+    val inputTagModifier = if (testTagPrefix != null) {
+        Modifier.testTag("${testTagPrefix}_numeric_input")
+    } else {
+        Modifier.testTag("slider_numeric_input")
+    }
+    val confirmTagModifier = if (testTagPrefix != null) {
+        Modifier.testTag("${testTagPrefix}_numeric_confirm")
+    } else {
+        Modifier.testTag("slider_numeric_confirm")
+    }
+
+    ThemedDialog(
+        title = stringResource(R.string.shell_slider_numeric_dialog_title, label),
+        subtitle = stringResource(R.string.shell_slider_numeric_dialog_range, minText, maxText),
+        onDismissRequest = onDismiss,
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
+            ) {
+                Text(stringResource(R.string.shell_cancel_action))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = {
+                    val parsed = text.trim().replace(',', '.').toFloatOrNull()
+                    when {
+                        parsed == null || parsed.isNaN() || parsed.isInfinite() -> {
+                            errorMessage = invalidError
+                            performHaptic(HapticEffect.REJECT)
+                        }
+
+                        parsed < minDisplay - 1e-4f || parsed > maxDisplay + 1e-4f -> {
+                            errorMessage = rangeError
+                            performHaptic(HapticEffect.REJECT)
+                        }
+
+                        else -> {
+                            val internalValue = (parsed / inputScale).coerceIn(
+                                valueRange.start,
+                                valueRange.endInclusive,
+                            )
+                            onConfirm(internalValue)
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                    .then(confirmTagModifier),
+            ) {
+                Text(stringResource(R.string.shell_apply_action))
+            }
+        },
+    ) {
+        ThemedTextField(
+            value = text,
+            onValueChange = {
+                text = it
+                if (errorMessage != null) errorMessage = null
+            },
+            label = { Text(stringResource(R.string.shell_slider_numeric_dialog_label)) },
+            singleLine = true,
+            isError = errorMessage != null,
+            supportingText = errorMessage?.let { err -> { Text(err) } },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
+                .then(inputTagModifier),
+        )
+    }
+}
+
+/**
+ * Shared 48dp Undo and Redo icon buttons for [ThemedToolPanel] `headerActions` across
+ * Avatar Poser Studio, Body Shape Studio, and Build Studio.
+ */
+@Composable
+fun ThemedUndoRedoHeaderActions(
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    undoTestTag: String,
+    redoTestTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = {
+                performHaptic(HapticEffect.CHIP_TAP)
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                onUndo()
+            },
+            enabled = canUndo,
+            modifier = Modifier
+                .defaultMinSize(
+                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                )
+                .testTag(undoTestTag),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.Undo,
+                contentDescription = stringResource(R.string.shell_undo_action),
+            )
+        }
+        IconButton(
+            onClick = {
+                performHaptic(HapticEffect.CHIP_TAP)
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                onRedo()
+            },
+            enabled = canRedo,
+            modifier = Modifier
+                .defaultMinSize(
+                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                )
+                .testTag(redoTestTag),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.Redo,
+                contentDescription = stringResource(R.string.shell_redo_action),
+            )
+        }
     }
 }
 

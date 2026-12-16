@@ -5388,11 +5388,19 @@ class ViewerHost(
     fun lovenseResume() = resumeLovense()
 
     // ---- Black Dragon–Inspired Avatar Poser Studio (delegated to ViewerHostAvatarPoserController) ----
+    val canUndoAvatarPose: StateFlow<Boolean>
+        get() = avatarPoserController.canUndo
+
+    val canRedoAvatarPose: StateFlow<Boolean>
+        get() = avatarPoserController.canRedo
+
     fun setAvatarPoserEnabled(enabled: Boolean) = avatarPoserController.setAvatarPoserEnabled(enabled)
 
     fun setAvatarPoserMirror(mirror: Boolean) = avatarPoserController.setAvatarPoserMirror(mirror)
 
     fun setAvatarPoseBone(boneName: String, rotation: BoneRotationDeg) = avatarPoserController.setAvatarPoseBone(boneName, rotation)
+
+    fun commitAvatarPoseEdit() = avatarPoserController.commitAvatarPoseEdit()
 
     fun resetAvatarPoseBone(boneName: String) = avatarPoserController.resetAvatarPoseBone(boneName)
 
@@ -5401,6 +5409,10 @@ class ViewerHost(
     fun resetAvatarPose() = avatarPoserController.resetAvatarPose()
 
     fun restoreAvatarPose(state: AvatarPoseState) = avatarPoserController.restoreAvatarPose(state)
+
+    fun undoAvatarPose(): Boolean = avatarPoserController.undoAvatarPose()
+
+    fun redoAvatarPose(): Boolean = avatarPoserController.redoAvatarPose()
 
     fun saveCurrentPosePreset(name: String) = avatarPoserController.saveCurrentPosePreset(name)
 

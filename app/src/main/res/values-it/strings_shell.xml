@@ -238,6 +238,7 @@
     <string name="service_title_disconnecting">%1$s · Disconnessione</string>
     <string name="service_title_reconnecting">%1$s · Riconnessione</string>
     <string name="service_title_reconnecting_grid">%1$s · Riconnessione (%2$s)</string>
+    <string name="shell_apply_action">Applica</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="one">Risoluzione di %1$d nome oggetto…</item>
         <item quantity="many">Risoluzione di %1$d nomi oggetti…</item>
@@ -296,6 +297,7 @@
     <string name="shell_bug_report_total_scanned_healthy_flagged">Totale scansionati: %1$s   ·   Sani: %2$s   ·   Segnalati: %3$s</string>
     <string name="shell_bug_report_viewer">Viewer: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Cosa stavi facendo? (facoltativo)</string>
+    <string name="shell_cancel_action">Annulla</string>
     <string name="shell_classic_app_file_view_world_help">File  Vista  Mondo  Aiuto</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
@@ -521,6 +523,7 @@
     <string name="shell_notification_center_this_link_will_open_in">Questo collegamento si aprirà nel browser del dispositivo fuori da Linkpoint. Verifica l\'host prima di continuare.</string>
     <string name="shell_reconnecting_action_unavailable">Riconnessione al simulatore. Attendi il completamento della connessione.</string>
     <string name="shell_reconnecting_simulator_notice">Riconnessione al simulatore. Le azioni del simulatore sono in pausa fino alla connessione.</string>
+    <string name="shell_redo_action">Ripeti</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menu account (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Un collegamento esterno ha richiesto un teletrasporto in-world verso questa regione e coordinate. Conferma per teletrasportarti ora.</string>
@@ -572,6 +575,15 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voce (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controlli vocali</string>
+    <string name="shell_slider_decrease_cd">Diminuisci %1$s</string>
+    <string name="shell_slider_increase_cd">Aumenta %1$s</string>
+    <string name="shell_slider_numeric_dialog_label">Valore</string>
+    <string name="shell_slider_numeric_dialog_range">Intervallo valido: da %1$s a %2$s</string>
+    <string name="shell_slider_numeric_dialog_title">Imposta %1$s</string>
+    <string name="shell_slider_numeric_error_invalid">Inserisci un numero valido</string>
+    <string name="shell_slider_numeric_error_range">Il valore deve essere compreso tra %1$s e %2$s</string>
+    <string name="shell_slider_reset_default_action">Ripristina %1$s al valore predefinito</string>
+    <string name="shell_slider_value_pill_cd">Modifica valore di %1$s, attualmente %2$s</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d non letto</item>
         <item quantity="many">%1$d non letti</item>

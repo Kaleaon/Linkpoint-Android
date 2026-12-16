@@ -166,6 +166,10 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Остановить анимации, отозвать права скриптов и освободить управление</string>
     <string name="world_avatar_health_stop_revoke_title">Остановить анимации и отозвать права</string>
     <string name="world_avatar_health_title">Здоровье аватара</string>
+    <string name="world_build_axis_decrease_cd">Уменьшить %1$s на %2$s</string>
+    <string name="world_build_axis_increase_cd">Увеличить %1$s на %2$s</string>
+    <string name="world_build_axis_step_group_cd">Размер шага</string>
+    <string name="world_build_redo_applied">Правка объекта повторена</string>
     <string name="world_build_studio_add_item">Добавить предмет</string>
     <string name="world_build_studio_add_item_empty">Нет подходящих загруженных предметов. Откройте папки в Инвентаре, чтобы загрузить их.</string>
     <string name="world_build_studio_add_item_search">Фильтр загруженных предметов инвентаря</string>
@@ -293,6 +297,7 @@
     <string name="world_build_studio_tab_texture">Текстура</string>
     <string name="world_build_studio_texture_uuid">UUID текстуры</string>
     <string name="world_build_studio_update_name_description">Обновить имя и описание</string>
+    <string name="world_build_undo_applied">Последняя правка объекта отменена</string>
     <string name="world_cam_pitch_down_cd">Наклонить камеру вниз</string>
     <string name="world_cam_pitch_up_cd">Наклонить камеру вверх</string>
     <string name="world_cam_section_adjust">Зум и наклон</string>

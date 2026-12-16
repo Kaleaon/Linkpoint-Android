@@ -238,6 +238,7 @@
     <string name="service_title_disconnecting">%1$s · Desconectando</string>
     <string name="service_title_reconnecting">%1$s · Reconectando</string>
     <string name="service_title_reconnecting_grid">%1$s · Reconectando (%2$s)</string>
+    <string name="shell_apply_action">Aplicar</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="one">Resolver el nombre de objeto %1$d…</item>
         <item quantity="many">Resolver los nombres de objetos %1$d…</item>
@@ -296,6 +297,7 @@
     <string name="shell_bug_report_total_scanned_healthy_flagged">Escaneo total: %1$s · Salud: %2$s · Flandes: %3$s</string>
     <string name="shell_bug_report_viewer">Visor: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">¿Qué estabas haciendo?</string>
+    <string name="shell_cancel_action">Cancelar</string>
     <string name="shell_classic_app_file_view_world_help">File View World Ayuda</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
@@ -521,6 +523,7 @@
     <string name="shell_notification_center_this_link_will_open_in">Este enlace se abrirá en el navegador de dispositivo fuera de Linkpoint. Verifique el host antes de continuar.</string>
     <string name="shell_reconnecting_action_unavailable">Reconectarse al simulador. Por favor, espere hasta que esté conectado.</string>
     <string name="shell_reconnecting_simulator_notice">Reconectarse al simulador. Las acciones del simulador pausan hasta que se conectan.</string>
+    <string name="shell_redo_action">Rehacer</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menú de cuenta (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Un enlace externo solicitó un teletransporte en el mundo a esta región y coordenadas.</string>
@@ -572,6 +575,15 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voz (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controles de voz</string>
+    <string name="shell_slider_decrease_cd">Disminuir %1$s</string>
+    <string name="shell_slider_increase_cd">Aumentar %1$s</string>
+    <string name="shell_slider_numeric_dialog_label">Valor</string>
+    <string name="shell_slider_numeric_dialog_range">Rango válido: de %1$s a %2$s</string>
+    <string name="shell_slider_numeric_dialog_title">Establecer %1$s</string>
+    <string name="shell_slider_numeric_error_invalid">Introduce un número válido</string>
+    <string name="shell_slider_numeric_error_range">El valor debe estar entre %1$s y %2$s</string>
+    <string name="shell_slider_reset_default_action">Restablecer %1$s al valor predeterminado</string>
+    <string name="shell_slider_value_pill_cd">Editar valor de %1$s, actualmente %2$s</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d sin leer</item>
         <item quantity="many">%1$d sin leer</item>

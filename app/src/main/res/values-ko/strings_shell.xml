@@ -230,6 +230,7 @@
     <string name="service_title_disconnecting">%1$s · 연결 해제 중</string>
     <string name="service_title_reconnecting">%1$s · 다시 연결 중</string>
     <string name="service_title_reconnecting_grid">%1$s · 다시 연결 중 (%2$s)</string>
+    <string name="shell_apply_action">적용</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">%1$d 객체 이름을 해결 …</item>
     </plurals>
@@ -284,6 +285,7 @@
     <string name="shell_bug_report_total_scanned_healthy_flagged">검사되는 합계: %1$s · 건강한: %2$s · 조각: %3$s</string>
     <string name="shell_bug_report_viewer">구경꾼: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">무엇을 하고 계신가요? (선택 사항)</string>
+    <string name="shell_cancel_action">취소</string>
     <string name="shell_classic_app_file_view_world_help">파일 보기 World Help</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // 윈도우</string>
@@ -507,6 +509,7 @@
     <string name="shell_notification_center_this_link_will_open_in">이 링크는 Linkpoint 이외의 장치 브라우저에서 열립니다. 계속하기 전에 호스트를 검증합니다.</string>
     <string name="shell_reconnecting_action_unavailable">시뮬레이터에 연결. 연결 될 때까지 기다립니다.</string>
     <string name="shell_reconnecting_simulator_notice">시뮬레이터에 연결. 연결될 때까지 시뮬레이터 활동 일시 중지.</string>
+    <string name="shell_redo_action">다시 실행</string>
     <string name="shell_root_47_ok">47-OK ·</string>
     <string name="shell_root_account_menu">계정 메뉴 (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">외부 링크는이 지역 및 좌표에 대한 인 월드 텔레포트를 요청했습니다. 지금 텔레포트로 확인하십시오.</string>
@@ -556,6 +559,15 @@
     <string name="shell_root_uid">모델 번호: %1$s</string>
     <string name="shell_root_voice_menu_item">음성 (%1$s)</string>
     <string name="shell_root_voice_status_cd">음성제어</string>
+    <string name="shell_slider_decrease_cd">%1$s 감소</string>
+    <string name="shell_slider_increase_cd">%1$s 증가</string>
+    <string name="shell_slider_numeric_dialog_label">값</string>
+    <string name="shell_slider_numeric_dialog_range">유효 범위: %1$s ~ %2$s</string>
+    <string name="shell_slider_numeric_dialog_title">%1$s 설정</string>
+    <string name="shell_slider_numeric_error_invalid">올바른 숫자를 입력하세요</string>
+    <string name="shell_slider_numeric_error_range">값은 %1$s에서 %2$s 사이여야 합니다</string>
+    <string name="shell_slider_reset_default_action">%1$s 기본값으로 재설정</string>
+    <string name="shell_slider_value_pill_cd">%1$s 값 편집, 현재 %2$s</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 읽음</item>
     </plurals>

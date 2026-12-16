@@ -238,6 +238,7 @@
     <string name="service_title_disconnecting">%1$s · Déconnexion</string>
     <string name="service_title_reconnecting">%1$s · Reconnexion</string>
     <string name="service_title_reconnecting_grid">%1$s · Reconnexion (%2$s)</string>
+    <string name="shell_apply_action">Appliquer</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="one">Résolution du nom de l\'objet %1$d…</item>
         <item quantity="many">Résolution des noms d\'objets %1$d…</item>
@@ -296,6 +297,7 @@
     <string name="shell_bug_report_total_scanned_healthy_flagged">Total analysé : %1$s · Santé : %2$s · Flacon : %3$s</string>
     <string name="shell_bug_report_viewer">Affichage: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Que faisiez-vous ?</string>
+    <string name="shell_cancel_action">Annuler</string>
     <string name="shell_classic_app_file_view_world_help">Aide mondiale pour la vue des fichiers</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
@@ -521,6 +523,7 @@
     <string name="shell_notification_center_this_link_will_open_in">Ce lien s\'ouvrira dans votre navigateur de périphérique à l\'extérieur de Linkpoint. Vérifiez l\'hôte avant de continuer.</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecter au simulateur. Veuillez patienter jusqu\'à ce qu\'il soit connecté.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecter au simulateur. Les actions du simulateur s\'arrêtent jusqu\'à ce qu\'elles soient connectées.</string>
+    <string name="shell_redo_action">Rétablir</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menu de compte (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Un lien externe a demandé un téléport dans le monde vers cette région et les coordonnées. Confirmez à téléporter maintenant.</string>
@@ -572,6 +575,15 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voix (%1$s)</string>
     <string name="shell_root_voice_status_cd">Commandes vocales</string>
+    <string name="shell_slider_decrease_cd">Diminuer %1$s</string>
+    <string name="shell_slider_increase_cd">Augmenter %1$s</string>
+    <string name="shell_slider_numeric_dialog_label">Valeur</string>
+    <string name="shell_slider_numeric_dialog_range">Plage valide : %1$s à %2$s</string>
+    <string name="shell_slider_numeric_dialog_title">Définir %1$s</string>
+    <string name="shell_slider_numeric_error_invalid">Saisissez un nombre valide</string>
+    <string name="shell_slider_numeric_error_range">La valeur doit être comprise entre %1$s et %2$s</string>
+    <string name="shell_slider_reset_default_action">Réinitialiser %1$s par défaut</string>
+    <string name="shell_slider_value_pill_cd">Modifier la valeur de %1$s, actuellement %2$s</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d non lus</item>
         <item quantity="many">%1$d non lus</item>

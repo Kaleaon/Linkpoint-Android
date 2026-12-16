@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.EditHistoryStack
 import java.util.UUID
 
 /** Explicit loading lifecycle for a worn wearable fetched from the grid in the Appearance editor. */
@@ -480,4 +481,68 @@ internal fun filterShapeSliders(
         }
     }
     return matched.groupBy { it.category }
+}
+
+/**
+ * Pure-Kotlin undo/redo history coordinator for [BodyShapeEditorState], backed by
+ * [EditHistoryStack]. Coalesces continuous slider drags into a single history step via
+ * [beginSliderEdit] + [commitSliderEdit] while recording discrete actions ([recordDiscreteEdit])
+ * atomically.
+ */
+internal class BodyShapeEditHistory(
+    maxCapacity: Int = EditHistoryStack.DEFAULT_CAPACITY,
+) {
+    private val stack = EditHistoryStack<BodyShapeEditorState>(maxCapacity = maxCapacity)
+    private var pendingSliderBaseline: BodyShapeEditorState? = null
+
+    val canUndo: Boolean
+        get() = stack.canUndo
+
+    val canRedo: Boolean
+        get() = stack.canRedo
+
+    val undoCount: Int
+        get() = stack.undoCount
+
+    val redoCount: Int
+        get() = stack.redoCount
+
+    fun beginSliderEdit(current: BodyShapeEditorState) {
+        if (pendingSliderBaseline == null) {
+            pendingSliderBaseline = current.snapshot()
+        }
+    }
+
+    fun commitSliderEdit(current: BodyShapeEditorState) {
+        val baseline = pendingSliderBaseline ?: return
+        pendingSliderBaseline = null
+        val after = current.snapshot()
+        if (after != baseline) {
+            stack.recordTransition(baseline, after)
+        }
+    }
+
+    fun recordDiscreteEdit(before: BodyShapeEditorState, after: BodyShapeEditorState) {
+        val baseline = pendingSliderBaseline ?: before.snapshot()
+        pendingSliderBaseline = null
+        val afterSnap = after.snapshot()
+        if (afterSnap != baseline) {
+            stack.recordTransition(baseline, afterSnap)
+        }
+    }
+
+    fun undo(): BodyShapeEditorState? {
+        pendingSliderBaseline = null
+        return stack.undo()?.snapshot()
+    }
+
+    fun redo(): BodyShapeEditorState? {
+        pendingSliderBaseline = null
+        return stack.redo()?.snapshot()
+    }
+
+    fun clear() {
+        pendingSliderBaseline = null
+        stack.clear()
+    }
 }

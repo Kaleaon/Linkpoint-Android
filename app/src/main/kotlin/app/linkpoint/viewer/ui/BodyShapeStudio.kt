@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -103,6 +104,8 @@ internal fun BodyShapeStudioContent(
     val isConnected = connState == ConnectionState.CONNECTED
     val isSyncInProgress = syncState.isActive
     val editorState by host.appearanceDraft.state.collectAsState()
+    val canUndoShape by host.appearanceDraft.canUndo.collectAsState()
+    val canRedoShape by host.appearanceDraft.canRedo.collectAsState()
     val categories = remember { VisualParams.SHAPE_CATEGORIES }
     var selectedCategory by rememberSaveable { mutableStateOf(categories.firstOrNull() ?: "Body") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -269,6 +272,22 @@ internal fun BodyShapeStudioContent(
                         title = stringResource(R.string.settings_outfits_appearance_live_shape_morphs),
                         subtitle = stringResource(R.string.settings_outfits_appearance_live_shape_subtitle),
                         headerActions = {
+                            ThemedUndoRedoHeaderActions(
+                                canUndo = canUndoShape && !isSyncInProgress,
+                                canRedo = canRedoShape && !isSyncInProgress,
+                                onUndo = {
+                                    host.appearanceDraft.undo()?.let { restored ->
+                                        applyParamsToScene(restored.params)
+                                    }
+                                },
+                                onRedo = {
+                                    host.appearanceDraft.redo()?.let { restored ->
+                                        applyParamsToScene(restored.params)
+                                    }
+                                },
+                                undoTestTag = "shape_undo_button",
+                                redoTestTag = "shape_redo_button",
+                            )
                             if (onOpenLivePreview != null) {
                                 ThemedHudChip(
                                     label = stringResource(R.string.settings_outfits_appearance_live_3d_preview),
@@ -396,9 +415,15 @@ internal fun BodyShapeStudioContent(
                                 val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal)
                                 applyShapePreviewToScene(host, selfId, nextState.params, editedSpec = spec)
                             },
+                            onValueChangeFinished = { host.appearanceDraft.commitSliderEdit() },
                             valueRange = 0f..1f,
                             unit = SliderValueUnit.PERCENT,
                             enabled = editorState.hydrated,
+                            precisionStep = 0.01f,
+                            defaultValue = spec.defaultNormalized,
+                            allowDirectInput = true,
+                            worldInput = host.worldInput,
+                            testTagPrefix = "shape_slider_${spec.id}",
                             sliderModifier = Modifier.testTag("shape_slider_${spec.id}"),
                         )
                     }
@@ -710,6 +735,8 @@ fun BodyShapeStudioSheet(
     val cs = MaterialTheme.colorScheme
     val selfId = host.session.selfId
     val editorState by host.appearanceDraft.state.collectAsState()
+    val canUndoShape by host.appearanceDraft.canUndo.collectAsState()
+    val canRedoShape by host.appearanceDraft.canRedo.collectAsState()
     val syncState by host.session.appearanceSyncState.collectAsState()
     var localExpanded by rememberSaveable { mutableStateOf(true) }
     val expanded = collapsedOverride?.let { !it } ?: localExpanded
@@ -747,6 +774,22 @@ fun BodyShapeStudioSheet(
         closeContentDescription = stringResource(R.string.settings_outfits_appearance_close_sheet),
         showBody = expanded,
         headerActions = {
+            ThemedUndoRedoHeaderActions(
+                canUndo = canUndoShape && !syncState.isActive,
+                canRedo = canRedoShape && !syncState.isActive,
+                onUndo = {
+                    host.appearanceDraft.undo()?.let { restored ->
+                        applyShapePreviewToScene(host, selfId, restored.params)
+                    }
+                },
+                onRedo = {
+                    host.appearanceDraft.redo()?.let { restored ->
+                        applyShapePreviewToScene(host, selfId, restored.params)
+                    }
+                },
+                undoTestTag = "shape_sheet_undo_button",
+                redoTestTag = "shape_sheet_redo_button",
+            )
             IconButton(
                 onClick = toggleExpanded,
                 modifier = Modifier
