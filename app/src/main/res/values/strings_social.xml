@@ -278,6 +278,10 @@
     <string name="social_info_wear_replace_desc">Replace existing attachment on the default point</string>
     <string name="social_info_you_will_forfeit_your_group">You will forfeit your group role and title unless re-invited.</string>
     <string name="social_outfit_attach_item_title">Attach %1$s</string>
+    <string name="social_people_hub_tab_contacts">Contacts</string>
+    <string name="social_people_hub_tab_friends">Friends</string>
+    <string name="social_people_hub_tab_groups">Groups</string>
+    <string name="social_people_hub_tab_nearby">Nearby</string>
     <string name="social_people_locate_on_map">Locate on Map</string>
     <string name="social_people_look_at">Look At</string>
     <string name="social_people_map_backdrop">Map Backdrop</string>

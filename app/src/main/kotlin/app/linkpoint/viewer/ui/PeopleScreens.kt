@@ -445,11 +445,11 @@ fun AutoPilotStatusBanner(
 }
 
 /** Four unified social sections hosted inside [PeopleHubScreen]. */
-enum class PeopleHubTab(val label: String) {
-    FRIENDS("Friends"),
-    NEARBY("Nearby"),
-    GROUPS("Groups"),
-    CONTACTS("Contacts"),
+enum class PeopleHubTab(@param:androidx.annotation.StringRes val labelRes: Int) {
+    FRIENDS(R.string.social_people_hub_tab_friends),
+    NEARBY(R.string.social_people_hub_tab_nearby),
+    GROUPS(R.string.social_people_hub_tab_groups),
+    CONTACTS(R.string.social_people_hub_tab_contacts),
 }
 
 /**
@@ -480,12 +480,14 @@ fun PeopleHubScreen(host: ViewerHost) {
         onDispose { host.activePeopleHubTab.value = null }
     }
 
-    val hubEntries = remember {
+    val localizedLabels = PeopleHubTab.entries.map { stringResource(it.labelRes) }
+    val hubEntries = remember(localizedLabels) {
         PeopleHubTab.entries.mapIndexed { idx, tab ->
+            val label = localizedLabels[idx]
             SubViewEntry(
                 id = tab.name.lowercase(),
-                label = tab.label,
-                shortLabel = tab.label.uppercase(),
+                label = label,
+                shortLabel = label.uppercase(),
                 code = (idx + 1).toString().padStart(2, '0'),
             )
         }

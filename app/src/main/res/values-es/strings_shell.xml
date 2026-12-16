@@ -132,6 +132,8 @@
     <string name="more_grid_search_label">Búsqueda en cuadrícula</string>
     <string name="more_grid_search_short">Búsqueda de rejas</string>
     <string name="more_grid_search_subtitle">Lugares, personas \" eventos</string>
+    <string name="more_groups_label">Grupos</string>
+    <string name="more_groups_subtitle">Membresías de grupos, roles y avisos</string>
     <string name="more_help_grid_status_label">Ayuda y estado del grid</string>
     <string name="more_help_grid_status_subtitle">Estado en vivo, enlaces de soporte e información del sistema</string>
     <string name="more_inventory_label">Inventario</string>
@@ -572,6 +574,9 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voz (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controles de voz</string>
+    <string name="shell_split_cockpit_pane_search">Buscar</string>
+    <string name="shell_split_cockpit_pane_sound">Sonido</string>
+    <string name="shell_split_cockpit_pane_voice">Voz</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d sin leer</item>
         <item quantity="many">%1$d sin leer</item>

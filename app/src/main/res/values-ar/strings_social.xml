@@ -322,6 +322,10 @@
     <string name="social_info_wear_replace_desc">يستعاض عن الملحق الحالي بنقطة التقصير</string>
     <string name="social_info_you_will_forfeit_your_group">ستخسرين دوركِ الجماعي و عنوانكِ ما لم تُعاد دعوتكِ</string>
     <string name="social_outfit_attach_item_title">إرفاق %1$s</string>
+    <string name="social_people_hub_tab_contacts">جهات الاتصال</string>
+    <string name="social_people_hub_tab_friends">الأصدقاء</string>
+    <string name="social_people_hub_tab_groups">المجموعات</string>
+    <string name="social_people_hub_tab_nearby">بالقرب</string>
     <string name="social_people_locate_on_map">الموقع على الخريطة</string>
     <string name="social_people_look_at">انظر</string>
     <string name="social_people_map_backdrop">خلفية الخريطة</string>

@@ -289,6 +289,10 @@
     <string name="social_info_wear_replace_desc">Sostituisce l\'allegato esistente sul punto predefinito</string>
     <string name="social_info_you_will_forfeit_your_group">Perderai il tuo ruolo e titolo nel gruppo salvo nuovo invito.</string>
     <string name="social_outfit_attach_item_title">Collega %1$s</string>
+    <string name="social_people_hub_tab_contacts">Contatti</string>
+    <string name="social_people_hub_tab_friends">Amici</string>
+    <string name="social_people_hub_tab_groups">Gruppi</string>
+    <string name="social_people_hub_tab_nearby">Nelle vicinanze</string>
     <string name="social_people_locate_on_map">Trova sulla mappa</string>
     <string name="social_people_look_at">Guarda</string>
     <string name="social_people_map_backdrop">Sfondo mappa</string>

@@ -500,14 +500,16 @@ class ScreenSubViewRegistry(
 
         /**
          * Subset of [CSUB] keys whose active screens read `host.subViews.activeSubViews` and rely
-         * on shell-hosted or split-cockpit-hosted sub-view navigation. Self-managed overlays and
-         * non-shell-hosted keys (`WORLD`, `BUILD`, `PROFILE`, `NOTICES`, `CACHE`) are excluded.
+         * on shell-hosted or split-cockpit-hosted sub-view navigation. Self-managed 3D overlays
+         * (`WORLD`, `BUILD`) are excluded.
          */
         val LIVE_SHELL_SCREENS: Set<String> = linkedSetOf(
             SCREEN_CHAT,
             SCREEN_PEOPLE,
             SCREEN_RADAR,
+            SCREEN_PROFILE,
             SCREEN_GROUPS,
+            SCREEN_NOTICES,
             SCREEN_MAP,
             SCREEN_INVENTORY,
             SCREEN_OUTFITS,
@@ -518,6 +520,7 @@ class ScreenSubViewRegistry(
             SCREEN_SEARCH,
             SCREEN_TELEPORT,
             SCREEN_SETTINGS,
+            SCREEN_CACHE,
             SCREEN_DIAGNOSTICS,
             SCREEN_OFFLINE_GRID,
             SCREEN_GRID_CONSOLE,
@@ -595,11 +598,12 @@ class ScreenSubViewRegistry(
             ),
             SCREEN_PARCEL to listOf(
                 SubViewEntry(id = "general", label = "General", shortLabel = "GEN", code = "01"),
-                SubViewEntry(id = "permissions", label = "Permissions", shortLabel = "PERM", code = "02"),
-                SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJ", code = "03"),
-                SubViewEntry(id = "access", label = "Access", shortLabel = "ACC", code = "04"),
-                SubViewEntry(id = "terraform", label = "Terraform", shortLabel = "LAND", code = "05"),
-                SubViewEntry(id = "estate", label = "Estate", shortLabel = "EST", code = "06"),
+                SubViewEntry(id = "media", label = "Media", shortLabel = "MEDIA", code = "02"),
+                SubViewEntry(id = "permissions", label = "Permissions", shortLabel = "PERM", code = "03"),
+                SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJ", code = "04"),
+                SubViewEntry(id = "access", label = "Access", shortLabel = "ACC", code = "05"),
+                SubViewEntry(id = "terraform", label = "Terraform", shortLabel = "LAND", code = "06"),
+                SubViewEntry(id = "estate", label = "Estate", shortLabel = "EST", code = "07"),
             ),
             SCREEN_TRANSACTIONS to listOf(
                 SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),

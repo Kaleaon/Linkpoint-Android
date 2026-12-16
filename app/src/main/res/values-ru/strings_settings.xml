@@ -599,6 +599,7 @@
     <string name="settings_parcel_admin_confirm_return_selected_message">Возвращает все объекты выбранных жителей или групп на этом участке (выбрано: %1$d) в их инвентари. Это действие нельзя отменить.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Вернуть объекты выбранных владельцев?</string>
     <string name="settings_parcel_admin_description">Описание</string>
+    <string name="settings_parcel_admin_details_section_title">Сведения об участке</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Скрыть расширенный ввод UUID</string>
     <string name="settings_parcel_admin_landing_anywhere">В любом месте</string>
     <string name="settings_parcel_admin_landing_apply">Применить посадку</string>
@@ -615,6 +616,7 @@
     <string name="settings_parcel_admin_not_authorized">У вас нет прав на редактирование этого участка.</string>
     <string name="settings_parcel_admin_object_owners_title">Владельцы объектов</string>
     <string name="settings_parcel_admin_objects_section_title">Объекты участка и автовозврат</string>
+    <string name="settings_parcel_admin_open_shared_media">Открыть общие медиа</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">Группа · Примы: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Примы: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">Владелец: %1$s</string>

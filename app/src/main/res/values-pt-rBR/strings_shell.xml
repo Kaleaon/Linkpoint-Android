@@ -132,6 +132,8 @@
     <string name="more_grid_search_label">Busca na grade.</string>
     <string name="more_grid_search_short">Busca de grades</string>
     <string name="more_grid_search_subtitle">Lugares, pessoas e eventos</string>
+    <string name="more_groups_label">Grupos</string>
+    <string name="more_groups_subtitle">Associações de grupos, funções e avisos</string>
     <string name="more_help_grid_status_label">Ajuda e status do grid</string>
     <string name="more_help_grid_status_subtitle">Status ao vivo, links de suporte e informações do sistema</string>
     <string name="more_inventory_label">Inventário</string>
@@ -572,6 +574,9 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voz (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controles de voz</string>
+    <string name="shell_split_cockpit_pane_search">Pesquisar</string>
+    <string name="shell_split_cockpit_pane_sound">Som</string>
+    <string name="shell_split_cockpit_pane_voice">Voz</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d não lido</item>
         <item quantity="many">%1$d não lido</item>

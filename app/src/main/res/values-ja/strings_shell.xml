@@ -124,6 +124,8 @@
     <string name="more_grid_search_label">グリッド検索</string>
     <string name="more_grid_search_short">グリッド検索</string>
     <string name="more_grid_search_subtitle">開催場所、人、イベント</string>
+    <string name="more_groups_label">グループ</string>
+    <string name="more_groups_subtitle">グループ所属・役割・お知らせ</string>
     <string name="more_help_grid_status_label">ヘルプとグリッド状況</string>
     <string name="more_help_grid_status_subtitle">グリッド稼働状況、サポートリンク、システム情報</string>
     <string name="more_inventory_label">インベントリ</string>
@@ -556,6 +558,9 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">音声(%1$s)</string>
     <string name="shell_root_voice_status_cd">音声制御</string>
+    <string name="shell_split_cockpit_pane_search">検索</string>
+    <string name="shell_split_cockpit_pane_sound">サウンド</string>
+    <string name="shell_split_cockpit_pane_voice">ボイス</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未読</item>
     </plurals>

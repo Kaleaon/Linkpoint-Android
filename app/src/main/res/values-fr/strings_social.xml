@@ -289,6 +289,10 @@
     <string name="social_info_wear_replace_desc">Remplacer la pièce jointe existante sur le point par défaut</string>
     <string name="social_info_you_will_forfeit_your_group">Vous perdrez votre rôle et votre titre de groupe à moins d\'être réinvité.</string>
     <string name="social_outfit_attach_item_title">Joindre %1$s</string>
+    <string name="social_people_hub_tab_contacts">Contacts</string>
+    <string name="social_people_hub_tab_friends">Amis</string>
+    <string name="social_people_hub_tab_groups">Groupes</string>
+    <string name="social_people_hub_tab_nearby">À proximité</string>
     <string name="social_people_locate_on_map">Localiser sur la carte</string>
     <string name="social_people_look_at">Regardez.</string>
     <string name="social_people_map_backdrop">Retour à la carte</string>

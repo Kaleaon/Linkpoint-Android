@@ -578,6 +578,7 @@
     <string name="settings_parcel_admin_confirm_return_selected_message">Returns all objects on this parcel owned by the selected residents or groups (selected: %1$d) back to their inventories. This cannot be undone.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Return Selected Owners\' Objects?</string>
     <string name="settings_parcel_admin_description">Description</string>
+    <string name="settings_parcel_admin_details_section_title">Parcel Details</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Hide advanced UUID entry</string>
     <string name="settings_parcel_admin_landing_anywhere">Anywhere</string>
     <string name="settings_parcel_admin_landing_apply">Apply Landing</string>
@@ -594,6 +595,7 @@
     <string name="settings_parcel_admin_not_authorized">You do not have permission to edit this parcel.</string>
     <string name="settings_parcel_admin_object_owners_title">Object Owners</string>
     <string name="settings_parcel_admin_objects_section_title">Parcel Objects &amp; Auto-Return</string>
+    <string name="settings_parcel_admin_open_shared_media">Open Shared Media</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">Group · Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">Owner: %1$s</string>

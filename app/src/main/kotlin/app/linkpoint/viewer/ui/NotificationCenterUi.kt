@@ -827,7 +827,16 @@ fun NotificationCenterDrawer(
     val liveOffers by host.session.offers.collectAsState()
     val liveDialogs by host.session.dialogs.collectAsState()
     val liveGroupNotices by host.session.groupNotices.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val activeNoticesSubView = subViewSelections[app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_NOTICES]
     var selectedFilter by rememberSaveable { mutableStateOf(NotificationFilterTab.ALL) }
+
+    androidx.compose.runtime.LaunchedEffect(activeNoticesSubView) {
+        when (activeNoticesSubView) {
+            "im" -> selectedFilter = NotificationFilterTab.ACTIONABLE
+            "system" -> selectedFilter = NotificationFilterTab.ALERTS
+        }
+    }
 
     val filtered = remember(notifications, selectedFilter) {
         when (selectedFilter) {

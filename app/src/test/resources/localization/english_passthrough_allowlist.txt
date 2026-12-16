@@ -133,6 +133,7 @@ string:snapshot_preview_destination
 string:social_chat_local
 string:social_chat_messages
 string:social_info_inventory_sort_alpha
+string:social_people_hub_tab_contacts
 string:social_people_message
 string:tab_transactions
 string:world_area_search_avatars

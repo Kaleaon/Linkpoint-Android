@@ -573,6 +573,7 @@
     <string name="settings_parcel_admin_confirm_return_selected_message">Gibt alle Objekte auf dieser Parzelle, die den ausgewählten Einwohnern oder Gruppen gehören (ausgewählt: %1$d), in deren Inventar zurück. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">Objekte der ausgewählten Eigentümer zurückgeben?</string>
     <string name="settings_parcel_admin_description">Beschreibung</string>
+    <string name="settings_parcel_admin_details_section_title">Parzellendetails</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Verstecken Sie den erweiterten UUID-Eintrag</string>
     <string name="settings_parcel_admin_landing_anywhere">Überall</string>
     <string name="settings_parcel_admin_landing_apply">Landepunkt anwenden</string>
@@ -589,6 +590,7 @@
     <string name="settings_parcel_admin_not_authorized">Sie haben keine Berechtigung, dieses Paket zu bearbeiten.</string>
     <string name="settings_parcel_admin_object_owners_title">Objekteigentümer</string>
     <string name="settings_parcel_admin_objects_section_title">Parzellenobjekte &amp; automatische Rückgabe</string>
+    <string name="settings_parcel_admin_open_shared_media">Geteilte Medien öffnen</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">Gruppe · Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">Eigentümer: %1$s</string>

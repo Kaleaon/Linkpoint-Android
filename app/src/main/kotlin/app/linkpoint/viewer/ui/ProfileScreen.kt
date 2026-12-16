@@ -247,23 +247,9 @@ fun ProfileScreen(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedFlowActionRow(horizontalSpacing = 8.dp, verticalSpacing = 6.dp) {
-                    ThemedChip(
-                        selected = activeSubView == "2nd_life",
-                        onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life") },
-                        label = { Text("2nd Life") },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_2nd_life"),
-                    )
-                    ThemedChip(
-                        selected = activeSubView == "picks",
-                        onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "picks") },
-                        label = { Text("Picks") },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_picks"),
-                    )
-                }
                 ThemedButton(
                     onClick = { host.openOwnProfile() },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_open_editor_btn"),

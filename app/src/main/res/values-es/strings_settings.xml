@@ -586,6 +586,7 @@
     <string name="settings_parcel_admin_confirm_return_selected_message">Devuelve todos los objetos en esta parcela propiedad de los residentes o grupos seleccionados (seleccionados: %1$d) a sus inventarios. Esta acción no se puede deshacer.</string>
     <string name="settings_parcel_admin_confirm_return_selected_title">¿Devolver objetos de los propietarios seleccionados?</string>
     <string name="settings_parcel_admin_description">Descripción</string>
+    <string name="settings_parcel_admin_details_section_title">Detalles de la parcela</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Ocultar entrada UUID avanzada</string>
     <string name="settings_parcel_admin_landing_anywhere">En cualquier lugar</string>
     <string name="settings_parcel_admin_landing_apply">Aplicar aterrizaje</string>
@@ -602,6 +603,7 @@
     <string name="settings_parcel_admin_not_authorized">Usted no tiene permiso para editar este paquete.</string>
     <string name="settings_parcel_admin_object_owners_title">Propietarios de objetos</string>
     <string name="settings_parcel_admin_objects_section_title">Objetos de parcela y devolución automática</string>
+    <string name="settings_parcel_admin_open_shared_media">Abrir medios compartidos</string>
     <string name="settings_parcel_admin_owner_group_prim_summary">Grupo · Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_prim_summary">Prims: %1$d</string>
     <string name="settings_parcel_admin_owner_uuid">Propietario: %1$s</string>
