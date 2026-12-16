@@ -582,7 +582,7 @@
     <string name="world_map_offline_water">Hors ligne / Eau</string>
     <string name="world_map_places">Lieux</string>
     <string name="world_map_refresh">Actualiser la carte</string>
-    <string name="world_map_region_128_128_30_or">Région/128/128/30 ou deuxième vie://…</string>
+    <string name="world_map_region_128_128_30_or">Région/128/128/30 ou secondlife://…</string>
     <string name="world_map_same_region_altitude_hint">Altitude actuelle (%1$d m)</string>
     <string name="world_map_searching_regions">Recherche de régions…</string>
     <string name="world_map_set_home">Régler la page</string>

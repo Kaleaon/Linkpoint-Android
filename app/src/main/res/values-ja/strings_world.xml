@@ -200,7 +200,7 @@
     <string name="world_area_search_avatars">アバター</string>
     <string name="world_area_search_freeze_order">凍結注文</string>
     <string name="world_area_search_hover_text">Hover テキスト</string>
-    <string name="world_area_search_lights">ライトライト</string>
+    <string name="world_area_search_lights">ライト</string>
     <string name="world_area_search_no_matching_objects_or_residents">近隣の対象物や居住者をマッチングしない。</string>
     <string name="world_area_search_objects">オブジェクト</string>
     <string name="world_area_search_scripted">スクリプト</string>
@@ -335,7 +335,7 @@
     <string name="world_build_studio_pbr_clear_override">クリアオーバーライド</string>
     <string name="world_build_studio_pbr_double_sided">両面シールド</string>
     <string name="world_build_studio_pbr_emissive_color">放射性色</string>
-    <string name="world_build_studio_pbr_green">グリーングリーン</string>
+    <string name="world_build_studio_pbr_green">グリーン</string>
     <string name="world_build_studio_pbr_loading_base">ベース材料資産をロードする…</string>
     <string name="world_build_studio_pbr_metallic">メタリック</string>
     <string name="world_build_studio_pbr_red">レッド</string>
@@ -554,7 +554,7 @@
     <string name="world_map_mini_bookmark">ブックマーク</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">テレポート ホーム</string>
-    <string name="world_map_mini_north">ノ ン ン ン</string>
+    <string name="world_map_mini_north">北</string>
     <string name="world_map_mini_recenter">最近の投稿</string>
     <plurals name="world_map_mini_status">
         <item quantity="other">ミニマップ・北上・%1$d近くの住民</item>
@@ -564,7 +564,7 @@
     <string name="world_map_offline_water">オフライン/水</string>
     <string name="world_map_places">開催場所</string>
     <string name="world_map_refresh">マップを更新</string>
-    <string name="world_map_region_128_128_30_or">地域/128/128/30 または 2 番目のライフ:…</string>
+    <string name="world_map_region_128_128_30_or">地域/128/128/30 または secondlife://…</string>
     <string name="world_map_same_region_altitude_hint">現在の高度 (%1$d m)</string>
     <string name="world_map_searching_regions">地域検索…</string>
     <string name="world_map_set_home">セットホーム</string>
@@ -680,7 +680,7 @@
     <string name="world_places_no_favorites_chip">ピン お気に入り で 場所</string>
     <string name="world_places_tab_destinations">行き先</string>
     <string name="world_places_tab_favorites">お気に入り</string>
-    <string name="world_places_tab_history">歴史・歴史</string>
+    <string name="world_places_tab_history">履歴</string>
     <string name="world_places_tab_landmarks">ランドマーク</string>
     <string name="world_planet_leave">退出</string>
     <string name="world_planet_leave_confirm_message">%1$s を退出してログイン画面に戻りますか？</string>
@@ -872,7 +872,7 @@
         <item quantity="other">%1$dスロット</item>
     </plurals>
     <string name="world_world_avatars_particles">アバター %1$s人%2$s%3$s%4$s · %5$s%6$s</string>
-    <string name="world_world_cam">カムカムカム</string>
+    <string name="world_world_cam">カメラ</string>
     <string name="world_world_capturing_360_panorama">360°パノラマ撮影</string>
     <string name="world_world_chat_bar_dictate_listening">ローカルチャットを聞き取り中…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">聞き取り中… 空間ボイスを一時ミュート中</string>
@@ -886,7 +886,7 @@
     <string name="world_world_chat_bar_no_nearby_chat_yet">近くのチャットはまだありません。</string>
     <string name="world_world_crouch">クローク</string>
     <string name="world_world_diagnostics_inspect">インスペクト</string>
-    <string name="world_world_down">ダウンダウン</string>
+    <string name="world_world_down">下へ</string>
     <string name="world_world_fly">フライト</string>
     <string name="world_world_holding_steady_display_while_6">6 の cubemap のビューがレンダリングされている間、安定した表示を保持します。…</string>
     <string name="world_world_jump">ジャンプ</string>

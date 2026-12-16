@@ -247,7 +247,7 @@
     <string name="social_info_add_to_outfit_desc">Agrega los wearables y accesorios sin quitar el atuendo actual</string>
     <string name="social_info_all">Todos</string>
     <string name="social_info_assign_to_stand_walk_run">Asignar a Stand, Walk, Run, Fly, Sit, u otra ranura AO</string>
-    <string name="social_info_attach_wear_clothing_body_parts">Reemplaza los apegos actuales de ropa \" con esta carpeta</string>
+    <string name="social_info_attach_wear_clothing_body_parts">Reemplaza la ropa y los accesorios actuales con esta carpeta</string>
     <string name="social_info_attached_badge">Acoplado</string>
     <string name="social_info_by_sender">Por %1$s</string>
     <string name="social_info_cancel">Cancelar</string>
@@ -306,7 +306,7 @@
     <string name="social_info_no_archived_notices_returned_by">No hay avisos archivados devueltos por simulador.</string>
     <string name="social_info_no_group_notices_received_during">No se recibieron avisos de grupo durante este período de sesiones.</string>
     <string name="social_info_no_matching_destination_folders">No hay carpetas de destino iguales.</string>
-    <string name="social_info_open_theme_layout_studio">Open Theme &amp;amp; Layout Studio</string>
+    <string name="social_info_open_theme_layout_studio">Abrir estudio de temas y diseño</string>
     <string name="social_info_permanently_delete_all_folders_and">Eliminar permanentemente todas las carpetas y elementos dentro de la carpeta Trash?</string>
     <string name="social_info_permanently_delete_named">¿Erradicar permanentemente \"%1$s\"? Esto no puede ser deshecho.</string>
     <string name="social_info_play_gesture">Jugar Gesture</string>
@@ -329,7 +329,7 @@
     <string name="social_info_teleport_to_landmark">¿Telepuerto a Landmark?</string>
     <string name="social_info_teleport_to_landmark_2">Teleport a Landmark…</string>
     <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp;gt; Contenido de la copia)</string>
-    <string name="social_info_updates_wearable_layer_outfit">Actualizaciones %1$s capa usable &amp;amp; Actualidad</string>
+    <string name="social_info_updates_wearable_layer_outfit">Actualiza la capa vestible %1$s y el atuendo actual</string>
     <string name="social_info_wear_add_outfit_items">Usar atuendo (reemplazar)</string>
     <string name="social_info_wear_attach">Adjuntar a Punto (Añadir / Reemplazar)…</string>
     <string name="social_info_wear_on_top_of_layers">Use encima de las capas %1$s existentes</string>
@@ -370,14 +370,14 @@
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Away y Busy simulador de activación presencia animaciones y auto-reply a la mayoría de una vez cada 10 minutos por residente.</string>
     <string name="social_presence_and_logs_away_auto_reply">Respuesta automática de ausencia</string>
     <string name="social_presence_and_logs_busy_auto_reply">Auto-reply ocupado</string>
-    <string name="social_presence_and_logs_chat_im_logs">Chat &amp;amp; IM Logs</string>
+    <string name="social_presence_and_logs_chat_im_logs">Registros de chat y MI</string>
     <string name="social_presence_and_logs_clear">Despejado</string>
     <string name="social_presence_and_logs_clear_chat_logs">¿Libros claros?</string>
     <string name="social_presence_and_logs_delete_all_stored_local_chat">Eliminar todas las transcripciones de chat locales almacenadas, IM y grupos para %1$s? Esto no se puede deshacer.</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">Filtro por residente, canal o palabra clave…</string>
     <string name="social_presence_and_logs_open_conversation">Abrir conversación</string>
-    <string name="social_presence_and_logs_presence_auto_response">Presencia \" Auto-Response</string>
-    <string name="social_presence_and_logs_presence_switch_alt">Presencia &amp;amp; Switch Alt</string>
+    <string name="social_presence_and_logs_presence_auto_response">Presencia y respuesta automática</string>
+    <string name="social_presence_and_logs_presence_switch_alt">Presencia y cambiar de alt</string>
     <string name="social_presence_and_logs_search_transcripts">Traducciones de búsqueda</string>
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Inicie sesión con Recuerde chequeado para añadir cuentas aquí para cambiar rápidamente.</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · %2$s líneas almacenadas</string>
@@ -459,7 +459,7 @@
     <string name="social_social_and_rlva_deny">Negación</string>
     <string name="social_social_and_rlva_grant">Conceder</string>
     <string name="social_social_and_rlva_requests">Solicitudes: %1$s</string>
-    <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) está deshabilitado por defecto. Hágalo en Ajustes → Avanzado &amp;amp; Seguridad si utiliza archivos adjuntos compatibles con RLVa.</string>
+    <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">La API RestrainedLove (RLVa) está desactivada por defecto. Actívala en Ajustes → Avanzado y seguridad si utilizas accesorios compatibles con RLVa.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa está activo. Ningún objeto está imponiendo restricciones a su espectador.</string>
     <string name="social_texture_picker_empty">No hay texturas encontradas en carpetas de inventario cargadas.</string>
     <string name="social_texture_picker_load_more">Carga de texturas Carga</string>
