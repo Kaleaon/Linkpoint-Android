@@ -732,8 +732,14 @@
     <string name="settings_panel_expand_cd">Expandir %1$s</string>
     <string name="settings_panel_state_collapsed">Contraído</string>
     <string name="settings_panel_state_expanded">Expandido</string>
+    <string name="settings_parcel_admin_access_pass_apply">Aplicar acceso y pases</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">Configuración de acceso y pases de la parcela aplicada (confirmado por el simulador).</string>
+    <string name="settings_parcel_admin_access_pass_title">Acceso de grupo y pases</string>
     <string name="settings_parcel_admin_add_allowed">Añadir permitido</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Avanzado: introduzca UUID</string>
+    <string name="settings_parcel_admin_allow_group_access">Permitir acceso al grupo</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">Asigna un grupo a esta parcela antes de habilitar el acceso de grupo.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">Permite a los miembros del grupo de la parcela entrar sin restricciones.</string>
     <string name="settings_parcel_admin_allowed">Permitidos (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Aplica un cepillo de terreno Second Life ModifyLand centrado en las coordenadas actuales de tu avatar.</string>
     <string name="settings_parcel_admin_apply_brush_here">Aplicar el cepillo %1$s aquí</string>

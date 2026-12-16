@@ -715,8 +715,14 @@
     <string name="settings_panel_expand_cd">%1$s ausklappen</string>
     <string name="settings_panel_state_collapsed">Eingeklappt</string>
     <string name="settings_panel_state_expanded">Ausgeklappt</string>
+    <string name="settings_parcel_admin_access_pass_apply">Zugang &amp; Pässe anwenden</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">Parzellenzugangs- und Passeinstellungen angewendet (vom Simulator bestätigt).</string>
+    <string name="settings_parcel_admin_access_pass_title">Gruppenzugang &amp; Pässe</string>
     <string name="settings_parcel_admin_add_allowed">Zugelassene Zugabe</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Fortgeschritten: Geben Sie UUID ein</string>
+    <string name="settings_parcel_admin_allow_group_access">Gruppenzugang erlauben</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">Weisen Sie dieser Parzelle zuerst eine Gruppe zu, bevor Sie den Gruppenzugang aktivieren.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">Erlaubt Mitgliedern der Parzellengruppe den uneingeschränkten Zutritt.</string>
     <string name="settings_parcel_admin_allowed">Zulässig (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Wendet eine Second Life ModifyLand-Terrain-Bürste an, die auf den aktuellen Paketkoordinaten Ihres Avatars zentriert ist.</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$s Brush hier anwenden</string>

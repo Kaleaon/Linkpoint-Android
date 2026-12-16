@@ -732,8 +732,14 @@
     <string name="settings_panel_expand_cd">Expandir %1$s</string>
     <string name="settings_panel_state_collapsed">Recolhido</string>
     <string name="settings_panel_state_expanded">Expandido</string>
+    <string name="settings_parcel_admin_access_pass_apply">Aplicar acesso e passes</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">Configurações de acesso e passes do terreno aplicadas (confirmado pelo simulador).</string>
+    <string name="settings_parcel_admin_access_pass_title">Acesso de grupo e passes</string>
     <string name="settings_parcel_admin_add_allowed">Adicionar permitido</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Avançado: digite UUID</string>
+    <string name="settings_parcel_admin_allow_group_access">Permitir acesso ao grupo</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">Atribua um grupo a este terreno antes de ativar o acesso de grupo.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">Permite que membros do grupo do terreno entrem sem restrições.</string>
     <string name="settings_parcel_admin_allowed">Permitido (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Aplica uma escova de terreno Second Life ModifyLand centrada nas coordenadas atuais do seu avatar.</string>
     <string name="settings_parcel_admin_apply_brush_here">Aplique o Pincel %1$s aqui.</string>

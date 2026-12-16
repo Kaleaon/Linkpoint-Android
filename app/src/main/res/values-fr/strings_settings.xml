@@ -732,8 +732,14 @@
     <string name="settings_panel_expand_cd">Développer %1$s</string>
     <string name="settings_panel_state_collapsed">Réduit</string>
     <string name="settings_panel_state_expanded">Développé</string>
+    <string name="settings_parcel_admin_access_pass_apply">Appliquer l\'accès et les laissez-passer</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">Paramètres d\'accès et de laissez-passer appliqués (confirmé par le simulateur).</string>
+    <string name="settings_parcel_admin_access_pass_title">Accès de groupe et laissez-passer</string>
     <string name="settings_parcel_admin_add_allowed">Ajouter autorisé</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Avancé : entrez UUID</string>
+    <string name="settings_parcel_admin_allow_group_access">Autoriser l\'accès au groupe</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">Assignez un groupe à cette parcelle avant d\'activer l\'accès au groupe.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">Autorise les membres du groupe de la parcelle à entrer sans restriction.</string>
     <string name="settings_parcel_admin_allowed">Autorisé (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Applique une brosse de terrain Second Life Modifly centrée sur les coordonnées actuelles de votre avatar.</string>
     <string name="settings_parcel_admin_apply_brush_here">Appliquer la brosse %1$s ici</string>

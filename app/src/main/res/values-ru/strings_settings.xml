@@ -749,8 +749,14 @@
     <string name="settings_panel_expand_cd">Развернуть «%1$s»</string>
     <string name="settings_panel_state_collapsed">Свёрнуто</string>
     <string name="settings_panel_state_expanded">Развёрнуто</string>
+    <string name="settings_parcel_admin_access_pass_apply">Применить доступ и пропуска</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">Настройки доступа и пропусков участка применены (подтверждено симулятором).</string>
+    <string name="settings_parcel_admin_access_pass_title">Групповой доступ и пропуска</string>
     <string name="settings_parcel_admin_add_allowed">Добавить в разрешённые</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Дополнительно: ввести UUID</string>
+    <string name="settings_parcel_admin_allow_group_access">Разрешить доступ группе</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">Назначьте группу этому участку перед включением группового доступа.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">Разрешает участникам группы участка вход без ограничений.</string>
     <string name="settings_parcel_admin_allowed">Разрешённые (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Применяет кисть ландшафта Second Life ModifyLand в текущих координатах вашего аватара.</string>
     <string name="settings_parcel_admin_apply_brush_here">Применить кисть «%1$s» здесь</string>

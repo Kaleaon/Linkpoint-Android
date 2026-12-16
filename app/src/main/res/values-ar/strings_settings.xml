@@ -783,8 +783,14 @@
     <string name="settings_panel_expand_cd">توسيع %1$s</string>
     <string name="settings_panel_state_collapsed">مطوي</string>
     <string name="settings_panel_state_expanded">موسع</string>
+    <string name="settings_parcel_admin_access_pass_apply">تطبيق الوصول والتصاريح</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">تم تطبيق إعدادات وصول القطعة والتصاريح (تم التأكيد من المحاكي).</string>
+    <string name="settings_parcel_admin_access_pass_title">وصول المجموعة والتصاريح</string>
     <string name="settings_parcel_admin_add_allowed">مضافا إليه</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">متقدم: أدخل UUID</string>
+    <string name="settings_parcel_admin_allow_group_access">السماح بوصول المجموعة</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">عيّن مجموعة لهذه القطعة قبل تفعيل وصول المجموعة.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">السماح لأعضاء مجموعة القطعة بالدخول دون قيود.</string>
     <string name="settings_parcel_admin_allowed">المسموح لهم (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">يَبْدو a ثانية الحياةِ مُحَوّلَ الأرضِ فرشّطَ على إحداثياتِ أباتارِكَ الحاليةِ.</string>
     <string name="settings_parcel_admin_apply_brush_here">تطبيق فرشاة %1$s هنا</string>

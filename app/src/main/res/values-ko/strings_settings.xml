@@ -698,8 +698,14 @@
     <string name="settings_panel_expand_cd">%1$s 펼치기</string>
     <string name="settings_panel_state_collapsed">접힘</string>
     <string name="settings_panel_state_expanded">펼쳐짐</string>
+    <string name="settings_parcel_admin_access_pass_apply">접근 및 패스 적용</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">구획 접근 및 패스 설정이 적용되었습니다(시뮬레이터 확인됨).</string>
+    <string name="settings_parcel_admin_access_pass_title">그룹 접근 및 패스</string>
     <string name="settings_parcel_admin_add_allowed">자주 묻는 질문</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">진보된: UUID를 입력하십시오</string>
+    <string name="settings_parcel_admin_allow_group_access">그룹 접근 허용</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">그룹 접근을 활성화하기 전에 이 구획에 그룹을 지정하세요.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">구획의 그룹 구성원이 제한 없이 입장할 수 있도록 허용합니다.</string>
     <string name="settings_parcel_admin_allowed">허용 (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">아바타의 현재 구획 좌표를 중심으로 Second Life ModifyLand 지형 브러시를 적용합니다.</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$s 브러시를 적용하십시오.</string>
