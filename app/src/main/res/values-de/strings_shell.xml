@@ -538,6 +538,7 @@
     <string name="shell_login_tab_sign_in">Anmelden</string>
     <string name="shell_login_tab_splash_destinations">Startbild &amp; Ziele</string>
     <string name="shell_login_unlock_saved_password">Gespeichertes Passwort entsperren</string>
+    <string name="shell_login_use_saved_login">Gespeicherte Anmeldung verwenden</string>
     <string name="shell_login_verify_and_log_in">Bestätigen &amp; anmelden</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // LINKPOINT-DECK</string>
     <string name="shell_login_world_display_name">Anzeigename</string>

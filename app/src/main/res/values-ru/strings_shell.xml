@@ -554,6 +554,7 @@
     <string name="shell_login_tab_sign_in">Вход</string>
     <string name="shell_login_tab_splash_destinations">Заставка и места</string>
     <string name="shell_login_unlock_saved_password">Разблокировать сохранённый пароль</string>
+    <string name="shell_login_use_saved_login">Использовать сохранённый вход</string>
     <string name="shell_login_verify_and_log_in">Подтвердить и войти</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // ДЕКА LINKPOINT</string>
     <string name="shell_login_world_display_name">Отображаемое имя</string>

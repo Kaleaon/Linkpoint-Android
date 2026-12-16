@@ -546,6 +546,7 @@
     <string name="shell_login_tab_sign_in">Entrar</string>
     <string name="shell_login_tab_splash_destinations">Capa e destinos</string>
     <string name="shell_login_unlock_saved_password">Desbloquear senha salva</string>
+    <string name="shell_login_use_saved_login">Usar login salvo</string>
     <string name="shell_login_verify_and_log_in">Verificar e entrar</string>
     <string name="shell_login_winamp_linkpoint_deck">WINAMP // DECK LINKPOINT</string>
     <string name="shell_login_world_display_name">Nome de exibição</string>

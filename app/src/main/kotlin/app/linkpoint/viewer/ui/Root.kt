@@ -127,6 +127,7 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -177,6 +178,20 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun LinkpointApp(host: ViewerHost) {
+    val hostActivity = LocalContext.current.findActivity()
+    LaunchedEffect(host, hostActivity) {
+        val activeActivity = hostActivity ?: return@LaunchedEffect
+        host.pendingCredentialSave.collect { pending ->
+            if (pending != null) {
+                host.consumePendingCredentialSave(pending.id)
+                val _ = host.credentialGateway.savePasswordCredential(
+                    activity = activeActivity,
+                    id = pending.id,
+                    password = pending.password,
+                )
+            }
+        }
+    }
     val paletteKey by host.palette.collectAsState()
     val layoutKey by host.layout.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
