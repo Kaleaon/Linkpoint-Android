@@ -369,6 +369,11 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec(Prefs.KEY_OUTFIT_PINNED_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("avatar_hover_z_", SettingsCategory.SOCIAL_AO, PrefValueType.FLOAT),
         PrefixPrefKeySpec(Prefs.KEY_NOTIFY_TONE_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(
+            Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX,
+            SettingsCategory.ADVANCED_STORAGE,
+            PrefValueType.STRING,
+        ),
     )
 
     private val exactByKey: Map<String, ExactPrefKeySpec> = EXACT_KEYS.associateBy { it.key }

@@ -191,6 +191,8 @@ import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.LindenLedgerStore
+import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.PersistedGroupSilence
@@ -1562,6 +1564,14 @@ class ViewerHost(
     val chatLogStore = ChatLogStore(
         rootDir = File(app.filesDir, "chat_logs"),
         maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes,
+    )
+    val lindenLedgerStore = LindenLedgerStore(
+        rootDir = File(app.filesDir, "linden_ledger"),
+    )
+    val lindenLedger = LindenLedgerController(
+        store = lindenLedgerStore,
+        prefs = prefs,
+        scope = scope,
     )
     val outfitLookbookStore = OutfitLookbookStore(
         rootDir = File(app.filesDir, "outfit_lookbook"),
@@ -3073,6 +3083,7 @@ class ViewerHost(
                     val legacyAccount = legacyActiveAccountKey()
                     chatDrafts.bindAccount(accountKey)
                     dismissedImThreads.bindAccount(accountKey)
+                    lindenLedger.bindAccount(accountKey)
                     pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                     aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                     assetBlacklistStore.loadPermanent(
@@ -3427,6 +3438,12 @@ class ViewerHost(
             }
         }
         // Persist group chat transcripts into the same per-account app-private log store.
+        lindenLedger.bindAccount(activeAccountKey())
+        scope.launch {
+            session.paymentNotices.collect { notices ->
+                lindenLedger.onSessionNoticesChanged(activeAccountKey(), notices)
+            }
+        }
         scope.launch(Dispatchers.IO) {
             val lastRecordedGroupIds = HashMap<UUID, Long>()
             session.groupChat.collect { byGroup ->
@@ -7475,6 +7492,7 @@ class ViewerHost(
                 val _ = outfitLookbookStore.clearGrid(removedCacheKey)
                 refreshOutfitLookbookState()
                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
+                lindenLedger.clearGrid(removedCacheKey)
                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                 cacheOverview.value = caches.overview()
             }
@@ -8397,6 +8415,14 @@ class ViewerHost(
         chatHydrationJob = null
         chatLogStore.clear(activeAccountKey(), legacyActiveAccountKey())
         session.clearHistoricalChat()
+    }
+
+    fun updateLindenSpendGuardrails(config: LindenSpendGuardrailConfig) {
+        lindenLedger.updateSpendGuardrails(activeAccountKey(), config)
+    }
+
+    suspend fun clearLindenLedger() {
+        lindenLedger.clearHistory(activeAccountKey())
     }
 
     // ---- Built-In Client-Side Animation Overrider (AO) -----------------------------------------

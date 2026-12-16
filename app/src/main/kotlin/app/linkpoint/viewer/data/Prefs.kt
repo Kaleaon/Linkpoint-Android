@@ -540,6 +540,27 @@ class Prefs(
         get() = sp.getBoolean(KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, false)
         set(v) = sp.edit { putBoolean(KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, v) }
 
+    /** Loads per-account L$ spend guardrail configuration for [accountKey]. */
+    fun loadLindenSpendGuardrails(accountKey: String): LindenSpendGuardrailConfig {
+        val clean = accountKey.trim()
+        if (clean.isEmpty()) return LindenSpendGuardrailConfig()
+        return LindenSpendGuardrailConfig.fromJson(
+            sp.getString("$KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX$clean", null),
+        )
+    }
+
+    /** Persists per-account L$ spend guardrail configuration for [accountKey]. */
+    fun saveLindenSpendGuardrails(
+        accountKey: String,
+        config: LindenSpendGuardrailConfig,
+    ) {
+        val clean = accountKey.trim()
+        if (clean.isEmpty()) return
+        sp.edit {
+            putString("$KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX$clean", config.clamped().toJson())
+        }
+    }
+
     companion object {
         private const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
@@ -568,6 +589,7 @@ class Prefs(
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
+        const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
         const val KEY_AUTOMATION_CUSTOM_ROUTINES = "automation_custom_routines_v1"
         const val KEY_AUTOMATION_RULES = "automation_rules_v1"
         internal const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
