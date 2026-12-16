@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.os.Handler
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
 import java.lang.ref.WeakReference
@@ -145,6 +146,30 @@ internal class RenderThreadTrimDispatcher(
  */
 interface RenderMemoryTrimmable {
     fun trimMemory(tier: MemoryTrimTier)
+
+    /**
+     * Apply a runtime [DeviceTier] reclassification on the owning render thread without
+     * recreating the active surface.
+     */
+    fun applyDeviceTier(tier: DeviceTier) {}
+}
+
+/**
+ * Thread-safe coalescing signal for runtime [DeviceTier] reclassifications arriving from
+ * background GPU probes so renderers update pacing, resolution, dithering, and reflection
+ * targets safely on their owning render or GL thread.
+ */
+internal class PendingDeviceTierSignal {
+    private val pending = AtomicReference<DeviceTier?>(null)
+
+    fun request(tier: DeviceTier) {
+        pending.set(tier)
+    }
+
+    /** Atomically consumes and clears the pending tier update, or returns `null` if none is pending. */
+    fun consume(): DeviceTier? = pending.getAndSet(null)
+
+    val isPending: Boolean get() = pending.get() != null
 }
 
 /**
@@ -265,6 +290,12 @@ internal class ActiveRenderEngineRegistry {
         if (!flushTextures && !flushGeometry) return false
         val engine = current() as? WorldRenderEngine ?: return false
         engine.invalidateGpuCaches(flushTextures = flushTextures, flushGeometry = flushGeometry)
+        return true
+    }
+
+    fun dispatchDeviceTier(tier: DeviceTier): Boolean {
+        val engine = current() ?: return false
+        engine.applyDeviceTier(tier)
         return true
     }
 }

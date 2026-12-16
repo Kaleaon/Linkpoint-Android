@@ -101,6 +101,7 @@ import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.NativeTextureCompressor
 import app.linkpoint.viewer.world.PendingBudgetSignal
+import app.linkpoint.viewer.world.PendingDeviceTierSignal
 import app.linkpoint.viewer.world.PendingGpuCacheFlushSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderBackendProbe
@@ -259,10 +260,13 @@ class GlesWorldRenderer(
     private val sharedPool: SharedRenderResourcePool = SharedRenderResourcePool(),
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
     private val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
-    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
+    @Volatile
+    private var deviceTier: DeviceTier = deviceTier
+
     override val backend: RenderEngineBackend = RenderEngineBackend.OPENGL_ES
 
     private val glContext = GlesContextManager()
@@ -301,6 +305,7 @@ class GlesWorldRenderer(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingTrim = PendingTrimSignal()
     private val pendingBudget = PendingBudgetSignal()
+    private val pendingDeviceTier = PendingDeviceTierSignal()
     private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     private val trimDispatcher = RenderThreadTrimDispatcher(
         pendingTrim = pendingTrim,
@@ -791,6 +796,25 @@ class GlesWorldRenderer(
         onDiagnosticPickProvider = { onDiagnosticPick },
     )
 
+    override fun applyDeviceTier(tier: DeviceTier) {
+        if (destroyed) return
+        pendingDeviceTier.request(tier)
+    }
+
+    private fun drainPendingDeviceTier() {
+        val nextTier = pendingDeviceTier.consume() ?: return
+        if (nextTier == deviceTier) return
+        deviceTier = nextTier
+        val _ = framePacing.updateDeviceTier(nextTier)
+        renderScaleDirty = true
+        vsyncDirty = true
+        forceSync = true
+        if (nextTier == DeviceTier.CONSTRAINED && nativeSurfaceWidth <= 0 && viewportWidth > 0 && viewportHeight > 0) {
+            nativeSurfaceWidth = viewportWidth
+            nativeSurfaceHeight = viewportHeight
+        }
+    }
+
     override fun setVramBudgetMb(mb: Int) {
         if (destroyed) return
         val profile = MemoryBudgetProfile.forDevice(
@@ -1243,6 +1267,7 @@ class GlesWorldRenderer(
         }
         lastBackgroundWarmupNanos = 0L
 
+        drainPendingDeviceTier()
         syncVSyncAndDisplayInfo()
         applyConstrainedSurfaceScaleIfNeeded(attachedSurface?.holder)
         val decision = currentVSyncDecision

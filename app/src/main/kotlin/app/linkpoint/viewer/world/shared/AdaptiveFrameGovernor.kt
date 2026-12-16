@@ -19,7 +19,7 @@ import app.linkpoint.viewer.world.ThermalPressure
 class AdaptiveFrameGovernor(
     private val stepDownThresholdFrames: Int = DEFAULT_STEP_DOWN_FRAMES,
     private val stepUpThresholdFrames: Int = DEFAULT_STEP_UP_FRAMES,
-    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) {
     enum class BudgetTier(val level: Int, val label: String) {
         FULL(0, "Full"),
@@ -76,11 +76,15 @@ class AdaptiveFrameGovernor(
         )
     }
 
-    private val initialTier: BudgetTier = if (deviceTier == DeviceTier.CONSTRAINED) {
-        BudgetTier.BALANCED
-    } else {
-        BudgetTier.FULL
-    }
+    @Volatile
+    private var deviceTier: DeviceTier = deviceTier
+
+    private val initialTier: BudgetTier
+        get() = if (deviceTier == DeviceTier.CONSTRAINED) {
+            BudgetTier.BALANCED
+        } else {
+            BudgetTier.FULL
+        }
 
     private var currentTier: BudgetTier = initialTier
     private var emaFrameMs: Float = 16.0f
@@ -89,6 +93,21 @@ class AdaptiveFrameGovernor(
 
     @Volatile var currentSnapshot: BudgetSnapshot = snapshotFor(initialTier, 16.0f, 16.67f)
         private set
+
+    /**
+     * Apply a runtime [DeviceTier] change in place, immediately clamping `FULL` down to
+     * `BALANCED` when downgraded to [DeviceTier.CONSTRAINED] and refreshing [currentSnapshot].
+     */
+    fun updateDeviceTier(tier: DeviceTier): BudgetSnapshot {
+        deviceTier = tier
+        if (tier == DeviceTier.CONSTRAINED && currentTier == BudgetTier.FULL) {
+            currentTier = BudgetTier.BALANCED
+            healthyFrames = 0
+        }
+        val snap = snapshotFor(currentTier, emaFrameMs, currentSnapshot.targetFrameTimeMs)
+        currentSnapshot = snap
+        return snap
+    }
 
     fun reset() {
         currentTier = initialTier

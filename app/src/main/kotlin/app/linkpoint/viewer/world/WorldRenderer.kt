@@ -466,10 +466,13 @@ class WorldRenderer(
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
     private val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
-    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
+
+    @Volatile
+    private var deviceTier: DeviceTier = deviceTier
 
     override val backend: RenderEngineBackend = RenderEngineBackend.FILAMENT
 
@@ -680,6 +683,7 @@ class WorldRenderer(
     private var lastLightRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
     private val pendingBudget = PendingBudgetSignal()
+    private val pendingDeviceTier = PendingDeviceTierSignal()
     private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     private val trimDispatcher = RenderThreadTrimDispatcher(
         pendingTrim = pendingTrim,
@@ -1041,6 +1045,45 @@ class WorldRenderer(
     override fun resetRenderDebugFilter(preserveMouselookPref: Boolean) {
         val mouselookPref = if (preserveMouselookPref) renderDebugFilter.hideSelfInMouselook else true
         renderDebugFilter = RenderDebugFilter(hideSelfInMouselook = mouselookPref)
+    }
+
+    override fun applyDeviceTier(tier: DeviceTier) {
+        if (destroyed) return
+        pendingDeviceTier.request(tier)
+    }
+
+    private fun drainPendingDeviceTier() {
+        val nextTier = pendingDeviceTier.consume() ?: return
+        if (nextTier == deviceTier) return
+        deviceTier = nextTier
+        val _ = framePacing.updateDeviceTier(nextTier)
+        dynamicResDirty = true
+        vsyncDirty = true
+        qualityPostDirty = true
+        forceSync = true
+        val powerPolicy = currentPowerLoadPolicy()
+        if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(dynamicSkyIbl, nextTier, powerPolicy)) {
+            if (activeLocalProbeTexture != null) {
+                activeLocalProbeTexture = null
+                if (dynamicSkyIbl && ibl.updateReflections(engine, scene, reflections.reflections)) {
+                    stats = stats.copy(iblRebuilds = ibl.rebuilds)
+                }
+            }
+            if (localProbeCapturePass.hasAllocatedTargets) {
+                localProbeCapturePass.releaseTargets()
+            }
+        }
+        if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(shadowDetail, nextTier, powerPolicy)) {
+            materials.bindPlanarMirrorMap(null, null)
+            planarMirrorWasActive = false
+            planarMirrorLastLocalId = null
+            planarMirrorFramesSinceRedraw = 0
+            if (planarMirrorPass.isReady) {
+                planarMirrorPass.releaseTarget()
+                planarMirrorTargetValid = false
+                planarMirrorLastMatrix = null
+            }
+        }
     }
 
     /** Configure GPU texture VRAM cap and unified renderer cache budgets in megabytes. */
@@ -1961,6 +2004,7 @@ class WorldRenderer(
             framePacing.resetPresentedTimestamp()
             return
         }
+        drainPendingDeviceTier()
         syncVSyncAndDisplayInfo()
         val decision = currentVSyncDecision
         val capturingCubemap = cubemapPoseOverride != null

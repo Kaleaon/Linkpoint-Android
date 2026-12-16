@@ -68,7 +68,10 @@ class AndroidSoundBackend private constructor(
     maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
     private val maxStagedBytes: Long = DEFAULT_MAX_STAGED_BYTES,
 ) : SoundBackend {
-    private val maxPcmCacheBytesLimit: Long = maxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES)
+    @Volatile
+    private var maxPcmCacheBytesLimit: Long = maxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES)
+
+    internal val maxPcmCacheBytes: Long get() = maxPcmCacheBytesLimit
 
     internal interface PoolHandle {
         fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit)
@@ -775,6 +778,28 @@ class AndroidSoundBackend private constructor(
             if (id in busy) continue
             pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
             it.remove()
+        }
+    }
+
+    /**
+     * Update the decoded PCM cache ceiling in bytes and immediately evict least-recently-used idle
+     * buffers over the new limit without interrupting active channels or in-flight decodes.
+     */
+    fun updateCacheLimits(maxPcmCacheBytes: Long) {
+        val clamped = maxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES)
+        synchronized(lock) {
+            maxPcmCacheBytesLimit = clamped
+            if (released || pcmCache.isEmpty() || pcmCacheBytes <= clamped) return
+            val busy = HashSet<UUID>(channels.size + decodingPcm.size)
+            for (c in channels.values) busy += c.soundId
+            busy.addAll(decodingPcm)
+            val it = pcmCache.entries.iterator()
+            while (pcmCacheBytes > clamped && it.hasNext()) {
+                val (id, buf) = it.next()
+                if (id in busy) continue
+                pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
+                it.remove()
+            }
         }
     }
 

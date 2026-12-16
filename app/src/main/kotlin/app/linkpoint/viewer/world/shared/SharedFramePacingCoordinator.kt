@@ -331,6 +331,17 @@ class SharedFramePacingCoordinator(
         return wasSteppedDown
     }
 
+    /**
+     * Propagate a runtime [DeviceTier] change to [frameGovernor] and refresh [currentBudget].
+     * Returns `true` if the active [AdaptiveFrameGovernor.BudgetTier] changed.
+     */
+    fun updateDeviceTier(tier: DeviceTier): Boolean {
+        val previousTier = currentBudget.tier
+        val nextBudget = frameGovernor.updateDeviceTier(tier)
+        currentBudget = nextBudget
+        return nextBudget.tier != previousTier
+    }
+
     private fun effectiveBatterySaver(
         batterySaverEnabled: Boolean,
         telemetry: DisplayPowerTelemetry?,

@@ -437,7 +437,7 @@ class DeviceTierRenderCapsTest {
         assertTrue(worldSrc.contains("WorldRenderOptimization.resolveMainViewPostProcessingEnabled("))
 
         val glesSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        assertTrue(glesSrc.contains("private val deviceTier: DeviceTier = DeviceTier.STANDARD"))
+        assertTrue(glesSrc.contains("private var deviceTier: DeviceTier = deviceTier"))
         assertTrue(glesSrc.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
         assertTrue(glesSrc.contains("thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure"))
         assertTrue(glesSrc.contains("gpuOverloaded = framePacing.isGpuOverloaded"))

@@ -256,8 +256,8 @@ class TextureFetcher(
     val maxConcurrent: Int = DEFAULT_MAX_CONCURRENT,
     private val diskCache: DiskByteCache? = null,
     val maxPreloadConcurrent: Int = DEFAULT_MAX_PRELOAD_CONCURRENT,
-    val maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_CACHE_BYTES,
-    val maxMipCacheBytes: Long = DEFAULT_MAX_MIP_CACHE_BYTES,
+    maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_CACHE_BYTES,
+    maxMipCacheBytes: Long = DEFAULT_MAX_MIP_CACHE_BYTES,
     val maxAvatarConcurrent: Int = DEFAULT_MAX_AVATAR_CONCURRENT,
     private val generateCpuMipChain: Boolean = true,
     blockCompressor: TextureBlockCompressor? = null,
@@ -365,7 +365,70 @@ class TextureFetcher(
         }
     }
 
-    private val maxStagedRawBytesLimit: Long = maxStagedRawBytes.coerceAtLeast(0L)
+    @Volatile
+    var maxDecodedCacheBytes: Long = maxDecodedCacheBytes.coerceAtLeast(0L)
+        private set
+
+    @Volatile
+    var maxMipCacheBytes: Long = maxMipCacheBytes.coerceAtLeast(0L)
+        private set
+
+    @Volatile
+    private var maxStagedRawBytesLimit: Long = maxStagedRawBytes.coerceAtLeast(0L)
+
+    /** Maximum cumulative in-flight raw J2K staging bytes retained in JVM memory. */
+    val maxStagedRawBytes: Long get() = maxStagedRawBytesLimit
+
+    /**
+     * Update decoded full-texture, mip-preview, and raw-staging memory ceilings in place and
+     * immediately evict oldest completed in-memory entries exceeding the lowered caps.
+     */
+    fun updateCacheLimits(
+        maxDecodedCacheBytes: Long = this.maxDecodedCacheBytes,
+        maxMipCacheBytes: Long = this.maxMipCacheBytes,
+        maxStagedRawBytes: Long = this.maxStagedRawBytesLimit,
+    ) {
+        val clampedDecoded = maxDecodedCacheBytes.coerceAtLeast(0L)
+        val clampedMip = maxMipCacheBytes.coerceAtLeast(0L)
+        val clampedStaged = maxStagedRawBytes.coerceAtLeast(0L)
+        maxStagedRawBytesLimit = clampedStaged
+        val evictedFull = ArrayList<UUID>()
+        val evictedMip = ArrayList<UUID>()
+        synchronized(decodedLock) {
+            this.maxDecodedCacheBytes = clampedDecoded
+            this.maxMipCacheBytes = clampedMip
+            if (clampedDecoded > 0L && fullDecodedBytes > clampedDecoded) {
+                val it = fullDecodedLru.entries.iterator()
+                while (fullDecodedBytes > clampedDecoded && it.hasNext()) {
+                    val entry = it.next()
+                    fullDecodedBytes = (fullDecodedBytes - entry.value).coerceAtLeast(0L)
+                    evictedFull += entry.key
+                    it.remove()
+                }
+            }
+            if (clampedMip > 0L && mipDecodedBytes > clampedMip) {
+                val it = mipDecodedLru.entries.iterator()
+                while (mipDecodedBytes > clampedMip && it.hasNext()) {
+                    val entry = it.next()
+                    mipDecodedBytes = (mipDecodedBytes - entry.value).coerceAtLeast(0L)
+                    evictedMip += entry.key
+                    it.remove()
+                }
+            }
+        }
+        for (victim in evictedFull) {
+            val d = fullCache[victim]
+            if (d != null && d.isCompletedSuccess()) {
+                val _ = fullCache.remove(victim, d)
+            }
+        }
+        for (victim in evictedMip) {
+            val m = mipCache[victim]
+            if (m != null && m.isCompletedSuccess()) {
+                val _ = mipCache.remove(victim, m)
+            }
+        }
+    }
 
     @Volatile
     private var compressionProfile: TextureCompressionProfile = initialCompressionProfile
