@@ -86,7 +86,7 @@ internal class ViewerHostSettingsBackupController(
         host.maxTextureDimension.value = prefs.maxTextureDimension
         val prevTexDim = host.textures.maxDimension
         host.textures.updateMaxDimension(prefs.maxTextureDimension)
-        val _ = host.sharedRenderPool.onMaxTextureDimensionChanged(prevTexDim, host.textures.maxDimension)
+        host.reconcileMaxTextureDimensionChange(prevTexDim)
         host.maxAvatarComplexity.value = prefs.maxAvatarComplexity
         host.avatarOverrides.value = prefs.loadAvatarOverrides()
         host.stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
