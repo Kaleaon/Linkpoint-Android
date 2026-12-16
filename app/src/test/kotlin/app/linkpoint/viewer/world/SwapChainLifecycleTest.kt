@@ -352,7 +352,7 @@ class SwapChainLifecycleTest {
         )
         assertTrue(
             "doFrame reports GPU backpressure when beginFrame returns false",
-            doFrameBody.contains("vsyncController.recordFrameHealth(true)"),
+            doFrameBody.contains("framePacing.recordSkippedFrame("),
         )
 
         val destroyStart = src.indexOf("override fun destroy()")
