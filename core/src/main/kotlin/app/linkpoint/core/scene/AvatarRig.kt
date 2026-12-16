@@ -548,15 +548,10 @@ object AvatarRig {
     }
 
     /**
-     * Reset `workspace.localRot` to identity `(0, 0, 0, 1)` for all joints, clear animation
-     * workspace outputs, and write procedural locomotion rotations directly into
-     * `workspace.localRot` without allocating a map or [Quat]s.
+     * Reset `workspace.localRot` to identity `(0, 0, 0, 1)` for all joints and clear animation
+     * workspace outputs without writing procedural locomotion rotations.
      */
-    fun writeProceduralLocalRotationsInto(
-        workspace: AvatarPoseWorkspace,
-        motion: AvatarMotionPose,
-        phaseSeconds: Float,
-    ) {
+    fun resetWorkspaceLocalRotationsToIdentity(workspace: AvatarPoseWorkspace) {
         val localRot = workspace.localRot
         val count = JOINTS.size
         for (i in 0 until count) {
@@ -567,7 +562,20 @@ object AvatarRig {
             localRot[i4 + 3] = 1f
         }
         workspace.clearAnimWorkspace()
-        writeProceduralLocalRotations(motion, phaseSeconds, localRot)
+    }
+
+    /**
+     * Reset `workspace.localRot` to identity `(0, 0, 0, 1)` for all joints, clear animation
+     * workspace outputs, and write procedural locomotion rotations directly into
+     * `workspace.localRot` without allocating a map or [Quat]s.
+     */
+    fun writeProceduralLocalRotationsInto(
+        workspace: AvatarPoseWorkspace,
+        motion: AvatarMotionPose,
+        phaseSeconds: Float,
+    ) {
+        resetWorkspaceLocalRotationsToIdentity(workspace)
+        writeProceduralLocalRotations(motion, phaseSeconds, workspace.localRot)
     }
 
     /** Write procedural local rotations directly into a flat quaternion buffer (`JOINTS.size * 4`). */
@@ -1095,6 +1103,9 @@ object AvatarRig {
                     pelvisZ = pelvisZ,
                     constraints = workspace.animConstraints,
                     sampleTimesSec = workspace.animConstraintSampleTimes,
+                    priorities = workspace.animConstraintPriorities,
+                    sequenceIds = workspace.animConstraintSequenceIds,
+                    trackWeights = workspace.animConstraintTrackWeights,
                     collisionPlane = collisionPlane,
                     avatarWorldPos = avatarWorldPos,
                 )
@@ -1102,6 +1113,16 @@ object AvatarRig {
                 workspace.constraintStateCount = 0
             }
         } else if (blendedPose != null && blendedPose.constraints.isNotEmpty()) {
+            workspace.animJointPriority.fill(Int.MIN_VALUE)
+            workspace.animJointWeight.fill(0f)
+            if (blendedPose.jointPriorities.isNotEmpty()) {
+                for ((jointName, pri) in blendedPose.jointPriorities) {
+                    val idx = JOINT_INDEX[jointName] ?: continue
+                    val w = blendedPose.jointWeights[jointName] ?: 0f
+                    workspace.animJointPriority[idx] = pri
+                    workspace.animJointWeight[idx] = if (w.isFinite()) w.coerceIn(0f, 1f) else 0f
+                }
+            }
             AnimConstraints.applyInPlace(
                 workspace = workspace,
                 pelvisZ = pelvisZ,
@@ -1156,6 +1177,197 @@ object AvatarRig {
         shapeMorph = shapeMorph,
         jointPosOverrides = jointPosOverrides,
         poserOverrides = poserOverrides,
+        collisionPlane = collisionPlane,
+        avatarWorldPos = avatarWorldPos,
+    )
+
+    /**
+     * Compute a live rigged Animesh skeleton in object bind space, writing all joint transforms
+     * and flat 4x4 matrices into [workspace] and returning `workspace.pose`.
+     *
+     * Unlike [computePoseInto], Animesh evaluation keeps unit scales, unscaled rest/override
+     * joint positions, zero vertical pelvis grounding (`pelvisZ = 0f`, `heightScale = 1f`), and
+     * identity bind-pose local rotations without humanoid procedural locomotion.
+     */
+    fun computeAnimeshPoseInto(
+        workspace: AvatarPoseWorkspace,
+        blendedPose: BlendedPose? = null,
+        jointPosOverrides: Map<String, Vec3> = emptyMap(),
+        indexedJointPosOverrides: IndexedJointPosOverrides? = null,
+        useWorkspaceAnim: Boolean = false,
+        collisionPlane: Vec4? = null,
+        avatarWorldPos: Vec3? = null,
+    ): AvatarPose {
+        val count = JOINTS.size
+        val worldScale = workspace.worldScale
+        worldScale.fill(1f)
+
+        // Resolve dense joint position overrides (pre-indexed or sparsely populated from map).
+        val overridePresent: BooleanArray?
+        val overridePositions: FloatArray?
+        if (indexedJointPosOverrides != null) {
+            if (indexedJointPosOverrides.present.isNotEmpty()) {
+                overridePresent = indexedJointPosOverrides.present
+                overridePositions = indexedJointPosOverrides.positions
+            } else {
+                overridePresent = null
+                overridePositions = null
+            }
+        } else if (jointPosOverrides.isNotEmpty()) {
+            val pres = workspace.overridePresent
+            val pos = workspace.overridePos
+            pres.fill(false)
+            for ((name, p) in jointPosOverrides) {
+                val idx = JOINT_INDEX[name] ?: continue
+                pres[idx] = true
+                val i3 = idx * 3
+                pos[i3] = p.x
+                pos[i3 + 1] = p.y
+                pos[i3 + 2] = p.z
+            }
+            overridePresent = pres
+            overridePositions = pos
+        } else {
+            overridePresent = null
+            overridePositions = null
+        }
+
+        // Per-joint local offsets in parent space at unscaled 1f factor.
+        val localOffsets = workspace.localOffsets
+        val restPos = REST_POS_FLAT
+        for (i in 0 until count) {
+            val i3 = i * 3
+            if (overridePresent != null && overridePresent[i]) {
+                localOffsets[i3] = overridePositions!![i3]
+                localOffsets[i3 + 1] = overridePositions[i3 + 1]
+                localOffsets[i3 + 2] = overridePositions[i3 + 2]
+            } else {
+                localOffsets[i3] = restPos[i3]
+                localOffsets[i3 + 1] = restPos[i3 + 1]
+                localOffsets[i3 + 2] = restPos[i3 + 2]
+            }
+        }
+
+        // Apply `.anim` position tracks sparsely on top of the bind-pose local offsets.
+        if (useWorkspaceAnim) {
+            val animPosCount = workspace.animPosCount
+            if (animPosCount > 0) {
+                val animPosJointIndices = workspace.animPosJointIndices
+                val animPos = workspace.animPos
+                for (k in 0 until animPosCount) {
+                    val idx = animPosJointIndices[k]
+                    val i3 = idx * 3
+                    val k3 = k * 3
+                    localOffsets[i3] += animPos[k3]
+                    localOffsets[i3 + 1] += animPos[k3 + 1]
+                    localOffsets[i3 + 2] += animPos[k3 + 2]
+                }
+            }
+        } else if (blendedPose != null && blendedPose.positions.isNotEmpty()) {
+            for ((name, animOff) in blendedPose.positions) {
+                val idx = JOINT_INDEX[name] ?: continue
+                val i3 = idx * 3
+                localOffsets[i3] += animOff.x
+                localOffsets[i3 + 1] += animOff.y
+                localOffsets[i3 + 2] += animOff.z
+            }
+        }
+
+        val pelvisZ = 0f
+
+        // When `useWorkspaceAnim` is false, reset local rotations to identity (0, 0, 0, 1) and
+        // layer only `blendedPose` rotations without humanoid procedural rotations.
+        val localRot = workspace.localRot
+        if (!useWorkspaceAnim) {
+            for (i in 0 until count) {
+                val i4 = i * 4
+                localRot[i4] = 0f
+                localRot[i4 + 1] = 0f
+                localRot[i4 + 2] = 0f
+                localRot[i4 + 3] = 1f
+            }
+            if (blendedPose != null && blendedPose.rotations.isNotEmpty()) {
+                for ((jointName, q) in blendedPose.rotations) {
+                    val idx = JOINT_INDEX[jointName] ?: continue
+                    val i4 = idx * 4
+                    val len = sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+                    if (len > 1e-6f) {
+                        val inv = 1f / len
+                        localRot[i4] = q.x * inv
+                        localRot[i4 + 1] = q.y * inv
+                        localRot[i4 + 2] = q.z * inv
+                        localRot[i4 + 3] = q.w * inv
+                    } else {
+                        localRot[i4] = 0f
+                        localRot[i4 + 1] = 0f
+                        localRot[i4 + 2] = 0f
+                        localRot[i4 + 3] = 1f
+                    }
+                }
+            }
+        }
+
+        workspace.hasExtraPos = false
+        runTransformFk(workspace, pelvisZ, startIdx = 0)
+
+        if (useWorkspaceAnim) {
+            if (workspace.animConstraints.isNotEmpty()) {
+                AnimConstraints.applyInPlace(
+                    workspace = workspace,
+                    pelvisZ = pelvisZ,
+                    constraints = workspace.animConstraints,
+                    sampleTimesSec = workspace.animConstraintSampleTimes,
+                    collisionPlane = collisionPlane,
+                    avatarWorldPos = avatarWorldPos,
+                )
+            } else {
+                workspace.constraintStateCount = 0
+            }
+        } else if (blendedPose != null && blendedPose.constraints.isNotEmpty()) {
+            AnimConstraints.applyInPlace(
+                workspace = workspace,
+                pelvisZ = pelvisZ,
+                applications = blendedPose.constraints,
+                collisionPlane = collisionPlane,
+                avatarWorldPos = avatarWorldPos,
+            )
+        } else {
+            workspace.constraintStateCount = 0
+        }
+
+        val worldPos = workspace.worldPos
+        val worldRot = workspace.worldRot
+        val worldMat = workspace.worldMat
+        for (i in 0 until count) {
+            val i3 = i * 3
+            val i4 = i * 4
+            composeTrsMatrixInto(
+                worldPos[i3], worldPos[i3 + 1], worldPos[i3 + 2],
+                worldRot[i4], worldRot[i4 + 1], worldRot[i4 + 2], worldRot[i4 + 3],
+                worldScale[i3], worldScale[i3 + 1], worldScale[i3 + 2],
+                worldMat, i * 16,
+            )
+        }
+
+        val pose = workspace.pose
+        pose.heightScale = 1f
+        pose.pelvisZ = pelvisZ
+        return pose
+    }
+
+    /** Compute a rigged Animesh skeleton in object bind space. */
+    fun computeAnimeshPose(
+        blendedPose: BlendedPose? = null,
+        jointPosOverrides: Map<String, Vec3> = emptyMap(),
+        indexedJointPosOverrides: IndexedJointPosOverrides? = null,
+        collisionPlane: Vec4? = null,
+        avatarWorldPos: Vec3? = null,
+    ): AvatarPose = computeAnimeshPoseInto(
+        workspace = AvatarPoseWorkspace(),
+        blendedPose = blendedPose,
+        jointPosOverrides = jointPosOverrides,
+        indexedJointPosOverrides = indexedJointPosOverrides,
+        useWorkspaceAnim = false,
         collisionPlane = collisionPlane,
         avatarWorldPos = avatarWorldPos,
     )
@@ -1300,12 +1512,21 @@ class AvatarPoseWorkspace {
     internal val solvePos = FloatArray((AnimConstraints.MAX_APPLIED_CHAIN_LENGTH + 1) * 3)
     internal val solveVel = FloatArray(AnimConstraints.MAX_APPLIED_CHAIN_LENGTH * 3)
 
-    // Flat animation position and constraint scratch buffers populated by AnimationPlayer.evaluateInto.
+    // Flat animation position, ownership, and constraint scratch buffers populated by AnimationPlayer.evaluateInto.
     internal val animPosJointIndices = IntArray(jointCount)
     internal var animPosCount: Int = 0
     internal val animPos = FloatArray(jointCount * 3)
+    internal val animJointPriority = IntArray(jointCount) { Int.MIN_VALUE }
+    internal val animJointWeight = FloatArray(jointCount)
+    internal val constraintJointPriority = IntArray(jointCount) { Int.MIN_VALUE }
+    internal val constraintJointSeq = IntArray(jointCount) { Int.MIN_VALUE }
+    internal val constraintJointWeight = FloatArray(jointCount)
     internal val animConstraints = ArrayList<KeyframeAnim.AnimConstraint>(INITIAL_ANIM_CONSTRAINT_CAPACITY)
     internal var animConstraintSampleTimes = FloatArray(INITIAL_ANIM_CONSTRAINT_CAPACITY)
+    internal var animConstraintPriorities = IntArray(INITIAL_ANIM_CONSTRAINT_CAPACITY)
+    internal var animConstraintSequenceIds = IntArray(INITIAL_ANIM_CONSTRAINT_CAPACITY)
+    internal var animConstraintTrackWeights = FloatArray(INITIAL_ANIM_CONSTRAINT_CAPACITY)
+    internal var constraintOrder = IntArray(INITIAL_ANIM_CONSTRAINT_CAPACITY)
 
     // Preallocated per-constraint smoothed reachability state (zero per-frame allocations).
     internal val constraintKeys = LongArray(AnimConstraints.MAX_TRACKED_CONSTRAINTS)
@@ -1317,15 +1538,75 @@ class AvatarPoseWorkspace {
     internal fun clearAnimWorkspace() {
         animPosCount = 0
         animConstraints.clear()
+        animJointPriority.fill(Int.MIN_VALUE)
+        animJointWeight.fill(0f)
     }
 
-    internal fun appendAnimConstraint(constraint: KeyframeAnim.AnimConstraint, sampleTimeSec: Float) {
+    internal fun recordAnimJointOwnership(jointIdx: Int, priority: Int, weight: Float) {
+        val clamped = weight.coerceIn(0f, 1f)
+        if (clamped <= 0f) return
+        val curW = animJointWeight[jointIdx]
+        val curPri = animJointPriority[jointIdx]
+        if (curW <= 0f || priority > curPri) {
+            animJointPriority[jointIdx] = priority
+            animJointWeight[jointIdx] = clamped
+        } else if (priority == curPri && clamped > curW) {
+            animJointWeight[jointIdx] = clamped
+        }
+    }
+
+    internal fun appendAnimConstraint(
+        constraint: KeyframeAnim.AnimConstraint,
+        sampleTimeSec: Float,
+        priority: Int = 0,
+        sequenceId: Int = 0,
+        trackWeight: Float = 1f,
+    ) {
         val idx = animConstraints.size
         if (idx >= animConstraintSampleTimes.size) {
-            animConstraintSampleTimes = animConstraintSampleTimes.copyOf(maxOf(animConstraintSampleTimes.size * 2, idx + 1))
+            val newCap = maxOf(animConstraintSampleTimes.size * 2, idx + 1)
+            animConstraintSampleTimes = animConstraintSampleTimes.copyOf(newCap)
+            animConstraintPriorities = animConstraintPriorities.copyOf(newCap)
+            animConstraintSequenceIds = animConstraintSequenceIds.copyOf(newCap)
+            animConstraintTrackWeights = animConstraintTrackWeights.copyOf(newCap)
         }
-        animConstraints.add(constraint)
+        val _ = animConstraints.add(constraint)
         animConstraintSampleTimes[idx] = sampleTimeSec
+        animConstraintPriorities[idx] = priority
+        animConstraintSequenceIds[idx] = sequenceId
+        animConstraintTrackWeights[idx] = trackWeight
+    }
+
+    /** Stable in-place sort of [animConstraints] and parallel buffers by descending `(priority, sequenceId)`. */
+    internal fun sortAnimConstraints() {
+        val count = animConstraints.size
+        if (count <= 1) return
+        for (i in 1 until count) {
+            val c = animConstraints[i]
+            val t = animConstraintSampleTimes[i]
+            val p = animConstraintPriorities[i]
+            val s = animConstraintSequenceIds[i]
+            val w = animConstraintTrackWeights[i]
+            var j = i - 1
+            while (j >= 0 && (animConstraintPriorities[j] < p || (animConstraintPriorities[j] == p && animConstraintSequenceIds[j] < s))) {
+                animConstraints[j + 1] = animConstraints[j]
+                animConstraintSampleTimes[j + 1] = animConstraintSampleTimes[j]
+                animConstraintPriorities[j + 1] = animConstraintPriorities[j]
+                animConstraintSequenceIds[j + 1] = animConstraintSequenceIds[j]
+                animConstraintTrackWeights[j + 1] = animConstraintTrackWeights[j]
+                j--
+            }
+            animConstraints[j + 1] = c
+            animConstraintSampleTimes[j + 1] = t
+            animConstraintPriorities[j + 1] = p
+            animConstraintSequenceIds[j + 1] = s
+            animConstraintTrackWeights[j + 1] = w
+        }
+    }
+
+    internal fun ensureConstraintOrderCapacity(needed: Int) {
+        if (needed <= constraintOrder.size) return
+        constraintOrder = constraintOrder.copyOf(maxOf(constraintOrder.size * 2, needed))
     }
 
     private companion object {

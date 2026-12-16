@@ -13,11 +13,16 @@ import app.linkpoint.viewer.data.RecentTeleportCodec
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.concurrent.TimeoutException
 
 enum class McpTestStatus { PASS, FAIL, SKIP }
 
@@ -72,6 +77,28 @@ data class McpTestSuiteReport(
  */
 object McpAppTestRunner {
 
+    internal fun formatFailureDetails(t: Throwable): String {
+        val label = when (t) {
+            is CancellationException -> "CancellationException"
+            is IllegalArgumentException -> "IllegalArgumentException"
+            is IllegalStateException -> "IllegalStateException"
+            is SecurityException -> "SecurityException"
+            is UnsupportedOperationException -> "UnsupportedOperationException"
+            is IndexOutOfBoundsException -> "IndexOutOfBoundsException"
+            is NoSuchElementException -> "NoSuchElementException"
+            is NullPointerException -> "NullPointerException"
+            is TimeoutException -> "TimeoutException"
+            is SocketTimeoutException -> "SocketTimeoutException"
+            is UnknownHostException -> "UnknownHostException"
+            is IOException -> "IOException"
+            is AssertionError -> "AssertionError"
+            is OutOfMemoryError -> "OutOfMemoryError"
+            else -> "Exception"
+        }
+        val message = t.message?.takeIf { it.isNotBlank() } ?: "unexpected failure"
+        return "$label: $message"
+    }
+
     suspend fun run(
         host: ViewerHost,
         suite: String = "all",
@@ -87,7 +114,7 @@ object McpAppTestRunner {
             val (st, msg) = try {
                 block()
             } catch (t: Throwable) {
-                McpTestStatus.FAIL to "${t::class.simpleName}: ${t.message ?: "unexpected failure"}"
+                McpTestStatus.FAIL to formatFailureDetails(t)
             }
             cases += McpTestCaseResult(
                 suite = suiteName,
@@ -283,7 +310,7 @@ object McpAppTestRunner {
                 if (recoveryErr != null) {
                     McpTestStatus.FAIL to "Active error recovery incident: [${recoveryErr.code}] ${recoveryErr.message}"
                 } else {
-                    McpTestStatus.PASS to "Online=$online, MCP=${mcpSt::class.simpleName}, Relay=${relaySt.statusText}"
+                    McpTestStatus.PASS to "Online=$online, MCP=${mcpSt.wireName}, Relay=${relaySt.statusText}"
                 }
             }
             if (includeNetworkProbe) {

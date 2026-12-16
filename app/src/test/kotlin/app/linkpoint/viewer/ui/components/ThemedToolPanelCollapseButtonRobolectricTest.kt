@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -50,27 +51,30 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
         val expandLabel = app.getString(R.string.world_tool_dock_expand)
         var collapsed by mutableStateOf(false)
         var toggleCount = 0
+        val captured = mutableListOf<UiInteractionSound>()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                ThemedToolPanel(
-                    title = "Sample Tool",
-                    showBody = !collapsed,
-                    headerActions = {
-                        ThemedToolPanelCollapseButton(
-                            collapsed = collapsed,
-                            onToggle = {
-                                toggleCount++
-                                collapsed = !collapsed
-                            },
-                            testTag = "sample_collapse_toggle",
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    ThemedToolPanel(
+                        title = "Sample Tool",
+                        showBody = !collapsed,
+                        headerActions = {
+                            ThemedToolPanelCollapseButton(
+                                collapsed = collapsed,
+                                onToggle = {
+                                    toggleCount++
+                                    collapsed = !collapsed
+                                },
+                                testTag = "sample_collapse_toggle",
+                            )
+                        },
+                    ) {
+                        Text(
+                            text = "Tool body",
+                            modifier = Modifier.testTag("sample_panel_body"),
                         )
-                    },
-                ) {
-                    Text(
-                        text = "Tool body",
-                        modifier = Modifier.testTag("sample_panel_body"),
-                    )
+                    }
                 }
             }
         }
@@ -87,15 +91,46 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(1, toggleCount)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
         val _ = toggleButton.assertContentDescriptionEquals(expandLabel)
         composeRule.onNodeWithTag("sample_panel_body").assertDoesNotExist()
 
+        captured.clear()
         val _ = toggleButton.performClick()
         composeRule.waitForIdle()
 
         assertEquals(2, toggleCount)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
         val _ = toggleButton.assertContentDescriptionEquals(collapseLabel)
         val _ = composeRule.onNodeWithTag("sample_panel_body").assertIsDisplayed()
+    }
+
+    @Test
+    fun collapseButtonSuppressesAudioWhenPlayInteractionSoundIsFalse() {
+        var collapsed by mutableStateOf(false)
+        var toggleCount = 0
+        val captured = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    ThemedToolPanelCollapseButton(
+                        collapsed = collapsed,
+                        onToggle = {
+                            toggleCount++
+                            collapsed = !collapsed
+                        },
+                        testTag = "silent_collapse_toggle",
+                        playInteractionSound = false,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("silent_collapse_toggle").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, toggleCount)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
     }
 
     @Test
@@ -173,12 +208,15 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
         val expandLabel = app.getString(R.string.world_tool_dock_expand)
         var collapsed by mutableStateOf(false)
         var toggleCount = 0
+        val captured = mutableListOf<UiInteractionSound>()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                content(app, collapsed) {
-                    toggleCount++
-                    collapsed = !collapsed
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    content(app, collapsed) {
+                        toggleCount++
+                        collapsed = !collapsed
+                    }
                 }
             }
         }
@@ -190,10 +228,20 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
             .assertContentDescriptionEquals(collapseLabel)
 
+        captured.clear()
         val _ = toggleButton.performClick()
         composeRule.waitForIdle()
 
         assertEquals(1, toggleCount)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
         val _ = toggleButton.assertContentDescriptionEquals(expandLabel)
+
+        captured.clear()
+        val _ = toggleButton.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(2, toggleCount)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
+        val _ = toggleButton.assertContentDescriptionEquals(collapseLabel)
     }
 }

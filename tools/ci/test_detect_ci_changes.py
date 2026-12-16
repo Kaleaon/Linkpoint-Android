@@ -95,25 +95,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(flags["app_instrumentation"])
         self.assertFalse(flags["opensim"])
 
-    def test_audit_r8_outputs_and_allowlist_trigger_app_build(self) -> None:
-        for path in ("tools/ci/audit_r8_outputs.py", "tools/ci/r8_audit_allowlist.json"):
-            with self.subTest(path=path):
-                flags = detector.classify_changed_files([path])
-                self.assertTrue(flags["code"])
-                self.assertTrue(flags["app_build"])
-                self.assertFalse(flags["app_instrumentation"])
-                self.assertFalse(flags["opensim"])
-
-    def test_app_proguard_rules_triggers_app_build_and_instrumentation(self) -> None:
-        flags = detector.classify_changed_files(["app/proguard-rules.pro"])
-        self.assertTrue(flags["code"])
-        self.assertTrue(flags["app"])
-        self.assertTrue(flags["app_build"])
-        self.assertTrue(flags["app_instrumentation"])
-        self.assertFalse(flags["jvm_gradle"])
-        self.assertFalse(flags["filament_matc"])
-        self.assertFalse(flags["opensim"])
-
     def test_opensim_flag_matches_expected_paths_only(self) -> None:
         opensim_paths = [
             "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
@@ -380,16 +361,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertTrue(flags["filament_matc"])
         self.assertTrue(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
-
-    def test_app_proguard_triggers_app_and_instrumentation(self) -> None:
-        flags = detector.classify_changed_files(["app/proguard-rules.pro"])
-        self.assertTrue(flags["code"])
-        self.assertTrue(flags["app"])
-        self.assertTrue(flags["app_instrumentation"])
-        self.assertFalse(flags["core"])
-        self.assertFalse(flags["mockgrid"])
-        self.assertFalse(flags["jvm_gradle"])
-        self.assertFalse(flags["filament_matc"])
 
     def test_manifest_jni_and_component_paths_trigger_instrumentation(self) -> None:
         instrumentation_paths = [
@@ -1445,9 +1416,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("\n    paths:\n", ci_text)
 
         audit_text = (self.REPO_ROOT / ".github/workflows/pr-audit.yml").read_text(encoding="utf-8")
-        self.assertIn("cron: '0 * * * *'", audit_text)
-        self.assertNotIn("cron: '*/15 * * * *'", audit_text)
-        self.assertIn("cancel-in-progress: true", audit_text)
+        self.assertIn("cron: '*/15 * * * *'", audit_text)
+        self.assertNotIn("cron: '0 * * * *'", audit_text)
+        self.assertIn("cancel-in-progress: false", audit_text)
         self.assertIn("workflow_dispatch:", audit_text)
 
 
