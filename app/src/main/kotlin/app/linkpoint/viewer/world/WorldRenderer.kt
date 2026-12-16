@@ -2485,7 +2485,8 @@ class WorldRenderer(
     private fun update(dt: Float, now: Long) {
         elapsedSeconds += dt
         val own = ownLocalId?.let { session.scene.get(it) }
-        val ownPos = own?.let { session.scene.interpolatedWorldTransform(it, now)?.first }
+        val ownTransform = own?.let { session.scene.interpolatedWorldTransform(it, now) }
+        val ownPos = ownTransform?.first
         val rp = session.agentPosition.value
         if (ownPos != null) {
             targetX = ownPos.x
@@ -2508,6 +2509,17 @@ class WorldRenderer(
         val avatarPos = Vec3(targetX, targetY, targetZ)
         val eyeHeight = avatarRenderer.eyeOffsetZ(own, session.scene, session.isSeated.value)
         lastAvatarEyeHeight = eyeHeight
+        val avatarHeadingRad = if (seatTransform != null) {
+            CameraRig.yawFromRotation(ownTransform?.second ?: seatTransform.second, session.bodyYawRadians)
+        } else {
+            session.bodyYawRadians
+        }
+        cameraRig.stepFollowCam(
+            dtSeconds = dt,
+            avatarPos = avatarPos,
+            avatarEyeHeight = eyeHeight,
+            avatarHeadingRad = avatarHeadingRad,
+        )
         val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
         lastCameraPose = pose
         onCameraPoseUpdated?.invoke(pose.eye, pose.center)

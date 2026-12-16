@@ -2843,10 +2843,9 @@ class AppearanceBakeCoordinatorTest {
                     return HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = http,
                 scope = scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 appearanceBakeDebounceMs = 10L,
             )
             val responder = scope.launch {
@@ -2942,10 +2941,9 @@ class AppearanceBakeCoordinatorTest {
                     return HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = http,
                 scope = scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 appearanceBakeDebounceMs = 10L,
             )
             try {
@@ -2998,10 +2996,9 @@ class AppearanceBakeCoordinatorTest {
                     maxResponseBytes: Int,
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = http,
                 scope = scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 appearanceBakeDebounceMs = 10L,
             )
             val responder = scope.launch {
@@ -3071,10 +3068,9 @@ class AppearanceBakeCoordinatorTest {
                     maxResponseBytes: Int,
                 ): HttpResponse = HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
             }
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = http,
                 scope = scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 appearanceBakeDebounceMs = 10L,
             )
             try {
@@ -3170,10 +3166,9 @@ class AppearanceBakeCoordinatorTest {
                         else -> HttpResponse(404, ByteArray(0))
                     }
                 }
-                val session = ViewerSession(
+                val session = createTestViewerSession(
                     http = http,
                     scope = scope,
-                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                     appearanceBakeDebounceMs = 10L,
                 )
                 val legacyResponder = scope.launch {

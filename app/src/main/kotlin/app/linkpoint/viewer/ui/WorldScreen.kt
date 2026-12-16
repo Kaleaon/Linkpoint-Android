@@ -710,6 +710,10 @@ fun WorldScreen(
         camMode = renderer.cameraRig.mode
         camModeLabel = renderer.cameraRig.mode.label
     }
+    val followCam by host.session.followCam.collectAsState()
+    LaunchedEffect(renderer, followCam) {
+        renderer.cameraRig.applyFollowCam(followCam)
+    }
     var savedCustomSnap by remember { mutableStateOf(host.savedCustomCameraSnap()) }
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
