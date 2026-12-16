@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
@@ -530,14 +531,12 @@ fun AppearanceBottomSheet(
     }
 }
 
-private fun writeThemeTextToUri(context: Context, uri: Uri, text: String): Result<Unit> = runCatching {
-    val out = context.contentResolver.openOutputStream(uri)
-        ?: error("Unable to open destination file.")
-    out.use { stream ->
-        stream.write(text.toByteArray(Charsets.UTF_8))
-        stream.flush()
-    }
-}
+private fun writeThemeTextToUri(context: Context, uri: Uri, text: String): Result<Unit> = SafDocumentWriter.writeText(
+    context = context,
+    uri = uri,
+    content = text,
+    openErrorMessage = "Unable to open destination file.",
+)
 
 private fun readThemeTextFromUri(context: Context, uri: Uri, maxBytes: Int): Result<String> = runCatching {
     val input = context.contentResolver.openInputStream(uri)

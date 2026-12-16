@@ -1683,8 +1683,22 @@ class MobileNetworkRecoveryTest {
                 )
             val notices = s.notices.recordIn(sc)
             try {
+                // Prevent FakeSim from replying to any follow-up UUIDNameRequest triggered by
+                // the welcome burst, drain the full welcome burst, and close FakeSim before
+                // forcing RECONNECTING so no trailing inbound UDP packet can flip the session
+                // back to CONNECTED before the watchdog safety net ticks.
+                sim.suppressUuidNameReply = true
                 s.connect(login(sim.socket.localPort, sim.agent))
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
+                val _ =
+                    s.region.awaitState(timeoutMs = 5_000, what = "OrphanedReconnectingSim handshake") {
+                        it?.name == "OrphanedReconnectingSim"
+                    }
+                val _ =
+                    s.chat.awaitState(timeoutMs = 5_000, what = "FakeSim welcome chat") {
+                        it.any { line -> line.text == "welcome" }
+                    }
+                sim.close()
 
                 s.forceOrphanedReconnectingForTesting()
                 assertEquals(ConnectionState.RECONNECTING, s.state.value)
@@ -1888,8 +1902,10 @@ class MobileNetworkRecoveryTest {
                 val sc = scope()
                 val monitor = BasicNetworkMonitor(initialOnline = true)
                 val recovery = ErrorRecoveryManager(monitor, sc)
+                val features1Calls = AtomicInteger(0)
                 val features1Started = CompletableDeferred<Unit>()
                 val features1Cancelled = CompletableDeferred<Unit>()
+                val features2Calls = AtomicInteger(0)
                 val features2Started = CompletableDeferred<Unit>()
                 val features2Cancelled = CompletableDeferred<Unit>()
 
@@ -1913,7 +1929,11 @@ class MobileNetworkRecoveryTest {
                         )
 
                         "https://sim/features1" -> {
-                            val _ = features1Started.complete(Unit)
+                            // Both appearanceBakeCoordinator and voiceRegionEntryJob fetch SimulatorFeatures;
+                            // wait for both to enter before proceeding so voiceRegionEntryJob is in flight.
+                            if (features1Calls.incrementAndGet() >= 2) {
+                                val _ = features1Started.complete(Unit)
+                            }
                             try {
                                 awaitCancellation()
                             } finally {
@@ -1922,7 +1942,9 @@ class MobileNetworkRecoveryTest {
                         }
 
                         "https://sim/features2" -> {
-                            val _ = features2Started.complete(Unit)
+                            if (features2Calls.incrementAndGet() >= 2) {
+                                val _ = features2Started.complete(Unit)
+                            }
                             try {
                                 awaitCancellation()
                             } finally {
