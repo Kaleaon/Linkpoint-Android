@@ -380,13 +380,18 @@ class TemporaryAttachmentMetadataTest {
                 val initialRemoveCount = sim.receivedPackets.count { it.messageId == Msg.RemoveInventoryItem }
                 val initialAppearanceCount = sim.receivedPackets.count { it.messageId == Msg.AgentSetAppearance }
 
-                // Simulate AvatarAppearance arriving before ObjectUpdate and recording provisional IDs.
+                // Simulate AvatarAppearance arriving before ObjectUpdate (deferred unresolved IDs
+                // must not pollute wornAttachmentIds) and seed stale tracker entries to verify
+                // temporary Attached defensively purges wornAttachmentIds.
                 val _ = session.attachmentStateReconciler.onAvatarAppearanceAttachments(
                     attachments = listOf(tempFullId to AttachmentPoint.HUD_CENTER, tempAttachItemId to AttachmentPoint.HUD_CENTER),
                     scene = session.scene,
                     selfId = agentId,
                     expandIds = { it },
                 )
+                assertFalse(tempFullId in session.wornAttachmentIds.value)
+                assertFalse(tempAttachItemId in session.wornAttachmentIds.value)
+                session.attachmentStateReconciler.recordBatchPendingAttach(listOf(tempFullId, tempAttachItemId))
                 assertTrue(tempFullId in session.wornAttachmentIds.value)
                 assertTrue(tempAttachItemId in session.wornAttachmentIds.value)
 
