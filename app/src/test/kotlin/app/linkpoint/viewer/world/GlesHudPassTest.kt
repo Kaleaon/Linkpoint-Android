@@ -460,7 +460,7 @@ class GlesHudPassTest {
         assertEquals(0.01f, blendCmd.alphaCutoff, 1e-6f)
         assertEquals(0.3f, blendCmd.a, 1e-5f)
 
-        // Verify Filament shader selection routes HUD MASK to UNLIT_BLEND and HUD OPAQUE to UNLIT_OPAQUE.
+        // Verify Filament shader selection routes HUD MASK to UNLIT_MASK, HUD BLEND to UNLIT_BLEND, and HUD OPAQUE to UNLIT_OPAQUE.
         val resolvedOpaque = AlphaResolver.resolve(hud = true, pbrAlphaMode = AlphaMode.OPAQUE)
         val resolvedMask = AlphaResolver.resolve(hud = true, pbrAlphaMode = AlphaMode.MASK, pbrAlphaCutoff = 0.42f)
         val resolvedBlend = AlphaResolver.resolve(hud = true, pbrAlphaMode = AlphaMode.BLEND)
@@ -469,7 +469,7 @@ class GlesHudPassTest {
             WorldRenderOptimization.selectFilamentFaceShader(resolvedOpaque, fullbright = false, hud = true),
         )
         assertEquals(
-            WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
             WorldRenderOptimization.selectFilamentFaceShader(resolvedMask, fullbright = false, hud = true),
         )
         assertEquals(

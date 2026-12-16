@@ -1230,6 +1230,7 @@ object WorldRenderOptimization {
         MASKED_LIT,
         BLEND_LIT,
         UNLIT_OPAQUE,
+        UNLIT_MASK,
         UNLIT_BLEND,
     }
 
@@ -1238,14 +1239,14 @@ object WorldRenderOptimization {
      * Filament shader path.
      *
      * Static and GPU-skinned faces share the same canonical core materials (`prim_lit`,
-     * `prim_lit_mask`, `prim_lit_blend`, `prim`, `prim_blend`) because Filament compiles GPU
-     * skinning variants into every `vertexDomain : object` material automatically.
+     * `prim_lit_mask`, `prim_lit_blend`, `prim`, `prim_mask`, `prim_blend`) because Filament
+     * compiles GPU skinning variants into every `vertexDomain : object` material automatically.
      *
-     * - HUD faces always use the unlit HUD path (`prim` or `prim_blend`).
+     * - HUD faces always use the unlit HUD path (`prim`, `prim_mask`, or `prim_blend`).
      * - `HIDDEN` faces use masked discard (`prim_lit_mask`).
      * - `OPAQUE` faces use `prim_lit` unless `fullbright` forces unlit opaque (`prim`).
      * - `MASK` faces use `prim_lit_mask` (including glowing masks via `uGlow` emissive additive)
-     *   unless `fullbright` routes them to the unlit blend shader (`prim_blend`).
+     *   unless `fullbright` routes them to the unlit masked shader (`prim_mask`).
      * - `BLEND` faces route to `prim_lit_blend` when not `fullbright` and [allowLitBlend] is true,
      *   falling back to `prim_blend` otherwise (e.g. fullbright faces or Battery Saver / Low-tier
      *   overdraw budget override).
@@ -1258,10 +1259,10 @@ object WorldRenderOptimization {
         allowLitBlend: Boolean = true,
     ): FilamentFaceShader {
         if (hud) {
-            return if (resolvedAlpha.isBlended || resolvedAlpha.isMasked) {
-                FilamentFaceShader.UNLIT_BLEND
-            } else {
-                FilamentFaceShader.UNLIT_OPAQUE
+            return when {
+                resolvedAlpha.isBlended -> FilamentFaceShader.UNLIT_BLEND
+                resolvedAlpha.isMasked -> FilamentFaceShader.UNLIT_MASK
+                else -> FilamentFaceShader.UNLIT_OPAQUE
             }
         }
         return when (resolvedAlpha.kind) {
@@ -1271,7 +1272,7 @@ object WorldRenderOptimization {
                 if (fullbright) FilamentFaceShader.UNLIT_OPAQUE else FilamentFaceShader.OPAQUE_LIT
 
             ResolvedAlphaKind.MASK ->
-                if (fullbright) FilamentFaceShader.UNLIT_BLEND else FilamentFaceShader.MASKED_LIT
+                if (fullbright) FilamentFaceShader.UNLIT_MASK else FilamentFaceShader.MASKED_LIT
 
             ResolvedAlphaKind.BLEND ->
                 if (!fullbright && allowLitBlend) FilamentFaceShader.BLEND_LIT else FilamentFaceShader.UNLIT_BLEND
@@ -1326,7 +1327,7 @@ object WorldRenderOptimization {
         ) {
             FilamentFaceShader.HIDDEN, FilamentFaceShader.MASKED_LIT -> !hasMaskedSkinnedShader
             FilamentFaceShader.BLEND_LIT -> !hasBlendSkinnedShader && !hasUnlitSkinnedShader
-            FilamentFaceShader.UNLIT_OPAQUE, FilamentFaceShader.UNLIT_BLEND -> !hasUnlitSkinnedShader
+            FilamentFaceShader.UNLIT_OPAQUE, FilamentFaceShader.UNLIT_MASK, FilamentFaceShader.UNLIT_BLEND -> !hasUnlitSkinnedShader
             FilamentFaceShader.OPAQUE_LIT -> false
         }
     }

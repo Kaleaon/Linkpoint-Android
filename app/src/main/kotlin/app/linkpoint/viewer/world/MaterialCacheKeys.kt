@@ -18,6 +18,8 @@ internal sealed interface MaterialCacheKey {
 
 internal data class UnlitMaterialKey(
     val blend: Boolean,
+    val masked: Boolean = false,
+    val cutoff: Float = 0f,
     val colorR: Float,
     val colorG: Float,
     val colorB: Float,
@@ -51,30 +53,37 @@ internal data class UnlitMaterialKey(
             isolationKey: Long = 0L,
             pbr: ResolvedPbr? = null,
             khrBase: TextureTransform = TextureTransform(),
-        ): UnlitMaterialKey = UnlitMaterialKey(
-            blend = blend,
-            colorR = app.color.getOrElse(0) { 1f },
-            colorG = app.color.getOrElse(1) { 1f },
-            colorB = app.color.getOrElse(2) { 1f },
-            colorA = app.color.getOrElse(3) { 1f },
-            baseColorR = pbr?.baseColor?.getOrElse(0) { 1f } ?: 1f,
-            baseColorG = pbr?.baseColor?.getOrElse(1) { 1f } ?: 1f,
-            baseColorB = pbr?.baseColor?.getOrElse(2) { 1f } ?: 1f,
-            baseColorA = pbr?.baseColor?.getOrElse(3) { 1f } ?: 1f,
-            glow = app.glow,
-            fullbright = app.fullbright,
-            textureNative = textureNative,
-            repeatU = app.repeatU,
-            repeatV = app.repeatV,
-            offsetU = app.offsetU,
-            offsetV = app.offsetV,
-            rotation = app.rotation,
-            khrBase = khrBase,
-            doubleSided = doubleSided,
-            outputLinear = outputLinear,
-            hud = hud,
-            isolationKey = isolationKey,
-        )
+            masked: Boolean = false,
+            cutoff: Float = 0f,
+        ): UnlitMaterialKey {
+            val effectiveMasked = masked && !blend
+            return UnlitMaterialKey(
+                blend = blend,
+                masked = effectiveMasked,
+                cutoff = if (effectiveMasked) cutoff else 0f,
+                colorR = app.color.getOrElse(0) { 1f },
+                colorG = app.color.getOrElse(1) { 1f },
+                colorB = app.color.getOrElse(2) { 1f },
+                colorA = app.color.getOrElse(3) { 1f },
+                baseColorR = pbr?.baseColor?.getOrElse(0) { 1f } ?: 1f,
+                baseColorG = pbr?.baseColor?.getOrElse(1) { 1f } ?: 1f,
+                baseColorB = pbr?.baseColor?.getOrElse(2) { 1f } ?: 1f,
+                baseColorA = pbr?.baseColor?.getOrElse(3) { 1f } ?: 1f,
+                glow = app.glow,
+                fullbright = app.fullbright,
+                textureNative = textureNative,
+                repeatU = app.repeatU,
+                repeatV = app.repeatV,
+                offsetU = app.offsetU,
+                offsetV = app.offsetV,
+                rotation = app.rotation,
+                khrBase = khrBase,
+                doubleSided = doubleSided,
+                outputLinear = outputLinear,
+                hud = hud,
+                isolationKey = isolationKey,
+            )
+        }
     }
 }
 
