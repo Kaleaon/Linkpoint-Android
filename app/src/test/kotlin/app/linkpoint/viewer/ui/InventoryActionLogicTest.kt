@@ -124,6 +124,70 @@ class InventoryActionLogicTest {
             InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR,
             InventoryActionLogic.primaryTapDecision(scriptItem),
         )
+        val soundItem = trashedItem.copy(name = "Wind Chimes", assetType = InventoryActionLogic.ASSET_SOUND, invType = 1)
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW,
+            InventoryActionLogic.primaryTapDecision(soundItem),
+        )
+        val animItem = trashedItem.copy(name = "Victory Dance", assetType = InventoryActionLogic.ASSET_ANIMATION, invType = 19)
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW,
+            InventoryActionLogic.primaryTapDecision(animItem),
+        )
+    }
+
+    @Test
+    fun primaryTapRoutesNonTrashSoundsAndAnimationsToPreviewAndKeepsTrashInActionSheet() {
+        val base = sampleState()
+        val soundItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = rootId,
+            name = "Wind Chimes Ambient",
+            description = "",
+            assetId = UUID.randomUUID(),
+            assetType = InventoryActionLogic.ASSET_SOUND,
+            invType = 1,
+            flags = 0,
+        )
+        val animItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = rootId,
+            name = "Victory Dance",
+            description = "",
+            assetId = UUID.randomUUID(),
+            assetType = InventoryActionLogic.ASSET_ANIMATION,
+            invType = 19,
+            flags = 0,
+        )
+        val trashedSound = soundItem.copy(id = UUID.randomUUID(), parentId = trashId, name = "Old Sound")
+        val trashedAnim = animItem.copy(id = UUID.randomUUID(), parentId = trashId, name = "Old Dance")
+        val linkToSound = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = rootId,
+            name = "Wind Chimes Link",
+            description = "",
+            assetId = soundItem.id,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 1,
+            flags = 0,
+        )
+        val state = base.copy(
+            items = base.items +
+                (rootId to (base.items[rootId].orEmpty() + listOf(soundItem, animItem, linkToSound))) +
+                (trashId to (base.items[trashId].orEmpty() + listOf(trashedSound, trashedAnim))),
+        )
+
+        assertEquals(InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW, InventoryActionLogic.primaryTapDecision(state, soundItem))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW, InventoryActionLogic.primaryTapDecision(state, animItem))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW, InventoryActionLogic.primaryTapDecision(state, linkToSound))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, trashedSound))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, trashedAnim))
+
+        assertEquals("—", InventoryActionLogic.formatAudioDuration(0L))
+        assertEquals("—", InventoryActionLogic.formatAudioDuration(-500L))
+        assertEquals("0:01", InventoryActionLogic.formatAudioDuration(400L))
+        assertEquals("0:06", InventoryActionLogic.formatAudioDuration(6_000L))
+        assertEquals("1:05", InventoryActionLogic.formatAudioDuration(65_000L))
     }
 
     @Test

@@ -430,6 +430,8 @@ class SceneStore(
         overrides.clear()
         pendingMedia.clear()
         avatarStates.clear()
+        serverAvatarAnimations.clear()
+        localPreviewAnimations.clear()
         _appearanceRevision.update { it + 1L }
         bumpStructuralVersion()
         version++
@@ -564,6 +566,15 @@ class SceneStore(
         version++
     }
 
+    private data class ServerAvatarAnimState(
+        val animations: List<java.util.UUID>,
+        val animationSources: List<java.util.UUID>,
+        val animationSequences: List<Pair<java.util.UUID, Int>>,
+    )
+
+    private val serverAvatarAnimations = ConcurrentHashMap<java.util.UUID, ServerAvatarAnimState>()
+    private val localPreviewAnimations = ConcurrentHashMap<java.util.UUID, java.util.UUID>()
+
     /** Apply one `AvatarAnimation` (High 20) update and bump [version] when the active animations, sequences, or sources change. */
     fun applyAvatarAnimation(
         avatarId: java.util.UUID,
@@ -577,20 +588,68 @@ class SceneStore(
         } else {
             animations.mapIndexed { index, id -> id to index }
         }
+        val serverState = ServerAvatarAnimState(
+            animations = animations.toList(),
+            animationSources = cleanSources,
+            animationSequences = resolvedSequences,
+        )
+        serverAvatarAnimations[avatarId] = serverState
+        recomputeAvatarAnimationState(avatarId, serverState)
+    }
+
+    /**
+     * Overlay a local-only animation preview on [avatarId] without emitting any simulator packet.
+     * The overlay stays active across incoming server `AvatarAnimation` packets until cleared via
+     * [clearLocalPreviewAnimation] or [clear].
+     */
+    fun setLocalPreviewAnimation(avatarId: java.util.UUID, animId: java.util.UUID) {
+        if (animId == app.linkpoint.core.net.Messages.NULL_UUID) return
+        localPreviewAnimations[avatarId] = animId
+        recomputeAvatarAnimationState(avatarId, serverAvatarAnimations[avatarId])
+    }
+
+    /** Clear any active local-only animation preview overlay for [avatarId], restoring server animations. */
+    fun clearLocalPreviewAnimation(avatarId: java.util.UUID) {
+        val removed = localPreviewAnimations.remove(avatarId) ?: return
+        val _ = removed
+        recomputeAvatarAnimationState(avatarId, serverAvatarAnimations[avatarId])
+    }
+
+    /** Active local-only preview animation UUID for [avatarId], or `null` if none is active. */
+    fun localPreviewAnimation(avatarId: java.util.UUID): java.util.UUID? = localPreviewAnimations[avatarId]
+
+    private fun recomputeAvatarAnimationState(
+        avatarId: java.util.UUID,
+        serverState: ServerAvatarAnimState?,
+    ) {
+        val baseAnims = serverState?.animations ?: emptyList()
+        val baseSources = serverState?.animationSources ?: emptyList()
+        val baseSequences = serverState?.animationSequences ?: emptyList()
+        val previewId = localPreviewAnimations[avatarId]
+        val effectiveAnims: List<java.util.UUID>
+        val effectiveSequences: List<Pair<java.util.UUID, Int>>
+        if (previewId != null) {
+            effectiveAnims = if (previewId in baseAnims) baseAnims else baseAnims + previewId
+            val nextSeq = (baseSequences.maxOfOrNull { it.second } ?: -1) + 1
+            effectiveSequences = baseSequences.filterNot { it.first == previewId } + (previewId to nextSeq)
+        } else {
+            effectiveAnims = baseAnims
+            effectiveSequences = baseSequences
+        }
         var changed = false
         avatarStates.compute(avatarId) { _, prev ->
             if (prev != null &&
-                prev.animations == animations &&
-                prev.animationSequences == resolvedSequences &&
-                prev.animationSources == cleanSources
+                prev.animations == effectiveAnims &&
+                prev.animationSequences == effectiveSequences &&
+                prev.animationSources == baseSources
             ) {
                 prev
             } else {
                 changed = true
                 (prev ?: AvatarAppearanceState(avatarId)).copy(
-                    animations = animations.toList(),
-                    animationSources = cleanSources,
-                    animationSequences = resolvedSequences,
+                    animations = effectiveAnims,
+                    animationSources = baseSources,
+                    animationSequences = effectiveSequences,
                     revision = (prev?.revision ?: 0L) + 1L,
                 )
             }
@@ -1246,7 +1305,12 @@ class SceneStore(
                 ),
             )
         }
-        return removed.isAvatar && removed.fullId != null && avatarStates.remove(removed.fullId) != null
+        if (removed.isAvatar && removed.fullId != null) {
+            serverAvatarAnimations.remove(removed.fullId)
+            localPreviewAnimations.remove(removed.fullId)
+            return avatarStates.remove(removed.fullId) != null
+        }
+        return false
     }
 
     private fun reindexSingleAndDescendants(rootObj: SimObject) {

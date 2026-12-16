@@ -42,6 +42,8 @@ enum class InventoryPrimaryTapDecision {
     OPEN_TEXTURE_PREVIEW,
     OPEN_LINKED_FOLDER,
     OPEN_SCRIPT_EDITOR,
+    OPEN_SOUND_PREVIEW,
+    OPEN_ANIMATION_PREVIEW,
     OPEN_ACTION_SHEET,
 }
 
@@ -1069,7 +1071,18 @@ object InventoryActionLogic {
         ASSET_NOTECARD -> InventoryPrimaryTapDecision.OPEN_NOTECARD_READER
         ASSET_TEXTURE -> InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW
         ASSET_SCRIPT -> InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR
+        ASSET_SOUND -> InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW
+        ASSET_ANIMATION -> InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW
         else -> InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
+    }
+
+    /** Formats an audio duration in milliseconds as `m:ss`, or `"—"` if unknown or non-positive. */
+    fun formatAudioDuration(durationMs: Long): String {
+        if (durationMs <= 0L) return "—"
+        val totalSeconds = ((durationMs + 500L) / 1000L).coerceAtLeast(1L)
+        val minutes = totalSeconds / 60L
+        val seconds = totalSeconds % 60L
+        return "$minutes:${seconds.toString().padStart(2, '0')}"
     }
 
     /**
