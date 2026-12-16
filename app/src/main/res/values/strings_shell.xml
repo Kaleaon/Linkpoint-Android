@@ -227,6 +227,11 @@
     <string name="report_abuse_title">Report Abuse</string>
     <string name="service_action_mute_audio">Mute world audio</string>
     <string name="service_action_unmute_audio">Unmute world audio</string>
+    <string name="service_live_update_chip_teleport">TP…</string>
+    <string name="service_live_update_chip_voice">Voice</string>
+    <string name="service_live_update_chip_voice_connecting">Voice…</string>
+    <string name="service_live_update_chip_voice_listen_only">Listen</string>
+    <string name="service_live_update_chip_voice_muted">Muted</string>
     <string name="service_status_audio_muted">World audio muted</string>
     <string name="service_status_connected">Connected</string>
     <string name="service_status_connecting_grid">Connecting to grid…</string>
@@ -619,6 +624,12 @@
     <string name="shell_update_retry">Retry</string>
     <string name="shell_update_skip_version">Skip this version</string>
     <string name="shell_update_up_to_date">You\'re on the latest version — v%1$s</string>
+    <string name="system_dialog_experience_allow">Allow</string>
+    <string name="system_dialog_experience_block">Block</string>
+    <string name="system_dialog_experience_id_label">Experience ID: %1$s</string>
+    <string name="system_dialog_experience_ignore">Ignore</string>
+    <string name="system_dialog_experience_object_label">Object: %1$s</string>
+    <string name="system_dialog_experience_permission_explanation">Allowing this Experience lets its scripts animate your avatar, attach temporary objects, control your camera, and teleport you without asking again.</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_friends">Friends</string>
     <string name="tab_inventory">Inventory</string>

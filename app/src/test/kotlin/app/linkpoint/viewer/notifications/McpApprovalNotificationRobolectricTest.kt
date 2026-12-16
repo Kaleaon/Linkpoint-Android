@@ -3,7 +3,9 @@ package app.linkpoint.viewer.notifications
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -38,6 +40,7 @@ import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.localizedCategoryLabel
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.NotificationAlertsAndTonesPanel
@@ -51,6 +54,7 @@ import kotlinx.serialization.json.buildJsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -60,6 +64,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
@@ -295,5 +300,66 @@ class McpApprovalNotificationRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("sound_notif_mcp_approvals_preview").performScrollTo().assertIsNotEnabled()
         assertFalse(app.host.uiSounds.play(UiSoundEffect.ALERT, channel = BackgroundNotificationChannel.MCP_APPROVALS))
+    }
+
+    @Test
+    fun `buildNotification uses localized McpToolCategory label for non-English locales`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val esContext = contextForLocale(app, "es")
+        val jaContext = contextForLocale(app, "ja")
+
+        for (category in McpToolCategory.entries) {
+            val esLabel = localizedCategoryLabel(esContext, category)
+            val jaLabel = localizedCategoryLabel(jaContext, category)
+            assertTrue("Expected non-blank Spanish label for $category", esLabel.isNotBlank())
+            assertTrue("Expected non-blank Japanese label for $category", jaLabel.isNotBlank())
+            assertNotEquals("Spanish label for $category must not fall back to English", category.label, esLabel)
+            assertNotEquals("Japanese label for $category must not fall back to English", category.label, jaLabel)
+        }
+
+        val pending = McpPendingApproval(
+            id = "req-es-1",
+            clientName = "Claude Desktop",
+            toolName = "send_local_chat",
+            toolTitle = "Send Local Chat",
+            category = McpToolCategory.SOCIAL,
+            argumentsSummary = "message=\"Hola\"",
+            createdAtMs = 10_000L,
+            expiresAtMs = 55_000L,
+            canApproveForSession = true,
+            extensionsUsed = 0,
+            maxExtensions = 10,
+        )
+        val snapshot = McpApprovalNotificationSnapshot(
+            pending = pending,
+            queueCount = 1,
+            untrustedRelayWarning = false,
+            remainingMs = 45_000L,
+            onlyAlertOnce = false,
+        )
+
+        val esNotification = AndroidMcpApprovalNotificationPoster(
+            context = esContext,
+            ensureChannels = {},
+        ).buildNotification(snapshot)
+        val esContentText = esNotification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val esBigText = esNotification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        assertTrue("Expected Spanish category label in '$esContentText'", esContentText.contains("Social y avatar"))
+        assertTrue("Expected Spanish category label in '$esBigText'", esBigText.contains("Social y avatar"))
+        assertFalse("Unexpected English category label in '$esContentText'", esContentText.contains(McpToolCategory.SOCIAL.label))
+
+        val jaNotification = AndroidMcpApprovalNotificationPoster(
+            context = jaContext,
+            ensureChannels = {},
+        ).buildNotification(snapshot)
+        val jaContentText = jaNotification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        assertTrue("Expected Japanese category label in '$jaContentText'", jaContentText.contains("ソーシャルとアバター"))
+        assertFalse("Unexpected English category label in '$jaContentText'", jaContentText.contains(McpToolCategory.SOCIAL.label))
+    }
+
+    private fun contextForLocale(base: Context, languageTag: String): Context {
+        val config = Configuration(base.resources.configuration)
+        config.setLocale(Locale.forLanguageTag(languageTag))
+        return base.createConfigurationContext(config)
     }
 }

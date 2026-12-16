@@ -271,6 +271,7 @@ object AlertEventClassifier {
         NotificationKind.OFFER,
         NotificationKind.SCRIPT_DIALOG,
         NotificationKind.SCRIPT_PERMISSION,
+        NotificationKind.EXPERIENCE_PERMISSION,
         NotificationKind.MISSED_VOICE_CALL,
         -> null
     }
