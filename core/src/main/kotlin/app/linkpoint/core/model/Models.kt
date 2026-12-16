@@ -4447,9 +4447,13 @@ data class TaskInventoryItem(
     val flags: Long = 0L,
     val ownerMask: Long = 0L,
     val nextOwnerMask: Long = 0L,
+    val ownerId: UUID? = null,
 ) {
     val isScript: Boolean get() = assetType == 10
     val isNotecard: Boolean get() = assetType == 7
+
+    /** True when the owner permission mask grants modify (`PERM_MODIFY = 0x4000L`). */
+    val canModify: Boolean get() = (ownerMask and InventoryPermissions.PERM_MODIFY) != 0L
     val typeLabel: String get() =
         when (assetType) {
             0 -> "Texture"
@@ -4562,6 +4566,7 @@ object TaskInventoryParser {
         var flags = 0L
         var ownerMask = 0L
         var nextMask = 0L
+        var ownerId: UUID? = null
 
         fun flush() {
             val id = itemId ?: return
@@ -4576,6 +4581,7 @@ object TaskInventoryParser {
                 flags = flags,
                 ownerMask = ownerMask,
                 nextOwnerMask = nextMask,
+                ownerId = ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
             )
             itemId = null
             parentId = UUID(0, 0)
@@ -4587,6 +4593,7 @@ object TaskInventoryParser {
             flags = 0L
             ownerMask = 0L
             nextMask = 0L
+            ownerId = null
         }
 
         for (raw in rawText.lineSequence()) {
@@ -4632,6 +4639,7 @@ object TaskInventoryParser {
                         "flags" -> flags = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_mask" -> ownerMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "next_owner_mask", "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "owner_id" -> ownerId = runCatching { UUID.fromString(value) }.getOrNull()
                     }
                 }
             }

@@ -10,8 +10,6 @@ import android.os.ParcelFileDescriptor
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
-import app.linkpoint.viewer.diagnostics.BugReportExporter
-import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -119,26 +117,25 @@ class SafDocumentWriterTest {
     }
 
     @Test
-    fun bugReportExporterWriteToDocumentUriTruncatesExistingLongerFileWithWtMode() {
+    fun writeTextOverwritingLongerFileUsesWtModeAndTruncatesTrailingBytes() {
         val (context, provider) = setupFakeSafProvider()
-        val backingFile = File.createTempFile("linkpoint_saf_bug_report_", ".md")
+        val backingFile = File.createTempFile("linkpoint_saf_text_", ".md")
         try {
             backingFile.writeText("X".repeat(1024), Charsets.UTF_8)
             assertEquals(1024L, backingFile.length())
 
             provider.openFileBehavior = { _, mode -> openBackingFileForMode(backingFile, mode) }
 
-            val shortReport = "# Short bug report\nAll clean.\n"
-            val saveResult = BugReportExporter.writeToDocumentUri(
-                ctx = context,
+            val shortText = "# Short export\nAll clean.\n"
+            val result = SafDocumentWriter.writeText(
+                context = context,
                 uri = TEST_URI,
-                content = shortReport,
-                suggestedName = "report.md",
+                content = shortText,
             )
 
-            assertTrue("Expected BugReportSaveResult.Saved, got $saveResult", saveResult is BugReportSaveResult.Saved)
+            assertTrue("Expected writeText to succeed, got $result", result.isSuccess)
             assertEquals(listOf(TEST_URI to "wt"), provider.openedModes)
-            assertEquals(shortReport, backingFile.readText(Charsets.UTF_8))
+            assertEquals(shortText, backingFile.readText(Charsets.UTF_8))
         } finally {
             val _ = backingFile.delete()
         }

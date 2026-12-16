@@ -158,6 +158,37 @@ class SnapshotShareAndMetadataTest {
         assertTrue(xmpString.contains("<sl:Slurl>https://maps.secondlife.com/secondlife/Bay%20City%20-%20Morton/84/192/28</sl:Slurl>"))
         assertTrue(xmpString.contains("<rdf:li>Aria Linden</rdf:li>"))
 
+        // Verify buildSnapshotXmp escapes all five XML special characters (&, <, >, ", ')
+        val escapedXmp = SnapshotCapture.buildSnapshotXmp(
+            SnapshotMetadata(
+                regionName = "A & B",
+                parcelName = """<Cafe> "Pier" 'West'""",
+                x = 128,
+                y = 64,
+                z = 25,
+                photographerName = """O'Neill "Sky" <Photo> & Co""",
+                description = """Sun & <Sea> "Gold" 'Hour'""",
+                includeLocation = true,
+                includePhotographer = true,
+            ),
+        )
+        val expectedEscapedXmp = """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/">
+              <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:sl="http://secondlife.com/ns/snapshot/1.0/">
+                  <xmp:CreatorTool>Linkpoint</xmp:CreatorTool>
+                  <dc:description><rdf:Alt><rdf:li xml:lang="x-default">Sun &amp; &lt;Sea&gt; &quot;Gold&quot; &apos;Hour&apos; | &lt;Cafe&gt; &quot;Pier&quot; &apos;West&apos; — A &amp; B | https://maps.secondlife.com/secondlife/A%20%26%20B/128/64/25</rdf:li></rdf:Alt></dc:description>
+                  <dc:creator><rdf:Seq><rdf:li>O&apos;Neill &quot;Sky&quot; &lt;Photo&gt; &amp; Co</rdf:li></rdf:Seq></dc:creator>
+                  <sl:Region>A &amp; B</sl:Region>
+                  <sl:Parcel>&lt;Cafe&gt; &quot;Pier&quot; &apos;West&apos;</sl:Parcel>
+                  <sl:Slurl>https://maps.secondlife.com/secondlife/A%20%26%20B/128/64/25</sl:Slurl>
+                  <sl:Coordinates>128, 64, 25</sl:Coordinates>
+                </rdf:Description>
+              </rdf:RDF>
+            </x:xmpmeta>
+        """.trimIndent()
+        assertEquals(expectedEscapedXmp, escapedXmp)
+
         // Privacy mode: location and photographer disabled -> no SLURL/region/artist embedded
         val privateMetadata = metadata.copy(
             description = "",

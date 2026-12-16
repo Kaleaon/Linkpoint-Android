@@ -31,8 +31,12 @@ object SafOutputStreamScanner {
     val MEDIASTORE_PENDING_INSERT_ALLOWLIST: Map<String, Int> = mapOf(
         // BugReportExporter.saveMarkdownToDownloads + saveBytesToDownloads (MediaStore.Downloads IS_PENDING=1)
         "app/linkpoint/viewer/diagnostics/BugReportExporter.kt" to 2,
+        // GridConsoleLogic.exportLogsToDownloads (MediaStore.Downloads IS_PENDING=1)
+        "app/linkpoint/viewer/ui/DestinationScreens.kt" to 1,
         // SnapshotCapture.saveImageToMediaStore (MediaStore.Images IS_PENDING=1)
         "app/linkpoint/viewer/world/SnapshotCapture.kt" to 1,
+        // ViewportVideoRecorder.saveVideoFileToMediaStore (MediaStore.Video IS_PENDING=1)
+        "app/linkpoint/viewer/world/ViewportVideoRecorder.kt" to 1,
     )
 
     private val OPEN_OUTPUT_STREAM_CALL_REGEX = Regex("""\bopenOutputStream\s*\(""")

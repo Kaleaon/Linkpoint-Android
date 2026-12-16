@@ -8,7 +8,6 @@ import android.provider.MediaStore
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSanitizer
-import app.linkpoint.viewer.data.SafDocumentWriter
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -20,15 +19,6 @@ sealed class BugReportSaveResult {
         val locationLabel: String,
     ) : BugReportSaveResult()
 
-    /**
-     * Returned on Android 8–9 (API 26–28) where scoped [MediaStore.Downloads] is unavailable so
-     * the UI can launch the zero-permission system document picker (`CreateDocument`).
-     */
-    data class NeedsDocumentPicker(
-        val suggestedFileName: String,
-        val content: String,
-    ) : BugReportSaveResult()
-
     data class Failed(
         val reason: String,
     ) : BugReportSaveResult()
@@ -36,8 +26,7 @@ sealed class BugReportSaveResult {
 
 /**
  * Zero-permission exporter that saves sanitized Markdown bug reports to the device's public
- * `Downloads/Linkpoint` directory via [MediaStore.Downloads] on Android 10+ (API 29+) and
- * falls back to Storage Access Framework (`CreateDocument`) on Android 8–9 (API 26–28).
+ * `Downloads/Linkpoint` directory via [MediaStore.Downloads].
  */
 object BugReportExporter {
     private val fileTimestampFmt: DateTimeFormatter =
@@ -194,32 +183,5 @@ object BugReportExporter {
             insertedUri?.let { uri -> val _ = runCatching { resolver.delete(uri, null, null) } }
             BugReportSaveResult.Failed(t.message ?: t::class.simpleName ?: "Unknown error saving snapshot to Downloads")
         }
-    }
-
-    /** Writes sanitized [content] to a user-selected Storage Access Framework document [uri]. */
-    fun writeToDocumentUri(
-        ctx: Context,
-        uri: Uri,
-        content: String,
-        suggestedName: String = "linkpoint-bug-report.md",
-    ): BugReportSaveResult {
-        val safeName = sanitizeFileName(suggestedName, "md")
-        val cleanContent = BugReportSanitizer.sanitize(content)
-        return SafDocumentWriter.writeText(
-            context = ctx,
-            uri = uri,
-            content = cleanContent,
-            openErrorMessage = "Could not open selected file for writing.",
-        ).fold(
-            onSuccess = {
-                BugReportSaveResult.Saved(
-                    fileName = safeName,
-                    locationLabel = "Selected folder ($safeName)",
-                )
-            },
-            onFailure = { t ->
-                BugReportSaveResult.Failed(t.message ?: t::class.simpleName ?: "Failed writing bug report")
-            },
-        )
     }
 }
