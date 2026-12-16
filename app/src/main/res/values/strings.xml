@@ -59,6 +59,9 @@
     <string name="frame_rate_cap_auto">Auto</string>
     <string name="frame_rate_cap_summary">Caps viewport FPS independently of Battery Saver without reducing render resolution or visual effects. Lower power limits still take priority.</string>
     <string name="frame_rate_cap_title">Frame Rate Cap</string>
+    <string name="friend_presence_offline">went offline</string>
+    <string name="friend_presence_online">is now online</string>
+    <string name="friend_presence_open_profile">Open profile</string>
     <string name="grid_search_failed">Search could not be started. Please try again.</string>
     <string name="grid_search_timed_out">Search timed out waiting for the grid. Try again.</string>
     <string name="group_ability_assign_role">Assign members to roles</string>
@@ -546,14 +549,11 @@
     <string name="profile_picks_empty">No picks loaded for this resident yet.</string>
     <string name="profile_picks_load_failed">Could not load picks from the grid.</string>
     <string name="qs_tile_away_label">Linkpoint Away</string>
-    <string name="qs_tile_away_offline_legacy_label">Away: Offline</string>
     <string name="qs_tile_busy_label">Linkpoint Busy</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
     <string name="qs_tile_voice_mic_live">Mic live</string>
     <string name="qs_tile_voice_mute_label">Linkpoint Voice</string>
     <string name="qs_tile_voice_off">Voice off</string>
-    <string name="qs_tile_voice_off_legacy_label">Voice: Off</string>
-    <string name="qs_tile_voice_offline_legacy_label">Voice: Offline</string>
     <string name="radar_alert_anonymous_resident">Someone</string>
     <string name="radar_alert_background_desc">Off by default to reduce noise</string>
     <string name="radar_alert_background_title">Background notifications</string>
@@ -734,8 +734,10 @@
     <string name="uri_parcel_inspector_title">Parcel Info</string>
     <string name="uri_parcel_inspector_unavailable">Parcel details could not be loaded.</string>
     <string name="voice_action_call_back">Call Back</string>
+    <string name="voice_action_earpiece">Earpiece</string>
     <string name="voice_action_hang_up">Hang Up</string>
     <string name="voice_action_mute">Mute</string>
+    <string name="voice_action_speaker">Speaker</string>
     <string name="voice_action_unmute">Unmute</string>
     <string name="voice_active_call_default_title">Voice call active</string>
     <string name="voice_active_channel">Active Voice Calls</string>

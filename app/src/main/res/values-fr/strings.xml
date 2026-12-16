@@ -59,6 +59,9 @@
     <string name="frame_rate_cap_auto">Auto</string>
     <string name="frame_rate_cap_summary">Plafonne les FPS de la vue indépendamment de l\'économiseur de batterie sans réduire la résolution ni les effets visuels. Les limites d\'énergie plus basses restent prioritaires.</string>
     <string name="frame_rate_cap_title">Limite d\'images par seconde</string>
+    <string name="friend_presence_offline">s\'est déconnecté</string>
+    <string name="friend_presence_online">est maintenant en ligne</string>
+    <string name="friend_presence_open_profile">Ouvrir le profil</string>
     <string name="grid_search_failed">Impossible de lancer la recherche. Veuillez réessayer.</string>
     <string name="grid_search_timed_out">La recherche a expiré en attendant la grille. Réessayez.</string>
     <string name="group_ability_assign_role">Attribuer des rôles aux membres</string>
@@ -559,14 +562,11 @@
     <string name="profile_picks_empty">Aucun coup de cœur chargé pour ce résident.</string>
     <string name="profile_picks_load_failed">Impossible de charger les favoris depuis la grille.</string>
     <string name="qs_tile_away_label">Linkpoint loin</string>
-    <string name="qs_tile_away_offline_legacy_label">Absent : Hors ligne</string>
     <string name="qs_tile_busy_label">Linkpoint Occupé</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
     <string name="qs_tile_voice_mic_live">Micro actif</string>
     <string name="qs_tile_voice_mute_label">Voix Linkpoint</string>
     <string name="qs_tile_voice_off">Voix désactivée</string>
-    <string name="qs_tile_voice_off_legacy_label">Voix : Désactivée</string>
-    <string name="qs_tile_voice_offline_legacy_label">Voix : Hors ligne</string>
     <string name="radar_alert_anonymous_resident">Quelqu\'un</string>
     <string name="radar_alert_background_desc">Désactivé par défaut pour limiter les alertes</string>
     <string name="radar_alert_background_title">Notifications en arrière-plan</string>
@@ -750,8 +750,10 @@
     <string name="uri_parcel_inspector_title">Informations sur les parcelles</string>
     <string name="uri_parcel_inspector_unavailable">Les détails de la parcelle n\'ont pas pu être chargés.</string>
     <string name="voice_action_call_back">Rappeler</string>
+    <string name="voice_action_earpiece">Écouteur</string>
     <string name="voice_action_hang_up">Raccrocher</string>
     <string name="voice_action_mute">Couper le micro</string>
+    <string name="voice_action_speaker">Haut-parleur</string>
     <string name="voice_action_unmute">Réactiver le micro</string>
     <string name="voice_active_call_default_title">Appel vocal actif</string>
     <string name="voice_active_channel">Appels vocaux actifs</string>

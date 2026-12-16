@@ -349,7 +349,8 @@ class GlesWorldRenderer(
         avatarPoseProvider = { avatarTracker.poseFor(it) },
     )
     private val particleStepCoordinator = SharedParticleStepCoordinator()
-    private val waterPrimMeshes = ArrayList<Pair<GlesMeshBuffer, FloatArray>>()
+    private val waterPrimRenderer = GlesWaterPrimRenderer(scratchPool = sharedPool.geometryScratchPool)
+    private val scratchWaterWallItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>()
     private var waterHiddenLocalIds: Set<Long> = emptySet()
     private val activeLights = ArrayList<GlesLightUniform>()
 
@@ -1117,14 +1118,16 @@ class GlesWorldRenderer(
         val env = GlesEnvironmentPasses(texCache, isEs3 = glContext.isEs3).also { it.initGpuResources() }
         texCache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
             textureDestroyEpoch++
+            val replacementFlipY = replacementGlId?.takeIf { it != 0 }?.let { texCache.isTopDownGlId(it) } ?: false
             env.onBeforeDestroyTexture(oldGlId, replacementGlId)
-            retainedDrawCache.onBeforeDestroyTexture(oldGlId, replacementGlId, texCache.whiteTextureId)
+            retainedDrawCache.onBeforeDestroyTexture(oldGlId, replacementGlId, texCache.whiteTextureId, replacementFlipY)
             if (isBuildingDrawItems &&
                 rebindOrClearDrawItemsTexture(
                     items = scratchDrawItems,
                     oldGlId = oldGlId,
                     replacementGlId = replacementGlId,
                     whiteTextureId = texCache.whiteTextureId,
+                    replacementFlipY = replacementFlipY,
                 ) &&
                 replacementGlId?.takeIf { it != 0 } == null
             ) {
@@ -1174,7 +1177,7 @@ class GlesWorldRenderer(
         primCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         meshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         sculptCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
-        waterPrimMeshes.clear()
+        waterPrimRenderer.resetAfterContextLoss()
         hudPass = null
         postBloomPass = null
         envPasses = null
@@ -1459,7 +1462,7 @@ class GlesWorldRenderer(
             patchActiveMovingTransforms(nowNanos)
             updateWornHuds()
             syncLights(pose.eye)
-            syncWaterPrims(waterHeight)
+            syncWaterPrims()
             textures?.pruneMediaTextures(System.currentTimeMillis())
         } else {
             if (motionBatch.localIds.isNotEmpty()) {
@@ -1856,7 +1859,7 @@ class GlesWorldRenderer(
                 jellyDolls = avatarTracker.jellyDollCount(),
                 gpuSkinned = gpuSkinnedCount,
                 lights = activeLights.size,
-                waterPrims = waterPrimMeshes.size,
+                waterPrims = waterPrimRenderer.activeCount,
                 engineLabel = glContext.engineLabel,
             )
     }
@@ -2630,23 +2633,24 @@ class GlesWorldRenderer(
         }
     }
 
-    private fun syncWaterPrims(waterHeight: Float) {
-        for ((buf, _) in waterPrimMeshes) buf.destroy()
-        waterPrimMeshes.clear()
+    private fun syncWaterPrims() {
         val prevHidden = waterHiddenLocalIds
         val effectiveFilter =
             resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, ownLocalId)
         if (!effectiveFilter.showWater || effectiveFilter.isolatedLocalId != null) {
+            waterPrimRenderer.sync(emptyList(), isEs3 = glContext.isEs3)
             waterHiddenLocalIds = emptySet()
             if (prevHidden.isNotEmpty()) retainedDrawCache.invalidate()
             return
         }
         val waterMap = session.waterPrims.value
         if (waterMap.isEmpty()) {
+            waterPrimRenderer.sync(emptyList(), isEs3 = glContext.isEs3)
             waterHiddenLocalIds = emptySet()
             if (prevHidden.isNotEmpty()) retainedDrawCache.invalidate()
             return
         }
+        val entries = ArrayList<GlesWaterPrimRenderer.Entry>(waterMap.size)
         val hidden = HashSet<Long>()
         val sample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
         for ((id, settings) in waterMap) {
@@ -2662,25 +2666,18 @@ class GlesWorldRenderer(
                 }
             val plan = WaterPrimRender.planFor(o, settings, mesh, sample.water, wt.first, wt.second)
             if (plan is WaterPrimRender.Plan.Water) {
+                val geometry = WaterPrimRender.surfaceFootprint(plan, mesh, wt.first, wt.second, o.scale)
+                val walls = WaterPrimRender.wallGeometry(plan, mesh, wt.first, wt.second, o.scale)
+                entries += GlesWaterPrimRenderer.Entry(
+                    plan = plan,
+                    geometry = geometry,
+                    rotation = wt.second,
+                    walls = walls,
+                )
                 hidden += o.localId
-                val face = mesh.faces.firstOrNull() ?: continue
-                val buf = GlesGeometryBuilder.uploadStatic(face, isEs3 = glContext.isEs3) ?: continue
-                val m =
-                    Geometry.transform(
-                        wt.first.x,
-                        wt.first.y,
-                        wt.first.z.coerceAtLeast(waterHeight - 500f),
-                        wt.second.x,
-                        wt.second.y,
-                        wt.second.z,
-                        wt.second.w,
-                        abs(o.scale.x),
-                        abs(o.scale.y),
-                        abs(o.scale.z),
-                    )
-                waterPrimMeshes += buf to m
             }
         }
+        waterPrimRenderer.sync(entries, isEs3 = glContext.isEs3)
         waterHiddenLocalIds = hidden
         if (hidden != prevHidden) retainedDrawCache.invalidate()
     }
@@ -3108,8 +3105,27 @@ class GlesWorldRenderer(
                 shaderTimeSeconds,
                 lighting,
                 viewCamPos,
-                waterPrimMeshes,
+                waterPrimRenderer.activePrims,
             )
+            waterPrimRenderer.collectWallDrawItems(tex.whiteTextureId, viewCamPos, scratchWaterWallItems)
+            if (scratchWaterWallItems.isNotEmpty()) {
+                GLES20.glEnable(GLES20.GL_BLEND)
+                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                GLES20.glDepthMask(false)
+                GLES20.glDisable(GLES20.GL_CULL_FACE)
+                drawBucket(
+                    scratchWaterWallItems,
+                    lib,
+                    tex,
+                    env,
+                    aurora,
+                    directToneMap,
+                    isTransparentPass = true,
+                    cameraPos = viewCamPos,
+                )
+                GLES20.glDepthMask(true)
+                GLES20.glDisable(GLES20.GL_BLEND)
+            }
         }
 
         // 5. Transparent faces (back-to-front)
@@ -4061,9 +4077,7 @@ class GlesWorldRenderer(
         for (d in drawn.values) {
             active.addAll(d.faces)
         }
-        for ((buf, _) in waterPrimMeshes) {
-            active.add(buf)
-        }
+        waterPrimRenderer.collectActiveMeshBuffers(active)
         return active
     }
 
@@ -4105,8 +4119,7 @@ class GlesWorldRenderer(
             primCache.destroyAll { it.destroy() }
             meshCache.destroyAll { it.destroy() }
             sculptCache.destroyAll { it.destroy() }
-            for ((b, _) in waterPrimMeshes) b.destroy()
-            waterPrimMeshes.clear()
+            waterPrimRenderer.destroy()
             hudPass?.destroy()
             hudPass = null
             postBloomPass?.destroy()

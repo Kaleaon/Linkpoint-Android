@@ -219,6 +219,17 @@ internal class SynchronizedLruMap<K, V>(
         synchronized(lock) { map.putAll(from) }
     }
 
+    fun putAllIfChanged(from: Map<out K, V>): Boolean = synchronized(lock) {
+        var changed = false
+        for ((key, value) in from) {
+            if (map[key] != value) {
+                val _ = map.put(key, value)
+                changed = true
+            }
+        }
+        changed
+    }
+
     fun containsKey(key: K): Boolean = synchronized(lock) { map.containsKey(key) }
 
     fun compute(key: K, remappingFunction: (K, V?) -> V?): V? = synchronized(lock) { map.compute(key, remappingFunction) }
@@ -468,6 +479,8 @@ class ViewerSession(
 
     @Volatile private var lastRebindStartedAt: Long = 0L
     private val transportRecoveryCoordinator = TransportRecoveryCoordinator()
+    private val transportRecoveryJobLock = Any()
+    private var transportRecoveryJob: Job? = null
     private var teleportDeadlineJob: Job? = null
     private var teleportHandoffJob: Job? = null
     private var regionCrossingJob: Job? = null
@@ -1044,6 +1057,9 @@ class ViewerSession(
         var expectedSize: Int? = null
         var finalPacketIndex: Int? = null
         var bufferedBytes: Int = 0
+
+        @Volatile
+        var failureStatus: Int? = null
         val packets: MutableMap<Int, ByteArray> = HashMap()
     }
 
@@ -1292,6 +1308,7 @@ class ViewerSession(
     private val pendingGroupNameRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val objectPropertiesDirty = java.util.concurrent.atomic.AtomicBoolean(false)
     private val knownNamesDirty = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val avatarNamesDirty = java.util.concurrent.atomic.AtomicBoolean(false)
     private val objectOwnersDirty = java.util.concurrent.atomic.AtomicBoolean(false)
     private val groupOwnedObjectsDirty = java.util.concurrent.atomic.AtomicBoolean(false)
     private val objectMetadataFlushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1654,6 +1671,7 @@ class ViewerSession(
     internal var udpInventoryUpdateTimeoutMs: Long = 1_500L
     internal var udpInventoryFallbackPollAttempts: Int = 4
     internal var udpInventoryFallbackPollDelayMs: Long = 450L
+    internal var logoutTimeoutMs: Long = 5_000L
     private val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
 
     /** The region's sky/water settings, or the built-in default until the region answers (W-6). */
@@ -1778,6 +1796,7 @@ class ViewerSession(
         names.clear()
         requestedNames.clear()
         knownNamesDirty.set(false)
+        avatarNamesDirty.set(false)
         _knownNames.value = emptyMap()
         _avatarNames.value = emptyMap()
         _avatarGroups.value = emptyMap()
@@ -2054,6 +2073,14 @@ class ViewerSession(
     private val capabilitySeparator = GridCapabilitySeparator()
     private val _capabilities = MutableStateFlow<Map<String, String>>(emptyMap())
     val capabilities: StateFlow<Map<String, String>> = _capabilities
+    private val _capabilitiesSettled = MutableStateFlow(false)
+
+    /**
+     * `true` once the current region's capabilities have settled (either resolved and published
+     * with pending group rejoins replayed, reused from existing caps, or skipped for a blank seed).
+     * Resets to `false` on [connect], simulator transitions, and [teardown].
+     */
+    val capabilitiesSettled: StateFlow<Boolean> = _capabilitiesSettled
 
     init {
         scope.launch(Dispatchers.IO) {
@@ -2567,7 +2594,12 @@ class ViewerSession(
     private val requestedNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_NAMES_ENTRIES)
     private val groupNames = SynchronizedLruMap<UUID, String>(MAX_GROUP_NAMES_ENTRIES)
     private val requestedGroupNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_GROUP_NAMES_ENTRIES)
-    private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private enum class GroupSessionTransport {
+        UDP_FALLBACK,
+        CHAT_SESSION_REQUEST,
+    }
+
+    private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap<UUID, GroupSessionTransport>()
     private val groupSessionOrder = LinkedHashSet<UUID>()
     private val reconnectSnapshotLock = Any()
 
@@ -2642,6 +2674,7 @@ class ViewerSession(
         val targetGridKey = normalizeGridKey(grid)
         currentGridKey = targetGridKey
         _capabilities.value = emptyMap()
+        _capabilitiesSettled.value = false
         _gridCapabilityProfile.value = baselineProfile
         _chat.value = emptyList()
         _region.value = null
@@ -2652,6 +2685,7 @@ class ViewerSession(
         _waterPrims.value = emptyMap()
         waterPrimTracker.clear()
         displayNameCache.clear()
+        avatarNamesDirty.set(false)
         _avatarNames.value = emptyMap()
         _avatarGroups.value = emptyMap()
         setDisplayNameWait?.cancel()
@@ -3534,6 +3568,7 @@ class ViewerSession(
             circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
         }
         _capabilities.value = emptyMap()
+        _capabilitiesSettled.value = false
         _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
         if (startCapabilities) {
             startCaps(seedCapability)
@@ -3676,16 +3711,78 @@ class ViewerSession(
 
     /**
      * Submits a transport recovery request to the single-owner [TransportRecoveryCoordinator].
-     * Concurrent handover, watchdog, and manual triggers are serialized and coalesced so an
-     * active probe window never has its socket stamp reset by a second concurrent rebind.
+     * Concurrent handover, watchdog, and manual triggers are serialized and coalesced onto a
+     * session-owned coroutine worker so cancelling a caller (e.g. a debounced network handover
+     * or Doze-exit probe) never strands the session in [ConnectionState.RECONNECTING].
      */
     suspend fun requestTransportRecovery(trigger: TransportRecoveryTrigger) {
+        submitTransportRecovery(trigger = trigger, targetCircuit = null)
+    }
+
+    private suspend fun submitTransportRecovery(
+        trigger: TransportRecoveryTrigger,
+        targetCircuit: Circuit?,
+    ) {
         if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return
-        transportRecoveryCoordinator.requestRecovery(
-            trigger = trigger,
-            targetCircuit = null,
-            runCycle = ::executeTransportRecoveryCycle,
-        )
+        val workerJob = launchOrJoinTransportRecovery(trigger, targetCircuit)
+        workerJob.join()
+    }
+
+    private fun launchOrJoinTransportRecovery(
+        trigger: TransportRecoveryTrigger,
+        targetCircuit: Circuit?,
+    ): Job = synchronized(transportRecoveryJobLock) {
+        transportRecoveryCoordinator.enqueue(trigger, targetCircuit)
+        val existing = transportRecoveryJob
+        if (existing != null && existing.isActive) {
+            return@synchronized existing
+        }
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val selfJob = currentCoroutineContext()[Job]
+            try {
+                while (true) {
+                    transportRecoveryCoordinator.drainPending(::executeTransportRecoveryCycle)
+                    val done = synchronized(transportRecoveryJobLock) {
+                        if (
+                            transportRecoveryCoordinator.hasPending() &&
+                            (_state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING)
+                        ) {
+                            false
+                        } else {
+                            if (transportRecoveryJob === selfJob) {
+                                transportRecoveryJob = null
+                            }
+                            true
+                        }
+                    }
+                    if (done) break
+                }
+            } finally {
+                synchronized(transportRecoveryJobLock) {
+                    if (transportRecoveryJob === selfJob) {
+                        transportRecoveryJob = null
+                    }
+                }
+            }
+        }
+        transportRecoveryJob = job
+        val _ = job.start()
+        job
+    }
+
+    private fun isTransportRecoveryRunning(): Boolean = synchronized(transportRecoveryJobLock) {
+        transportRecoveryCoordinator.isActive ||
+            transportRecoveryCoordinator.hasPending() ||
+            transportRecoveryJob?.isActive == true
+    }
+
+    internal fun forceOrphanedReconnectingForTesting() {
+        val jobToCancel = synchronized(transportRecoveryJobLock) {
+            transportRecoveryJob.also { transportRecoveryJob = null }
+        }
+        jobToCancel?.cancel()
+        transportRecoveryCoordinator.reset()
+        _state.value = ConnectionState.RECONNECTING
     }
 
     private suspend fun executeTransportRecoveryCycle(
@@ -3985,9 +4082,15 @@ class ViewerSession(
             lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         }
         val initialCaps = if (reuseExistingCaps && _capabilities.value.isNotEmpty()) _capabilities.value else null
+        if (initialCaps != null) {
+            _capabilitiesSettled.value = true
+        } else {
+            _capabilitiesSettled.value = false
+        }
         if (seed.isBlank() && initialCaps == null) {
             requestOfflineMsgsUdpFallback()
             replayPendingGroupSessions()
+            _capabilitiesSettled.value = true
             return
         }
         val capGridKey = capabilitySeparator.activeGridKey()
@@ -4047,6 +4150,7 @@ class ViewerSession(
                         if (goneRefreshes == 0) {
                             replayPendingGroupSessions()
                         }
+                        _capabilitiesSettled.value = true
                         if (caps.containsKey("ObjectMedia")) {
                             scene.markAllMediaDirty()
                             checkObjectMedia()
@@ -4396,6 +4500,7 @@ class ViewerSession(
                                 "CAPS_FETCH_EXHAUSTED",
                                 "Seed capability fetch failed after $seedTransientFailures attempts: ${e.message}",
                             )
+                            _capabilitiesSettled.value = true
                             _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
                             return@launch
                         }
@@ -4411,6 +4516,7 @@ class ViewerSession(
                         if (eventQueueBaseBackoffMs > 0L) delay(eventQueueBaseBackoffMs)
                         continue
                     }
+                    _capabilitiesSettled.value = true
                     _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
                     return@launch
                 }
@@ -4635,9 +4741,14 @@ class ViewerSession(
                     sessionName?.let { applyGroupNames(mapOf(gid to it)) }
                     if (!senderMuted && !sessionMuted) {
                         if (gid in _activeGroupSessions.value) {
-                            startedGroupSessions.add(gid)
-                            _capabilities.value["ChatSessionRequest"]?.let { capUrl ->
-                                scope.launch { postChatSessionRequest(capUrl, "accept invitation", gid) }
+                            val capUrl = _capabilities.value["ChatSessionRequest"]?.takeIf { it.isNotBlank() }
+                            startedGroupSessions[gid] = if (capUrl != null) {
+                                GroupSessionTransport.CHAT_SESSION_REQUEST
+                            } else {
+                                GroupSessionTransport.UDP_FALLBACK
+                            }
+                            capUrl?.let { url ->
+                                scope.launch { postChatSessionRequest(url, "accept invitation", gid) }
                             }
                         }
                         if (msgText.isNotEmpty()) {
@@ -4702,7 +4813,7 @@ class ViewerSession(
                             }
                         }
                     } else {
-                        startedGroupSessions.add(sid)
+                        startedGroupSessions[sid] = GroupSessionTransport.CHAT_SESSION_REQUEST
                     }
                 }
                 val voiceChannelInfo = app.linkpoint.core.voice.VoiceChannelInfo.parse(e.body["voice_channel_info"])
@@ -4726,7 +4837,7 @@ class ViewerSession(
             "ChatterBoxSessionEventReply" -> {
                 (e.body["session_id"] as? UUID)?.let { sid ->
                     if (sid !in _conferenceSessions.value) {
-                        startedGroupSessions.add(sid)
+                        startedGroupSessions[sid] = GroupSessionTransport.CHAT_SESSION_REQUEST
                     }
                 }
             }
@@ -4742,6 +4853,7 @@ class ViewerSession(
             "DisplayNameUpdate" -> {
                 val updated = displayNameCache.onDisplayNameUpdate(e.body)
                 if (updated == null) {
+                    avatarNamesDirty.set(false)
                     _avatarNames.value = displayNameCache.snapshot()
                 }
             }
@@ -5545,8 +5657,19 @@ class ViewerSession(
                     } else {
                         m.hoverHeight
                     }
-                    val effectiveVisualParams = if (isSelf && _appearanceEditingDirty.value) {
-                        ByteArray(0)
+                    val effectiveVisualParams = if (isSelf) {
+                        val dirtyState = currentAppearanceDirtyState()
+                        when {
+                            dirtyState.allSlotsLegacy -> ByteArray(0)
+
+                            dirtyState.slots.isNotEmpty() -> mergeIncomingVisualParamsForDirtySlots(
+                                incoming = m.visualParams,
+                                local = scene.avatarAppearance(m.avatarId)?.visualParams,
+                                dirtySlots = dirtyState.slots,
+                            )
+
+                            else -> m.visualParams
+                        }
                     } else {
                         m.visualParams
                     }
@@ -6775,29 +6898,63 @@ class ViewerSession(
         rebuildFormattedKnownNames()
     }
 
-    /**
-     * Fill blank [ChatEntry.peerName] on outgoing IMs from the learned [names].
-     * Entries recorded with an explicit peer name keep it. Called from both name
-     * resolution paths (legacy `UUIDNameReply` and `GetDisplayNames` updates) so
-     * backfill does not depend on which transport resolved the name.
-     */
-    private fun backfillOutgoingImPeerNames() {
-        _chat.update { list ->
-            var changed = false
-            val updated = list.map { e ->
-                if (e.kind == ChatKind.IM && e.outgoing && e.peerName.isNullOrBlank()) {
-                    val resolved = e.fromId?.let { names[it] }
-                    if (!resolved.isNullOrBlank()) {
-                        changed = true
-                        e.copy(peerName = resolved)
-                    } else {
-                        e
+    private inline fun <T> MutableStateFlow<List<T>>.updateIfChanged(
+        transform: (T) -> T,
+    ) {
+        while (true) {
+            val list = value
+            if (list.isEmpty()) return
+            var updated: ArrayList<T>? = null
+            for (i in list.indices) {
+                val item = list[i]
+                val next = transform(item)
+                if (next !== item) {
+                    if (updated == null) {
+                        updated = ArrayList<T>(list.size)
+                        for (j in 0 until i) {
+                            updated += list[j]
+                        }
                     }
-                } else {
-                    e
+                    updated += next
+                } else if (updated != null) {
+                    updated += item
                 }
             }
-            if (changed) updated else list
+            if (updated == null) return
+            if (compareAndSet(list, updated)) return
+        }
+    }
+
+    /**
+     * Fill blank [ChatEntry.peerName] on outgoing IMs from the changed [updatedNames] delta.
+     * Entries recorded with an explicit peer name keep it. Skips list allocation when no
+     * outgoing IM matches a key in [updatedNames].
+     */
+    private fun backfillOutgoingImPeerNames(updatedNames: Map<UUID, String>) {
+        if (updatedNames.isEmpty()) return
+        _chat.updateIfChanged { e ->
+            if (e.kind == ChatKind.IM && e.outgoing && e.peerName.isNullOrBlank()) {
+                val resolved = e.fromId?.let { updatedNames[it] }
+                if (!resolved.isNullOrBlank()) e.copy(peerName = resolved) else e
+            } else {
+                e
+            }
+        }
+    }
+
+    private fun applyNearbyNameUpdates(formattedUpdates: Map<UUID, String>) {
+        var nearbyMatched = false
+        _nearby.updateIfChanged { av ->
+            val resolved = formattedUpdates[av.id]
+            if (resolved != null) {
+                nearbyMatched = true
+                if (av.name != resolved) av.copy(name = resolved) else av
+            } else {
+                av
+            }
+        }
+        if (nearbyMatched || radarPresenceTracker.hasAnyTracked(formattedUpdates.keys)) {
+            radarPresenceTracker.updateKnownNames { id -> formattedUpdates[id] }
         }
     }
 
@@ -6808,44 +6965,103 @@ class ViewerSession(
     private fun applyAvatarNameUpdates(updated: Map<UUID, AvatarName>) {
         if (updated.isEmpty()) return
         val format = _displayNameFormat.value
-        for ((id, avatarName) in updated) {
-            names[id] = avatarName.format(format)
-        }
-        _avatarNames.value = displayNameCache.snapshot()
-        knownNamesDirty.set(false)
-        _knownNames.value = names.toMap()
-        _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
-        backfillOutgoingImPeerNames()
-        _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
-        _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
-        _parcelObjectOwners.update { list ->
-            list.map { o -> if (!o.isGroupOwned) names[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
-        }
-        _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
-        _meanCollisions.update { list ->
-            list.map { ev ->
-                if (ev.perpetratorName == null) names[ev.perpetratorId]?.let { ev.copy(perpetratorName = it) } ?: ev else ev
+        val formattedUpdates: Map<UUID, String> = if (updated.size == 1) {
+            val (id, avatarName) = updated.entries.first()
+            java.util.Collections.singletonMap(id, avatarName.format(format))
+        } else {
+            HashMap<UUID, String>(updated.size).also { map ->
+                for ((id, avatarName) in updated) {
+                    map[id] = avatarName.format(format)
+                }
             }
         }
-        coarse?.let { applyCoarse(it) }
+        if (names.putAllIfChanged(formattedUpdates)) {
+            knownNamesDirty.set(true)
+        }
+        avatarNamesDirty.set(true)
+        scheduleObjectMetadataFlush()
+        _friends.updateIfChanged { f ->
+            val resolved = formattedUpdates[f.id]
+            if (resolved != null && f.name != resolved) f.copy(name = resolved) else f
+        }
+        backfillOutgoingImPeerNames(formattedUpdates)
+        _parcelAllowedList.updateIfChanged { e ->
+            val resolved = formattedUpdates[e.agentId]
+            if (resolved != null && e.name != resolved) e.copy(name = resolved) else e
+        }
+        _parcelBannedList.updateIfChanged { e ->
+            val resolved = formattedUpdates[e.agentId]
+            if (resolved != null && e.name != resolved) e.copy(name = resolved) else e
+        }
+        _parcelObjectOwners.updateIfChanged { o ->
+            if (!o.isGroupOwned) {
+                val resolved = formattedUpdates[o.ownerId]
+                if (resolved != null && o.name != resolved) o.copy(name = resolved) else o
+            } else {
+                o
+            }
+        }
+        _muteList.updateIfChanged { e ->
+            if (e.name.isBlank()) {
+                val resolved = formattedUpdates[e.id]
+                if (resolved != null && e.name != resolved) e.copy(name = resolved) else e
+            } else {
+                e
+            }
+        }
+        _meanCollisions.updateIfChanged { ev ->
+            if (ev.perpetratorName == null) {
+                val resolved = formattedUpdates[ev.perpetratorId]
+                if (resolved != null) ev.copy(perpetratorName = resolved) else ev
+            } else {
+                ev
+            }
+        }
+        applyNearbyNameUpdates(formattedUpdates)
     }
 
     private fun rebuildFormattedKnownNames() {
         val format = _displayNameFormat.value
         val snapshot = displayNameCache.snapshot()
         if (snapshot.isEmpty()) return
+        val formattedUpdates = HashMap<UUID, String>(snapshot.size)
         for ((id, avatarName) in snapshot) {
-            names[id] = avatarName.format(format)
+            formattedUpdates[id] = avatarName.format(format)
         }
+        val _ = names.putAllIfChanged(formattedUpdates)
+        knownNamesDirty.set(false)
         _knownNames.value = names.toMap()
-        _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
-        _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
-        _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
-        _parcelObjectOwners.update { list ->
-            list.map { o -> if (!o.isGroupOwned) names[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
+        avatarNamesDirty.set(false)
+        _avatarNames.value = snapshot
+        _friends.updateIfChanged { f ->
+            val resolved = formattedUpdates[f.id]
+            if (resolved != null && f.name != resolved) f.copy(name = resolved) else f
         }
-        _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
-        coarse?.let { applyCoarse(it) }
+        _parcelAllowedList.updateIfChanged { e ->
+            val resolved = formattedUpdates[e.agentId]
+            if (resolved != null && e.name != resolved) e.copy(name = resolved) else e
+        }
+        _parcelBannedList.updateIfChanged { e ->
+            val resolved = formattedUpdates[e.agentId]
+            if (resolved != null && e.name != resolved) e.copy(name = resolved) else e
+        }
+        _parcelObjectOwners.updateIfChanged { o ->
+            if (!o.isGroupOwned) {
+                val resolved = formattedUpdates[o.ownerId]
+                if (resolved != null && o.name != resolved) o.copy(name = resolved) else o
+            } else {
+                o
+            }
+        }
+        _muteList.updateIfChanged { e ->
+            if (e.name.isBlank()) {
+                val resolved = formattedUpdates[e.id]
+                if (resolved != null && e.name != resolved) e.copy(name = resolved) else e
+            } else {
+                e
+            }
+        }
+        applyNearbyNameUpdates(formattedUpdates)
     }
 
     private fun sendLegacyUuidNameRequest(wanted: List<UUID>) {
@@ -7019,7 +7235,7 @@ class ViewerSession(
                 map = next,
                 maxSessions = effectiveMaxRetainedGroupChatSessions,
                 protectedId = groupId,
-                activeIds = startedGroupSessions,
+                activeIds = startedGroupSessions.keys,
             )
             next
         }
@@ -12279,6 +12495,9 @@ class ViewerSession(
             if (pending.completion.isCompleted) return
             val isOk = m.status == Messages.TRANSFER_STATUS_OK || m.status == Messages.TRANSFER_STATUS_DONE
             if (!isOk || m.size < 0 || m.size > MAX_UDP_ASSET_BYTES) {
+                if (!isOk) {
+                    pending.failureStatus = m.status
+                }
                 abortTransfer = m.size > MAX_UDP_ASSET_BYTES
                 activeUdpTransfers.remove(m.transferId, pending)
                 pending.completion.complete(null)
@@ -12302,6 +12521,9 @@ class ViewerSession(
             if (pending.completion.isCompleted) return
             val isOk = m.status == Messages.TRANSFER_STATUS_OK || m.status == Messages.TRANSFER_STATUS_DONE
             if (!isOk || m.packet < 0 || m.packet >= MAX_UDP_ASSET_PACKETS) {
+                if (!isOk) {
+                    pending.failureStatus = m.status
+                }
                 abortTransfer = m.packet >= MAX_UDP_ASSET_PACKETS
                 activeUdpTransfers.remove(m.transferId, pending)
                 pending.completion.complete(null)
@@ -12344,6 +12566,7 @@ class ViewerSession(
     private fun onTransferAbort(m: Incoming.TransferAbort) {
         val pending = activeUdpTransfers.remove(m.transferId) ?: return
         synchronized(pending) {
+            pending.failureStatus = Messages.TRANSFER_STATUS_ABORT
             pending.completion.complete(null)
         }
     }
@@ -12849,8 +13072,7 @@ class ViewerSession(
             existingList + newWorn
         }
         _wornWearables.value = updated
-        _appearanceEditingDirty.value = false
-        _appearanceDraftResetRevision.update { it + 1L }
+        resetAppearanceEditingDirty()
         transmitWornWearables(updated)
         val updatedSlotLayers = updated[slot].orEmpty()
         val slotOrderDescriptions = if (slot.allowsMultipleLayers) {
@@ -13585,8 +13807,7 @@ class ViewerSession(
         if (appliedWearableItems.isNotEmpty() || removedWearableIds.isNotEmpty()) {
             val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
             _wornWearables.value = snapshot
-            _appearanceEditingDirty.value = false
-            _appearanceDraftResetRevision.update { it + 1L }
+            resetAppearanceEditingDirty()
             transmitWornWearables(snapshot)
         }
 
@@ -13766,10 +13987,23 @@ class ViewerSession(
         }
     }
 
+    private data class AppearanceDirtyState(
+        val slots: Set<WearableType> = emptySet(),
+        val allSlotsLegacy: Boolean = false,
+    )
+
+    private val appearanceDirtyLock = Any()
+    private var appearanceDirtyState = AppearanceDirtyState()
+
+    private val _dirtyAppearanceSlots = MutableStateFlow<Set<WearableType>>(emptySet())
+
+    /** Wearable slots currently holding unsaved local edits in the Appearance Editor. */
+    val dirtyAppearanceSlots: StateFlow<Set<WearableType>> = _dirtyAppearanceSlots.asStateFlow()
+
     private val _appearanceEditingDirty = MutableStateFlow(false)
 
     /** True while the Appearance Editor holds unsaved local edits that must not be overwritten by incoming `AvatarAppearance` packets. */
-    val isAppearanceEditingDirty: StateFlow<Boolean> = _appearanceEditingDirty
+    val isAppearanceEditingDirty: StateFlow<Boolean> = _appearanceEditingDirty.asStateFlow()
 
     private val _appearanceDraftResetRevision = MutableStateFlow(0L)
 
@@ -13779,9 +14013,74 @@ class ViewerSession(
      */
     val appearanceDraftResetRevision: StateFlow<Long> = _appearanceDraftResetRevision
 
-    /** Mark whether the local Appearance Editor has unsaved edits to guard against incoming `AvatarAppearance` overwrites. */
+    private fun currentAppearanceDirtyState(): AppearanceDirtyState = synchronized(appearanceDirtyLock) {
+        appearanceDirtyState
+    }
+
+    private fun updateAppearanceDirtyStateLocked(next: AppearanceDirtyState) {
+        appearanceDirtyState = next
+        _dirtyAppearanceSlots.value = next.slots
+        _appearanceEditingDirty.value = next.slots.isNotEmpty() || next.allSlotsLegacy
+    }
+
+    /** Synchronize the active dirty wearable slots from the Appearance Editor draft controller. */
+    fun setDirtyAppearanceSlots(slots: Set<WearableType>) {
+        synchronized(appearanceDirtyLock) {
+            updateAppearanceDirtyStateLocked(AppearanceDirtyState(slots = slots.toSet(), allSlotsLegacy = false))
+        }
+    }
+
+    /**
+     * Compatibility bridge for callers that do not specify wearable slots.
+     * Setting `dirty = true` guards all incoming visual params until cleared or a wearable save succeeds;
+     * setting `dirty = false` clears all dirty wearable slots.
+     */
     fun setAppearanceEditingDirty(dirty: Boolean) {
-        _appearanceEditingDirty.value = dirty
+        synchronized(appearanceDirtyLock) {
+            if (dirty) {
+                updateAppearanceDirtyStateLocked(appearanceDirtyState.copy(allSlotsLegacy = true))
+            } else {
+                updateAppearanceDirtyStateLocked(AppearanceDirtyState())
+            }
+        }
+    }
+
+    private fun clearDirtyAppearanceSlot(slot: WearableType) {
+        synchronized(appearanceDirtyLock) {
+            val nextSlots = appearanceDirtyState.slots - slot
+            updateAppearanceDirtyStateLocked(AppearanceDirtyState(slots = nextSlots, allSlotsLegacy = false))
+        }
+    }
+
+    private fun resetAppearanceEditingDirty() {
+        synchronized(appearanceDirtyLock) {
+            updateAppearanceDirtyStateLocked(AppearanceDirtyState())
+        }
+        _appearanceDraftResetRevision.update { it + 1L }
+    }
+
+    private fun mergeIncomingVisualParamsForDirtySlots(
+        incoming: ByteArray,
+        local: ByteArray?,
+        dirtySlots: Set<WearableType>,
+    ): ByteArray {
+        if (incoming.isEmpty() || local == null || local.isEmpty() || dirtySlots.isEmpty()) {
+            return incoming
+        }
+        val merged = if (incoming.size >= local.size) {
+            incoming.copyOf()
+        } else {
+            local.copyOf().also { incoming.copyInto(it) }
+        }
+        for (slot in dirtySlots) {
+            for (spec in VisualParams.slidersFor(slot)) {
+                val idx = spec.paramIndex
+                if (idx >= 0 && idx in merged.indices && idx in local.indices) {
+                    merged[idx] = local[idx]
+                }
+            }
+        }
+        return merged
     }
 
     private fun resolveWornWearable(wearableType: WearableType, itemId: UUID? = null): WornWearable? {
@@ -14307,7 +14606,7 @@ class ViewerSession(
                 _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
                 val baked = requestServerSideBake()
                 if (baked) {
-                    _appearanceEditingDirty.value = false
+                    clearDirtyAppearanceSlot(WearableType.SHAPE)
                     _appearanceSyncState.value = AppearanceSyncState.Succeeded(
                         if (!shouldUpdateInPlace) "Saved \"$targetName\" and baked on grid" else "Saved and synced Shape to grid",
                     )
@@ -14324,7 +14623,7 @@ class ViewerSession(
                 _appearanceSyncState.value = AppearanceSyncState.Baking("Syncing body shape to grid…")
                 if (circuit == null) throw java.io.IOException("Not connected to a grid.")
                 sendAgentSetAppearance(visualParams)
-                _appearanceEditingDirty.value = false
+                clearDirtyAppearanceSlot(WearableType.SHAPE)
                 _appearanceSyncState.value = AppearanceSyncState.Succeeded(
                     if (!shouldUpdateInPlace) "Saved \"$targetName\" and synced to grid" else "Saved and synced body shape to grid",
                 )
@@ -14655,9 +14954,22 @@ class ViewerSession(
             _wornWearables.value = updatedWearables
             transmitWornWearables(updatedWearables)
             applyLocalVisualParams(visualParams)
-            syncAppearanceToGrid()
-            system("Saved body shape \"${savedItem.name}\"")
-            ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
+            syncWearableAppearanceToGrid(
+                visualParams = visualParams,
+                successMessage = "Saved body shape \"${savedItem.name}\"",
+                editedWearableType = WearableType.SHAPE,
+                parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
+            )
+            val syncState = _appearanceSyncState.value
+            if (syncState is AppearanceSyncState.Succeeded) {
+                clearDirtyAppearanceSlot(WearableType.SHAPE)
+                system("Saved body shape \"${savedItem.name}\"")
+                ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
+            } else {
+                val msg = (syncState as? AppearanceSyncState.Failed)?.message
+                    ?: "Shape uploaded, but the grid bake failed."
+                ShapeSaveResult.Error(msg)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -14728,10 +15040,22 @@ class ViewerSession(
             _wornWearables.value = updatedWearables
             transmitWornWearables(updatedWearables)
             applyLocalVisualParams(visualParams)
-            syncAppearanceToGrid()
-
-            system("Saved and equipped new shape \"$cleanName\"")
-            ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
+            syncWearableAppearanceToGrid(
+                visualParams = visualParams,
+                successMessage = "Saved and equipped new shape \"$cleanName\"",
+                editedWearableType = WearableType.SHAPE,
+                parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
+            )
+            val syncState = _appearanceSyncState.value
+            if (syncState is AppearanceSyncState.Succeeded) {
+                clearDirtyAppearanceSlot(WearableType.SHAPE)
+                system("Saved and equipped new shape \"$cleanName\"")
+                ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
+            } else {
+                val msg = (syncState as? AppearanceSyncState.Failed)?.message
+                    ?: "Shape uploaded, but the grid bake failed."
+                ShapeSaveResult.Error(msg)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -14872,6 +15196,7 @@ class ViewerSession(
 
         val effectiveVisualParams = visualParams
             ?: wearable.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
+        applyLocalVisualParams(effectiveVisualParams)
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successMessage = "Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"",
@@ -14879,7 +15204,7 @@ class ViewerSession(
             parsedWearablesSeed = mapOf(newAssetId to preparedWearable),
         )
         if (_appearanceSyncState.value is AppearanceSyncState.Succeeded) {
-            _appearanceEditingDirty.value = false
+            clearDirtyAppearanceSlot(wearableType)
         }
         system("Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"")
         return newAssetId
@@ -14967,6 +15292,7 @@ class ViewerSession(
 
         val effectiveVisualParams = visualParams
             ?: prepared.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
+        applyLocalVisualParams(effectiveVisualParams)
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successMessage = "Saved copy \"$cleanName\" and baked on grid",
@@ -14974,7 +15300,7 @@ class ViewerSession(
             parsedWearablesSeed = mapOf(uploadedAssetId to prepared),
         )
         if (_appearanceSyncState.value is AppearanceSyncState.Succeeded) {
-            _appearanceEditingDirty.value = false
+            clearDirtyAppearanceSlot(wearableType)
         }
         system("Saved copy \"$cleanName\" and equipped it")
         return newWorn
@@ -18524,6 +18850,76 @@ class ViewerSession(
     }
 
     /**
+     * Fetch the UTF-8 text of a task-inventory asset (such as a modifiable LSL script whose asset
+     * UUID is masked to `UUID(0, 0)` by the simulator) via UDP `TransferRequest`
+     * (`LLTST_SIM_INV_ITEM = 3`).
+     *
+     * Throws [java.io.IOException] if the simulator denies access, reports an error, or times out.
+     */
+    suspend fun fetchTaskAssetText(
+        taskId: UUID,
+        itemId: UUID,
+        assetType: Int = 10,
+        ownerId: UUID? = null,
+        assetId: UUID? = null,
+    ): String {
+        requireConnected()
+        val c = circuit ?: throw java.io.IOException("Not connected to simulator")
+        val transferId = UUID.randomUUID()
+        val pending = PendingUdpTransfer(transferId)
+        activeUdpTransfers[transferId] = pending
+        var completed = false
+        try {
+            val effectiveOwner =
+                ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L } ?: agentId
+            val effectiveAsset = assetId ?: UUID(0L, 0L)
+            c.send(
+                Messages.transferSimInvItemRequest(
+                    transferId = transferId,
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    ownerId = effectiveOwner,
+                    taskId = taskId,
+                    itemId = itemId,
+                    assetId = effectiveAsset,
+                    assetType = assetType,
+                ),
+            )
+            val bytes = withTimeoutOrNull(udpTransferTimeoutMs) { pending.completion.await() }
+            completed = pending.completion.isCompleted
+            if (bytes != null) {
+                return String(bytes, Charsets.UTF_8)
+            }
+            val status = pending.failureStatus
+            val message = when (status) {
+                Messages.TRANSFER_STATUS_INSUFFICIENT_PERMISSIONS ->
+                    "Simulator denied access to this script (insufficient permissions)"
+
+                Messages.TRANSFER_STATUS_UNKNOWN_SOURCE ->
+                    "Script source was not found on the simulator"
+
+                Messages.TRANSFER_STATUS_ABORT ->
+                    "Simulator aborted the script transfer"
+
+                Messages.TRANSFER_STATUS_ERROR ->
+                    "Simulator reported an error while transferring the script"
+
+                null ->
+                    "Timed out waiting for script transfer from simulator"
+
+                else ->
+                    "Script transfer failed (status $status)"
+            }
+            throw java.io.IOException(message)
+        } finally {
+            val _ = activeUdpTransfers.remove(transferId, pending)
+            if (!completed) {
+                circuit?.send(Messages.transferAbort(transferId))
+            }
+        }
+    }
+
+    /**
      * Fetch raw Landmark asset bytes using the canonical disk cache key (`landmark_id_<uuid>`)
      * with read-only fallback to legacy `landmark_<uuid>` entries, bounded HTTP concurrency,
      * and in-flight request deduplication across Favorites and World Map resolution.
@@ -18633,7 +19029,9 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = m2["new_asset"] as? UUID
+        val newAssetId = (m2["new_asset"] as? UUID)?.takeIf {
+            it.mostSignificantBits != 0L || it.leastSignificantBits != 0L
+        }
         val finalControlledRunning = compiled && running
         _scriptRunningStates.update { map ->
             map + ((taskId to itemId) to ScriptRunStatus(taskId, itemId, running = finalControlledRunning, mono = isMono))
@@ -20341,23 +20739,51 @@ class ViewerSession(
                 ),
             )
         }
-        if (!startedGroupSessions.add(groupId)) return
-        val capUrl = _capabilities.value["ChatSessionRequest"]
+        val capUrl = _capabilities.value["ChatSessionRequest"]?.takeIf { it.isNotBlank() }
+        var isUpgrade = false
+        val shouldStart = if (capUrl != null) {
+            val previous = startedGroupSessions.putIfAbsent(groupId, GroupSessionTransport.CHAT_SESSION_REQUEST)
+            when (previous) {
+                null -> true
+
+                GroupSessionTransport.UDP_FALLBACK -> {
+                    val upgraded = startedGroupSessions.replace(
+                        groupId,
+                        GroupSessionTransport.UDP_FALLBACK,
+                        GroupSessionTransport.CHAT_SESSION_REQUEST,
+                    )
+                    isUpgrade = upgraded
+                    upgraded
+                }
+
+                GroupSessionTransport.CHAT_SESSION_REQUEST -> false
+            }
+        } else {
+            startedGroupSessions.putIfAbsent(groupId, GroupSessionTransport.UDP_FALLBACK) == null
+        }
+        if (!shouldStart) return
         if (capUrl != null) {
             scope.launch {
                 val ok = postChatSessionRequest(capUrl, "start session", groupId).ok
                 if (!ok && _state.value == ConnectionState.CONNECTED) {
-                    circuit?.send(
-                        Messages.instantMessage(
-                            agentId = agentId,
-                            sessionId = sessionId,
-                            fromName = login!!.fullName,
-                            toId = groupId,
-                            text = "",
-                            dialog = ImDialog.SESSION_GROUP_START,
-                            sessionIdForIm = groupId,
-                        ),
+                    val _ = startedGroupSessions.replace(
+                        groupId,
+                        GroupSessionTransport.CHAT_SESSION_REQUEST,
+                        GroupSessionTransport.UDP_FALLBACK,
                     )
+                    if (!isUpgrade) {
+                        circuit?.send(
+                            Messages.instantMessage(
+                                agentId = agentId,
+                                sessionId = sessionId,
+                                fromName = login!!.fullName,
+                                toId = groupId,
+                                text = "",
+                                dialog = ImDialog.SESSION_GROUP_START,
+                                sessionIdForIm = groupId,
+                            ),
+                        )
+                    }
                 }
             }
         } else {
@@ -20382,7 +20808,17 @@ class ViewerSession(
             pendingGroupRejoinIds = emptyList()
             pending
         }
-        for (groupId in groupIds.takeLast(MAX_ACTIVE_GROUP_SESSIONS)) {
+        val udpOnlyIds = if (!_capabilities.value["ChatSessionRequest"].isNullOrBlank()) {
+            startedGroupSessions.entries
+                .filter { it.value == GroupSessionTransport.UDP_FALLBACK }
+                .map { it.key }
+        } else {
+            emptyList()
+        }
+        val toStart = LinkedHashSet<UUID>()
+        toStart.addAll(groupIds.takeLast(MAX_ACTIVE_GROUP_SESSIONS))
+        toStart.addAll(udpOnlyIds)
+        for (groupId in toStart.toList().takeLast(MAX_ACTIVE_GROUP_SESSIONS)) {
             if (_state.value != ConnectionState.CONNECTED) return
             startGroupSession(groupId)
         }
@@ -20394,7 +20830,9 @@ class ViewerSession(
         if (groupId == UUID(0, 0)) return
         val t = text.trim()
         if (t.isEmpty()) return
-        if (groupId !in _activeGroupSessions.value || groupId !in startedGroupSessions) {
+        val needsUpgrade = startedGroupSessions[groupId] == GroupSessionTransport.UDP_FALLBACK &&
+            !_capabilities.value["ChatSessionRequest"].isNullOrBlank()
+        if (groupId !in _activeGroupSessions.value || !startedGroupSessions.containsKey(groupId) || needsUpgrade) {
             startGroupSession(groupId)
         }
         appendGroupChatEntry(groupId, agentId, login!!.fullName, t, outgoing = true, fromLocalSend = true)
@@ -23416,9 +23854,9 @@ class ViewerSession(
 
     /**
      * Immediately publish any coalesced object metadata (`objectProperties`, `knownNames`,
-     * `objectOwners`, `groupOwnedObjects`) and dispatch batched owner/group name lookups.
-     * Invoked automatically on the coalescing window and on session logout; also callable
-     * from deterministic unit tests.
+     * `avatarNames`, `objectOwners`, `groupOwnedObjects`) and dispatch batched owner/group
+     * name lookups. Invoked automatically on the coalescing window and on session logout;
+     * also callable from deterministic unit tests.
      */
     fun flushPendingObjectMetadata() {
         flushPendingObjectMetadata(fromScheduledJob = false)
@@ -23438,6 +23876,9 @@ class ViewerSession(
         }
         if (knownNamesDirty.getAndSet(false)) {
             _knownNames.value = names.toMap()
+        }
+        if (avatarNamesDirty.getAndSet(false)) {
+            _avatarNames.value = displayNameCache.snapshot()
         }
         if (objectOwnersDirty.getAndSet(false)) {
             _objectOwners.value = objectOwnersBacking.toMap()
@@ -23475,6 +23916,7 @@ class ViewerSession(
         }
         objectPropertiesDirty.set(false)
         knownNamesDirty.set(false)
+        avatarNamesDirty.set(false)
         objectOwnersDirty.set(false)
         groupOwnedObjectsDirty.set(false)
         pendingOwnerNameRequests.clear()
@@ -23487,6 +23929,7 @@ class ViewerSession(
         _groupOwnedObjects.value = emptySet()
         if (clearKnownNames) {
             _knownNames.value = emptyMap()
+            _avatarNames.value = emptyMap()
         }
     }
 
@@ -24045,7 +24488,7 @@ class ViewerSession(
         _state.value = ConnectionState.LOGGING_OUT
         val done = CompletableDeferred<Unit>().also { logoutDone = it }
         circuit?.send(Messages.logoutRequest(agentId, sessionId))
-        withTimeoutOrNull(5_000) { done.await() }
+        withTimeoutOrNull(logoutTimeoutMs) { done.await() }
         if (logoutDone === done && _state.value == ConnectionState.LOGGING_OUT) {
             logoutDone = null
             circuit?.flushAcksNow()
@@ -24114,10 +24557,15 @@ class ViewerSession(
         resetEventQueueAndTeleportState()
         currentCircuitCode = 0
         lastRebindStartedAt = 0L
+        val recoveryJobToCancel = synchronized(transportRecoveryJobLock) {
+            transportRecoveryJob.also { transportRecoveryJob = null }
+        }
+        recoveryJobToCancel?.cancel()
         transportRecoveryCoordinator.reset()
         // Capability URLs belong to the dead sim session; never let a later
         // login (or a still-running fetch) reuse them before fresh caps arrive.
         _capabilities.value = emptyMap()
+        _capabilitiesSettled.value = false
         _accountMaturity.value = AccountMaturityState()
         resetInventoryRepository()
         pendingUdpFolderFetches.values.forEach { it.deferred.cancel() }
@@ -24238,8 +24686,7 @@ class ViewerSession(
         _taskInventoryStates.value = emptyMap()
         _scriptRunningStates.value = emptyMap()
         _estateCovenant.value = null
-        _appearanceEditingDirty.value = false
-        _appearanceDraftResetRevision.update { it + 1L }
+        resetAppearanceEditingDirty()
         mapBlocksBacking.clear()
         _mapBlocks.value = emptyMap()
         favoriteResolutionJob?.cancel()
@@ -25282,6 +25729,16 @@ class ViewerSession(
             val timedOutCircuit = withTimeoutOrNull(watchdogIntervalMs) {
                 circuitTimeoutSignal.receive()
             }
+            if (_state.value == ConnectionState.RECONNECTING && !isTransportRecoveryRunning()) {
+                val _ = errorRecoveryManager?.logTelemetry(
+                    "session",
+                    "ORPHANED_RECONNECTING_ESCALATED",
+                    "Session stuck in RECONNECTING without an active recovery worker; escalating to disconnect",
+                )
+                teardown(preserveVoiceIntent = true)
+                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+                return
+            }
             val c = circuit ?: continue
             val handshakeInProgress = movementDone?.isCompleted == false
             val pingTimedOut = (timedOutCircuit === c) || c.isTimedOut
@@ -25352,10 +25809,9 @@ class ViewerSession(
 
     private suspend fun recoverFromUnresponsiveCircuit(c: Circuit) {
         if (_state.value != ConnectionState.CONNECTED || circuit !== c) return
-        transportRecoveryCoordinator.requestRecovery(
+        submitTransportRecovery(
             trigger = TransportRecoveryTrigger.WATCHDOG,
             targetCircuit = c,
-            runCycle = ::executeTransportRecoveryCycle,
         )
     }
 
@@ -25520,7 +25976,7 @@ class ViewerSession(
                 map = next,
                 maxSessions = effectiveMaxRetainedGroupChatSessions,
                 protectedId = null,
-                activeIds = startedGroupSessions,
+                activeIds = startedGroupSessions.keys,
             )
             next
         }
@@ -25586,7 +26042,7 @@ class ViewerSession(
 
             val groups = LinkedHashMap<UUID, List<GroupChatEntry>>(currentGroups)
             val conferences = LinkedHashMap<UUID, List<ConferenceChatEntry>>(currentConferences)
-            val activeGroups = startedGroupSessions.toSet()
+            val activeGroups = startedGroupSessions.keys.toSet()
             val activeConferences = _conferenceSessions.value.keys
 
             fun <T> shedFromMap(

@@ -59,6 +59,9 @@
     <string name="frame_rate_cap_auto">Auto</string>
     <string name="frame_rate_cap_summary">Begrenzt die Viewport-FPS unabhängig vom Energiesparmodus, ohne Renderauflösung oder visuelle Effekte zu verringern. Niedrigere Energiegrenzen haben weiterhin Vorrang.</string>
     <string name="frame_rate_cap_title">Bildratenlimit</string>
+    <string name="friend_presence_offline">ist jetzt offline</string>
+    <string name="friend_presence_online">ist jetzt online</string>
+    <string name="friend_presence_open_profile">Profil öffnen</string>
     <string name="grid_search_failed">Die Suche konnte nicht gestartet werden. Bitte erneut versuchen.</string>
     <string name="grid_search_timed_out">Zeitüberschreitung bei der Suche im Grid. Bitte erneut versuchen.</string>
     <string name="group_ability_assign_role">Mitgliedern Rollen zuweisen</string>
@@ -546,14 +549,11 @@
     <string name="profile_picks_empty">Für diesen Bewohner wurden noch keine Empfehlungen geladen.</string>
     <string name="profile_picks_load_failed">Auswahl konnte nicht aus dem Grid geladen werden.</string>
     <string name="qs_tile_away_label">Linkpoint Auswärts</string>
-    <string name="qs_tile_away_offline_legacy_label">Abwesend: Offline</string>
     <string name="qs_tile_busy_label">Linkpoint Beschäftigt</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
     <string name="qs_tile_voice_mic_live">Mikrofon aktiv</string>
     <string name="qs_tile_voice_mute_label">Linkpoint-Sprache</string>
     <string name="qs_tile_voice_off">Sprache aus</string>
-    <string name="qs_tile_voice_off_legacy_label">Sprache: Aus</string>
-    <string name="qs_tile_voice_offline_legacy_label">Sprache: Offline</string>
     <string name="radar_alert_anonymous_resident">Jemand</string>
     <string name="radar_alert_background_desc">Standardmäßig aus, um Störungen zu reduzieren</string>
     <string name="radar_alert_background_title">Hintergrundbenachrichtigungen</string>
@@ -734,8 +734,10 @@
     <string name="uri_parcel_inspector_title">Paketinformationen</string>
     <string name="uri_parcel_inspector_unavailable">Paketdaten konnten nicht geladen werden.</string>
     <string name="voice_action_call_back">Zurückrufen</string>
+    <string name="voice_action_earpiece">Hörmuschel</string>
     <string name="voice_action_hang_up">Auflegen</string>
     <string name="voice_action_mute">Stummschalten</string>
+    <string name="voice_action_speaker">Lautsprecher</string>
     <string name="voice_action_unmute">Ton einschalten</string>
     <string name="voice_active_call_default_title">Sprachanruf aktiv</string>
     <string name="voice_active_channel">Aktive Sprachanrufe</string>
