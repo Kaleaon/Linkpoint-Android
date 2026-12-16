@@ -133,6 +133,13 @@ internal class ViewerHostSettingsBackupController(
         host.quickTouchEnabled.value = prefs.quickTouchEnabled
         host.radialPieMenuEnabled.value = prefs.radialPieMenuEnabled
         host.hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
+        host.worldHapticsEnabled.value = prefs.worldHapticsEnabled
+        host.gamepadRumbleEnabled.value = prefs.gamepadRumbleEnabled
+        host.worldHapticsIntensity.value = prefs.worldHapticsIntensity
+        host.worldHapticsQuietMode.value = prefs.worldHapticsQuietMode
+        if (!prefs.hapticFeedbackEnabled || !prefs.worldHapticsEnabled || prefs.worldHapticsQuietMode || prefs.worldHapticsIntensity <= 0f) {
+            host.worldHaptics.cancelAll()
+        }
         host.autoSendDictatedChat.value = prefs.autoSendDictatedChat
         host.hideSelfInMouselook.value = prefs.hideSelfInMouselook
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
@@ -197,6 +204,14 @@ internal class ViewerHostSettingsBackupController(
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
+                autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
+                autoAwayOnBackground = prefs.autoAwayOnBackground,
+                autoResponseEnabled = prefs.autoResponseEnabled,
+                autoResponseMessage = prefs.autoResponseMessage,
+                autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabled,
+                autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
+                autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
+                autoResponseMutedMessage = prefs.autoResponseMutedMessage,
             ),
         )
 

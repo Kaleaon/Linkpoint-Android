@@ -68,7 +68,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.core.cache.AssetCacheManager
@@ -82,6 +81,7 @@ import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
@@ -979,13 +979,12 @@ private fun ParcelVideoPlayerDialog(
                 host.streamingCache.buildMediaDataSourceFactory(
                     "Linkpoint-Android/2.0 (SecondLife; ExoPlayer/Media3)",
                 )
-            ExoPlayer
-                .Builder(ctx)
-                .setMediaSourceFactory(
-                    androidx.media3.exoplayer.source
-                        .DefaultMediaSourceFactory(dsFactory),
-                ).build()
-                .apply {
+            host.mediaPlayerFactory
+                .createPlayer(
+                    context = ctx,
+                    role = MediaPlayerRole.VIDEO_OVERLAY,
+                    dataSourceFactory = dsFactory,
+                ).apply {
                     this.volume = volume.coerceIn(0f, 1f)
                     addListener(
                         object : Player.Listener {
@@ -1014,7 +1013,10 @@ private fun ParcelVideoPlayerDialog(
                 }
         }
     DisposableEffect(exo) {
-        onDispose { exo.release() }
+        onDispose {
+            host.mediaPlayerFactory.unregister(exo)
+            exo.release()
+        }
     }
     ThemedDialog(
         title = "Parcel Video Stream",

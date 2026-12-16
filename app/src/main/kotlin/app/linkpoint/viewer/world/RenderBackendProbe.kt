@@ -697,9 +697,16 @@ object RenderBackendProbe {
         filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.DEFAULT,
         memoryBudgetProfile: app.linkpoint.viewer.MemoryBudgetProfile = app.linkpoint.viewer.MemoryBudgetProfile.forAndroidContext(context),
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        detectedGlesMajor: Int? = null,
+        detectedGlesMinor: Int? = null,
+        detectedVulkanCapability: VulkanCapabilityInfo? = null,
     ): Pair<WorldRenderEngine, RenderBackendStatus> {
-        val (major, minor) = detectDeviceGlEsVersion(context)
-        val vulkanCapability = detectDeviceVulkanCapability(context)
+        val (major, minor) = if (detectedGlesMajor != null && detectedGlesMinor != null) {
+            detectedGlesMajor to detectedGlesMinor
+        } else {
+            detectDeviceGlEsVersion(context)
+        }
+        val vulkanCapability = detectedVulkanCapability ?: detectDeviceVulkanCapability(context)
         val preFlight = evaluatePreFlight(
             requested = requested,
             glesMajor = major,

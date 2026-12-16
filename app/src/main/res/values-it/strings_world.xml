@@ -7,8 +7,14 @@
     <string name="automation_builder_new_title">Nuova routine</string>
     <string name="automation_builtin_routines_heading">Routine integrate</string>
     <string name="automation_cancel_button">Chiudi</string>
+    <string name="automation_cancel_edit_button">Annulla modifica</string>
     <string name="automation_cooldown_section_title">Tempo di attesa</string>
+    <string name="automation_custom_chip">Personalizzato</string>
+    <string name="automation_custom_cooldown_label">Attesa personalizzata (%1$d–%2$d s)</string>
+    <string name="automation_custom_debounce_label">Ritardo personalizzato (%1$d–%2$d s)</string>
+    <string name="automation_custom_range_error">Inserisci un numero intero tra %1$d e %2$d secondi.</string>
     <string name="automation_custom_routines_heading">Routine personalizzate</string>
+    <string name="automation_custom_seconds_chip">Pers.: %1$ds</string>
     <string name="automation_debounce_section_title">Ritardo prima dell’esecuzione</string>
     <string name="automation_delete_button">Elimina</string>
     <string name="automation_delete_routine_body">Rimuovere \"%1$s\" e le regole automatiche associate?</string>
@@ -17,11 +23,17 @@
     <string name="automation_delete_rule_title">Eliminare la regola automatica?</string>
     <string name="automation_duplicate_button">Duplica</string>
     <string name="automation_edit_button">Modifica</string>
+    <string name="automation_edit_step_cd">Modifica passaggio</string>
+    <string name="automation_edit_step_section_title">Modifica passaggio %1$d</string>
+    <string name="automation_hint_pick_or_enter_ao_set">Scegli un set AO o inserisci il nome di un set AO.</string>
+    <string name="automation_hint_pick_or_enter_landmark">Scegli Casa, un segnaposto o inserisci una regione o una SLURL.</string>
+    <string name="automation_hint_pick_or_enter_outfit">Scegli un outfit salvato o inserisci il nome di una cartella outfit.</string>
     <string name="automation_icon_club">Locale</string>
     <string name="automation_icon_custom">Personalizzato</string>
     <string name="automation_icon_safety">Sicurezza</string>
     <string name="automation_icon_section_title">Icona</string>
     <string name="automation_icon_stealth">Discreto</string>
+    <string name="automation_landmark_home_chip">Casa</string>
     <string name="automation_match_parcel_label">Filtro terreno (vuoto per tutti)</string>
     <string name="automation_match_region_label">Filtro regione (vuoto per tutte)</string>
     <string name="automation_move_down_cd">Sposta giù</string>
@@ -42,6 +54,14 @@
     <string name="automation_rules_subtitle">Esegui routine automaticamente al cambio di regione, terreno, batteria, temperatura o background.</string>
     <string name="automation_run_button">Esegui</string>
     <string name="automation_save_button">Salva</string>
+    <string name="automation_save_hint_routine_name">Inserisci un nome di routine per salvare.</string>
+    <string name="automation_save_hint_routine_name_and_steps">Inserisci un nome di routine e aggiungi almeno un passaggio per salvare.</string>
+    <string name="automation_save_hint_routine_steps">Aggiungi almeno un passaggio per salvare.</string>
+    <string name="automation_save_hint_rule_custom_timing">Inserisci un ritardo o un’attesa personalizzata validi per salvare.</string>
+    <string name="automation_save_hint_rule_loop_guard">Scegli una routine senza teletrasporto o cambia il trigger per salvare.</string>
+    <string name="automation_save_hint_rule_name">Inserisci un nome di regola per salvare.</string>
+    <string name="automation_save_hint_rule_name_and_routine">Inserisci un nome di regola e seleziona una routine per salvare.</string>
+    <string name="automation_save_hint_rule_routine">Seleziona una routine per salvare.</string>
     <string name="automation_seconds_short">%1$d s.</string>
     <string name="automation_step_ao_set">Set AO</string>
     <string name="automation_step_camera">Fotocamera</string>
@@ -76,6 +96,7 @@
     <string name="automation_trigger_section_title">Evento di attivazione</string>
     <string name="automation_trigger_thermal">Termico</string>
     <string name="automation_undo_button">Annulla</string>
+    <string name="automation_update_step_button">Aggiorna passaggio</string>
     <string name="hud_layout_global_scale_label">Scala HUD globale</string>
     <string name="hud_layout_global_scale_summary">Si applica a tutti gli overlay HUD indossati insieme a eventuali ridimensionamenti con pizzico per singolo HUD.</string>
     <string name="hud_layout_padding_bottom_label">Margine inferiore</string>
@@ -251,6 +272,22 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Ferma le animazioni, revoca i permessi script e rilascia i controlli</string>
     <string name="world_avatar_health_stop_revoke_title">Ferma animazioni e revoca permessi</string>
     <string name="world_avatar_health_title">Salute avatar</string>
+    <string name="world_beacon_media">Multimedia</string>
+    <string name="world_beacon_media_title">Fari sorgenti multimediali</string>
+    <string name="world_beacon_particle">Particelle</string>
+    <string name="world_beacon_particle_title">Fari sorgenti particellari</string>
+    <string name="world_beacon_physical">Fisici</string>
+    <string name="world_beacon_physical_title">Fari oggetti fisici</string>
+    <string name="world_beacon_range_label">Portata fari</string>
+    <string name="world_beacon_scripted">Con script</string>
+    <string name="world_beacon_scripted_title">Fari oggetti con script</string>
+    <string name="world_beacon_sound">Suono</string>
+    <string name="world_beacon_sound_title">Fari sorgenti sonore</string>
+    <string name="world_beacon_touch_scripted">Tocco</string>
+    <string name="world_beacon_touch_scripted_title">Fari script al tocco</string>
+    <string name="world_beacon_width_label">Larghezza fari</string>
+    <string name="world_beacons_highlights_section">Fari ed evidenziazioni</string>
+    <string name="world_beacons_highlights_subtitle">Evidenzia superfici trasparenti e individua oggetti con script, fisici, sonori, particellari o multimediali in 3D</string>
     <string name="world_build_axis_decrease_cd">Diminuisci %1$s di %2$s</string>
     <string name="world_build_axis_increase_cd">Aumenta %1$s di %2$s</string>
     <string name="world_build_axis_step_group_cd">Ampiezza passo</string>
@@ -274,6 +311,7 @@
     <string name="world_build_studio_delink">Scollega</string>
     <string name="world_build_studio_description">Descrizione</string>
     <string name="world_build_studio_edit">Modifica</string>
+    <string name="world_build_studio_edit_linked">Modifica parti collegate</string>
     <string name="world_build_studio_edit_permissions">Modifica permessi</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_selected">Faccia F%1$d</string>
@@ -332,6 +370,8 @@
     <string name="world_build_studio_invalid_uuid_error">Inserisci un UUID valido di 36 caratteri o scegli dall\'Inventario.</string>
     <string name="world_build_studio_link">Collega</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Caricamento contenuti oggetto dal simulatore…</string>
+    <string name="world_build_studio_local_offset_section">Scostamento locale (m)</string>
+    <string name="world_build_studio_local_offset_subtitle">Scostamento locale %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_manual_uuid">UUID manuale</string>
     <string name="world_build_studio_mode_legacy">Classico</string>
     <string name="world_build_studio_mode_pbr">Materiale PBR</string>
@@ -341,10 +381,13 @@
     <string name="world_build_studio_multi_select">Selezione multipla</string>
     <string name="world_build_studio_name">Nome</string>
     <string name="world_build_studio_new_script">Nuovo script</string>
+    <string name="world_build_studio_next_part">Parte successiva</string>
     <string name="world_build_studio_no_asset_selected">Nessuno selezionato</string>
     <string name="world_build_studio_no_copy_badge">Non copiabile (sposta fuori dall\'Inventario)</string>
     <string name="world_build_studio_object_contains_no_items">L\'oggetto non contiene elementi.</string>
     <string name="world_build_studio_open_full_perms">Apri scheda permessi completi</string>
+    <string name="world_build_studio_part_child_badge">Figlio %1$d di %2$d</string>
+    <string name="world_build_studio_part_root_badge">Radice (1 di %1$d)</string>
     <string name="world_build_studio_pbr_alpha_blend">Fusione</string>
     <string name="world_build_studio_pbr_alpha_cutoff">Soglia alfa</string>
     <string name="world_build_studio_pbr_alpha_mask">Maschera</string>
@@ -402,9 +445,12 @@
     <string name="world_build_studio_picker_title_texture">Scegli texture</string>
     <string name="world_build_studio_picker_up">Su</string>
     <string name="world_build_studio_position_section">Posizione (m)</string>
+    <string name="world_build_studio_prev_part">Parte precedente</string>
     <string name="world_build_studio_price_l">Prezzo (L$)</string>
     <string name="world_build_studio_quick_permissions">Permessi rapidi</string>
     <string name="world_build_studio_read">Leggi</string>
+    <string name="world_build_studio_region_pos_section">Posizione regione (m)</string>
+    <string name="world_build_studio_region_pos_subtitle">Posizione regione %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">Rimuovere definitivamente \"%1$s\" dai contenuti di questo oggetto?</string>
     <string name="world_build_studio_remove_from_object_title">Rimuovere dall\'oggetto?</string>
     <string name="world_build_studio_repeat_u">Ripeti U</string>
@@ -414,6 +460,45 @@
     <string name="world_build_studio_rot_z">Rot. Z</string>
     <string name="world_build_studio_rotation">Rotazione</string>
     <string name="world_build_studio_rotation_section">Rotazione (gradi)</string>
+    <string name="world_build_studio_script_reset">Ripristina script</string>
+    <string name="world_build_studio_script_reset_status">%1$s ripristinato</string>
+    <string name="world_build_studio_script_run">Avvia script</string>
+    <string name="world_build_studio_script_started_status">%1$s avviato</string>
+    <string name="world_build_studio_script_status_running">In esecuzione</string>
+    <string name="world_build_studio_script_status_stopped">Fermato</string>
+    <string name="world_build_studio_script_stop">Ferma script</string>
+    <string name="world_build_studio_script_stopped_status">%1$s fermato</string>
+    <string name="world_build_studio_scripts_reset_all">Ripristina tutti</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="one">Ripristinare %1$d script in %2$s?</item>
+        <item quantity="many">Ripristinare %1$d script in %2$s?</item>
+        <item quantity="other">Ripristinare %1$d script in %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">Ripristinare tutti gli script?</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="one">%1$d script ripristinato in %2$s</item>
+        <item quantity="many">%1$d script ripristinati in %2$s</item>
+        <item quantity="other">%1$d script ripristinati in %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">Avvia tutti</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="one">%1$d script avviato in %2$s</item>
+        <item quantity="many">%1$d script avviati in %2$s</item>
+        <item quantity="other">%1$d script avviati in %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">Script (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">Ferma tutti</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="one">Fermare %1$d script in %2$s?</item>
+        <item quantity="many">Fermare %1$d script in %2$s?</item>
+        <item quantity="other">Fermare %1$d script in %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">Fermare tutti gli script?</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="one">%1$d script fermato in %2$s</item>
+        <item quantity="many">%1$d script fermati in %2$s</item>
+        <item quantity="other">%1$d script fermati in %2$s</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">%1$d prim selezionato · #%2$d</item>
         <item quantity="many">%1$d prim selezionati · Radice #%2$d</item>
@@ -457,6 +542,8 @@
         <item quantity="other">Mostra chat locale recente, %1$d messaggi non letti</item>
     </plurals>
     <string name="world_chat_toast_open_history_action">Apri chat locale recente</string>
+    <string name="world_clear_overlays_cd">Disattiva tutti i fari di categoria e le evidenziazioni trasparenti</string>
+    <string name="world_clear_overlays_chip">Pulisci overlay</string>
     <string name="world_confirm_delete_action">Elimina</string>
     <string name="world_confirm_delete_object_message">Elimina \"%1$s\" dalla regione e lo invia nel Cestino se hai i permessi. Questa azione viene eseguita sul simulatore.</string>
     <string name="world_confirm_delete_object_title">Eliminare l\'oggetto nel mondo?</string>
@@ -488,6 +575,8 @@
     <string name="world_gestures_no_active_gestures_yet_activate">Nessun gesto attivo. Attiva un gesto dal tuo inventario qui sotto.</string>
     <string name="world_gestures_open_your_gestures_folder_in">Apri la cartella Gesti nell\'Inventario se i tuoi gesti non sono ancora stati caricati.</string>
     <string name="world_gyro_recenter_chip">Ricentra giroscopio</string>
+    <string name="world_highlight_transparent_summary">Colora in rosso traslucido le facce invisibili e semitrasparenti di prim e mesh</string>
+    <string name="world_highlight_transparent_title">Evidenzia trasparenti</string>
     <string name="world_hud_action_adjust">Regola</string>
     <string name="world_hud_action_detach">Stacca</string>
     <string name="world_hud_hidden_badge">Nascosto</string>
@@ -785,6 +874,7 @@
     <string name="world_shared_media_chip_label">Media</string>
     <string name="world_shared_media_details_heading">Dettagli oggetto e media</string>
     <string name="world_shared_media_face_chip">Faccia %1$d</string>
+    <string name="world_shared_media_hud_subtitle">Proprietario: %1$s · HUD · Faccia %2$d</string>
     <string name="world_shared_media_live">LIVE</string>
     <string name="world_shared_media_no_url">Nessun URL media configurato sulla Faccia %1$d</string>
     <string name="world_shared_media_probing">Rilevamento media…</string>

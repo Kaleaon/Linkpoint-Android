@@ -3,14 +3,14 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import java.io.IOException
 import java.util.EnumSet
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Thrown by [InventoryRepository.deleteItemsWithVersions] / [InventoryRepository.deleteItems] when
@@ -249,23 +249,30 @@ class InventoryRepository(
         }
 
         if (startIndex < itemIds.size) {
-            val remainingOutcomes = coroutineScope {
-                val semaphore = Semaphore(concurrency)
-                (startIndex until itemIds.size).map { idx ->
-                    async {
-                        semaphore.withPermit {
+            val nextIndex = AtomicInteger(startIndex)
+            val workerCount = minOf(concurrency, itemIds.size - startIndex)
+            coroutineScope {
+                repeat(workerCount) {
+                    launch {
+                        while (true) {
+                            ensureActive()
+                            val idx = nextIndex.getAndIncrement()
+                            if (idx >= itemIds.size) break
                             val permit = tryAcquireAisPermit(AisOperation.DELETE_ITEM)
-                            if (permit == null) {
+                            outcomes[idx] = if (permit == null) {
                                 DeleteItemOutcome.FallbackToUdp
                             } else {
-                                executeSingleAisDelete(permit.ais, itemIds[idx], isProbe = permit.isProbe, aisDelete = aisDelete)
+                                executeSingleAisDelete(
+                                    permit.ais,
+                                    itemIds[idx],
+                                    isProbe = permit.isProbe,
+                                    aisDelete = aisDelete,
+                                )
                             }
+                            yield()
                         }
                     }
-                }.awaitAll()
-            }
-            for (offset in remainingOutcomes.indices) {
-                outcomes[startIndex + offset] = remainingOutcomes[offset]
+                }
             }
         }
 

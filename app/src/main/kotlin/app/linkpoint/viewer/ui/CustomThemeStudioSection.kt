@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
@@ -82,14 +83,14 @@ private data class QuickPickerSwatch(
 )
 
 private val QUICK_PICKER_SWATCHES = listOf(
-    QuickPickerSwatch("#22FF88", R.string.theme_studio_color_picker_swatch_neon_green),
-    QuickPickerSwatch("#00E477", R.string.theme_studio_color_picker_swatch_emerald),
-    QuickPickerSwatch("#FFBD58", R.string.theme_studio_color_picker_swatch_amber),
-    QuickPickerSwatch("#6EC1FF", R.string.theme_studio_color_picker_swatch_sky_blue),
-    QuickPickerSwatch("#D278FF", R.string.theme_studio_color_picker_swatch_lavender),
-    QuickPickerSwatch("#FF6B7A", R.string.theme_studio_color_picker_swatch_coral),
-    QuickPickerSwatch("#DFE3E1", R.string.theme_studio_color_picker_swatch_light_gray),
-    QuickPickerSwatch("#0A0F0E", R.string.theme_studio_color_picker_swatch_charcoal),
+    QuickPickerSwatch("#22FF88", R.string.theme_studio_swatch_neon_green),
+    QuickPickerSwatch("#00E477", R.string.theme_studio_swatch_emerald),
+    QuickPickerSwatch("#FFBD58", R.string.theme_studio_swatch_amber),
+    QuickPickerSwatch("#6EC1FF", R.string.theme_studio_swatch_sky_blue),
+    QuickPickerSwatch("#D278FF", R.string.theme_studio_swatch_violet),
+    QuickPickerSwatch("#FF6B7A", R.string.theme_studio_swatch_coral_red),
+    QuickPickerSwatch("#DFE3E1", R.string.theme_studio_swatch_soft_white),
+    QuickPickerSwatch("#0A0F0E", R.string.theme_studio_swatch_obsidian),
 )
 
 @Composable
@@ -455,46 +456,56 @@ internal fun CustomThemeStudioFooter(
                     )
                 }
 
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    StudioSecondaryFooterButton(
-                        label = stringResource(R.string.theme_studio_action_share_link),
-                        tag = "theme_studio_share",
-                        onClick = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onShareLink()
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    StudioSecondaryFooterButton(
-                        label = stringResource(R.string.theme_studio_action_export_json),
-                        tag = "theme_studio_export",
-                        onClick = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onExportJson()
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    StudioSecondaryFooterButton(
-                        label = stringResource(R.string.theme_studio_action_import),
-                        tag = "theme_studio_import",
-                        onClick = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onImportJson()
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    StudioSecondaryFooterButton(
-                        label = stringResource(R.string.theme_studio_action_reset),
-                        tag = "theme_studio_reset",
-                        onClick = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onReset()
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StudioSecondaryFooterButton(
+                            label = stringResource(R.string.theme_studio_action_share_link),
+                            tag = "theme_studio_share",
+                            onClick = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onShareLink()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        StudioSecondaryFooterButton(
+                            label = stringResource(R.string.theme_studio_action_export_json),
+                            tag = "theme_studio_export",
+                            onClick = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onExportJson()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StudioSecondaryFooterButton(
+                            label = stringResource(R.string.theme_studio_action_import),
+                            tag = "theme_studio_import",
+                            onClick = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onImportJson()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        StudioSecondaryFooterButton(
+                            label = stringResource(R.string.theme_studio_action_reset),
+                            tag = "theme_studio_reset",
+                            onClick = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onReset()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
@@ -526,15 +537,15 @@ private fun StudioSecondaryFooterButton(
             .testTag(tag),
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
+                textAlign = TextAlign.Center,
             )
         }
     }
@@ -542,7 +553,8 @@ private fun StudioSecondaryFooterButton(
 
 /**
  * In-sheet color picker dialog with HSV sliders, quick preset swatches, and direct
- * `#RGB` / `#RRGGBB` hex editing. Emits live updates immediately on valid changes.
+ * `#RGB` / `#RRGGBB` hex editing. Emits live updates immediately on valid changes
+ * and reverts to [initialHex] when cancelled or dismissed without tapping Done.
  */
 @Composable
 internal fun TokenColorPickerDialog(
@@ -550,20 +562,31 @@ internal fun TokenColorPickerDialog(
     initialHex: String,
     onColorChange: (String) -> Unit,
     onDismiss: () -> Unit,
+    onCancel: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
-    val initialColor = remember(initialHex, cs.surface) {
-        CustomThemeCodec.parseHexToColor(initialHex) ?: cs.surface
+    val originalHex = remember(token.key) { CustomThemeCodec.normalizeHexColor(initialHex) }
+    val initialColor = remember(originalHex, cs.surface) {
+        CustomThemeCodec.parseHexToColor(originalHex) ?: cs.surface
     }
     val initialHsv = remember(initialColor) { colorToHsv(initialColor) }
     var hue by remember(token.key) { mutableFloatStateOf(initialHsv[0]) }
     var saturation by remember(token.key) { mutableFloatStateOf(initialHsv[1]) }
     var value by remember(token.key) { mutableFloatStateOf(initialHsv[2]) }
-    var hexText by remember(token.key) { mutableStateOf(CustomThemeCodec.normalizeHexColor(initialHex)) }
+    var hexText by remember(token.key) { mutableStateOf(originalHex) }
     var hexInvalid by remember(token.key) { mutableStateOf(false) }
 
     val currentColor = hsvToColor(hue, saturation, value)
+
+    val handleCancel: () -> Unit = {
+        if (onCancel != null) {
+            onCancel()
+        } else {
+            onColorChange(originalHex)
+            onDismiss()
+        }
+    }
 
     fun applyHsv(nextH: Float, nextS: Float, nextV: Float) {
         hue = nextH
@@ -576,7 +599,7 @@ internal fun TokenColorPickerDialog(
     }
 
     ThemedAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = handleCancel,
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -663,16 +686,20 @@ internal fun TokenColorPickerDialog(
                 val swatchShape = MaterialTheme.shapes.extraSmall
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    for (swatchRow in QUICK_PICKER_SWATCHES.chunked(4)) {
+                    for (rowSwatches in QUICK_PICKER_SWATCHES.chunked(4)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            for (swatch in swatchRow) {
+                            for (swatch in rowSwatches) {
                                 val presetColor = CustomThemeCodec.parseHexToColor(swatch.hex) ?: cs.surface
-                                val swatchName = stringResource(swatch.nameRes)
+                                val swatchDescription = stringResource(
+                                    R.string.theme_studio_swatch_cd,
+                                    stringResource(swatch.nameRes),
+                                    swatch.hex,
+                                )
                                 val isSelected = normalizedCurrentHex.equals(swatch.hex, ignoreCase = true)
                                 Box(
                                     modifier = Modifier
@@ -681,7 +708,7 @@ internal fun TokenColorPickerDialog(
                                         .heightIn(min = 48.dp)
                                         .clip(swatchShape)
                                         .semantics {
-                                            contentDescription = swatchName
+                                            contentDescription = swatchDescription
                                             selected = isSelected
                                         }
                                         .clickable(role = Role.Button) {
@@ -709,6 +736,18 @@ internal fun TokenColorPickerDialog(
                         }
                     }
                 }
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = handleCancel,
+                variant = ThemedButtonVariant.TEXT,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("color_picker_cancel"),
+            ) {
+                Text(stringResource(R.string.theme_studio_color_picker_cancel))
             }
         },
         confirmButton = {

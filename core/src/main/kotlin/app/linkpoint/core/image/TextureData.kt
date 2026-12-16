@@ -345,22 +345,49 @@ class TextureFetcher(
     val maxConcurrent: Int = DEFAULT_MAX_CONCURRENT,
     private val diskCache: DiskByteCache? = null,
     val maxPreloadConcurrent: Int = DEFAULT_MAX_PRELOAD_CONCURRENT,
-    val maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_CACHE_BYTES,
-    val maxMipCacheBytes: Long = DEFAULT_MAX_MIP_CACHE_BYTES,
+    maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_CACHE_BYTES,
+    maxMipCacheBytes: Long = DEFAULT_MAX_MIP_CACHE_BYTES,
     val maxAvatarConcurrent: Int = DEFAULT_MAX_AVATAR_CONCURRENT,
     private val generateCpuMipChain: Boolean = true,
     blockCompressor: TextureBlockCompressor? = null,
     initialCompressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED,
     maxStagedRawBytes: Long = DEFAULT_MAX_STAGED_RAW_BYTES,
     maxHttpConcurrent: Int = DEFAULT_HTTP_CONCURRENCY,
-    val maxResponseBytes: Int = MAX_TEXTURE_RESPONSE_BYTES,
-    val maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
+    maxResponseBytes: Int = MAX_TEXTURE_RESPONSE_BYTES,
+    maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
     tierMaxDimension: Int = MAX_SUPPORTED_DIMENSION,
 ) {
     private val capLock = Any()
 
-    /** Startup-resolved memory-tier texture dimension ceiling (clamped to 1..1024px). */
-    val tierMaxDimension: Int = tierMaxDimension.coerceIn(1, MAX_SUPPORTED_DIMENSION)
+    @Volatile
+    private var _tierMaxDimension: Int = tierMaxDimension.coerceIn(1, MAX_SUPPORTED_DIMENSION)
+
+    /** Active memory-tier texture dimension ceiling (clamped to 1..1024px). */
+    val tierMaxDimension: Int get() = _tierMaxDimension
+
+    @Volatile
+    private var _maxDecodedCacheBytes: Long = maxDecodedCacheBytes.coerceAtLeast(0L)
+
+    /** Active decoded full-texture RAM cache budget in bytes. */
+    val maxDecodedCacheBytes: Long get() = _maxDecodedCacheBytes
+
+    @Volatile
+    private var _maxMipCacheBytes: Long = maxMipCacheBytes.coerceAtLeast(0L)
+
+    /** Active decoded preview-mip RAM cache budget in bytes. */
+    val maxMipCacheBytes: Long get() = _maxMipCacheBytes
+
+    @Volatile
+    private var _maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
+
+    /** Active HTTP texture response size ceiling in bytes. */
+    val maxResponseBytes: Int get() = _maxResponseBytes
+
+    @Volatile
+    private var _maxSourcePixels: Long = maxSourcePixels.coerceAtLeast(1L)
+
+    /** Active JPEG 2000 source pixel ceiling. */
+    val maxSourcePixels: Long get() = _maxSourcePixels
 
     @Volatile
     private var requestedMaxDimension: Int = maxDimension.coerceIn(1, MAX_SUPPORTED_DIMENSION)
@@ -415,8 +442,80 @@ class TextureFetcher(
         reconcileCachesForCapChange(oldCap, newCap)
     }
 
+    /**
+     * Update memory-tier decode dimension, HTTP response size, and J2K source pixel ceilings
+     * safely across threads after runtime device-tier reclassification.
+     *
+     * Evicts oversized in-memory `fullCache` and `mipCache` entries when the effective
+     * [maxDimension] drops without clearing on-disk raw J2K caches.
+     */
+    fun updateTierLimits(tier: TextureMemoryTier) {
+        val oldCap: Int
+        val newCap: Int
+        synchronized(capLock) {
+            oldCap = _maxDimension
+            _tierMaxDimension = tier.maxAllowedDimension.coerceIn(1, MAX_SUPPORTED_DIMENSION)
+            _maxResponseBytes = tier.maxResponseBytes.coerceAtLeast(1)
+            _maxSourcePixels = tier.maxSourcePixels.coerceAtLeast(1L)
+            newCap = computeEffectiveMaxDimensionLocked()
+            _maxDimension = newCap
+        }
+        reconcileCachesForCapChange(oldCap, newCap)
+    }
+
+    /**
+     * Update in-memory decoded texture, mip, and staged raw byte budgets safely across threads,
+     * immediately evicting excess oldest LRU entries from `fullCache` and `mipCache` without
+     * touching on-disk caches.
+     */
+    fun updateCacheLimits(
+        maxDecodedCacheBytes: Long = this.maxDecodedCacheBytes,
+        maxMipCacheBytes: Long = this.maxMipCacheBytes,
+        maxStagedRawBytes: Long = this.maxStagedRawBytesLimit,
+    ) {
+        val evictedFull = ArrayList<UsageCacheKey>()
+        val evictedMip = ArrayList<UsageCacheKey>()
+        synchronized(decodedLock) {
+            val nextDecodedCap = maxDecodedCacheBytes.coerceAtLeast(0L)
+            val nextMipCap = maxMipCacheBytes.coerceAtLeast(0L)
+            _maxDecodedCacheBytes = nextDecodedCap
+            _maxMipCacheBytes = nextMipCap
+            _maxStagedRawBytesLimit = maxStagedRawBytes.coerceAtLeast(0L)
+            if (nextDecodedCap > 0L && fullDecodedBytes > nextDecodedCap) {
+                val it = fullDecodedLru.entries.iterator()
+                while (fullDecodedBytes > nextDecodedCap && it.hasNext()) {
+                    val entry = it.next()
+                    fullDecodedBytes -= entry.value
+                    evictedFull += entry.key
+                    it.remove()
+                }
+            }
+            if (nextMipCap > 0L && mipDecodedBytes > nextMipCap) {
+                val it = mipDecodedLru.entries.iterator()
+                while (mipDecodedBytes > nextMipCap && it.hasNext()) {
+                    val entry = it.next()
+                    mipDecodedBytes -= entry.value
+                    evictedMip += entry.key
+                    it.remove()
+                }
+            }
+        }
+        for (victim in evictedFull) {
+            val d = fullCache[victim]
+            if (d != null && d.isCompletedSuccess()) {
+                val _ = fullCache.remove(victim, d)
+            }
+        }
+        for (victim in evictedMip) {
+            val m = mipCache[victim]
+            if (m != null && m.isCompletedSuccess()) {
+                val _ = mipCache.remove(victim, m)
+            }
+        }
+    }
+
     private fun computeEffectiveMaxDimensionLocked(): Int {
-        val ceiling = minOf(MAX_SUPPORTED_DIMENSION, tierMaxDimension, _hardwareMaxDimension)
+        val ceiling = minOf(MAX_SUPPORTED_DIMENSION, _tierMaxDimension, _hardwareMaxDimension)
         return requestedMaxDimension.coerceAtMost(ceiling).coerceAtLeast(1)
     }
 
@@ -469,7 +568,11 @@ class TextureFetcher(
         }
     }
 
-    private val maxStagedRawBytesLimit: Long = maxStagedRawBytes.coerceAtLeast(0L)
+    @Volatile
+    private var _maxStagedRawBytesLimit: Long = maxStagedRawBytes.coerceAtLeast(0L)
+
+    /** Active limit on in-flight staged raw J2K bytes held in memory. */
+    val maxStagedRawBytesLimit: Long get() = _maxStagedRawBytesLimit
 
     @Volatile
     private var compressionProfile: TextureCompressionProfile = initialCompressionProfile
@@ -513,7 +616,7 @@ class TextureFetcher(
         (maxConcurrent + maxPreloadConcurrent + maxAvatarConcurrent)
             .coerceAtLeast(maxHttpConcurrent)
             .coerceAtLeast(1)
-    private val effectiveMaxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
+    private val effectiveMaxResponseBytes: Int get() = _maxResponseBytes.coerceAtLeast(1)
     private val diskGate = Semaphore(DISK_CONCURRENCY)
     private val httpGate = Semaphore(httpConcurrencyLimit)
     private val preloadHttpGate = Semaphore(maxPreloadConcurrent.coerceAtLeast(1))
@@ -701,7 +804,7 @@ class TextureFetcher(
             val existingData = existing.completedValueOrNull()
             if (existingData != null && !existingData.isPreviewMip && existingData.targetMaxDimension >= clampedTarget) {
                 if (prevTarget == null || clampedTarget > prevTarget) {
-                    requestedTargets[id] = clampedTarget
+                    requestedTargets[usageKey] = clampedTarget
                 }
                 return true
             }

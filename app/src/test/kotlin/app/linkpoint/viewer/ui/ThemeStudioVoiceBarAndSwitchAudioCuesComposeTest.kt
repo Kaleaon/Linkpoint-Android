@@ -342,14 +342,14 @@ class ThemeStudioVoiceBarAndSwitchAudioCuesComposeTest {
     @Test
     fun colorPickerQuickSwatchesExposeLocalizedDescriptionsButtonRoleSelectionAnd48DpTouchTargets() {
         val expectedSwatches = listOf(
-            Triple("color_picker_swatch_22ff88", "#22FF88", "Neon green"),
-            Triple("color_picker_swatch_00e477", "#00E477", "Emerald green"),
-            Triple("color_picker_swatch_ffbd58", "#FFBD58", "Warm amber"),
-            Triple("color_picker_swatch_6ec1ff", "#6EC1FF", "Sky blue"),
-            Triple("color_picker_swatch_d278ff", "#D278FF", "Soft lavender"),
-            Triple("color_picker_swatch_ff6b7a", "#FF6B7A", "Coral pink"),
-            Triple("color_picker_swatch_dfe3e1", "#DFE3E1", "Light gray"),
-            Triple("color_picker_swatch_0a0f0e", "#0A0F0E", "Deep charcoal"),
+            Triple("color_picker_swatch_22ff88", "#22FF88", "Select Neon green (#22FF88)"),
+            Triple("color_picker_swatch_00e477", "#00E477", "Select Emerald (#00E477)"),
+            Triple("color_picker_swatch_ffbd58", "#FFBD58", "Select Amber (#FFBD58)"),
+            Triple("color_picker_swatch_6ec1ff", "#6EC1FF", "Select Sky blue (#6EC1FF)"),
+            Triple("color_picker_swatch_d278ff", "#D278FF", "Select Violet (#D278FF)"),
+            Triple("color_picker_swatch_ff6b7a", "#FF6B7A", "Select Coral red (#FF6B7A)"),
+            Triple("color_picker_swatch_dfe3e1", "#DFE3E1", "Select Soft white (#DFE3E1)"),
+            Triple("color_picker_swatch_0a0f0e", "#0A0F0E", "Select Obsidian (#0A0F0E)"),
         )
         var latestHex = "#22FF88"
 
@@ -384,7 +384,7 @@ class ThemeStudioVoiceBarAndSwitchAudioCuesComposeTest {
         }
 
         // Verify clicking another swatch updates the active color and selection semantics.
-        val _ = composeRule.onNodeWithContentDescription("Sky blue")
+        val _ = composeRule.onNodeWithContentDescription("Select Sky blue (#6EC1FF)")
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
