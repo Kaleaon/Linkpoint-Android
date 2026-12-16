@@ -585,7 +585,7 @@
     <string name="world_map_offline_water">Offline / Água</string>
     <string name="world_map_places">Lugares</string>
     <string name="world_map_refresh">Atualizar mapa</string>
-    <string name="world_map_region_128_128_30_or">Região/128/128/30 ou segunda vida…</string>
+    <string name="world_map_region_128_128_30_or">Região/128/128/30 ou secondlife://…</string>
     <string name="world_map_same_region_altitude_hint">Altitude atual (%1$d m)</string>
     <string name="world_map_searching_regions">Buscando regiões…</string>
     <string name="world_map_set_home">Preparar para casa.</string>

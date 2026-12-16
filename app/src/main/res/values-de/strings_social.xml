@@ -577,6 +577,6 @@
     <string name="system_dialog_offer_from">Aus: %1$s</string>
     <string name="system_dialog_offer_from_task">Von: %1$s (Scripted Object)</string>
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
-    <string name="system_dialog_queue_counter">1 %1$d</string>
+    <string name="system_dialog_queue_counter">1 VON %1$d</string>
     <string name="system_dialog_script_owner">Eigentümer: %1$s</string>
 </resources>
