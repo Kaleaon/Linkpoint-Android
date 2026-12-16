@@ -53,7 +53,7 @@ enum class NavDestination(
         labelRes = R.string.tab_radar,
         railLabelRes = R.string.tab_radar,
         icon = Icons.Filled.Radar,
-        isCompactPrimary = true,
+        isCompactPrimary = false,
         testTagKey = "radar",
     ),
     MAP(
@@ -77,7 +77,7 @@ enum class NavDestination(
         labelRes = R.string.tab_inventory,
         railLabelRes = R.string.tab_inventory_rail,
         icon = Icons.Filled.Inventory2,
-        isCompactPrimary = false,
+        isCompactPrimary = true,
         testTagKey = "inventory",
     ),
     OUTFITS(
@@ -141,7 +141,6 @@ enum class NavDestination(
 
     /** Maps wide-rail secondary destinations to their `MoreScreen` telemetry identifier. */
     fun toCompatMoreSubscreen(): String? = when (this) {
-        INVENTORY -> "INVENTORY"
         OUTFITS -> "OUTFITS"
         OBJECTS -> "AREA_SEARCH"
         PARCEL -> "PARCEL"
@@ -150,8 +149,12 @@ enum class NavDestination(
         else -> null
     }
 
-    /** Projects any wide-only destination to [MORE] for compact 6-item bottom bar highlighting. */
-    fun compactSelection(): NavDestination = if (isCompactPrimary) this else MORE
+    /** Projects wide-only destinations to their compact 6-item bottom bar tab ([FRIENDS] for [RADAR], [MORE] otherwise). */
+    fun compactSelection(): NavDestination = when {
+        isCompactPrimary -> this
+        this == RADAR -> FRIENDS
+        else -> MORE
+    }
 
     companion object {
         /** All 12 canonical primary destinations for wide rails, LCARS spines, and pivots. */

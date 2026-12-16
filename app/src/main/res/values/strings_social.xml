@@ -108,12 +108,25 @@
         <item quantity="other">%1$d unread notifications</item>
     </plurals>
     <string name="notif_world_alert_fallback">World alert</string>
+    <string name="radar_action_derender">Derender</string>
+    <string name="radar_action_freeze">Freeze</string>
+    <string name="radar_action_moderation">Moderation</string>
+    <string name="radar_action_mute_owner">Mute Owner</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d in chat range</item>
         <item quantity="other">%1$d avatars · %2$d in chat range</item>
     </plurals>
+    <string name="radar_band_chat">chat</string>
+    <string name="radar_band_far">out of range</string>
+    <string name="radar_band_shout">shout</string>
+    <string name="radar_band_whisper">whisper</string>
     <string name="radar_elevation_hidden" translatable="false">—</string>
     <string name="radar_elevation_level">LEVEL</string>
+    <string name="radar_moderation_avatar_header">MODERATOR — LONG PRESS</string>
+    <string name="radar_moderation_no_land_permission">Requires parcel or estate moderation permission</string>
+    <string name="radar_moderation_object_header">OBJECT — LONG PRESS</string>
+    <string name="radar_nearest_none">no targets</string>
+    <string name="radar_nearest_readout">nearest %1$dm · %2$s</string>
     <string name="radar_object_attachment">Attachment</string>
     <string name="radar_object_beacon">Track</string>
     <plurals name="radar_object_census">
@@ -126,6 +139,10 @@
     <string name="radar_object_static">Object</string>
     <string name="radar_object_unnamed">Unnamed Object</string>
     <string name="radar_objects_empty">No nearby scene objects detected.</string>
+    <string name="radar_ring_chat_label">CHAT 20m</string>
+    <string name="radar_ring_shout_label">SHOUT 100m</string>
+    <string name="radar_ring_whisper_label">WHISPER 10m</string>
+    <string name="radar_toggle_moderation_action">Toggle moderation actions</string>
     <string name="region_restart_dismiss">DISMISS</string>
     <string name="region_restart_stay">STAY</string>
     <string name="region_restart_teleport_home">TELEPORT HOME</string>
@@ -291,12 +308,10 @@
     <string name="social_outfit_attach_item_title">Attach %1$s</string>
     <string name="social_people_locate_on_map">Locate on Map</string>
     <string name="social_people_look_at">Look At</string>
-    <string name="social_people_map_backdrop">Map Backdrop</string>
     <string name="social_people_map_location">Map Location</string>
     <string name="social_people_message">Message</string>
     <string name="social_people_modify_objects">Modify Objects</string>
     <string name="social_people_my_profile">My Profile</string>
-    <string name="social_people_offer">Offer</string>
     <string name="social_people_offer_teleport">Offer Teleport</string>
     <string name="social_people_pay_l">Pay L$</string>
     <string name="social_people_pay_linden">Pay L$</string>
@@ -429,6 +444,20 @@
     <string name="social_voice_call_accept">Accept</string>
     <string name="social_voice_call_decline">Decline</string>
     <string name="social_voice_call_silence">Silence</string>
+    <string name="social_voice_captions_clear_action">Clear</string>
+    <string name="social_voice_captions_copied">Transcript copied</string>
+    <string name="social_voice_captions_copy_action">Copy Transcript</string>
+    <string name="social_voice_captions_copy_cd">Copy voice transcript</string>
+    <string name="social_voice_captions_drag_cd">Drag live captions overlay</string>
+    <string name="social_voice_captions_hide_cd">Hide live captions</string>
+    <string name="social_voice_captions_listening">Listening for remote voice…</string>
+    <string name="social_voice_captions_reset_position">Reset captions position</string>
+    <string name="social_voice_captions_save_action">Save Transcript</string>
+    <string name="social_voice_captions_save_cd">Save voice transcript</string>
+    <string name="social_voice_captions_save_failed">Could not save transcript</string>
+    <string name="social_voice_captions_saved">Transcript saved</string>
+    <string name="social_voice_captions_subtitle">On-device captions for incoming voice audio</string>
+    <string name="social_voice_captions_title">Live Captions</string>
     <string name="social_voice_channel_nearby_spatial">Nearby Spatial</string>
     <string name="social_voice_head_tracking_active">Active on spatial earbuds</string>
     <string name="social_voice_head_tracking_disabled">Disabled in Sound settings</string>

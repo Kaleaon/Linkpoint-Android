@@ -257,7 +257,7 @@ class ConferenceSessionTest {
     fun startConferenceSessionSendsDialog14WithPackedInviteesAndSupportsSendAndLeave() = runBlocking {
         ConferenceTestSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = fastTestViewerSession(FakeCapHttp(), scope)
+            val session = createTestViewerSession(FakeCapHttp(), scope)
             try {
                 session.connect(login(sim))
                 val _ = session.region.awaitStateValue(what = "region") { it }
@@ -317,7 +317,7 @@ class ConferenceSessionTest {
         ConferenceTestSim().use { sim ->
             val http = FakeCapHttp()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = fastTestViewerSession(http, scope)
+            val session = createTestViewerSession(http, scope)
             try {
                 session.connect(login(sim, seedCap = "http://caps.test/seed"))
                 val _ = session.capabilities.awaitStateValue(what = "ChatSessionRequest cap") { it["ChatSessionRequest"] }
@@ -444,7 +444,7 @@ class ConferenceSessionTest {
     fun udpSessionInviteDeclineAndMuteTextChatEnforcement() = runBlocking {
         ConferenceTestSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = fastTestViewerSession(FakeCapHttp(), scope)
+            val session = createTestViewerSession(FakeCapHttp(), scope)
             try {
                 session.connect(login(sim))
                 val _ = session.region.awaitStateValue(what = "region") { it }
