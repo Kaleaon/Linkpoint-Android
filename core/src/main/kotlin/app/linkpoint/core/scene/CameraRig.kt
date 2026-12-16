@@ -527,6 +527,9 @@ class CameraRig {
         } else if (eyeOffset != Vec3.ZERO || atOffset != Vec3.ZERO) {
             sitEyeOffset = eyeOffset
             sitAtOffset = atOffset
+            if (scriptedCameraSuspended) {
+                followCam.resetIntegrator()
+            }
             scriptedCameraSuspended = false
             mode = CameraMode.ORBIT
             focusTarget = null
@@ -548,6 +551,9 @@ class CameraRig {
 
     /** Apply an active scripted follow-camera parameter snapshot (or clear when null/inactive). */
     fun applyFollowCam(params: FollowCamParams?) {
+        if (params != null && params.active && params == followCam.activeParams) {
+            return
+        }
         followCam.applyParams(params)
         if (params != null && params.active) {
             if (scriptedCameraSuspended) {

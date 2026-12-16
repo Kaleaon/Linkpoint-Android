@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,10 +20,9 @@ import app.linkpoint.viewer.calendar.CalendarEventDraft
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
-import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -82,122 +79,113 @@ internal fun EventReminderPickerDialog(
     hasNotificationPermission: Boolean = EventReminderScheduler.hasNotificationPermission(LocalContext.current),
 ) {
     val localStart = formatEventLocalDateTime(draft.startTimeUtcMs)
-    val dialogTitle = stringResource(R.string.event_reminder_picker_title)
-    AccessibleModalOverlayHost(
-        paneTitle = dialogTitle,
-        onDismiss = onDismiss,
-    ) { _, requestClose ->
-        ThemedToolPanel(
-            title = dialogTitle,
-            subtitle = draft.title,
-            onClose = requestClose,
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 480.dp)
-                .padding(16.dp)
-                .testTag("event_reminder_picker_dialog"),
+    ThemedDialog(
+        title = stringResource(R.string.event_reminder_picker_title),
+        subtitle = draft.title,
+        onDismissRequest = onDismiss,
+        maxWidth = 480.dp,
+        modifier = Modifier.testTag("event_reminder_picker_dialog"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(
+            Text(
+                text = stringResource(R.string.event_reminder_starts_at, localStart),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            val location = draft.locationLabel()
+            if (location.isNotBlank()) {
+                Text(
+                    text = location,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!hasNotificationPermission) {
+                Text(
+                    text = stringResource(R.string.event_reminder_permission_denied_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("event_reminder_permission_warning"),
+                )
+            }
+            if (existingReminder != null) {
+                Text(
+                    text = stringResource(
+                        R.string.event_reminder_existing_lead_time,
+                        existingReminder.leadTimeMinutes,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Text(
+                text = stringResource(R.string.event_reminder_choose_lead_time),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.event_reminder_starts_at, localStart),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                val location = draft.locationLabel()
-                if (location.isNotBlank()) {
-                    Text(
-                        text = location,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                ThemedButton(
+                    onClick = { onSelectLeadTime(ReminderLeadTime.MINUTES_15) },
+                    variant = if (existingReminder?.leadTimeMinutes == ReminderLeadTime.MINUTES_15.minutes) {
+                        ThemedButtonVariant.PRIMARY
+                    } else {
+                        ThemedButtonVariant.TONAL
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("event_reminder_lead_15"),
+                ) {
+                    Text(stringResource(R.string.event_reminder_lead_15_min))
                 }
-                if (!hasNotificationPermission) {
-                    Text(
-                        text = stringResource(R.string.event_reminder_permission_denied_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.testTag("event_reminder_permission_warning"),
-                    )
+                ThemedButton(
+                    onClick = { onSelectLeadTime(ReminderLeadTime.MINUTES_30) },
+                    variant = if (existingReminder?.leadTimeMinutes == ReminderLeadTime.MINUTES_30.minutes) {
+                        ThemedButtonVariant.PRIMARY
+                    } else {
+                        ThemedButtonVariant.TONAL
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("event_reminder_lead_30"),
+                ) {
+                    Text(stringResource(R.string.event_reminder_lead_30_min))
                 }
-                if (existingReminder != null) {
-                    Text(
-                        text = stringResource(
-                            R.string.event_reminder_existing_lead_time,
-                            existingReminder.leadTimeMinutes,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                ThemedButton(
+                    onClick = { onSelectLeadTime(ReminderLeadTime.HOUR_1) },
+                    variant = if (existingReminder?.leadTimeMinutes == ReminderLeadTime.HOUR_1.minutes) {
+                        ThemedButtonVariant.PRIMARY
+                    } else {
+                        ThemedButtonVariant.TONAL
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("event_reminder_lead_60"),
+                ) {
+                    Text(stringResource(R.string.event_reminder_lead_1_hour))
                 }
-                Text(
-                    text = stringResource(R.string.event_reminder_choose_lead_time),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+            }
+            if (existingReminder != null) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ThemedButton(
-                        onClick = { onSelectLeadTime(ReminderLeadTime.MINUTES_15) },
-                        variant = if (existingReminder?.leadTimeMinutes == ReminderLeadTime.MINUTES_15.minutes) {
-                            ThemedButtonVariant.PRIMARY
-                        } else {
-                            ThemedButtonVariant.TONAL
-                        },
+                        onClick = onCancelReminder,
+                        variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("event_reminder_lead_15"),
+                            .testTag("event_reminder_cancel_existing"),
                     ) {
-                        Text(stringResource(R.string.event_reminder_lead_15_min))
-                    }
-                    ThemedButton(
-                        onClick = { onSelectLeadTime(ReminderLeadTime.MINUTES_30) },
-                        variant = if (existingReminder?.leadTimeMinutes == ReminderLeadTime.MINUTES_30.minutes) {
-                            ThemedButtonVariant.PRIMARY
-                        } else {
-                            ThemedButtonVariant.TONAL
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("event_reminder_lead_30"),
-                    ) {
-                        Text(stringResource(R.string.event_reminder_lead_30_min))
-                    }
-                    ThemedButton(
-                        onClick = { onSelectLeadTime(ReminderLeadTime.HOUR_1) },
-                        variant = if (existingReminder?.leadTimeMinutes == ReminderLeadTime.HOUR_1.minutes) {
-                            ThemedButtonVariant.PRIMARY
-                        } else {
-                            ThemedButtonVariant.TONAL
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("event_reminder_lead_60"),
-                    ) {
-                        Text(stringResource(R.string.event_reminder_lead_1_hour))
-                    }
-                }
-                if (existingReminder != null) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ThemedButton(
-                            onClick = onCancelReminder,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("event_reminder_cancel_existing"),
-                        ) {
-                            Text(stringResource(R.string.event_reminder_cancel_action))
-                        }
+                        Text(stringResource(R.string.event_reminder_cancel_action))
                     }
                 }
             }
