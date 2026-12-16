@@ -82,6 +82,7 @@ internal class ViewerHostSettingsBackupController(
         host.glowOn.value = prefs.glowOn
         host.showHoverText.value = prefs.showHoverText
         host.showAvatarNameplates.value = prefs.showAvatarNameplates
+        host.syncPrivacyShieldFromPrefs()
         host.antiAliasingMode.value = prefs.antiAliasingMode
         host.ssaoQuality.value = prefs.ssaoQuality
         host.ssrEnabled.value = prefs.ssrEnabled

@@ -121,6 +121,8 @@
     <string name="planet_readout_grounded">地面</string>
     <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
     <string name="planet_status_subtitle">%1$s · 种子 %2$d · %3$s</string>
+    <string name="privacy_shield_redacted_chat_body">隐私护盾开启时消息已隐藏</string>
+    <string name="privacy_shield_redacted_chat_sender">私密聊天</string>
     <string name="quick_routines_cancelled_banner">%1$s 已停止 (%2$s)</string>
     <string name="quick_routines_dismiss_button">关闭</string>
     <string name="quick_routines_failed_banner">%1$s 在第 %2$d 步 (%3$s) 失败：%4$s</string>
@@ -738,6 +740,10 @@
     <string name="world_quick_prefs_hover_text">悬浮文本</string>
     <string name="world_quick_prefs_joystick_horizontal_section">横向游戏棒</string>
     <string name="world_quick_prefs_labels_section">标签与名牌</string>
+    <string name="world_quick_prefs_privacy_section">隐私</string>
+    <string name="world_quick_prefs_privacy_shield_recording_summary">屏幕录制期间自动开启</string>
+    <string name="world_quick_prefs_privacy_shield_summary">隐藏 L$ 余额、区域名称、名牌、悬浮文本和通知预览</string>
+    <string name="world_quick_prefs_privacy_shield_title">隐私护盾</string>
     <string name="world_quick_prefs_reset_0_00m">重置 0. 0m 重置 :</string>
     <string name="world_quick_prefs_subtitle">例程 · 状态 · 光照 · 图形</string>
     <string name="world_quick_prefs_thumbstick_section">缩略图插座</string>

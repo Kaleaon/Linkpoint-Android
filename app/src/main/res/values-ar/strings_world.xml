@@ -121,6 +121,8 @@
     <string name="planet_readout_grounded">على الأرض</string>
     <string name="planet_readout_position">%1$.1f، %2$.1f، %3$.1f م · %4$s</string>
     <string name="planet_status_subtitle">%1$s · البذرة %2$d · %3$s</string>
+    <string name="privacy_shield_redacted_chat_body">الرسالة مخفية أثناء تفعيل درع الخصوصية</string>
+    <string name="privacy_shield_redacted_chat_sender">دردشة خاصة</string>
     <string name="quick_routines_cancelled_banner">تم إيقاف %1$s (%2$s)</string>
     <string name="quick_routines_dismiss_button">إغلاق</string>
     <string name="quick_routines_failed_banner">فشل %1$s في الخطوة %2$d (%3$s): %4$s</string>
@@ -788,6 +790,10 @@
     <string name="world_quick_prefs_hover_text">النص العائم</string>
     <string name="world_quick_prefs_joystick_horizontal_section">عصا التحكم الأفقية</string>
     <string name="world_quick_prefs_labels_section">التسميات ولوحات الأسماء</string>
+    <string name="world_quick_prefs_privacy_section">الخصوصية</string>
+    <string name="world_quick_prefs_privacy_shield_recording_summary">نشط تلقائياً أثناء تسجيل الشاشة</string>
+    <string name="world_quick_prefs_privacy_shield_summary">إخفاء رصيد L$ واسم المنطقة وبطاقات الأسماء والنص العائم ومعاينات التنبيهات</string>
+    <string name="world_quick_prefs_privacy_shield_title">درع الخصوصية</string>
     <string name="world_quick_prefs_reset_0_00m">إعادة تعيين 0.00 م</string>
     <string name="world_quick_prefs_subtitle">الإجراءات · التواجد · الإضاءة · الرسوميات</string>
     <string name="world_quick_prefs_thumbstick_section">التنسيب الإبهام</string>

@@ -199,6 +199,11 @@
     <string name="parcel_audio_stop">중지</string>
     <string name="parcel_audio_volume_label">Parcel 음악 볼륨</string>
     <string name="parcel_prim_usage_label">형 %1$s / %2$s</string>
+    <string name="privacy_shield_redacted_notification_body">개인정보 보호 실드가 켜져 있는 동안 숨겨집니다</string>
+    <string name="privacy_shield_redacted_notification_title">비공개 알림</string>
+    <string name="privacy_shield_screenshot_banner_body">개인정보 보호 실드가 꺼져 있습니다. 켜면 잔액, 지역 이름, 채팅 미리보기가 가려집니다.</string>
+    <string name="privacy_shield_screenshot_banner_enable">켜기</string>
+    <string name="privacy_shield_screenshot_banner_title">스크린샷이 감지되었습니다</string>
     <string name="qr_action_close">QR 시트 닫기</string>
     <string name="qr_action_scan">QR 스캔</string>
     <string name="qr_action_show">QR 표시</string>

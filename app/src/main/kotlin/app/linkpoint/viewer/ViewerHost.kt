@@ -223,6 +223,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
+import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
@@ -1311,6 +1312,15 @@ class ViewerHost(
         applyPersistedPermissions(prefs.loadMcpToolPermissions())
     }
 
+    /** Centralized unified Privacy Shield state (manual toggle + automatic recording protection). */
+    private val privacyShieldController = PrivacyShieldController(
+        initialManualEnabled = prefs.privacyShieldManualEnabled,
+        persistManualEnabled = { enabled -> prefs.privacyShieldManualEnabled = enabled },
+        onStateChanged = { requestQuickSettingsTilesRefresh(app) },
+    )
+
+    val privacyShieldState: StateFlow<PrivacyShieldState> = privacyShieldController.state
+
     /** Centralized pure-Kotlin foreground sound router for live session flows and presented alerts. */
     val foregroundAlertRouter = ForegroundAlertRouter(
         scope = scope,
@@ -1346,6 +1356,7 @@ class ViewerHost(
         isGroupMuted = { isGroupMuted(it) },
         mcpPendingApprovals = mcpPolicy.pendingApprovals,
         isMcpApprovalsEnabled = { notifyMcpApprovals.value },
+        isPrivacyShieldActive = { privacyShieldState.value.isActive },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -1354,6 +1365,15 @@ class ViewerHost(
         isDoNotDisturb = { session.doNotDisturb.value },
         onPlayAlertSound = { record -> foregroundAlertRouter.onNotificationPresented(record) },
         onMarkNotificationRead = { session.markNotificationRead(it) },
+        isPrivacyShieldActive = { privacyShieldState.value.isActive },
+        redactToast = { record ->
+            val localized = LocalizedContextProvider.wrap(app)
+            PrivacyShieldPolicy.redactNotificationToast(
+                record = record,
+                redactedTitle = localized.getString(R.string.privacy_shield_redacted_notification_title),
+                redactedBody = localized.getString(R.string.privacy_shield_redacted_notification_body),
+            )
+        },
     )
 
     /** Active floating non-modal simulator alert toasts (capped at 2). */
@@ -5033,6 +5053,7 @@ class ViewerHost(
         clearUntilRelogGroupSnoozes()
         pendingMapRegionQuery.value = null
         clearSessionNotifications()
+        privacyShieldController.resetTransientNotices()
         chatTranslationController.resetSessionState()
         silencedIncomingCallId.value = null
         incomingCallRingtone.stop()
@@ -6034,6 +6055,28 @@ class ViewerHost(
     fun setShowAvatarNameplates(enabled: Boolean) {
         prefs.showAvatarNameplates = enabled
         showAvatarNameplates.value = enabled
+    }
+
+    fun setPrivacyShieldManualEnabled(enabled: Boolean) {
+        privacyShieldController.setManualEnabled(enabled)
+    }
+
+    fun togglePrivacyShieldManual(): Boolean = privacyShieldController.toggleManualEnabled()
+
+    fun onScreenRecordingStateChanged(recordingVisible: Boolean) {
+        privacyShieldController.onScreenRecordingStateChanged(recordingVisible)
+    }
+
+    fun onScreenCaptured() {
+        privacyShieldController.onScreenCaptured()
+    }
+
+    fun dismissPrivacyShieldScreenshotNotice() {
+        privacyShieldController.dismissScreenshotNotice()
+    }
+
+    internal fun syncPrivacyShieldFromPrefs() {
+        privacyShieldController.syncFromPersistedManualEnabled(prefs.privacyShieldManualEnabled)
     }
 
     fun setAntiAliasingMode(mode: AntiAliasingMode) {

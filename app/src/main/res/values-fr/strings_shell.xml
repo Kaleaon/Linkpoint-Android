@@ -209,6 +209,11 @@
     <string name="parcel_audio_stop">Arrête.</string>
     <string name="parcel_audio_volume_label">Volume de musique de parcelle</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
+    <string name="privacy_shield_redacted_notification_body">Masqué tant que le Bouclier de confidentialité est actif</string>
+    <string name="privacy_shield_redacted_notification_title">Notification privée</string>
+    <string name="privacy_shield_screenshot_banner_body">Le Bouclier de confidentialité est désactivé. Activez-le pour masquer le solde, les régions et les aperçus de discussion.</string>
+    <string name="privacy_shield_screenshot_banner_enable">Activer</string>
+    <string name="privacy_shield_screenshot_banner_title">Capture d\'écran détectée</string>
     <string name="qr_action_close">Fermer la feuille QR</string>
     <string name="qr_action_scan">Scanner le QR</string>
     <string name="qr_action_show">Afficher le QR</string>

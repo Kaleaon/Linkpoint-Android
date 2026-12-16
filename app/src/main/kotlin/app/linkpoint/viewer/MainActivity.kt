@@ -55,6 +55,7 @@ class MainActivity :
     }
     private lateinit var host: ViewerHost
     private var inputManager: InputManager? = null
+    private var screenCaptureProtectionBridge: ScreenCaptureProtectionBridge? = null
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocaleController.wrapContext(newBase))
@@ -66,6 +67,11 @@ class MainActivity :
         setTheme(R.style.Theme_Linkpoint)
         enableEdgeToEdge()
         host = (application as app.linkpoint.viewer.LinkpointApp).host
+        screenCaptureProtectionBridge = ScreenCaptureProtectionBridge(
+            activity = this,
+            onScreenCaptured = host::onScreenCaptured,
+            onScreenRecordingStateChanged = host::onScreenRecordingStateChanged,
+        )
         val notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -105,6 +111,7 @@ class MainActivity :
 
     override fun onStart() {
         super.onStart()
+        screenCaptureProtectionBridge?.register()
         if (::host.isInitialized) {
             updateWindowColorMode(host.batterySaverEnabled.value)
             host.onActivityStarted()
@@ -112,6 +119,7 @@ class MainActivity :
     }
 
     override fun onStop() {
+        screenCaptureProtectionBridge?.unregister()
         // Session stays alive in ViewerService; IMs/groups/local chat/alerts notify from there and
         // AgentPause throttles background simulator traffic after ~10s with no visible activities.
         if (::host.isInitialized) host.onActivityStopped()
@@ -148,6 +156,8 @@ class MainActivity :
     }
 
     override fun onDestroy() {
+        screenCaptureProtectionBridge?.unregister()
+        screenCaptureProtectionBridge = null
         if (::host.isInitialized) {
             host.setPictureInPictureMode(false)
         }

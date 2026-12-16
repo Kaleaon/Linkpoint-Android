@@ -720,6 +720,10 @@
     <string name="qs_tile_away_label">Linkpoint Auswärts</string>
     <string name="qs_tile_busy_label">Linkpoint Beschäftigt</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_privacy_shield_label">Datenschutzschild</string>
+    <string name="qs_tile_privacy_shield_off">Aus</string>
+    <string name="qs_tile_privacy_shield_on">Geschützt</string>
+    <string name="qs_tile_privacy_shield_recording">Auto (Aufnahme)</string>
     <string name="qs_tile_voice_mic_live">Mikrofon aktiv</string>
     <string name="qs_tile_voice_mute_label">Linkpoint-Sprache</string>
     <string name="qs_tile_voice_off">Sprache aus</string>

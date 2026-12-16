@@ -382,8 +382,11 @@ fun AlertToastHost(
     modifier: Modifier = Modifier,
 ) {
     val toasts by host.activeAlertToasts.collectAsState()
+    val privacyShield by host.privacyShieldState.collectAsState()
     if (toasts.isEmpty()) return
     val cs = MaterialTheme.colorScheme
+    val redactedTitle = stringResource(R.string.privacy_shield_redacted_notification_title)
+    val redactedBody = stringResource(R.string.privacy_shield_redacted_notification_body)
 
     Column(
         modifier = modifier
@@ -470,6 +473,9 @@ fun AlertToastHost(
                             .padding(top = 2.dp)
                             .size(20.dp),
                     )
+                    val displayTitle = if (privacyShield.isActive) redactedTitle else item.title
+                    val displaySubtitle = if (privacyShield.isActive) "" else item.subtitle
+                    val displayBody = if (privacyShield.isActive) redactedBody else item.body
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -477,25 +483,25 @@ fun AlertToastHost(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = item.title,
+                            text = displayTitle,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = cs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (item.subtitle.isNotBlank()) {
+                        if (displaySubtitle.isNotBlank()) {
                             Text(
-                                text = item.subtitle,
+                                text = displaySubtitle,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (item.body.isNotBlank()) {
+                        if (displayBody.isNotBlank()) {
                             Text(
-                                text = item.body,
+                                text = displayBody,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 4,

@@ -121,6 +121,8 @@
     <string name="planet_readout_grounded">En tierra</string>
     <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
     <string name="planet_status_subtitle">%1$s · Semilla %2$d · %3$s</string>
+    <string name="privacy_shield_redacted_chat_body">Mensaje oculto mientras el Escudo de privacidad está activo</string>
+    <string name="privacy_shield_redacted_chat_sender">Chat privado</string>
     <string name="quick_routines_cancelled_banner">%1$s detenida (%2$s)</string>
     <string name="quick_routines_dismiss_button">Descartar</string>
     <string name="quick_routines_failed_banner">%1$s falló en el paso %2$d (%3$s): %4$s</string>
@@ -758,6 +760,10 @@
     <string name="world_quick_prefs_hover_text">Texto flotante</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
     <string name="world_quick_prefs_labels_section">Etiquetas y placas de nombre</string>
+    <string name="world_quick_prefs_privacy_section">Privacidad</string>
+    <string name="world_quick_prefs_privacy_shield_recording_summary">Activo automáticamente durante la grabación de pantalla</string>
+    <string name="world_quick_prefs_privacy_shield_summary">Oculta el saldo en L$, el nombre de la región, las etiquetas, el texto flotante y las alertas</string>
+    <string name="world_quick_prefs_privacy_shield_title">Escudo de privacidad</string>
     <string name="world_quick_prefs_reset_0_00m">Reset 0,00m</string>
     <string name="world_quick_prefs_subtitle">Rutinas · Presencia · Iluminación · Gráficos</string>
     <string name="world_quick_prefs_thumbstick_section">Colocación del palillo</string>

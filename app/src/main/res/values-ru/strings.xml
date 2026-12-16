@@ -762,6 +762,10 @@
     <string name="qs_tile_away_label">Linkpoint: Отошёл</string>
     <string name="qs_tile_busy_label">Linkpoint: Занят</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_privacy_shield_label">Щит приватности</string>
+    <string name="qs_tile_privacy_shield_off">Выкл.</string>
+    <string name="qs_tile_privacy_shield_on">Защита включена</string>
+    <string name="qs_tile_privacy_shield_recording">Авто (Запись)</string>
     <string name="qs_tile_voice_mic_live">Микрофон вкл.</string>
     <string name="qs_tile_voice_mute_label">Голос Linkpoint</string>
     <string name="qs_tile_voice_off">Голос выкл.</string>
