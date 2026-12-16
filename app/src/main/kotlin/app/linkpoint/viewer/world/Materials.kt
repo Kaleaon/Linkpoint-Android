@@ -1113,7 +1113,7 @@ class Materials(
         private set
 
     /** Unlit GPU GGX prefilter material for local reflection probe cubemap mips (with hardware-mip fallback). */
-    var probeGgxPrefilter: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "probe_ggx_prefilter", targetApi = targetApi)
+    var probeGgxPrefilter: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "probe_ggx_prefilter", targetApi = targetApi)
         private set
 
     /**
@@ -1127,6 +1127,7 @@ class Materials(
             "aurora_sky" -> auroraSky != null
             "god_rays" -> godRays != null
             "weather_precip" -> weatherPrecip != null
+            "probe_ggx_prefilter" -> probeGgxPrefilter != null
             else -> return false
         }
         if (alreadyLoaded) return false
@@ -1136,6 +1137,7 @@ class Materials(
             "aurora_sky" -> auroraSky = mat
             "god_rays" -> godRays = mat
             "weather_precip" -> weatherPrecip = mat
+            "probe_ggx_prefilter" -> probeGgxPrefilter = mat
         }
         return true
     }
@@ -1183,6 +1185,7 @@ class Materials(
             "aurora_sky" -> auroraSky
             "god_rays" -> godRays
             "weather_precip" -> weatherPrecip
+            "probe_ggx_prefilter" -> probeGgxPrefilter
             else -> null
         } ?: return false
         return scheduleMaterialWarmup(name, material, handler, onVariantWarmed)
@@ -2518,6 +2521,7 @@ class Materials(
             "aurora_sky",
             "god_rays",
             "weather_precip",
+            "probe_ggx_prefilter",
         )
 
         const val DEFAULT_MAX_UNLIT_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_UNLIT_INSTANCES

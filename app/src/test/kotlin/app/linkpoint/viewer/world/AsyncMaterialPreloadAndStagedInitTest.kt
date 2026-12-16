@@ -53,9 +53,9 @@ class AsyncMaterialPreloadAndStagedInitTest {
     """.trimIndent()
 
     @Test
-    fun `material catalog partitions 14 core and 4 optional materials without overlap`() {
+    fun `material catalog partitions 14 core and 5 optional materials without overlap`() {
         assertEquals(14, Materials.CORE_MATERIAL_NAMES.size)
-        assertEquals(4, Materials.OPTIONAL_MATERIAL_NAMES.size)
+        assertEquals(5, Materials.OPTIONAL_MATERIAL_NAMES.size)
         val overlap = Materials.CORE_MATERIAL_NAMES.intersect(Materials.OPTIONAL_MATERIAL_NAMES.toSet())
         assertTrue("Core and optional material lists must be disjoint: $overlap", overlap.isEmpty())
         assertTrue("Core materials must include prim_lit_blend", "prim_lit_blend" in Materials.CORE_MATERIAL_NAMES)
@@ -65,6 +65,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 "aurora_sky",
                 "god_rays",
                 "weather_precip",
+                "probe_ggx_prefilter",
             ),
             Materials.OPTIONAL_MATERIAL_NAMES.toSet(),
         )
@@ -537,7 +538,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
             assertEquals("Unified prim material $primName must not include unused variant bits", 0, mask and unusedBits)
         }
 
-        for (nonSkinnedName in listOf("terrain", "sky", "beacon", "aurora_sky", "god_rays", "weather_precip")) {
+        for (nonSkinnedName in listOf("terrain", "sky", "beacon", "aurora_sky", "god_rays", "weather_precip", "probe_ggx_prefilter")) {
             val mask = MaterialVariantWarmupCoordinator.variantMaskFor(nonSkinnedName)
             assertEquals("Non-skinned material $nonSkinnedName must use active scene variant mask", expectedSceneMask, mask)
             assertEquals("Non-skinned material $nonSkinnedName must not include unused variant bits", 0, mask and unusedBits)

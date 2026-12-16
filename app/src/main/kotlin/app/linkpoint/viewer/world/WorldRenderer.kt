@@ -814,7 +814,7 @@ class WorldRenderer(
         engine = engine,
         scene = scene,
         textureDestroyer = textureDestroyer,
-        prefilterMaterial = materials.probeGgxPrefilter,
+        prefilterMaterialProvider = { materials.probeGgxPrefilter },
     )
     private val planarMirrorPass = PlanarMirrorPass(engine, scene, textureDestroyer = textureDestroyer)
     private var enclosingLocalProbeObj: SimObject? = null
