@@ -254,7 +254,7 @@ jobs:
           fi
           APKSIGNER="${SDK_DIR}/build-tools/37.0.0/apksigner"
           test -x "$APKSIGNER"
-          CERT_INFO="$("$APKSIGNER" verify --min-sdk-version 26 --print-certs "$APK_SRC")"
+          CERT_INFO="$("$APKSIGNER" verify --min-sdk-version 29 --print-certs "$APK_SRC")"
           echo "$CERT_INFO"
           if printf '%s\n' "$CERT_INFO" | grep -Fqi "CN=Android Debug"; then
             echo "ERROR: Release APK is signed with an Android Debug certificate." >&2
@@ -264,6 +264,10 @@ jobs:
             echo "ERROR: Release APK is signed with the retired debug.keystore certificate." >&2
             exit 1
           fi
+          ./tools/ci/verify_apk_native_alignment.py \
+            --sdk-dir "$SDK_DIR" \
+            --expected-abis arm64-v8a,armeabi-v7a \
+            "$APK_SRC"
           mkdir -p dist
 
           APK_FILENAME="Linkpoint-${VERSION_NAME}.apk"
