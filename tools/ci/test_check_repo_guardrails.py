@@ -264,6 +264,66 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"job {job_id}", result.stderr)
                 self.assertIn("must declare needs: [preflight]", result.stderr)
 
+    def test_passes_when_verify_gate_uses_not_cancelled(self) -> None:
+        fixture = self._create_repo_fixture()
+        workflow_path = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        self.assertIn("    if: ${{ !cancelled() }}\n", content)
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+
+    def test_fails_when_verify_gate_uses_always(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "  verify-gate:\n"
+            "    name: Verify Gate\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation]\n"
+            "    if: ${{ !cancelled() }}\n"
+        )
+        replacement = (
+            "  verify-gate:\n"
+            "    name: Verify Gate\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation]\n"
+            "    if: always()\n"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("job verify-gate", result.stderr)
+        self.assertIn("!cancelled()", result.stderr)
+
+    def test_fails_when_verify_gate_omits_if_condition(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "  verify-gate:\n"
+            "    name: Verify Gate\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation]\n"
+            "    if: ${{ !cancelled() }}\n"
+        )
+        replacement = (
+            "  verify-gate:\n"
+            "    name: Verify Gate\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation]\n"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("job verify-gate", result.stderr)
+        self.assertIn("!cancelled()", result.stderr)
+
     def test_passes_with_current_refresh_verification_workflow(self) -> None:
         fixture = self._create_repo_fixture()
         workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
