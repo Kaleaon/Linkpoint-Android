@@ -115,6 +115,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -236,6 +237,7 @@ import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.MobileMaterialCompiler
@@ -263,10 +265,10 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -402,10 +404,79 @@ fun WorldScreen(
     val engineHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
     val composedRendererHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
     var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
+    val isActiveFlow = remember { MutableStateFlow(isActive) }
+    SideEffect {
+        isActiveFlow.value = isActive
+    }
 
     LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
-        StagedMaterialPreloader.withRenderAttemptGuard(
+        var glesMajor = 3
+        var glesMinor = 0
+        var vulkanCapability = VulkanCapabilityInfo()
+        var needsCorePreload = false
+        var preFlightTargetApi = FilamentBackendApi.OPENGL_ES.toMaterialTargetApi()
+
+        fun createSelection(
+            requestedBackend: RenderEngineBackend,
+            corePayloads: Map<String, PreparedMaterialPayload>?,
+        ): Pair<WorldRenderEngine, RenderBackendStatus> {
+            val previous = engineHolder[0]
+            return RenderBackendProbe.createEngineWithFallback(
+                requested = requestedBackend,
+                context = ctx,
+                session = host.session,
+                meshes = host.meshes,
+                textureFetcher = host.textures,
+                sculpts = host.sculpts,
+                materialFetcher = host.materials,
+                legacyMaterialFetcher = host.legacyMaterials,
+                animFetcher = host.animations,
+                predictivePreloader = host.predictivePreloader,
+                sharedResourcePool = host.sharedRenderPool,
+                preloadedCorePayloads = corePayloads,
+                deferOptionalMaterials = corePayloads != null,
+                filamentApiPreference = filamentGraphicsApi,
+                memoryBudgetProfile = host.memoryBudgetProfile,
+                deviceTier = host.deviceTier,
+                detectedGlesMajor = glesMajor,
+                detectedGlesMinor = glesMinor,
+                detectedVulkanCapability = vulkanCapability,
+            ).also { (engine, _) ->
+                engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
+                    host.soundController.updateCameraPose(eye, center, avatarPos)
+                    host.session.updateCameraPose(eye, center)
+                }
+                val initialHudLayout = host.hudOverlayLayoutSettings.value
+                engine.setGlobalHudLayout(
+                    globalScale = initialHudLayout.globalScale,
+                    paddingH = initialHudLayout.horizontalPadding,
+                    paddingTop = initialHudLayout.topPadding,
+                    paddingBottom = initialHudLayout.bottomPadding,
+                )
+                if (previous != null && previous !== engine) {
+                    engine.cameraRig.copyFrom(previous.cameraRig)
+                    val activeRawTransform = previous.displayedHudId
+                        ?.let { previous.hudLayoutSnapshots()[it] }
+                        ?: HudLayoutTransform()
+                    engine.restoreHudLayout(
+                        displayedHudId = previous.displayedHudId,
+                        scaleFactor = activeRawTransform.scaleFactor,
+                        offsetX = activeRawTransform.offsetX,
+                        offsetY = activeRawTransform.offsetY,
+                        visibleHudIds = previous.visibleHudIds,
+                        layouts = previous.hudLayoutSnapshots(),
+                        knownWornHudIds = previous.wornHuds.map { it.localId },
+                    )
+                    engine.hudEditLayoutMode = previous.hudEditLayoutMode
+                    engine.renderDebugFilter = previous.renderDebugFilter
+                }
+                engineHolder[0] = engine
+            }
+        }
+
+        val _ = StagedMaterialPreloader.coordinateRenderAttempt<Pair<WorldRenderEngine, RenderBackendStatus>>(
             shouldTrack = renderEngineBackend == RenderEngineBackend.FILAMENT,
+            isActive = isActiveFlow,
             beginAttempt = {
                 // Synchronous crash-recovery marker: if native engine creation,
                 // optional material staging, SwapChain creation, or the first
@@ -415,133 +486,62 @@ fun WorldScreen(
                 host.beginRenderAttempt()
             },
             completeAttempt = { host.completeRenderAttempt() },
-        ) { markAttemptComplete ->
-            if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
-                NativeGraphicsLoader.ensureInitialized(host.bugReporter)
-            }
-            val (glesMajor, glesMinor, vulkanCapability) = awaitSharedRenderBackendProbe(
-                probeJob = host.renderBackendProbeJob,
-                statusProvider = { host.renderBackendStatus.value },
-            )
-            val preFlight = RenderBackendProbe.evaluatePreFlight(
-                requested = renderEngineBackend,
-                glesMajor = glesMajor,
-                glesMinor = glesMinor,
-                filamentApiPreference = filamentGraphicsApi,
-                vulkanCapability = vulkanCapability,
-            )
-            val needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
-            val preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
-
-            fun createSelection(
-                requestedBackend: RenderEngineBackend,
-                corePayloads: Map<String, PreparedMaterialPayload>?,
-            ): Pair<WorldRenderEngine, RenderBackendStatus> {
-                val previous = engineHolder[0]
-                return RenderBackendProbe.createEngineWithFallback(
-                    requested = requestedBackend,
-                    context = ctx,
-                    session = host.session,
-                    meshes = host.meshes,
-                    textureFetcher = host.textures,
-                    sculpts = host.sculpts,
-                    materialFetcher = host.materials,
-                    legacyMaterialFetcher = host.legacyMaterials,
-                    animFetcher = host.animations,
-                    predictivePreloader = host.predictivePreloader,
-                    sharedResourcePool = host.sharedRenderPool,
-                    preloadedCorePayloads = corePayloads,
-                    deferOptionalMaterials = corePayloads != null,
-                    filamentApiPreference = filamentGraphicsApi,
-                    memoryBudgetProfile = host.memoryBudgetProfile,
-                    deviceTier = host.deviceTier,
-                    detectedGlesMajor = glesMajor,
-                    detectedGlesMinor = glesMinor,
-                    detectedVulkanCapability = vulkanCapability,
-                ).also { (engine, _) ->
-                    engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
-                        host.soundController.updateCameraPose(eye, center, avatarPos)
-                        host.session.updateCameraPose(eye, center)
-                    }
-                    val initialHudLayout = host.hudOverlayLayoutSettings.value
-                    engine.setGlobalHudLayout(
-                        globalScale = initialHudLayout.globalScale,
-                        paddingH = initialHudLayout.horizontalPadding,
-                        paddingTop = initialHudLayout.topPadding,
-                        paddingBottom = initialHudLayout.bottomPadding,
-                    )
-                    if (previous != null && previous !== engine) {
-                        engine.cameraRig.copyFrom(previous.cameraRig)
-                        val activeRawTransform = previous.displayedHudId
-                            ?.let { previous.hudLayoutSnapshots()[it] }
-                            ?: HudLayoutTransform()
-                        engine.restoreHudLayout(
-                            displayedHudId = previous.displayedHudId,
-                            scaleFactor = activeRawTransform.scaleFactor,
-                            offsetX = activeRawTransform.offsetX,
-                            offsetY = activeRawTransform.offsetY,
-                            visibleHudIds = previous.visibleHudIds,
-                            layouts = previous.hudLayoutSnapshots(),
-                            knownWornHudIds = previous.wornHuds.map { it.localId },
-                        )
-                        engine.hudEditLayoutMode = previous.hudEditLayoutMode
-                        engine.renderDebugFilter = previous.renderDebugFilter
-                    }
-                    engineHolder[0] = engine
-                }
-            }
-
-            val firstFrameRendered = CompletableDeferred<Unit>()
-            try {
-                val (engine, _) = StagedMaterialPreloader.initializeAndStageOptional<Pair<WorldRenderEngine, RenderBackendStatus>>(
-                    needsCorePreload = needsCorePreload,
-                    preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx, targetApi = preFlightTargetApi) },
-                    createEngine = { corePayloads -> createSelection(renderEngineBackend, corePayloads) },
-                    onEngineReady = { selection ->
-                        val activeEngine = selection.first
-                        if (activeEngine is WorldRenderer) {
-                            activeEngine.onFirstFrameRendered = {
-                                val _ = firstFrameRendered.complete(Unit)
-                            }
-                        } else {
-                            markAttemptComplete()
-                        }
-                        engineSelection = selection
-                    },
-                    shouldStageOptional = { (engine, _) -> engine is WorldRenderer },
-                    prepareOptional = { name ->
-                        val activeTargetApi = (engineHolder[0] as? WorldRenderer)?.activeFilamentApi?.toMaterialTargetApi()
-                            ?: preFlightTargetApi
-                        MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)
-                    },
-                    attachOptional = { (engine, _), name, payload ->
-                        (engine as? WorldRenderer)?.attachOptionalMaterial(name, payload) == true
-                    },
-                    warmOptionalVariant = { (engine, _), name ->
-                        val _ = (engine as? WorldRenderer)?.warmOptionalMaterialVariant(name)
-                    },
-                    cancelPendingWarmups = { (engine, _) ->
-                        (engine as? WorldRenderer)?.cancelPendingMaterialWarmups()
-                    },
-                    onOptionalFailure = { name, error ->
-                        Log.w("WorldScreen", "Optional material '$name' failed to stage; continuing without it", error)
-                    },
-                )
-                if (engine is WorldRenderer) {
-                    firstFrameRendered.await()
-                    markAttemptComplete()
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                // Core material preload or engine wiring failed outside the guarded
-                // WorldRenderer constructor. Never crash from a settings tap: fall
-                // back to the Lumiya GLES engine with the standard fallback notice.
-                Log.e("WorldScreen", "Staged renderer init failed; falling back to OpenGL ES", t)
+            shouldPreloadCore = { needsCorePreload },
+            prepareAttempt = {
                 if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
+                    NativeGraphicsLoader.ensureInitialized(host.bugReporter)
+                }
+                val (major, minor, capability) = awaitSharedRenderBackendProbe(
+                    probeJob = host.renderBackendProbeJob,
+                    statusProvider = { host.renderBackendStatus.value },
+                )
+                glesMajor = major
+                glesMinor = minor
+                vulkanCapability = capability
+                val preFlight = RenderBackendProbe.evaluatePreFlight(
+                    requested = renderEngineBackend,
+                    glesMajor = glesMajor,
+                    glesMinor = glesMinor,
+                    filamentApiPreference = filamentGraphicsApi,
+                    vulkanCapability = vulkanCapability,
+                )
+                needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
+                preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
+            },
+            preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx, targetApi = preFlightTargetApi) },
+            createEngine = { corePayloads -> createSelection(renderEngineBackend, corePayloads) },
+            requiresFirstFrame = { (engine, _) -> engine is WorldRenderer },
+            attachFirstFrameListener = { (engine, _), onRendered ->
+                (engine as? WorldRenderer)?.onFirstFrameRendered = onRendered
+            },
+            onEngineReady = { selection ->
+                engineSelection = selection
+            },
+            prepareOptional = { name ->
+                val activeTargetApi = (engineHolder[0] as? WorldRenderer)?.activeFilamentApi?.toMaterialTargetApi()
+                    ?: preFlightTargetApi
+                MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)
+            },
+            attachOptional = { (engine, _), name, payload ->
+                (engine as? WorldRenderer)?.attachOptionalMaterial(name, payload) == true
+            },
+            warmOptionalVariant = { (engine, _), name ->
+                val _ = (engine as? WorldRenderer)?.warmOptionalMaterialVariant(name)
+            },
+            cancelPendingWarmups = { (engine, _) ->
+                (engine as? WorldRenderer)?.cancelPendingMaterialWarmups()
+            },
+            onOptionalFailure = { name, error ->
+                Log.w("WorldScreen", "Optional material '$name' failed to stage; continuing without it", error)
+            },
+            onInitFailureFallback = if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
+                { t ->
+                    // Core material preload or engine wiring failed outside the guarded
+                    // WorldRenderer constructor. Never crash from a settings tap: fall
+                    // back to the Lumiya GLES engine with the standard fallback notice.
+                    Log.e("WorldScreen", "Staged renderer init failed; falling back to OpenGL ES", t)
                     val (engine, _) = createSelection(RenderEngineBackend.OPENGL_ES, null)
-                    markAttemptComplete()
-                    engineSelection = engine to RenderBackendProbe.buildInitFailureFallback(
+                    val fallbackSelection = engine to RenderBackendProbe.buildInitFailureFallback(
                         requested = renderEngineBackend,
                         glesMajor = glesMajor,
                         glesMinor = glesMinor,
@@ -549,11 +549,13 @@ fun WorldScreen(
                         filamentApiPreference = filamentGraphicsApi,
                         vulkanCapability = vulkanCapability,
                     )
-                } else {
-                    throw t
+                    engineSelection = fallbackSelection
+                    fallbackSelection
                 }
-            }
-        }
+            } else {
+                null
+            },
+        )
     }
 
     DisposableEffect(Unit) {
