@@ -1494,6 +1494,11 @@ class GlesWorldRenderer(
             frustumCuller = frustumCuller,
             batterySaverEnabled = effectiveBatterySaver,
             governorTier = currentBudget.tier,
+            maxSkinDistanceMeters = if (gpuSkinningEnabled && glContext.supportsHardwareSkinning) {
+                GlesDynamicGeometryStepper.AVATAR_GPU_SKIN_DISTANCE
+            } else {
+                GlesDynamicGeometryStepper.AVATAR_SKIN_DISTANCE
+            },
         )
 
         val structuralVer = session.scene.structuralVersion
@@ -2663,13 +2668,20 @@ class GlesWorldRenderer(
                 val d = drawn[localId] ?: continue
                 val o = scene.get(localId) ?: continue
                 if (o.isAvatar) {
-                    scene.interpolatedWorldTransform(o, nowNanos)?.let { wt ->
+                    val wt = scene.interpolatedWorldTransform(o, nowNanos)
+                    if (wt != null) {
                         updateObjectTransform(d, o, wt.first, wt.second, null, null)
                     }
                     val st = avatarTracker.stateFor(localId) ?: continue
                     if (d.appliedJellyDoll != st.jellyDolled) {
                         d.appliedJellyDoll = st.jellyDolled
                         drawCacheInvalidated = true
+                    }
+                    val worldPos = wt?.first ?: d.worldCenterPos
+                    if (d.appliedPoseRevision >= 0L &&
+                        (st.jellyDolled || (!d.isSelfAvatar && !isWithinReskinDistance(worldPos, d.isGpuSkinned)))
+                    ) {
+                        continue
                     }
                     if (d.appliedPoseRevision != st.poseRevision) {
                         if (d.isGpuSkinned) {
