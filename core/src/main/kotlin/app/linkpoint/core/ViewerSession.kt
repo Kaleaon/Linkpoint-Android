@@ -1251,6 +1251,8 @@ class ViewerSession(
         var timeoutJob: Job? = null,
     )
     private val activeMuteXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingMuteXfer>()
+    private val inFlightLibraryItemCopies = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val inFlightLibraryFolderCopies = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val nextXferId = AtomicLong(0x4D555445_00000001L)
 
     internal fun activeMuteXferCount(): Int = activeMuteXfers.size
@@ -1779,6 +1781,8 @@ class ViewerSession(
         voice.localAgentId = null
         materialWriter.clear()
         materialEditInFlight = false
+        inFlightLibraryItemCopies.clear()
+        inFlightLibraryFolderCopies.clear()
         resetPresenceState()
         updateInventoryState { _, index ->
             index.clear()
@@ -13057,6 +13061,56 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error(msg))
             return OutfitActionResult.Failed(msg)
         }
+        val inv = _inventory.value
+        if (inv.isLibraryItem(resolved)) {
+            if (resolved.isLink) {
+                val msg = "Cannot copy inventory link \"${resolved.name}\"."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.Failed(msg)
+            }
+            if (!resolved.canOwnerCopy) {
+                val msg = "Cannot copy \"${resolved.name}\" because you do not have copy permission."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.Failed(msg)
+            }
+            val targetFolderId = defaultFolderForAssetType(resolved.assetType)
+            if (targetFolderId == Messages.NULL_UUID || inv.isLibraryFolder(targetFolderId)) {
+                val msg = "Personal inventory is not ready yet; try again in a moment."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.Failed(msg)
+            }
+            if (!inFlightLibraryItemCopies.add(resolved.id)) {
+                return OutfitActionResult.Success(
+                    itemCount = 1,
+                    detail = "Already copying \"${resolved.name}\" to My Inventory…",
+                )
+            }
+            scope.launch {
+                try {
+                    val copiedId = copyInventoryItemAsync(resolved.id, targetFolderId)
+                    if (!isConnectedForOutfitAction()) return@launch
+                    val latestInv = _inventory.value
+                    val copiedItem = latestInv.findItem(copiedId)
+                    if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
+                        val msg = "Could not copy \"${resolved.name}\" to My Inventory."
+                        _notices.tryEmit(ViewerNotice.Error(msg))
+                        return@launch
+                    }
+                    val _ = wearResolvedItem(copiedItem, replace)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = e.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not copy \"${resolved.name}\" to My Inventory."
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                } finally {
+                    val _ = inFlightLibraryItemCopies.remove(resolved.id)
+                }
+            }
+            val statusText = "Copying \"${resolved.name}\" to My Inventory to wear…"
+            system(statusText)
+            return OutfitActionResult.Success(itemCount = 1, detail = statusText)
+        }
         val newWorn = WornWearable(
             wearableType = slot,
             itemId = resolved.id,
@@ -13473,6 +13527,27 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error(msg))
             return OutfitActionResult.Failed(msg)
         }
+        val isLibrarySourceFolder = invBefore.isLibraryFolder(folderId)
+        if (isLibrarySourceFolder && !inFlightLibraryFolderCopies.add(folderId)) {
+            val folderName = invBefore.folders[folderId]?.name?.ifBlank { "Outfit" } ?: "Outfit"
+            return OutfitActionResult.Failed("Already copying \"$folderName\" to My Inventory…")
+        }
+        try {
+            return wearOutfitFolderResultInternal(folderId, replace, invBefore, cofId, isLibrarySourceFolder)
+        } finally {
+            if (isLibrarySourceFolder) {
+                val _ = inFlightLibraryFolderCopies.remove(folderId)
+            }
+        }
+    }
+
+    private suspend fun wearOutfitFolderResultInternal(
+        folderId: UUID,
+        replace: Boolean,
+        invBefore: InventoryState,
+        cofId: UUID?,
+        isLibrarySourceFolder: Boolean,
+    ): OutfitActionResult {
         val loadedBefore = invBefore.loaded
         val needOutfit = folderId !in loadedBefore
         val needCof = cofId != null && cofId != folderId && cofId !in loadedBefore
@@ -13586,6 +13661,7 @@ class ViewerSession(
         }
 
         val hasItemFetchCap = hasItemFetchCapability()
+        val appliedWearableEntries = mutableListOf<Pair<WearableType, InventoryItem>>()
         val appliedWearableItems = mutableListOf<InventoryItem>()
         var unresolvedWearables = 0
         var limitExceeded = false
@@ -13644,6 +13720,7 @@ class ViewerSession(
                 removedWearableIds += replacedInSlot
                 removedWearableIds.remove(targetId)
                 updatedWearables[slot] = mutableListOf(newWorn)
+                appliedWearableEntries += slot to item
                 appliedWearableItems += item
             } else {
                 if (!rlva.canAddOutfit(layerName)) {
@@ -13663,6 +13740,7 @@ class ViewerSession(
                 } else {
                     bucket.add(newWorn)
                 }
+                appliedWearableEntries += slot to item
                 appliedWearableItems += item
             }
         }
@@ -13743,22 +13821,133 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
         }
 
+        var activeInv = inv
+        var effectiveWearableItems: List<InventoryItem> = appliedWearableItems
+        var effectiveAttachmentItems: List<InventoryItem> = validatedAttachmentItems
+        var effectiveGestureItems: List<InventoryItem> = validatedGestureItems
+        var effectiveBaseFolderId = folderId
+
+        if (isLibrarySourceFolder) {
+            val personalParentId = activeInv.folders.values
+                .firstOrNull { it.typeDefault == 48 && !activeInv.isLibraryFolder(it.id) }?.id
+                ?: activeInv.rootId?.takeUnless { it == Messages.NULL_UUID || activeInv.isLibraryFolder(it) }
+            if (personalParentId == null) {
+                val msg = "Personal inventory is not ready yet; try again in a moment."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.Failed(msg)
+            }
+            val sourceFolderName = activeInv.folders[folderId]?.name?.trim().takeUnless { it.isNullOrBlank() } ?: "Library Outfit"
+            val personalFolderId = try {
+                createInventoryFolderAsync(personalParentId, sourceFolderName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() }
+                    ?: "Could not create personal folder for \"$sourceFolderName\"."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.Failed(msg)
+            }
+
+            val copiedBySourceId = HashMap<UUID, InventoryItem>()
+            val failedSourceIds = HashSet<UUID>()
+            var firstCopyError: Throwable? = null
+            suspend fun copyLibrarySourceItem(rawItem: InventoryItem): InventoryItem? {
+                val resolved = activeInv.resolveItem(rawItem)
+                if (!activeInv.isLibraryItem(resolved)) return resolved
+                copiedBySourceId[resolved.id]?.let { return it }
+                if (resolved.id in failedSourceIds) return null
+                return try {
+                    val copiedId = copyInventoryItemAsync(resolved.id, personalFolderId)
+                    val latestInv = _inventory.value
+                    val copiedItem = latestInv.findItem(copiedId)
+                    if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
+                        val _ = failedSourceIds.add(resolved.id)
+                        if (firstCopyError == null) {
+                            firstCopyError = java.io.IOException("Could not copy \"${resolved.name}\" to My Inventory.")
+                        }
+                        null
+                    } else {
+                        copiedBySourceId[resolved.id] = copiedItem
+                        copiedItem
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val _ = failedSourceIds.add(resolved.id)
+                    if (firstCopyError == null) firstCopyError = e
+                    null
+                }
+            }
+
+            val copiedWearables = mutableListOf<InventoryItem>()
+            for ((slot, rawItem) in appliedWearableEntries) {
+                val sourceTargetId = activeInv.linkTargetId(rawItem)
+                val copied = copyLibrarySourceItem(rawItem)
+                if (copied != null) {
+                    copiedWearables += copied
+                    updatedWearables[slot]?.let { bucket ->
+                        for (i in bucket.indices) {
+                            if (bucket[i].itemId == sourceTargetId) {
+                                bucket[i] = bucket[i].copy(
+                                    itemId = copied.id,
+                                    name = copied.name.ifBlank { slot.label },
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    updatedWearables[slot]?.removeAll { it.itemId == sourceTargetId }
+                    if (updatedWearables[slot].isNullOrEmpty()) {
+                        val prior = _wornWearables.value[slot].orEmpty()
+                        if (prior.isNotEmpty() && (!replace || slot.isBodyPart || slot in lockedWearableSlots)) {
+                            updatedWearables[slot] = prior.toMutableList()
+                            for (p in prior) {
+                                val _ = removedWearableIds.remove(p.itemId)
+                            }
+                        }
+                    }
+                }
+            }
+            val copiedAttachments = validatedAttachmentItems.mapNotNull { copyLibrarySourceItem(it) }
+            val copiedGestures = validatedGestureItems.mapNotNull { copyLibrarySourceItem(it) }
+
+            if (copiedWearables.isEmpty() && copiedAttachments.isEmpty() && copiedGestures.isEmpty()) {
+                val msg = firstCopyError?.message?.takeIf { it.isNotBlank() }
+                    ?: "Could not copy \"$sourceFolderName\" to My Inventory."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.Failed(msg)
+            }
+            if (failedSourceIds.isNotEmpty()) {
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        "Skipped ${failedSourceIds.size} item${if (failedSourceIds.size == 1) "" else "s"} that could not be copied from \"$sourceFolderName\".",
+                    ),
+                )
+            }
+
+            effectiveWearableItems = copiedWearables
+            effectiveAttachmentItems = copiedAttachments
+            effectiveGestureItems = copiedGestures
+            effectiveBaseFolderId = personalFolderId
+            activeInv = _inventory.value
+        }
+
         val incomingTargetIds = (
-            appliedWearableItems.map { inv.linkTargetId(it) } +
-                validatedAttachmentItems.map { inv.linkTargetId(it) } +
-                validatedGestureItems.map { inv.linkTargetId(it) }
+            effectiveWearableItems.map { activeInv.linkTargetId(it) } +
+                effectiveAttachmentItems.map { activeInv.linkTargetId(it) } +
+                effectiveGestureItems.map { activeInv.linkTargetId(it) }
             ).toSet()
         val detachedAttachmentTargetIds = HashSet<UUID>()
         if (replace) {
             val attachmentsToDetach = LinkedHashSet<UUID>()
             val gesturesToDeactivate = LinkedHashSet<UUID>()
             if (cofId != null) {
-                val existingCof = inv.items[cofId].orEmpty()
+                val existingCof = activeInv.items[cofId].orEmpty()
                 for (cofEntry in existingCof) {
-                    val cofTargetId = inv.linkTargetId(cofEntry)
-                    val cofEffType = inv.effectiveAssetType(cofEntry)
+                    val cofTargetId = activeInv.linkTargetId(cofEntry)
+                    val cofEffType = activeInv.effectiveAssetType(cofEntry)
                     if (cofEntry.assetType != AT_LINK_FOLDER &&
-                        !isBodyPartItem(cofEntry, inv) &&
+                        !isBodyPartItem(cofEntry, activeInv) &&
                         cofTargetId !in incomingTargetIds &&
                         cofTargetId != Messages.NULL_UUID
                     ) {
@@ -13770,7 +13959,7 @@ class ViewerSession(
                 }
             }
             for (attachedId in attachmentStateReconciler.snapshotAttachedItemIds()) {
-                val targetId = inv.findItem(attachedId)?.let { inv.linkTargetId(it) } ?: attachedId
+                val targetId = activeInv.findItem(attachedId)?.let { activeInv.linkTargetId(it) } ?: attachedId
                 if (targetId != Messages.NULL_UUID && targetId !in incomingTargetIds) {
                     attachmentsToDetach += targetId
                 }
@@ -13781,7 +13970,7 @@ class ViewerSession(
                 for (obj in liveAttachments) {
                     val attachItemId = obj.attachItemId ?: continue
                     if (attachItemId == Messages.NULL_UUID) continue
-                    val targetId = inv.findItem(attachItemId)?.let { inv.linkTargetId(it) } ?: attachItemId
+                    val targetId = activeInv.findItem(attachItemId)?.let { activeInv.linkTargetId(it) } ?: attachItemId
                     if (targetId != Messages.NULL_UUID && targetId !in incomingTargetIds) {
                         attachmentsToDetach += targetId
                     }
@@ -13804,7 +13993,7 @@ class ViewerSession(
             }
         }
 
-        if (appliedWearableItems.isNotEmpty() || removedWearableIds.isNotEmpty()) {
+        if (effectiveWearableItems.isNotEmpty() || removedWearableIds.isNotEmpty()) {
             val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
             _wornWearables.value = snapshot
             resetAppearanceEditingDirty()
@@ -13812,11 +14001,11 @@ class ViewerSession(
         }
 
         val appliedAttachmentItems = mutableListOf<InventoryItem>()
-        if (validatedAttachmentItems.isNotEmpty()) {
+        if (effectiveAttachmentItems.isNotEmpty()) {
             val batchPendingIds = LinkedHashSet<UUID>()
-            val rezItems = validatedAttachmentItems.map { att ->
-                val targetId = inv.linkTargetId(att)
-                val resolved = inv.resolveItem(att)
+            val rezItems = effectiveAttachmentItems.map { att ->
+                val targetId = activeInv.linkTargetId(att)
+                val resolved = activeInv.resolveItem(att)
                 batchPendingIds += targetId
                 batchPendingIds += att.id
                 appliedAttachmentItems += att
@@ -13838,13 +14027,13 @@ class ViewerSession(
             }
         }
 
-        val appliedGestureItems = if (validatedGestureItems.isNotEmpty()) {
-            activateGesturesBatch(validatedGestureItems)
+        val appliedGestureItems = if (effectiveGestureItems.isNotEmpty()) {
+            activateGesturesBatch(effectiveGestureItems)
         } else {
             emptyList()
         }
 
-        val totalApplied = appliedWearableItems.size + appliedAttachmentItems.size + appliedGestureItems.size
+        val totalApplied = effectiveWearableItems.size + appliedAttachmentItems.size + appliedGestureItems.size
 
         val stackableOrderDescriptions = HashMap<UUID, String>()
         val stackableOrderBySlot = LinkedHashMap<WearableType, List<UUID>>()
@@ -13859,7 +14048,12 @@ class ViewerSession(
             }
         }
 
-        val folder = _inventory.value.folders[folderId]
+        val folder = _inventory.value.folders[effectiveBaseFolderId]
+        val baseOutfitFolderForCof = if (replace && folder != null && !_inventory.value.isLibraryFolder(folder.id)) {
+            folder
+        } else {
+            null
+        }
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
             if (replace && cofId != null) {
                 if (cofCoordinator.ensureCofLoaded(cofId)) {
@@ -13908,9 +14102,9 @@ class ViewerSession(
                 }
             }
             val added = cofCoordinator.syncAddItems(
-                itemsToLink = appliedWearableItems + appliedAttachmentItems + appliedGestureItems,
+                itemsToLink = effectiveWearableItems + appliedAttachmentItems + appliedGestureItems,
                 replacedItemIds = removedWearableIds,
-                baseOutfitFolder = if (replace) folder else null,
+                baseOutfitFolder = baseOutfitFolderForCof,
                 wearableOrderDescriptions = stackableOrderDescriptions,
             )
             if (added) {
@@ -13921,8 +14115,15 @@ class ViewerSession(
         }
 
         val folderName = folder?.name ?: "Outfit"
-        system("Applied outfit \"$folderName\" ($totalApplied items)")
-        return OutfitActionResult.Success(itemCount = totalApplied, detail = "Applied outfit \"$folderName\"")
+        return if (isLibrarySourceFolder) {
+            val verb = if (replace) "wore" else "added"
+            val detail = "Copied \"$folderName\" to My Inventory and $verb $totalApplied item${if (totalApplied == 1) "" else "s"}."
+            system(detail)
+            OutfitActionResult.Success(itemCount = totalApplied, detail = detail)
+        } else {
+            system("Applied outfit \"$folderName\" ($totalApplied items)")
+            OutfitActionResult.Success(itemCount = totalApplied, detail = "Applied outfit \"$folderName\"")
+        }
     }
 
     /**
@@ -15823,6 +16024,56 @@ class ViewerSession(
         if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
             _notices.tryEmit(ViewerNotice.Error(attachDecision.reason))
             return OutfitActionResult.BlockedByRlva(attachDecision.reason)
+        }
+        if (inv.isLibraryItem(resolved)) {
+            if (resolved.isLink) {
+                val msg = "Cannot copy inventory link \"${resolved.name}\"."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.Failed(msg)
+            }
+            if (!resolved.canOwnerCopy) {
+                val msg = "Cannot copy \"${resolved.name}\" because you do not have copy permission."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.Failed(msg)
+            }
+            val targetFolderId = defaultFolderForAssetType(resolved.assetType)
+            if (targetFolderId == Messages.NULL_UUID || inv.isLibraryFolder(targetFolderId)) {
+                val msg = "Personal inventory is not ready yet; try again in a moment."
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.Failed(msg)
+            }
+            if (!inFlightLibraryItemCopies.add(resolved.id)) {
+                return OutfitActionResult.Success(
+                    itemCount = 1,
+                    detail = "Already copying \"${resolved.name}\" to My Inventory…",
+                )
+            }
+            scope.launch {
+                try {
+                    val copiedId = copyInventoryItemAsync(resolved.id, targetFolderId)
+                    if (!isConnectedForOutfitAction()) return@launch
+                    val latestInv = _inventory.value
+                    val copiedItem = latestInv.findItem(copiedId)
+                    if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
+                        val msg = "Could not copy \"${resolved.name}\" to My Inventory."
+                        _notices.tryEmit(ViewerNotice.Error(msg))
+                        return@launch
+                    }
+                    val _ = attachInventoryItemResult(copiedItem, attachmentPt = attachmentPt, add = add)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = e.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not copy \"${resolved.name}\" to My Inventory."
+                    _notices.tryEmit(ViewerNotice.Error(msg))
+                } finally {
+                    val _ = inFlightLibraryItemCopies.remove(resolved.id)
+                }
+            }
+            val verb = if (add) "add" else "attach"
+            val statusText = "Copying \"${resolved.name}\" to My Inventory to $verb…"
+            system(statusText)
+            return OutfitActionResult.Success(itemCount = 1, detail = statusText)
         }
         val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
         val effectiveReplacePt = if (!add) {
