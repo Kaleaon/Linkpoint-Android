@@ -165,29 +165,26 @@ gh attestation verify Linkpoint-<versionName>-native-symbols.zip --repo Kaleaon/
 
 Crash reports captured by `AutoBugReporter` (serialized via `BugReport` in
 `core/src/main/kotlin/app/linkpoint/core/diagnostics/BugReportModels.kt`)
-include `appVersion`, `abi`, `exceptionClass`, and `stackTrace`.
+include `appVersion`, `abi`, `exceptionClass`, and `stackTrace`. Release APKs
+are built unminified (`isMinifyEnabled = false`, `isShrinkResources = false`),
+so managed Kotlin and Java stack traces in `BugReport.exceptionClass` and
+`BugReport.stackTrace` are already readable and do not require deobfuscation.
 
-- **Managed Kotlin/Java stack traces:** Release APKs ship unminified
-  (`isMinifyEnabled = false`, `isShrinkResources = false` in
-  `app/build.gradle.kts`), so `BugReport.exceptionClass` and
-  `BugReport.stackTrace` are directly readable without a mapping archive or
-  Android SDK `retrace`. Current unminified releases omit `mapping.zip`
-  (crash reports from older releases published before minification was disabled
-  may still contain obfuscated stack traces).
-- **Native crashes (Android 11+ `BugReportSeverity.NATIVE_OR_ANR`):** Match
-  `BugReport.appVersion` (for example `2.0.1`) to the corresponding GitHub
-  Release. If the release includes `Linkpoint-<versionName>-native-symbols.zip`,
-  verify its checksum, unpack it, and symbolize native frames for the report's
-  `BugReport.abi` (for example `arm64-v8a`) with `ndk-stack` or
-  `llvm-symbolizer`:
-  ```sh
-  sha256sum -c Linkpoint-<versionName>-native-symbols.zip.sha256
-  unzip Linkpoint-<versionName>-native-symbols.zip -d native-symbols/
-  ndk-stack -sym "native-symbols/<abi>" -dump native-crash.txt
-  ```
-  *(Note: third-party `.so` libraries shipped pre-stripped by upstream AARs do
-  not contain DWARF debug info, so `Linkpoint-<versionName>-native-symbols.zip`
-  is only emitted when unstripped native libraries are part of the build.)*
+For Android 11+ native exits (`BugReportSeverity.NATIVE_OR_ANR`), if the
+matching release (`BugReport.appVersion`, for example `2.0.1`) includes
+`Linkpoint-<versionName>-native-symbols.zip`, verify its checksum, unpack it,
+and symbolize native frames for the report's `BugReport.abi` (for example
+`arm64-v8a`) with `ndk-stack` or `llvm-symbolizer`:
+
+```sh
+sha256sum -c Linkpoint-<versionName>-native-symbols.zip.sha256
+unzip Linkpoint-<versionName>-native-symbols.zip -d native-symbols/
+ndk-stack -sym "native-symbols/<abi>" -dump native-crash.txt
+```
+
+*(Note: third-party `.so` libraries shipped pre-stripped by upstream AARs do
+not contain DWARF debug info, so `Linkpoint-<versionName>-native-symbols.zip`
+is only emitted when unstripped native libraries are part of the build.)*
 
 ## Installing and updating on Android
 

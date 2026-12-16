@@ -3053,6 +3053,70 @@ data class ScriptPermissionPrompt(
     }
 }
 
+/** Resident decision for an incoming Second Life Experience permission prompt. */
+enum class ExperiencePermissionDecision {
+    ALLOW,
+    IGNORE,
+    BLOCK,
+}
+
+/**
+ * Metadata summary for a Second Life Experience fetched from the `GetExperienceInfo` capability.
+ */
+data class ExperienceSummary(
+    val experienceId: UUID,
+    val name: String,
+    val description: String = "",
+    val ownerId: UUID? = null,
+    val ownerName: String = "",
+    val groupId: UUID? = null,
+    val logoId: UUID? = null,
+    val maturity: Int = 0,
+    val properties: Int = 0,
+    val slurl: String = "",
+)
+
+/**
+ * Incoming Second Life Experience permission request delivered via `EventQueueGet`
+ * (`ExperiencePermissionRequest`), optionally enriched asynchronously via `GetExperienceInfo`.
+ */
+data class ExperiencePermissionPrompt(
+    val experienceId: UUID,
+    val objectId: UUID? = null,
+    val objectName: String = "",
+    val ownerId: UUID? = null,
+    val ownerName: String = "",
+    val experienceName: String = "",
+    val description: String = "",
+    val permissionMessage: String = "",
+    val summary: ExperienceSummary? = null,
+    val receivedAt: Long = System.currentTimeMillis(),
+) {
+    /** Resolved Experience title, falling back to the raw object name or Experience UUID. */
+    val displayTitle: String
+        get() = summary?.name?.takeIf { it.isNotBlank() }
+            ?: experienceName.takeIf { it.isNotBlank() }
+            ?: objectName.takeIf { it.isNotBlank() }
+            ?: experienceId.toString()
+
+    /** Resolved Experience owner name, or "—" when unknown. */
+    val displayOwner: String
+        get() = summary?.ownerName?.takeIf { it.isNotBlank() }
+            ?: ownerName.takeIf { it.isNotBlank() }
+            ?: "—"
+
+    /** Resolved Experience description or simulator-supplied permission explanation. */
+    val displayDescription: String
+        get() = summary?.description?.takeIf { it.isNotBlank() }
+            ?: description.takeIf { it.isNotBlank() }
+            ?: permissionMessage.takeIf { it.isNotBlank() }
+            ?: ""
+
+    /** Requesting scripted object name when provided by the simulator. */
+    val displayObjectName: String
+        get() = objectName.takeIf { it.isNotBlank() } ?: ""
+}
+
 /**
  * Active script control capture state updated from simulator `ScriptControlChange` (Low 189) packets.
  *
