@@ -33,6 +33,7 @@ import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceResolver
+import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
@@ -49,6 +50,7 @@ import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialFetcher
@@ -73,6 +75,7 @@ import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
@@ -117,6 +120,7 @@ import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfil
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
+import app.linkpoint.viewer.world.resolveEffectiveNormalTextureId
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
@@ -293,7 +297,17 @@ class GlesWorldRenderer(
     )
 
     private var lastRegionHandle = 0L
-    private val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(context)
+    private val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(context).let { probed ->
+        DeviceMemoryProfile(
+            totalPhysicalRamBytes = if (memoryBudgetProfile.totalDeviceRamBytes > 0L) {
+                memoryBudgetProfile.totalDeviceRamBytes
+            } else {
+                probed.totalPhysicalRamBytes
+            },
+            isLowRamDevice = memoryBudgetProfile.isLowRamDevice || probed.isLowRamDevice,
+            maxJavaHeapBytes = minOf(memoryBudgetProfile.maxHeapBytes, probed.maxJavaHeapBytes),
+        )
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingTrim = PendingTrimSignal()
     private val pendingBudget = PendingBudgetSignal()
@@ -3378,47 +3392,47 @@ class GlesWorldRenderer(
                 d.appliedHidden[i] = hidden
                 if (hidden) continue
 
-                var normalTex: GlesTexture?
-                var mrTex: GlesTexture?
-                var emissiveTex: GlesTexture?
+                var normalTex: GlesTexture? = null
+                var mrTex: GlesTexture? = null
+                var emissiveTex: GlesTexture? = null
                 var normalId: UUID? = null
                 var mrId: UUID? = null
                 var emissiveId: UUID? = null
-                if (pbr != null && glContext.isEs3 && !isJelly) {
-                    val rawNormalId = effectiveSlotTexture(pbr, TextureSlot.NORMAL, mediaId)
-                    val rawMrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, mediaId)
-                    val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
+                if (glContext.isEs3 && !isJelly) {
                     normalId =
-                        if (ownerAv != null) {
-                            AvatarAppearanceResolver
-                                .resolveTexture(rawNormalId, ownerAppState, ownerAv.textures)
-                                .textureId
-                        } else {
-                            rawNormalId
-                        }
-                    mrId =
-                        if (ownerAv != null) {
-                            AvatarAppearanceResolver
-                                .resolveTexture(rawMrId, ownerAppState, ownerAv.textures)
-                                .textureId
-                        } else {
-                            rawMrId
-                        }
-                    emissiveId =
-                        if (ownerAv != null) {
-                            AvatarAppearanceResolver
-                                .resolveTexture(rawEmissiveId, ownerAppState, ownerAv.textures)
-                                .textureId
-                        } else {
-                            rawEmissiveId
-                        }
+                        resolveGlesNormalTextureId(
+                            isEs3 = glContext.isEs3,
+                            isJelly = isJelly,
+                            pbr = pbr,
+                            legacyMaterial = legacyMat,
+                            mediaTextureId = mediaId,
+                            hasOwnerAvatar = ownerAv != null,
+                            ownerAppearance = ownerAppState,
+                            ownerAvatarTextures = ownerAv?.textures,
+                        )
                     normalTex = loadSlotTexture(normalId)
-                    mrTex = loadSlotTexture(mrId)
-                    emissiveTex = loadSlotTexture(emissiveId)
-                } else {
-                    normalTex = null
-                    mrTex = null
-                    emissiveTex = null
+                    if (pbr != null) {
+                        val rawMrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, mediaId)
+                        val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
+                        mrId =
+                            if (ownerAv != null) {
+                                AvatarAppearanceResolver
+                                    .resolveTexture(rawMrId, ownerAppState, ownerAv.textures)
+                                    .textureId
+                            } else {
+                                rawMrId
+                            }
+                        emissiveId =
+                            if (ownerAv != null) {
+                                AvatarAppearanceResolver
+                                    .resolveTexture(rawEmissiveId, ownerAppState, ownerAv.textures)
+                                    .textureId
+                            } else {
+                                rawEmissiveId
+                            }
+                        mrTex = loadSlotTexture(mrId)
+                        emissiveTex = loadSlotTexture(emissiveId)
+                    }
                 }
                 if (textureDestroyEpoch != destroyEpochBeforeFace) {
                     val hadDiffuse = glesTex != null
@@ -4492,4 +4506,33 @@ internal fun computeGlesObjectSignature(
     h = h * 31 + (if (gpuSkinningEnabled) 1 else 0)
     h = h * 31 + maxBonesSupported
     return h
+}
+
+/**
+ * Resolve the effective normal-map texture UUID for a GLES draw item on ES 3.0.
+ *
+ * Returns `null` on ES 2.0 or for ARC JellyDolls. Otherwise delegates glTF PBR precedence and
+ * legacy `RenderMaterials` `NormMap` fallback to [resolveEffectiveNormalTextureId] and resolves
+ * Bakes on Mesh (`IMG_USE_BAKED_*`) sentinels through [AvatarAppearanceResolver.resolveTexture]
+ * when the face belongs to an avatar attachment.
+ */
+internal fun resolveGlesNormalTextureId(
+    isEs3: Boolean,
+    isJelly: Boolean,
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    mediaTextureId: UUID? = null,
+    hasOwnerAvatar: Boolean = false,
+    ownerAppearance: AvatarAppearanceState? = null,
+    ownerAvatarTextures: TextureEntry? = null,
+): UUID? {
+    if (!isEs3 || isJelly) return null
+    val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMaterial, mediaTextureId)
+    return if (hasOwnerAvatar) {
+        AvatarAppearanceResolver
+            .resolveTexture(rawNormalId, ownerAppearance, ownerAvatarTextures)
+            .textureId
+    } else {
+        rawNormalId
+    }
 }

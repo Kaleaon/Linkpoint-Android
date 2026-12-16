@@ -11664,7 +11664,7 @@ class ViewerSession(
         val hashId: UUID,
         val layer: BakedTextureLayer,
         val emptyBom: Boolean = false,
-        val preservePrior: Boolean = false,
+        val clearToDefault: Boolean = false,
         val uploadedId: UUID? = null,
     )
 
@@ -11872,7 +11872,7 @@ class ViewerSession(
                         }
 
                         var emptyBom = false
-                        var preservePrior = false
+                        var clearToDefault = false
                         val j2kBytes: ByteArray? = cpuCompositeSemaphore.withPermit {
                             currentCoroutineContext().ensureActive()
                             val collection = assembleWearableLayerInputs(
@@ -11898,7 +11898,7 @@ class ViewerSession(
 
                                     collection.inputs.isEmpty() -> {
                                         // Never composite or upload flat 256x256 baseRgba placeholders when no textures contributed.
-                                        preservePrior = true
+                                        clearToDefault = true
                                         null
                                     }
 
@@ -11912,7 +11912,7 @@ class ViewerSession(
                                 hashId = pending.hashId,
                                 layer = layer,
                                 emptyBom = emptyBom,
-                                preservePrior = preservePrior,
+                                clearToDefault = clearToDefault,
                                 uploadedId = null,
                             )
                         } else {
@@ -11969,9 +11969,9 @@ class ViewerSession(
                 resolvedBaked[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
                 lastBakedTextures[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
                 lastBakeCacheHashes[bakeIdx] = hashId
-            } else if (outcome.preservePrior) {
-                preservePriorBaked(layer)
-                lastBakeCacheHashes[bakeIdx] = hashId
+            } else if (outcome.clearToDefault) {
+                lastBakedTextures.remove(bakeIdx)
+                lastBakeCacheHashes.remove(bakeIdx)
             } else if (outcome.uploadedId != null) {
                 resolvedBaked[bakeIdx] = outcome.uploadedId
                 lastBakedTextures[bakeIdx] = outcome.uploadedId
@@ -15587,12 +15587,28 @@ class ViewerSession(
             return takeOffWearableItemResult(wornMatch.itemId)
         }
         val cofId = currentOutfitFolderId()
-        val targetId = cofId
+        val cofLink = cofId
             ?.let { inv.items[it] }
             ?.firstOrNull { it.id == itemId && it.assetType == AT_LINK }
-            ?.assetId
+        val targetId = cofLink?.assetId
             ?: inv.findItem(itemId)?.let { inv.linkTargetId(it) }
             ?: itemId
+        val knownItem = cofLink
+            ?: inv.findItem(itemId)
+            ?: (if (targetId != itemId) inv.findItem(targetId) else null)
+            ?: cofId?.let { inv.items[it] }?.firstOrNull { it.id == itemId || it.assetId == itemId || it.assetId == targetId }
+        if (knownItem != null && inv.effectiveAssetType(knownItem) == AT_GESTURE) {
+            val gestureName = inv.resolveItem(knownItem).name.ifBlank { knownItem.name }
+            val detail = if (gestureName.isNotBlank()) {
+                "\"$gestureName\" is a gesture and cannot be detached as an attachment."
+            } else {
+                "Gestures cannot be detached as attachments."
+            }
+            return OutfitActionResult.UnsupportedItem(
+                assetType = AT_GESTURE,
+                detail = detail,
+            )
+        }
         val detachDecision = attachmentRlvaGate.canDetachInventoryItem(
             itemId = itemId,
             targetId = targetId,
@@ -15716,6 +15732,7 @@ class ViewerSession(
             val cofItems = inv.items[cofId].orEmpty()
             for (item in cofItems) {
                 if (item.assetType == AT_LINK_FOLDER) continue
+                if (!inv.isAttachableItem(item)) continue
                 val targetId = inv.linkTargetId(item)
                 if (item.id in wornWearableIds ||
                     targetId in wornWearableIds ||
@@ -21229,40 +21246,92 @@ class ViewerSession(
         val inv = _inventory.value
         val (libraryIds, personalIds) = uniqueIds.partition { inv.isLibraryFolder(it) }
         val groups = listOf(false to personalIds, true to libraryIds)
-        for ((isLibrary, groupIds) in groups) {
-            if (groupIds.isEmpty()) continue
-            val cap = folderFetchCap(isLibrary)
-            if (cap == null) {
-                for (folderId in groupIds) {
-                    fetchInventoryFolderViaUdp(folderId)
-                }
-                continue
-            }
-            for (chunk in groupIds.chunked(INVENTORY_FETCH_BATCH_SIZE)) {
-                val batchResult = fetchInventoryFolderBatch(
-                    cap = cap,
-                    requestedIds = chunk,
-                    throwOnSingleBadFolder = chunk.size == 1,
-                    isLibrary = isLibrary,
-                )
-                val missingIds = chunk.filter { it !in batchResult.loadedIds }
-                if (missingIds.isNotEmpty()) {
-                    if (chunk.size == 1) {
-                        throw java.io.IOException("Inventory service did not return the requested folder.")
+        val parsedBatches = ArrayList<ParsedFolderBatch>()
+        try {
+            val semaphore = Semaphore(INVENTORY_FETCH_CONCURRENCY)
+            for ((isLibrary, groupIds) in groups) {
+                if (groupIds.isEmpty()) continue
+                val cap = folderFetchCap(isLibrary)
+                if (cap == null) {
+                    for (folderId in groupIds) {
+                        fetchInventoryFolderViaUdp(folderId)
                     }
-                    for (missingId in missingIds) {
-                        val retryResult = fetchInventoryFolderBatch(
-                            cap = cap,
-                            requestedIds = listOf(missingId),
-                            throwOnSingleBadFolder = true,
-                            isLibrary = isLibrary,
-                        )
-                        if (missingId !in retryResult.loadedIds) {
-                            throw java.io.IOException("Inventory service did not return the requested folder.")
+                    continue
+                }
+                val chunks = groupIds.chunked(INVENTORY_FETCH_BATCH_SIZE)
+                val initialResults = coroutineScope {
+                    chunks.map { chunk ->
+                        async {
+                            semaphore.withPermit {
+                                chunk to fetchAndParseInventoryFolderBatch(
+                                    cap = cap,
+                                    requestedIds = chunk,
+                                    throwOnSingleBadFolder = chunk.size == 1,
+                                    isLibrary = isLibrary,
+                                )
+                            }
+                        }
+                    }.awaitAll()
+                }
+                val retryIds = ArrayList<UUID>()
+                var missingSingleFolder = false
+                for ((chunk, resultPair) in initialResults) {
+                    val (batchResult, parsedBatch) = resultPair
+                    if (parsedBatch != null) {
+                        parsedBatches += parsedBatch
+                    }
+                    val missingIds = chunk.filter { it !in batchResult.loadedIds }
+                    if (missingIds.isNotEmpty()) {
+                        if (chunk.size == 1) {
+                            missingSingleFolder = true
+                        } else {
+                            retryIds.addAll(missingIds)
                         }
                     }
                 }
+                if (missingSingleFolder) {
+                    throw java.io.IOException("Inventory service did not return the requested folder.")
+                }
+                if (retryIds.isNotEmpty()) {
+                    val retryResults = coroutineScope {
+                        retryIds.map { missingId ->
+                            async {
+                                semaphore.withPermit {
+                                    missingId to fetchAndParseInventoryFolderBatch(
+                                        cap = cap,
+                                        requestedIds = listOf(missingId),
+                                        throwOnSingleBadFolder = true,
+                                        isLibrary = isLibrary,
+                                    )
+                                }
+                            }
+                        }.awaitAll()
+                    }
+                    var anyStillMissing = false
+                    for ((missingId, resultPair) in retryResults) {
+                        val (retryResult, parsedBatch) = resultPair
+                        if (parsedBatch != null) {
+                            parsedBatches += parsedBatch
+                        }
+                        if (missingId !in retryResult.loadedIds) {
+                            anyStillMissing = true
+                        }
+                    }
+                    if (anyStillMissing) {
+                        throw java.io.IOException("Inventory service did not return the requested folder.")
+                    }
+                }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            if (parsedBatches.isNotEmpty()) {
+                val _ = applyFetchedInventoryFolderBatches(parsedBatches)
+            }
+            throw t
+        }
+        if (parsedBatches.isNotEmpty()) {
+            val _ = applyFetchedInventoryFolderBatches(parsedBatches)
         }
     }
 
@@ -21305,26 +21374,52 @@ class ViewerSession(
                 } else {
                     val inv = _inventory.value
                     val (libraryIds, personalIds) = toFetch.partition { inv.isLibraryFolder(it) }
-                    for ((isLibrary, groupIds) in listOf(false to personalIds, true to libraryIds)) {
-                        if (groupIds.isEmpty()) continue
-                        val cap = folderFetchCap(isLibrary)
-                        if (cap == null) {
-                            for (folderId in groupIds) {
-                                fetchInventoryFolderViaUdp(folderId)
-                                loadedIds += folderId
-                            }
-                        } else {
-                            for (chunk in groupIds.chunked(INVENTORY_FETCH_BATCH_SIZE)) {
-                                val chunkResult = fetchInventoryFolderBatch(
-                                    cap = cap,
-                                    requestedIds = chunk,
-                                    throwOnSingleBadFolder = false,
-                                    isLibrary = isLibrary,
-                                )
-                                loadedIds.addAll(chunkResult.loadedIds)
-                                badFolderIds.addAll(chunkResult.badFolderIds)
+                    val parsedBatches = ArrayList<ParsedFolderBatch>()
+                    try {
+                        val semaphore = Semaphore(INVENTORY_FETCH_CONCURRENCY)
+                        for ((isLibrary, groupIds) in listOf(false to personalIds, true to libraryIds)) {
+                            if (groupIds.isEmpty()) continue
+                            val cap = folderFetchCap(isLibrary)
+                            if (cap == null) {
+                                for (folderId in groupIds) {
+                                    fetchInventoryFolderViaUdp(folderId)
+                                    loadedIds += folderId
+                                }
+                            } else {
+                                val chunks = groupIds.chunked(INVENTORY_FETCH_BATCH_SIZE)
+                                val chunkResults = coroutineScope {
+                                    chunks.map { chunk ->
+                                        async {
+                                            semaphore.withPermit {
+                                                fetchAndParseInventoryFolderBatch(
+                                                    cap = cap,
+                                                    requestedIds = chunk,
+                                                    throwOnSingleBadFolder = false,
+                                                    isLibrary = isLibrary,
+                                                )
+                                            }
+                                        }
+                                    }.awaitAll()
+                                }
+                                for ((chunkResult, parsedBatch) in chunkResults) {
+                                    loadedIds.addAll(chunkResult.loadedIds)
+                                    badFolderIds.addAll(chunkResult.badFolderIds)
+                                    if (parsedBatch != null) {
+                                        parsedBatches += parsedBatch
+                                    }
+                                }
                             }
                         }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        if (parsedBatches.isNotEmpty()) {
+                            val _ = applyFetchedInventoryFolderBatches(parsedBatches)
+                        }
+                        throw t
+                    }
+                    if (parsedBatches.isNotEmpty()) {
+                        val _ = applyFetchedInventoryFolderBatches(parsedBatches)
                     }
                 }
                 for (deferred in ownedDeferreds.values) {
@@ -21472,24 +21567,6 @@ class ViewerSession(
             val byPriority = a.priority.compareTo(b.priority)
             if (byPriority != 0) byPriority else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
         }
-
-    private suspend fun fetchInventoryFolderBatch(
-        cap: String,
-        requestedIds: List<UUID>,
-        throwOnSingleBadFolder: Boolean = false,
-        isLibrary: Boolean = false,
-    ): InventoryBatchFetchResult {
-        val (batchResult, parsedBatch) = fetchAndParseInventoryFolderBatch(
-            cap = cap,
-            requestedIds = requestedIds,
-            throwOnSingleBadFolder = throwOnSingleBadFolder,
-            isLibrary = isLibrary,
-        )
-        if (parsedBatch != null) {
-            applyFetchedInventoryFolderBatches(listOf(parsedBatch))
-        }
-        return batchResult
-    }
 
     private suspend fun fetchAndParseInventoryFolderBatch(
         cap: String,
@@ -24920,6 +24997,9 @@ class ViewerSession(
 
         /** Maximum number of folder IDs batched into a single `FetchInventoryDescendents2` POST. */
         const val INVENTORY_FETCH_BATCH_SIZE = 12
+
+        /** Maximum concurrent `FetchInventoryDescendents2` / `FetchLibDescendents2` HTTP POSTs for multi-folder fetches. */
+        internal const val INVENTORY_FETCH_CONCURRENCY = 4
 
         /** Maximum per-folder crawl attempts before giving up on a persistently omitted/failing folder. */
         const val MAX_INVENTORY_CRAWL_ATTEMPTS = 3
