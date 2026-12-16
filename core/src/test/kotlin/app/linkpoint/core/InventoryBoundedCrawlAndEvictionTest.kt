@@ -4,6 +4,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.EndpointPolicy
@@ -12,16 +13,23 @@ import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryBoundedCrawlAndEvictionTest {
@@ -539,6 +547,411 @@ class InventoryBoundedCrawlAndEvictionTest {
                 val known = knownInventoryIdsOf(session)
                 assertTrue("knownInventoryIds size must be <= 25, was ${known.size}", known.size <= 25)
                 assertNotNull(known.firstOrNull())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `fetchInventorySubtreesAsync pins 200-folder subtree under 128-folder constrained cap without re-fetching and restores LRU bounds`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val shareRootId = UUID(10, 0)
+        val subtreeFolders = ArrayList<InventoryFolder>(200)
+        subtreeFolders.add(InventoryFolder(shareRootId, rootId, "Large Outfit Archive", typeDefault = -1, version = 1))
+        for (i in 1..199) {
+            subtreeFolders.add(InventoryFolder(UUID(10, i.toLong()), shareRootId, "Subfolder_%03d".format(i), typeDefault = -1, version = 1))
+        }
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+        ) + subtreeFolders
+        val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
+        val fetchCounts = ConcurrentHashMap<UUID, AtomicInteger>()
+        val sawActivePinsDuringFetch = AtomicBoolean(false)
+        lateinit var session: ViewerSession
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                // Constrained tier: 128 folders / 5,000 items. Subtree has 200 folders * 30 items = 6,000 items.
+                session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                ) { requestedIds ->
+                    if (session.activeSubtreePrefetchPinCountForTest() >= 200) {
+                        sawActivePinsDuringFetch.set(true)
+                    }
+                    val records = requestedIds.map { fid ->
+                        val _ = fetchCounts.computeIfAbsent(fid) { AtomicInteger(0) }.incrementAndGet()
+                        val items = (1..30).map { idx ->
+                            llsdItemRecord(
+                                id = UUID(10_000L + fid.leastSignificantBits, idx.toLong()),
+                                parentId = fid,
+                                name = "Item_${fid.leastSignificantBits}_$idx",
+                            )
+                        }
+                        llsdFolderRecord(fid, items, children = childrenByParent[fid].orEmpty())
+                    }
+                    mapOf("folders" to records)
+                }
+
+                session.fetchInventorySubtreesAsync(listOf(shareRootId))
+
+                assertTrue("Expected all 200 subtree folders to be pinned during prefetch", sawActivePinsDuringFetch.get())
+                assertEquals(200, fetchCounts.size)
+                for (folder in subtreeFolders) {
+                    assertEquals(
+                        "Folder ${folder.name} must be fetched exactly once without re-fetching",
+                        1,
+                        fetchCounts[folder.id]?.get() ?: 0,
+                    )
+                }
+                assertEquals(
+                    "Temporary prefetch pins must be cleared on exit",
+                    0,
+                    session.activeSubtreePrefetchPinCountForTest(),
+                )
+                val finalState = session.inventory.value
+                assertTrue(
+                    "Loaded folder count (${finalState.loaded.size}) must return within CONSTRAINED cap (${DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS})",
+                    finalState.loaded.size <= DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS,
+                )
+                assertTrue(
+                    "Loaded item count (${finalState.totalLoadedItemCount()}) must return within CONSTRAINED cap (${DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS})",
+                    finalState.totalLoadedItemCount() <= DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS,
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `shareInventoryFolderAsync completes 200-folder share under 128-folder constrained cap and restores LRU bounds`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val shareRootId = UUID(20, 0)
+        val recipientId = UUID(99, 1)
+        val subtreeFolders = ArrayList<InventoryFolder>(200)
+        subtreeFolders.add(InventoryFolder(shareRootId, rootId, "Shared Mega Outfit", typeDefault = -1, version = 1))
+        for (i in 1..199) {
+            subtreeFolders.add(InventoryFolder(UUID(20, i.toLong()), shareRootId, "Part_%03d".format(i), typeDefault = -1, version = 1))
+        }
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+        ) + subtreeFolders
+        val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
+        val fetchCounts = ConcurrentHashMap<UUID, AtomicInteger>()
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                ) { requestedIds ->
+                    val records = requestedIds.map { fid ->
+                        val _ = fetchCounts.computeIfAbsent(fid) { AtomicInteger(0) }.incrementAndGet()
+                        val items = listOf(
+                            mapOf(
+                                "item_id" to UUID(20_000L + fid.leastSignificantBits, 1L),
+                                "parent_id" to fid,
+                                "name" to "Shareable_${fid.leastSignificantBits}",
+                                "type" to 6,
+                                "inv_type" to 6,
+                                "desc" to "",
+                                "asset_id" to UUID.randomUUID(),
+                                "flags" to 0,
+                                "permissions" to mapOf(
+                                    "owner_mask" to (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER).toInt(),
+                                ),
+                            ),
+                        )
+                        llsdFolderRecord(fid, items, children = childrenByParent[fid].orEmpty())
+                    }
+                    mapOf("folders" to records)
+                }
+
+                val offerSessionId = session.shareInventoryFolderAsync(shareRootId, recipientId, "Recipient")
+                assertNotNull(offerSessionId)
+
+                assertEquals(200, fetchCounts.size)
+                for (folder in subtreeFolders) {
+                    assertEquals(
+                        "Folder ${folder.name} must be fetched exactly once during share",
+                        1,
+                        fetchCounts[folder.id]?.get() ?: 0,
+                    )
+                }
+                assertEquals(0, session.activeSubtreePrefetchPinCountForTest())
+                assertTrue(
+                    "Loaded folder count (${session.inventory.value.loaded.size}) must return within CONSTRAINED cap (${DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS})",
+                    session.inventory.value.loaded.size <= DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS,
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `fetchInventorySubtreesAsync clears temporary pins and restores cache bounds when a subfolder fetch fails`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val shareRootId = UUID(30, 0)
+        val failingFolderId = UUID(30, 25)
+        val subtreeFolders = ArrayList<InventoryFolder>(30)
+        subtreeFolders.add(InventoryFolder(shareRootId, rootId, "Partial Fail Root", typeDefault = -1, version = 1))
+        for (i in 1..29) {
+            subtreeFolders.add(InventoryFolder(UUID(30, i.toLong()), shareRootId, "Child_%02d".format(i), typeDefault = -1, version = 1))
+        }
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+        ) + subtreeFolders
+        val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    inventoryMaxLoadedItems = 30,
+                    inventoryMaxLoadedFolders = 10,
+                ) { requestedIds ->
+                    val goodIds = requestedIds.filter { it != failingFolderId }
+                    val badFolders = requestedIds
+                        .filter { it == failingFolderId }
+                        .map { mapOf("folder_id" to it, "error" to "simulated failure") }
+                    val records = goodIds.map { fid ->
+                        val items = (1..3).map { idx ->
+                            llsdItemRecord(
+                                id = UUID(30_000L + fid.leastSignificantBits, idx.toLong()),
+                                parentId = fid,
+                                name = "Item_${fid.leastSignificantBits}_$idx",
+                            )
+                        }
+                        llsdFolderRecord(fid, items, children = childrenByParent[fid].orEmpty())
+                    }
+                    mapOf("folders" to records, "bad_folders" to badFolders)
+                }
+
+                try {
+                    session.fetchInventorySubtreesAsync(listOf(shareRootId))
+                    fail("Expected IOException when a subfolder fails to fetch")
+                } catch (_: IOException) {
+                    // Expected clean failure.
+                }
+
+                assertEquals(
+                    "Temporary prefetch pins must be cleared on failure",
+                    0,
+                    session.activeSubtreePrefetchPinCountForTest(),
+                )
+                assertTrue(
+                    "Loaded folder count (${session.inventory.value.loaded.size}) must return within cap (10)",
+                    session.inventory.value.loaded.size <= 10,
+                )
+                assertTrue(
+                    "Loaded item count (${session.inventory.value.totalLoadedItemCount()}) must return within cap (30)",
+                    session.inventory.value.totalLoadedItemCount() <= 30,
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `fetchInventorySubtreesAsync fails cleanly without re-fetching on simulated eviction during chunked fetch`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val topId = UUID(40, 1)
+        val childId = UUID(40, 2)
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+            InventoryFolder(topId, rootId, "Top", typeDefault = -1, version = 1),
+        )
+        val fetchCounts = ConcurrentHashMap<UUID, AtomicInteger>()
+        lateinit var session: ViewerSession
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    inventoryMaxLoadedItems = 20,
+                    inventoryMaxLoadedFolders = 4,
+                ) { requestedIds ->
+                    val records = requestedIds.map { fid ->
+                        val _ = fetchCounts.computeIfAbsent(fid) { AtomicInteger(0) }.incrementAndGet()
+                        when (fid) {
+                            topId -> llsdFolderRecord(
+                                fid,
+                                children = listOf(InventoryFolder(childId, topId, "Discovered Child", typeDefault = -1, version = 1)),
+                            )
+
+                            childId -> {
+                                // Simulate an external/forced eviction of already-visited topId mid-prefetch.
+                                val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply {
+                                    isAccessible = true
+                                }
+
+                                @Suppress("UNCHECKED_CAST")
+                                val invFlow = invField.get(session) as MutableStateFlow<InventoryState>
+                                val current = invFlow.value
+                                invFlow.value = current.copy(loaded = current.loaded - topId)
+                                llsdFolderRecord(fid)
+                            }
+
+                            else -> llsdFolderRecord(fid)
+                        }
+                    }
+                    mapOf("folders" to records)
+                }
+
+                try {
+                    session.fetchInventorySubtreesAsync(listOf(topId))
+                    fail("Expected IOException when previously visited folder is evicted mid-prefetch")
+                } catch (e: IOException) {
+                    assertTrue(
+                        "Error message should report stalled prefetch, was: ${e.message}",
+                        e.message.orEmpty().contains("stalled", ignoreCase = true),
+                    )
+                }
+
+                assertEquals("topId must never be re-fetched after being visited", 1, fetchCounts[topId]?.get() ?: 0)
+                assertEquals("childId must be fetched once", 1, fetchCounts[childId]?.get() ?: 0)
+                assertEquals(0, session.activeSubtreePrefetchPinCountForTest())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `fetchInventorySubtreesAsync enforces deterministic iteration upper bound on unbounded dynamic depth`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val chainStartId = UUID(50, 0)
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+            InventoryFolder(chainStartId, rootId, "Infinite Chain", typeDefault = -1, version = 1),
+        )
+        val totalFetched = AtomicInteger(0)
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    inventoryMaxLoadedItems = 50,
+                    inventoryMaxLoadedFolders = 10,
+                ) { requestedIds ->
+                    val records = requestedIds.map { fid ->
+                        val _ = totalFetched.incrementAndGet()
+                        val nextDepth = fid.leastSignificantBits + 1L
+                        val nextChild = InventoryFolder(
+                            id = UUID(50, nextDepth),
+                            parentId = fid,
+                            name = "Level_$nextDepth",
+                            typeDefault = -1,
+                            version = 1,
+                        )
+                        llsdFolderRecord(fid, children = listOf(nextChild))
+                    }
+                    mapOf("folders" to records)
+                }
+
+                try {
+                    session.fetchInventorySubtreesAsync(listOf(chainStartId))
+                    fail("Expected IOException when subtree depth exceeds MAX_SUBTREE_PREFETCH_ITERATIONS")
+                } catch (e: IOException) {
+                    assertTrue(
+                        "Error message should report iteration bound, was: ${e.message}",
+                        e.message.orEmpty().contains("${ViewerSession.MAX_SUBTREE_PREFETCH_ITERATIONS}"),
+                    )
+                }
+
+                assertEquals(ViewerSession.MAX_SUBTREE_PREFETCH_ITERATIONS, totalFetched.get())
+                assertEquals(0, session.activeSubtreePrefetchPinCountForTest())
+                assertTrue(
+                    "Loaded folder count (${session.inventory.value.loaded.size}) must return within cap (10)",
+                    session.inventory.value.loaded.size <= 10,
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `concurrent overlapping fetchInventorySubtreesAsync calls preserve pins until both finish and restore bounds`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val branchA = UUID(60, 0)
+        val branchB = UUID(61, 0)
+        val folders = ArrayList<InventoryFolder>()
+        folders.add(InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1))
+        folders.add(InventoryFolder(branchA, rootId, "Branch A", typeDefault = -1, version = 1))
+        folders.add(InventoryFolder(branchB, rootId, "Branch B", typeDefault = -1, version = 1))
+        for (i in 1..20) {
+            folders.add(InventoryFolder(UUID(60, i.toLong()), branchA, "A_$i", typeDefault = -1, version = 1))
+            folders.add(InventoryFolder(UUID(61, i.toLong()), branchB, "B_$i", typeDefault = -1, version = 1))
+        }
+        val childrenByParent = folders.filter { it.parentId != null }.groupBy { it.parentId!! }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = folders,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    inventoryMaxLoadedItems = 100,
+                    inventoryMaxLoadedFolders = 12,
+                ) { requestedIds ->
+                    val records = requestedIds.map { fid ->
+                        llsdFolderRecord(fid, children = childrenByParent[fid].orEmpty())
+                    }
+                    mapOf("folders" to records)
+                }
+
+                val job1 = async { session.fetchInventorySubtreesAsync(listOf(branchA, branchB)) }
+                val job2 = async { session.fetchInventorySubtreesAsync(listOf(branchB)) }
+                val _ = awaitAll(job1, job2)
+
+                assertEquals(0, session.activeSubtreePrefetchPinCountForTest())
+                assertTrue(
+                    "Loaded folder count (${session.inventory.value.loaded.size}) must return within cap (12)",
+                    session.inventory.value.loaded.size <= 12,
+                )
 
                 session.logout()
             } finally {
