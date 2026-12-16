@@ -23,6 +23,7 @@ import sensitive_paths as sp  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RULESET_PATH = REPO_ROOT / ".github/rulesets/main-protection.json"
 SENSITIVE_PATHS_FILE = REPO_ROOT / ".github/sensitive-paths.json"
+PR_AUDIT_WORKFLOW_PATH = REPO_ROOT / ".github/workflows/pr-audit.yml"
 
 
 def make_passing_checks(
@@ -1811,6 +1812,63 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
             self.assertIn("100", stderr_output)
             self.assertIn("128", stderr_output)
             self.assertIn("fatal: unable to access origin: offline", stderr_output)
+
+
+class WorkflowConfigTest(unittest.TestCase):
+    @staticmethod
+    def _extract_top_level_block(workflow_text: str, key: str) -> list[str]:
+        """Return indented lines belonging to a top-level YAML mapping key."""
+        lines = workflow_text.splitlines()
+        block_lines: list[str] = []
+        in_block = False
+        header = f"{key}:"
+        for line in lines:
+            if not in_block:
+                if line.strip() == header and not line.startswith(" "):
+                    in_block = True
+                continue
+            if line and not line.startswith(" ") and not line.lstrip().startswith("#"):
+                break
+            block_lines.append(line)
+        return block_lines
+
+    def test_pr_audit_workflow_uses_15_minute_schedule_and_non_canceling_concurrency(self) -> None:
+        workflow_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")
+
+        # Header comment reflects 15-minute cadence.
+        self.assertIn("every 15 minutes", workflow_text)
+        self.assertNotIn("requests hourly", workflow_text)
+
+        # Schedule block under `on:` runs every 15 minutes.
+        on_block = self._extract_top_level_block(workflow_text, "on")
+        self.assertTrue(on_block, "Expected top-level `on:` block in pr-audit.yml")
+        schedule_lines: list[str] = []
+        in_schedule = False
+        for line in on_block:
+            stripped = line.strip()
+            if not in_schedule:
+                if stripped == "schedule:":
+                    in_schedule = True
+                continue
+            if stripped and not line.startswith("    ") and not stripped.startswith("#"):
+                break
+            schedule_lines.append(stripped)
+
+        self.assertIn("- cron: '*/15 * * * *'", schedule_lines)
+        self.assertNotIn("- cron: '0 * * * *'", schedule_lines)
+
+        # Concurrency block defines a group and does not cancel in-progress runs.
+        concurrency_lines = [
+            line.strip()
+            for line in self._extract_top_level_block(workflow_text, "concurrency")
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+        self.assertTrue(
+            any(line.startswith("group:") and len(line.split(":", 1)[1].strip()) > 0 for line in concurrency_lines),
+            f"Expected non-empty concurrency group in {concurrency_lines!r}",
+        )
+        self.assertIn("cancel-in-progress: false", concurrency_lines)
+        self.assertNotIn("cancel-in-progress: true", concurrency_lines)
 
 
 if __name__ == "__main__":
