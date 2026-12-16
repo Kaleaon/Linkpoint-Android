@@ -98,7 +98,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -116,6 +115,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -1554,9 +1554,11 @@ private fun SharedMediaExoPlayerCanvas(
     val videoCd = stringResource(R.string.world_shared_media_video_cd)
     val exo = remember(url) {
         val dsFactory = host.streamingCache.buildMediaDataSourceFactory(SharedMediaProber.USER_AGENT)
-        ExoPlayer.Builder(ctx)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dsFactory))
-            .build()
+        host.mediaPlayerFactory.createPlayer(
+            context = ctx,
+            role = MediaPlayerRole.VIDEO_OVERLAY,
+            dataSourceFactory = dsFactory,
+        )
             .apply {
                 this.volume = volume.coerceIn(0f, 1f)
                 repeatMode = if (autoLoop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -1593,6 +1595,7 @@ private fun SharedMediaExoPlayerCanvas(
     DisposableEffect(exo) {
         onPlayerReady(exo)
         onDispose {
+            host.mediaPlayerFactory.unregister(exo)
             exo.stop()
             exo.release()
         }
