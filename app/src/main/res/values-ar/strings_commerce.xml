@@ -170,7 +170,16 @@
     <string name="transactions_daily_budget_title">الميزانية اليومية L$</string>
     <string name="transactions_export_csv">تصدير CSV</string>
     <string name="transactions_export_csv_failed">فشل تصدير CSV: %1$s</string>
-    <string name="transactions_export_csv_success">تم تصدير %1$d معاملة إلى CSV.</string>
+    <string name="transactions_export_csv_open_error">تعذر فتح وجهة CSV</string>
+    <plurals name="transactions_export_csv_success">
+        <item quantity="zero">تم تصدير %1$d معاملة إلى CSV.</item>
+        <item quantity="one">تم تصدير معاملة واحدة (%1$d) إلى CSV.</item>
+        <item quantity="two">تم تصدير معاملتين (%1$d) إلى CSV.</item>
+        <item quantity="few">تم تصدير %1$d معاملات إلى CSV.</item>
+        <item quantity="many">تم تصدير %1$d معاملة إلى CSV.</item>
+        <item quantity="other">تم تصدير %1$d معاملة إلى CSV.</item>
+    </plurals>
+    <string name="transactions_export_csv_unknown_error">خطأ غير معروف</string>
     <string name="transactions_guardrails_button">ضوابط الإنفاق</string>
     <string name="transactions_guardrails_daily_cap_label">الحد اليومي للإنفاق (L$، 0 = إيقاف)</string>
     <string name="transactions_guardrails_duplicate_window_label">نافذة تنبيه الدفع المكرر (ثوانٍ، 0 = إيقاف)</string>

@@ -43,6 +43,14 @@ class LocaleFormattersTest {
         assertEquals("L$ 1.250", LocaleFormatters.formatLinden(1250, locale = Locale.GERMANY))
         assertEquals("1.250 L$", LocaleFormatters.formatLinden(1250, template = "%s L$", locale = Locale.GERMANY))
 
+        assertEquals("+L$ 1,250", LocaleFormatters.formatLinden(1250, template = "+L$ %s", locale = Locale.US))
+        assertEquals("-L$ 1,250", LocaleFormatters.formatLinden(1250, template = "-L$ %s", locale = Locale.US))
+        assertEquals("+L$ 1.250", LocaleFormatters.formatLinden(1250, template = "+L$ %s", locale = Locale.GERMANY))
+        assertEquals("-L$ 1.250", LocaleFormatters.formatLinden(1250, template = "-L$ %s", locale = Locale.GERMANY))
+        val frenchGrouping = DecimalFormatSymbols.getInstance(Locale.FRANCE).groupingSeparator
+        assertEquals("+L$ 1${frenchGrouping}250", LocaleFormatters.formatLinden(1250, template = "+L$ %s", locale = Locale.FRANCE))
+        assertEquals("-L$ 1${frenchGrouping}250", LocaleFormatters.formatLinden(1250, template = "-L$ %s", locale = Locale.FRANCE))
+
         assertEquals("64,0 mm", LocaleFormatters.formatMillimeters(64f, locale = Locale.GERMANY))
         assertEquals("4,5 m", LocaleFormatters.formatMeters(4.5f, locale = Locale.FRANCE))
         assertEquals("1,25x", LocaleFormatters.formatMultiplier(1.25f, locale = Locale.GERMANY))

@@ -98,6 +98,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -386,15 +387,19 @@ fun TransactionsScreen(
                 SafDocumentWriter.writeStream(
                     context = ctx,
                     uri = uri,
-                    openErrorMessage = "Unable to open CSV destination",
+                    openErrorMessage = ctx.getString(R.string.transactions_export_csv_open_error),
                 ) { output ->
                     host.lindenLedger.exportCsv(snapshot, output)
                 }
             }
             statusBanner = result.fold(
-                onSuccess = { count -> ctx.getString(R.string.transactions_export_csv_success, count) },
+                onSuccess = { count ->
+                    ctx.resources.getQuantityString(R.plurals.transactions_export_csv_success, count, count)
+                },
                 onFailure = { err ->
-                    ctx.getString(R.string.transactions_export_csv_failed, err.message ?: "unknown error")
+                    val reason = err.message?.takeIf { it.isNotBlank() }
+                        ?: ctx.getString(R.string.transactions_export_csv_unknown_error)
+                    ctx.getString(R.string.transactions_export_csv_failed, reason)
                 },
             )
         }
@@ -491,7 +496,7 @@ fun TransactionsScreen(
                                 color = cs.onSurfaceVariant,
                             )
                             Text(
-                                text = balance?.let { "L$ $it" } ?: "L$ —",
+                                text = balance?.let { LocaleFormatters.formatLinden(it) } ?: "L$ —",
                                 style = MaterialTheme.typography.headlineSmall.copy(
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
@@ -598,7 +603,7 @@ fun TransactionsScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "+L$ ${totals.inflow}",
+                            text = LocaleFormatters.formatLinden(totals.inflow, template = "+L$ %s"),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
@@ -624,7 +629,7 @@ fun TransactionsScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "-L$ ${totals.outflow}",
+                            text = LocaleFormatters.formatLinden(totals.outflow, template = "-L$ %s"),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
@@ -654,7 +659,7 @@ fun TransactionsScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "-L$ $todayOutflow",
+                            text = LocaleFormatters.formatLinden(todayOutflow, template = "-L$ %s"),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
@@ -678,7 +683,7 @@ fun TransactionsScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "-L$ $sevenDayOutflow",
+                            text = LocaleFormatters.formatLinden(sevenDayOutflow, template = "-L$ %s"),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
@@ -754,7 +759,7 @@ fun TransactionsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "${recipient.name} (${recipient.count})",
+                                    text = "${recipient.name} (${LocaleFormatters.formatInteger(recipient.count)})",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurface,
                                     maxLines = 1,
@@ -762,7 +767,7 @@ fun TransactionsScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    text = "-L$ ${recipient.totalOutflow}",
+                                    text = LocaleFormatters.formatLinden(recipient.totalOutflow, template = "-L$ %s"),
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.SemiBold,
