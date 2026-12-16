@@ -14,7 +14,6 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -749,13 +747,10 @@ fun SharedMediaSheet(
             ) {
                 // Multi-face selector when prim has media on more than one face
                 if (mediaFaces.size > 1) {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .selectableGroup()
                             .testTag("shared_media_face_row"),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         for ((faceIdx, _) in mediaFaces) {
                             ThemedChip(
@@ -1237,12 +1232,8 @@ fun SharedMediaSheet(
                 }
 
                 // Bottom Action Strip (all >= 48 dp touch targets, matching Stitch mockup)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .testTag("shared_media_action_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ThemedFlowActionRow(
+                    modifier = Modifier.testTag("shared_media_action_strip"),
                 ) {
                     val maxTouchDist = remember(rlvaEnabled, rlvaRestrictions) {
                         if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -74,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -382,16 +381,13 @@ fun PhototoolsDrawer(
                 )
             }
             if (captureMode == PhototoolsCaptureMode.PHOTO) {
-                Row(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier.selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalSpacing = 6.dp,
                     ) {
                         SnapshotFormat.entries.forEach { fmt ->
                             ThemedChip(
@@ -402,9 +398,9 @@ fun PhototoolsDrawer(
                             )
                         }
                     }
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier.selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalSpacing = 6.dp,
                     ) {
                         SnapshotResolution.entries.forEach { res ->
                             ThemedChip(
@@ -644,13 +640,9 @@ fun PhototoolsDrawer(
                     onDismiss = { showMyEnvironments = false },
                 )
             }
-            Row(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
             ) {
                 for (preset in listOf("Region", "Midday", "Golden Hour", "Sunset", "Midnight")) {
                     ThemedChip(
@@ -908,13 +900,9 @@ fun PhototoolsDrawer(
                 ThemedSectionTitle(stringResource(R.string.world_phototools_aurora_dynamic_weather))
                 backendCap.auroraWeatherBadge?.let { BackendCapabilityBadge(it) }
             }
-            Row(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
             ) {
                 for (preset in WeatherPreset.entries) {
                     ThemedChip(
@@ -1007,13 +995,9 @@ fun PhototoolsDrawer(
                     .alpha(if (offscreenPostEnabled) 1f else 0.55f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ThemedFlowActionRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalSpacing = 6.dp,
                 ) {
                     for (filter in PhotoLookFilter.entries) {
                         ThemedChip(
@@ -1025,13 +1009,9 @@ fun PhototoolsDrawer(
                         )
                     }
                 }
-                Row(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ThemedFlowActionRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalSpacing = 6.dp,
                 ) {
                     for (tm in ToneMapperCurve.entries) {
                         ThemedChip(
@@ -1261,12 +1241,9 @@ fun PhototoolsDrawer(
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ThemedFlowActionRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalSpacing = 6.dp,
                 ) {
                     val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode)
                     for (mode in AntiAliasingMode.entries) {
@@ -1284,12 +1261,9 @@ fun PhototoolsDrawer(
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurfaceVariant,
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ThemedFlowActionRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalSpacing = 6.dp,
                 ) {
                     val effectiveSsao = controlCap.effectiveSsaoQuality(ssaoQuality)
                     for (quality in SsaoQuality.entries) {
@@ -1325,13 +1299,9 @@ fun PhototoolsDrawer(
                     modifier = Modifier.testTag("phototools_ssr_switch"),
                 )
             }
-            Row(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
             ) {
                 for (backdrop in StudioBackdropMode.entries) {
                     ThemedChip(
@@ -1347,13 +1317,9 @@ fun PhototoolsDrawer(
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 ThemedSectionTitle("Camera Lens & Rig")
 
-                Row(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ThemedFlowActionRow(
+                    modifier = Modifier.selectableGroup(),
+                    horizontalSpacing = 6.dp,
                 ) {
                     for (m in CameraMode.entries) {
                         ThemedChip(

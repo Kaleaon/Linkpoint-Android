@@ -4,7 +4,6 @@ import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -63,6 +62,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -333,12 +333,9 @@ fun ProfileExtrasDialog(
         modifier = Modifier.testTag("profile_dialog"),
     ) {
         // Tab bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
         ) {
             ThemedHudChip(
                 label = stringResource(ProfileTab.ABOUT.labelRes),
@@ -1264,12 +1261,9 @@ fun ProfileExtrasDialog(
                                     .linkpointFieldError(adFeeError)
                                     .testTag("profile_classified_fee_input"),
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ThemedFlowActionRow(
+                                modifier = Modifier.selectableGroup(),
+                                horizontalSpacing = 6.dp,
                             ) {
                                 for (cat in ClassifiedCategory.entries) {
                                     ThemedHudChip(
@@ -1602,13 +1596,7 @@ fun ProfileExtrasDialog(
 
         // Resident quick actions bar (desktop parity: IM, Pay L$, Offer TP, Add Friend, Block/Unblock)
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        ThemedFlowActionRow {
             if (!isOwnProfile) {
                 onSendIm?.let { imAction ->
                     ThemedButton(

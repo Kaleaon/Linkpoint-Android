@@ -220,6 +220,7 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -2539,10 +2540,8 @@ fun WorldScreen(
                             ActiveWorldTool.LOVENSE_CONTROL,
                             ActiveWorldTool.AVATAR_HEALTH,
                         ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        ThemedFlowActionRow(
+                            horizontalSpacing = 6.dp,
                         ) {
                             AudioMuteHudChip(
                                 muted = audioSettings.masterMuted,
@@ -4394,11 +4393,8 @@ fun WorldScreen(
                                                             color = cs.onSurfaceVariant,
                                                             modifier = Modifier.semantics { heading() },
                                                         )
-                                                        Row(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .horizontalScroll(rememberScrollState()),
-                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        ThemedFlowActionRow(
+                                                            horizontalSpacing = 6.dp,
                                                         ) {
                                                             ThemedChip(
                                                                 selected = camMode == CameraMode.ORBIT,
@@ -4456,11 +4452,8 @@ fun WorldScreen(
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = cs.onSurfaceVariant,
                                                         )
-                                                        Row(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .horizontalScroll(rememberScrollState()),
-                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        ThemedFlowActionRow(
+                                                            horizontalSpacing = 6.dp,
                                                         ) {
                                                             for (preset in CameraSnapPreset.entries) {
                                                                 ThemedChip(
@@ -4477,11 +4470,8 @@ fun WorldScreen(
                                                             }
                                                         }
                                                         if (savedCameraBookmarks.isNotEmpty()) {
-                                                            Row(
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .horizontalScroll(rememberScrollState()),
-                                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                            ThemedFlowActionRow(
+                                                                horizontalSpacing = 6.dp,
                                                             ) {
                                                                 for (bookmark in savedCameraBookmarks) {
                                                                     ThemedChip(
