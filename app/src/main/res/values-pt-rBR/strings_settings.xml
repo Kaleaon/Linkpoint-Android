@@ -882,6 +882,8 @@
     <string name="settings_world_haptics_title">Háptica de eventos do mundo</string>
     <string name="sound_metered_audio_paused_notice">O áudio da parcela está pausado pela economia de dados móveis para proteger seu plano.</string>
     <string name="sound_metered_audio_play_anyway">Reproduzir mesmo assim</string>
+    <string name="sound_notif_channel_app_updates_desc">Atualizações do aplicativo baixadas e prontas para instalar</string>
+    <string name="sound_notif_channel_app_updates_title">Atualizações do aplicativo</string>
     <string name="sound_notif_channel_group_chat_desc">Chat e avisos de grupo</string>
     <string name="sound_notif_channel_group_chat_title">Chat e avisos de grupo</string>
     <string name="sound_notif_channel_inventory_offers_desc">Ofertas de itens e marcos</string>
@@ -897,6 +899,8 @@
     <string name="sound_notif_channel_summary_with_tone">%1$s · Toque: %2$s</string>
     <string name="sound_notif_channel_voice_incoming_call_desc">Toque de chamada de voz recebida (no aplicativo e em segundo plano)</string>
     <string name="sound_notif_channel_voice_incoming_call_title">Chamadas de voz recebidas</string>
+    <string name="sound_notif_channel_voice_missed_call_desc">Alertas de chamadas de voz perdidas em segundo plano</string>
+    <string name="sound_notif_channel_voice_missed_call_title">Chamadas de voz perdidas</string>
     <string name="sound_notif_channel_world_alerts_desc">Convites, pedidos de amizade e diálogos</string>
     <string name="sound_notif_channel_world_alerts_title">Alertas do mundo</string>
     <string name="sound_notif_choose_tone">Escolher toque</string>

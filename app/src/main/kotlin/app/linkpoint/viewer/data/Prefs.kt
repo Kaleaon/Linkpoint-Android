@@ -611,6 +611,8 @@ class Prefs(
         internal const val KEY_NOTIFY_RADAR_ALERTS = "notify_radar_alerts"
         internal const val KEY_NOTIFY_MCP_APPROVALS = "notify_mcp_approvals"
         internal const val KEY_NOTIFY_INCOMING_VOICE_CALLS = "notify_incoming_voice_calls"
+        internal const val KEY_NOTIFY_MISSED_VOICE_CALLS = "notify_missed_voice_calls"
+        internal const val KEY_NOTIFY_APP_UPDATES = "notify_app_updates"
         internal const val KEY_RADAR_ALERT_CHAT_RANGE = "radar_alert_chat_range"
         internal const val KEY_RADAR_ALERT_DRAW_DISTANCE = "radar_alert_draw_distance"
         internal const val KEY_RADAR_ALERT_REGION = "radar_alert_region"
@@ -621,6 +623,10 @@ class Prefs(
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         const val INCOMING_VOICE_CALL_TONE_CHANNEL_ID = "voice_incoming_call"
         const val DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION = 2
+        const val MISSED_VOICE_CALL_TONE_CHANNEL_ID = "voice_missed_call"
+        const val DEFAULT_MISSED_VOICE_CALL_CHANNEL_REVISION = 1
+        const val APP_UPDATES_TONE_CHANNEL_ID = "app_updates"
+        const val DEFAULT_APP_UPDATES_CHANNEL_REVISION = 1
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
         internal const val KEY_KEYWORD_ALERTS_ENABLED = "keyword_alerts_enabled"
         internal const val KEY_KEYWORD_ALERTS_LIST = "keyword_alerts_list"
@@ -1573,6 +1579,16 @@ class Prefs(
         get() = sp.getBoolean(KEY_NOTIFY_INCOMING_VOICE_CALLS, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_INCOMING_VOICE_CALLS, v) }
 
+    /** Post background missed voice call notifications with a Call Back action. */
+    var notifyMissedVoiceCalls: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_MISSED_VOICE_CALLS, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_MISSED_VOICE_CALLS, v) }
+
+    /** Post background notifications when a downloaded app update is ready to install. */
+    var notifyAppUpdates: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_APP_UPDATES, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_APP_UPDATES, v) }
+
     /** Whether Android 13+ POST_NOTIFICATIONS runtime permission has already been requested once. */
     var notificationPermissionRequested: Boolean
         get() = sp.getBoolean("notification_permission_requested", false)
@@ -1644,6 +1660,66 @@ class Prefs(
                 putInt(
                     "$KEY_NOTIFY_REVISION_PREFIX$INCOMING_VOICE_CALL_TONE_CHANNEL_ID",
                     v.coerceAtLeast(DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION),
+                )
+            }
+        }
+
+    /**
+     * Tri-state missed voice call notification tone URI (`null` = system default `TYPE_NOTIFICATION`,
+     * [NOTIFICATION_TONE_SILENT] = silent, or custom URI string).
+     * Stored under `notify_tone_voice_missed_call` so settings backup/restore covers it via
+     * [KEY_NOTIFY_TONE_PREFIX].
+     */
+    var missedVoiceCallToneUri: String?
+        get() = notificationToneUri(MISSED_VOICE_CALL_TONE_CHANNEL_ID)
+        set(v) = setNotificationToneUri(MISSED_VOICE_CALL_TONE_CHANNEL_ID, v)
+
+    /**
+     * Device-local active Android `NotificationChannel` revision counter for missed voice calls
+     * (`voice_missed_call_v<revision>`), defaulting to `1`.
+     * Stored under `notify_channel_rev_voice_missed_call` and excluded from backup via
+     * [KEY_NOTIFY_REVISION_PREFIX].
+     */
+    var missedVoiceCallChannelRevision: Int
+        get() = sp.getInt(
+            "$KEY_NOTIFY_REVISION_PREFIX$MISSED_VOICE_CALL_TONE_CHANNEL_ID",
+            DEFAULT_MISSED_VOICE_CALL_CHANNEL_REVISION,
+        ).coerceAtLeast(DEFAULT_MISSED_VOICE_CALL_CHANNEL_REVISION)
+        set(v) {
+            sp.edit {
+                putInt(
+                    "$KEY_NOTIFY_REVISION_PREFIX$MISSED_VOICE_CALL_TONE_CHANNEL_ID",
+                    v.coerceAtLeast(DEFAULT_MISSED_VOICE_CALL_CHANNEL_REVISION),
+                )
+            }
+        }
+
+    /**
+     * Tri-state app update notification tone URI (`null` = system default `TYPE_NOTIFICATION`,
+     * [NOTIFICATION_TONE_SILENT] = silent, or custom URI string).
+     * Stored under `notify_tone_app_updates` so settings backup/restore covers it via
+     * [KEY_NOTIFY_TONE_PREFIX].
+     */
+    var appUpdatesToneUri: String?
+        get() = notificationToneUri(APP_UPDATES_TONE_CHANNEL_ID)
+        set(v) = setNotificationToneUri(APP_UPDATES_TONE_CHANNEL_ID, v)
+
+    /**
+     * Device-local active Android `NotificationChannel` revision counter for app updates
+     * (`app_updates_v<revision>`), defaulting to `1`.
+     * Stored under `notify_channel_rev_app_updates` and excluded from backup via
+     * [KEY_NOTIFY_REVISION_PREFIX].
+     */
+    var appUpdatesChannelRevision: Int
+        get() = sp.getInt(
+            "$KEY_NOTIFY_REVISION_PREFIX$APP_UPDATES_TONE_CHANNEL_ID",
+            DEFAULT_APP_UPDATES_CHANNEL_REVISION,
+        ).coerceAtLeast(DEFAULT_APP_UPDATES_CHANNEL_REVISION)
+        set(v) {
+            sp.edit {
+                putInt(
+                    "$KEY_NOTIFY_REVISION_PREFIX$APP_UPDATES_TONE_CHANNEL_ID",
+                    v.coerceAtLeast(DEFAULT_APP_UPDATES_CHANNEL_REVISION),
                 )
             }
         }

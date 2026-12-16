@@ -245,6 +245,7 @@ import app.linkpoint.viewer.ui.components.WorldHapticEngine
 import app.linkpoint.viewer.ui.components.WorldHapticSessionBridge
 import app.linkpoint.viewer.ui.components.WorldHapticSettings
 import app.linkpoint.viewer.update.UpdateController
+import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.voice.IncomingCallRingtoneController
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
@@ -814,6 +815,8 @@ class ViewerHost(
             prefs = prefs,
             scope = scope,
             appInForeground = appInForeground,
+            doNotDisturb = session.doNotDisturb,
+            notifyAppUpdates = notifyAppUpdates,
         )
     }
 
@@ -1857,6 +1860,8 @@ class ViewerHost(
     val radarAlertToast = MutableStateFlow(prefs.radarAlertToast)
     val radarAlertSound = MutableStateFlow(prefs.radarAlertSound)
     val notifyIncomingVoiceCalls = MutableStateFlow(prefs.notifyIncomingVoiceCalls)
+    val notifyMissedVoiceCalls = MutableStateFlow(prefs.notifyMissedVoiceCalls)
+    val notifyAppUpdates = MutableStateFlow(prefs.notifyAppUpdates)
     val notifyChatBubbles = MutableStateFlow(prefs.notifyChatBubbles)
     val keywordAlertConfig = MutableStateFlow(prefs.loadKeywordAlertConfig())
 
@@ -1894,6 +1899,18 @@ class ViewerHost(
     )
 
     val incomingVoiceCallChannelRevision = MutableStateFlow(prefs.incomingVoiceCallChannelRevision)
+
+    val missedVoiceCallToneUri = MutableStateFlow(
+        normalizeNotificationToneUri(prefs.missedVoiceCallToneUri),
+    )
+
+    val missedVoiceCallChannelRevision = MutableStateFlow(prefs.missedVoiceCallChannelRevision)
+
+    val appUpdatesToneUri = MutableStateFlow(
+        normalizeNotificationToneUri(prefs.appUpdatesToneUri),
+    )
+
+    val appUpdatesChannelRevision = MutableStateFlow(prefs.appUpdatesChannelRevision)
 
     /** Loops the user's configured ringtone for foreground incoming voice calls while ducking parcel media. */
     val incomingCallRingtone = IncomingCallRingtoneController(
@@ -1933,6 +1950,12 @@ class ViewerHost(
         uriString = incomingVoiceCallRingtoneUri.value,
         ringtoneType = android.media.RingtoneManager.TYPE_RINGTONE,
     )
+
+    /** Previews the configured missed voice call notification tone under OS policy and focus arbitration. */
+    fun previewMissedVoiceCallTone(): Boolean = notificationTonePreview.preview(missedVoiceCallToneUri.value)
+
+    /** Previews the configured app updates notification tone under OS policy and focus arbitration. */
+    fun previewAppUpdatesTone(): Boolean = notificationTonePreview.preview(appUpdatesToneUri.value)
 
     /** Stops any active notification tone preview and releases its transient focus lease. */
     fun stopNotificationTonePreview() = notificationTonePreview.stop()
@@ -4123,7 +4146,7 @@ class ViewerHost(
             if (
                 shouldPostMissedVoiceCallNotification(
                     doNotDisturb = session.doNotDisturb.value,
-                    notifyIncomingVoiceCalls = notifyIncomingVoiceCalls.value,
+                    notifyMissedVoiceCalls = notifyMissedVoiceCalls.value,
                     appInForeground = appInForeground.value,
                 )
             ) {
@@ -6743,6 +6766,14 @@ class ViewerHost(
         prefs.notifyIncomingVoiceCalls = on
         notifyIncomingVoiceCalls.value = on
     }
+    fun setNotifyMissedVoiceCalls(on: Boolean) {
+        prefs.notifyMissedVoiceCalls = on
+        notifyMissedVoiceCalls.value = on
+    }
+    fun setNotifyAppUpdates(on: Boolean) {
+        prefs.notifyAppUpdates = on
+        notifyAppUpdates.value = on
+    }
     fun setNotifyChatBubbles(on: Boolean) {
         prefs.notifyChatBubbles = on
         notifyChatBubbles.value = on
@@ -6858,6 +6889,72 @@ class ViewerHost(
         incomingVoiceCallRingtoneUri.value = cleanUri
         incomingVoiceCallChannelRevision.value = nextRevision
         val _ = VoiceCallNotifications.rotateIncomingCallChannel(
+            context = app,
+            previousRevision = previousRevision,
+            newRevision = nextRevision,
+            toneUri = cleanUri,
+        )
+    }
+
+    /**
+     * Persists [toneUri] for missed voice calls, increments the device-local missed call
+     * channel revision counter, creates the new `voice_missed_call_v<revision>` channel with
+     * `USAGE_NOTIFICATION`, and deletes the superseded channel ID.
+     */
+    fun setMissedVoiceCallTone(toneUri: String?) {
+        val cleanUri = normalizeNotificationToneUri(toneUri)
+        val currentUri = normalizeNotificationToneUri(missedVoiceCallToneUri.value)
+        val previousRevision = missedVoiceCallChannelRevision.value
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+        if (
+            cleanUri == currentUri &&
+            VoiceCallNotifications.currentMissedCallChannelSoundMatches(
+                context = app,
+                revision = previousRevision,
+                expectedToneUri = cleanUri,
+            )
+        ) {
+            return
+        }
+        val nextRevision = previousRevision + 1
+        prefs.missedVoiceCallToneUri = cleanUri
+        prefs.missedVoiceCallChannelRevision = nextRevision
+        missedVoiceCallToneUri.value = cleanUri
+        missedVoiceCallChannelRevision.value = nextRevision
+        val _ = VoiceCallNotifications.rotateMissedCallChannel(
+            context = app,
+            previousRevision = previousRevision,
+            newRevision = nextRevision,
+            toneUri = cleanUri,
+        )
+    }
+
+    /**
+     * Persists [toneUri] for app updates, increments the device-local app updates channel
+     * revision counter, creates the new `app_updates_v<revision>` channel with
+     * `USAGE_NOTIFICATION`, and deletes the superseded channel ID.
+     */
+    fun setAppUpdatesTone(toneUri: String?) {
+        val cleanUri = normalizeNotificationToneUri(toneUri)
+        val currentUri = normalizeNotificationToneUri(appUpdatesToneUri.value)
+        val previousRevision = appUpdatesChannelRevision.value
+            .coerceAtLeast(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
+        if (
+            cleanUri == currentUri &&
+            UpdateNotifications.currentChannelSoundMatches(
+                context = app,
+                revision = previousRevision,
+                expectedToneUri = cleanUri,
+            )
+        ) {
+            return
+        }
+        val nextRevision = previousRevision + 1
+        prefs.appUpdatesToneUri = cleanUri
+        prefs.appUpdatesChannelRevision = nextRevision
+        appUpdatesToneUri.value = cleanUri
+        appUpdatesChannelRevision.value = nextRevision
+        val _ = UpdateNotifications.rotateChannel(
             context = app,
             previousRevision = previousRevision,
             newRevision = nextRevision,
@@ -9440,13 +9537,13 @@ internal fun shouldShowIncomingVoiceCallNotification(
 
 /**
  * Returns true when a missed voice call may post an Android notification:
- * Do Not Disturb is off, incoming voice call alerts are enabled, and the app is backgrounded.
+ * Do Not Disturb is off, missed voice call alerts are enabled, and the app is backgrounded.
  */
 internal fun shouldPostMissedVoiceCallNotification(
     doNotDisturb: Boolean,
-    notifyIncomingVoiceCalls: Boolean,
+    notifyMissedVoiceCalls: Boolean,
     appInForeground: Boolean,
-): Boolean = !doNotDisturb && notifyIncomingVoiceCalls && !appInForeground
+): Boolean = !doNotDisturb && notifyMissedVoiceCalls && !appInForeground
 
 /** Returns true only when [requestedCallId] is non-blank and matches the pending incoming [pendingCallId]. */
 internal fun matchesIncomingCallForAccept(

@@ -865,6 +865,8 @@
     <string name="settings_world_haptics_title">Weltereignis-Haptik</string>
     <string name="sound_metered_audio_paused_notice">Parzellen-Audio wird vom mobilen Datensparmodus pausiert, um dein Datenvolumen zu schonen.</string>
     <string name="sound_metered_audio_play_anyway">Trotzdem abspielen</string>
+    <string name="sound_notif_channel_app_updates_desc">Heruntergeladene App-Updates bereit zur Installation</string>
+    <string name="sound_notif_channel_app_updates_title">App-Updates</string>
     <string name="sound_notif_channel_group_chat_desc">Gruppenchat und Mitteilungen</string>
     <string name="sound_notif_channel_group_chat_title">Gruppenchat &amp; Mitteilungen</string>
     <string name="sound_notif_channel_inventory_offers_desc">Objekt- und Landmarken-Angebote</string>
@@ -880,6 +882,8 @@
     <string name="sound_notif_channel_summary_with_tone">%1$s · Ton: %2$s</string>
     <string name="sound_notif_channel_voice_incoming_call_desc">Klingelton für eingehende Sprachanrufe (in der App und im Hintergrund)</string>
     <string name="sound_notif_channel_voice_incoming_call_title">Eingehende Sprachanrufe</string>
+    <string name="sound_notif_channel_voice_missed_call_desc">Hinweise zu verpassten Sprachanrufen im Hintergrund</string>
+    <string name="sound_notif_channel_voice_missed_call_title">Verpasste Sprachanrufe</string>
     <string name="sound_notif_channel_world_alerts_desc">Einladungen, Freundschaftsanfragen, Dialoge</string>
     <string name="sound_notif_channel_world_alerts_title">Welt-Hinweise</string>
     <string name="sound_notif_choose_tone">Ton wählen</string>

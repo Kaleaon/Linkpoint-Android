@@ -933,6 +933,8 @@
     <string name="settings_world_haptics_title">اهتزازات أحداث العالم</string>
     <string name="sound_metered_audio_paused_notice">تم إيقاف صوت القطعة مؤقتاً بواسطة موفر بيانات الجوال لحماية باقة البيانات.</string>
     <string name="sound_metered_audio_play_anyway">تشغيل على أي حال</string>
+    <string name="sound_notif_channel_app_updates_desc">تحديثات التطبيق التي تم تنزيلها والجاهزة للتثبيت</string>
+    <string name="sound_notif_channel_app_updates_title">تحديثات التطبيق</string>
     <string name="sound_notif_channel_group_chat_desc">دردشة وإشعارات المجموعات</string>
     <string name="sound_notif_channel_group_chat_title">دردشة وإشعارات المجموعات</string>
     <string name="sound_notif_channel_inventory_offers_desc">عروض العناصر والمعالم</string>
@@ -948,6 +950,8 @@
     <string name="sound_notif_channel_summary_with_tone">%1$s · النغمة: %2$s</string>
     <string name="sound_notif_channel_voice_incoming_call_desc">نغمة رنين المكالمات الصوتية الواردة (داخل التطبيق وفي الخلفية)</string>
     <string name="sound_notif_channel_voice_incoming_call_title">المكالمات الصوتية الواردة</string>
+    <string name="sound_notif_channel_voice_missed_call_desc">تنبيهات المكالمات الصوتية الفائتة في الخلفية</string>
+    <string name="sound_notif_channel_voice_missed_call_title">المكالمات الصوتية الفائتة</string>
     <string name="sound_notif_channel_world_alerts_desc">الدعوات وطلبات الصداقة ومربعات الحوار</string>
     <string name="sound_notif_channel_world_alerts_title">تنبيهات العالم</string>
     <string name="sound_notif_choose_tone">اختر نغمة</string>
