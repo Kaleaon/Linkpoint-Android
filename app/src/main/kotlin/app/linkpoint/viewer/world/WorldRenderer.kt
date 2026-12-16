@@ -479,6 +479,9 @@ class WorldRenderer(
     @Volatile
     private var deviceTier: DeviceTier = deviceTier
 
+    @Volatile
+    private var lastResolvedBudget: MemoryBudgetProfile = memoryBudgetProfile
+
     override val backend: RenderEngineBackend = RenderEngineBackend.FILAMENT
 
     private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
@@ -1148,7 +1151,9 @@ class WorldRenderer(
             totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
             vramBudgetMb = mb,
             isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
+            deviceTier = deviceTier,
         )
+        lastResolvedBudget = profile
         pendingBudget.request(profile)
         sharedPool.applyBudgetProfile(profile)
     }
@@ -7573,13 +7578,14 @@ class WorldRenderer(
         }
     }
 
-    private fun drainPendingDeviceTier() {
+    internal fun drainPendingDeviceTier() {
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
         deviceTier = nextTier
         val tierResult = framePacing.updateDeviceTier(nextTier)
         materials.updateDeviceTier(nextTier)
-        reclaimUnusedRetiredMaterials()
+        val tierBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, nextTier)
+        applyResolvedBudgetOnRenderThread(tierBudget)
         if (tierResult.renderScaleDirty) {
             dynamicResDirty = true
             syncDynamicResolution()
@@ -7597,6 +7603,16 @@ class WorldRenderer(
 
     private fun drainPendingBudget() {
         val budget = pendingBudget.consume() ?: return
+        val effectiveBudget = if (budget.deviceTier == deviceTier) {
+            budget
+        } else {
+            recomputeMemoryBudgetForDeviceTier(budget, deviceTier)
+        }
+        applyResolvedBudgetOnRenderThread(effectiveBudget)
+    }
+
+    private fun applyResolvedBudgetOnRenderThread(budget: MemoryBudgetProfile) {
+        lastResolvedBudget = budget
         gpuTextures.applyBudgetBytes(budget.gpuTextureBudgetBytes)
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         materials.resizeCaches(
@@ -7607,14 +7623,14 @@ class WorldRenderer(
         )
         reclaimUnusedRetiredMaterials()
         val activeFaces = collectActiveGpuFaces()
-        primCache.resize(budget.gpuPrimCacheEntries, budget.gpuPrimCacheBytes, activeFaces)
-        meshCache.resize(budget.gpuMeshCacheEntries, budget.gpuMeshCacheBytes, activeFaces)
-        riggedMeshCache.resize(budget.gpuRiggedMeshCacheEntries, budget.gpuRiggedMeshCacheBytes, activeFaces)
-        sculptCache.resize(budget.gpuSculptCacheEntries, budget.gpuSculptCacheBytes, activeFaces)
-        primCache.sweepPending(activeFaces) { it.destroy(engine) }
-        meshCache.sweepPending(activeFaces) { it.destroy(engine) }
-        riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
-        sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+        resizeAndSweepGpuGeometryCaches(
+            budget = budget,
+            primCache = primCache,
+            meshCache = meshCache,
+            riggedMeshCache = riggedMeshCache,
+            sculptCache = sculptCache,
+            activeEntries = activeFaces,
+        ) { it.destroy(engine) }
     }
 
     private fun drainPendingGpuCacheFlush() {
