@@ -19,15 +19,6 @@ sealed class BugReportSaveResult {
         val locationLabel: String,
     ) : BugReportSaveResult()
 
-    /**
-     * Returned on Android 8–9 (API 26–28) where scoped [MediaStore.Downloads] is unavailable so
-     * the UI can launch the zero-permission system document picker (`CreateDocument`).
-     */
-    data class NeedsDocumentPicker(
-        val suggestedFileName: String,
-        val content: String,
-    ) : BugReportSaveResult()
-
     data class Failed(
         val reason: String,
     ) : BugReportSaveResult()
@@ -35,8 +26,7 @@ sealed class BugReportSaveResult {
 
 /**
  * Zero-permission exporter that saves sanitized Markdown bug reports to the device's public
- * `Downloads/Linkpoint` directory via [MediaStore.Downloads] on Android 10+ (API 29+) and
- * falls back to Storage Access Framework (`CreateDocument`) on Android 8–9 (API 26–28).
+ * `Downloads/Linkpoint` directory via [MediaStore.Downloads].
  */
 object BugReportExporter {
     private val fileTimestampFmt: DateTimeFormatter =
@@ -192,29 +182,6 @@ object BugReportExporter {
         } catch (t: Throwable) {
             insertedUri?.let { uri -> val _ = runCatching { resolver.delete(uri, null, null) } }
             BugReportSaveResult.Failed(t.message ?: t::class.simpleName ?: "Unknown error saving snapshot to Downloads")
-        }
-    }
-
-    /** Writes sanitized [content] to a user-selected Storage Access Framework document [uri]. */
-    fun writeToDocumentUri(
-        ctx: Context,
-        uri: Uri,
-        content: String,
-        suggestedName: String = "linkpoint-bug-report.md",
-    ): BugReportSaveResult {
-        val safeName = sanitizeFileName(suggestedName, "md")
-        val cleanContent = BugReportSanitizer.sanitize(content)
-        return try {
-            ctx.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(cleanContent.toByteArray(Charsets.UTF_8))
-                out.flush()
-            } ?: return BugReportSaveResult.Failed("Could not open selected file for writing.")
-            BugReportSaveResult.Saved(
-                fileName = safeName,
-                locationLabel = "Selected folder ($safeName)",
-            )
-        } catch (t: Throwable) {
-            BugReportSaveResult.Failed(t.message ?: t::class.simpleName ?: "Failed writing bug report")
         }
     }
 }

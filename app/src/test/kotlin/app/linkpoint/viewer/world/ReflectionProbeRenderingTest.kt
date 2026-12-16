@@ -186,4 +186,121 @@ class ReflectionProbeRenderingTest {
         )
         assertEquals(0f, darkIntensity, 1e-4f)
     }
+
+    @Test
+    fun planarMirrorPrimsRemainVisibleWhileNonMirrorProbesStayHidden() {
+        val mirrorPrim = prim(
+            localId = 3001L,
+            pos = Vec3(128f, 130f, 25f),
+            scale = Vec3(0.05f, 2f, 2f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0f, isBox = true, isMirror = true),
+        )
+        val roomProbe = prim(
+            localId = 3002L,
+            pos = Vec3(128f, 128f, 25f),
+            scale = Vec3(12f, 12f, 6f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.1f, isBox = true, isMirror = false),
+        )
+        val scene = SceneStore().apply {
+            putForTest(mirrorPrim)
+            putForTest(roomProbe)
+        }
+        val defaultFilter = RenderDebugFilter()
+        val indexedIds = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = 128f,
+            camY = 128f,
+            camZ = 25f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            filter = defaultFilter,
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+        ).candidates.map { it.obj.localId }.toSet()
+
+        assertTrue("Planar mirror prim must remain visible in normal mode", mirrorPrim.localId in indexedIds)
+        assertFalse("Non-mirror reflection probe must stay hidden in normal mode", roomProbe.localId in indexedIds)
+
+        val scannedIds = SharedSceneCuller.collectCandidates(
+            all = scene.snapshot(),
+            scene = scene,
+            camX = 128f,
+            camY = 128f,
+            camZ = 25f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            filter = defaultFilter,
+            selfLocalId = null,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+        ).candidates.map { it.obj.localId }.toSet()
+
+        assertTrue("Planar mirror prim must remain visible in list-scan mode", mirrorPrim.localId in scannedIds)
+        assertFalse("Non-mirror reflection probe must stay hidden in list-scan mode", roomProbe.localId in scannedIds)
+    }
+
+    @Test
+    fun mirrorBindingLogicGuardsMissingParametersAndUnbindsSafely() {
+        val floats = mutableMapOf<String, Float>()
+        val matrices = mutableMapOf<String, FloatArray>()
+        val textures = mutableMapOf<String, String>()
+        val identity = FloatArray(16).apply {
+            this[0] = 1f
+            this[5] = 1f
+            this[10] = 1f
+            this[15] = 1f
+        }
+
+        // Fallback material without mirror parameters -> zero writes, no crash.
+        MirrorBindingLogic.applyMirrorParams(
+            mirrorTexture = "mirrorTex",
+            fallbackTexture = "white",
+            mirrorMatrix = identity,
+            strength = 1f,
+            hasParameter = { false },
+            setFloat = { k, v -> floats[k] = v },
+            setMat4 = { k, v -> matrices[k] = v },
+            setTexture = { k, v -> textures[k] = v },
+        )
+        assertTrue(floats.isEmpty())
+        assertTrue(matrices.isEmpty())
+        assertTrue(textures.isEmpty())
+
+        // Full mirror material -> binds texture + matrix + uUseMirrorMap = 1f.
+        MirrorBindingLogic.applyMirrorParams(
+            mirrorTexture = "mirrorTex",
+            fallbackTexture = "white",
+            mirrorMatrix = identity,
+            strength = 0.9f,
+            hasParameter = { true },
+            setFloat = { k, v -> floats[k] = v },
+            setMat4 = { k, v -> matrices[k] = v },
+            setTexture = { k, v -> textures[k] = v },
+        )
+        assertEquals(1f, floats[MirrorBindingLogic.PARAM_USE_MIRROR_MAP]!!, 1e-5f)
+        assertEquals(0.9f, floats[MirrorBindingLogic.PARAM_MIRROR_STRENGTH]!!, 1e-5f)
+        assertEquals("mirrorTex", textures[MirrorBindingLogic.PARAM_MIRROR_MAP])
+        assertTrue(MirrorBindingLogic.PARAM_MIRROR_MATRIX in matrices)
+
+        // Unbind before render -> resets uUseMirrorMap = 0f and binds white placeholder.
+        floats.clear()
+        matrices.clear()
+        textures.clear()
+        MirrorBindingLogic.applyMirrorParams(
+            mirrorTexture = null,
+            fallbackTexture = "white",
+            mirrorMatrix = null,
+            strength = 1f,
+            hasParameter = { true },
+            setFloat = { k, v -> floats[k] = v },
+            setMat4 = { k, v -> matrices[k] = v },
+            setTexture = { k, v -> textures[k] = v },
+        )
+        assertEquals(0f, floats[MirrorBindingLogic.PARAM_USE_MIRROR_MAP]!!, 1e-5f)
+        assertEquals("white", textures[MirrorBindingLogic.PARAM_MIRROR_MAP])
+        assertTrue(matrices.isEmpty())
+    }
 }

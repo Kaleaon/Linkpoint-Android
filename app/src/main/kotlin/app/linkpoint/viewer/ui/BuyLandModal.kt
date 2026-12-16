@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,10 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -73,6 +69,9 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
@@ -287,34 +286,10 @@ fun EstateCovenantViewer(
             }
 
             is CovenantLoadState.Failed -> {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.errorContainer.copy(alpha = 0.35f),
-                    border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(errorTestTag),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.ErrorOutline,
-                                contentDescription = null,
-                                tint = cs.error,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.commerce_buy_land_covenant_error, state.message),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.error,
-                            )
-                        }
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.commerce_buy_land_covenant_error, state.message),
+                    modifier = Modifier.testTag(errorTestTag),
+                    bottomAction = {
                         ThemedButton(
                             onClick = onRetry,
                             enabled = retryEnabled,
@@ -329,8 +304,8 @@ fun EstateCovenantViewer(
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.commerce_buy_land_covenant_retry))
                         }
-                    }
-                }
+                    },
+                )
             }
 
             is CovenantLoadState.Loaded -> {
@@ -509,58 +484,29 @@ fun BuyLandModal(
                                 text = stringResource(R.string.commerce_buy_land_no_eligible_groups),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.error,
-                                modifier = Modifier.testTag("buy_land_no_eligible_groups"),
+                                modifier = Modifier
+                                    .linkpointPoliteStatus()
+                                    .testTag("buy_land_no_eligible_groups"),
                             )
                         } else {
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                val chosenLabel = selectedGroup?.name
-                                    ?: stringResource(R.string.commerce_buy_land_select_group)
-                                Surface(
-                                    shape = MaterialTheme.shapes.small,
-                                    color = cs.surfaceContainerLow,
-                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .clickable(role = Role.Button) { groupMenuOpen = true }
-                                        .testTag("buy_land_group_selector"),
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = chosenLabel,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Filled.ArrowDropDown,
-                                            contentDescription = null,
-                                            tint = cs.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                                DropdownMenu(
-                                    expanded = groupMenuOpen,
-                                    onDismissRequest = { groupMenuOpen = false },
-                                ) {
-                                    for (group in eligibleGroups) {
-                                        DropdownMenuItem(
-                                            text = { Text(group.name) },
-                                            onClick = {
-                                                selectedGroupId = group.id
-                                                groupMenuOpen = false
-                                                submissionError = null
-                                            },
-                                        )
-                                    }
+                            val chosenLabel = selectedGroup?.name
+                                ?: stringResource(R.string.commerce_buy_land_select_group)
+                            ThemedDropdownSelector(
+                                label = stringResource(R.string.world_build_studio_perms_group),
+                                selectedValue = chosenLabel,
+                                expanded = groupMenuOpen,
+                                onExpandedChange = { groupMenuOpen = it },
+                                modifier = Modifier.testTag("buy_land_group_selector"),
+                            ) {
+                                for (group in eligibleGroups) {
+                                    DropdownMenuItem(
+                                        text = { Text(group.name) },
+                                        onClick = {
+                                            selectedGroupId = group.id
+                                            groupMenuOpen = false
+                                            submissionError = null
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -643,7 +589,9 @@ fun BuyLandModal(
                                     text = stringResource(R.string.commerce_buy_land_shortfall, shortfall),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.error,
-                                    modifier = Modifier.testTag("buy_land_shortfall_error"),
+                                    modifier = Modifier
+                                        .linkpointPoliteStatus()
+                                        .testTag("buy_land_shortfall_error"),
                                 )
                             }
 
@@ -652,6 +600,9 @@ fun BuyLandModal(
                                     text = stringResource(R.string.commerce_buy_land_balance_unavailable),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.error,
+                                    modifier = Modifier
+                                        .linkpointPoliteStatus()
+                                        .testTag("buy_land_balance_unavailable"),
                                 )
                             }
                         }
@@ -730,44 +681,19 @@ fun BuyLandModal(
                 }
 
                 submissionError?.let { errorMessage ->
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.errorContainer.copy(alpha = 0.35f),
-                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .linkpointPoliteStatus()
-                            .testTag("buy_land_submission_error"),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.ErrorOutline,
-                                contentDescription = null,
-                                tint = cs.error,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = errorMessage,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.error,
-                            )
-                        }
-                    }
+                    ThemedInlineStatusBanner(
+                        message = errorMessage,
+                        modifier = Modifier.testTag("buy_land_submission_error"),
+                    )
                 }
 
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
 
                 // 4. Bottom action bar: Cancel + Confirm Purchase
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = 10.dp,
+                    verticalSpacing = 8.dp,
                 ) {
                     ThemedButton(
                         onClick = onDismiss,
@@ -819,14 +745,11 @@ fun BuyLandModal(
                         },
                         enabled = canConfirm,
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("buy_land_confirm_btn"),
                     ) {
                         Text(
                             text = stringResource(R.string.commerce_buy_land_confirm_price, formattedPrice),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

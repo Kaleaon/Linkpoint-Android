@@ -1121,6 +1121,12 @@ data class InventoryState(
     fun effectiveAssetType(item: InventoryItem): Int = effectiveAssetTypeForResolved(resolveItem(item))
 
     /**
+     * True when [item] (or its resolved `AT_LINK` target / unloaded link `invType` fallback)
+     * is an attachable object (`6`) or mesh (`49`).
+     */
+    fun isAttachableItem(item: InventoryItem): Boolean = isAttachableAssetType(effectiveAssetType(item))
+
+    /**
      * Determine the effective asset type from an already-resolved [InventoryItem] (the result of
      * [resolveItem]), avoiding redundant link resolution in hot filtering loops.
      */
@@ -1690,6 +1696,9 @@ data class InventoryState(
         )
 
     companion object {
+        /** True when [assetType] is an attachable object (`6`) or mesh (`49`). */
+        fun isAttachableAssetType(assetType: Int): Boolean = assetType == 6 || assetType == 49
+
         private val CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR: Comparator<InventoryFolder> =
             Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
 
@@ -2494,6 +2503,8 @@ object TeleportMessages {
     const val CODE_INVALID_TELEPORT = "invalid_tport"
     const val CODE_LANDMARK_NOT_FOUND = "landmark_not_found"
     const val CODE_REGION_FULL = "region_full"
+    const val CODE_PARCEL_FULL = "parcel_full"
+    const val CODE_REGION_RESTARTING = "region_restarting"
     const val CODE_ACCESS_DENIED = "access_denied"
     const val CODE_MATURITY_RESTRICTED = "maturity_restricted"
     const val CODE_PAYMENT_INFO_REQUIRED = "payment_info_required"
@@ -2503,6 +2514,7 @@ object TeleportMessages {
     const val CODE_COULDNT_START = "couldnt_start_teleport"
     const val CODE_TOO_MANY_REQUESTS = "too_many_requests"
     const val CODE_NO_HOME = "no_home"
+    const val CODE_CANNOT_TELEPORT_SITTING = "cannot_teleport_while_sitting"
 
     data class ClassifiedFailure(
         val message: String,
@@ -2514,21 +2526,30 @@ object TeleportMessages {
         "destination region is full",
         "region is full",
         "target region is full",
+        "parcel is full",
         "could not find teleport destination",
         "unable to locate teleport destination",
         "destination is offline",
         "region is offline",
         "region is currently offline",
         "region is restarting",
+        "destination is restarting",
+        "region is shutting down",
         "teleport refused",
         "you are banned",
         "not allowed to enter",
+        "not allowed to teleport",
+        "do not have access",
+        "don't have access",
+        "no access to",
         "access to this region",
         "access to the parcel",
         "maturity rating",
+        "age verification",
         "payment info",
         "too many teleports",
         "cannot teleport",
+        "cannot teleport while sitting",
         "teleport cancelled",
         "teleport canceled",
     )
@@ -2550,6 +2571,9 @@ object TeleportMessages {
             "no_destination",
             "region_offline",
             "region_down",
+            "region_not_found",
+            "destination_not_found",
+            "no_region",
             "teleportnohost",
             -> ClassifiedFailure(
                 message = "Unable to locate teleport destination. The region may be offline or no longer exists.",
@@ -2569,6 +2593,8 @@ object TeleportMessages {
             "could_not_find_landmark",
             "no_landmark",
             "landmark_not_found",
+            "invalid_landmark",
+            "bad_landmark",
             -> ClassifiedFailure(
                 message = "The landmark destination could not be found.",
                 reasonCode = CODE_LANDMARK_NOT_FOUND,
@@ -2583,11 +2609,41 @@ object TeleportMessages {
                 expectedUserError = true,
             )
 
+            "parcel_full",
+            "parcel_at_capacity",
+            -> ClassifiedFailure(
+                message = "The destination parcel is full.",
+                reasonCode = CODE_PARCEL_FULL,
+                expectedUserError = true,
+            )
+
+            "region_restarting",
+            "region_shutting_down",
+            "sim_restarting",
+            "restarting",
+            -> ClassifiedFailure(
+                message = "The destination region is restarting. Please try again in a few minutes.",
+                reasonCode = CODE_REGION_RESTARTING,
+                expectedUserError = true,
+            )
+
+            "noaccess_tport",
+            "no_access_tport",
+            "noaccess_teleport",
             "no_access",
             "banned",
+            "estate_banned",
+            "parcel_banned",
             "blocked",
             "telehub_blocked",
             "access_denied",
+            "access_list",
+            "not_on_access_list",
+            "parcel_access_denied",
+            "region_access_denied",
+            "estate_access_denied",
+            "god_only",
+            "linden_only",
             -> ClassifiedFailure(
                 message = "Access to the teleport destination is restricted.",
                 reasonCode = CODE_ACCESS_DENIED,
@@ -2598,6 +2654,11 @@ object TeleportMessages {
             "too_young",
             "age_restricted",
             "maturity_restricted",
+            "adult_only",
+            "moderate_only",
+            "age_verified_required",
+            "maturity_mismatch",
+            "account_maturity",
             -> ClassifiedFailure(
                 message = "Your account maturity settings do not allow access to this destination.",
                 reasonCode = CODE_MATURITY_RESTRICTED,
@@ -2605,6 +2666,10 @@ object TeleportMessages {
             )
 
             "payment_info_required",
+            "no_payment_info",
+            "payment_required",
+            "payment_info_on_file_required",
+            "piof_required",
             -> ClassifiedFailure(
                 message = "The destination requires payment information on file.",
                 reasonCode = CODE_PAYMENT_INFO_REQUIRED,
@@ -2612,7 +2677,10 @@ object TeleportMessages {
             )
 
             "busy",
+            "busy_tport",
             "in_progress",
+            "teleport_in_progress",
+            "already_teleporting",
             -> ClassifiedFailure(
                 message = "Another teleport is already in progress.",
                 reasonCode = CODE_IN_PROGRESS,
@@ -2621,6 +2689,10 @@ object TeleportMessages {
 
             "cancelled",
             "canceled",
+            "teleport_cancelled",
+            "teleport_canceled",
+            "user_cancelled",
+            "user_canceled",
             -> ClassifiedFailure(
                 message = "Teleport was cancelled.",
                 reasonCode = CODE_CANCELLED,
@@ -2639,6 +2711,9 @@ object TeleportMessages {
             "couldnt_start_teleport",
             "could_not_start_teleport",
             "failed_to_start_teleport",
+            "cant_tport_initiate",
+            "cannot_start_teleport",
+            "no_tport",
             -> ClassifiedFailure(
                 message = "Unable to start teleport. Please try again in a moment.",
                 reasonCode = CODE_COULDNT_START,
@@ -2648,6 +2723,10 @@ object TeleportMessages {
             "too_many_requests",
             "teleport_throttled",
             "rate_limited",
+            "toofast_tport",
+            "too_fast_tport",
+            "throttle_tport",
+            "too_many_teleports",
             -> ClassifiedFailure(
                 message = "Too many teleport requests. Please wait a moment and try again.",
                 reasonCode = CODE_TOO_MANY_REQUESTS,
@@ -2656,9 +2735,19 @@ object TeleportMessages {
 
             "no_home",
             "home_not_set",
+            "no_home_location",
             -> ClassifiedFailure(
                 message = "You do not have a home location set.",
                 reasonCode = CODE_NO_HOME,
+                expectedUserError = true,
+            )
+
+            "sitting",
+            "cannot_teleport_while_sitting",
+            "avatar_sitting",
+            -> ClassifiedFailure(
+                message = "You cannot teleport while sitting. Stand up and try again.",
+                reasonCode = CODE_CANNOT_TELEPORT_SITTING,
                 expectedUserError = true,
             )
 
@@ -4483,9 +4572,13 @@ data class TaskInventoryItem(
     val flags: Long = 0L,
     val ownerMask: Long = 0L,
     val nextOwnerMask: Long = 0L,
+    val ownerId: UUID? = null,
 ) {
     val isScript: Boolean get() = assetType == 10
     val isNotecard: Boolean get() = assetType == 7
+
+    /** True when the owner permission mask grants modify (`PERM_MODIFY = 0x4000L`). */
+    val canModify: Boolean get() = (ownerMask and InventoryPermissions.PERM_MODIFY) != 0L
     val typeLabel: String get() =
         when (assetType) {
             0 -> "Texture"
@@ -4598,6 +4691,7 @@ object TaskInventoryParser {
         var flags = 0L
         var ownerMask = 0L
         var nextMask = 0L
+        var ownerId: UUID? = null
 
         fun flush() {
             val id = itemId ?: return
@@ -4612,6 +4706,7 @@ object TaskInventoryParser {
                 flags = flags,
                 ownerMask = ownerMask,
                 nextOwnerMask = nextMask,
+                ownerId = ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
             )
             itemId = null
             parentId = UUID(0, 0)
@@ -4623,6 +4718,7 @@ object TaskInventoryParser {
             flags = 0L
             ownerMask = 0L
             nextMask = 0L
+            ownerId = null
         }
 
         for (raw in rawText.lineSequence()) {
@@ -4668,6 +4764,7 @@ object TaskInventoryParser {
                         "flags" -> flags = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_mask" -> ownerMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "next_owner_mask", "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
+                        "owner_id" -> ownerId = runCatching { UUID.fromString(value) }.getOrNull()
                     }
                 }
             }

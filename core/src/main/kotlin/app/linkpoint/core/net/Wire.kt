@@ -65,6 +65,9 @@ object Msg {
     val AvatarSitResponse = high(21)
     val ParcelProperties = high(23)
     val SoundTrigger = high(29)
+
+    /** ObjectAnimation: High 30, Trusted, Unencoded (message_template.msg). Active animation UUIDs and sequence IDs for an Animesh object. */
+    val ObjectAnimation = high(30)
     val ObjectAdd = medium(1)
     val MultipleObjectUpdate = medium(2)
     val RequestMultipleObjects = medium(3)
@@ -270,6 +273,9 @@ object Msg {
     val MuteListRequest = low(262)
     val UpdateMuteListEntry = low(263)
     val RemoveMuteListEntry = low(264)
+
+    /** CopyInventoryFromNotecard: Low 265, NotTrusted, Zerocoded (message_template.msg). Copies embedded item(s) from a notecard into inventory. */
+    val CopyInventoryFromNotecard = low(265)
     val UpdateInventoryItem = low(266)
     val UpdateCreateInventoryItem = low(267)
     val MoveInventoryItem = low(268)
