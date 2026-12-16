@@ -140,6 +140,7 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -1398,6 +1399,7 @@ fun AccessibleModalOverlayHost(
             decorFitsSystemWindows = false,
         ),
     ) {
+        SyncDialogWindowSystemBars()
         NonModalPanelFocusEffect(
             panelFocusRequester = headerFocusRequester,
             restoreFocusRequester = restoreFocusRequester,
@@ -1908,9 +1910,10 @@ fun ThemedFlowActionRow(
 
 /**
  * Shared theme-aware inline status banner applying [Modifier.linkpointPoliteStatus]
- * (`LiveRegionMode.Polite`) per WCAG 2.2 SC 4.1.3 (Techniques ARIA19 & ARIA22), with optional
- * [trailingAction] (for inline refresh buttons) and [bottomAction] (for full-width retry buttons)
- * slots.
+ * (`LiveRegionMode.Polite`, default) or [Modifier.linkpointAssertiveAlert]
+ * (`LiveRegionMode.Assertive`) per WCAG 2.2 SC 4.1.3 (Techniques ARIA19 & ARIA22), with optional
+ * [trailingAction] (for inline refresh buttons) and [bottomAction] (for full-width retry or
+ * override buttons) slots.
  */
 @Composable
 fun ThemedInlineStatusBanner(
@@ -1919,6 +1922,7 @@ fun ThemedInlineStatusBanner(
     tone: StatusBadgeTone = StatusBadgeTone.ERROR,
     icon: ImageVector? = Icons.Filled.ErrorOutline,
     textStyle: TextStyle = MaterialTheme.typography.bodySmall,
+    liveRegionMode: LiveRegionMode = LiveRegionMode.Polite,
     trailingAction: (@Composable () -> Unit)? = null,
     bottomAction: (@Composable () -> Unit)? = null,
 ) {
@@ -1962,6 +1966,10 @@ fun ThemedInlineStatusBanner(
         else -> contentColor
     }
     val verticalPad = if (trailingAction != null && bottomAction == null) 6.dp else 10.dp
+    val liveRegionModifier = when (liveRegionMode) {
+        LiveRegionMode.Assertive -> Modifier.linkpointAssertiveAlert(mergeDescendants = true)
+        else -> Modifier.linkpointPoliteStatus(mergeDescendants = true)
+    }
 
     Surface(
         shape = look.tileShape,
@@ -1969,7 +1977,7 @@ fun ThemedInlineStatusBanner(
         border = BorderStroke(look.controlBorderWidth, borderColor),
         modifier = modifier
             .fillMaxWidth()
-            .linkpointPoliteStatus(),
+            .then(liveRegionModifier),
     ) {
         Column(
             modifier = Modifier
@@ -2840,7 +2848,6 @@ fun ThemedUndoRedoHeaderActions(
     modifier: Modifier = Modifier,
 ) {
     val performHaptic = rememberHapticPerformer()
-    val performUiAudio = rememberUiAudioPerformer()
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -2848,7 +2855,6 @@ fun ThemedUndoRedoHeaderActions(
         ThemedIconButton(
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
                 onUndo()
             },
             enabled = canUndo,
@@ -2867,7 +2873,6 @@ fun ThemedUndoRedoHeaderActions(
         ThemedIconButton(
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
                 onRedo()
             },
             enabled = canRedo,
