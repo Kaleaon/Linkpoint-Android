@@ -955,6 +955,9 @@ internal fun PanelChromeHeader(
     onToggleExpanded: (() -> Unit)? = null,
     collapseToggleTestTag: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
+    topStripHeightOverride: Dp? = null,
+    topStripTestTag: String? = null,
+    leadingHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val performUiAudio = rememberUiAudioPerformer()
     val isCollapsible = collapsible && onToggleExpanded != null
@@ -998,8 +1001,15 @@ internal fun PanelChromeHeader(
     } else {
         Modifier
     }
-    if (style.topStripHeight > 0.dp) {
-        Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(accentColor))
+    val effectiveTopStripHeight = topStripHeightOverride ?: style.topStripHeight
+    if (effectiveTopStripHeight > 0.dp) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(effectiveTopStripHeight)
+                .background(accentColor)
+                .then(if (topStripTestTag != null) Modifier.testTag(topStripTestTag) else Modifier),
+        )
     }
     val headerBgModifier = when {
         style.useMacAquaPinstripeHeader -> Modifier.macAquaPinstripe()
@@ -1019,10 +1029,14 @@ internal fun PanelChromeHeader(
             Arrangement.Start
         },
     ) {
-        PanelLeadingDecoration(
-            badge = style.leadingBadge,
-            accentColor = accentColor,
-        )
+        if (leadingHeaderContent != null) {
+            leadingHeaderContent()
+        } else {
+            PanelLeadingDecoration(
+                badge = style.leadingBadge,
+                accentColor = accentColor,
+            )
+        }
         val showSubtitleInHeader = !subtitle.isNullOrBlank() && (
             style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER ||
                 (isCollapsible && !showDividerAndBelowSubtitle && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER)

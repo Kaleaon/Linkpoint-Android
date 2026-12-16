@@ -86,6 +86,9 @@
     <string name="commerce_inventory_shopping_too_notecard_title">Заголовок заметки</string>
     <string name="commerce_inventory_shopping_too_retry">Повторить</string>
     <string name="commerce_inventory_shopping_too_saving">Сохранение…</string>
+    <string name="commerce_ledger_amount">Сумма</string>
+    <string name="commerce_ledger_projected_balance">Ожидаемый баланс</string>
+    <string name="commerce_ledger_projected_balance_on_sale">Ожидаемый баланс после продажи</string>
     <string name="commerce_linden_payment_biometric_cancelled">Биометрическое подтверждение отменено. Платёж не отправлен.</string>
     <string name="commerce_linden_payment_biometric_failed">Ошибка биометрического подтверждения: %1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">Перед отправкой L$ %1$d потребуется подтверждение биометрией или учётными данными устройства.</string>

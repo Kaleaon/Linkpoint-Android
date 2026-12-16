@@ -86,6 +86,9 @@
     <string name="commerce_inventory_shopping_too_notecard_title">Título de la nota</string>
     <string name="commerce_inventory_shopping_too_retry">Reintentar</string>
     <string name="commerce_inventory_shopping_too_saving">Salvando…</string>
+    <string name="commerce_ledger_amount">Importe</string>
+    <string name="commerce_ledger_projected_balance">Saldo proyectado</string>
+    <string name="commerce_ledger_projected_balance_on_sale">Saldo proyectado tras la venta</string>
     <string name="commerce_linden_payment_biometric_cancelled">Confirmación biométrica cancelada. No se envió el pago.</string>
     <string name="commerce_linden_payment_biometric_failed">Error en la confirmación biométrica: %1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">Se solicitará confirmación biométrica o credencial del dispositivo antes de enviar L$ %1$d.</string>

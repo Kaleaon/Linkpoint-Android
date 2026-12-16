@@ -86,6 +86,9 @@
     <string name="commerce_inventory_shopping_too_notecard_title">ノートカードのタイトル</string>
     <string name="commerce_inventory_shopping_too_retry">再試行</string>
     <string name="commerce_inventory_shopping_too_saving">保存…</string>
+    <string name="commerce_ledger_amount">金額</string>
+    <string name="commerce_ledger_projected_balance">取引後の予想残高</string>
+    <string name="commerce_ledger_projected_balance_on_sale">売却後の予想残高</string>
     <string name="commerce_linden_payment_biometric_cancelled">生体認証による確認がキャンセルされました。支払いは送信されませんでした。</string>
     <string name="commerce_linden_payment_biometric_failed">生体認証による確認に失敗しました: %1$s</string>
     <string name="commerce_linden_payment_biometric_required_notice">L$ %1$d を送金する前に生体認証または端末認証の確認が求められます。</string>

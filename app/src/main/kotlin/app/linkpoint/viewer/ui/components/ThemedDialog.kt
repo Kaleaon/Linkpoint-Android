@@ -307,6 +307,9 @@ fun ThemedDialog(
     headerFocusRequester: FocusRequester = remember { FocusRequester() },
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
+    topAccentBarHeight: Dp? = null,
+    topAccentBarTestTag: String? = null,
+    leadingHeaderContent: (@Composable () -> Unit)? = null,
     dismissButton: (@Composable RowScope.() -> Unit)? = null,
     confirmButton: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -369,8 +372,8 @@ fun ThemedDialog(
             val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
             val baseModifier = modifier
                 .then(if (!properties.decorFitsSystemWindows) Modifier.safeAreaChromePadding() else Modifier)
-                .fillMaxWidth(widthFraction)
                 .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
+                .fillMaxWidth(widthFraction)
                 .then(
                     when {
                         fillMaxHeight -> Modifier.fillMaxHeight()
@@ -414,6 +417,9 @@ fun ThemedDialog(
                         playCloseSound = !playTransitionSound,
                         showDividerAndBelowSubtitle = true,
                         headerActions = headerActions,
+                        topStripHeightOverride = topAccentBarHeight,
+                        topStripTestTag = topAccentBarTestTag,
+                        leadingHeaderContent = leadingHeaderContent,
                     )
 
                     Column(
