@@ -166,8 +166,7 @@ class PlacesAndMapSearchTest {
         assertFalse(mapSrc.contains("CircularProgressIndicator"))
 
         assertTrue(placesSrc.contains(".worldTextInputFocus(host.worldInput)"))
-        assertTrue(placesSrc.contains("role = Role.Switch"))
-        assertTrue(placesSrc.contains("onCheckedChange = null"))
+        assertTrue(placesSrc.contains("ThemedSwitchRow("))
         assertFalse(placesSrc.contains("CircularProgressIndicator"))
 
         assertTrue(rootSrc.contains("FavoritesBar(host = host)"))
