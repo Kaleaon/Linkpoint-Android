@@ -168,7 +168,8 @@ class GridWebViewStorageManagerTest {
         fallbackManager.onGridSwitched(Grid.OSGRID.key)
         assertEquals(1, fallbackBackend.defaultProfileClearCount)
 
-        // Clearing current grid, all grids, and deleting a grid all purge default storage cleanly.
+        // Clearing current grid and all grids purge default storage cleanly; deleting an inactive
+        // grid leaves the active fallback session intact while deleting the active grid purges it.
         fallbackManager.clearGridStorage(Grid.OSGRID.key)
         assertEquals(2, fallbackBackend.defaultProfileClearCount)
 
@@ -176,6 +177,9 @@ class GridWebViewStorageManagerTest {
         assertEquals(3, fallbackBackend.defaultProfileClearCount)
 
         fallbackManager.deleteGridStorage("custom_grid")
+        assertEquals(3, fallbackBackend.defaultProfileClearCount)
+
+        fallbackManager.deleteGridStorage(Grid.OSGRID.key)
         assertEquals(4, fallbackBackend.defaultProfileClearCount)
     }
 
@@ -278,6 +282,34 @@ class GridWebViewStorageManagerTest {
         assertEquals(2, backend.defaultProfileClearCount)
 
         manager.clearGridStorage("mock")
+        assertEquals(3, backend.defaultProfileClearCount)
+    }
+
+    @Test
+    fun deleteGridStorageInFallbackModeSkipsInactiveGridAndClearsActiveGrid() {
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = false)
+        val manager = GridWebViewStorageManager(
+            initialGridKey = Grid.AGNI.key,
+            backend = backend,
+            mainThreadExecutor = { it.run() },
+        )
+
+        // Inactive grid must not wipe the active grid's shared default WebView storage.
+        manager.deleteGridStorage("custom_grid")
+        assertEquals(0, backend.defaultProfileClearCount)
+
+        // Active grid clears default WebView storage.
+        manager.deleteGridStorage(Grid.AGNI.key)
+        assertEquals(1, backend.defaultProfileClearCount)
+
+        // After switching to local, inactive agni is skipped while legacy alias "mock" (sanitized to "local") clears.
+        manager.onGridSwitched(Grid.LOCAL.key)
+        assertEquals(2, backend.defaultProfileClearCount)
+
+        manager.deleteGridStorage(Grid.AGNI.key)
+        assertEquals(2, backend.defaultProfileClearCount)
+
+        manager.deleteGridStorage("mock")
         assertEquals(3, backend.defaultProfileClearCount)
     }
 }
