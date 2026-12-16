@@ -117,9 +117,6 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
      `tools/ci/verify_apk_native_alignment.py`, then
      packages and verifies `sha256sum -c` for:
      - `Linkpoint-<versionName>.apk` + `.sha256`
-     - `Linkpoint-<versionName>-mapping.zip` + `.sha256` (the R8 `mapping.txt`
-       compressed with `zip -9 -j`, with `SourceFile` and `LineNumberTable`
-       retained for `retrace`)
      - `Linkpoint-<versionName>-native-symbols.zip` + `.sha256` (extracted via
        `ndk.debugSymbolLevel = "FULL"` whenever unstripped native `.so`
        libraries are present; skipped cleanly when all bundled `.so` libraries
@@ -130,13 +127,14 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
    - Runs in an isolated workspace **without** checking out repository code
      or build scripts.
    - Downloads the build artifact and re-verifies `sha256sum -c` for the APK
-     and every symbol archive.
-   - Generates SLSA build provenance attestations for the APK and symbol
-     archives with `actions/attest-build-provenance@v4`.
+     and any attached native symbol archive.
+   - Generates SLSA build provenance attestations for the APK and any attached
+     native symbol archive with `actions/attest-build-provenance@v4`.
    - Creates a GitHub Release tagged `v2.0.0.<run number>` (marked *latest*)
-     via `gh release create` with the APK, symbol archives, and
-     their `.sha256` files attached and their SHA-256 digests in the release
-     notes. Auto-generated notes list the commits and PRs in the release.
+     via `gh release create` with the APK, any attached native symbol archive,
+     and their `.sha256` files attached and their SHA-256 digests in the
+     release notes. Auto-generated notes list the commits and PRs in the
+     release.
 
 The newest build is always at:
 <https://github.com/Kaleaon/Linkpoint-Android/releases/latest>
@@ -152,9 +150,7 @@ provenance attestations:
 
 ```sh
 sha256sum -c Linkpoint-<versionName>.apk.sha256
-sha256sum -c Linkpoint-<versionName>-mapping.zip.sha256
 gh attestation verify Linkpoint-<versionName>.apk --repo Kaleaon/Linkpoint-Android
-gh attestation verify Linkpoint-<versionName>-mapping.zip --repo Kaleaon/Linkpoint-Android
 ```
 
 If `Linkpoint-<versionName>-native-symbols.zip` is attached to the release,
@@ -169,36 +165,26 @@ gh attestation verify Linkpoint-<versionName>-native-symbols.zip --repo Kaleaon/
 
 Crash reports captured by `AutoBugReporter` (serialized via `BugReport` in
 `core/src/main/kotlin/app/linkpoint/core/diagnostics/BugReportModels.kt`)
-include `appVersion`, `abi`, `exceptionClass`, and `stackTrace`. Because release
-APKs are minified by R8, decode managed Kotlin/Java stack traces with the
-matching release's mapping archive:
+include `appVersion`, `abi`, `exceptionClass`, and `stackTrace`. Release APKs
+are built unminified (`isMinifyEnabled = false`, `isShrinkResources = false`),
+so managed Kotlin and Java stack traces in `BugReport.exceptionClass` and
+`BugReport.stackTrace` are already readable and do not require deobfuscation.
 
-1. Match `BugReport.appVersion` (for example `2.0.1`) to the corresponding
-   GitHub Release and download `Linkpoint-<versionName>-mapping.zip` and
-   `Linkpoint-<versionName>-mapping.zip.sha256`.
-2. Verify the archive digest and unpack `mapping.txt`:
-   ```sh
-   sha256sum -c Linkpoint-<versionName>-mapping.zip.sha256
-   unzip Linkpoint-<versionName>-mapping.zip -d symbols/
-   ```
-3. Save `BugReport.exceptionClass` and `BugReport.stackTrace` to a text file
-   (e.g. `stacktrace.txt`) and run Android SDK `retrace`:
-   ```sh
-   "$ANDROID_HOME/cmdline-tools/latest/bin/retrace" symbols/mapping.txt stacktrace.txt
-   ```
-4. For Android 11+ native exits (`BugReportSeverity.NATIVE_OR_ANR`), if the
-   release includes `Linkpoint-<versionName>-native-symbols.zip`, verify its
-   checksum, unpack it, and symbolize native frames for the report's
-   `BugReport.abi` (for example `arm64-v8a`) with `ndk-stack` or
-   `llvm-symbolizer`:
-   ```sh
-   sha256sum -c Linkpoint-<versionName>-native-symbols.zip.sha256
-   unzip Linkpoint-<versionName>-native-symbols.zip -d native-symbols/
-   ndk-stack -sym "native-symbols/<abi>" -dump native-crash.txt
-   ```
-   *(Note: third-party `.so` libraries shipped pre-stripped by upstream AARs do
-   not contain DWARF debug info, so `Linkpoint-<versionName>-native-symbols.zip`
-   is only emitted when unstripped native libraries are part of the build.)*
+For Android 11+ native exits (`BugReportSeverity.NATIVE_OR_ANR`), if the
+matching release (`BugReport.appVersion`, for example `2.0.1`) includes
+`Linkpoint-<versionName>-native-symbols.zip`, verify its checksum, unpack it,
+and symbolize native frames for the report's `BugReport.abi` (for example
+`arm64-v8a`) with `ndk-stack` or `llvm-symbolizer`:
+
+```sh
+sha256sum -c Linkpoint-<versionName>-native-symbols.zip.sha256
+unzip Linkpoint-<versionName>-native-symbols.zip -d native-symbols/
+ndk-stack -sym "native-symbols/<abi>" -dump native-crash.txt
+```
+
+*(Note: third-party `.so` libraries shipped pre-stripped by upstream AARs do
+not contain DWARF debug info, so `Linkpoint-<versionName>-native-symbols.zip`
+is only emitted when unstripped native libraries are part of the build.)*
 
 ## Installing and updating on Android
 
