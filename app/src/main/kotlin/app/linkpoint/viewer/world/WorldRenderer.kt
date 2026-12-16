@@ -620,6 +620,7 @@ class WorldRenderer(
         sharedPool = sharedPool,
         initialBudgetBytes = memoryBudgetProfile.gpuTextureBudgetBytes,
         textureDestroyer = textureDestroyer,
+        deviceTier = deviceTier,
     )
     private val textureFetcherRef = textureFetcher
     val lighting = Lighting()
@@ -6431,26 +6432,31 @@ class WorldRenderer(
                 legacyMat = legacyMat,
             )
             var baseColorSpace = initialBaseColorSpace
+            val isMediaBaseTexture = mediaId != null && effectiveId == mediaId
             var tex = effectiveId?.let { id ->
-                val res = gpuTextures.get(
-                    id = id,
-                    highPriority = prioritize,
-                    targetMaxDimension = targetDim,
-                    colorSpace = initialBaseColorSpace,
-                    allowCompactRgb565 = true,
-                )
-                if (res == null || res.isPreviewMip) {
-                    gpuTextures.enqueuePriority(
+                if (isMediaBaseTexture) {
+                    gpuTextures.getResidentMedia(id, colorSpace = initialBaseColorSpace)
+                } else {
+                    val res = gpuTextures.get(
                         id = id,
-                        priorityTier = prioTier,
-                        distanceSq = distMeters * distMeters,
-                        targetMaxDimension = targetDim,
                         highPriority = prioritize,
+                        targetMaxDimension = targetDim,
                         colorSpace = initialBaseColorSpace,
                         allowCompactRgb565 = true,
                     )
+                    if (res == null || res.isPreviewMip) {
+                        gpuTextures.enqueuePriority(
+                            id = id,
+                            priorityTier = prioTier,
+                            distanceSq = distMeters * distMeters,
+                            targetMaxDimension = targetDim,
+                            highPriority = prioritize,
+                            colorSpace = initialBaseColorSpace,
+                            allowCompactRgb565 = true,
+                        )
+                    }
+                    res
                 }
-                res
             }
             if (effectiveId != null && tex != null) {
                 val resolvedBaseColorSpace = baseColorSpaceForFace(
@@ -6467,23 +6473,27 @@ class WorldRenderer(
                 )
                 if (resolvedBaseColorSpace != initialBaseColorSpace) {
                     baseColorSpace = resolvedBaseColorSpace
-                    tex = gpuTextures.get(
-                        id = effectiveId,
-                        highPriority = prioritize,
-                        targetMaxDimension = targetDim,
-                        colorSpace = resolvedBaseColorSpace,
-                        allowCompactRgb565 = true,
-                    ).also { res ->
-                        if (res == null || res.isPreviewMip) {
-                            gpuTextures.enqueuePriority(
-                                id = effectiveId,
-                                priorityTier = prioTier,
-                                distanceSq = distMeters * distMeters,
-                                targetMaxDimension = targetDim,
-                                highPriority = prioritize,
-                                colorSpace = resolvedBaseColorSpace,
-                                allowCompactRgb565 = true,
-                            )
+                    tex = if (isMediaBaseTexture) {
+                        gpuTextures.getResidentMedia(effectiveId, colorSpace = resolvedBaseColorSpace)
+                    } else {
+                        gpuTextures.get(
+                            id = effectiveId,
+                            highPriority = prioritize,
+                            targetMaxDimension = targetDim,
+                            colorSpace = resolvedBaseColorSpace,
+                            allowCompactRgb565 = true,
+                        ).also { res ->
+                            if (res == null || res.isPreviewMip) {
+                                gpuTextures.enqueuePriority(
+                                    id = effectiveId,
+                                    priorityTier = prioTier,
+                                    distanceSq = distMeters * distMeters,
+                                    targetMaxDimension = targetDim,
+                                    highPriority = prioritize,
+                                    colorSpace = resolvedBaseColorSpace,
+                                    allowCompactRgb565 = true,
+                                )
+                            }
                         }
                     }
                 }
@@ -7916,6 +7926,7 @@ class WorldRenderer(
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
         deviceTier = nextTier
+        gpuTextures.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
         materials.updateDeviceTier(nextTier)
         terrain.updateDeviceTier(nextTier, textureFetcherRef.maxDimension)

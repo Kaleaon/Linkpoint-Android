@@ -66,6 +66,7 @@ import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
@@ -3159,6 +3160,7 @@ class ViewerSession(
         val obj = scene.findByFullId(fullId) ?: return
         val autoPlay = parcelMediaAutoPlayEnabled()
         val tentative = tentativeAutoPlay()
+        val maxMediaDim = RenderTierPolicy.forTier(deviceTier).maxMediaTextureDimension
         entries.forEachIndexed { faceIndex, entry ->
             val key = fullId to faceIndex
             if (entry == null) {
@@ -3167,8 +3169,22 @@ class ViewerSession(
             }
             val mediaTextureId = obj.mediaTextureIds.getOrNull(faceIndex) ?: return@forEachIndexed
             mediaImpls.compute(key) { _, previous ->
-                val base = previous ?: ObjectMediaPlayback.newImpl(fullId, faceIndex, mediaTextureId, entry)
-                ObjectMediaPlayback.onEntryArrived(base, entry, wasLoaded = previous != null, updateFromSelf = false, autoPlay, tentative)
+                val base = previous ?: ObjectMediaPlayback.newImpl(
+                    objectId = fullId,
+                    faceIndex = faceIndex,
+                    mediaTextureId = mediaTextureId,
+                    entry = entry,
+                    maxTextureDimension = maxMediaDim,
+                )
+                ObjectMediaPlayback.onEntryArrived(
+                    state = base,
+                    entry = entry,
+                    wasLoaded = previous != null,
+                    updateFromSelf = false,
+                    parcelMediaAutoPlayEnabled = autoPlay,
+                    tentativeAutoPlay = tentative,
+                    maxTextureDimension = maxMediaDim,
+                )
             }
         }
         pruneMediaImpls()
