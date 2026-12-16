@@ -149,6 +149,8 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.ParcelAudioBar
+import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
@@ -1126,6 +1128,7 @@ private fun Main(
                     }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val isWide = maxWidth >= 680.dp
+                    val shellHeight = maxHeight
                     val isConnected = state == ConnectionState.CONNECTED
                     val onOpenBalancePill: () -> Unit = {
                         if (isConnected) {
@@ -1173,7 +1176,23 @@ private fun Main(
                             dockedDestination = if (isSplitCockpitOpen) splitPaneTab.toDockedNavDestination() else null,
                         )
                     val shellBody: @Composable () -> Unit = {
-                        activeContent(destination, false) { zenMode = !zenMode }
+                        val imeVisible = rememberImeVisible()
+                        Column(Modifier.fillMaxSize()) {
+                            if (
+                                ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                                    imeVisible = imeVisible,
+                                    availableHeightDp = shellHeight,
+                                )
+                            ) {
+                                ParcelAudioBar(
+                                    host = host,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                activeContent(destination, false) { zenMode = !zenMode }
+                            }
+                        }
                     }
                     LinkpointNavChromeShell(
                         navChrome = layout.navChrome,
