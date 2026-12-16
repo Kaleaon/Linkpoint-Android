@@ -468,6 +468,8 @@ class ViewerSession(
 
     @Volatile private var lastRebindStartedAt: Long = 0L
     private val transportRecoveryCoordinator = TransportRecoveryCoordinator()
+    private val transportRecoveryJobLock = Any()
+    private var transportRecoveryJob: Job? = null
     private var teleportDeadlineJob: Job? = null
     private var teleportHandoffJob: Job? = null
     private var regionCrossingJob: Job? = null
@@ -3677,16 +3679,78 @@ class ViewerSession(
 
     /**
      * Submits a transport recovery request to the single-owner [TransportRecoveryCoordinator].
-     * Concurrent handover, watchdog, and manual triggers are serialized and coalesced so an
-     * active probe window never has its socket stamp reset by a second concurrent rebind.
+     * Concurrent handover, watchdog, and manual triggers are serialized and coalesced onto a
+     * session-owned coroutine worker so cancelling a caller (e.g. a debounced network handover
+     * or Doze-exit probe) never strands the session in [ConnectionState.RECONNECTING].
      */
     suspend fun requestTransportRecovery(trigger: TransportRecoveryTrigger) {
+        submitTransportRecovery(trigger = trigger, targetCircuit = null)
+    }
+
+    private suspend fun submitTransportRecovery(
+        trigger: TransportRecoveryTrigger,
+        targetCircuit: Circuit?,
+    ) {
         if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return
-        transportRecoveryCoordinator.requestRecovery(
-            trigger = trigger,
-            targetCircuit = null,
-            runCycle = ::executeTransportRecoveryCycle,
-        )
+        val workerJob = launchOrJoinTransportRecovery(trigger, targetCircuit)
+        workerJob.join()
+    }
+
+    private fun launchOrJoinTransportRecovery(
+        trigger: TransportRecoveryTrigger,
+        targetCircuit: Circuit?,
+    ): Job = synchronized(transportRecoveryJobLock) {
+        transportRecoveryCoordinator.enqueue(trigger, targetCircuit)
+        val existing = transportRecoveryJob
+        if (existing != null && existing.isActive) {
+            return@synchronized existing
+        }
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val selfJob = currentCoroutineContext()[Job]
+            try {
+                while (true) {
+                    transportRecoveryCoordinator.drainPending(::executeTransportRecoveryCycle)
+                    val done = synchronized(transportRecoveryJobLock) {
+                        if (
+                            transportRecoveryCoordinator.hasPending() &&
+                            (_state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING)
+                        ) {
+                            false
+                        } else {
+                            if (transportRecoveryJob === selfJob) {
+                                transportRecoveryJob = null
+                            }
+                            true
+                        }
+                    }
+                    if (done) break
+                }
+            } finally {
+                synchronized(transportRecoveryJobLock) {
+                    if (transportRecoveryJob === selfJob) {
+                        transportRecoveryJob = null
+                    }
+                }
+            }
+        }
+        transportRecoveryJob = job
+        val _ = job.start()
+        job
+    }
+
+    private fun isTransportRecoveryRunning(): Boolean = synchronized(transportRecoveryJobLock) {
+        transportRecoveryCoordinator.isActive ||
+            transportRecoveryCoordinator.hasPending() ||
+            transportRecoveryJob?.isActive == true
+    }
+
+    internal fun forceOrphanedReconnectingForTesting() {
+        val jobToCancel = synchronized(transportRecoveryJobLock) {
+            transportRecoveryJob.also { transportRecoveryJob = null }
+        }
+        jobToCancel?.cancel()
+        transportRecoveryCoordinator.reset()
+        _state.value = ConnectionState.RECONNECTING
     }
 
     private suspend fun executeTransportRecoveryCycle(
@@ -24115,6 +24179,10 @@ class ViewerSession(
         resetEventQueueAndTeleportState()
         currentCircuitCode = 0
         lastRebindStartedAt = 0L
+        val recoveryJobToCancel = synchronized(transportRecoveryJobLock) {
+            transportRecoveryJob.also { transportRecoveryJob = null }
+        }
+        recoveryJobToCancel?.cancel()
         transportRecoveryCoordinator.reset()
         // Capability URLs belong to the dead sim session; never let a later
         // login (or a still-running fetch) reuse them before fresh caps arrive.
@@ -25283,6 +25351,16 @@ class ViewerSession(
             val timedOutCircuit = withTimeoutOrNull(watchdogIntervalMs) {
                 circuitTimeoutSignal.receive()
             }
+            if (_state.value == ConnectionState.RECONNECTING && !isTransportRecoveryRunning()) {
+                val _ = errorRecoveryManager?.logTelemetry(
+                    "session",
+                    "ORPHANED_RECONNECTING_ESCALATED",
+                    "Session stuck in RECONNECTING without an active recovery worker; escalating to disconnect",
+                )
+                teardown(preserveVoiceIntent = true)
+                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+                return
+            }
             val c = circuit ?: continue
             val handshakeInProgress = movementDone?.isCompleted == false
             val pingTimedOut = (timedOutCircuit === c) || c.isTimedOut
@@ -25353,10 +25431,9 @@ class ViewerSession(
 
     private suspend fun recoverFromUnresponsiveCircuit(c: Circuit) {
         if (_state.value != ConnectionState.CONNECTED || circuit !== c) return
-        transportRecoveryCoordinator.requestRecovery(
+        submitTransportRecovery(
             trigger = TransportRecoveryTrigger.WATCHDOG,
             targetCircuit = c,
-            runCycle = ::executeTransportRecoveryCycle,
         )
     }
 
