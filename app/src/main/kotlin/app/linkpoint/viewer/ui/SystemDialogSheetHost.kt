@@ -74,9 +74,11 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
@@ -1079,7 +1081,7 @@ private fun ScriptPermissionSheetContent(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ExperiencePermissionSheetContent(
+internal fun ExperiencePermissionSheetContent(
     host: ViewerHost,
     prompt: ExperiencePermissionPrompt,
     queueSize: Int,
@@ -1136,10 +1138,10 @@ private fun ExperiencePermissionSheetContent(
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "experience_permission_reconnecting_banner")
         } else if (!inlineError.isNullOrBlank()) {
-            Text(
-                text = inlineError,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+            ThemedInlineStatusBanner(
+                message = inlineError,
+                tone = StatusBadgeTone.ERROR,
+                liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("experience_permission_error"),
             )
         }
