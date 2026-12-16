@@ -1171,9 +1171,28 @@ class WorldRenderer(
 
     @Volatile override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
 
-    /** One-shot callback invoked once after the first Filament frame finishes `renderer.endFrame()`. */
-    @Volatile internal var onFirstFrameRendered: (() -> Unit)? = null
-    private var firstFrameReported = false
+    /**
+     * One-shot callback invoked once after Filament's backend completes the first window frame
+     * (via [SwapChain.setFrameCompletedCallback] dispatched on [mainHandler]).
+     */
+    private val firstFrameGate = FirstFrameSignalGate()
+    internal var onFirstFrameRendered: (() -> Unit)?
+        get() = firstFrameGate.onFirstFrameRendered
+        set(value) {
+            firstFrameGate.onFirstFrameRendered = value
+        }
+    private var firstFrameCallbackSwapChain: SwapChain? = null
+    private val firstFrameCompletedRunnable: Runnable = Runnable {
+        if (destroyed) return@Runnable
+        clearFirstFrameCallback()
+        val _ = firstFrameGate.onBackendFrameCompleted()
+    }
+
+    private fun clearFirstFrameCallback() {
+        mainHandler.removeCallbacks(firstFrameCompletedRunnable)
+        firstFrameCallbackSwapChain?.setFrameCompletedCallback(null, null)
+        firstFrameCallbackSwapChain = null
+    }
 
     /**
      * Dynamic-sky IBL flag (design §6; Settings → Graphics, default on). Written from
@@ -1926,6 +1945,7 @@ class WorldRenderer(
         if (!destroyed && holder.surface.isValid) {
             lastBackgroundWarmupNanos = 0L
             framePacing.resetPresentedTimestamp()
+            clearFirstFrameCallback()
             // Use CONFIG_DEFAULT so Display P3 wide-color-gamut Activity windows are not clamped to
             // sRGB and unlit sRGB materials are never double-encoded when post-processing is off.
             swapChainCoordinator.onSurfaceCreated {
@@ -1989,6 +2009,7 @@ class WorldRenderer(
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (destroyed) return
         surfaceFrameRateApplier.reset()
+        clearFirstFrameCallback()
         swapChainCoordinator.onSurfaceDestroyed()
         lastBackgroundWarmupNanos = 0L
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = false, resetLoadState = true)
@@ -2051,6 +2072,11 @@ class WorldRenderer(
         }
         val workStartNs = System.nanoTime()
         if (renderer.beginFrame(sc, frameTimeNanos)) {
+            if (!firstFrameGate.hasCompleted && firstFrameCallbackSwapChain !== sc) {
+                clearFirstFrameCallback()
+                sc.setFrameCompletedCallback(mainHandler, firstFrameCompletedRunnable)
+                firstFrameCallbackSwapChain = sc
+            }
             framePacing.lastRenderedFrameNanos = frameTimeNanos
             val dt = if (lastFrame == 0L) 0.016f else ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
             lastFrame = frameTimeNanos
@@ -2481,12 +2507,6 @@ class WorldRenderer(
                 }
             } finally {
                 renderer.endFrame()
-            }
-            if (!firstFrameReported) {
-                firstFrameReported = true
-                val callback = onFirstFrameRendered
-                onFirstFrameRendered = null
-                callback?.invoke()
             }
             val activeRecorder = videoRecorder
             val currentVideoState = activeRecorder?.state?.value?.state
@@ -7773,7 +7793,8 @@ class WorldRenderer(
     override fun destroy() {
         if (destroyed) return
         destroyed = true
-        onFirstFrameRendered = null
+        clearFirstFrameCallback()
+        firstFrameGate.markDestroyed()
         trimDispatcher.cancel()
         cancelPendingMaterialWarmups()
         videoRecorder?.destroy()
