@@ -201,6 +201,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.resolveActiveDisplayRotation
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -693,7 +694,12 @@ fun WorldScreen(
     LaunchedEffect(renderer, stereoHeadTrackingPaused) {
         renderer.stereoHeadTrackingPaused = stereoHeadTrackingPaused
     }
-    val xrManager = remember(ctx) { OpenXrSessionManager(ctx) }
+    val xrManager = remember(ctx, hostWindowView) {
+        OpenXrSessionManager(
+            context = ctx,
+            displayRotationProvider = { resolveActiveDisplayRotation(ctx, hostWindowView) },
+        )
+    }
     DisposableEffect(xrManager, renderer, isActive, stereoEnabled, xrHeadTracking, stereoHeadTrackingPaused) {
         xrManager.onHeadPose = { q ->
             renderer.cameraRig.stereo = renderer.cameraRig.stereo.copy(headRotation = q)
@@ -850,7 +856,6 @@ fun WorldScreen(
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
     var captureStatus by remember { mutableStateOf<String?>(null) }
-    val deviceTier by host.deviceTierState.collectAsState()
     var selectedSnapshotFormat by rememberSaveable { mutableStateOf(SnapshotFormat.JPEG) }
     var selectedSnapshotResolution by rememberSaveable { mutableStateOf(SnapshotResolution.NATIVE) }
     var phototoolsCaptureMode by rememberSaveable { mutableStateOf(PhototoolsCaptureMode.PHOTO) }
@@ -1647,7 +1652,12 @@ fun WorldScreen(
         mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
     val isWorldResumed = isActive && isLifecycleResumed
-    val gyroViewfinder = remember(ctx) { HandheldGyroViewfinderController(ctx) }
+    val gyroViewfinder = remember(ctx, hostWindowView) {
+        HandheldGyroViewfinderController(
+            context = ctx,
+            displayRotationProvider = { resolveActiveDisplayRotation(ctx, hostWindowView) },
+        )
+    }
     val gyroViewfinderState by gyroViewfinder.state.collectAsState()
     DisposableEffect(
         gyroViewfinder,
@@ -1685,7 +1695,12 @@ fun WorldScreen(
         }
     }
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
-    val gyroController = remember(ctx) { GyroCameraController(ctx) }
+    val gyroController = remember(ctx, hostWindowView) {
+        GyroCameraController(
+            context = ctx,
+            displayRotationProvider = { resolveActiveDisplayRotation(ctx, hostWindowView) },
+        )
+    }
     val phototoolsGyroViewfinderActive = activeTool == ActiveWorldTool.PHOTOTOOLS &&
         gyroViewfinderState.enabled
     val shouldTrackHandheldGyro = isActive && handheldGyroEnabled && !stereoEnabled &&
