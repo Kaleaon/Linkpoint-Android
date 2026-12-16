@@ -137,17 +137,19 @@ internal class ViewerHostSettingsBackupController(
         // Grids & Navigation
         host.customGrids.value = prefs.loadCustomGrids()
         host.refreshActiveGrid()
+        val activeGridScope = prefs.activeGridCacheKey
         host.savedAccounts.value = prefs.loadSavedAccounts()
         host.autoReconnect.value = prefs.autoReconnect
         host.keepWifiOn.value = prefs.keepWifiOn
         host.recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
+        host.lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeGridScope)
 
         // Social & AO
-        host.contacts.value = prefs.loadContacts()
+        host.contacts.value = prefs.loadContacts(activeGridScope)
         host.chatLogsEnabled.value = prefs.chatLogsEnabled
         host.chatTranslationTargetLanguage.value = prefs.chatTranslationTargetLanguage
         host.chatTranslationLocalAuto.value = prefs.chatTranslationLocalAuto
-        host.chatTranslationAutoThreadIds.value = prefs.chatTranslationAutoThreadIds
+        host.chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(activeGridScope)
         host.chatTranslationWifiOnly.value = prefs.chatTranslationWifiOnly
         host.notifyPrivateIm.value = prefs.notifyPrivateIm
         host.notifyGroupChat.value = prefs.notifyGroupChat
@@ -166,8 +168,14 @@ internal class ViewerHostSettingsBackupController(
         syncNotificationTonesFromPrefs()
         host.rlvaEnabled.value = prefs.rlvaEnabled
         host.rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode
-        host.rlvaTrustedOwners.value = prefs.loadRlvaTrustedOwners()
-        host.lovenseConfig.value = prefs.loadLovenseConfig()
+        val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(activeGridScope)
+        host.rlvaTrustedOwners.value = reloadedRlvaOwners
+        host.session.setRlvaEnabled(prefs.rlvaEnabled)
+        host.session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
+        host.session.setRlvaTrustedOwners(reloadedRlvaOwners)
+        val reloadedLovenseConfig = prefs.loadLovenseConfig(activeGridScope)
+        host.lovenseConfig.value = reloadedLovenseConfig
+        host.session.configureLovense(reloadedLovenseConfig)
         val accountKey = host.activeAccountKey()
         val legacyAccount = host.legacyActiveAccountKey()
         host.aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)

@@ -1281,6 +1281,7 @@ class ViewerHost(
     }
     val savedAccounts = MutableStateFlow(prefs.loadSavedAccounts())
     val contacts = MutableStateFlow(prefs.loadContacts())
+    val lastSyncedMaturityRating = MutableStateFlow(prefs.loadLastSyncedMaturityRating())
     val movementControlStyle = MutableStateFlow(prefs.movementControlStyle)
     val joystickHorizontalMode = MutableStateFlow(prefs.joystickHorizontalMode)
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
@@ -3639,6 +3640,7 @@ class ViewerHost(
                 session.connect(result, grid)
                 session.accountMaturity.value.current?.let { confirmed ->
                     prefs.lastSyncedMaturityRating = confirmed.code
+                    lastSyncedMaturityRating.value = confirmed.code
                 }
                 clearLoginFormDraft()
                 loginUi.value = LoginUi.Idle
@@ -3810,13 +3812,26 @@ class ViewerHost(
         }
     }
 
+    private fun reloadGridScopedPrefs(targetKey: String) {
+        avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
+        contacts.value = prefs.loadContacts(targetKey)
+        chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(targetKey)
+        val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(targetKey)
+        rlvaTrustedOwners.value = reloadedRlvaOwners
+        val reloadedLovenseConfig = prefs.loadLovenseConfig(targetKey)
+        lovenseConfig.value = reloadedLovenseConfig
+        lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(targetKey)
+        session.setRlvaTrustedOwners(reloadedRlvaOwners)
+        session.configureLovense(reloadedLovenseConfig)
+    }
+
     private suspend fun switchActiveGridCacheLocked(
         grid: Grid,
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
     ) {
         val targetKey = GridCacheKey.fromGrid(grid)
         prefs.activeGridCacheKey = targetKey
-        avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
+        reloadGridScopedPrefs(targetKey)
         activeGridDisplayLabel.value = grid.label
         if (updateLindenSession) {
             session.setActiveGrid(grid)
@@ -3978,6 +3993,7 @@ class ViewerHost(
         caches.clearAll()
         prefs.clearGridSessionCaches(activeScope)
         recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
+        lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeScope)
         cachedFavoritesRevision.value += 1L
         cacheOverview.value = caches.overview()
         withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
@@ -3995,6 +4011,7 @@ class ViewerHost(
             caches.clearAllGrids()
             prefs.clearAllGridSessionCaches()
             recentTeleportLocations.value = emptyList()
+            lastSyncedMaturityRating.value = ""
             cachedFavoritesRevision.value += 1L
             cacheOverview.value = caches.overview()
             withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
@@ -4490,6 +4507,7 @@ class ViewerHost(
         target: app.linkpoint.core.model.MaturityRating,
     ): Result<app.linkpoint.core.model.MaturityRating> = session.updateAccountMaturity(target).onSuccess { confirmed ->
         prefs.lastSyncedMaturityRating = confirmed.code
+        lastSyncedMaturityRating.value = confirmed.code
     }
 
     /**
@@ -6107,7 +6125,7 @@ class ViewerHost(
         savedPasswordCount.value = prefs.savedPasswordCount()
         cachedFavoritesRevision.value += 1L
         if (wasActiveGrid) {
-            avatarOverrides.value = prefs.loadAvatarOverrides()
+            reloadGridScopedPrefs(prefs.activeGridCacheKey)
             recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
         }
         scope.launch(Dispatchers.IO) {
