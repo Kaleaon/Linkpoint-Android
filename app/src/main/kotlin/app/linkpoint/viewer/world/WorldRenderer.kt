@@ -488,10 +488,12 @@ class WorldRenderer(
     private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
         requestedApi = requestedFilamentApi,
         createEngine = { api ->
-            when (api) {
-                FilamentBackendApi.VULKAN -> Engine.create(Engine.Backend.VULKAN)
-                FilamentBackendApi.OPENGL_ES -> Engine.create(Engine.Backend.OPENGL)
-            }
+            FilamentEngineConfigFactory.createEngine(
+                api = api,
+                deviceTier = deviceTier,
+                memoryBudgetProfile = memoryBudgetProfile,
+                workload = FilamentEngineWorkload.WORLD,
+            )
         },
         onVulkanInitFailed = { t ->
             android.util.Log.w("WorldRenderer", "Filament Vulkan init failed; falling back to OpenGL ES", t)
