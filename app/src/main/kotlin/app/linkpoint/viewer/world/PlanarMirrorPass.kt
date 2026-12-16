@@ -43,6 +43,8 @@ class PlanarMirrorPass(
     private var targetHeight = 0
     private var resolvedColorFormat: Texture.InternalFormat? = null
     private val projMatrixBuf = DoubleArray(16)
+    private val symmetricProjMatrixBuf = DoubleArray(16)
+    private val obliqueProjMatrixBuf = DoubleArray(16)
     private val viewMatrixBuf = DoubleArray(16)
     private val mirrorMatrixBuf = FloatArray(16)
 
@@ -198,15 +200,10 @@ class PlanarMirrorPass(
             planePoint = mirror.planePoint,
             planeNormal = mirror.planeNormal,
         )
+        val clampedFov = fovYDegrees.coerceIn(10.0, 150.0)
+        val clampedAspect = aspect.coerceIn(0.2, 5.0)
         val near = max(mirror.clipDistance, cameraNear).coerceAtLeast(MIN_MIRROR_NEAR)
         val far = max(cameraFar, near + 1f)
-        camera.setProjection(
-            fovYDegrees.coerceIn(10.0, 150.0),
-            aspect.coerceIn(0.2, 5.0),
-            near.toDouble(),
-            far.toDouble(),
-            Camera.Fov.VERTICAL,
-        )
         camera.lookAt(
             reflected.eye.x.toDouble(),
             reflected.eye.y.toDouble(),
@@ -218,9 +215,30 @@ class PlanarMirrorPass(
             reflected.up.y.toDouble(),
             reflected.up.z.toDouble(),
         )
+        val viewMat = camera.getViewMatrix(viewMatrixBuf)
+        val symmetricProj = PlanarMirrorMath.buildPerspectiveProjection(
+            fovYDegrees = clampedFov,
+            aspect = clampedAspect,
+            near = near.toDouble(),
+            far = far.toDouble(),
+            out = symmetricProjMatrixBuf,
+        )
+        val obliqueProj = PlanarMirrorMath.buildObliqueNearPlaneProjection(
+            symmetricProjection = symmetricProj,
+            viewMatrix = viewMat,
+            planePoint = mirror.planePoint,
+            planeNormal = mirror.planeNormal,
+            clipPlaneOffset = mirror.clipDistance.coerceAtLeast(0f).toDouble(),
+            out = obliqueProjMatrixBuf,
+        )
+        camera.setCustomProjection(
+            obliqueProj,
+            symmetricProj,
+            near.toDouble(),
+            far.toDouble(),
+        )
         renderer.render(view)
         val proj = camera.getProjectionMatrix(projMatrixBuf)
-        val viewMat = camera.getViewMatrix(viewMatrixBuf)
         return ProjectorShadowPass.multiplyMatrices4x4(proj, viewMat, mirrorMatrixBuf)
     }
 

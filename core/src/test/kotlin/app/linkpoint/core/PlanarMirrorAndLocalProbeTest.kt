@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LocalProbeCaptureScheduler
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PlanarMirrorBindingState
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -353,5 +354,198 @@ class PlanarMirrorAndLocalProbeTest {
                 currentPose = pose,
             ),
         )
+    }
+
+    private fun projectWorldToNdc(proj: DoubleArray, view: DoubleArray, p: Vec3): DoubleArray {
+        val vx = view[0] * p.x + view[4] * p.y + view[8] * p.z + view[12]
+        val vy = view[1] * p.x + view[5] * p.y + view[9] * p.z + view[13]
+        val vz = view[2] * p.x + view[6] * p.y + view[10] * p.z + view[14]
+        val vw = view[3] * p.x + view[7] * p.y + view[11] * p.z + view[15]
+
+        val cx = proj[0] * vx + proj[4] * vy + proj[8] * vz + proj[12] * vw
+        val cy = proj[1] * vx + proj[5] * vy + proj[9] * vz + proj[13] * vw
+        val cz = proj[2] * vx + proj[6] * vy + proj[10] * vz + proj[14] * vw
+        val cw = proj[3] * vx + proj[7] * vy + proj[11] * vz + proj[15] * vw
+        return doubleArrayOf(cx / cw, cy / cw, cz / cw, cw)
+    }
+
+    @Test
+    fun obliqueNearPlaneClipsGeometryBehindWallMirrorAndPreservesProjectedXy() {
+        // Wall-mounted mirror at x = 10, tilted slightly (facing toward camera in -X/+Y).
+        val planePoint = Vec3(10f, 5f, 2f)
+        val planeNormal = Vec3(-0.8f, -0.6f, 0f).normalized()
+        val mainPose = CameraPose(
+            eye = Vec3(6f, 3f, 2f),
+            center = Vec3(10f, 5f, 2f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val reflected = PlanarMirrorMath.reflectCameraPose(mainPose, planePoint, planeNormal)
+        val view = PlanarMirrorMath.buildLookAtViewMatrix(reflected)
+        val symmetric = PlanarMirrorMath.buildPerspectiveProjection(
+            fovYDegrees = 60.0,
+            aspect = 16.0 / 9.0,
+            near = 0.1,
+            far = 128.0,
+        )
+        val oblique = PlanarMirrorMath.buildObliqueNearPlaneProjection(
+            symmetricProjection = symmetric,
+            viewMatrix = view,
+            planePoint = planePoint,
+            planeNormal = planeNormal,
+        )
+
+        // All entries must be finite and only row 2 (indices 2, 6, 10, 14) may differ.
+        for (i in 0 until 16) {
+            assertTrue("Oblique matrix entry $i must be finite", oblique[i].isFinite())
+            if (i % 4 != 2) {
+                assertEquals("Non-row-2 entry $i must remain identical to symmetric projection", symmetric[i], oblique[i], 1e-12)
+            }
+        }
+
+        // Point on the mirror plane maps to z_ndc == -1.0 (near clip plane).
+        val onPlaneNdc = projectWorldToNdc(oblique, view, planePoint)
+        assertEquals(-1.0, onPlaneNdc[2], 1e-5)
+
+        // Wall behind the mirror (between reflected camera and mirror plane) is clipped (z_ndc < -1).
+        val wallBehindMirror = planePoint - planeNormal * 0.5f
+        val wallNdc = projectWorldToNdc(oblique, view, wallBehindMirror)
+        assertTrue("Wall behind mirror must be clipped (z_ndc=${wallNdc[2]})", wallNdc[2] < -1.0)
+
+        // Room/avatar in front of the mirror stays inside [-1, 1] and preserves exact xy projection.
+        val avatarInRoom = planePoint + planeNormal * 3.0f + Vec3(0f, 0f, 0.4f)
+        val symRoomNdc = projectWorldToNdc(symmetric, view, avatarInRoom)
+        val oblRoomNdc = projectWorldToNdc(oblique, view, avatarInRoom)
+        assertTrue("Avatar in front of mirror must be visible (z_ndc=${oblRoomNdc[2]})", oblRoomNdc[2] > -1.0 && oblRoomNdc[2] < 1.0)
+        assertEquals(symRoomNdc[0], oblRoomNdc[0], 1e-6)
+        assertEquals(symRoomNdc[1], oblRoomNdc[1], 1e-6)
+
+        // Positive clipPlaneOffset pushes the near clip plane forward along planeNormal.
+        val offsetOblique = PlanarMirrorMath.buildObliqueNearPlaneProjection(
+            symmetricProjection = symmetric,
+            reflectedPose = reflected,
+            planePoint = planePoint,
+            planeNormal = planeNormal,
+            clipPlaneOffset = 0.5,
+        )
+        val trimInsideOffset = planePoint + planeNormal * 0.2f
+        val trimNdc = projectWorldToNdc(offsetOblique, view, trimInsideOffset)
+        assertTrue("Geometry within clipPlaneOffset must be clipped (z_ndc=${trimNdc[2]})", trimNdc[2] < -1.0)
+        val onOffsetPlaneNdc = projectWorldToNdc(offsetOblique, view, planePoint + planeNormal * 0.5f)
+        assertEquals(-1.0, onOffsetPlaneNdc[2], 1e-5)
+    }
+
+    @Test
+    fun obliqueNearPlaneFallsBackCleanlyAtGrazingAnglesAndDegenerateDistances() {
+        val planePoint = Vec3(10f, 5f, 2f)
+        val planeNormal = Vec3(-1f, 0f, 0f)
+        val symmetric = PlanarMirrorMath.buildPerspectiveProjection(
+            fovYDegrees = 60.0,
+            aspect = 1.5,
+            near = 0.1,
+            far = 64.0,
+        )
+
+        fun assertMatchesSymmetric(actual: DoubleArray, label: String) {
+            for (i in 0 until 16) {
+                assertTrue("$label entry $i must be finite", actual[i].isFinite())
+                assertEquals("$label entry $i must match symmetric fallback", symmetric[i], actual[i], 1e-12)
+            }
+        }
+
+        // 1. Grazing angle: camera looking nearly parallel to the mirror plane (-nz < MIN_OBLIQUE_NORMAL_Z).
+        val grazingPose = CameraPose(
+            eye = Vec3(9.5f, 0f, 2f),
+            center = Vec3(9.55f, 20f, 2f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val grazingReflected = PlanarMirrorMath.reflectCameraPose(grazingPose, planePoint, planeNormal)
+        val grazingOblique = PlanarMirrorMath.buildObliqueNearPlaneProjection(
+            symmetricProjection = symmetric,
+            reflectedPose = grazingReflected,
+            planePoint = planePoint,
+            planeNormal = planeNormal,
+        )
+        assertMatchesSymmetric(grazingOblique, "grazing")
+
+        // 2. Coplanar camera (eye lies on the mirror plane, distance == 0).
+        val coplanarPose = CameraPose(
+            eye = Vec3(10f, 5f, 2f),
+            center = Vec3(9f, 5f, 2f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val coplanarOblique = PlanarMirrorMath.buildObliqueNearPlaneProjection(
+            symmetricProjection = symmetric,
+            reflectedPose = PlanarMirrorMath.reflectCameraPose(coplanarPose, planePoint, planeNormal),
+            planePoint = planePoint,
+            planeNormal = planeNormal,
+        )
+        assertMatchesSymmetric(coplanarOblique, "coplanar")
+
+        // 3. Mirror plane beyond far clip distance (d > far -> C · q <= 0).
+        val farAwayPose = CameraPose(
+            eye = Vec3(-100f, 5f, 2f),
+            center = Vec3(10f, 5f, 2f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        val farAwayOblique = PlanarMirrorMath.buildObliqueNearPlaneProjection(
+            symmetricProjection = symmetric,
+            reflectedPose = PlanarMirrorMath.reflectCameraPose(farAwayPose, planePoint, planeNormal),
+            planePoint = planePoint,
+            planeNormal = planeNormal,
+        )
+        assertMatchesSymmetric(farAwayOblique, "beyond-far")
+
+        // 4. Degenerate zero-length normal.
+        val zeroNormalOblique = PlanarMirrorMath.buildObliqueNearPlaneProjection(
+            symmetricProjection = symmetric,
+            reflectedPose = grazingReflected,
+            planePoint = planePoint,
+            planeNormal = Vec3.ZERO,
+        )
+        assertMatchesSymmetric(zeroNormalOblique, "zero-normal")
+    }
+
+    @Test
+    fun planarMirrorBindingStateScopesReflectionToActiveMirrorAndHandlesRetirement() {
+        val state = PlanarMirrorBindingState<String>()
+        val matA = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
+        val matB = FloatArray(16) { if (it % 5 == 0) 2f else 0f }
+
+        assertFalse(state.hasBoundMirror)
+        assertFalse(state.isActiveFor(101L))
+        assertFalse(state.isActiveFor(102L))
+
+        // Bind mirror 101 -> only 101 is active; secondary mirror 102 stays on glossy IBL fallback.
+        assertTrue(state.update(texture = "mirrorTex", mirrorMatrix = matA, activeMirrorLocalId = 101L, strength = 1f))
+        assertTrue(state.hasBoundMirror)
+        assertTrue(state.isActiveFor(101L))
+        assertFalse(state.isActiveFor(102L))
+
+        // Identical update is a no-op.
+        assertFalse(state.update(texture = "mirrorTex", mirrorMatrix = matA, activeMirrorLocalId = 101L, strength = 1f))
+
+        // User moves closer to mirror 102 -> active reflection transfers cleanly to 102, 101 reverts to IBL.
+        assertTrue(state.update(texture = "mirrorTex", mirrorMatrix = matB, activeMirrorLocalId = 102L, strength = 1f))
+        assertTrue(state.hasBoundMirror)
+        assertFalse(state.isActiveFor(101L))
+        assertTrue(state.isActiveFor(102L))
+
+        // Retiring non-active mirror 101 does not disturb active mirror 102.
+        state.onMirrorRetired(101L)
+        assertTrue(state.hasBoundMirror)
+        assertTrue(state.isActiveFor(102L))
+
+        // Retiring active mirror 102 clears active binding so next frame redraws cleanly.
+        state.onMirrorRetired(102L)
+        assertFalse(state.hasBoundMirror)
+        assertNull(state.activeMirrorLocalId)
+        assertFalse(state.isActiveFor(102L))
+
+        // Re-binding and then unbinding with null texture or null localId unbinds all mirrors.
+        assertTrue(state.update(texture = "mirrorTex", mirrorMatrix = matA, activeMirrorLocalId = 103L))
+        assertTrue(state.isActiveFor(103L))
+        assertTrue(state.update(texture = null, mirrorMatrix = null, activeMirrorLocalId = null))
+        assertFalse(state.hasBoundMirror)
+        assertFalse(state.isActiveFor(103L))
     }
 }
