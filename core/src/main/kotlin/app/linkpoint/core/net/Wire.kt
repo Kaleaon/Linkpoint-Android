@@ -64,6 +64,9 @@ object Msg {
     /** AvatarSitResponse: High 21, Trusted, Zerocoded (message_template.msg). Simulator approval/rejection and camera offsets for AgentRequestSit. */
     val AvatarSitResponse = high(21)
     val ParcelProperties = high(23)
+
+    /** ParcelOverlay: High 24, Trusted, Zerocoded (message_template.msg). 4-quadrant 64x64 parcel ownership and boundary overlay grid. */
+    val ParcelOverlay = high(24)
     val SoundTrigger = high(29)
 
     /** ObjectAnimation: High 30, Trusted, Unencoded (message_template.msg). Active animation UUIDs and sequence IDs for an Animesh object. */
@@ -80,6 +83,9 @@ object Msg {
 
     /** ObjectPropertiesFamily: Medium 10, Trusted, Zerocoded (message_template.msg). Simulator reply with object name, description, owner, and group. */
     val ObjectPropertiesFamily = medium(10)
+
+    /** ParcelPropertiesRequest: Medium 11, NotTrusted, Zerocoded (message_template.msg). Request parcel properties for a region rectangle. */
+    val ParcelPropertiesRequest = medium(11)
     val AttachedSound = medium(13)
     val AttachedSoundGainChange = medium(14)
     val PreloadSound = medium(15)
@@ -255,6 +261,11 @@ object Msg {
     val ParcelBuyPass = low(206)
     val ParcelDeedToGroup = low(207)
     val ParcelReclaim = low(208)
+
+    /** ParcelJoin: Low 210, NotTrusted, Zerocoded (message_template.msg). Merge adjacent same-owner parcels spanning a 4m-aligned rectangle. */
+    val ParcelJoin = low(210)
+
+    /** ParcelDivide: Low 211, NotTrusted, Zerocoded (message_template.msg). Subdivide an owned parcel along a 4m-aligned rectangle. */
     val ParcelDivide = low(211)
 
     /** ParcelRelease: Low 212, NotTrusted, Zerocoded (message_template.msg). Permanently abandons an owned parcel. */
