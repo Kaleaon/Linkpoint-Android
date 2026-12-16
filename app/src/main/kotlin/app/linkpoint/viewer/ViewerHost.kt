@@ -664,6 +664,8 @@ class ViewerHost(
     internal val app: Application,
     val prefs: Prefs = Prefs(app),
     val bugReporter: AutoBugReporter = AutoBugReporter(app, prefs),
+    private val httpOverride: Http? = null,
+    initialEndpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
 ) {
     private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
     private val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
@@ -683,9 +685,9 @@ class ViewerHost(
 
     /** GitHub-release self-updater: launch popup + the Settings manual check. */
     val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
-    private val activeEndpointPolicy = java.util.concurrent.atomic.AtomicReference(EndpointPolicy.PUBLIC_ONLY)
+    private val activeEndpointPolicy = java.util.concurrent.atomic.AtomicReference(initialEndpointPolicy)
     private val endpointPolicy = EndpointPolicy.dynamic { activeEndpointPolicy.get() }
-    private val http: Http = OkHttpViewerHttp(endpointPolicy = endpointPolicy)
+    private val http: Http = httpOverride ?: OkHttpViewerHttp(endpointPolicy = endpointPolicy)
 
     internal fun endpointPolicyForGrid(grid: Grid): EndpointPolicy = if (grid.key == Grid.LOCAL.key || (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl))) {
         EndpointPolicy.ALLOW_LOCAL
@@ -2373,6 +2375,13 @@ class ViewerHost(
             session.scene.appearanceRevision.collect {
                 val sid = session.selfId
                 appearanceDraft.onAppearanceUpdate(sid, session.scene.avatarAppearance(sid))
+            }
+        }
+        scope.launch {
+            session.capabilitiesSettled.collect { settled ->
+                if (settled && session.state.value == ConnectionState.CONNECTED) {
+                    val _ = flushOutboundChatQueueOnConnect()
+                }
             }
         }
         scope.launch {
@@ -4644,6 +4653,9 @@ class ViewerHost(
             currentGridKey = currentGridKey,
             currentAccountId = currentAccountId,
             isStillConnected = { session.state.value == ConnectionState.CONNECTED },
+            isItemReady = { queued ->
+                queued.target !is OutboundChatTarget.GroupChat || session.capabilitiesSettled.value
+            },
         ) { queued ->
             when (val target = queued.target) {
                 is OutboundChatTarget.PrivateIm -> {
