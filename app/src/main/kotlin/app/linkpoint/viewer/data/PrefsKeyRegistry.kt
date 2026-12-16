@@ -141,6 +141,7 @@ object PrefsKeyRegistry {
     val EXACT_KEYS: List<ExactPrefKeySpec> = buildList {
         // ---- Appearance & UI ----
         add(ExactPrefKeySpec("palette", SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_CUSTOM_THEME_JSON, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec("layout", SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec("layout_pack_overrides_v1", SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec("crt_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
