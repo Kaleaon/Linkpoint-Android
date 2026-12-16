@@ -72,6 +72,7 @@
     <string name="commerce_grid_search_show_on_map">在地图上显示</string>
     <string name="commerce_grid_search_teleport">远程传送</string>
     <string name="commerce_guardrail_ack_label">我已查看此警告并确认继续</string>
+    <string name="commerce_guardrail_adjust_button">调整消费护栏</string>
     <string name="commerce_guardrail_daily_cap_exceeded">此笔付款将使今日消费达到 L$ %1$d，超出每日上限 L$ %2$d。</string>
     <string name="commerce_guardrail_duplicate_detected">可能重复付款：您已于 %3$s 向 %2$s 支付过 L$ %1$d。</string>
     <string name="commerce_guardrail_hard_block_hint">请在交易页面提高或放宽消费上限后再发送此付款。</string>
@@ -154,7 +155,12 @@
     <string name="commerce_upload_quoted_fee_remaining">引文使用过时参数coauthors (帮助) %1$s – 剩余: %2$s</string>
     <string name="commerce_upload_refresh_balance">刷新余额</string>
     <string name="commerce_upload_server_fee_quote">莎芙丽·夸特</string>
+    <string name="transactions_30d_inflow">30日收入</string>
+    <string name="transactions_30d_outflow">30日支出</string>
+    <string name="transactions_7d_inflow">7日收入</string>
     <string name="transactions_7d_outflow">7日支出</string>
+    <string name="transactions_all_inflow">总收入</string>
+    <string name="transactions_all_outflow">总支出</string>
     <string name="transactions_clear_history">清除记录</string>
     <string name="transactions_clear_history_confirm">清除</string>
     <string name="transactions_clear_history_done">已清除本地 L$ 账本。</string>
@@ -166,9 +172,12 @@
     <string name="transactions_export_csv">导出 CSV</string>
     <string name="transactions_export_csv_failed">CSV 导出失败：%1$s</string>
     <string name="transactions_export_csv_success">已将 %1$d 条交易导出为 CSV。</string>
+    <string name="transactions_filtered_label_format">%1$s（已筛选）</string>
     <string name="transactions_guardrails_button">消费护栏</string>
     <string name="transactions_guardrails_daily_cap_label">每日消费上限（L$，0 = 关闭）</string>
     <string name="transactions_guardrails_duplicate_window_label">重复付款提醒窗口（秒，0 = 关闭）</string>
+    <string name="transactions_guardrails_duplicate_window_range_error">请输入 0 至 %1$d 秒。</string>
+    <string name="transactions_guardrails_limit_range_error">请输入 0 至 L$ %1$d。</string>
     <string name="transactions_guardrails_mode_hard">硬拦截</string>
     <string name="transactions_guardrails_mode_label">限制方式</string>
     <string name="transactions_guardrails_mode_soft">软警告</string>
@@ -176,6 +185,7 @@
     <string name="transactions_guardrails_saved">已保存消费护栏设置。</string>
     <string name="transactions_guardrails_single_limit_label">单笔付款警告阈值（L$，0 = 关闭）</string>
     <string name="transactions_guardrails_title">L$ 消费护栏</string>
+    <string name="transactions_today_inflow">今日收入</string>
     <string name="transactions_today_outflow">今日支出</string>
     <string name="transactions_top_recipients_title">主要收款方</string>
     <string name="transactions_window_30d">30天</string>

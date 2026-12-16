@@ -72,6 +72,7 @@
     <string name="commerce_grid_search_show_on_map">Показать на карте</string>
     <string name="commerce_grid_search_teleport">Телепорт</string>
     <string name="commerce_guardrail_ack_label">Я проверил предупреждение и хочу продолжить</string>
+    <string name="commerce_guardrail_adjust_button">Настроить лимиты расходов</string>
     <string name="commerce_guardrail_daily_cap_exceeded">Этот платеж увеличит расход за сегодня до L$ %1$d, превысив дневной лимит L$ %2$d.</string>
     <string name="commerce_guardrail_duplicate_detected">Возможный дубль: вы уже отправили L$ %1$d получателю %2$s в %3$s.</string>
     <string name="commerce_guardrail_hard_block_hint">Увеличьте или ослабьте лимит расходов в разделе Транзакции, чтобы отправить платеж.</string>
@@ -157,7 +158,12 @@
     <string name="commerce_upload_quoted_fee_remaining">Расчётная плата: %1$s  →  Остаток: %2$s</string>
     <string name="commerce_upload_refresh_balance">Обновить баланс</string>
     <string name="commerce_upload_server_fee_quote">РАСЧЁТ ПЛАТЫ СЕРВЕРА</string>
+    <string name="transactions_30d_inflow">Доход за 30 дней</string>
+    <string name="transactions_30d_outflow">Расход за 30 дней</string>
+    <string name="transactions_7d_inflow">Доход за 7 дней</string>
     <string name="transactions_7d_outflow">Расход за 7 дней</string>
+    <string name="transactions_all_inflow">Общий доход</string>
+    <string name="transactions_all_outflow">Общий расход</string>
     <string name="transactions_clear_history">Очистить историю</string>
     <string name="transactions_clear_history_confirm">Очистить</string>
     <string name="transactions_clear_history_done">Локальный журнал L$ очищен.</string>
@@ -169,9 +175,12 @@
     <string name="transactions_export_csv">Экспорт CSV</string>
     <string name="transactions_export_csv_failed">Ошибка экспорта CSV: %1$s</string>
     <string name="transactions_export_csv_success">Экспортировано транзакций в CSV: %1$d.</string>
+    <string name="transactions_filtered_label_format">%1$s (Фильтр)</string>
     <string name="transactions_guardrails_button">Лимиты расходов</string>
     <string name="transactions_guardrails_daily_cap_label">Дневной лимит (L$, 0 = выкл)</string>
     <string name="transactions_guardrails_duplicate_window_label">Окно проверки дублей (секунды, 0 = выкл)</string>
+    <string name="transactions_guardrails_duplicate_window_range_error">Введите от 0 до %1$d с.</string>
+    <string name="transactions_guardrails_limit_range_error">Введите от 0 до L$ %1$d.</string>
     <string name="transactions_guardrails_mode_hard">Жесткий блок</string>
     <string name="transactions_guardrails_mode_label">Режим ограничения</string>
     <string name="transactions_guardrails_mode_soft">Предупреждение</string>
@@ -179,6 +188,7 @@
     <string name="transactions_guardrails_saved">Лимиты расходов сохранены.</string>
     <string name="transactions_guardrails_single_limit_label">Порог предупреждения за платеж (L$, 0 = выкл)</string>
     <string name="transactions_guardrails_title">Лимиты расходов L$</string>
+    <string name="transactions_today_inflow">Доход сегодня</string>
     <string name="transactions_today_outflow">Расход сегодня</string>
     <string name="transactions_top_recipients_title">Частые получатели</string>
     <string name="transactions_window_30d">30 дней</string>

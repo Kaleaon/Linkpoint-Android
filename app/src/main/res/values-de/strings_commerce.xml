@@ -72,6 +72,7 @@
     <string name="commerce_grid_search_show_on_map">Auf Karte zeigen</string>
     <string name="commerce_grid_search_teleport">Teleport</string>
     <string name="commerce_guardrail_ack_label">Ich habe diese Warnung geprüft und möchte fortfahren</string>
+    <string name="commerce_guardrail_adjust_button">Ausgabenlimits anpassen</string>
     <string name="commerce_guardrail_daily_cap_exceeded">Diese Zahlung erhöht die heutigen Ausgaben auf L$ %1$d und überschreitet das Tageslimit von L$ %2$d.</string>
     <string name="commerce_guardrail_duplicate_detected">Mögliche doppelte Zahlung: Du hast bereits L$ %1$d an %2$s um %3$s gesendet.</string>
     <string name="commerce_guardrail_hard_block_hint">Erhöhe oder lockere dein Ausgabenlimit unter Transaktionen, um diese Zahlung zu senden.</string>
@@ -155,7 +156,12 @@
     <string name="commerce_upload_quoted_fee_remaining">Zitierte Gebühr: %1$s → Verbleibend: %2$s</string>
     <string name="commerce_upload_refresh_balance">Erfrischende Bilanz</string>
     <string name="commerce_upload_server_fee_quote">SERVERGEBÜHRQUOTE</string>
+    <string name="transactions_30d_inflow">Einnahmen (30 Tage)</string>
+    <string name="transactions_30d_outflow">Ausgaben (30 Tage)</string>
+    <string name="transactions_7d_inflow">Einnahmen (7 Tage)</string>
     <string name="transactions_7d_outflow">Ausgaben (7 Tage)</string>
+    <string name="transactions_all_inflow">Gesamteinnahmen</string>
+    <string name="transactions_all_outflow">Gesamtausgaben</string>
     <string name="transactions_clear_history">Verlauf löschen</string>
     <string name="transactions_clear_history_confirm">Löschen</string>
     <string name="transactions_clear_history_done">Lokales L$-Kassenbuch gelöscht.</string>
@@ -167,9 +173,12 @@
     <string name="transactions_export_csv">CSV exportieren</string>
     <string name="transactions_export_csv_failed">CSV-Export fehlgeschlagen: %1$s</string>
     <string name="transactions_export_csv_success">%1$d Transaktionen als CSV exportiert.</string>
+    <string name="transactions_filtered_label_format">%1$s (Gefiltert)</string>
     <string name="transactions_guardrails_button">Ausgabenlimits</string>
     <string name="transactions_guardrails_daily_cap_label">Tageslimit (L$, 0 = aus)</string>
     <string name="transactions_guardrails_duplicate_window_label">Fenster für Duplikatwarnung (Sekunden, 0 = aus)</string>
+    <string name="transactions_guardrails_duplicate_window_range_error">Wert zwischen 0 und %1$d Sekunden eingeben.</string>
+    <string name="transactions_guardrails_limit_range_error">Wert zwischen 0 und L$ %1$d eingeben.</string>
     <string name="transactions_guardrails_mode_hard">Harte Sperre</string>
     <string name="transactions_guardrails_mode_label">Limitdurchsetzung</string>
     <string name="transactions_guardrails_mode_soft">Warnung</string>
@@ -177,6 +186,7 @@
     <string name="transactions_guardrails_saved">Ausgabenlimits gespeichert.</string>
     <string name="transactions_guardrails_single_limit_label">Warnschwelle pro Zahlung (L$, 0 = aus)</string>
     <string name="transactions_guardrails_title">L$-Ausgabenlimits</string>
+    <string name="transactions_today_inflow">Einnahmen heute</string>
     <string name="transactions_today_outflow">Ausgaben heute</string>
     <string name="transactions_top_recipients_title">Häufigste Empfänger</string>
     <string name="transactions_window_30d">30 Tage</string>
