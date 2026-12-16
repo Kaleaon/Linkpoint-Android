@@ -276,6 +276,7 @@ fun AppearanceBottomSheet(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("appearance_sheet_close"),
+                    playInteractionSound = false,
                 ) {
                     Icon(
                         Icons.Filled.Close,

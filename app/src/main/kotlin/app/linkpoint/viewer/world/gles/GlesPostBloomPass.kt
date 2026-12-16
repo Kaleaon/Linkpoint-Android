@@ -195,6 +195,21 @@ internal data class GlesOffscreenAllocationPlan(
 )
 
 /**
+ * Pure-Kotlin scene color-space routing policy for OpenGL ES 3.0:
+ * - When `usePostComposite` is true, all scene passes write linear HDR radiance (`uLinearOutput = 1`,
+ *   `uToneMapEnabled = 0`) into `sceneFbo` so `POST_BLOOM` performs tone mapping and `linearToSrgb`
+ *   encoding exactly once when compositing to framebuffer `0`.
+ * - When `usePostComposite` is false (direct-to-screen, scaled-blit, stereo, cubemap, or ES 2.0),
+ *   every scene pass outputs display sRGB (`uLinearOutput = 0`, `uToneMapEnabled = 1`).
+ */
+internal data class GlesSceneColorSpaceMode(
+    val linearOutput: Boolean,
+    val directToneMap: Boolean,
+    val linearOutputUniform: Float,
+    val toneMapEnabledUniform: Float,
+)
+
+/**
  * Full-screen post-processing, scaled-scene FBO upscaling, cinematic color grading,
  * depth-of-field bokeh, and crepuscular god-rays pass for Linkpoint's OpenGL ES renderer.
  *
@@ -409,6 +424,7 @@ internal class GlesPostBloomPass(
         frame: AuroraAtmosphereFrame,
         timeSeconds: Float,
         aspect: Float,
+        linearOutput: Boolean = false,
     ) {
         if (program == null || quadVbo == 0 || frame.godRaysStrength <= 0.004f) return
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
@@ -423,6 +439,10 @@ internal class GlesPostBloomPass(
         GLES20.glUniform1f(program.uniform("uRayStrength"), frame.godRaysStrength)
         GLES20.glUniform1f(program.uniform("uTime"), timeSeconds)
         GLES20.glUniform1f(program.uniform("uAspect"), aspect.coerceIn(0.35f, 4.0f))
+        val linearOutLoc = program.uniform("uLinearOutput")
+        if (linearOutLoc >= 0) {
+            GLES20.glUniform1f(linearOutLoc, if (linearOutput) 1f else 0f)
+        }
 
         drawQuad(program)
 
@@ -981,6 +1001,13 @@ internal class GlesPostBloomPass(
             ToneMapperCurve.FILMIC -> TONE_MAPPER_FILMIC
             ToneMapperCurve.LINEAR -> TONE_MAPPER_LINEAR
         }
+
+        fun resolveSceneColorSpace(usePostComposite: Boolean): GlesSceneColorSpaceMode = GlesSceneColorSpaceMode(
+            linearOutput = usePostComposite,
+            directToneMap = !usePostComposite,
+            linearOutputUniform = if (usePostComposite) 1f else 0f,
+            toneMapEnabledUniform = if (usePostComposite) 0f else 1f,
+        )
 
         fun needsSceneFboReallocation(
             hasSceneFbo: Boolean,

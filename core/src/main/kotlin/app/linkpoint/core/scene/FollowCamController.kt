@@ -314,6 +314,14 @@ class FollowCamController {
         }
     }
 
+    /**
+     * Reset damped integrator initialization without clearing [activeParams] or [appliedSourceId],
+     * so resuming a suspended follow-camera re-anchors cleanly onto the avatar's current pose.
+     */
+    fun resetIntegrator() {
+        initialized = false
+    }
+
     /** Clear all active follow-camera parameters and damped state. */
     fun clear() {
         activeParams = null

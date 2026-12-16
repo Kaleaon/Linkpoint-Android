@@ -15,6 +15,7 @@ import app.linkpoint.viewer.audio.AndroidSoundBackend
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.Materials
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 
@@ -124,11 +125,6 @@ data class MemoryBudgetProfile(
         const val ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES: Long = 512L
         private const val MIN_SUBSYSTEM_CACHE_BYTES: Long = 512L * 1024L
 
-        // Physical RAM class thresholds aligned with RenderMemoryBudget.physicalRamCeilingMb().
-        private const val RAM_CLASS_2GB_MAX_MB: Long = 2304L
-        private const val RAM_CLASS_3GB_MAX_MB: Long = 3328L
-        private const val RAM_CLASS_4GB_MAX_MB: Long = 4608L
-
         /**
          * Physical-RAM-derived effective heap ceiling used in the constrained branch so
          * `android:largeHeap="true"` cannot inflate JVM caches, entry counts, native staging
@@ -143,9 +139,9 @@ data class MemoryBudgetProfile(
                 return if (isLowRamDevice) 192L * MIB else HIGH_END_HEAP_THRESHOLD_BYTES
             }
             val tierCap = when {
-                ramMb <= RAM_CLASS_2GB_MAX_MB -> if (isLowRamDevice) 128L * MIB else 192L * MIB
-                ramMb <= RAM_CLASS_3GB_MAX_MB -> 256L * MIB
-                ramMb <= RAM_CLASS_4GB_MAX_MB -> 384L * MIB
+                ramMb <= RenderMemoryBudget.RAM_CLASS_2GB_MAX_MB -> if (isLowRamDevice) 128L * MIB else 192L * MIB
+                ramMb <= RenderMemoryBudget.RAM_CLASS_3GB_MAX_MB -> 256L * MIB
+                ramMb <= RenderMemoryBudget.RAM_CLASS_4GB_MAX_MB -> 384L * MIB
                 else -> HIGH_END_HEAP_THRESHOLD_BYTES
             }
             return if (isLowRamDevice) minOf(tierCap, 192L * MIB) else tierCap

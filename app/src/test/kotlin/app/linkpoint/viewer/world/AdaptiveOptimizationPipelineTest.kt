@@ -403,14 +403,14 @@ class AdaptiveOptimizationPipelineTest {
 
         // doFrame delegates rendered and skipped frames to SharedFramePacingCoordinator,
         // marks sunShadowsDirty and qualityPostDirty when frame health or budget transitions,
-        // and reports CPU-only workNanos to performanceHintController.
+        // and reports FrameCompletionResult timings to performanceHintController.
         val doFrameStart = src.indexOf("override fun doFrame(")
         val doFrameEnd = src.indexOf("// ---- per-frame update", startIndex = doFrameStart)
         assertTrue(doFrameStart in 0 until doFrameEnd)
         val doFrameBody = src.substring(doFrameStart, doFrameEnd)
         assertTrue(doFrameBody.contains("framePacing.recordRenderedFrame("))
         assertTrue(doFrameBody.contains("framePacing.recordSkippedFrame("))
-        assertTrue(doFrameBody.contains("performanceHintController.reportActualWorkDuration(workNanos, targetFps = decision.targetFps)"))
+        assertTrue(doFrameBody.contains("performanceHintController.reportActualWorkDuration("))
         assertTrue(doFrameBody.contains("sunShadowsDirty = true"))
         assertTrue(doFrameBody.contains("qualityPostDirty = true"))
     }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.Service
 import android.content.Context
@@ -923,6 +924,78 @@ class ViewerServiceLifecycleTest {
     }
 
     @Test
+    fun `shouldStartLocalGridForegroundService gates foreground start vs background reconnect`() {
+        assertTrue(shouldStartLocalGridForegroundService(appInForeground = true, serviceRunning = false))
+        assertTrue(shouldStartLocalGridForegroundService(appInForeground = true, serviceRunning = true))
+        assertTrue(shouldStartLocalGridForegroundService(appInForeground = false, serviceRunning = true))
+        assertFalse(shouldStartLocalGridForegroundService(appInForeground = false, serviceRunning = false))
+    }
+
+    @Test
+    fun `startLocalGridForegroundService skips background start when stopped and preserves localGridEnabled`() {
+        var enabledPref = true
+        var shareableSetCount = 0
+        var startServiceCount = 0
+        val statuses = mutableListOf<LocalGridStatus>()
+
+        startLocalGridForegroundService(
+            appInForeground = false,
+            serviceRunning = false,
+            currentStatus = LocalGridStatus.Stopped,
+            currentLocalGridEnabled = enabledPref,
+            setLocalGridEnabled = { enabledPref = it },
+            setLocalGridShareable = { shareableSetCount++ },
+            updateStatus = { statuses += it },
+            startForegroundService = { startServiceCount++ },
+        )
+
+        assertTrue("Background denial must keep localGridEnabled intact", enabledPref)
+        assertEquals(0, shareableSetCount)
+        assertEquals(0, startServiceCount)
+        assertEquals(listOf(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE)), statuses)
+    }
+
+    @Test
+    fun `startLocalGridForegroundService allows background update when already running and clears pref on non-background error`() {
+        var enabledPref = true
+        var startServiceCount = 0
+        val statuses = mutableListOf<LocalGridStatus>()
+        val hosting = LocalGridStatus.Hosting("http://127.0.0.1:9000/login", shareable = false, inviteCode = null)
+
+        startLocalGridForegroundService(
+            appInForeground = false,
+            serviceRunning = true,
+            currentStatus = hosting,
+            currentLocalGridEnabled = enabledPref,
+            setLocalGridEnabled = { enabledPref = it },
+            setLocalGridShareable = {},
+            updateStatus = { statuses += it },
+            startForegroundService = { startServiceCount++ },
+        )
+
+        assertTrue(enabledPref)
+        assertEquals(1, startServiceCount)
+        assertTrue("Already hosting service must not regress to Starting", statuses.isEmpty())
+
+        startLocalGridForegroundService(
+            appInForeground = true,
+            serviceRunning = false,
+            currentStatus = LocalGridStatus.Stopped,
+            currentLocalGridEnabled = true,
+            setLocalGridEnabled = { enabledPref = it },
+            setLocalGridShareable = {},
+            updateStatus = { statuses += it },
+            startForegroundService = { throw SecurityException("denied") },
+        )
+
+        assertFalse("Non-background start failure should clear localGridEnabled", enabledPref)
+        assertEquals(
+            listOf(LocalGridStatus.Starting, LocalGridStatus.Failed("denied")),
+            statuses,
+        )
+    }
+
+    @Test
     fun `shouldStopForegroundServiceOnLoginAbort stops service unless reconnecting, active, or superseded`() {
         assertTrue(
             shouldStopForegroundServiceOnLoginAbort(
@@ -1680,5 +1753,51 @@ class ViewerServiceDisconnectingNotificationRobolectricTest {
 
         val contentText = notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
         assertEquals(expectedLocalized, contentText)
+    }
+
+    @Test
+    fun `startLocalGridForegroundService catches ForegroundServiceStartNotAllowedException without clearing pref`() {
+        var enabledPref = true
+        val statuses = mutableListOf<LocalGridStatus>()
+        val rawPlatformMessage = "startForegroundService() not allowed due to mAllowStartForeground false"
+
+        startLocalGridForegroundService(
+            appInForeground = true,
+            serviceRunning = false,
+            currentStatus = LocalGridStatus.Stopped,
+            currentLocalGridEnabled = enabledPref,
+            setLocalGridEnabled = { enabledPref = it },
+            setLocalGridShareable = {},
+            updateStatus = { statuses += it },
+            startForegroundService = { throw ForegroundServiceStartNotAllowedException(rawPlatformMessage) },
+        )
+
+        assertTrue("ForegroundServiceStartNotAllowedException must preserve localGridEnabled=true", enabledPref)
+        assertEquals(
+            listOf(LocalGridStatus.Starting, LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE)),
+            statuses,
+        )
+
+        var originallyDisabledPref = false
+        val statusesWhenDisabled = mutableListOf<LocalGridStatus>()
+        startLocalGridForegroundService(
+            appInForeground = true,
+            serviceRunning = false,
+            currentStatus = LocalGridStatus.Stopped,
+            currentLocalGridEnabled = originallyDisabledPref,
+            setLocalGridEnabled = { originallyDisabledPref = it },
+            setLocalGridShareable = {},
+            updateStatus = { statusesWhenDisabled += it },
+            startForegroundService = { throw ForegroundServiceStartNotAllowedException(rawPlatformMessage) },
+        )
+
+        assertFalse(
+            "ForegroundServiceStartNotAllowedException must preserve localGridEnabled=false",
+            originallyDisabledPref,
+        )
+        assertEquals(
+            listOf(LocalGridStatus.Starting, LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE)),
+            statusesWhenDisabled,
+        )
     }
 }
