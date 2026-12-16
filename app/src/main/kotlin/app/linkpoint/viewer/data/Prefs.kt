@@ -12,6 +12,7 @@ import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.RlvaEngine
@@ -430,6 +431,21 @@ class Prefs(
     var showAvatarNameplates: Boolean
         get() = sp.getBoolean("show_avatar_nameplates", true)
         set(v) = sp.edit { putBoolean("show_avatar_nameplates", v) }
+
+    /** Render 3D and minimap parcel property boundary lines (`ParcelOverlay` west/south flags). */
+    var showPropertyLines: Boolean
+        get() = sp.getBoolean("show_property_lines", false)
+        set(v) = sp.edit { putBoolean("show_property_lines", v) }
+
+    /** Tint 3D terrain and minimap parcels by land ownership category. */
+    var showLandOwners: Boolean
+        get() = sp.getBoolean("show_land_owners", false)
+        set(v) = sp.edit { putBoolean("show_land_owners", v) }
+
+    /** Visibility mode for 40m 3D parcel ban-line fences (`hide`, `collision`, `proximity`). */
+    var banLineMode: BanLineMode
+        get() = BanLineMode.byKey(sp.getString("ban_line_mode", BanLineMode.HIDE.key))
+        set(v) = sp.edit { putString("ban_line_mode", v.key) }
 
     var antiAliasingMode: AntiAliasingMode
         get() = AntiAliasingMode.byKey(sp.getString("anti_aliasing_mode", deviceTierDefaults.antiAliasingModeKey))

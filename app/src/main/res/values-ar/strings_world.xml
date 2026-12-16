@@ -884,6 +884,10 @@
     <string name="world_quick_prefs_audio_ui_chimes">نغمات الواجهة</string>
     <string name="world_quick_prefs_audio_world">العالم</string>
     <string name="world_quick_prefs_avatar_nameplates">لوحات أسماء الصور الرمزية</string>
+    <string name="world_quick_prefs_ban_lines_collision">عند الاصطدام</string>
+    <string name="world_quick_prefs_ban_lines_hide">إخفاء</string>
+    <string name="world_quick_prefs_ban_lines_proximity">عند الاقتراب</string>
+    <string name="world_quick_prefs_ban_lines_title">خطوط الحظر</string>
     <string name="world_quick_prefs_camera_motion_section">حركة الكاميرا</string>
     <string name="world_quick_prefs_gyro_look_summary">أمل الهاتف للنظر حولك في الوضع المحمول باليد</string>
     <string name="world_quick_prefs_gyro_look_title">النظر بالجيروسكوب</string>
@@ -892,6 +896,9 @@
     <string name="world_quick_prefs_hover_text">النص العائم</string>
     <string name="world_quick_prefs_joystick_horizontal_section">عصا التحكم الأفقية</string>
     <string name="world_quick_prefs_labels_section">التسميات ولوحات الأسماء</string>
+    <string name="world_quick_prefs_land_owners">ملاك الأراضي</string>
+    <string name="world_quick_prefs_parcel_section">الأراضي والقطع</string>
+    <string name="world_quick_prefs_property_lines">حدود الملكية</string>
     <string name="world_quick_prefs_reset_0_00m">إعادة تعيين 0.00 م</string>
     <string name="world_quick_prefs_subtitle">الإجراءات · التواجد · الإضاءة · الرسوميات</string>
     <string name="world_quick_prefs_thumbstick_section">التنسيب الإبهام</string>

@@ -825,6 +825,10 @@
     <string name="world_quick_prefs_audio_ui_chimes">UI Chimes</string>
     <string name="world_quick_prefs_audio_world">World</string>
     <string name="world_quick_prefs_avatar_nameplates">Avatar Nameplates</string>
+    <string name="world_quick_prefs_ban_lines_collision">On Collision</string>
+    <string name="world_quick_prefs_ban_lines_hide">Hide</string>
+    <string name="world_quick_prefs_ban_lines_proximity">On Proximity</string>
+    <string name="world_quick_prefs_ban_lines_title">Ban Lines</string>
     <string name="world_quick_prefs_camera_motion_section">Camera Motion</string>
     <string name="world_quick_prefs_gyro_look_summary">Tilt phone to look around in handheld mode</string>
     <string name="world_quick_prefs_gyro_look_title">Gyroscope Look</string>
@@ -833,6 +837,9 @@
     <string name="world_quick_prefs_hover_text">Hover Text</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick Horizontal</string>
     <string name="world_quick_prefs_labels_section">Labels &amp; Nameplates</string>
+    <string name="world_quick_prefs_land_owners">Land Owners</string>
+    <string name="world_quick_prefs_parcel_section">Land &amp; Parcels</string>
+    <string name="world_quick_prefs_property_lines">Property Lines</string>
     <string name="world_quick_prefs_reset_0_00m">Reset 0.00m</string>
     <string name="world_quick_prefs_subtitle">Routines · Presence · Lighting · Graphics</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick Placement</string>

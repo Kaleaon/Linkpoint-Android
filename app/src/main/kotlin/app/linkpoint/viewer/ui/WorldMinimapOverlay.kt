@@ -74,6 +74,10 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.parcel.ParcelOverlayColors
+import app.linkpoint.core.parcel.ParcelOverlayFlags
+import app.linkpoint.core.parcel.ParcelOverlayGrid
+import app.linkpoint.core.parcel.ParcelOverlaySnapshot
 import app.linkpoint.core.scene.AltitudeRelation
 import app.linkpoint.core.scene.MiniMapAvatarPip
 import app.linkpoint.core.scene.MiniMapNavigation
@@ -299,6 +303,9 @@ fun WorldMinimapOverlay(
     region: RegionInfo? = null,
     mapServerUrl: String? = null,
     terrainTileBitmapFlow: StateFlow<ImageBitmap?>? = null,
+    parcelOverlay: ParcelOverlaySnapshot? = null,
+    showPropertyLines: Boolean = false,
+    showLandOwners: Boolean = false,
     friendIds: Set<UUID> = emptySet(),
     mutedIds: Set<UUID> = emptySet(),
     onTeleportToAvatar: ((MiniMapAvatarPip) -> Unit)? = null,
@@ -613,6 +620,58 @@ fun WorldMinimapOverlay(
                         contentScale = ContentScale.FillBounds,
                         modifier = backdropModifier,
                     )
+                }
+                if (parcelOverlay != null && parcelOverlay.hasData && (showLandOwners || showPropertyLines)) {
+                    val propertyLineColor = Color(ParcelOverlayColors.toArgb(ParcelOverlayColors.PROPERTY_LINE, alphaOverride = 0.92f))
+                    val ownershipPalette = remember {
+                        Array(6) { code ->
+                            Color(ParcelOverlayColors.toArgb(ParcelOverlayColors.ownershipRgba(code), alphaOverride = 0.36f))
+                        }
+                    }
+                    Canvas(modifier = backdropModifier.testTag("minimap_parcel_overlay")) {
+                        val w = size.width
+                        val h = size.height
+                        val gridSize = ParcelOverlayGrid.GRID_SIZE
+                        val cellW = w / gridSize
+                        val cellH = h / gridSize
+                        val strokePx = (1.25f / backdropTransform.scale.coerceAtLeast(0.5f)).coerceIn(0.6f, 2.5f)
+                        for (cy in 0 until gridSize) {
+                            val top = ((gridSize - 1 - cy) * cellH)
+                            val bottom = top + cellH
+                            for (cx in 0 until gridSize) {
+                                val cell = parcelOverlay.cellAt(cx, cy)
+                                val left = cx * cellW
+                                if (showLandOwners && parcelOverlay.receivedChunkMask != 0) {
+                                    val code = ParcelOverlayFlags.ownershipCode(cell)
+                                    if (code in ownershipPalette.indices) {
+                                        drawRect(
+                                            color = ownershipPalette[code],
+                                            topLeft = Offset(left, top),
+                                            size = androidx.compose.ui.geometry.Size(cellW, cellH),
+                                        )
+                                    }
+                                }
+                                if (showPropertyLines) {
+                                    if (ParcelOverlayFlags.hasWestLine(cell)) {
+                                        drawLine(
+                                            color = propertyLineColor,
+                                            start = Offset(left, top),
+                                            end = Offset(left, bottom),
+                                            strokeWidth = strokePx,
+                                        )
+                                    }
+                                    if (ParcelOverlayFlags.hasSouthLine(cell)) {
+                                        drawLine(
+                                            color = propertyLineColor,
+                                            start = Offset(left, bottom),
+                                            end = Offset(left + cellW, bottom),
+                                            strokeWidth = strokePx,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 Box(
                     modifier = Modifier

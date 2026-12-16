@@ -27,6 +27,9 @@ import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.parcel.ParcelOverlayGeometry
+import app.linkpoint.core.parcel.ParcelOverlayGrid
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
@@ -1126,6 +1129,12 @@ class WorldRenderer(
             projectedLabels.allowAvatarNameplateLabels = value
         }
 
+    @Volatile override var showPropertyLines: Boolean = false
+
+    @Volatile override var showLandOwners: Boolean = false
+
+    @Volatile override var banLineMode: BanLineMode = BanLineMode.HIDE
+
     /** Callback invoked on the main thread with front-to-back diagnostic ray hits when [diagnosticPickMode] is true. */
     @Volatile override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
 
@@ -1187,6 +1196,15 @@ class WorldRenderer(
     private var frustumCuller: FrustumCuller? = null
     private var elapsedSeconds = 0f
     private var beaconEntity: Int = 0
+    private var lastParcelOverlayVersion: Int = -1
+    private var lastParcelTerrainVersion: Int = -1
+    private var lastParcelShowPropertyLines: Boolean = false
+    private var lastParcelShowLandOwners: Boolean = false
+    private var lastParcelBanLineMode: BanLineMode = BanLineMode.HIDE
+    private var lastParcelAvatarCellX: Int = -1
+    private var lastParcelAvatarCellY: Int = -1
+    private val parcelOverlayEntities = ArrayList<Int>()
+    private val parcelOverlayFaces = ArrayList<GpuFace>()
     private var beaconFace: GpuFace? = null
     private var beaconMaterial: MaterialInstance? = null
     private var beaconUsesCustomFilamat = false
@@ -4457,6 +4475,125 @@ class WorldRenderer(
         }
 
         syncCategoryBeacons(renderDebugFilter)
+        syncParcelOverlay()
+    }
+
+    private fun clearParcelOverlayRenderables() {
+        for (ent in parcelOverlayEntities) {
+            scene.remove(ent)
+            engine.destroyEntity(ent)
+            EntityManager.get().destroy(ent)
+        }
+        parcelOverlayEntities.clear()
+        for (face in parcelOverlayFaces) {
+            face.destroy(engine)
+        }
+        parcelOverlayFaces.clear()
+    }
+
+    /**
+     * Keep 3D terrain-draped parcel property lines, land ownership tints, and 40m ban-line fences
+     * synced with [ViewerSession.parcelOverlay] and [ViewerSession.heightmap], rebuilding only
+     * when version, toggles, or quantized avatar cell (for ban lines) change.
+     */
+    private fun syncParcelOverlay() {
+        val filter = renderDebugFilter
+        val effectivePropertyLines = showPropertyLines || filter.showPropertyLines
+        val effectiveLandOwners = showLandOwners || filter.showLandOwners
+        val effectiveBanMode = if (banLineMode != BanLineMode.HIDE) banLineMode else filter.banLineMode
+
+        if (!effectivePropertyLines && !effectiveLandOwners && effectiveBanMode == BanLineMode.HIDE) {
+            if (parcelOverlayEntities.isNotEmpty() || lastParcelOverlayVersion != -1) {
+                clearParcelOverlayRenderables()
+                lastParcelOverlayVersion = -1
+                lastParcelTerrainVersion = -1
+                lastParcelShowPropertyLines = false
+                lastParcelShowLandOwners = false
+                lastParcelBanLineMode = BanLineMode.HIDE
+                lastParcelAvatarCellX = -1
+                lastParcelAvatarCellY = -1
+            }
+            return
+        }
+
+        val avatarPos = session.agentPosition.value
+        val trackAvatarCell = effectiveBanMode != BanLineMode.HIDE && avatarPos != null
+        val cellX = if (trackAvatarCell) {
+            (avatarPos.x / ParcelOverlayGrid.CELL_METERS).toInt().coerceIn(0, ParcelOverlayGrid.GRID_SIZE - 1)
+        } else {
+            -1
+        }
+        val cellY = if (trackAvatarCell) {
+            (avatarPos.y / ParcelOverlayGrid.CELL_METERS).toInt().coerceIn(0, ParcelOverlayGrid.GRID_SIZE - 1)
+        } else {
+            -1
+        }
+
+        val overlayVersion = session.parcelOverlay.version
+        val terrainVersion = session.heightmap.version
+        if (
+            overlayVersion == lastParcelOverlayVersion &&
+            terrainVersion == lastParcelTerrainVersion &&
+            effectivePropertyLines == lastParcelShowPropertyLines &&
+            effectiveLandOwners == lastParcelShowLandOwners &&
+            effectiveBanMode == lastParcelBanLineMode &&
+            cellX == lastParcelAvatarCellX &&
+            cellY == lastParcelAvatarCellY
+        ) {
+            return
+        }
+
+        clearParcelOverlayRenderables()
+        lastParcelOverlayVersion = overlayVersion
+        lastParcelTerrainVersion = terrainVersion
+        lastParcelShowPropertyLines = effectivePropertyLines
+        lastParcelShowLandOwners = effectiveLandOwners
+        lastParcelBanLineMode = effectiveBanMode
+        lastParcelAvatarCellX = cellX
+        lastParcelAvatarCellY = cellY
+
+        val meshSet = ParcelOverlayGeometry.build(
+            snapshot = session.parcelOverlay.snapshot(),
+            heightmap = session.heightmap,
+            showPropertyLines = effectivePropertyLines,
+            showLandOwners = effectiveLandOwners,
+            banLineMode = effectiveBanMode,
+            avatarPos = avatarPos,
+        )
+        if (meshSet.isEmpty) return
+
+        for (layer in meshSet.allLayers()) {
+            val gpuFace = Geometry.upload(engine, layer.face)
+            val mi = materials.face(
+                FaceAppearance(
+                    textureId = UUID(0L, 0L),
+                    color = layer.color,
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0.25f,
+                    fullbright = true,
+                ),
+                null,
+                blend = true,
+                light = lighting,
+                doubleSided = true,
+            )
+            val ent = EntityManager.get().create()
+            tm.create(ent)
+            RenderableManager.Builder(1)
+                .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, 0, gpuFace.indexCount)
+                .material(0, mi)
+                .boundingBox(gpuFace.bounds)
+                .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
+                .culling(false)
+                .castShadows(false)
+                .receiveShadows(false)
+                .layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
+                .build(engine, ent)
+            scene.addEntity(ent)
+            parcelOverlayEntities.add(ent)
+            parcelOverlayFaces.add(gpuFace)
+        }
     }
 
     private fun syncCategoryBeacons(filter: RenderDebugFilter) {
@@ -8088,6 +8225,7 @@ class WorldRenderer(
         }
         beaconMaterial = null
         beaconUsesCustomFilamat = false
+        clearParcelOverlayRenderables()
         avatarRenderer.clear()
         hudRenderer.destroy()
         for (localId in lightEntities.keys.toList()) destroyLightEntity(localId)

@@ -597,6 +597,12 @@ fun WorldScreen(
     LaunchedEffect(renderer, showHoverText) { renderer.showHoverTextLabels = showHoverText }
     val showAvatarNameplates by host.showAvatarNameplates.collectAsState()
     LaunchedEffect(renderer, showAvatarNameplates) { renderer.showAvatarNameplateLabels = showAvatarNameplates }
+    val showPropertyLines by host.showPropertyLines.collectAsState()
+    LaunchedEffect(renderer, showPropertyLines) { renderer.showPropertyLines = showPropertyLines }
+    val showLandOwners by host.showLandOwners.collectAsState()
+    LaunchedEffect(renderer, showLandOwners) { renderer.showLandOwners = showLandOwners }
+    val banLineMode by host.banLineMode.collectAsState()
+    LaunchedEffect(renderer, banLineMode) { renderer.banLineMode = banLineMode }
     val antiAliasingMode by host.antiAliasingMode.collectAsState()
     LaunchedEffect(renderer, antiAliasingMode) { renderer.antiAliasingMode = antiAliasingMode }
     val ssaoQuality by host.ssaoQuality.collectAsState()
@@ -850,7 +856,6 @@ fun WorldScreen(
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
     var captureStatus by remember { mutableStateOf<String?>(null) }
-    val deviceTier by host.deviceTierState.collectAsState()
     var selectedSnapshotFormat by rememberSaveable { mutableStateOf(SnapshotFormat.JPEG) }
     var selectedSnapshotResolution by rememberSaveable { mutableStateOf(SnapshotResolution.NATIVE) }
     var phototoolsCaptureMode by rememberSaveable { mutableStateOf(PhototoolsCaptureMode.PHOTO) }
@@ -6019,6 +6024,9 @@ internal fun BoxScope.WorldMinimapHud(
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val friends by host.session.friends.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
+    val parcelOverlaySnapshot by host.session.parcelOverlaySnapshot.collectAsState()
+    val showPropertyLines by host.showPropertyLines.collectAsState()
+    val showLandOwners by host.showLandOwners.collectAsState()
     val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
     WorldMinimapOverlay(
         state = miniMapState,
@@ -6032,6 +6040,9 @@ internal fun BoxScope.WorldMinimapHud(
         region = region,
         mapServerUrl = mapServerUrl,
         terrainTileBitmapFlow = host.terrainTileBitmap,
+        parcelOverlay = parcelOverlaySnapshot,
+        showPropertyLines = showPropertyLines,
+        showLandOwners = showLandOwners,
         friendIds = friendIds,
         mutedIds = mutedIds,
         onTapWalk = { x, y ->

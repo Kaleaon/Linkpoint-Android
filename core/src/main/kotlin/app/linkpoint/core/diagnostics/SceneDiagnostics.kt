@@ -1,5 +1,6 @@
 package app.linkpoint.core.diagnostics
 
+import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
@@ -51,6 +52,9 @@ data class RenderDebugFilter(
     val showParticleBeacons: Boolean = false,
     val showMediaBeacons: Boolean = false,
     val highlightTransparent: Boolean = false,
+    val showPropertyLines: Boolean = false,
+    val showLandOwners: Boolean = false,
+    val banLineMode: BanLineMode = BanLineMode.HIDE,
     val beaconWidthMeters: Float = DEFAULT_BEACON_WIDTH_METERS,
     val beaconRangeMeters: Float = DEFAULT_BEACON_RANGE_METERS,
 ) {

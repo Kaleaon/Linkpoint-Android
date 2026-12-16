@@ -247,6 +247,9 @@ object Msg {
 
     /** ScriptTeleportRequest: Low 195, Trusted, Zerocoded (message_template.msg). An object script's llMapDestination world-map request. */
     val ScriptTeleportRequest = low(195)
+
+    /** ParcelOverlay: Low 196, Trusted, Zerocoded (message_template.msg). 64x64 region parcel boundary and ownership bitflags sent in 4 chunks. */
+    val ParcelOverlay = low(196)
     val ParcelPropertiesUpdate = low(198)
     val ParcelReturnObjects = low(199)
     val ParcelSetOtherCleanTime = low(200)

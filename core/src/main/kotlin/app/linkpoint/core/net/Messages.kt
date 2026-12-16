@@ -49,6 +49,9 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import java.util.UUID
 
+/** Maximum bytes accepted for a single `ParcelOverlay` chunk payload (clamps malformed/varregion packets). */
+private const val MAX_PARCEL_OVERLAY_CHUNK_BYTES = 4096
+
 /** Standard Second Life / OpenSimulator `ImprovedInstantMessage` dialog codes (`EInstantMessage` in `llinstantmessage.h`). */
 object ImDialog {
     const val MESSAGE_FROM_AGENT = 0
@@ -469,6 +472,17 @@ sealed class Incoming {
     data class DirClassifiedReply(val queryId: UUID, val results: List<DirClassifiedResult>, val hasMore: Boolean = false) : Incoming()
     data class ParcelAccessListReply(val localId: Int, val flags: Long, val entries: List<ParcelAccessEntry>) : Incoming()
     data class ParcelObjectOwnersReply(val owners: List<ParcelObjectOwner>) : Incoming()
+
+    /** ParcelOverlay (Low 196): one chunk of the 64x64 region parcel boundary and ownership overlay grid. */
+    data class ParcelOverlay(val sequenceId: Int, val data: ByteArray) : Incoming() {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is ParcelOverlay) return false
+            return sequenceId == other.sequenceId && data.contentEquals(other.data)
+        }
+
+        override fun hashCode(): Int = 31 * sequenceId + data.contentHashCode()
+    }
 
     /** MuteListUpdate (Low 318): simulator announces a mute list file ready for Xfer download from LL_PATH_CACHE. */
     data class MuteListUpdate(val agentId: UUID, val filename: String) : Incoming()
@@ -4670,6 +4684,14 @@ object Messages {
                     }
                 }
                 Incoming.DirClassifiedReply(qid, out, hasMore)
+            }
+
+            Msg.ParcelOverlay -> {
+                val sequenceId = if (r.remaining >= 4) r.s32() else 0
+                val declaredLen = if (r.remaining >= 2) r.u16() else 0
+                val safeLen = declaredLen.coerceIn(0, minOf(r.remaining, MAX_PARCEL_OVERLAY_CHUNK_BYTES))
+                val data = if (safeLen > 0) r.bytes(safeLen) else ByteArray(0)
+                Incoming.ParcelOverlay(sequenceId = sequenceId, data = data)
             }
 
             Msg.ParcelAccessListReply -> {

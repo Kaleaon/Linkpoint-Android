@@ -7,6 +7,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
+import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPoseState
@@ -175,6 +176,8 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?
     var onHudMediaPick: ((PickHit) -> Unit)?
+        get() = null
+        set(_) {}
     var diagnosticPickMode: Boolean
     var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)?
     var renderDebugFilter: RenderDebugFilter
@@ -184,6 +187,15 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var showHoverTextLabels: Boolean
     var showAvatarNameplateLabels: Boolean
     var allowAvatarNameplateLabels: Boolean
+    var showPropertyLines: Boolean
+        get() = false
+        set(_) {}
+    var showLandOwners: Boolean
+        get() = false
+        set(_) {}
+    var banLineMode: BanLineMode
+        get() = BanLineMode.HIDE
+        set(_) {}
     val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>>
 
     val stats: WorldStats
