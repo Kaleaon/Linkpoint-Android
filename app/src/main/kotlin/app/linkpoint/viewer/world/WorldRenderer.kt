@@ -854,6 +854,7 @@ class WorldRenderer(
     private val planarMirrorPass = PlanarMirrorPass(engine, scene, textureDestroyer = textureDestroyer)
     private var enclosingLocalProbeObj: SimObject? = null
     private var activeLocalProbeTexture: Texture? = null
+    private var activeLocalProbeSh: FloatArray? = null
     private var planarMirrorTargetValid: Boolean = false
     private var planarMirrorWasActive: Boolean = false
     private var planarMirrorLastLocalId: Long? = null
@@ -2525,7 +2526,7 @@ class WorldRenderer(
                         } else {
                             null
                         }
-                        val nextLocalCubemap = localProbeCapturePass.stepAndRender(
+                        val nextLocalProbe = localProbeCapturePass.stepAndRender(
                             renderer = renderer,
                             probeLocalId = probeObj?.localId,
                             probeCenter = probeCenter,
@@ -2537,17 +2538,27 @@ class WorldRenderer(
                             allowCapture = true,
                             allowDynamicRecapture = powerPolicy.allowDynamicProbeRecapture,
                         )
-                        if (nextLocalCubemap !== activeLocalProbeTexture) {
+                        val nextLocalCubemap = nextLocalProbe?.texture
+                        val nextLocalSh = nextLocalProbe?.shIrradiance
+                        if (nextLocalCubemap !== activeLocalProbeTexture || nextLocalSh !== activeLocalProbeSh) {
                             activeLocalProbeTexture = nextLocalCubemap
-                            if (ibl.updateReflections(engine, scene, nextLocalCubemap ?: reflections.reflections)) {
+                            activeLocalProbeSh = nextLocalSh
+                            if (ibl.updateReflections(
+                                    engine = engine,
+                                    scene = scene,
+                                    reflections = nextLocalCubemap ?: reflections.reflections,
+                                    shOverride = nextLocalSh,
+                                )
+                            ) {
                                 stats = stats.copy(iblRebuilds = ibl.rebuilds)
                             }
                         }
                         localProbeCapturePass.destroyRetired()
                     } else {
-                        if (activeLocalProbeTexture != null) {
+                        if (activeLocalProbeTexture != null || activeLocalProbeSh != null) {
                             activeLocalProbeTexture = null
-                            if (dynamicSkyIbl && ibl.updateReflections(engine, scene, reflections.reflections)) {
+                            activeLocalProbeSh = null
+                            if (dynamicSkyIbl && ibl.updateReflections(engine, scene, reflections.reflections, shOverride = null)) {
                                 stats = stats.copy(iblRebuilds = ibl.rebuilds)
                             }
                         }
@@ -7019,6 +7030,7 @@ class WorldRenderer(
             // renderers BEFORE ReflectionsManager.uninstall destroys the old cubemap texture.
             bindWaterEnvironmentMap(null)
             activeLocalProbeTexture = null
+            activeLocalProbeSh = null
             if (ibl.installed || reflections.installed) {
                 ibl.destroy(engine, scene)
                 reflections.uninstall(
@@ -7958,9 +7970,10 @@ class WorldRenderer(
         forceSync = true
         val powerPolicy = currentPowerLoadPolicy()
         if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(dynamicSkyIbl, nextTier, powerPolicy)) {
-            if (activeLocalProbeTexture != null) {
+            if (activeLocalProbeTexture != null || activeLocalProbeSh != null) {
                 activeLocalProbeTexture = null
-                if (dynamicSkyIbl && ibl.updateReflections(engine, scene, reflections.reflections)) {
+                activeLocalProbeSh = null
+                if (dynamicSkyIbl && ibl.updateReflections(engine, scene, reflections.reflections, shOverride = null)) {
                     stats = stats.copy(iblRebuilds = ibl.rebuilds)
                 }
             }
@@ -8515,6 +8528,7 @@ class WorldRenderer(
         refractionPassRight = null
         ibl.destroy(engine, scene)
         activeLocalProbeTexture = null
+        activeLocalProbeSh = null
         localProbeCapturePass.destroy()
         reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
         cubemapGgxPrefilterPass.destroy()
