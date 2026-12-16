@@ -473,8 +473,8 @@ class TextureFetcher(
         maxMipCacheBytes: Long = this.maxMipCacheBytes,
         maxStagedRawBytes: Long = this.maxStagedRawBytesLimit,
     ) {
-        val evictedFull = ArrayList<UUID>()
-        val evictedMip = ArrayList<UUID>()
+        val evictedFull = ArrayList<UsageCacheKey>()
+        val evictedMip = ArrayList<UsageCacheKey>()
         synchronized(decodedLock) {
             val nextDecodedCap = maxDecodedCacheBytes.coerceAtLeast(0L)
             val nextMipCap = maxMipCacheBytes.coerceAtLeast(0L)
