@@ -4510,7 +4510,7 @@ class ViewerHost(
         }
         chatTranslationController.resetSessionState()
         withContext(Dispatchers.Main) {
-            parcelAudio.releaseActivePlayersForCacheReset()
+            parcelAudio.release()
             webViewStorage.onGridSwitched(targetKey)
         }
         withContext(Dispatchers.IO) {
