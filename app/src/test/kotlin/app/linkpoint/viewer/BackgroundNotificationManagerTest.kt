@@ -130,9 +130,9 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `channel definitions expose eight distinct channels separate from connection`() {
+    fun `channel definitions expose nine distinct channels separate from connection`() {
         val channels = BackgroundNotificationChannel.entries
-        assertEquals(8, channels.size)
+        assertEquals(9, channels.size)
         assertEquals(
             setOf(
                 "private_im",
@@ -143,12 +143,13 @@ class BackgroundNotificationManagerTest {
                 "radar_alerts",
                 "keyword_alerts",
                 "mcp_approvals",
+                "event_reminders",
             ),
             channels.map { it.channelId }.toSet(),
         )
         assertFalse(channels.any { it.channelId == "connection" || it.channelId == "messages" })
-        assertEquals(8, channels.map { it.displayName }.toSet().size)
-        assertEquals(8, channels.map { it.description }.toSet().size)
+        assertEquals(9, channels.map { it.displayName }.toSet().size)
+        assertEquals(9, channels.map { it.description }.toSet().size)
         assertTrue(channels.filterNot { it == BackgroundNotificationChannel.RADAR_ALERTS }.all { it.showBadge })
         assertFalse(BackgroundNotificationChannel.RADAR_ALERTS.showBadge)
 
@@ -160,12 +161,14 @@ class BackgroundNotificationManagerTest {
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, BackgroundNotificationChannel.RADAR_ALERTS.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.KEYWORD_ALERTS.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.MCP_APPROVALS.importance)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.EVENT_REMINDERS.importance)
 
         assertEquals("private_im_v1", BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(0))
         assertEquals("private_im_v1", BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1))
         assertEquals("inventory_offers_v3", BackgroundNotificationChannel.INVENTORY_OFFERS.versionedChannelId(3))
         assertEquals("keyword_alerts_v2", BackgroundNotificationChannel.KEYWORD_ALERTS.versionedChannelId(2))
         assertEquals("mcp_approvals_v1", BackgroundNotificationChannel.MCP_APPROVALS.versionedChannelId(1))
+        assertEquals("event_reminders_v1", BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(1))
     }
 
     @Test
@@ -629,6 +632,7 @@ class BackgroundNotificationManagerTest {
                 "radar_alerts",
                 "keyword_alerts",
                 "mcp_approvals",
+                "event_reminders",
             ),
             createdIds,
         )
@@ -1049,6 +1053,7 @@ class BackgroundNotificationManagerTest {
                 "create:radar_alerts_v1:default",
                 "create:keyword_alerts_v1:default",
                 "create:mcp_approvals_v1:default",
+                "create:event_reminders_v1:default",
             ),
             events,
         )
