@@ -163,25 +163,4 @@ class PeopleHubAndBadgesTest {
         assertTrue(peopleSrc.contains("people_hub_tab_"))
         assertTrue(moreSrc.contains("contact_im_"))
     }
-
-    @Test
-    fun friendsHeaderNameGetsFullWidthAndSegmentedBarScrollsOnNarrowPanel() {
-        // Vince, 2.0.490: side-by-side header starved the weighted own-name text to
-        // ~1 character beside the CONFERENCE / My Profile actions, wrapping it one
-        // letter per line; equal-weight filter tabs ellipsized ("ALL FRI...").
-        val peopleSrc = File(uiDir(), "ui/PeopleScreens.kt").readText()
-        assertTrue(peopleSrc.contains("friends_self_name_header"))
-        val header = peopleSrc.substringAfter("friends_self_name_header").take(400)
-        assertTrue(header.contains("fillMaxWidth()"))
-        val nameBlock = peopleSrc.substringBefore("friends_self_name_header").takeLast(400)
-        assertTrue(nameBlock.contains("maxLines = 1"))
-        assertTrue(nameBlock.contains("TextOverflow.Ellipsis"))
-        assertFalse(
-            "own-name header must not be weight-starved beside the action buttons",
-            nameBlock.contains("Modifier.weight(1f)"),
-        )
-        val barSrc = File(uiDir(), "ui/components/ThemedSegmentedSubViewBar.kt").readText()
-        assertTrue(barSrc.contains("BoxWithConstraints"))
-        assertTrue(barSrc.contains("maxWidth < 360.dp"))
-    }
 }

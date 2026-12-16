@@ -48,6 +48,8 @@ import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
 import kotlinx.coroutines.launch
 
+internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
+
 internal fun shouldScrollSegmentedSubViewBar(
     entryCount: Int,
     explicitScrollable: Boolean,
@@ -55,9 +57,11 @@ internal fun shouldScrollSegmentedSubViewBar(
     windowWidthDp: Dp,
     fontScale: Float,
     largeTypeEnabled: Boolean = false,
+    panelWidthDp: Dp = windowWidthDp,
 ): Boolean = explicitScrollable ||
     entryCount > 3 ||
     segStyle == SegStyle.PIVOT ||
+    panelWidthDp < SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP ||
     shouldScrollCompactNavBar(
         windowWidthDp = windowWidthDp,
         fontScale = fontScale,
@@ -155,8 +159,11 @@ fun ThemedSegmentedSubViewBar(
         // Panel width, not window width: beside the nav rail a phone-width window leaves a
         // ~300dp panel, where equal-weight segments ellipsize labels ("ALL FRI...").
         // Scrolling keeps every label whole (Vince, 2.0.490 Friends panel).
-        BoxWithConstraints {
-            val useScroll = scrollable || segStyle == SegStyle.PIVOT || adaptiveScroll || maxWidth < 360.dp
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val useScroll = scrollable ||
+                segStyle == SegStyle.PIVOT ||
+                adaptiveScroll ||
+                maxWidth < SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP
             val scrollState = rememberScrollState()
             val scope = rememberCoroutineScope()
             val rowModifier = if (useScroll) {
