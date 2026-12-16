@@ -303,6 +303,106 @@ class NotificationChannelRotationRobolectricTest {
         assertNotNull(v4)
         assertNull(v4!!.sound)
     }
+
+    @Test
+    fun keywordAlertsChannelEnablesBubblesPreservesRotationAndPostsInlineReplyAndBubblesForImAndGroup() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val shadowNm = Shadows.shadowOf(nm)
+        val poster = AndroidBackgroundNotificationPoster(context = app)
+
+        poster.ensureChannelsRegistered()
+
+        val keywordV1 = nm.getNotificationChannel("keyword_alerts_v1")
+        assertNotNull("keyword_alerts_v1 must be registered", keywordV1)
+        assertTrue("Fresh keyword_alerts_v1 channel must allow bubbles", keywordV1!!.canBubble())
+
+        // Rotating KEYWORD_ALERTS preserves user's disabled bubble preference.
+        keywordV1.setAllowBubbles(false)
+        nm.createNotificationChannel(keywordV1)
+        poster.rotateChannel(
+            channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+            previousRevision = 1,
+            newRevision = 2,
+            toneUri = null,
+        )
+        val keywordV2 = nm.getNotificationChannel("keyword_alerts_v2")
+        assertNotNull(keywordV2)
+        assertFalse("Rotating KEYWORD_ALERTS must preserve priorChannel.canBubble()", keywordV2!!.canBubble())
+
+        // Post keyword-escalated private IM, group chat, and local chat notifications.
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        poster.postConversation(
+            UnreadConversationSnapshot(
+                conversationKey = BackgroundNotificationManager.privateImKey(peerId),
+                notificationId = 2201,
+                channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+                title = "Alice",
+                deepLink = NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerId, "Alice"),
+                totalUnreadCount = 1,
+                inboxLines = listOf("Urgent ping!"),
+                latestLine = "Urgent ping!",
+                latestTimestampMs = 1_000L,
+                replyPeerId = peerId,
+                replySessionId = peerId,
+            ),
+        )
+        poster.postConversation(
+            UnreadConversationSnapshot(
+                conversationKey = BackgroundNotificationManager.groupChatKey(groupId),
+                notificationId = 2202,
+                channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+                title = "Builders",
+                deepLink = NotificationDeepLink(NotificationDestination.GROUP_CHAT, groupId, "Builders"),
+                totalUnreadCount = 1,
+                inboxLines = listOf("Alice: Auction now!"),
+                latestLine = "Alice: Auction now!",
+                latestTimestampMs = 2_000L,
+            ),
+        )
+        poster.postConversation(
+            UnreadConversationSnapshot(
+                conversationKey = NotificationIdAllocator.KEY_LOCAL_CHAT,
+                notificationId = NotificationIdAllocator.LOCAL_CHAT_NOTIFICATION_ID,
+                channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+                title = "Local Chat",
+                deepLink = NotificationDeepLink(NotificationDestination.LOCAL_CHAT, peerId, "Local Chat"),
+                totalUnreadCount = 1,
+                inboxLines = listOf("Alice: Auction in local!"),
+                latestLine = "Alice: Auction in local!",
+                latestTimestampMs = 3_000L,
+            ),
+        )
+
+        val imNotif = shadowNm.getNotification(2201)
+        assertNotNull(imNotif)
+        assertEquals("conv_im_$peerId", imNotif.shortcutId)
+        assertNotNull("Escalated private IM must attach BubbleMetadata", imNotif.bubbleMetadata)
+        assertTrue(
+            "Escalated private IM must attach inline RemoteInput reply action",
+            imNotif.actions?.any { action -> action.remoteInputs?.any { it.resultKey == ChatDirectReply.KEY_TEXT_REPLY } == true } == true,
+        )
+
+        val groupNotif = shadowNm.getNotification(2202)
+        assertNotNull(groupNotif)
+        assertEquals("conv_group_$groupId", groupNotif.shortcutId)
+        assertNotNull("Escalated group chat must attach BubbleMetadata", groupNotif.bubbleMetadata)
+        assertTrue(
+            "Escalated group chat must attach inline RemoteInput reply action",
+            groupNotif.actions?.any { action -> action.remoteInputs?.any { it.resultKey == ChatDirectReply.KEY_TEXT_REPLY } == true } == true,
+        )
+
+        val localNotif = shadowNm.getNotification(NotificationIdAllocator.LOCAL_CHAT_NOTIFICATION_ID)
+        assertNotNull(localNotif)
+        assertNull("Local chat keyword alert must not attach a conversation shortcut", localNotif.shortcutId)
+        assertNull("Local chat keyword alert must not attach BubbleMetadata", localNotif.bubbleMetadata)
+        assertTrue(
+            "Local chat keyword alert must not attach inline reply action",
+            localNotif.actions.isNullOrEmpty(),
+        )
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
