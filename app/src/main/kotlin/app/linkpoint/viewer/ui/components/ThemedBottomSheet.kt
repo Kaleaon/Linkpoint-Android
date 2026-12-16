@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -51,6 +50,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.safeBottomBarPadding
 
 /**
  * Semantic drag-handle geometry per [LayoutPack] so bottom sheets replace the stock Material 3
@@ -267,7 +267,7 @@ fun ThemedDockedSheetSurface(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (applyNavigationBarsPadding) Modifier.navigationBarsPadding() else Modifier)
+                .then(if (applyNavigationBarsPadding) Modifier.safeBottomBarPadding() else Modifier)
                 .then(if (applyImePadding) Modifier.imePadding() else Modifier)
                 .then(contentModifier),
         ) {
@@ -295,7 +295,7 @@ fun ThemedDockedSheetSurface(
  * Wraps [ModalBottomSheet] with a transparent outer container (`containerColor = Color.Transparent`,
  * `dragHandle = null`), renders a pack-matched top shape, contrast-verified border, pack-native
  * [ThemedSheetDragHandle], and optional [ThemedToolPanel] chrome (when [title] is provided), while
- * preserving `navigationBarsPadding()` and `imePadding()`.
+ * preserving `safeBottomBarPadding()` and `imePadding()`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -34,6 +34,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -384,5 +385,163 @@ class SafeAreaInsetsComposeRobolectricTest {
             "PlacesDrawer bottom (${drawerBounds.bottom}) must clear IME (180.dp from ${dialogHeightDp}dp)",
             drawerBounds.bottom <= (dialogHeightDp - 179f).dp,
         )
+    }
+
+    @Test
+    fun shellBottomBarClearsLandscapeDisplayCutoutsAndNavBarInLtr() {
+        verifyShellBottomBarSafeArea(LayoutDirection.Ltr)
+    }
+
+    @Test
+    fun shellBottomBarClearsLandscapeDisplayCutoutsAndNavBarInRtl() {
+        verifyShellBottomBarSafeArea(LayoutDirection.Rtl)
+    }
+
+    private fun verifyShellBottomBarSafeArea(layoutDirection: LayoutDirection) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        val state = ShellChromeState(
+            title = "Test Region",
+            subtitle = "128, 128, 25",
+            balance = "L$ 0",
+            isWide = false,
+            snack = SnackbarHostState(),
+            host = app.host,
+            onOpenBalance = {},
+            onOpenMyProfile = {},
+            onOpenAppearance = {},
+            onLogout = {},
+            selectedDestination = NavDestination.WORLD,
+            onSelectDestination = {},
+        )
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                    Box(Modifier.size(width = 400.dp, height = 600.dp)) {
+                        SwissGridShell(state = state) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                navBottom = (24f * density).toInt(),
+                cutoutLeft = (40f * density).toInt(),
+                cutoutRight = (28f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("shell_swiss_root").getUnclippedBoundsInRoot()
+        val barBounds = composeRule.onNodeWithTag("shell_swiss_bar").getUnclippedBoundsInRoot()
+        val firstTabBounds = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.COMPACT_ITEMS.first().testTagKey}")
+            .getUnclippedBoundsInRoot()
+        val lastTabBounds = composeRule
+            .onNodeWithTag("nav_tab_${NavDestination.COMPACT_ITEMS.last().testTagKey}")
+            .getUnclippedBoundsInRoot()
+
+        // Outer shell spans full edge-to-edge viewport while inner safeBottomBarPadding clears cutouts and nav bar.
+        assertEquals(0f, rootBounds.left.value, 1f)
+        assertEquals(400f, rootBounds.right.value, 1f)
+        assertEquals(600f, rootBounds.bottom.value, 1f)
+        assertEquals(40f, barBounds.left.value, 2f)
+        assertEquals(372f, barBounds.right.value, 2f)
+        assertEquals(576f, barBounds.bottom.value, 2f)
+
+        val minTabLeft = minOf(firstTabBounds.left.value, lastTabBounds.left.value)
+        val maxTabRight = maxOf(firstTabBounds.right.value, lastTabBounds.right.value)
+        val maxTabBottom = maxOf(firstTabBounds.bottom.value, lastTabBounds.bottom.value)
+
+        // Tabs clear left cutout (40.dp), right cutout (28.dp), and nav bar (24.dp) without double padding.
+        assertEquals(40f, minTabLeft, 2f)
+        assertEquals(372f, maxTabRight, 2f)
+        assertEquals(576f, maxTabBottom, 2f)
+    }
+
+    @Test
+    fun themedDockedSheetSurfaceClearsLandscapeCutoutsNavBarAndImeInLtr() {
+        verifyThemedDockedSheetSafeArea(LayoutDirection.Ltr)
+    }
+
+    @Test
+    fun themedDockedSheetSurfaceClearsLandscapeCutoutsNavBarAndImeInRtl() {
+        verifyThemedDockedSheetSafeArea(LayoutDirection.Rtl)
+    }
+
+    private fun verifyThemedDockedSheetSafeArea(layoutDirection: LayoutDirection) {
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                    Box(Modifier.size(width = 400.dp, height = 600.dp)) {
+                        ThemedDockedSheetSurface(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .testTag("docked_sheet_surface"),
+                            applyNavigationBarsPadding = true,
+                            applyImePadding = true,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("docked_sheet_body"),
+                            ) {
+                                Text("Sheet Body")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                navBottom = (24f * density).toInt(),
+                cutoutLeft = (40f * density).toInt(),
+                cutoutRight = (28f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val surfaceBounds = composeRule.onNodeWithTag("docked_sheet_surface").getUnclippedBoundsInRoot()
+        val bodyBounds = composeRule.onNodeWithTag("docked_sheet_body").getUnclippedBoundsInRoot()
+
+        // Full-bleed sheet surface extends to edges while body clears horizontal cutouts and nav bar.
+        assertEquals(0f, surfaceBounds.left.value, 1f)
+        assertEquals(400f, surfaceBounds.right.value, 1f)
+        assertEquals(600f, surfaceBounds.bottom.value, 1f)
+        assertEquals(40f, bodyBounds.left.value, 2f)
+        assertEquals(372f, bodyBounds.right.value, 2f)
+        assertEquals(576f, bodyBounds.bottom.value, 2f)
+
+        // Dispatch IME insets and verify body lifts above IME without double-counting navBar + IME.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                navBottom = (24f * density).toInt(),
+                cutoutLeft = (40f * density).toInt(),
+                cutoutRight = (28f * density).toInt(),
+                imeBottom = (180f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val imeBodyBounds = composeRule.onNodeWithTag("docked_sheet_body").getUnclippedBoundsInRoot()
+        assertEquals(40f, imeBodyBounds.left.value, 2f)
+        assertEquals(372f, imeBodyBounds.right.value, 2f)
+        assertEquals(420f, imeBodyBounds.bottom.value, 2f)
     }
 }

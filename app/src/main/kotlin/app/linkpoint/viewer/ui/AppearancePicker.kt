@@ -342,7 +342,6 @@ fun AppearanceBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 640.dp)
-                .navigationBarsPadding()
                 .fillMaxHeight(0.88f),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {

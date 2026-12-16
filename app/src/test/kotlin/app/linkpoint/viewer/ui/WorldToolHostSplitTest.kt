@@ -195,11 +195,17 @@ class WorldToolHostSplitTest {
         val modalBlock = worldSrc
             .substringAfter(modalGate)
             .substringBefore("// Persistent 3D local chat bar")
-        assertTrue("Modal tool host must apply navigationBarsPadding()", modalBlock.contains(".navigationBarsPadding()"))
-        assertTrue("Modal tool host must apply imePadding()", modalBlock.contains(".imePadding()"))
+        assertFalse(
+            "Modal tool host must not redundantly re-apply navigationBarsPadding()",
+            modalBlock.contains(".navigationBarsPadding()"),
+        )
+        assertFalse(
+            "Modal tool host must not redundantly re-apply imePadding()",
+            modalBlock.contains(".imePadding()"),
+        )
         assertTrue(
-            "TOOLS_MENU must use ThemedToolPanel with embeddedInSheet = true",
-            modalBlock.contains("ThemedToolPanel(") && modalBlock.contains("embeddedInSheet = true"),
+            "TOOLS_MENU must delegate titled chrome to ThemedBottomSheet with closeTestTag",
+            modalBlock.contains("world_tools_close_button") && modalBlock.contains("headerFocusRequester = activeDrawerFocusRequester"),
         )
         for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "AVATAR_HEALTH")) {
             assertTrue("Modal host must route ActiveWorldTool.$tool", modalBlock.contains("ActiveWorldTool.$tool"))
@@ -232,10 +238,16 @@ class WorldToolHostSplitTest {
 
         val sharedMediaSrc = readAppSource("app/linkpoint/viewer/ui/SharedMediaSheet.kt")
         val mediaModal = sharedMediaSrc.substringAfter("ThemedBottomSheet(").substringBefore("// Multi-face selector")
-        assertTrue("SharedMediaSheet must apply navigationBarsPadding()", mediaModal.contains(".navigationBarsPadding()"))
-        assertTrue("SharedMediaSheet must apply imePadding()", mediaModal.contains(".imePadding()"))
-        assertTrue("SharedMediaSheet must align header with ThemedToolPanel", mediaModal.contains("ThemedToolPanel("))
-        assertTrue("SharedMediaSheet must pass embeddedInSheet = true", mediaModal.contains("embeddedInSheet = true"))
+        assertFalse(
+            "SharedMediaSheet must not redundantly re-apply navigationBarsPadding()",
+            mediaModal.contains(".navigationBarsPadding()"),
+        )
+        assertFalse(
+            "SharedMediaSheet must not redundantly re-apply imePadding()",
+            mediaModal.contains(".imePadding()"),
+        )
+        assertTrue("SharedMediaSheet must delegate title to ThemedBottomSheet", mediaModal.contains("title = displayName"))
+        assertTrue("SharedMediaSheet must pass scrollableBody = true", mediaModal.contains("scrollableBody = true"))
         assertTrue("SharedMediaSheet must preserve shared_media_close tag", mediaModal.contains("closeTestTag = \"shared_media_close\""))
 
         val placesSrc = readAppSource("app/linkpoint/viewer/ui/PlacesDrawer.kt")
