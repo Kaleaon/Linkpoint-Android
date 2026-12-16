@@ -60,8 +60,10 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_source_scraping_tests.py"
+    "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
+    "tools/ci/verify_apk_native_alignment.py"
 )
 
 in_git_repo=false
@@ -496,7 +498,7 @@ if mq
   mq_params = mq["parameters"] || {}
   expected_mq = {
     "grouping_strategy" => "ALLGREEN",
-    "merge_method" => "SQUASH",
+    "merge_method" => "MERGE",
     "check_response_timeout_minutes" => 60,
     "max_entries_to_build" => 5,
     "max_entries_to_merge" => 5,
@@ -714,6 +716,7 @@ else
           .github/rulesets/
           tools/ci/
           gradle/verification-metadata.xml
+          gradle/verification-keyring.keys
           .github/CODEOWNERS
           .github/sensitive-paths.json
         ].each do |req_sec_path|
@@ -766,6 +769,45 @@ else
         errors << "CODEOWNERS: unexpected pattern #{pattern.inspect} not present in .github/sensitive-paths.json"
       end
     end
+  end
+end
+
+# 2f. Validate tools/ci/sensitive_paths.py, tools/ci/audit_open_prs.py, and tools/ci/detect_ci_changes.py shared policy parity
+sensitive_module_path = File.join(repo_root, "tools", "ci", "sensitive_paths.py")
+audit_script_path = File.join(repo_root, "tools", "ci", "audit_open_prs.py")
+detect_script_path = File.join(repo_root, "tools", "ci", "detect_ci_changes.py")
+
+unless File.exist?(sensitive_module_path)
+  errors << "sensitive_paths.py: required shared module tools/ci/sensitive_paths.py is missing"
+end
+
+if !File.exist?(audit_script_path)
+  errors << "audit_open_prs.py: required file tools/ci/audit_open_prs.py is missing"
+else
+  audit_text = File.read(audit_script_path, encoding: "UTF-8")
+  unless audit_text.match?(/^\s*(?:import\s+sensitive_paths\b|from\s+sensitive_paths\s+import\b)/)
+    errors << "audit_open_prs.py: must import shared tools/ci/sensitive_paths.py policy loader"
+  end
+  if audit_text.match?(/\bPROTECTED_PATH_(?:PREFIXES|GLOBS)\b/)
+    errors << "audit_open_prs.py: must not define hardcoded PROTECTED_PATH_PREFIXES or PROTECTED_PATH_GLOBS tuples"
+  end
+
+  expected_merge_method = mq && mq["parameters"].is_a?(Hash) ? mq["parameters"]["merge_method"].to_s.upcase : "SQUASH"
+  sq = 39.chr
+  if (match = audit_text.match(/^\s*DEFAULT_MERGE_METHOD\s*=\s*["\x27]([^"\x27]+)["\x27]/))
+    actual_merge_method = match[1]
+    if actual_merge_method != expected_merge_method
+      errors << "audit_open_prs.py: DEFAULT_MERGE_METHOD must match main-protection.json merge_queue.merge_method (#{sq}#{expected_merge_method}#{sq}), got #{sq}#{actual_merge_method}#{sq}"
+    end
+  else
+    errors << "audit_open_prs.py: DEFAULT_MERGE_METHOD must match main-protection.json merge_queue.merge_method (#{sq}#{expected_merge_method}#{sq}), got nil"
+  end
+end
+
+if File.exist?(detect_script_path)
+  detect_text = File.read(detect_script_path, encoding: "UTF-8")
+  unless detect_text.match?(/^\s*(?:import\s+sensitive_paths\b|from\s+sensitive_paths\s+import\b)/)
+    errors << "detect_ci_changes.py: must import shared tools/ci/sensitive_paths.py policy loader"
   end
 end
 # 3. Validate every .github/workflows/*.yml triggers, Android SDK cache keys, and rerun-safe artifact uploads
@@ -939,6 +981,7 @@ required_ci_tasks = %w[
   :mockgrid:test
   :mockgrid:runOar
   :app:verifyDesignTokensParity
+  :app:testNativeTexcomp
 ]
 required_ci_tasks.each do |task|
   unless ci_run_scripts.include?(task)
@@ -1409,4 +1452,76 @@ unless errors.empty?
 end
 
 puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, publish.yml build gate, shared Android SDK action, verification refresh instrumentation task, and uniform actions/cache SHA pin verified."
+' "$REPO_ROOT"
+
+# Verify runtime parity between .github/sensitive-paths.json, tools/ci/audit_open_prs.py, and tools/ci/detect_ci_changes.py.
+python3 -c 'import sys
+from pathlib import Path
+
+repo_root = Path(sys.argv[1])
+sys.path.insert(0, str(repo_root / "tools" / "ci"))
+
+import audit_open_prs
+import detect_ci_changes
+import sensitive_paths
+
+errors: list[str] = []
+
+for forbidden_attr in ("PROTECTED_PATH_PREFIXES", "PROTECTED_PATH_GLOBS"):
+    if hasattr(audit_open_prs, forbidden_attr):
+        errors.append(
+            f"check_repo_guardrails error: audit_open_prs.py must not define {forbidden_attr}."
+        )
+
+policy_file = repo_root / ".github" / "sensitive-paths.json"
+policy = sensitive_paths.load_sensitive_path_policy(policy_path=policy_file)
+
+
+def sample_path_for_pattern(pattern: str) -> str:
+    norm = pattern.strip().lstrip("/")
+    is_dir = norm.endswith("/")
+    segments = [seg for seg in norm.rstrip("/").split("/") if seg]
+    out: list[str] = []
+    for seg in segments:
+        if seg == "**":
+            out.append("nested")
+        else:
+            out.append(seg.replace("*", "Sample").replace("?", "X"))
+    if is_dir:
+        out.append("SampleFile.kt")
+    return "/".join(out)
+
+
+pattern_count = 0
+for category, patterns in policy.items():
+    for pattern in patterns:
+        pattern_count += 1
+        sample = sample_path_for_pattern(pattern)
+        if not sensitive_paths.path_matches_pattern(sample, pattern):
+            errors.append(
+                f"check_repo_guardrails error: sensitive_paths.path_matches_pattern failed for sample {sample!r} (pattern {pattern!r} in {category!r})."
+            )
+            continue
+        if not audit_open_prs.is_protected_path(sample, repo_root=repo_root, policy_path=policy_file):
+            errors.append(
+                f"check_repo_guardrails error: audit_open_prs.is_protected_path did not exclude {sample!r} for pattern {pattern!r} ({category})."
+            )
+        classification = detect_ci_changes.classify_sensitive_paths(
+            [sample],
+            repo_root=str(repo_root),
+            policy_path=policy_file,
+        )
+        if not classification["sensitive"]:
+            errors.append(
+                f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths did not mark {sample!r} sensitive for pattern {pattern!r} ({category})."
+            )
+
+if errors:
+    for err in errors:
+        print(err, file=sys.stderr)
+    sys.exit(1)
+
+print(
+    f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) from .github/sensitive-paths.json."
+)
 ' "$REPO_ROOT"

@@ -68,6 +68,10 @@ internal fun ChatTranslationSettingsPanel(
     host: ViewerHost,
     presetGroup: PaletteFamily,
     modifier: Modifier = Modifier,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -95,6 +99,10 @@ internal fun ChatTranslationSettingsPanel(
             downloadedModels.size,
         ),
         accentColor = panelAccent,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
         modifier = modifier.testTag("settings_chat_translation_panel"),
     ) {
         ThemedButton(

@@ -4,7 +4,12 @@ import android.content.SharedPreferences
 import app.linkpoint.viewer.LoginFormDraft
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
+import app.linkpoint.viewer.ui.SETTINGS_CONNECTION_PANEL_KEY
+import app.linkpoint.viewer.ui.SETTINGS_MATURITY_PANEL_KEY
+import app.linkpoint.viewer.ui.SETTINGS_NOTIFICATIONS_PANEL_KEY
+import app.linkpoint.viewer.ui.SETTINGS_PANEL_DESCRIPTORS
 import app.linkpoint.viewer.ui.resolveRestoredDestination
+import app.linkpoint.viewer.ui.resolveSettingsPanelIndex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -164,14 +169,35 @@ class AppLanguageAndPickerContractTest {
         assertTrue(moreSrc.contains("item(key = \"settings_language_panel\")"))
         assertTrue(moreSrc.contains("settings_language_picker_button"))
         assertTrue(moreSrc.contains("LanguagePickerSheet(host = host"))
+        val notificationsIdx = resolveSettingsPanelIndex(SETTINGS_PANEL_DESCRIPTORS, SETTINGS_NOTIFICATIONS_PANEL_KEY)
+        val connectionIdx = resolveSettingsPanelIndex(SETTINGS_PANEL_DESCRIPTORS, SETTINGS_CONNECTION_PANEL_KEY)
+        val maturityIdx = resolveSettingsPanelIndex(SETTINGS_PANEL_DESCRIPTORS, SETTINGS_MATURITY_PANEL_KEY)
         assertTrue(
-            "SETTINGS_NOTIFICATIONS_PANEL_KEY scroll index must be updated to 4",
-            moreSrc.contains("SETTINGS_NOTIFICATIONS_PANEL_KEY -> 4"),
+            "SETTINGS_NOTIFICATIONS_PANEL_KEY must resolve via SETTINGS_PANEL_DESCRIPTORS",
+            notificationsIdx >= 0,
         )
         assertTrue(
-            "SETTINGS_CONNECTION_PANEL_KEY scroll index must be updated to 5",
-            moreSrc.contains("SETTINGS_CONNECTION_PANEL_KEY -> 5"),
+            "SETTINGS_CONNECTION_PANEL_KEY must resolve via SETTINGS_PANEL_DESCRIPTORS",
+            connectionIdx >= 0,
         )
+        assertTrue(
+            "SETTINGS_MATURITY_PANEL_KEY must resolve via SETTINGS_PANEL_DESCRIPTORS",
+            maturityIdx >= 0,
+        )
+        assertEquals(
+            SETTINGS_PANEL_DESCRIPTORS.indexOfFirst { it.key == SETTINGS_NOTIFICATIONS_PANEL_KEY },
+            notificationsIdx,
+        )
+        assertEquals(
+            SETTINGS_PANEL_DESCRIPTORS.indexOfFirst { it.key == SETTINGS_CONNECTION_PANEL_KEY },
+            connectionIdx,
+        )
+        assertEquals(
+            SETTINGS_PANEL_DESCRIPTORS.indexOfFirst { it.key == SETTINGS_MATURITY_PANEL_KEY },
+            maturityIdx,
+        )
+        assertEquals(notificationsIdx + 1, connectionIdx)
+        assertEquals(connectionIdx + 1, maturityIdx)
 
         val mainActivitySrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt")
         assertTrue(mainActivitySrc.contains("override fun attachBaseContext"))

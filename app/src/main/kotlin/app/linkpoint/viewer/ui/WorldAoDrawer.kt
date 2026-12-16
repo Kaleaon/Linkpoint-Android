@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,8 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.resolveInventoryPickerLoadState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -86,6 +89,7 @@ fun WorldAoDrawer(
     val profile by host.aoProfile.collectAsState()
     val runtime by host.aoRuntime.collectAsState()
     val inv by host.session.inventory.collectAsState()
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val scope = rememberCoroutineScope()
 
     val activeSet = profile.activeSet()
@@ -138,23 +142,6 @@ fun WorldAoDrawer(
         }
     }
 
-    val loadedAnimations =
-        remember(inv.items) {
-            inv.items.values
-                .flatten()
-                .filter { it.assetType == InventoryActionLogic.ASSET_ANIMATION }
-                .distinctBy { it.id }
-                .sortedBy { it.name.lowercase() }
-        }
-    val loadedNotecards =
-        remember(inv.items) {
-            inv.items.values
-                .flatten()
-                .filter { it.assetType == InventoryActionLogic.ASSET_NOTECARD }
-                .distinctBy { it.id }
-                .sortedBy { it.name.lowercase() }
-        }
-
     val liveSubtitle =
         when {
             !runtime.enabled -> "Off · ${activeSet.name} (${activeSet.totalAnimationCount()} anims)"
@@ -184,6 +171,52 @@ fun WorldAoDrawer(
         } else {
             localCollapsed = !localCollapsed
         }
+    }
+
+    var loadedAnimations by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
+    var hasLoadedAnimations by remember { mutableStateOf(false) }
+    LaunchedEffect(collapsed, showAnimPicker, inv.items) {
+        if (collapsed || !showAnimPicker) {
+            hasLoadedAnimations = false
+            return@LaunchedEffect
+        }
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = false,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = hasLoadedAnimations,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        loadedAnimations = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
+            items = inv.items,
+            assetType = InventoryActionLogic.ASSET_ANIMATION,
+            dispatcher = Dispatchers.Default,
+        )
+        hasLoadedAnimations = true
+    }
+
+    var loadedNotecards by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
+    var hasLoadedNotecards by remember { mutableStateOf(false) }
+    LaunchedEffect(collapsed, showNotecardPicker, inv.items) {
+        if (collapsed || !showNotecardPicker) {
+            hasLoadedNotecards = false
+            return@LaunchedEffect
+        }
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = false,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = hasLoadedNotecards,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        loadedNotecards = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
+            items = inv.items,
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            dispatcher = Dispatchers.Default,
+        )
+        hasLoadedNotecards = true
     }
 
     ThemedToolPanel(
