@@ -670,6 +670,11 @@ class WorldRenderer(
         maxEstimatedBytes = memoryBudgetProfile.gpuMeshCacheBytes,
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
+    private val riggedMeshCache = BoundedGpuGeometryCache<RiggedMeshCacheKey, GpuFace>(
+        maxEntries = memoryBudgetProfile.gpuRiggedMeshCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuRiggedMeshCacheBytes,
+        estimateFaceBytes = GpuFace::estimatedGpuBytes,
+    )
     private val sculptCache = BoundedGpuGeometryCache<String, GpuFace>(
         maxEntries = memoryBudgetProfile.gpuSculptCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuSculptCacheBytes,
@@ -2914,13 +2919,22 @@ class WorldRenderer(
                 val built: Drawn? = if (o.isAvatar) {
                     val useGpuAvatar = gpuSkinningEnabled
                     val faces = if (useGpuAvatar) {
-                        avatarRenderer.buildGpuSkinnedAvatarBodyFaces()
+                        val maxIdx = (AvatarBodyMesh.SKIN.jointNames.size - 1).coerceIn(0, 255)
+                        val cacheKey = RiggedMeshCacheKey(
+                            assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
+                            lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
+                            maxBoneIndex = maxIdx,
+                            maxBonesLimit = 255,
+                        )
+                        riggedMeshCache.getOrPut(cacheKey) {
+                            avatarRenderer.buildGpuSkinnedAvatarBodyFaces()
+                        } ?: emptyList()
                     } else {
                         avatarRenderer.buildAvatarBodyFaces(o.localId, o.scale.z)
                     }
                     val boneCount = if (useGpuAvatar) AvatarBodyMesh.SKIN.jointNames.size else 0
                     buildDrawn(
-                        o, sig, faces, ownsFaces = true, ownerAvatarLocalId = o.localId,
+                        o, sig, faces, ownsFaces = !useGpuAvatar, ownerAvatarLocalId = o.localId,
                         isGpuSkinned = useGpuAvatar, boneCount = boneCount,
                         castShadows = castShadows,
                         isSelfAvatar = isSelfAv, geometryKind = geomKind,
@@ -3755,14 +3769,23 @@ class WorldRenderer(
             val poseOwnerId = if (isAnimesh) o.localId else ownerAvatar.localId
             val fallbackScaleZ = if (isAnimesh) o.scale.z else ownerAvatar.scale.z
             val faces = if (useGpu) {
-                avatarRenderer.buildGpuSkinnedFaces(decoded, assetId, lod)
+                val maxIdx = (decoded.skin!!.jointNames.size - 1).coerceIn(0, 255)
+                val cacheKey = RiggedMeshCacheKey(
+                    assetId = assetId,
+                    lod = lod,
+                    maxBoneIndex = maxIdx,
+                    maxBonesLimit = 255,
+                )
+                riggedMeshCache.getOrPut(cacheKey) {
+                    avatarRenderer.buildGpuSkinnedFaces(decoded, assetId, lod)
+                }
             } else {
                 avatarRenderer.buildRiggedFaces(poseOwnerId, isAnimesh, decoded, fallbackScaleZ)
             } ?: return null
             val boneCount = if (useGpu) decoded.skin!!.jointNames.size else 0
             val built = buildDrawn(
                 o, sig, faces,
-                ownsFaces = true,
+                ownsFaces = !useGpu,
                 isRiggedAttachment = !isAnimesh,
                 isAnimesh = isAnimesh,
                 ownerAvatarLocalId = ownerAvatar?.localId,
@@ -6741,9 +6764,11 @@ class WorldRenderer(
         val activeFaces = collectActiveGpuFaces()
         primCache.trim(aggressive, activeFaces)
         meshCache.trim(aggressive, activeFaces)
+        riggedMeshCache.trim(aggressive, activeFaces)
         sculptCache.trim(aggressive, activeFaces)
         primCache.sweepPending(activeFaces) { it.destroy(engine) }
         meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+        riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
@@ -6766,9 +6791,11 @@ class WorldRenderer(
         val activeFaces = collectActiveGpuFaces()
         primCache.resize(budget.maxPrimEntries, budget.maxPrimBytes, activeFaces)
         meshCache.resize(budget.maxMeshEntries, budget.maxMeshBytes, activeFaces)
+        riggedMeshCache.resize(budget.maxRiggedMeshEntries, budget.maxRiggedMeshBytes, activeFaces)
         sculptCache.resize(budget.maxSculptEntries, budget.maxSculptBytes, activeFaces)
         primCache.sweepPending(activeFaces) { it.destroy(engine) }
         meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+        riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
     }
 
@@ -6790,9 +6817,11 @@ class WorldRenderer(
                 }
             }
             meshCache.evictAll()
+            riggedMeshCache.evictAll()
             sculptCache.evictAll()
             val activeFaces = collectActiveGpuFaces()
             meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+            riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
             sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
             pickingSupport.clearSculptFaceCache()
         }
@@ -6806,9 +6835,11 @@ class WorldRenderer(
         val activeFaces = collectActiveGpuFaces()
         primCache.trim(aggressive = true, activeFaces = activeFaces)
         meshCache.trim(aggressive = true, activeFaces = activeFaces)
+        riggedMeshCache.trim(aggressive = true, activeFaces = activeFaces)
         sculptCache.trim(aggressive = true, activeFaces = activeFaces)
         primCache.sweepPending(activeFaces) { it.destroy(engine) }
         meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+        riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
         pickingSupport.clearSculptFaceCache()
     }
@@ -6846,6 +6877,7 @@ class WorldRenderer(
     private fun reclaimRetiredGeometry() {
         if (primCache.pendingRetirementCount == 0 &&
             meshCache.pendingRetirementCount == 0 &&
+            riggedMeshCache.pendingRetirementCount == 0 &&
             sculptCache.pendingRetirementCount == 0
         ) {
             return
@@ -6853,6 +6885,7 @@ class WorldRenderer(
         val activeFaces = collectActiveGpuFaces()
         primCache.sweepPending(activeFaces) { it.destroy(engine) }
         meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+        riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
     }
 
@@ -7206,6 +7239,7 @@ class WorldRenderer(
         lightFader.reset()
         primCache.destroyAll { it.destroy(engine) }
         meshCache.destroyAll { it.destroy(engine) }
+        riggedMeshCache.destroyAll { it.destroy(engine) }
         sculptCache.destroyAll { it.destroy(engine) }
         for ((batch, mi) in particleBatches.values) {
             batch.destroy()

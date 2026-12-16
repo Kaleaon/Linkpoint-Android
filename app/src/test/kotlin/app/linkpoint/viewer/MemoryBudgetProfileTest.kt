@@ -71,6 +71,7 @@ class MemoryBudgetProfileTest {
                 "GPU geometry caches must scale down on $heapMb MiB heap",
                 profile.gpuPrimCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES &&
                     profile.gpuMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES &&
+                    profile.gpuRiggedMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES &&
                     profile.gpuSculptCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES,
             )
         }
@@ -102,6 +103,8 @@ class MemoryBudgetProfileTest {
             assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES, profile.gpuPrimCacheEntries)
             assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES, profile.gpuMeshCacheBytes)
             assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES, profile.gpuMeshCacheEntries)
+            assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES, profile.gpuRiggedMeshCacheBytes)
+            assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_ENTRIES, profile.gpuRiggedMeshCacheEntries)
             assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES, profile.gpuSculptCacheBytes)
             assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES, profile.gpuSculptCacheEntries)
 

@@ -41,6 +41,8 @@ data class RenderMemoryBudget(
     val maxPrimBytes: Long,
     val maxMeshEntries: Int,
     val maxMeshBytes: Long,
+    val maxRiggedMeshEntries: Int,
+    val maxRiggedMeshBytes: Long,
     val maxSculptEntries: Int,
     val maxSculptBytes: Long,
     val maxUnlitMaterials: Int,
@@ -181,6 +183,18 @@ data class RenderMemoryBudget(
                     scale = scale,
                     minBytes = 4L * BYTES_PER_MIB,
                     maxBytes = 64L * BYTES_PER_MIB,
+                ),
+                maxRiggedMeshEntries = scaleInt(
+                    reference = BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_ENTRIES,
+                    scale = scale,
+                    minValue = 32,
+                    maxValue = 512,
+                ),
+                maxRiggedMeshBytes = scaleBytes(
+                    reference = BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES,
+                    scale = scale,
+                    minBytes = 4L * BYTES_PER_MIB,
+                    maxBytes = 48L * BYTES_PER_MIB,
                 ),
                 maxSculptEntries = scaleInt(
                     reference = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES,
