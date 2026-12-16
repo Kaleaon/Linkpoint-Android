@@ -104,6 +104,7 @@ import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.NativeTextureCompressor
 import app.linkpoint.viewer.world.PendingBudgetSignal
+import app.linkpoint.viewer.world.PendingDeviceTierSignal
 import app.linkpoint.viewer.world.PendingGpuCacheFlushSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderBackendProbe
@@ -270,10 +271,13 @@ class GlesWorldRenderer(
     private val sharedPool: SharedRenderResourcePool = SharedRenderResourcePool(),
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
     private val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
-    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
+    @Volatile
+    private var deviceTier: DeviceTier = deviceTier
+
     override val backend: RenderEngineBackend = RenderEngineBackend.OPENGL_ES
 
     private val glContext = GlesContextManager()
@@ -316,6 +320,7 @@ class GlesWorldRenderer(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingTrim = PendingTrimSignal()
     private val pendingBudget = PendingBudgetSignal()
+    private val pendingDeviceTier = PendingDeviceTierSignal()
     private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     private val trimDispatcher = RenderThreadTrimDispatcher(
         pendingTrim = pendingTrim,
@@ -572,6 +577,8 @@ class GlesWorldRenderer(
     private val _hoveredWorldTarget = MutableStateFlow<ViewportHoverTarget?>(null)
     override val hoveredWorldTarget: StateFlow<ViewportHoverTarget?> = _hoveredWorldTarget.asStateFlow()
 
+    @Volatile override var onHudMediaPick: ((PickHit) -> Unit)? = null
+
     @Volatile override var diagnosticPickMode: Boolean = false
     override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
 
@@ -631,6 +638,7 @@ class GlesWorldRenderer(
         activateVirtualPrim = { localId, centerX, centerY, w, h ->
             hudPass?.activateVirtualPrim(visibleHudIds, ::hudTransformFor, localId, centerX, centerY, w, h) == true
         },
+        onHudMediaPickProvider = { onHudMediaPick },
     )
 
     override val wornHuds: List<HudOption> get() = hudControls.wornHuds
@@ -1135,10 +1143,10 @@ class GlesWorldRenderer(
         height: Int,
     ) {
         if (!GlesSurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
-        if (deviceTier == DeviceTier.CONSTRAINED) {
-            if (width != appliedFixedSurfaceWidth || height != appliedFixedSurfaceHeight) {
-                nativeSurfaceWidth = width.coerceAtLeast(1)
-                nativeSurfaceHeight = height.coerceAtLeast(1)
+        if (width != appliedFixedSurfaceWidth || height != appliedFixedSurfaceHeight) {
+            nativeSurfaceWidth = width.coerceAtLeast(1)
+            nativeSurfaceHeight = height.coerceAtLeast(1)
+            if (deviceTier == DeviceTier.CONSTRAINED) {
                 applyConstrainedSurfaceScaleIfNeeded(holder)
             }
         }
@@ -1228,6 +1236,7 @@ class GlesWorldRenderer(
                 sharedPool = sharedPool,
                 lodFactorProvider = { lodFactor },
                 geometrySignature = { objectSignature(it, null, 0L) },
+                onHudMediaPickProvider = { onHudMediaPick },
                 materialFetcher = materialFetcher,
             ).also {
                 it.setViewport(viewportWidth, viewportHeight)
@@ -1454,6 +1463,7 @@ class GlesWorldRenderer(
                 evictInactiveCachesOnRegionChange()
             }
         }
+        drainPendingDeviceTier()
         drainPendingTrim()
         drainPendingBudget()
         drainPendingGpuCacheFlush()
@@ -4531,6 +4541,12 @@ class GlesWorldRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
+    override fun updateDeviceTier(tier: DeviceTier) {
+        if (destroyed) return
+        if (tier == deviceTier && !pendingDeviceTier.isPending) return
+        pendingDeviceTier.request(tier)
+    }
+
     override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
         if (destroyed) return
         pendingGpuCacheFlush.request(flushTextures = flushTextures, flushGeometry = flushGeometry)
@@ -4573,6 +4589,26 @@ class GlesWorldRenderer(
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
+        }
+    }
+
+    private fun drainPendingDeviceTier() {
+        val nextTier = pendingDeviceTier.consume() ?: return
+        if (nextTier == deviceTier) return
+        deviceTier = nextTier
+        val tierResult = framePacing.updateDeviceTier(nextTier)
+        if (tierResult.renderScaleDirty) {
+            renderScaleDirty = true
+        }
+        if (nextTier == DeviceTier.CONSTRAINED) {
+            if (nativeSurfaceWidth <= 0 || nativeSurfaceHeight <= 0) {
+                nativeSurfaceWidth = viewportWidth.coerceAtLeast(1)
+                nativeSurfaceHeight = viewportHeight.coerceAtLeast(1)
+            }
+            applyConstrainedSurfaceScaleIfNeeded(attachedSurface?.holder)
+        }
+        if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged) {
+            forceSync = true
         }
     }
 

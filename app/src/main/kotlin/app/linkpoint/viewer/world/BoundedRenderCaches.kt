@@ -166,6 +166,24 @@ internal class PendingBudgetSignal {
 }
 
 /**
+ * Thread-safe coalescing signal for runtime [app.linkpoint.core.DeviceTier] updates arriving from
+ * background GPU probes or Compose UI so Filament `View`/`Materials` mutations and OpenGL ES
+ * surface scaling always execute on the owning render or GL thread.
+ */
+internal class PendingDeviceTierSignal {
+    private val pending = AtomicReference<app.linkpoint.core.DeviceTier?>(null)
+
+    fun request(tier: app.linkpoint.core.DeviceTier) {
+        pending.set(tier)
+    }
+
+    /** Atomically consumes and clears the pending device tier update, or returns `null` if none is pending. */
+    fun consume(): app.linkpoint.core.DeviceTier? = pending.getAndSet(null)
+
+    val isPending: Boolean get() = pending.get() != null
+}
+
+/**
  * Thread-safe coalescing signal for live GPU cache invalidation requests arriving from
  * [app.linkpoint.viewer.ViewerHost] cache clears or grid switches so texture and geometry
  * destruction always executes on the owning render or GL thread.
@@ -265,6 +283,12 @@ internal class ActiveRenderEngineRegistry {
         if (!flushTextures && !flushGeometry) return false
         val engine = current() as? WorldRenderEngine ?: return false
         engine.invalidateGpuCaches(flushTextures = flushTextures, flushGeometry = flushGeometry)
+        return true
+    }
+
+    fun dispatchUpdateDeviceTier(tier: app.linkpoint.core.DeviceTier): Boolean {
+        val engine = current() as? WorldRenderEngine ?: return false
+        engine.updateDeviceTier(tier)
         return true
     }
 }

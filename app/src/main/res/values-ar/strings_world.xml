@@ -815,6 +815,7 @@
     <string name="world_shared_media_chip_label">وسائط الإعلام</string>
     <string name="world_shared_media_details_heading">التفاصيل المتعلقة بوسائط الإعلام</string>
     <string name="world_shared_media_face_chip">الوجه %1$d</string>
+    <string name="world_shared_media_hud_subtitle">مالك: %1$s ; HUD ; Face %2$d</string>
     <string name="world_shared_media_live">الحياة</string>
     <string name="world_shared_media_no_url">لم يتم تكوين رابط وسائط على الوجه %1$d</string>
     <string name="world_shared_media_probing">مراقبة وسائل الإعلام…</string>

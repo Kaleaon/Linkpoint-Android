@@ -891,6 +891,170 @@ constructor(
     }
 }
 
+abstract class TestNativeJ2kTask
+@javax.inject.Inject
+constructor(
+    private val execOperations: org.gradle.process.ExecOperations,
+) : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val headerFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val sourceFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val testSourceFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.InputDirectory
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val openjpegDir: org.gradle.api.file.DirectoryProperty
+
+    @get:org.gradle.api.tasks.InputDirectory
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val corpusDir: org.gradle.api.file.DirectoryProperty
+
+    @get:org.gradle.api.tasks.Input
+    abstract val cCompilerExecutable: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val cxxCompilerExecutable: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.OutputDirectory
+    abstract val outputDir: org.gradle.api.file.DirectoryProperty
+
+    @org.gradle.api.tasks.TaskAction
+    fun runNativeTests() {
+        val header = headerFile.get().asFile
+        val source = sourceFile.get().asFile
+        val testSource = testSourceFile.get().asFile
+        val opjDir = openjpegDir.get().asFile
+        val corpus = corpusDir.get().asFile
+        val cc = cCompilerExecutable.get()
+        val cxx = cxxCompilerExecutable.get()
+        val outDir = outputDir.get().asFile
+        val objDir = outDir.resolve("obj")
+        objDir.mkdirs()
+
+        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val binary = outDir.resolve(if (isWindows) "linkpoint_j2k_test.exe" else "linkpoint_j2k_test")
+        binary.delete()
+
+        val openjpegSources =
+            listOf(
+                "bio.c",
+                "cio.c",
+                "dwt.c",
+                "event.c",
+                "function_list.c",
+                "ht_dec.c",
+                "image.c",
+                "invert.c",
+                "j2k.c",
+                "jp2.c",
+                "mct.c",
+                "mqc.c",
+                "openjpeg.c",
+                "opj_clock.c",
+                "opj_malloc.c",
+                "pi.c",
+                "sparse_array.c",
+                "t1.c",
+                "t2.c",
+                "tcd.c",
+                "tgt.c",
+                "thread.c",
+            )
+
+        val objectFiles = mutableListOf<String>()
+        for (cName in openjpegSources) {
+            val cFile = opjDir.resolve(cName)
+            val objFile = objDir.resolve("${cName.removeSuffix(".c")}.o")
+            objFile.delete()
+            val cResult =
+                try {
+                    execOperations.exec {
+                        commandLine(
+                            cc,
+                            "-O2",
+                            "-DOPJ_STATIC",
+                            "-I${opjDir.absolutePath}",
+                            "-c",
+                            cFile.absolutePath,
+                            "-o",
+                            objFile.absolutePath,
+                        )
+                        isIgnoreExitValue = true
+                    }
+                } catch (e: Exception) {
+                    throw org.gradle.api.GradleException(
+                        "C compiler '$cc' was not found on PATH or could not be executed. " +
+                            "Install a host C compiler (cc) or set the CC environment variable.",
+                        e,
+                    )
+                }
+            if (cResult.exitValue != 0) {
+                throw org.gradle.api.GradleException(
+                    "Failed to compile OpenJPEG source '$cName' with '$cc' (exit code ${cResult.exitValue}).",
+                )
+            }
+            objectFiles += objFile.absolutePath
+        }
+
+        val linkCmd =
+            mutableListOf(
+                cxx,
+                "-std=c++17",
+                "-O2",
+                "-Wall",
+                "-Wextra",
+                "-DOPJ_STATIC",
+                "-I${header.parentFile.absolutePath}",
+                "-I${opjDir.absolutePath}",
+                source.absolutePath,
+                testSource.absolutePath,
+            )
+        linkCmd.addAll(objectFiles)
+        linkCmd.add("-o")
+        linkCmd.add(binary.absolutePath)
+        if (!isWindows) {
+            linkCmd.add("-lm")
+        }
+
+        val compileResult =
+            try {
+                execOperations.exec {
+                    commandLine(linkCmd)
+                    isIgnoreExitValue = true
+                }
+            } catch (e: Exception) {
+                throw org.gradle.api.GradleException(
+                    "C++ compiler '$cxx' was not found on PATH or could not be executed. " +
+                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
+                    e,
+                )
+            }
+        if (compileResult.exitValue != 0) {
+            throw org.gradle.api.GradleException(
+                "Failed to compile linkpoint_j2k_test with '$cxx' (exit code ${compileResult.exitValue}).",
+            )
+        }
+
+        val testResult =
+            execOperations.exec {
+                commandLine(binary.absolutePath, corpus.absolutePath)
+                isIgnoreExitValue = true
+            }
+        if (testResult.exitValue != 0) {
+            throw org.gradle.api.GradleException(
+                "linkpoint_j2k_test failed (exit code ${testResult.exitValue}).",
+            )
+        }
+    }
+}
+
 val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-tokens/canonical-tokens.json")
 val generatedLayoutPacksKt =
     layout.projectDirectory.file(
@@ -939,8 +1103,32 @@ val testNativeTexcomp =
         outputDir.set(layout.buildDirectory.dir("native-tests/texcomp"))
     }
 
+val testNativeJ2k =
+    tasks.register<TestNativeJ2kTask>("testNativeJ2k") {
+        group = "verification"
+        description = "Compiles and runs host C++17 OpenJPEG decoder tests for linkpoint_j2k using CC/cc and CXX/c++."
+        headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.h"))
+        sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.cpp"))
+        testSourceFile.set(layout.projectDirectory.file("src/test/cpp/linkpoint_j2k_test.cpp"))
+        openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
+        corpusDir.set(rootProject.layout.projectDirectory.dir("core/src/test/resources/j2k"))
+        cCompilerExecutable.set(
+            providers
+                .environmentVariable("CC")
+                .map { it.trim().ifEmpty { "cc" } }
+                .orElse("cc"),
+        )
+        cxxCompilerExecutable.set(
+            providers
+                .environmentVariable("CXX")
+                .map { it.trim().ifEmpty { "c++" } }
+                .orElse("c++"),
+        )
+        outputDir.set(layout.buildDirectory.dir("native-tests/j2k"))
+    }
+
 tasks.named("check") {
-    dependsOn(verifyDesignTokensParity, testNativeTexcomp)
+    dependsOn(verifyDesignTokensParity, testNativeTexcomp, testNativeJ2k)
 }
 
 tasks.register<Test>("benchmarkTest") {

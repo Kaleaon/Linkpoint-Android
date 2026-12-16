@@ -44,6 +44,8 @@
 #      isMinifyEnabled = true, isShrinkResources = true, proguardFiles, testProguardFile,
 #      minifiedDebug in Gradle scripts (after stripping comments), tracked/working *.pro
 #      files, and audit_r8_outputs.py / minifiedDebug references in .github/workflows/*.yml.
+#  15. Rejects bare apt-get invocations in .github/workflows/*.yml so Linux package
+#      installation uses retried noninteractive helper scripts.
 
 set -euo pipefail
 
@@ -68,6 +70,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
     "tools/ci/verify_apk_native_alignment.py"
+    "tools/opensim/install_libgdiplus.sh"
 )
 
 in_git_repo=false
@@ -986,6 +989,7 @@ required_ci_tasks = %w[
   :mockgrid:runOar
   :app:verifyDesignTokensParity
   :app:testNativeTexcomp
+  :app:testNativeJ2k
 ]
 required_ci_tasks.each do |task|
   unless ci_run_scripts.include?(task)
@@ -1232,6 +1236,11 @@ workflow_paths.each do |wf_path|
       run_script = step["run"].to_s
       if run_script.match?(/\bsdkmanager\b/)
         errors << "#{wf_name} (job #{job_id}, #{step_label.inspect}): inline sdkmanager invocation is forbidden; use ./.github/actions/setup-android-sdk"
+      end
+
+      uncommented_run = run_script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+      if uncommented_run.match?(/\bapt-get\b/)
+        errors << "#{wf_name} (job #{job_id}, #{step_label.inspect}): bare apt-get invocation is forbidden in workflows; use a retried noninteractive helper script (e.g. ./tools/opensim/install_libgdiplus.sh)"
       end
 
       if uses.start_with?("actions/cache@")
