@@ -7,6 +7,10 @@ import app.linkpoint.core.cache.CacheBucket
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
+import com.sun.net.httpserver.HttpServer
+import okhttp3.Cache
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,10 +22,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 class StreamingCacheControllerTest {
 
@@ -409,6 +415,81 @@ class StreamingCacheControllerTest {
                 legacyDir.exists(),
             )
         } finally {
+            controller.release()
+        }
+    }
+
+    @Test
+    fun okHttpCacheInterceptorsReportBytesWrittenAndSkipDiskWritesUnderDiskPressure() {
+        val cacheRoot = File(tempRoot, "okhttp-write-gate").apply { mkdirs() }
+        val httpCacheDir = File(tempRoot, "okhttp-local-cache").apply { mkdirs() }
+        val pressureActive = AtomicBoolean(false)
+        val reportedBytes = AtomicLong(0L)
+        val controller = StreamingCacheController(
+            context = ContextWrapper(null),
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = false,
+            isDiskPressureActive = { pressureActive.get() },
+            onExternalBytesWritten = { bytes -> reportedBytes.addAndGet(bytes) },
+        )
+
+        val payload1 = ByteArray(2048) { 0x41 }
+        val payload2 = ByteArray(3072) { 0x42 }
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/tile1") { ex ->
+            ex.responseHeaders.add("Cache-Control", "public, max-age=3600")
+            ex.sendResponseHeaders(200, payload1.size.toLong())
+            ex.responseBody.use { it.write(payload1) }
+        }
+        server.createContext("/tile2") { ex ->
+            ex.responseHeaders.add("Cache-Control", "public, max-age=3600")
+            ex.sendResponseHeaders(200, payload2.size.toLong())
+            ex.responseBody.use { it.write(payload2) }
+        }
+        server.start()
+
+        val httpCache = Cache(httpCacheDir, 4L * 1024L * 1024L)
+        val client = controller.attachOkHttpCacheInterceptors(
+            OkHttpClient.Builder().cache(httpCache),
+            httpCache,
+        ).build()
+
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}"
+
+            // 1. Healthy disk: cacheable response is written to OkHttp cache and reported via callback.
+            client.newCall(Request.Builder().url("$baseUrl/tile1").build()).execute().use { resp ->
+                assertEquals(200, resp.code)
+                assertEquals(payload1.size, resp.body.bytes().size)
+            }
+            assertEquals("Expected OkHttp cache write to be committed", 1, httpCache.writeSuccessCount())
+            assertEquals("Expected reported bytes to match written payload", payload1.size.toLong(), reportedBytes.get())
+
+            // 2. Disk pressure active: new cacheable response bypasses disk cache writes, while existing
+            //    cached entry (/tile1) remains readable from cache.
+            pressureActive.set(true)
+            client.newCall(Request.Builder().url("$baseUrl/tile2").build()).execute().use { resp ->
+                assertEquals(200, resp.code)
+                assertEquals(payload2.size, resp.body.bytes().size)
+            }
+            assertEquals("OkHttp must not write new entries during disk pressure", 1, httpCache.writeSuccessCount())
+            assertEquals("onExternalBytesWritten must not advance during disk pressure", payload1.size.toLong(), reportedBytes.get())
+
+            // Existing cached /tile1 still serves from cache with zero network/write activity.
+            client.newCall(Request.Builder().url("$baseUrl/tile1").build()).execute().use { resp ->
+                assertEquals(200, resp.code)
+                assertNotNull("Cached response should remain readable during disk pressure", resp.cacheResponse)
+                assertNull("Cached hit should not hit network", resp.networkResponse)
+                assertEquals(payload1.size, resp.body.bytes().size)
+            }
+            assertEquals(1, httpCache.writeSuccessCount())
+            assertEquals(payload1.size.toLong(), reportedBytes.get())
+        } finally {
+            httpCache.close()
+            server.stop(0)
             controller.release()
         }
     }

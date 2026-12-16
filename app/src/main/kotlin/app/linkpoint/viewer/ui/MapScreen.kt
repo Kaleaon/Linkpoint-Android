@@ -104,6 +104,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -319,8 +320,8 @@ internal object MapScreenAccessibility {
         val minVal = if (isZ) MIN_OVERRIDE_Z else MIN_OVERRIDE_XY
         val maxVal = if (isZ) MAX_OVERRIDE_Z else MAX_OVERRIDE_XY
         val safeFallback = if (fallback.isFinite()) fallback.coerceIn(minVal, maxVal) else minVal
-        val parsed = raw.trim().toFloatOrNull()
-        return if (parsed != null && parsed.isFinite()) {
+        val parsed = LocaleFormatters.parseDecimalFloat(raw)
+        return if (parsed != null) {
             parsed.coerceIn(minVal, maxVal)
         } else {
             safeFallback
