@@ -18,7 +18,7 @@ permissions:
 
 concurrency:
   group: main-push-guardrail-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   main-push-guardrail:
@@ -33,15 +33,38 @@ jobs:
         id: checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          fetch-depth: 2
+          fetch-depth: 20
 
       - name: Verify pull request provenance on main
         if: github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          ZERO_SHA="0000000000000000000000000000000000000000"
+          TARGET_SHA="${PUSH_SHA:-HEAD}"
+          if [ "${GITHUB_EVENT_NAME:-}" = "push" ] && [ -n "${PUSH_BEFORE:-}" ] && [ "${PUSH_BEFORE}" != "${ZERO_SHA}" ]; then
+            if ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+              if [ -f "$(git rev-parse --git-dir)/shallow" ]; then
+                git fetch --no-tags --unshallow origin || git fetch --no-tags origin "${PUSH_BEFORE}" || true
+              else
+                git fetch --no-tags origin "${PUSH_BEFORE}" || true
+              fi
+            fi
+            if git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+              COMMITS="$(git rev-list --first-parent "${PUSH_BEFORE}..${TARGET_SHA}")"
+              if [ -n "${COMMITS}" ]; then
+                while IFS= read -r sha; do
+                  [ -z "${sha}" ] && continue
+                  ./tools/ci/check_main_merge_commit.sh "${sha}"
+                done <<< "${COMMITS}"
+                exit 0
+              fi
+            fi
+          fi
           ./tools/ci/check_main_merge_commit.sh HEAD
 
       - name: Run core repository guardrails and CI unit tests

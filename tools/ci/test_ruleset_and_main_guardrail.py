@@ -441,6 +441,188 @@ exit 2
         self.assertIn("python3 -m unittest discover -s tools/ci", push_guard_text)
         self.assertIn("if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}", push_guard_text)
 
+        # Verify concurrency cancellation and push path filtering via parsed YAML
+        parsed_workflows = json.loads(
+            subprocess.run(
+                [
+                    "ruby",
+                    "-ryaml",
+                    "-rjson",
+                    "-e",
+                    (
+                        'drift = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+                        'guard = YAML.safe_load(File.read(ARGV[1], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+                        'drift_on = drift.key?("on") ? drift["on"] : drift[true]; '
+                        'puts JSON.generate({'
+                        '  "drift_cancel" => drift.dig("concurrency", "cancel-in-progress"),'
+                        '  "drift_push_paths" => drift_on.dig("push", "paths"),'
+                        '  "guard_cancel" => guard.dig("concurrency", "cancel-in-progress")'
+                        '})'
+                    ),
+                    str(REPO_ROOT / ".github/workflows/ruleset-drift-check.yml"),
+                    str(REPO_ROOT / ".github/workflows/main-push-guardrail.yml"),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+        )
+        self.assertIs(
+            parsed_workflows["drift_cancel"],
+            True,
+            "ruleset-drift-check.yml must set concurrency.cancel-in-progress: true",
+        )
+        self.assertEqual(
+            parsed_workflows["drift_push_paths"],
+            [
+                ".github/rulesets/**",
+                "tools/ci/apply_main_ruleset.sh",
+                ".github/workflows/ruleset-drift-check.yml",
+            ],
+            "ruleset-drift-check.yml must path-filter push triggers to ruleset files",
+        )
+        self.assertIs(
+            parsed_workflows["guard_cancel"],
+            True,
+            "main-push-guardrail.yml must set concurrency.cancel-in-progress: true",
+        )
+
+    def test_main_push_guardrail_verifies_full_pushed_commit_range(self) -> None:
+        wf_path = REPO_ROOT / ".github/workflows/main-push-guardrail.yml"
+        ruby_extract = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                (
+                    'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+                    'step = wf.dig("jobs", "main-push-guardrail", "steps").find { |s| s["name"].to_s.include?("Verify pull request provenance") }; '
+                    'puts JSON.generate(step || {})'
+                ),
+                str(wf_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        step = json.loads(ruby_extract.stdout)
+        self.assertIn("run", step, "Provenance step must exist in main-push-guardrail.yml")
+        self.assertEqual(step.get("env", {}).get("PUSH_BEFORE"), "${{ github.event.before }}")
+        self.assertEqual(step.get("env", {}).get("PUSH_SHA"), "${{ github.sha }}")
+        script = step["run"]
+
+        tmpdir, git_env = self._init_git_repo()
+        tools_ci = tmpdir / "tools/ci"
+        tools_ci.mkdir(parents=True)
+        (tools_ci / "check_main_merge_commit.sh").symlink_to(MERGE_CHECK_SCRIPT)
+
+        def git(*args: str) -> str:
+            return subprocess.run(
+                ["git", *args],
+                cwd=tmpdir,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        base_sha = git("rev-parse", "HEAD")
+
+        # Create two consecutive merge commits on main (all valid)
+        for idx in (1, 2):
+            git("checkout", "-b", f"feat-{idx}")
+            (tmpdir / f"f{idx}.txt").write_text(f"feature {idx}\n", encoding="utf-8")
+            git("add", f"f{idx}.txt")
+            git("commit", "-m", f"feature {idx}")
+            git("checkout", "main")
+            git("merge", "--no-ff", f"feat-{idx}", "-m", f"Merge PR #{idx}")
+
+        two_merges_sha = git("rev-parse", "HEAD")
+
+        api_url, _ = self._start_stub_github_api([(200, [])])
+        base_env = {
+            **git_env,
+            "GITHUB_API_URL": api_url,
+            "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+            "GITHUB_TOKEN": "test-readonly-token",
+            "CHECK_MAIN_MERGE_MAX_ATTEMPTS": "1",
+            "CHECK_MAIN_MERGE_RETRY_DELAY_SECS": "0",
+        }
+
+        res_ok = subprocess.run(
+            ["bash", "-c", script],
+            cwd=tmpdir,
+            env={
+                **base_env,
+                "GITHUB_EVENT_NAME": "push",
+                "PUSH_BEFORE": base_sha,
+                "PUSH_SHA": two_merges_sha,
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            res_ok.returncode,
+            0,
+            msg=f"Expected multi-merge range to pass.\nstdout:\n{res_ok.stdout}\nstderr:\n{res_ok.stderr}",
+        )
+        self.assertEqual(res_ok.stdout.count("is a merge commit with 2 parents"), 2)
+
+        # Now add a direct single-parent commit followed by a merge commit on top.
+        # Auditing the full range PUSH_BEFORE..PUSH_SHA must still catch the intermediate direct push.
+        (tmpdir / "direct.txt").write_text("unauthorized\n", encoding="utf-8")
+        git("add", "direct.txt")
+        git("commit", "-m", "sneaky direct push")
+        direct_sha = git("rev-parse", "HEAD")
+
+        git("checkout", "-b", "feat-3")
+        (tmpdir / "f3.txt").write_text("feature 3\n", encoding="utf-8")
+        git("add", "f3.txt")
+        git("commit", "-m", "feature 3")
+        git("checkout", "main")
+        git("merge", "--no-ff", "feat-3", "-m", "Merge PR #3")
+        top_merge_sha = git("rev-parse", "HEAD")
+
+        res_caught = subprocess.run(
+            ["bash", "-c", script],
+            cwd=tmpdir,
+            env={
+                **base_env,
+                "GITHUB_EVENT_NAME": "push",
+                "PUSH_BEFORE": two_merges_sha,
+                "PUSH_SHA": top_merge_sha,
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(res_caught.returncode, 0, "Intermediate direct push in range must fail")
+        self.assertIn(direct_sha, res_caught.stdout)
+        self.assertIn("::error title=Direct push detected on main::", res_caught.stdout)
+
+        # workflow_dispatch (no PUSH_BEFORE) falls back to HEAD (which is a 2-parent merge commit)
+        res_dispatch = subprocess.run(
+            ["bash", "-c", script],
+            cwd=tmpdir,
+            env={
+                **base_env,
+                "GITHUB_EVENT_NAME": "workflow_dispatch",
+                "PUSH_BEFORE": "",
+                "PUSH_SHA": top_merge_sha,
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            res_dispatch.returncode,
+            0,
+            msg=f"Expected workflow_dispatch to check HEAD.\nstdout:\n{res_dispatch.stdout}\nstderr:\n{res_dispatch.stderr}",
+        )
+        self.assertIn(top_merge_sha, res_dispatch.stdout)
+
     def test_drift_workflow_optional_admin_step_behavior(self) -> None:
         wf_path = REPO_ROOT / ".github/workflows/ruleset-drift-check.yml"
         ruby_extract = subprocess.run(
