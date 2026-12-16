@@ -39,6 +39,7 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.model.ParcelObjectOwner
+import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -380,6 +381,20 @@ sealed class Incoming {
         val extraParams: List<Pair<String, String>> = emptyList(),
     ) : Incoming()
 
+    /** ParcelOverlay (High 24): one 1024-byte quadrant (SequenceID 0..3) of the region's 64x64 parcel overlay. */
+    data class ParcelOverlay(
+        val sequenceId: Int,
+        val data: ByteArray,
+    ) : Incoming() {
+        override fun equals(other: Any?): Boolean = this === other || (
+            other is ParcelOverlay &&
+                sequenceId == other.sequenceId &&
+                data.contentEquals(other.data)
+            )
+
+        override fun hashCode(): Int = 31 * sequenceId + data.contentHashCode()
+    }
+
     /** AgentAlertMessage (Low 135): targeted simulator alert for a specific agent, optionally modal. */
     data class AgentAlertMessage(
         val agentId: UUID,
@@ -472,17 +487,6 @@ sealed class Incoming {
     data class DirClassifiedReply(val queryId: UUID, val results: List<DirClassifiedResult>, val hasMore: Boolean = false) : Incoming()
     data class ParcelAccessListReply(val localId: Int, val flags: Long, val entries: List<ParcelAccessEntry>) : Incoming()
     data class ParcelObjectOwnersReply(val owners: List<ParcelObjectOwner>) : Incoming()
-
-    /** ParcelOverlay (Low 196): one chunk of the 64x64 region parcel boundary and ownership overlay grid. */
-    data class ParcelOverlay(val sequenceId: Int, val data: ByteArray) : Incoming() {
-        override fun equals(other: Any?): Boolean {
-            if (this === other) return true
-            if (other !is ParcelOverlay) return false
-            return sequenceId == other.sequenceId && data.contentEquals(other.data)
-        }
-
-        override fun hashCode(): Int = 31 * sequenceId + data.contentHashCode()
-    }
 
     /** MuteListUpdate (Low 318): simulator announces a mute list file ready for Xfer download from LL_PATH_CACHE. */
     data class MuteListUpdate(val agentId: UUID, val filename: String) : Incoming()
@@ -3498,6 +3502,76 @@ object Messages {
         true,
     )
 
+    /**
+     * Request parcel properties for a region rectangle (`ParcelPropertiesRequest`, Medium 11).
+     * Bounds are snapped to the 4m parcel grid (`0f..256f`).
+     */
+    fun parcelPropertiesRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        sequenceId: Int,
+        west: Float,
+        south: Float,
+        east: Float,
+        north: Float,
+        snapSelection: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.ParcelPropertiesRequest,
+        agentData(agentId, sessionId)
+            .s32(sequenceId)
+            .f32(ParcelSelectionBounds.snapCoordinate(west))
+            .f32(ParcelSelectionBounds.snapCoordinate(south))
+            .f32(ParcelSelectionBounds.snapCoordinate(east))
+            .f32(ParcelSelectionBounds.snapCoordinate(north))
+            .bool(snapSelection)
+            .toByteArray(),
+        true,
+    )
+
+    /**
+     * Subdivide an owned parcel along a 4m-aligned rectangle (`ParcelDivide`, Low 211).
+     * Bounds are snapped to the 4m parcel grid (`0f..256f`).
+     */
+    fun parcelDivide(
+        agentId: UUID,
+        sessionId: UUID,
+        west: Float,
+        south: Float,
+        east: Float,
+        north: Float,
+    ): Outgoing = Outgoing(
+        Msg.ParcelDivide,
+        agentData(agentId, sessionId)
+            .f32(ParcelSelectionBounds.snapCoordinate(west))
+            .f32(ParcelSelectionBounds.snapCoordinate(south))
+            .f32(ParcelSelectionBounds.snapCoordinate(east))
+            .f32(ParcelSelectionBounds.snapCoordinate(north))
+            .toByteArray(),
+        true,
+    )
+
+    /**
+     * Join adjacent same-owner parcels spanning a 4m-aligned rectangle (`ParcelJoin`, Low 210).
+     * Bounds are snapped to the 4m parcel grid (`0f..256f`).
+     */
+    fun parcelJoin(
+        agentId: UUID,
+        sessionId: UUID,
+        west: Float,
+        south: Float,
+        east: Float,
+        north: Float,
+    ): Outgoing = Outgoing(
+        Msg.ParcelJoin,
+        agentData(agentId, sessionId)
+            .f32(ParcelSelectionBounds.snapCoordinate(west))
+            .f32(ParcelSelectionBounds.snapCoordinate(south))
+            .f32(ParcelSelectionBounds.snapCoordinate(east))
+            .f32(ParcelSelectionBounds.snapCoordinate(north))
+            .toByteArray(),
+        true,
+    )
+
     fun estateCovenantRequest(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
         Msg.EstateCovenantRequest,
         agentData(agentId, sessionId).toByteArray(),
@@ -4256,6 +4330,14 @@ object Messages {
 
             Msg.ParcelMediaCommandMessage -> Incoming.ParcelMediaCommand(r.u32(), r.u32(), r.f32())
 
+            Msg.ParcelOverlay -> {
+                val sequenceId = if (r.remaining >= 4) r.s32() else 0
+                val declaredLen = if (r.remaining >= 2) r.u16() else 0
+                val safeLen = declaredLen.coerceIn(0, minOf(r.remaining, MAX_PARCEL_OVERLAY_CHUNK_BYTES))
+                val data = if (safeLen > 0) r.bytes(safeLen) else ByteArray(0)
+                Incoming.ParcelOverlay(sequenceId = sequenceId, data = data)
+            }
+
             Msg.ScriptDialog -> {
                 // Data block, then the variable Buttons block (one Variable 1 label each).
                 val objectId = r.uuid()
@@ -4684,14 +4766,6 @@ object Messages {
                     }
                 }
                 Incoming.DirClassifiedReply(qid, out, hasMore)
-            }
-
-            Msg.ParcelOverlay -> {
-                val sequenceId = if (r.remaining >= 4) r.s32() else 0
-                val declaredLen = if (r.remaining >= 2) r.u16() else 0
-                val safeLen = declaredLen.coerceIn(0, minOf(r.remaining, MAX_PARCEL_OVERLAY_CHUNK_BYTES))
-                val data = if (safeLen > 0) r.bytes(safeLen) else ByteArray(0)
-                Incoming.ParcelOverlay(sequenceId = sequenceId, data = data)
             }
 
             Msg.ParcelAccessListReply -> {

@@ -84,6 +84,7 @@ fun QuickPrefsDrawer(
     val showPropertyLines by host.showPropertyLines.collectAsState()
     val showLandOwners by host.showLandOwners.collectAsState()
     val banLineMode by host.banLineMode.collectAsState()
+    val privacyShield by host.privacyShieldState.collectAsState()
     val renderDebugFilter by host.renderDebugFilter.collectAsState()
     val presenceCfg by host.session.presenceConfig.collectAsState()
     val phototoolsSky by host.phototoolsSkyState.collectAsState()
@@ -128,6 +129,23 @@ fun QuickPrefsDrawer(
         ) {
             // Curated on-device Quick Routines strip
             QuickRoutinesSection(host = host)
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
+            // Unified Privacy Shield one-tap toggle
+            ThemedSectionTitle(stringResource(R.string.world_quick_prefs_privacy_section))
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_privacy_shield_title),
+                summary = if (privacyShield.screenRecordingActive) {
+                    stringResource(R.string.world_quick_prefs_privacy_shield_recording_summary)
+                } else {
+                    stringResource(R.string.world_quick_prefs_privacy_shield_summary)
+                },
+                checked = privacyShield.isActive,
+                enabled = !privacyShield.screenRecordingActive,
+                onCheckedChange = host::setPrivacyShieldManualEnabled,
+                modifier = Modifier.testTag("quick_prefs_privacy_shield"),
+            )
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 

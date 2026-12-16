@@ -31,6 +31,9 @@ import java.util.UUID
 private val DefaultUnavailableVideoRecordingState: StateFlow<VideoRecordingSnapshot> =
     MutableStateFlow(VideoRecordingSnapshot()).asStateFlow()
 
+private val DefaultEmptyHoverTargetState: StateFlow<ViewportHoverTarget?> =
+    MutableStateFlow<ViewportHoverTarget?>(null).asStateFlow()
+
 /**
  * Selectable 3D rendering backend for Linkpoint's World viewport.
  */
@@ -175,6 +178,9 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)?
     var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?
+    var onWorldSecondaryPick: ((PickHit) -> Unit)?
+        get() = null
+        set(_) {}
     var onHudMediaPick: ((PickHit) -> Unit)?
         get() = null
         set(_) {}
@@ -197,6 +203,8 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
         get() = BanLineMode.HIDE
         set(_) {}
     val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>>
+    val hoveredWorldTarget: StateFlow<ViewportHoverTarget?>
+        get() = DefaultEmptyHoverTargetState
 
     val stats: WorldStats
     val supportsViewportVideoRecording: Boolean
@@ -221,6 +229,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
 
     fun setVramBudgetMb(mb: Int)
     fun updateDeviceTier(tier: app.linkpoint.core.DeviceTier) = Unit
+    override fun applyDeviceTier(tier: app.linkpoint.core.DeviceTier) = updateDeviceTier(tier)
     fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>)
     fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?

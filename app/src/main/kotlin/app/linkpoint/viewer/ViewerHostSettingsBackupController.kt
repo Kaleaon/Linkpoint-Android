@@ -90,6 +90,7 @@ internal class ViewerHostSettingsBackupController(
             showLandOwners = prefs.showLandOwners,
             banLineMode = prefs.banLineMode,
         )
+        host.syncPrivacyShieldFromPrefs()
         host.antiAliasingMode.value = prefs.antiAliasingMode
         host.ssaoQuality.value = prefs.ssaoQuality
         host.ssrEnabled.value = prefs.ssrEnabled
@@ -200,6 +201,7 @@ internal class ViewerHostSettingsBackupController(
         host.session.configureLovense(reloadedLovenseConfig)
         val accountKey = host.activeAccountKey()
         val legacyAccount = host.legacyActiveAccountKey()
+        host.reloadContactSets()
         host.aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
         host.assetBlacklistStore.loadPermanent(
             entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
