@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
@@ -254,7 +253,7 @@ fun AutoPilotFloatingChip(
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .widthIn(max = 420.dp)
             .testTag("autopilot_status_banner"),
-        shape = CircleShape,
+        shape = LocalLinkpointLook.current.chipShape,
         color = cs.secondaryContainer.copy(alpha = 0.94f),
         contentColor = cs.onSecondaryContainer,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
@@ -619,7 +618,6 @@ private fun RegionRestartSheetContent(
         ) {
             ThemedButton(
                 onClick = onTeleportHome,
-                shape = CircleShape,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("region_restart_teleport_home"),
@@ -629,7 +627,6 @@ private fun RegionRestartSheetContent(
             ThemedButton(
                 onClick = onStay,
                 variant = ThemedButtonVariant.OUTLINED,
-                shape = CircleShape,
                 border = BorderStroke(1.dp, cs.primary),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -640,7 +637,6 @@ private fun RegionRestartSheetContent(
             ThemedButton(
                 onClick = onDismiss,
                 variant = ThemedButtonVariant.OUTLINED,
-                shape = CircleShape,
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
