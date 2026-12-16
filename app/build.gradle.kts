@@ -225,9 +225,11 @@ android {
             enableSplit = false
         }
     }
-    sourceSets {
-        getByName("test") {
-            kotlin.directories.add("src/benchmarkTest/kotlin")
+    if (layout.projectDirectory.dir("src/benchmarkTest/kotlin").asFile.isDirectory) {
+        sourceSets {
+            getByName("test") {
+                kotlin.directories.add("src/benchmarkTest/kotlin")
+            }
         }
     }
 
@@ -378,7 +380,9 @@ dependencies {
     implementation(libs.play.services.code.scanner)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(testFixtures(project(":core")))
+    if (rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory) {
+        testImplementation(testFixtures(project(":core")))
+    }
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core.ktx)
@@ -1087,77 +1091,92 @@ val verifyDesignTokensParity =
         mustRunAfter(generateDesignTokens)
     }
 
+val nativeTexcompTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_test.cpp")
 val testNativeTexcomp =
-    tasks.register<TestNativeTexcompTask>("testNativeTexcomp") {
-        group = "verification"
-        description = "Compiles and runs host C++17 tests for linkpoint_texcomp using CXX or c++."
-        headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.h"))
-        sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.cpp"))
-        testSourceFile.set(layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_test.cpp"))
-        compilerExecutable.set(
-            providers
-                .environmentVariable("CXX")
-                .map { it.trim().ifEmpty { "c++" } }
-                .orElse("c++"),
-        )
-        outputDir.set(layout.buildDirectory.dir("native-tests/texcomp"))
+    if (nativeTexcompTestSource.asFile.isFile) {
+        tasks.register<TestNativeTexcompTask>("testNativeTexcomp") {
+            group = "verification"
+            description = "Compiles and runs host C++17 tests for linkpoint_texcomp using CXX or c++."
+            headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.h"))
+            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.cpp"))
+            testSourceFile.set(nativeTexcompTestSource)
+            compilerExecutable.set(
+                providers
+                    .environmentVariable("CXX")
+                    .map { it.trim().ifEmpty { "c++" } }
+                    .orElse("c++"),
+            )
+            outputDir.set(layout.buildDirectory.dir("native-tests/texcomp"))
+        }
+    } else {
+        null
     }
 
+val nativeJ2kTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_j2k_test.cpp")
+val nativeJ2kCorpusDir = rootProject.layout.projectDirectory.dir("core/src/test/resources/j2k")
 val testNativeJ2k =
-    tasks.register<TestNativeJ2kTask>("testNativeJ2k") {
-        group = "verification"
-        description = "Compiles and runs host C++17 OpenJPEG decoder tests for linkpoint_j2k using CC/cc and CXX/c++."
-        headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.h"))
-        sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.cpp"))
-        testSourceFile.set(layout.projectDirectory.file("src/test/cpp/linkpoint_j2k_test.cpp"))
-        openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
-        corpusDir.set(rootProject.layout.projectDirectory.dir("core/src/test/resources/j2k"))
-        cCompilerExecutable.set(
-            providers
-                .environmentVariable("CC")
-                .map { it.trim().ifEmpty { "cc" } }
-                .orElse("cc"),
-        )
-        cxxCompilerExecutable.set(
-            providers
-                .environmentVariable("CXX")
-                .map { it.trim().ifEmpty { "c++" } }
-                .orElse("c++"),
-        )
-        outputDir.set(layout.buildDirectory.dir("native-tests/j2k"))
+    if (nativeJ2kTestSource.asFile.isFile && nativeJ2kCorpusDir.asFile.isDirectory) {
+        tasks.register<TestNativeJ2kTask>("testNativeJ2k") {
+            group = "verification"
+            description = "Compiles and runs host C++17 OpenJPEG decoder tests for linkpoint_j2k using CC/cc and CXX/c++."
+            headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.h"))
+            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.cpp"))
+            testSourceFile.set(nativeJ2kTestSource)
+            openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
+            corpusDir.set(nativeJ2kCorpusDir)
+            cCompilerExecutable.set(
+                providers
+                    .environmentVariable("CC")
+                    .map { it.trim().ifEmpty { "cc" } }
+                    .orElse("cc"),
+            )
+            cxxCompilerExecutable.set(
+                providers
+                    .environmentVariable("CXX")
+                    .map { it.trim().ifEmpty { "c++" } }
+                    .orElse("c++"),
+            )
+            outputDir.set(layout.buildDirectory.dir("native-tests/j2k"))
+        }
+    } else {
+        null
     }
 
 tasks.named("check") {
-    dependsOn(verifyDesignTokensParity, testNativeTexcomp, testNativeJ2k)
+    dependsOn(verifyDesignTokensParity)
+    testNativeTexcomp?.let { dependsOn(it) }
+    testNativeJ2k?.let { dependsOn(it) }
 }
 
-tasks.register<Test>("benchmarkTest") {
-    group = "verification"
-    description = "Runs opt-in wall-clock microbenchmark tests for :app in isolation."
-    useJUnit()
-    include("**/*BenchmarkTest.class")
-    maxHeapSize = "2g"
-    maxParallelForks = 1
-    timeout.set(Duration.ofMinutes(10))
-    dependsOn(prepareRobolectricDependencies)
-    jvmArgumentProviders.add(
-        RobolectricOfflineArgProvider(
-            prepareRobolectricDependencies.map { it.destinationDir },
-        ),
-    )
-    testLogging {
-        events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
-        exceptionFormat = TestExceptionFormat.FULL
-        showExceptions = true
-        showCauses = true
-        showStackTraces = true
+if (layout.projectDirectory.dir("src/benchmarkTest/kotlin").asFile.isDirectory) {
+    tasks.register<Test>("benchmarkTest") {
+        group = "verification"
+        description = "Runs opt-in wall-clock microbenchmark tests for :app in isolation."
+        useJUnit()
+        include("**/*BenchmarkTest.class")
+        maxHeapSize = "2g"
+        maxParallelForks = 1
+        timeout.set(Duration.ofMinutes(10))
+        dependsOn(prepareRobolectricDependencies)
+        jvmArgumentProviders.add(
+            RobolectricOfflineArgProvider(
+                prepareRobolectricDependencies.map { it.destinationDir },
+            ),
+        )
+        testLogging {
+            events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+            exceptionFormat = TestExceptionFormat.FULL
+            showExceptions = true
+            showCauses = true
+            showStackTraces = true
+        }
     }
-}
 
-afterEvaluate {
-    val debugUnitTestTask = tasks.findByName("testDebugUnitTest") as? Test ?: return@afterEvaluate
-    tasks.named<Test>("benchmarkTest").configure {
-        testClassesDirs = debugUnitTestTask.testClassesDirs
-        classpath = debugUnitTestTask.classpath
+    afterEvaluate {
+        val debugUnitTestTask = tasks.findByName("testDebugUnitTest") as? Test ?: return@afterEvaluate
+        tasks.named<Test>("benchmarkTest").configure {
+            testClassesDirs = debugUnitTestTask.testClassesDirs
+            classpath = debugUnitTestTask.classpath
+        }
     }
 }
