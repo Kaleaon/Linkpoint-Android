@@ -191,10 +191,9 @@ class LandStatProtocolTest {
             grid.onUdpPacket = { pkt -> val _ = received.tryEmit(pkt) }
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
             val result = LoginClient.login(http, LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test User", "pw", deviceId = "t"))
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = http,
                 scope = scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
                 session.connect(result)
