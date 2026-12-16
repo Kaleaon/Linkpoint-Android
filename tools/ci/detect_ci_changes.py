@@ -101,11 +101,14 @@ APP_BUILD_RE = re.compile(
     r"^("
     r"app/src/main/"
     r"|app/build\.gradle"
+    r"|app/proguard"
     r"|core/src/main/"
     r"|core/build\.gradle"
     r"|materials/"
     r"|\.github/actions/setup-android-sdk/"
     r"|tools/ci/verify_apk_native_alignment\.py$"
+    r"|tools/ci/audit_r8_outputs\.py$"
+    r"|tools/ci/r8_audit_allowlist\.json$"
     r")"
 )
 
@@ -116,6 +119,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/main/res/xml/"
     r"|app/src/main/cpp/"
     r"|app/build\.gradle"
+    r"|app/proguard"
     r"|\.github/actions/setup-android-(sdk|gmd)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(notifications|tiles|widgets|voice)/"
