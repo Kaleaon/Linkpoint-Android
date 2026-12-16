@@ -177,6 +177,7 @@ import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
 import app.linkpoint.viewer.chat.TranslationModelGovernance
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
+import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
@@ -227,6 +228,7 @@ import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.ui.AppearanceDraftController
+import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -3449,6 +3451,41 @@ class ViewerHost(
                 prefs.saveCachedFavoriteLandmarks(gridKey, residentName, cached)
                 cachedFavoritesRevision.value += 1L
             }
+        }
+        scope.launch {
+            session.inventory
+                .map { inv ->
+                    val myOutfitsId = session.myOutfitsFolderId() ?: return@map null
+                    if (myOutfitsId !in inv.loaded) return@map null
+                    inv.children(myOutfitsId).map { folder ->
+                        val itemCount = if (folder.id in inv.loaded) {
+                            inv.items[folder.id]
+                                .orEmpty()
+                                .count { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
+                        } else {
+                            null
+                        }
+                        CachedOutfitMetadata(
+                            folderId = folder.id,
+                            name = folder.name,
+                            itemCount = itemCount,
+                        )
+                    }
+                }
+                .distinctUntilChanged()
+                .collect { entries ->
+                    if (entries == null) return@collect
+                    val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
+                    val residentName = activeSessionResidentName.trim()
+                        .ifEmpty { session.selfName?.trim().orEmpty() }
+                        .ifEmpty { prefs.rememberedName.trim() }
+                    if (gridKey.isEmpty() || residentName.isEmpty()) return@collect
+                    val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
+                    withContext(Dispatchers.IO) {
+                        outfitLookbookStore.saveOutfitMetadata(accountScope, entries)
+                    }
+                    outfitThumbnailRevision.value += 1L
+                }
         }
         scope.launch {
             session.scriptTeleportRequests.collect { request ->
