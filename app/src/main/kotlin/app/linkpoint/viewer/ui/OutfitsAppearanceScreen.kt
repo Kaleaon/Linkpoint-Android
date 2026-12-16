@@ -689,7 +689,6 @@ fun OutfitsAppearanceScreen(
 ) {
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OUTFITS] ?: "outfits"
-    var focusShapeSlotNonce by remember { mutableIntStateOf(0) }
     var showLayerManager by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -708,17 +707,12 @@ fun OutfitsAppearanceScreen(
             } else {
                 OutfitsAndWornTab(
                     host = host,
-                    onOpenBodyShape = {
-                        focusShapeSlotNonce++
-                        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
-                    },
                     onOpenLayerManager = { showLayerManager = true },
                 )
             }
 
             else -> AppearanceEditorTab(
                 host = host,
-                focusShapeSlotNonce = focusShapeSlotNonce,
             )
         }
     }
@@ -733,7 +727,6 @@ private enum class QuickStripAction {
 @Composable
 private fun OutfitsAndWornTab(
     host: ViewerHost,
-    onOpenBodyShape: () -> Unit,
     onOpenLayerManager: () -> Unit,
 ) {
     val inv by host.session.inventory.collectAsState()
@@ -741,6 +734,7 @@ private fun OutfitsAndWornTab(
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
     val objectProps by host.session.objectProperties.collectAsState()
     val connState by host.session.state.collectAsState()
+    val syncState by host.session.appearanceSyncState.collectAsState()
     val isConnected = connState == ConnectionState.CONNECTED
     val pinnedIds by host.pinnedOutfitIds.collectAsState()
     val thumbnailRevision by host.outfitThumbnailRevision.collectAsState()
@@ -752,6 +746,7 @@ private fun OutfitsAndWornTab(
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
+    var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
     var showSaveOutfit by remember { mutableStateOf(false) }
     var candidateThumbnail by remember { mutableStateOf<Bitmap?>(null) }
     var renameTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
@@ -873,6 +868,15 @@ private fun OutfitsAndWornTab(
         }
     val hasDetachableAttachments = wornAttachments.isNotEmpty() || wornAttachmentIds.isNotEmpty()
     val isSearchActive = searchQuery.isNotBlank()
+    val onRebakeAction: () -> Unit = {
+        val err =
+            executeRebakeAction(isConnected = isConnected) {
+                host.session.rebakeAvatarTextures()
+            }
+        if (err != null) {
+            status = OutfitStatusMessage(err, isError = true)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1054,77 +1058,10 @@ private fun OutfitsAndWornTab(
                             ).testTag("outfits_status_banner"),
                     )
                 }
-            }
-        }
-
-        item(key = "bom_status") {
-            BomWearablesStatusCard(
-                host = host,
-                wornItems = wornItems,
-                onRebake = {
-                    val err =
-                        executeRebakeAction(isConnected = isConnected) {
-                            host.session.rebakeAvatarTextures()
-                        }
-                    if (err != null) {
-                        status = OutfitStatusMessage(err, isError = true)
-                    }
-                },
-                onTakeOffWearable = { itemId, _, itemName ->
-                    val res = host.session.takeOffWearableItemResult(itemId)
-                    status = OutfitStatusMessage(
-                        text = InventoryActionLogic.formatOutfitActionResult(res) { "Took off $itemName" },
-                        isError = !res.isSuccess,
-                    )
-                },
-                onOpenBodyShape = onOpenBodyShape,
-                onManageLayers = onOpenLayerManager,
-                onStatusMessage = { status = OutfitStatusMessage(it, isError = false) },
-            )
-        }
-
-        item(key = "avatar_health_shortcut") {
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.HealthAndSafety,
-                        contentDescription = null,
-                        tint = cs.primary,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.world_avatar_health_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = cs.onSurface,
-                        )
-                        Text(
-                            text = stringResource(R.string.outfits_avatar_health_card_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = {
-                            host.requestAppNavigation(
-                                tab = "WORLD",
-                                clearMoreScreen = true,
-                                worldTool = "AVATAR_HEALTH",
-                            )
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("outfits_open_avatar_health_button"),
-                    ) {
-                        Text(stringResource(R.string.outfits_avatar_health_open_button))
-                    }
-                }
+                AppearanceSyncStatusBanner(
+                    syncState = syncState,
+                    onRebake = onRebakeAction,
+                )
             }
         }
 
@@ -1308,6 +1245,7 @@ private fun OutfitsAndWornTab(
                                 val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
                                 host.requestInventoryReveal(contentItem.id, fallbackName = resolvedName)
                             },
+                            compactMode = true,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -1414,6 +1352,7 @@ private fun OutfitsAndWornTab(
                         val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
                         host.requestInventoryReveal(contentItem.id, fallbackName = resolvedName)
                     },
+                    compactMode = false,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -1632,6 +1571,112 @@ private fun OutfitsAndWornTab(
                 }
             }
         }
+
+        item(key = "sec_appearance_diagnostics") {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable(role = Role.Button) { diagnosticsExpanded = !diagnosticsExpanded }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("outfits_diagnostics_toggle"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.HealthAndSafety,
+                        contentDescription = null,
+                        tint = cs.primary,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.outfits_diagnostics_section_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.outfits_diagnostics_section_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        imageVector = if (diagnosticsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = stringResource(
+                            if (diagnosticsExpanded) {
+                                R.string.outfits_diagnostics_collapse_cd
+                            } else {
+                                R.string.outfits_diagnostics_expand_cd
+                            },
+                        ),
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+
+        if (diagnosticsExpanded) {
+            item(key = "bom_status") {
+                BomWearablesStatusCard(
+                    host = host,
+                    wornItems = wornItems,
+                    onRebake = onRebakeAction,
+                    showSyncBanner = false,
+                )
+            }
+
+            item(key = "avatar_health_shortcut") {
+                ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.HealthAndSafety,
+                            contentDescription = null,
+                            tint = cs.primary,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.world_avatar_health_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = cs.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.outfits_avatar_health_card_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        ThemedButton(
+                            onClick = {
+                                host.requestAppNavigation(
+                                    tab = "WORLD",
+                                    clearMoreScreen = true,
+                                    worldTool = "AVATAR_HEALTH",
+                                )
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("outfits_open_avatar_health_button"),
+                        ) {
+                            Text(stringResource(R.string.outfits_avatar_health_open_button))
+                        }
+                    }
+                }
+            }
+        }
     }
 
     SaveOutfitDialogHost(
@@ -1814,6 +1859,7 @@ internal fun SavedOutfitLookbookCard(
     onTakeOffOrDetachItem: (InventoryItem) -> Unit = {},
     onRemoveItemFromOutfit: (InventoryItem) -> Unit = {},
     onFindOriginalItem: (InventoryItem) -> Unit = {},
+    compactMode: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val itemCount =
@@ -1894,97 +1940,61 @@ internal fun SavedOutfitLookbookCard(
                         onFindOriginalItem = onFindOriginalItem,
                     )
                 }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedHudChip(
-                        label = stringResource(R.string.world_outfit_lookbook_wear),
-                        icon = Icons.Filled.Checkroom,
-                        active = true,
-                        enabled = !isOutfitSwapBusy,
-                        accessibilityLabel =
-                        AccessibleControlsDefaults.formatEntityActionLabel(
-                            stringResource(R.string.world_outfit_lookbook_wear),
-                            folder.name,
+                val refreshThumbLabel = stringResource(R.string.outfits_action_refresh_thumbnail)
+                val renameLabel = stringResource(R.string.outfits_action_rename)
+                val deleteLabel = stringResource(R.string.settings_outfits_appearance_delete_2)
+                OutfitFolderActionBar(
+                    entityName = folder.name,
+                    enabled = !isOutfitSwapBusy,
+                    layout = if (compactMode) {
+                        OutfitFolderActionBarLayout.COMPACT_WITH_OVERFLOW
+                    } else {
+                        OutfitFolderActionBarLayout.INLINE_CHIPS
+                    },
+                    wearTestTag = "outfit_wear_${folder.id}",
+                    addTestTag = "outfit_add_${folder.id}",
+                    removeTestTag = "outfit_remove_${folder.id}",
+                    overflowButtonTestTag = "outfit_more_${folder.id}",
+                    onWear = onWear,
+                    onAdd = onAdd,
+                    onRemove = onRemove,
+                    extraOverflowActions = listOf(
+                        OutfitFolderOverflowAction(
+                            label = refreshThumbLabel,
+                            icon = Icons.Filled.PhotoCamera,
+                            testTag = "outfit_refresh_thumb_${folder.id}",
+                            onClick = onRefreshThumbnail,
                         ),
-                        onClick = onWear,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_wear_${folder.id}"),
-                    )
-                    ThemedHudChip(
-                        label = stringResource(R.string.world_outfit_lookbook_add),
-                        enabled = !isOutfitSwapBusy,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            stringResource(R.string.world_outfit_lookbook_add),
-                            folder.name,
+                        OutfitFolderOverflowAction(
+                            label = renameLabel,
+                            icon = Icons.Filled.Edit,
+                            testTag = "outfit_rename_${folder.id}",
+                            onClick = onRename,
                         ),
-                        onClick = onAdd,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_add_${folder.id}"),
-                    )
-                    ThemedHudChip(
-                        label = stringResource(R.string.world_outfit_lookbook_remove),
-                        icon = Icons.Filled.RemoveCircleOutline,
-                        enabled = !isOutfitSwapBusy,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            stringResource(R.string.world_outfit_lookbook_remove),
-                            folder.name,
+                        OutfitFolderOverflowAction(
+                            label = deleteLabel,
+                            icon = Icons.Filled.Delete,
+                            testTag = "outfit_delete_${folder.id}",
+                            isDestructive = true,
+                            onClick = onDelete,
                         ),
-                        onClick = onRemove,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfit_remove_${folder.id}"),
-                    )
-                    if (isThisOutfitBusy) {
-                        CrystalLoader(
-                            modifier = Modifier
-                                .size(16.dp)
-                                .linkpointPoliteStatus("Updating ${folder.name}…")
-                                .testTag("outfit_busy_loader_${folder.id}"),
-                            variant = CrystalLoaderVariant.Inline,
-                            contentDescription = null,
-                        )
-                    }
-                    ThemedEntityIconButton(
-                        icon = Icons.Filled.PhotoCamera,
-                        actionLabel = stringResource(R.string.world_outfit_lookbook_refresh_thumb_action),
-                        entityName = folder.name,
-                        iconSize = 18.dp,
-                        onClick = onRefreshThumbnail,
-                        modifier =
-                        Modifier
-                            .defaultMinSize(
-                                minWidth = 48.dp,
-                                minHeight = 48.dp,
-                            ).testTag("outfit_refresh_thumb_${folder.id}"),
-                    )
-                    ThemedEntityIconButton(
-                        icon = Icons.Filled.Edit,
-                        actionLabel = "Rename outfit",
-                        entityName = folder.name,
-                        iconSize = 18.dp,
-                        onClick = onRename,
-                        modifier =
-                        Modifier
-                            .defaultMinSize(
-                                minWidth = 48.dp,
-                                minHeight = 48.dp,
-                            ).testTag("outfit_rename_${folder.id}"),
-                    )
-                    ThemedEntityIconButton(
-                        icon = Icons.Filled.Delete,
-                        actionLabel = "Delete outfit",
-                        entityName = folder.name,
-                        tint = cs.error,
-                        iconSize = 18.dp,
-                        onClick = onDelete,
-                        modifier =
-                        Modifier
-                            .defaultMinSize(
-                                minWidth = 48.dp,
-                                minHeight = 48.dp,
-                            ).testTag("outfit_delete_${folder.id}"),
-                    )
-                }
+                    ),
+                    trailingContent = if (isThisOutfitBusy) {
+                        {
+                            CrystalLoader(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .linkpointPoliteStatus("Updating ${folder.name}…")
+                                    .testTag("outfit_busy_loader_${folder.id}"),
+                                variant = CrystalLoaderVariant.Inline,
+                                contentDescription = null,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
             }
         }
     }

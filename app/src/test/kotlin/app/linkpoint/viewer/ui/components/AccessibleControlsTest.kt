@@ -1204,32 +1204,25 @@ class AccessibleControlsTest {
     @Test
     fun savedOutfitCardsUseTwoTierLayoutAnd48DpActionTargets() {
         val outfitsFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val actionBarFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/OutfitFolderActionBar.kt")
         assertTrue(outfitsFile.exists())
+        assertTrue(actionBarFile.exists())
         val source = outfitsFile.readText()
+        val actionBarSource = actionBarFile.readText()
 
         assertTrue(
-            "Saved outfit cards should use FlowRow for wrapping action buttons",
-            source.contains("FlowRow("),
+            "Saved outfit cards should delegate to shared OutfitFolderActionBar",
+            source.contains("OutfitFolderActionBar("),
         )
         assertTrue(
-            "Wear chip should enforce 48dp minHeight",
-            source.contains(""".defaultMinSize(minHeight = 48.dp).testTag("outfit_wear_${'$'}{folder.id}")"""),
+            "OutfitFolderActionBar should enforce 48dp minHeight on Wear and Add chips",
+            actionBarSource.contains(".defaultMinSize(minHeight = 48.dp)") &&
+                actionBarSource.contains(".testTag(wearTestTag)") &&
+                actionBarSource.contains(".testTag(addTestTag)"),
         )
         assertTrue(
-            "Add chip should enforce 48dp minHeight",
-            source.contains(""".defaultMinSize(minHeight = 48.dp).testTag("outfit_add_${'$'}{folder.id}")"""),
-        )
-        assertTrue(
-            "Rename outfit IconButton should enforce 48dp minWidth and minHeight",
-            Regex(
-                """\.defaultMinSize\(\s*minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*48\.dp,?\s*\)\s*\.testTag\("outfit_rename_\$\{folder\.id\}"\)""",
-            ).containsMatchIn(source),
-        )
-        assertTrue(
-            "Delete outfit IconButton should enforce 48dp minWidth and minHeight",
-            Regex(
-                """\.defaultMinSize\(\s*minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*48\.dp,?\s*\)\s*\.testTag\("outfit_delete_\$\{folder\.id\}"\)""",
-            ).containsMatchIn(source),
+            "OutfitFolderActionBar overflow button should enforce 48dp minWidth and minHeight",
+            actionBarSource.contains(".defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)"),
         )
         assertFalse(
             "OutfitsAppearanceScreen must not retain 40dp outfit action buttons",
