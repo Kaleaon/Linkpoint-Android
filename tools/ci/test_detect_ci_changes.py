@@ -147,6 +147,25 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
+    def test_j2k_corpus_fixture_triggers_core_and_app_tests_without_mockgrid_or_release_build(self) -> None:
+        flags = detector.classify_changed_files(["core/src/test/resources/j2k/rev5.j2k"])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "spotless": False,
+                "core": True,
+                "mockgrid": False,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": True,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "opensim": True,
+            },
+        )
+
     def test_protocol_test_vectors_trigger_core_without_spotless_mockgrid_or_app(self) -> None:
         flags = detector.classify_changed_files(["test-vectors/protocol/master_message_template_vectors.json"])
         self.assertEqual(
