@@ -129,6 +129,7 @@ internal class ViewerHostSettingsBackupController(
         host.movementControlStyle.value = prefs.movementControlStyle
         host.joystickHorizontalMode.value = prefs.joystickHorizontalMode
         host.thumbstickPlacement.value = prefs.thumbstickPlacement
+        host.doubleTapLandAction.value = prefs.doubleTapLandAction
         host.hudOverlayLayoutSettings.value = prefs.hudOverlayLayoutSettings
         host.quickTouchEnabled.value = prefs.quickTouchEnabled
         host.radialPieMenuEnabled.value = prefs.radialPieMenuEnabled

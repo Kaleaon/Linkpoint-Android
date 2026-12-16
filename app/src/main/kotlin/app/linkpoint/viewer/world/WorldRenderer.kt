@@ -1050,6 +1050,14 @@ class WorldRenderer(
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
     @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
 
+    /** When true, viewport touch controller defers single-tap confirmation to detect double-taps. */
+    @Volatile override var doubleTapLandEnabled: Boolean = false
+
+    /** Callback invoked on the main thread when a 3D viewport double-tap resolves to a world position. */
+    @Volatile override var onWorldDoubleTap: ((Vec3) -> Unit)? = null
+
+    private var activeTouchController: ViewportTouchController? = null
+
     /** Non-destructive live render visibility filter controlled by the Developer Mode 3D Inspector. */
     @Volatile override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
         set(value) {
@@ -1434,6 +1442,7 @@ class WorldRenderer(
         buildDiagnosticRayTargets = ::buildDiagnosticRayTargetsOnMainThread,
         onWorldPickProvider = { onWorldPick },
         onDiagnosticPickProvider = { onDiagnosticPick },
+        onWorldDoubleTapProvider = { onWorldDoubleTap },
     )
 
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
@@ -1887,12 +1896,18 @@ class WorldRenderer(
         vsyncDirty = true
         sv.holder.addCallback(this)
         sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
+        sv.onSurfaceDoubleTap = { x, y -> dispatchViewportDoubleTap(sv, x, y) }
         sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
         sv.virtualNodeClickHandler = { node, width, height -> handleVirtualNodeClick(node, width, height) }
-        sv.setOnTouchListener(createTouchController())
+        activeTouchController?.cancelPendingSingleTap()
+        val touchController = createTouchController()
+        activeTouchController = touchController
+        sv.setOnTouchListener(touchController)
     }
 
     private fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportTap(hostView, tapX, tapY)
+
+    private fun dispatchViewportDoubleTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportDoubleTap(hostView, tapX, tapY)
 
     override fun start() {
         if (!started) {
@@ -1910,6 +1925,7 @@ class WorldRenderer(
         if (recorder != null && (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)) {
             recorder.stop(VideoStopReason.BACKGROUNDED)
         }
+        activeTouchController?.cancelPendingSingleTap()
         hudControls.cancelActiveHudGrab()
         started = false
         lastFrame = 0L
@@ -7294,20 +7310,29 @@ class WorldRenderer(
 
     // ---- input ---------------------------------------------------------------------------------
 
-    private fun createTouchController(): ViewportTouchController = ViewportTouchController(
-        cameraRig = cameraRig,
-        touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(16f),
-        tapMaxDurationMs = TAP_MAX_MS,
-        isHudEditActive = hudControls::isHudEditActive,
-        onHudPinch = hudControls::onHudPinch,
-        onHudPan = hudControls::onHudPan,
-        onHudGrabDown = hudControls::onHudGrabDown,
-        onHudGrabMove = hudControls::onHudGrabMove,
-        onHudGrabUp = hudControls::onHudGrabUp,
-        onHudGrabCancel = hudControls::onHudGrabCancel,
-        isHapticsEnabled = { hapticsEnabled },
-        onFallbackTap = { view, x, y -> dispatchViewportTap(view, x, y) },
-    )
+    private fun createTouchController(): ViewportTouchController {
+        val viewConfig = ViewConfiguration.get(context)
+        val touchSlop = viewConfig.scaledTouchSlop.toFloat().coerceAtLeast(16f)
+        val doubleTapSlop = viewConfig.scaledDoubleTapSlop.toFloat().coerceAtLeast(touchSlop * 2f)
+        return ViewportTouchController(
+            cameraRig = cameraRig,
+            touchSlopPx = touchSlop,
+            tapMaxDurationMs = TAP_MAX_MS,
+            doubleTapTimeoutMs = ViewConfiguration.getDoubleTapTimeout().toLong().coerceAtLeast(150L),
+            doubleTapSlopPx = doubleTapSlop,
+            isHudEditActive = hudControls::isHudEditActive,
+            onHudPinch = hudControls::onHudPinch,
+            onHudPan = hudControls::onHudPan,
+            onHudGrabDown = hudControls::onHudGrabDown,
+            onHudGrabMove = hudControls::onHudGrabMove,
+            onHudGrabUp = hudControls::onHudGrabUp,
+            onHudGrabCancel = hudControls::onHudGrabCancel,
+            isHapticsEnabled = { hapticsEnabled },
+            isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode },
+            onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },
+            onFallbackDoubleTap = { view, x, y -> val _ = dispatchViewportDoubleTap(view, x, y) },
+        )
+    }
 
     // ---- 3D render diagnostics & tap-to-inspect ------------------------------------------------
 
