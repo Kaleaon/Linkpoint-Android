@@ -9,6 +9,7 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -2849,6 +2850,216 @@ class InventoryActionLogicTest {
         assertEquals(0, noLibVisible.unloadedFolderCount)
         val noLibCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.LIBRARY, rootId, noLibVisible)
         assertNull(noLibCtx.unloadedRefreshFolderId)
+    }
+
+    @Test
+    fun inventorySearchMatchesUuidsCreatorNamesLinksAndSkipsZeroUuidsAcrossAllFiveTabs() = runBlocking {
+        val cofId = UUID.fromString("11111111-1111-4111-8111-111111111146")
+        val inboxId = UUID.fromString("11111111-1111-4111-8111-111111111138")
+        val libRootId = UUID.fromString("11111111-1111-4111-8111-111111111190")
+        val libObjectsId = UUID.fromString("11111111-1111-4111-8111-111111111191")
+        val libOwnerId = UUID.fromString("11111111-1111-4111-8111-111111111199")
+        val creatorId = UUID.fromString("abcdef12-3456-4789-8abc-def123456789")
+        val knownNames = mapOf(creatorId to "Morgan Creator")
+
+        val wornItem = InventoryItem(
+            id = UUID.fromString("22222222-1111-4222-8333-444444444441"),
+            parentId = customFolderId,
+            name = "Cyber Visor",
+            assetType = 6,
+            invType = 6,
+            description = "HUD visor",
+            assetId = UUID.fromString("33333333-1111-4222-8333-444444444441"),
+            creatorId = creatorId,
+            creationDate = 1_765_001_000,
+        )
+        val wornLink = InventoryItem(
+            id = UUID.fromString("22222222-1111-4222-8333-444444444442"),
+            parentId = cofId,
+            name = "Current Visor Link",
+            assetType = 24,
+            invType = 6,
+            description = "",
+            assetId = wornItem.id,
+            creatorId = UUID(0L, 0L),
+            creationDate = 1_765_001_100,
+        )
+        val inboxItem = InventoryItem(
+            id = UUID.fromString("22222222-1111-4222-8333-444444444443"),
+            parentId = inboxId,
+            name = "Marketplace Delivery",
+            assetType = 6,
+            invType = 6,
+            description = "Boxed delivery",
+            assetId = UUID.fromString("33333333-1111-4222-8333-444444444443"),
+            creatorId = creatorId,
+            creationDate = 1_765_001_200,
+        )
+        val libraryItem = InventoryItem(
+            id = UUID.fromString("22222222-1111-4222-8333-444444444444"),
+            parentId = libObjectsId,
+            name = "Starter Lamp",
+            assetType = 6,
+            invType = 6,
+            description = "Library prop",
+            assetId = UUID.fromString("33333333-1111-4222-8333-444444444444"),
+            creatorId = creatorId,
+            ownerId = libOwnerId,
+            creationDate = 1_765_001_300,
+        )
+        val zeroUuidItem = InventoryItem(
+            id = UUID.fromString("22222222-1111-4222-8333-444444444445"),
+            parentId = customFolderId,
+            name = "Blank Prim",
+            assetType = 6,
+            invType = 6,
+            description = "Unassigned ids",
+            assetId = UUID(0L, 0L),
+            creatorId = UUID(0L, 0L),
+            creationDate = 1_765_001_400,
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = listOf(
+                InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                InventoryFolder(customFolderId, rootId, "Builds", -1, 1),
+                InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                InventoryFolder(inboxId, rootId, "Received Items", 50, 1),
+                InventoryFolder(libRootId, null, "Library", 8, 1),
+                InventoryFolder(libObjectsId, libRootId, "Objects", 6, 1),
+            ).associateBy { it.id },
+            items = mapOf(
+                customFolderId to listOf(wornItem, zeroUuidItem),
+                cofId to listOf(wornLink),
+                inboxId to listOf(inboxItem),
+                libObjectsId to listOf(libraryItem),
+            ),
+            loaded = setOf(rootId, customFolderId, cofId, inboxId, libRootId, libObjectsId),
+        )
+
+        // matchesFilters supports item UUID, asset UUID, creator UUID, cached creator name, AT_LINK target, and skips zero UUIDs
+        val defaultFilter = InventoryFilterState(tab = InventoryTab.ALL)
+        assertTrue(InventoryActionLogic.matchesFilters(state, wornItem, wornItem.id.toString(), defaultFilter))
+        assertTrue(InventoryActionLogic.matchesFilters(state, wornItem, "444444444441", defaultFilter))
+        assertTrue(InventoryActionLogic.matchesFilters(state, wornItem, wornItem.assetId.toString(), defaultFilter))
+        assertTrue(InventoryActionLogic.matchesFilters(state, wornItem, creatorId.toString(), defaultFilter))
+        assertTrue(InventoryActionLogic.matchesFilters(state, wornItem, "morgan", defaultFilter, knownNames))
+        assertTrue(InventoryActionLogic.matchesFilters(state, wornLink, wornItem.id.toString(), defaultFilter))
+        assertTrue(InventoryActionLogic.matchesFilters(state, wornLink, wornItem.assetId.toString(), defaultFilter))
+        assertTrue(InventoryActionLogic.matchesFilters(state, wornLink, "Morgan Creator", defaultFilter, knownNames))
+        assertFalse(InventoryActionLogic.matchesFilters(state, zeroUuidItem, "0000", defaultFilter, knownNames))
+
+        // ALL tab: matches target item and AT_LINK by target UUID, asset UUID, creator UUID, and cached creator name
+        val allByTargetUuid = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = wornItem.id.toString(),
+            filter = InventoryFilterState(tab = InventoryTab.ALL),
+            knownNames = knownNames,
+        )
+        assertEquals(setOf(wornItem.id, wornLink.id), allByTargetUuid.items.map { it.id }.toSet())
+
+        val allByCreatorName = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
+            state = state,
+            currentFolderId = rootId,
+            query = "morgan",
+            filter = InventoryFilterState(tab = InventoryTab.ALL),
+            knownNames = knownNames,
+        )
+        assertEquals(setOf(wornItem.id, wornLink.id, inboxItem.id), allByCreatorName.items.map { it.id }.toSet())
+
+        // RECENT tab: matches by partial asset UUID and cached creator name (non-link items)
+        val recentByAsset = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "33333333-1111-4222-8333-444444444443",
+            filter = InventoryFilterState(tab = InventoryTab.RECENT),
+            knownNames = knownNames,
+        )
+        assertEquals(listOf(inboxItem.id), recentByAsset.items.map { it.id })
+
+        val recentByCreator = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "Morgan Creator",
+            filter = InventoryFilterState(tab = InventoryTab.RECENT),
+            knownNames = knownNames,
+        )
+        assertEquals(setOf(wornItem.id, inboxItem.id), recentByCreator.items.map { it.id }.toSet())
+
+        // WORN tab: matches by item UUID, creator UUID, and cached creator name
+        val wornByCreator = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "morgan",
+            filter = InventoryFilterState(tab = InventoryTab.WORN),
+            wornAttachmentIds = setOf(wornItem.id),
+            knownNames = knownNames,
+        )
+        assertEquals(listOf(wornItem.id), wornByCreator.items.map { it.id })
+
+        val wornByAsset = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = wornItem.assetId.toString(),
+            filter = InventoryFilterState(tab = InventoryTab.WORN),
+            wornAttachmentIds = setOf(wornItem.id),
+        )
+        assertEquals(listOf(wornItem.id), wornByAsset.items.map { it.id })
+
+        // INBOX tab: matches by item UUID and cached creator name
+        val inboxByUuid = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = inboxItem.id.toString(),
+            filter = InventoryFilterState(tab = InventoryTab.INBOX),
+            knownNames = knownNames,
+        )
+        assertEquals(listOf(inboxItem.id), inboxByUuid.items.map { it.id })
+
+        val inboxByCreator = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "Morgan",
+            filter = InventoryFilterState(tab = InventoryTab.INBOX),
+            knownNames = knownNames,
+        )
+        assertEquals(listOf(inboxItem.id), inboxByCreator.items.map { it.id })
+
+        // LIBRARY tab: matches by asset UUID, creator UUID, and cached creator name
+        val libraryByAsset = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = libRootId,
+            query = libraryItem.assetId.toString(),
+            filter = InventoryFilterState(tab = InventoryTab.LIBRARY),
+            knownNames = knownNames,
+        )
+        assertEquals(listOf(libraryItem.id), libraryByAsset.items.map { it.id })
+
+        val libraryByCreator = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = libRootId,
+            query = "Morgan",
+            filter = InventoryFilterState(tab = InventoryTab.LIBRARY),
+            knownNames = knownNames,
+        )
+        assertEquals(listOf(libraryItem.id), libraryByCreator.items.map { it.id })
+
+        // Zero-UUID exclusion holds across all tabs
+        for (tab in InventoryTab.entries) {
+            val zeroResult = InventoryActionLogic.resolveVisibleEntries(
+                state = state,
+                currentFolderId = if (tab == InventoryTab.LIBRARY) libRootId else rootId,
+                query = "0000",
+                filter = InventoryFilterState(tab = tab),
+                wornAttachmentIds = setOf(wornItem.id),
+                knownNames = knownNames,
+            )
+            assertTrue("Query '0000' must not match zero-UUID items in tab $tab", zeroResult.items.isEmpty())
+        }
     }
 
     @Test

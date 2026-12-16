@@ -200,6 +200,7 @@ fun InventoryScreen(host: ViewerHost) {
     val inv by host.session.inventory.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
+    val knownNames by host.session.knownNames.collectAsState()
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
     val isOutfitSwapBusy = activeOutfitOperationFolderId != null
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
@@ -708,6 +709,7 @@ fun InventoryScreen(host: ViewerHost) {
         selectedAssetTypes,
         minCreationDateSec,
         sortOrder,
+        knownNames,
     ) {
         if (isBrowseMode) {
             asyncVisible = null
@@ -734,6 +736,7 @@ fun InventoryScreen(host: ViewerHost) {
             selectedAssetTypes = selectedAssetTypes,
             minCreationDateSec = minCreationDateSec,
             sortOrder = sortOrder,
+            knownNames = knownNames,
             dispatcher = Dispatchers.Default,
         )
     }

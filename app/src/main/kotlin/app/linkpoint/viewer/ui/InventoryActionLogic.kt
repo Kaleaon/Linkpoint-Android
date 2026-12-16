@@ -653,6 +653,7 @@ object InventoryActionLogic {
         selectedAssetTypes: Set<Int> = emptySet(),
         minCreationDateSec: Int = 0,
         sortOrder: InventorySortOrder? = null,
+        knownNames: Map<UUID, String> = emptyMap(),
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
     ): InventoryVisibleEntries = withContext(dispatcher) {
         resolveVisibleEntries(
@@ -665,6 +666,7 @@ object InventoryActionLogic {
             selectedAssetTypes = selectedAssetTypes,
             minCreationDateSec = minCreationDateSec,
             sortOrder = sortOrder,
+            knownNames = knownNames,
         )
     }
 
@@ -871,7 +873,8 @@ object InventoryActionLogic {
         item: InventoryItem,
         query: String,
         filter: InventoryFilterState,
-    ): Boolean = matchesFilters(state, item, query, filter, emptySet())
+        knownNames: Map<UUID, String> = emptyMap(),
+    ): Boolean = matchesFilters(state, item, query, filter, emptySet(), knownNames)
 
     /**
      * Returns true when [item] matches [query], [filter], and optional [selectedAssetTypes],
@@ -883,17 +886,12 @@ object InventoryActionLogic {
         query: String,
         filter: InventoryFilterState,
         selectedAssetTypes: Set<Int>,
+        knownNames: Map<UUID, String> = emptyMap(),
     ): Boolean {
         val resolved = state.resolveItem(item)
         val trimmed = query.trim()
-        if (trimmed.isNotEmpty()) {
-            val hitName =
-                item.name.contains(trimmed, ignoreCase = true) ||
-                    (resolved !== item && resolved.name.contains(trimmed, ignoreCase = true))
-            val hitDesc =
-                item.description.contains(trimmed, ignoreCase = true) ||
-                    (resolved !== item && resolved.description.contains(trimmed, ignoreCase = true))
-            if (!hitName && !hitDesc) return false
+        if (trimmed.isNotEmpty() && !state.matchesSearchQuery(item, trimmed, knownNames, resolved)) {
+            return false
         }
         val needsAssetType = filter.assetFilter != InventoryAssetFilter.ALL || selectedAssetTypes.isNotEmpty()
         if (needsAssetType) {
@@ -985,6 +983,7 @@ object InventoryActionLogic {
         sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
         assetFilter: InventoryAssetFilter? = null,
         includeTrash: Boolean = false,
+        knownNames: Map<UUID, String> = emptyMap(),
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         val unloadedCount = state.unloadedFolderCount
@@ -1002,6 +1001,7 @@ object InventoryActionLogic {
                     assetTypes = effectiveAssetTypes,
                     query = trimmed,
                     sortOrder = sortOrder,
+                    knownNames = knownNames,
                 ),
                 isRecentView = true,
                 unloadedFolderCount = unloadedCount,
@@ -1032,6 +1032,7 @@ object InventoryActionLogic {
                     assetTypes = effectiveAssetTypes.ifEmpty { null },
                     includeTrash = includeTrash,
                     sortOrder = sortOrder,
+                    knownNames = knownNames,
                 ),
                 isRecentView = false,
                 unloadedFolderCount = unloadedCount,
@@ -1053,6 +1054,7 @@ object InventoryActionLogic {
         selectedAssetTypes: Set<Int> = emptySet(),
         minCreationDateSec: Int = 0,
         sortOrder: InventorySortOrder? = null,
+        knownNames: Map<UUID, String> = emptyMap(),
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         val unloadedCount = state.unloadedFolderCount
@@ -1084,13 +1086,14 @@ object InventoryActionLogic {
                                 query = trimmed,
                                 assetTypes = filter.assetFilter.assetTypes.ifEmpty { null },
                                 includeTrash = filter.includeTrash,
+                                knownNames = knownNames,
                             )
                         } else {
                             state.allLoadedItems(excludeTrash = !filter.includeTrash)
                         }
                     val matchedItems =
                         sourceItems
-                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
+                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames) }
                             .sortedByOrder(InventorySortOrder.NAME_ASC)
                     InventoryVisibleEntries(
                         isGlobalSearch = true,
@@ -1109,7 +1112,7 @@ object InventoryActionLogic {
                         .filter {
                             !it.isLink &&
                                 (minCreationDateSec <= 0 || it.creationDate >= minCreationDateSec) &&
-                                matchesFilters(state, it, trimmed, filter, selectedAssetTypes)
+                                matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames)
                         }
                         .sortedByOrder(InventorySortOrder.NEWEST_FIRST)
                 InventoryVisibleEntries(
@@ -1153,7 +1156,7 @@ object InventoryActionLogic {
                 }
                 val filteredWorn =
                     wornList
-                        .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
+                        .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames) }
                         .sortedByOrder(InventorySortOrder.NAME_ASC)
                 InventoryVisibleEntries(
                     isGlobalSearch = true,
@@ -1186,7 +1189,7 @@ object InventoryActionLogic {
                     val inboxItems =
                         state.items[inboxId]
                             .orEmpty()
-                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
+                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames) }
                             .sortedByOrder(InventorySortOrder.NEWEST_FIRST)
                     InventoryVisibleEntries(
                         isGlobalSearch = false,
@@ -1227,7 +1230,7 @@ object InventoryActionLogic {
                         val matchedItems =
                             state
                                 .allLoadedLibraryItems()
-                                .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
+                                .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes, knownNames) }
                                 .sortedByOrder(InventorySortOrder.NAME_ASC)
                         InventoryVisibleEntries(
                             isGlobalSearch = true,
