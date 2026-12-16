@@ -31,6 +31,7 @@
     </plurals>
     <string name="dest_grid_console_copy">Entendido.</string>
     <string name="dest_grid_console_download">DOWNLOT</string>
+    <string name="dest_grid_console_download_failed_notice">Falha ao exportar registros: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">Registros exportados para %1$s</string>
     <string name="dest_grid_console_empty">Nenhum registro de telemetria registrado ainda.</string>
     <string name="dest_grid_console_entries_count">ENTRADAS: %1$d</string>

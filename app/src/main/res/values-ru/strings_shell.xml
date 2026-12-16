@@ -34,6 +34,7 @@
     </plurals>
     <string name="dest_grid_console_copy">КОПИРОВАТЬ</string>
     <string name="dest_grid_console_download">СКАЧАТЬ</string>
+    <string name="dest_grid_console_download_failed_notice">Не удалось экспортировать журнал: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">Журнал экспортирован в %1$s</string>
     <string name="dest_grid_console_empty">Записей телеметрии пока нет.</string>
     <string name="dest_grid_console_entries_count">ЗАПИСЕЙ: %1$d</string>

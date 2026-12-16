@@ -25,6 +25,7 @@
     </plurals>
     <string name="dest_grid_console_copy">팟캐스트</string>
     <string name="dest_grid_console_download">다운로드</string>
+    <string name="dest_grid_console_download_failed_notice">로그 내보내기에 실패했습니다: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">%1$s로 로그 내보내기</string>
     <string name="dest_grid_console_empty">아직 기록된 telemetry 로그 항목이 없습니다.</string>
     <string name="dest_grid_console_entries_count">소음: %1$d</string>
