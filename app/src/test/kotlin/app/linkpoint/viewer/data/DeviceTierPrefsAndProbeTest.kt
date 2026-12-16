@@ -19,14 +19,19 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.resolveDetectedTierLabelRes
+import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +42,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
@@ -70,14 +77,18 @@ class DeviceTierPrefsAndProbeTest {
         assertFalse(prefs.glowOn)
         assertFalse(prefs.dynamicSkyIbl)
         assertEquals(64f, prefs.drawDistanceMeters, 0.001f)
-        assertEquals(500, prefs.maxDrawnObjects)
-        assertEquals(128, prefs.vramBudgetMb)
+        assertEquals(350, prefs.maxDrawnObjects)
+        assertEquals(64, prefs.vramBudgetMb)
+        assertEquals(256, prefs.maxTextureDimension)
         assertEquals(0.75f, prefs.lodFactor, 0.001f)
-        assertEquals(50_000, prefs.maxAvatarComplexity)
+        assertEquals(35_000, prefs.maxAvatarComplexity)
+        assertEquals(AntiAliasingMode.NONE, prefs.antiAliasingMode)
         assertEquals(0.5f, prefs.shadowResolutionScale, 0.001f)
         assertEquals(FrameRateCap.FPS_30.key, prefs.frameRateCapKey)
         assertFalse(prefs.predictiveTexturePreloading)
         assertFalse(prefs.keepWorldSceneInBackground)
+        assertFalse(prefs.auroraGodRaysEnabled)
+        assertFalse(prefs.auroraSkyEnabled)
         assertFalse(prefs.crtEffectsEnabled)
         assertFalse(prefs.glassEffectsEnabled)
         assertEquals(512, prefs.cacheTotalLimitMb)
@@ -89,16 +100,28 @@ class DeviceTierPrefsAndProbeTest {
         val backup = prefs.exportSettingsBackup(appVersion = "test")
         assertTrue(backup.categories.values.all { it.isEmpty() })
 
-        prefs.graphicsAutoTierApplied = true
         val host = ViewerHost(app, prefs)
+        assertEquals(256, host.maxTextureDimension.value)
+        assertEquals(256, host.textures.maxDimension)
+        assertEquals(64, host.vramBudgetMb.value)
+        assertEquals(350, host.maxDrawnObjects.value)
         assertEquals(0.75f, host.lodFactor.value, 0.001f)
-        assertEquals(50_000, host.maxAvatarComplexity.value)
+        assertEquals(35_000, host.maxAvatarComplexity.value)
+        assertEquals(AntiAliasingMode.NONE, host.antiAliasingMode.value)
         assertEquals(0.5f, host.shadowResolutionScale.value, 0.001f)
         assertEquals(FrameRateCap.FPS_30, host.frameRateCap.value)
+        assertFalse(host.auroraSettings.value.godRaysEnabled)
+        assertFalse(host.auroraSettings.value.skyAuroraEnabled)
+        assertFalse(sp.contains("max_texture_dimension"))
+        assertFalse(sp.contains("vram_budget_mb"))
+        assertFalse(sp.contains("max_drawn_objects"))
         assertFalse(sp.contains("mesh_lod_factor"))
         assertFalse(sp.contains("max_avatar_complexity"))
+        assertFalse(sp.contains("anti_aliasing_mode"))
         assertFalse(sp.contains("shadow_resolution_scale"))
         assertFalse(sp.contains("frame_rate_cap"))
+        assertFalse(sp.contains("aurora_god_rays_enabled"))
+        assertFalse(sp.contains("aurora_sky_enabled"))
     }
 
     @Test
@@ -115,12 +138,16 @@ class DeviceTierPrefsAndProbeTest {
             assertEquals(WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS, prefs.drawDistanceMeters, 0.001f)
             assertEquals(WorldRenderOptimization.DEFAULT_DRAWN_OBJECTS, prefs.maxDrawnObjects)
             assertEquals(256, prefs.vramBudgetMb)
+            assertEquals(WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION, prefs.maxTextureDimension)
             assertEquals(WorldRenderOptimization.DEFAULT_LOD_FACTOR, prefs.lodFactor, 0.001f)
             assertEquals(AvatarComplexity.DEFAULT_MAX_COMPLEXITY, prefs.maxAvatarComplexity)
+            assertEquals(AntiAliasingMode.FXAA, prefs.antiAliasingMode)
             assertEquals(1.0f, prefs.shadowResolutionScale, 0.001f)
             assertEquals(FrameRateCap.AUTO.key, prefs.frameRateCapKey)
             assertTrue(prefs.predictiveTexturePreloading)
             assertTrue(prefs.keepWorldSceneInBackground)
+            assertTrue(prefs.auroraGodRaysEnabled)
+            assertTrue(prefs.auroraSkyEnabled)
             assertTrue(prefs.crtEffectsEnabled)
             assertTrue(prefs.glassEffectsEnabled)
             assertEquals(AssetCacheManager.DEFAULT_TOTAL_CACHE_MB, prefs.cacheTotalLimitMb)
@@ -129,8 +156,12 @@ class DeviceTierPrefsAndProbeTest {
             val backup = prefs.exportSettingsBackup(appVersion = "test")
             assertTrue(backup.categories.values.all { it.isEmpty() })
 
-            prefs.graphicsAutoTierApplied = true
             val host = ViewerHost(app, prefs)
+            assertEquals(512, host.maxTextureDimension.value)
+            assertEquals(512, host.textures.maxDimension)
+            assertEquals(AntiAliasingMode.FXAA, host.antiAliasingMode.value)
+            assertTrue(host.auroraSettings.value.godRaysEnabled)
+            assertTrue(host.auroraSettings.value.skyAuroraEnabled)
             assertEquals(WorldRenderOptimization.DEFAULT_LOD_FACTOR, host.lodFactor.value, 0.001f)
             assertEquals(AvatarComplexity.DEFAULT_MAX_COMPLEXITY, host.maxAvatarComplexity.value)
             assertEquals(1.0f, host.shadowResolutionScale.value, 0.001f)
@@ -170,7 +201,12 @@ class DeviceTierPrefsAndProbeTest {
         // Untouched keys still resolve to constrained defaults.
         assertFalse(secondLaunch.crtEffectsEnabled)
         assertFalse(secondLaunch.glassEffectsEnabled)
-        assertEquals(500, secondLaunch.maxDrawnObjects)
+        assertEquals(350, secondLaunch.maxDrawnObjects)
+        assertEquals(64, secondLaunch.vramBudgetMb)
+        assertEquals(256, secondLaunch.maxTextureDimension)
+        assertEquals(AntiAliasingMode.NONE, secondLaunch.antiAliasingMode)
+        assertFalse(secondLaunch.auroraGodRaysEnabled)
+        assertFalse(secondLaunch.auroraSkyEnabled)
 
         val backup = secondLaunch.exportSettingsBackup(appVersion = "test")
         val exportedKeys = backup.categories.values.flatMap { it.keys }.toSet()
@@ -320,8 +356,12 @@ class DeviceTierPrefsAndProbeTest {
         assertFalse(secondaryPrefs.glowOn)
         assertFalse(secondaryPrefs.dynamicSkyIbl)
         assertEquals(64f, secondaryPrefs.drawDistanceMeters, 0.001f)
-        assertEquals(500, secondaryPrefs.maxDrawnObjects)
-        assertEquals(128, secondaryPrefs.vramBudgetMb)
+        assertEquals(350, secondaryPrefs.maxDrawnObjects)
+        assertEquals(64, secondaryPrefs.vramBudgetMb)
+        assertEquals(256, secondaryPrefs.maxTextureDimension)
+        assertEquals(AntiAliasingMode.NONE, secondaryPrefs.antiAliasingMode)
+        assertFalse(secondaryPrefs.auroraGodRaysEnabled)
+        assertFalse(secondaryPrefs.auroraSkyEnabled)
         assertFalse(secondaryPrefs.predictiveTexturePreloading)
         assertFalse(secondaryPrefs.keepWorldSceneInBackground)
         assertFalse(secondaryPrefs.crtEffectsEnabled)
@@ -354,5 +394,114 @@ class DeviceTierPrefsAndProbeTest {
         highEndHost.resetGraphicsToRecommended()
         assertEquals(GraphicsPreset.HIGH, highEndHost.recommendedGraphicsPreset)
         assertTrue(highEndHost.currentGraphicsSnapshot().approxEquals(GraphicsPreset.HIGH.toSnapshot()))
+    }
+
+    @Test
+    fun `LinkpointApp onCreate and ViewerHost construction perform zero synchronous EGL probes on main thread`() {
+        val mainThread = Thread.currentThread()
+        val mainThreadProbeCalled = AtomicBoolean(false)
+        val probeCount = AtomicInteger(0)
+        RenderBackendProbe.gpuRendererEglProbeOverrideForTests = {
+            if (Thread.currentThread() === mainThread) {
+                mainThreadProbeCalled.set(true)
+            }
+            probeCount.incrementAndGet()
+            "Adreno (TM) 642L"
+        }
+
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val testApp = object : LinkpointApp() {
+            override fun initNativeGraphics() {}
+            override fun getApplicationContext(): Context = this
+            fun attachAndCreate(base: Context) {
+                attachBaseContext(base)
+                onCreate()
+            }
+        }
+        testApp.attachAndCreate(baseContext)
+        assertFalse(
+            "Cold startup (LinkpointApp.onCreate + ViewerHost construction) must never probe EGL on the main thread",
+            mainThreadProbeCalled.get(),
+        )
+        runBlocking {
+            testApp.host.renderBackendProbeJob?.join()
+        }
+        assertFalse(mainThreadProbeCalled.get())
+    }
+
+    @Test
+    fun `async weak GPU probe reclassifies 6 GiB device to CONSTRAINED and preserves user-persisted keys`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val shadowAm = shadowOf(am)
+        val shadowPm = shadowOf(app.packageManager)
+        shadowAm.setIsLowRamDevice(false)
+        shadowAm.setMemoryClass(256)
+        shadowAm.setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 6L * DeviceTierThresholds.BYTES_PER_GIB })
+        shadowAm.setDeviceConfigurationInfo(ConfigurationInfo().apply { reqGlEsVersion = 0x00030002 })
+        shadowPm.setSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, true)
+
+        for (weakGpu in listOf("PowerVR Rogue GE8320", "Mali-G71")) {
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+            val sp = freshSharedPreferences("async_weak_gpu_${weakGpu.replace(" ", "_").lowercase()}")
+            val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+            // Explicitly persist two user keys to verify user preference precedence.
+            prefs.drawDistanceMeters = 192f
+            prefs.glowOn = true
+
+            RenderBackendProbe.gpuRendererEglProbeOverrideForTests = { weakGpu }
+            val host = ViewerHost(app, prefs)
+            runBlocking {
+                host.renderBackendProbeJob?.join()
+            }
+
+            // Cached GL_RENDERER in Prefs and reclassified runtime tier to CONSTRAINED.
+            assertEquals(weakGpu, prefs.cachedGpuRenderer)
+            assertEquals(DeviceTier.CONSTRAINED, host.deviceTier)
+            assertEquals(DeviceTier.CONSTRAINED, host.deviceTierState.value)
+            assertEquals(GraphicsPreset.LOW, host.recommendedGraphicsPreset)
+            assertEquals(TextureMemoryTier.CONSTRAINED, host.textureMemoryTier)
+
+            // Propagated CONSTRAINED caps to TextureFetcher, SharedRenderResourcePool, and unset StateFlows.
+            assertEquals(256, host.maxTextureDimension.value)
+            assertEquals(256, host.textures.maxDimension)
+            assertEquals(64, host.vramBudgetMb.value)
+            val expectedBudget = RenderMemoryBudget.forVramBudgetMb(64, host.deviceMemoryProfile)
+            assertEquals(expectedBudget.maxCpuTexturePoolBytes, host.sharedRenderPool.maxTexturePoolBytes)
+            assertEquals(350, host.maxDrawnObjects.value)
+            assertEquals(35_000, host.maxAvatarComplexity.value)
+            assertEquals(AntiAliasingMode.NONE, host.antiAliasingMode.value)
+            assertEquals(SsaoQuality.OFF, host.ssaoQuality.value)
+            assertEquals(FrameRateCap.FPS_30, host.frameRateCap.value)
+            assertFalse(host.auroraSettings.value.godRaysEnabled)
+            assertFalse(host.auroraSettings.value.skyAuroraEnabled)
+            assertFalse(host.predictiveTexturePreloading.value)
+            assertFalse(host.keepWorldSceneInBackground.value)
+
+            // User-persisted keys remain untouched.
+            assertEquals(192f, host.drawDistanceMeters.value, 0.001f)
+            assertTrue(host.glowOn.value)
+
+            // Unset graphics keys were never written into SharedPreferences.
+            assertFalse(sp.contains("max_texture_dimension"))
+            assertFalse(sp.contains("vram_budget_mb"))
+            assertFalse(sp.contains("max_drawn_objects"))
+            assertFalse(sp.contains("max_avatar_complexity"))
+            assertFalse(sp.contains("anti_aliasing_mode"))
+            assertFalse(sp.contains("aurora_god_rays_enabled"))
+            assertFalse(sp.contains("aurora_sky_enabled"))
+        }
+    }
+
+    @Test
+    fun `GraphicsSettings tier label and recommended preset derive consistently from canonical DeviceTier`() {
+        assertEquals(R.string.settings_graphics_tier_low_ram, resolveDetectedTierLabelRes(DeviceTier.CONSTRAINED, isLowRamDevice = true))
+        assertEquals(R.string.settings_graphics_tier_budget, resolveDetectedTierLabelRes(DeviceTier.CONSTRAINED, isLowRamDevice = false))
+        assertEquals(R.string.settings_graphics_tier_mid_range, resolveDetectedTierLabelRes(DeviceTier.STANDARD, isLowRamDevice = false))
+        assertEquals(R.string.settings_graphics_tier_high_end, resolveDetectedTierLabelRes(DeviceTier.HIGH_END, isLowRamDevice = false))
+
+        assertEquals(GraphicsPreset.LOW, GraphicsPreset.byKey(DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED).recommendedGraphicsPresetKey))
+        assertEquals(GraphicsPreset.MID, GraphicsPreset.byKey(DeviceTierDefaults.forTier(DeviceTier.STANDARD).recommendedGraphicsPresetKey))
+        assertEquals(GraphicsPreset.HIGH, GraphicsPreset.byKey(DeviceTierDefaults.forTier(DeviceTier.HIGH_END).recommendedGraphicsPresetKey))
     }
 }

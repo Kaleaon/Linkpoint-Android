@@ -55,12 +55,16 @@ data class DeviceTierDefaults(
     val drawDistanceMeters: Float,
     val maxDrawnObjects: Int,
     val vramBudgetMb: Int,
+    val maxTextureDimension: Int = DEFAULT_MAX_TEXTURE_DIMENSION,
     val lodFactor: Float,
     val maxAvatarComplexity: Int,
+    val antiAliasingModeKey: String = ANTI_ALIASING_FXAA_KEY,
     val shadowResolutionScale: Float,
     val frameRateCapKey: String,
     val predictiveTexturePreloading: Boolean,
     val keepWorldSceneInBackground: Boolean,
+    val auroraGodRaysEnabled: Boolean = true,
+    val auroraSkyEnabled: Boolean = true,
     val crtEffectsEnabled: Boolean,
     val glassEffectsEnabled: Boolean,
     val cacheTotalLimitMb: Int,
@@ -89,6 +93,10 @@ data class DeviceTierDefaults(
     companion object {
         private const val SSAO_OFF_KEY = "off"
         private const val SSAO_MEDIUM_KEY = "medium"
+        private const val ANTI_ALIASING_NONE_KEY = "none"
+        private const val ANTI_ALIASING_FXAA_KEY = "fxaa"
+        private const val CONSTRAINED_MAX_TEXTURE_DIMENSION = 256
+        private const val DEFAULT_MAX_TEXTURE_DIMENSION = 512
         private const val DEFAULT_DRAW_DISTANCE_METERS = 128f
         private const val DEFAULT_DRAWN_OBJECTS = 1000
         private const val DEFAULT_VRAM_BUDGET_MB = 256
@@ -143,14 +151,18 @@ data class DeviceTierDefaults(
             glowOn = false,
             dynamicSkyIbl = false,
             drawDistanceMeters = 64f,
-            maxDrawnObjects = 500,
-            vramBudgetMb = 128,
+            maxDrawnObjects = 350,
+            vramBudgetMb = 64,
+            maxTextureDimension = CONSTRAINED_MAX_TEXTURE_DIMENSION,
             lodFactor = 0.75f,
-            maxAvatarComplexity = 50_000,
+            maxAvatarComplexity = 35_000,
+            antiAliasingModeKey = ANTI_ALIASING_NONE_KEY,
             shadowResolutionScale = 0.5f,
             frameRateCapKey = FRAME_RATE_CAP_30_KEY,
             predictiveTexturePreloading = false,
             keepWorldSceneInBackground = false,
+            auroraGodRaysEnabled = false,
+            auroraSkyEnabled = false,
             crtEffectsEnabled = false,
             glassEffectsEnabled = false,
             cacheTotalLimitMb = 512,
@@ -302,7 +314,7 @@ object DeviceTierThresholds {
     )
 }
 
-internal fun isWeakOrSoftwareGpuRenderer(gpuRenderer: String): Boolean {
+fun isWeakOrSoftwareGpuRenderer(gpuRenderer: String): Boolean {
     val normalized = gpuRenderer.trim().lowercase(Locale.ROOT)
     if (normalized.isEmpty()) return false
     return DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS.any { token -> normalized.contains(token) }
