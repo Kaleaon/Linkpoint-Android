@@ -3051,7 +3051,10 @@ class VoiceSessionTest {
 
         assertTrue("Expected CancellationException to be rethrown", withTimeout(5_000) { multiCaughtCancellation.await() })
         assertTrue("voiceContinuityActive must remain true on cancellation", controller.voiceContinuityActive.value)
-        assertNotEquals("Cancellation must not mark session FAILED", VoiceSessionState.FAILED, controller.state.value)
+        assertEquals("Cancelled joinInternal must detach session and reset state to IDLE", VoiceSessionState.IDLE, controller.state.value)
+        assertEquals("Cancelled joinInternal must cancel and clear all mirrorJobs", 0, controller.activeMirrorJobCountForTesting())
+        assertTrue("Cancelled VoiceChannelSession peer must be closed", engine.peers.last().closed)
+        assertTrue("pendingMultiagentForRejoin must remain set on cancellation", controller.hasPendingMultiagentForRejoinForTesting())
         assertNull("Cancellation must not record a failure message", controller.failure.value)
 
         // Subsequent region entry must still rejoin the preserved pendingMultiagentForRejoin.
@@ -3065,7 +3068,7 @@ class VoiceSessionTest {
         assertEquals("group-cred-cancel", lastMultiProvision["credentials"])
 
         // 2. Spatial pendingParcelForRejoin cancelled inside joinInternal for the same regionGeneration
-        //    must preserve pendingParcelForRejoin and voiceContinuityActive.
+        //    must detach session, leak 0 mirrorJobs, and preserve pendingParcelForRejoin and voiceContinuityActive.
         controller.joinLocal()
         assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
         assertTrue(controller.voiceContinuityActive.value)
@@ -3101,9 +3104,167 @@ class VoiceSessionTest {
 
         assertTrue("Expected CancellationException to be rethrown for spatial join", withTimeout(5_000) { spatialCaughtCancellation.await() })
         assertTrue("voiceContinuityActive must remain true on spatial cancellation", controller.voiceContinuityActive.value)
+        assertEquals("Cancelled spatial join must reset state to IDLE", VoiceSessionState.IDLE, controller.state.value)
+        assertEquals("Cancelled spatial join must leak 0 mirrorJobs", 0, controller.activeMirrorJobCountForTesting())
+        assertTrue("Cancelled spatial peer must be closed", engine.peers.last().closed)
         assertTrue(
-            "pendingParcelForRejoin must be restored when cancelled in the same regionGeneration",
+            "pendingParcelForRejoin must be preserved when cancelled in the same regionGeneration",
             controller.hasPendingParcelForRejoinForTesting(),
+        )
+        sc.cancel()
+    }
+
+    @Test fun cancellingVoiceChannelSessionJoinTransitionsToClosedAndClosesPeer() = runBlocking {
+        val http = FakeHttp { url, _ ->
+            when (url) {
+                "https://sim/provision" -> ok(answerReply)
+                "https://sim/signaling" -> ok(emptyMap())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val offerStarted = CompletableDeferred<Unit>()
+        engine.configure = { peer ->
+            peer.suspendOfferHook = {
+                val _ = offerStarted.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val session = VoiceChannelSession(
+            signaling = VoiceSignaling(http),
+            caps = { caps },
+            engine = engine,
+            parentScope = sc,
+            gridKey = { "agni" },
+        )
+
+        val caughtCancellation = CompletableDeferred<Boolean>()
+        val joinJob = sc.launch {
+            try {
+                session.join(
+                    spec = VoiceChannelSpec.Multiagent("chan-close", "cred-close"),
+                    primary = true,
+                    availability = VoiceAvailability.WebRtc,
+                )
+                val _ = caughtCancellation.complete(false)
+            } catch (e: CancellationException) {
+                val _ = caughtCancellation.complete(true)
+                throw e
+            }
+        }
+        withTimeout(5_000) { offerStarted.await() }
+        assertEquals(VoiceSessionState.CONNECTING, session.state.value)
+
+        joinJob.cancelAndJoin()
+
+        assertTrue("Expected CancellationException to propagate", withTimeout(5_000) { caughtCancellation.await() })
+        assertEquals("Cancelled VoiceChannelSession must transition to CLOSED", VoiceSessionState.CLOSED, session.state.value)
+        assertNull("Cancelled VoiceChannelSession must not record a failure", session.failure.value)
+        assertEquals(1, engine.peers.size)
+        assertTrue("Cancelled VoiceChannelSession must close its peer", engine.peers[0].closed)
+
+        // Subsequent leave() must be an idempotent no-op.
+        session.leave()
+        assertEquals(VoiceSessionState.CLOSED, session.state.value)
+        sc.cancel()
+    }
+
+    @Test fun regionTransitionCancellingInFlightMultiagentRejoinPreservesIntentAndRejoinsInNewRegion() = runBlocking {
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seed1" -> ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+                url == "https://sim/seed2" -> ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+                url == "https://sim/provision" -> ok(answerReply)
+                url == "https://sim/signaling" -> ok(emptyMap())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(http, sc, capabilities = { caps }).apply {
+            this.engine = engine
+            gridKey = "agni"
+        }
+
+        // 1. Join a multiagent call and simulate involuntary disconnect so pendingMultiagentForRejoin is set.
+        controller.onRegionEntered("https://sim/seed1")
+        controller.joinMultiagent("group-chan-cross", "group-cred-cross", callLabel = "Cross Region Call")
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertTrue(controller.voiceContinuityActive.value)
+
+        controller.onDisconnected(preserveIntent = true)
+        engine.peers[0].signal.awaitCondition(what = "peer 0 closed") { engine.peers[0].closed }
+        val _ = controller.state.awaitState(what = "IDLE after disconnect") { it == VoiceSessionState.IDLE }
+        assertTrue(controller.hasPendingMultiagentForRejoinForTesting())
+
+        // 2. Start region 1 entry which suspends inside joinInternal(pendingMulti).
+        val region1OfferStarted = CompletableDeferred<Unit>()
+        engine.configure = { peer ->
+            peer.suspendOfferHook = {
+                val _ = region1OfferStarted.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val region1Job = sc.launch {
+            controller.onRegionEntered("https://sim/seed1")
+        }
+        withTimeout(5_000) { region1OfferStarted.await() }
+        val region1Peer = engine.peers.last()
+
+        // 3. Cross into region 2: region 2 increments regionGeneration and region 1 is cancelled.
+        //    Even when regionGeneration has already advanced, pendingMultiagentForRejoin must survive
+        //    so region 2 rejoins the multiagent call cleanly.
+        engine.configure = {}
+        region1Job.cancel()
+        controller.onRegionEntered("https://sim/seed2")
+        region1Job.join()
+
+        assertTrue("Region 1 cancelled peer must be closed", region1Peer.closed)
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertTrue(controller.voiceContinuityActive.value)
+        assertFalse("pendingMultiagentForRejoin should be consumed after region 2 join succeeds", controller.hasPendingMultiagentForRejoinForTesting())
+        val lastProvision = bodies(http, "https://sim/provision").last { it["logout"] != true }
+        assertEquals("multiagent", lastProvision["channel_type"])
+        assertEquals("group-chan-cross", lastProvision["channel"])
+        assertEquals("group-cred-cross", lastProvision["credentials"])
+
+        // 4. Explicit disconnect (preserveIntent = false) during a cancelled rejoin must NOT ghost-rejoin.
+        controller.onDisconnected(preserveIntent = true)
+        engine.peers.last().signal.awaitCondition(what = "region 2 peer closed") { engine.peers.last().closed }
+        val _ = controller.state.awaitState(what = "IDLE after second disconnect") { it == VoiceSessionState.IDLE }
+        assertTrue(controller.hasPendingMultiagentForRejoinForTesting())
+
+        val region3OfferStarted = CompletableDeferred<Unit>()
+        engine.configure = { peer ->
+            peer.suspendOfferHook = {
+                val _ = region3OfferStarted.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val region3Job = sc.launch {
+            controller.onRegionEntered("https://sim/seed1")
+        }
+        withTimeout(5_000) { region3OfferStarted.await() }
+        val provisionsBeforeExplicitDisconnect = bodies(http, "https://sim/provision").count { it["logout"] != true }
+
+        region3Job.cancel()
+        controller.onDisconnected(preserveIntent = false)
+        region3Job.join()
+
+        assertFalse("Explicit disconnect must clear pendingMultiagentForRejoin", controller.hasPendingMultiagentForRejoinForTesting())
+        assertEquals(VoiceSessionState.IDLE, controller.state.value)
+        assertEquals(0, controller.activeMirrorJobCountForTesting())
+        assertFalse(controller.voiceContinuityActive.value)
+
+        engine.configure = {}
+        controller.onRegionEntered("https://sim/seed2")
+        assertEquals(VoiceSessionState.IDLE, controller.state.value)
+        assertEquals(
+            "Explicit disconnect must not ghost-rejoin on subsequent region entry",
+            provisionsBeforeExplicitDisconnect,
+            bodies(http, "https://sim/provision").count { it["logout"] != true },
         )
         sc.cancel()
     }

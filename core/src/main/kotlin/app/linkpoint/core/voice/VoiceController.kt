@@ -181,6 +181,12 @@ class VoiceController(
 
     internal fun hasPendingParcelForRejoinForTesting(): Boolean = pendingParcelForRejoin != null
 
+    internal fun hasPendingMultiagentForRejoinForTesting(): Boolean = pendingMultiagentForRejoin != null
+
+    internal fun activeMirrorJobCountForTesting(): Int = synchronized(sessionStateLock) {
+        mirrorJobs.count { it.isActive }
+    }
+
     private fun isRecoveryGenerationCurrent(
         spec: VoiceChannelSpec,
         expectedRegionGeneration: Long,
@@ -298,21 +304,22 @@ class VoiceController(
             _availability.value = VoiceAvailability.fromFeatures(features)
             val pendingMulti = pendingMultiagentForRejoin
             if (pendingMulti != null && _availability.value is VoiceAvailability.WebRtc) {
-                pendingMultiagentForRejoin = null
                 try {
                     joinInternal(pendingMulti, primary = true, iceRetryAttempt = 0)
-                } catch (e: CancellationException) {
-                    if (regionGeneration.get() == gen && pendingMultiagentForRejoin == null) {
-                        pendingMultiagentForRejoin = pendingMulti
+                    if (pendingMultiagentForRejoin === pendingMulti) {
+                        pendingMultiagentForRejoin = null
                     }
+                } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
+                    if (pendingMultiagentForRejoin === pendingMulti) {
+                        pendingMultiagentForRejoin = null
+                    }
                     // Failure is reflected in state/failure flows.
                 }
                 return
             }
             val pendingInfo = pendingParcelForRejoin
-            pendingParcelForRejoin = null
             if (pendingInfo != null &&
                 spatialJoinDesired &&
                 activeSpec !is VoiceChannelSpec.Multiagent &&
@@ -320,15 +327,14 @@ class VoiceController(
             ) {
                 try {
                     applyParcelVoiceForSpatial(pendingInfo, gen)
-                } catch (e: CancellationException) {
-                    if (regionGeneration.get() == gen &&
-                        spatialJoinDesired &&
-                        pendingParcelForRejoin == null
-                    ) {
-                        pendingParcelForRejoin = pendingInfo
+                    if (pendingParcelForRejoin === pendingInfo) {
+                        pendingParcelForRejoin = null
                     }
+                } catch (e: CancellationException) {
                     throw e
                 }
+            } else if (pendingInfo != null && pendingParcelForRejoin === pendingInfo) {
+                pendingParcelForRejoin = null
             }
         }
     }
@@ -1001,6 +1007,17 @@ class VoiceController(
                 activeChannelUri = info.channelUri.ifEmpty { null }
             }
         } catch (e: CancellationException) {
+            val jobsToJoin = detachSessionIfCurrent(s)
+            if (jobsToJoin.isNotEmpty()) {
+                val currentJob = currentCoroutineContext()[Job]
+                withContext(NonCancellable) {
+                    for (job in jobsToJoin) {
+                        if (job !== currentJob) {
+                            job.join()
+                        }
+                    }
+                }
+            }
             throw e
         } catch (e: Exception) {
             // The session object stays reachable through the flows so the
@@ -1024,6 +1041,30 @@ class VoiceController(
     /** Leave the active channel, if any, and clear spatial auto-rejoin intent. Idempotent. */
     suspend fun leave() {
         leaveInternal(clearSpatialIntent = true)
+    }
+
+    private fun detachSessionIfCurrent(expected: VoiceChannelSession): List<Job> {
+        synchronized(sessionStateLock) {
+            if (session !== expected) return emptyList()
+            sessionGeneration.incrementAndGet()
+            session = null
+            activeSpec = null
+            activeChannelUri = null
+            val jobsToCancel = mirrorJobs.toList()
+            mirrorJobs.clear()
+            jobsToCancel.forEach { it.cancel() }
+            _isSpatialChannel.value = false
+            _hasMicrophoneCapture.value = false
+            _pttActive.value = false
+            _microphoneMuted.value = if (_pttEnabled.value) true else openMicMuted
+            _listenOnly.value = false
+            _moderatorMuted.value = false
+            _audioFocusSuspended.value = false
+            synchronized(knownParticipantsLock) { knownSessionParticipants.clear() }
+            _state.value = VoiceSessionState.IDLE
+            _participants.value = emptyMap()
+            return jobsToCancel
+        }
     }
 
     private fun detachActiveSession(
