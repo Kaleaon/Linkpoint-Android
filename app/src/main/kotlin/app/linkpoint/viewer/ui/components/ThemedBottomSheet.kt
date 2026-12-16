@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 
 /**
  * Semantic drag-handle geometry per [LayoutPack] so bottom sheets replace the stock Material 3
@@ -261,14 +262,20 @@ fun ThemedDockedSheetSurface(
         glassAlpha = 0.88f,
     )
 
+    val elevation = chromeElevationFor(
+        shadowPolicy = tokens.panelStyle.shadowPolicy,
+        elevatedShadow = 10.dp,
+        bevelShadow = 2.dp,
+    )
+
     Surface(
         modifier = decoratedSurfaceModifier,
         shape = sheetShape,
         color = tokens.surfaceColor,
         contentColor = tokens.contentColor,
         border = tokens.border,
-        tonalElevation = if (tokens.panelStyle.elevatedChrome) 6.dp else 0.dp,
-        shadowElevation = if (tokens.panelStyle.elevatedChrome) 10.dp else 2.dp,
+        tonalElevation = elevation.tonal,
+        shadowElevation = elevation.shadow,
     ) {
         Column(
             modifier = Modifier
@@ -378,6 +385,7 @@ fun ThemedBottomSheet(
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = canDismiss),
         modifier = modifier,
     ) {
+        SyncDialogWindowSystemBars()
         NonModalPanelFocusEffect(
             panelFocusRequester = headerFocusRequester,
             restoreFocusRequester = restoreFocusRequester,
