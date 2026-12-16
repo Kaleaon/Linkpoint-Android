@@ -15,8 +15,15 @@
                 ? teUv(rawUv, materialParams.uKhrNormalXform.zw, materialParams.uKhrNormalXform.xy, materialParams.uKhrNormalRotation)
                 : khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
             vec4 normalSample = texture(materialParams_uNormalMap, nuv);
-            normalAlpha = normalSample.a;
-            vec3 n = normalSample.rgb * 2.0 - 1.0;
+            vec3 n;
+            if (materialParams.uUseNormalMap > 1.5) {
+                vec2 xy = normalSample.rg * 2.0 - 1.0;
+                float z = sqrt(max(1.0 - dot(xy, xy), 0.0));
+                n = vec3(xy, z);
+            } else {
+                normalAlpha = normalSample.a;
+                n = normalSample.rgb * 2.0 - 1.0;
+            }
             n.xy *= materialParams.uNormalScale;
             material.normal = normalize(n);
         }
