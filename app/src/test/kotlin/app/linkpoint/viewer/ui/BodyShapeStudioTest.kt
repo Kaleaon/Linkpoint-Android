@@ -34,6 +34,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -1506,6 +1507,155 @@ class BodyShapeStudioTest {
         assertEquals("Base Tee (Copy)", state.activeWearableFor(WearableType.SHIRT, shirtCopyA)?.name)
         assertEquals("Over Shirt", state.activeWearableFor(WearableType.SHIRT, shirtLayerB)?.name)
         assertTrue(state.loadStateFor(WearableType.SHIRT, shirtLayerB) is WearableLoadState.Loaded)
+    }
+
+    @Test
+    fun multiLayerDiscardPreservesDirtySiblingVisualParamsAndSkipsMissingDrafts() {
+        val shirtLayerA = UUID.fromString("22222222-3333-4444-5555-666666666641")
+        val shirtLayerB = UUID.fromString("22222222-3333-4444-5555-666666666642")
+        val missingDraftLayer = UUID.fromString("22222222-3333-4444-5555-666666666643")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+
+        val baseShirtA = LLWearable.createDefault(WearableType.SHIRT, name = "Base Tee")
+            .withSliderNormalized(sleeveSpec, 0.25f)
+            .withSliderNormalized(bottomSpec, 0.40f)
+        val baseShirtB = LLWearable.createDefault(WearableType.SHIRT, name = "Over Shirt")
+            .withSliderNormalized(sleeveSpec, 0.25f)
+            .withSliderNormalized(bottomSpec, 0.40f)
+
+        var state = BodyShapeEditorState.initial(null)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB)
+        val initialBaseline = requireNotNull(state.baselineParams)
+        val baselineSleeveByte = initialBaseline[sleeveSpec.paramIndex]
+        val baselineBottomByte = initialBaseline[bottomSpec.paramIndex]
+
+        // Edit Sleeve Length on layer A and Bottom Length on layer B.
+        val editedA = baseShirtA.withSliderNormalized(sleeveSpec, 0.90f)
+        val paramsAfterA = VisualParams.writeSlider(state.params, sleeveSpec, 0.90f)
+        state = state.onWearableEdited(WearableType.SHIRT, editedA, paramsAfterA, shirtLayerA)
+        val editedSleeveByte = state.params[sleeveSpec.paramIndex]
+
+        val editedB = baseShirtB.withSliderNormalized(bottomSpec, 0.10f)
+        val paramsAfterB = VisualParams.writeSlider(state.params, bottomSpec, 0.10f)
+        state = state.onWearableEdited(WearableType.SHIRT, editedB, paramsAfterB, shirtLayerB)
+        val editedBottomByte = state.params[bottomSpec.paramIndex]
+        assertNotEquals(baselineSleeveByte, editedSleeveByte)
+        assertNotEquals(baselineBottomByte, editedBottomByte)
+
+        // Include a dirty sibling key that has no draftWearables entry; discard must skip it safely.
+        state = state.copy(dirtySlots = state.dirtySlots + (WearableType.SHIRT to missingDraftLayer))
+
+        // Discard layer B: layer B's parameter reverts to its saved/baseline value, while layer A's preview value survives.
+        val afterDiscardB = state.onWearableDiscarded(WearableType.SHIRT, shirtLayerB)
+        assertFalse(afterDiscardB.isSlotDirty(WearableType.SHIRT, shirtLayerB))
+        assertTrue(afterDiscardB.isSlotDirty(WearableType.SHIRT, shirtLayerA))
+        assertEquals(
+            "Discarding layer B must keep dirty sibling layer A's visual param in params",
+            editedSleeveByte,
+            afterDiscardB.params[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            "Discarding layer B must restore layer B's visual param to its saved value",
+            baselineBottomByte,
+            afterDiscardB.params[bottomSpec.paramIndex],
+        )
+    }
+
+    @Test
+    fun multiLayerSaveKeepsBaselineFreeOfDirtySiblingVisualParams() {
+        val shirtLayerA = UUID.fromString("22222222-3333-4444-5555-666666666651")
+        val shirtLayerB = UUID.fromString("22222222-3333-4444-5555-666666666652")
+        val shirtSliders = VisualParams.slidersFor(WearableType.SHIRT).filter { it.paramIndex >= 0 }
+        val sleeveSpec = shirtSliders[0]
+        val bottomSpec = shirtSliders[1]
+
+        val baseShirtA = LLWearable.createDefault(WearableType.SHIRT, name = "Base Tee")
+            .withSliderNormalized(sleeveSpec, 0.30f)
+            .withSliderNormalized(bottomSpec, 0.45f)
+        val baseShirtB = LLWearable.createDefault(WearableType.SHIRT, name = "Over Shirt")
+            .withSliderNormalized(sleeveSpec, 0.30f)
+            .withSliderNormalized(bottomSpec, 0.45f)
+
+        var state = BodyShapeEditorState.initial(null)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtA, shirtLayerA)
+            .onWearableLoaded(WearableType.SHIRT, baseShirtB, shirtLayerB)
+        val initialBaseline = requireNotNull(state.baselineParams)
+        val baselineSleeveByte = initialBaseline[sleeveSpec.paramIndex]
+        val baselineBottomByte = initialBaseline[bottomSpec.paramIndex]
+
+        // Edit Sleeve Length on layer A and Bottom Length on layer B.
+        val editedA = baseShirtA.withSliderNormalized(sleeveSpec, 0.85f)
+        val paramsAfterA = VisualParams.writeSlider(state.params, sleeveSpec, 0.85f)
+        state = state.onWearableEdited(WearableType.SHIRT, editedA, paramsAfterA, shirtLayerA)
+        val editedSleeveByte = state.params[sleeveSpec.paramIndex]
+
+        val editedB = baseShirtB.withSliderNormalized(bottomSpec, 0.05f)
+        val paramsAfterB = VisualParams.writeSlider(state.params, bottomSpec, 0.05f)
+        state = state.onWearableEdited(WearableType.SHIRT, editedB, paramsAfterB, shirtLayerB)
+        val editedBottomByte = state.params[bottomSpec.paramIndex]
+        assertNotEquals(baselineSleeveByte, editedSleeveByte)
+        assertNotEquals(baselineBottomByte, editedBottomByte)
+
+        // Save layer A while layer B is still dirty: baseline gets layer A's saved value, NOT layer B's unsaved edit.
+        val afterSaveA = state.onWearableSaved(WearableType.SHIRT, editedA, itemId = shirtLayerA)
+        val afterSaveABaseline = requireNotNull(afterSaveA.baselineParams)
+        assertFalse(afterSaveA.isSlotDirty(WearableType.SHIRT, shirtLayerA))
+        assertTrue(afterSaveA.isSlotDirty(WearableType.SHIRT, shirtLayerB))
+        assertEquals(
+            "Saving layer A must record layer A's saved visual param in baselineParams",
+            editedSleeveByte,
+            afterSaveABaseline[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            "Saving layer A must not copy dirty sibling layer B's unsaved visual param into baselineParams",
+            baselineBottomByte,
+            afterSaveABaseline[bottomSpec.paramIndex],
+        )
+
+        // Saving layer A with null savedWearable while layer B is still dirty must preserve currentBaseline cleanly.
+        val afterNullSaveA = state.onWearableSaved(WearableType.SHIRT, savedWearable = null, itemId = shirtLayerA)
+        val afterNullSaveABaseline = requireNotNull(afterNullSaveA.baselineParams)
+        assertEquals(
+            "Null savedWearable with dirty sibling must keep baseline Sleeve Length clean",
+            baselineSleeveByte,
+            afterNullSaveABaseline[sleeveSpec.paramIndex],
+        )
+        assertEquals(
+            "Null savedWearable with dirty sibling must keep baseline Bottom Length clean",
+            baselineBottomByte,
+            afterNullSaveABaseline[bottomSpec.paramIndex],
+        )
+
+        // Discarding layer B after saving layer A restores layer B to baseline while keeping layer A's saved value.
+        val afterDiscardB = afterSaveA.onWearableDiscarded(WearableType.SHIRT, shirtLayerB)
+        assertFalse(afterDiscardB.hasAnyDirty)
+        assertEquals(baselineBottomByte, afterDiscardB.params[bottomSpec.paramIndex])
+    }
+
+    @Test
+    fun singleLayerSaveWithNullWearableStillCopiesLiveSlotBytesIntoBaseline() {
+        val skinItemId = UUID.fromString("22222222-3333-4444-5555-666666666661")
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        val baseSkin = LLWearable.createDefault(WearableType.SKIN, name = "Base Skin")
+            .withSliderNormalized(skinSpec, 0.25f)
+
+        var state = BodyShapeEditorState.initial(null)
+            .onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
+        val editedSkin = baseSkin.withSliderNormalized(skinSpec, 0.80f)
+        val editedParams = VisualParams.writeSlider(state.params, skinSpec, 0.80f)
+        state = state.onWearableEdited(WearableType.SKIN, editedSkin, editedParams, skinItemId)
+        val editedSkinByte = state.params[skinSpec.paramIndex]
+
+        val afterNullSave = state.onWearableSaved(WearableType.SKIN, savedWearable = null, itemId = skinItemId)
+        assertFalse(afterNullSave.hasAnyDirty)
+        assertEquals(
+            "Single-layer save with null savedWearable must still copy live slot bytes into baselineParams",
+            editedSkinByte,
+            requireNotNull(afterNullSave.baselineParams)[skinSpec.paramIndex],
+        )
     }
 
     @Test
