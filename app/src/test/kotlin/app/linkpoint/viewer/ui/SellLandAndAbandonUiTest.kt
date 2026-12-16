@@ -1,20 +1,38 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -113,6 +131,18 @@ class SellLandAndAbandonUiTest {
             null
         }
         circuitField.set(session, activeCircuit)
+        configureFriends(session, emptyList())
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun configureFriends(
+        session: ViewerSession,
+        friends: List<Friend>,
+    ) {
+        val friendsField = ViewerSession::class.java.getDeclaredField("_friends")
+        friendsField.isAccessible = true
+        val friendsFlow = friendsField.get(session) as MutableStateFlow<List<Friend>>
+        friendsFlow.value = friends
     }
 
     @Test
@@ -331,6 +361,214 @@ class SellLandAndAbandonUiTest {
             }
             val missing = requiredKeys - present
             assertTrue("Locale $locale is missing keys: $missing", missing.isEmpty())
+        }
+    }
+
+    @Test
+    fun sellLandModalExposesRadioGroupAndSelectionSemanticsForResidentSuggestions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        configureSession(app.host.session, ConnectionState.CONNECTED, ownerId)
+        configureFriends(
+            app.host.session,
+            listOf(
+                Friend(id = buyerId, name = "Maya Linden", online = true, rightsGiven = 0, rightsHas = 0),
+                Friend(id = otherId, name = "Alex Resident", online = false, rightsGiven = 0, rightsHas = 0),
+            ),
+        )
+
+        composeRule.setContent {
+            SellLandModal(
+                host = app.host,
+                parcel = sampleParcel(owner = ownerId),
+                onDismiss = {},
+                onSubmitSale = { _, _, _ -> },
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("sell_land_scope_specific").performClick()
+        composeRule.waitForIdle()
+
+        val mayaNode = composeRule.onNodeWithTag("sell_land_resident_suggestion_$buyerId")
+        val alexNode = composeRule.onNodeWithTag("sell_land_resident_suggestion_$otherId")
+
+        val mayaSemantics = mayaNode.fetchSemanticsNode()
+        val alexSemantics = alexNode.fetchSemanticsNode()
+
+        assertTrue(
+            "Resident suggestion container must expose SelectableGroup semantics",
+            mayaSemantics.parent?.config?.getOrNull(SemanticsProperties.SelectableGroup) != null,
+        )
+        assertEquals(Role.RadioButton, mayaSemantics.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(Role.RadioButton, alexSemantics.config.getOrNull(SemanticsProperties.Role))
+
+        val _ = mayaNode.assertIsNotSelected()
+        val _ = alexNode.assertIsNotSelected()
+
+        val _ = mayaNode.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = mayaNode.assertIsSelected()
+        val _ = alexNode.assertIsNotSelected()
+
+        val _ = alexNode.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = alexNode.assertIsSelected()
+        val _ = mayaNode.assertIsNotSelected()
+    }
+
+    @Test
+    fun sellLandModalPreservesSuggestionSelectionFromExistingBuyerAndPastedUuid() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        configureSession(app.host.session, ConnectionState.CONNECTED, ownerId)
+        configureFriends(
+            app.host.session,
+            listOf(
+                Friend(id = buyerId, name = "Maya Linden", online = true, rightsGiven = 0, rightsHas = 0),
+                Friend(id = otherId, name = "Alex Resident", online = false, rightsGiven = 0, rightsHas = 0),
+            ),
+        )
+
+        composeRule.setContent {
+            SellLandModal(
+                host = app.host,
+                parcel = sampleParcel(
+                    owner = ownerId,
+                    flags = ParcelFlags.FOR_SALE,
+                    salePrice = 1500,
+                    authBuyerId = buyerId,
+                ),
+                onDismiss = {},
+                onSubmitSale = { _, _, _ -> },
+            )
+        }
+
+        val mayaNode = composeRule.onNodeWithTag("sell_land_resident_suggestion_$buyerId")
+        val alexNode = composeRule.onNodeWithTag("sell_land_resident_suggestion_$otherId")
+
+        val _ = composeRule.onNodeWithTag("sell_land_scope_specific").assertIsSelected()
+        val _ = mayaNode.performScrollTo().assertIsSelected()
+        val _ = alexNode.assertIsNotSelected()
+
+        val _ = composeRule.onNodeWithTag("sell_land_uuid_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sell_land_uuid_input").performScrollTo().performTextInput(otherId.toString())
+        composeRule.waitForIdle()
+
+        val _ = alexNode.performScrollTo().assertIsSelected()
+        val _ = mayaNode.assertIsNotSelected()
+    }
+
+    @Test
+    fun sellLandModalExposesPoliteLiveRegionOnDynamicStatusMessages() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        configureSession(app.host.session, ConnectionState.CONNECTED, ownerId)
+
+        composeRule.setContent {
+            SellLandModal(
+                host = app.host,
+                parcel = sampleParcel(owner = ownerId),
+                onDismiss = {},
+                onSubmitSale = { _, _, _ -> },
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("sell_land_scope_specific").performClick()
+        composeRule.waitForIdle()
+
+        val buyerRequiredText = app.getString(R.string.settings_sell_land_buyer_required)
+        val buyerRequiredSemantics = composeRule.onNodeWithText(buyerRequiredText).fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Polite,
+            buyerRequiredSemantics.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+
+        composeRule.onNodeWithTag("sell_land_resident_search").performTextInput("zzz-no-match")
+        composeRule.waitForIdle()
+
+        val noResidentsText = app.getString(R.string.settings_sell_land_no_residents_found)
+        val noResidentsSemantics = composeRule.onNodeWithText(noResidentsText).fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Polite,
+            noResidentsSemantics.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h800dp", application = TestLinkpointApp::class)
+    fun sellLandModalWrapsLabelsWithoutClippingAt200PercentFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        configureSession(app.host.session, ConnectionState.CONNECTED, ownerId)
+        val longName = "Alexandria Bartholomew-Wellington III"
+        configureFriends(
+            app.host.session,
+            listOf(
+                Friend(id = buyerId, name = longName, online = true, rightsGiven = 0, rightsHas = 0),
+            ),
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                SellLandModal(
+                    host = app.host,
+                    parcel = sampleParcel(owner = ownerId),
+                    onDismiss = {},
+                    onSubmitSale = { _, _, _ -> },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("sell_land_scope_specific").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val tagsToCheck = listOf(
+            "sell_land_scope_anyone",
+            "sell_land_scope_specific",
+            "sell_land_resident_suggestion_$buyerId",
+            "sell_land_cancel_btn",
+            "sell_land_confirm_btn",
+        )
+        for (tag in tagsToCheck) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.performScrollTo().assertIsDisplayed()
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Control $tag left (${bounds.left}) must be >= 0.dp at 200% font scale",
+                bounds.left >= 0.dp,
+            )
+            assertTrue(
+                "Control $tag right (${bounds.right}) must fit within 320.dp viewport at 200% font scale",
+                bounds.right <= 320.dp,
+            )
+            assertTrue(
+                "Control $tag height (${bounds.height}) must be >= 48.dp at 200% font scale",
+                bounds.height >= 48.dp,
+            )
+            val layouts = ArrayList<TextLayoutResult>()
+            val getTextLayout = node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)
+            assertTrue("Control $tag must expose TextLayoutResult", getTextLayout != null)
+            val _ = getTextLayout!!.action?.invoke(layouts)
+            assertTrue("Control $tag must produce at least one TextLayoutResult", layouts.isNotEmpty())
+            for (layout in layouts) {
+                assertEquals(
+                    "Control $tag must allow unlimited wrapping lines at 200% font scale",
+                    Int.MAX_VALUE,
+                    layout.layoutInput.maxLines,
+                )
+                assertFalse(
+                    "Control $tag must not truncate with ellipsis at 200% font scale",
+                    layout.layoutInput.overflow == TextOverflow.Ellipsis,
+                )
+                assertFalse(
+                    "Control $tag must not ellipsize any rendered line at 200% font scale",
+                    (0 until layout.lineCount).any { layout.isLineEllipsized(it) },
+                )
+                assertFalse(
+                    "Control $tag text must not overflow vertically at 200% font scale",
+                    layout.didOverflowHeight,
+                )
+            }
         }
     }
 }

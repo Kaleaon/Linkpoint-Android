@@ -775,6 +775,24 @@ object AssetUploadLogic {
         return UploadQuoteState.Failed(error.message ?: "Asset upload failed.")
     }
 
+    /**
+     * Returns true when `upload_error_text` should attach a polite live region. When [quoteState]
+     * is already displaying the exact same failure or expiry message through the live-region
+     * `quote_error_text` node, suppress the duplicate live region so TalkBack announces it once.
+     */
+    fun shouldAnnounceUploadErrorLiveRegion(
+        uploadError: String?,
+        quoteState: UploadQuoteState,
+    ): Boolean {
+        if (uploadError.isNullOrBlank()) return false
+        val quoteTrayMessage = when (quoteState) {
+            is UploadQuoteState.Failed -> quoteState.message
+            is UploadQuoteState.Expired -> quoteState.message
+            else -> null
+        }
+        return quoteTrayMessage != uploadError
+    }
+
     /** Validate whether the current session L$ balance can cover [quotedFeeLinden]. */
     fun validateUploadFeeBalance(
         quotedFeeLinden: Int,

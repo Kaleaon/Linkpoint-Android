@@ -40,6 +40,7 @@
     </plurals>
     <string name="dest_grid_console_copy">نسخ</string>
     <string name="dest_grid_console_download">داونلو</string>
+    <string name="dest_grid_console_download_failed_notice">تعذر تصدير السجلات: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">سجلات تصديرية إلى %1$s</string>
     <string name="dest_grid_console_empty">لم تسجل أي دخول لسجلات القياس عن بعد</string>
     <string name="dest_grid_console_entries_count">الإدخالات: %1$d</string>
@@ -99,6 +100,14 @@
     <string name="local_grid_status_lan_visitors">يمكن لزوار الشبكة المحلية الانضمام عبر %1$s</string>
     <string name="local_grid_status_starting">جارٍ تشغيل منطقتك المحلية</string>
     <string name="local_grid_status_stopping">جارٍ إيقاف المنطقة المحلية</string>
+    <plurals name="mcp_approval_notif_queued_badge">
+        <item quantity="zero">+%1$d في الانتظار</item>
+        <item quantity="one">+%1$d في الانتظار</item>
+        <item quantity="two">+%1$d في الانتظار</item>
+        <item quantity="few">+%1$d في الانتظار</item>
+        <item quantity="many">+%1$d في الانتظار</item>
+        <item quantity="other">+%1$d في الانتظار</item>
+    </plurals>
     <string name="mcp_bridge_action_kill_switch">إيقاف طارئ</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">لم يتم العثور على عنوان IPv4 لشبكة Wi-Fi. اتصل بشبكة Wi-Fi أو استخدم وضع هذا الجهاز فقط / مرحل WSS.</string>
     <string name="mcp_bridge_error_session_not_initialized">لم يتم تهيئة جلسة العارض بعد.</string>
@@ -170,6 +179,8 @@
     <string name="more_teleport_subtitle">علامات أرضية، تاريخ حديث \" SLurl</string>
     <string name="more_transactions_label">Transactions \" L$</string>
     <string name="more_transactions_subtitle">تاريخ السداد في الدورة</string>
+    <string name="notif_channel_mcp_approvals_desc">تنبيهات عالية الأولوية للموافقة على طلبات أدوات وكيل MCP أو رفضها أو تمديدها أثناء عمل Linkpoint في الخلفية أو في وضع صورة داخل صورة</string>
+    <string name="notif_channel_mcp_approvals_name">موافقات MCP</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
     <string name="parcel_audio_no_stream">لا يوجد تيار موسيقي لقطع الطوابق</string>
     <string name="parcel_audio_play">\"لعبة\"</string>
@@ -244,6 +255,9 @@
     <string name="service_status_reconnecting_region">جارٍ إعادة الاتصال بـ %1$s…</string>
     <string name="service_status_region">المنطقة: %1$s</string>
     <string name="service_status_voice_active">الصوت نشط</string>
+    <string name="service_teleport_stage_handshaking">جارٍ المصافحة مع المنطقة</string>
+    <string name="service_teleport_stage_loading_region">جارٍ تحميل المنطقة</string>
+    <string name="service_teleport_stage_requesting">جارٍ طلب الانتقال الفوري</string>
     <string name="service_title_connected_grid">%1$s · %2$s</string>
     <string name="service_title_connecting">%1$s · جارٍ الاتصال</string>
     <string name="service_title_connecting_grid">%1$s · جارٍ الاتصال بـ %2$s</string>
@@ -335,6 +349,7 @@
     <string name="shell_error_recovery_share_bug_report">مشاركة تقرير الخطأ</string>
     <string name="shell_error_recovery_tried_of_3_times">تمت المحاولة %1$s من 3 مرات</string>
     <string name="shell_error_recovery_view_chat">عرض الدردشة</string>
+    <string name="shell_grid_destinations_webview_cd">دليل الوجهات لـ %1$s</string>
     <string name="shell_grid_splash_endpoint_help">النجدة</string>
     <string name="shell_grid_splash_endpoint_reset_password">إعادة كلمة السر</string>
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
@@ -351,6 +366,8 @@
     <string name="shell_grid_splash_tap_any_destination_or_slurl">اربطوا اي مقصد او وصلة (سلورل) في الاسفل لتضعوا منطقتكم</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">تابوت \"فيزيت هذا الموقع\" أو أي حياة ثانية على العنوان التالي:</string>
     <string name="shell_grid_splash_this_grid_does_not_publish">هذه الشبكة لا تُنشر صفحة على شبكة الإنترنت تحقق من كتاب (غريد إنفو) من أجل نقاط نهاية الشبكة الحية</string>
+    <string name="shell_grid_splash_web_dialog_subtitle">اضغط على أي رابط SLurl لاختيار موقع البداية</string>
+    <string name="shell_grid_splash_webview_cd">صفحة البداية لـ %1$s</string>
     <string name="shell_help_about_system_info_title">حول ومعلومات النظام</string>
     <string name="shell_help_active_incidents_title">إشعارات وحوادث الشبكة النشطة</string>
     <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
@@ -608,6 +625,10 @@
     <string name="shell_slider_numeric_error_range">يجب أن تكون القيمة بين %1$s و%2$s</string>
     <string name="shell_slider_reset_default_action">إعادة تعيين %1$s إلى الافتراضي</string>
     <string name="shell_slider_value_pill_cd">تعديل قيمة %1$s، حاليًا %2$s</string>
+    <string name="shell_slurl_webview_back_cd">الرجوع إلى الصفحة السابقة</string>
+    <string name="shell_slurl_webview_default_cd">صفحة ويب مضمّنة للشبكة</string>
+    <string name="shell_slurl_webview_loading">جارٍ تحميل الصفحة…</string>
+    <string name="shell_slurl_webview_loading_progress">جارٍ تحميل الصفحة (%1$d%%)…</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="zero">لا توجد رسائل غير مقروءة (%1$d)</item>
         <item quantity="one">رسالة واحدة غير مقروءة (%1$d)</item>

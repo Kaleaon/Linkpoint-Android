@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
@@ -45,7 +46,9 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.ButtonColors
@@ -114,6 +117,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -263,6 +267,28 @@ object AccessibleControlsDefaults {
         if (!announcement.isNullOrBlank()) {
             contentDescription = announcement
         }
+    }
+
+    /**
+     * Exposes explicit button role, field [label] + [selectedValue], and expanded/collapsed
+     * `stateDescription` for [ThemedDropdownSelector] (WCAG 2.2 SC 4.1.2, Technique G10).
+     */
+    fun buildDropdownSelectorSemantics(
+        label: String,
+        selectedValue: String,
+        expanded: Boolean,
+        expandedStateLabel: String = "Expanded",
+        collapsedStateLabel: String = "Collapsed",
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        role = Role.Button
+        val cleanLabel = label.trim()
+        val cleanValue = selectedValue.trim()
+        contentDescription = when {
+            cleanLabel.isNotEmpty() && cleanValue.isNotEmpty() -> "$cleanLabel: $cleanValue"
+            cleanLabel.isNotEmpty() -> cleanLabel
+            else -> cleanValue
+        }
+        stateDescription = if (expanded) expandedStateLabel else collapsedStateLabel
     }
 
     /**
@@ -1763,6 +1789,184 @@ fun ThemedFlowActionRow(
         verticalArrangement = Arrangement.spacedBy(verticalSpacing),
         content = content,
     )
+}
+
+/**
+ * Shared theme-aware inline status banner applying [Modifier.linkpointPoliteStatus]
+ * (`LiveRegionMode.Polite`) per WCAG 2.2 SC 4.1.3 (Techniques ARIA19 & ARIA22), with optional
+ * [trailingAction] (for inline refresh buttons) and [bottomAction] (for full-width retry buttons)
+ * slots.
+ */
+@Composable
+fun ThemedInlineStatusBanner(
+    message: String,
+    modifier: Modifier = Modifier,
+    tone: StatusBadgeTone = StatusBadgeTone.ERROR,
+    icon: ImageVector? = Icons.Filled.ErrorOutline,
+    textStyle: TextStyle = MaterialTheme.typography.bodySmall,
+    trailingAction: (@Composable () -> Unit)? = null,
+    bottomAction: (@Composable () -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val (containerColor, borderColor, contentColor) = when (tone) {
+        StatusBadgeTone.ERROR -> Triple(
+            cs.errorContainer.copy(alpha = 0.45f),
+            cs.error.copy(alpha = 0.6f),
+            cs.error,
+        )
+
+        StatusBadgeTone.WARNING -> Triple(
+            cs.surfaceContainerLow,
+            lp.warn.copy(alpha = 0.7f),
+            cs.onSurface,
+        )
+
+        StatusBadgeTone.POSITIVE -> Triple(
+            cs.surfaceContainerLow,
+            lp.ok.copy(alpha = 0.7f),
+            cs.onSurface,
+        )
+
+        StatusBadgeTone.PRIMARY -> Triple(
+            cs.primaryContainer.copy(alpha = 0.25f),
+            cs.primary.copy(alpha = 0.5f),
+            cs.primary,
+        )
+
+        StatusBadgeTone.NEUTRAL -> Triple(
+            cs.surfaceContainerLow,
+            cs.outlineVariant.copy(alpha = 0.7f),
+            cs.onSurfaceVariant,
+        )
+    }
+    val iconTint = when (tone) {
+        StatusBadgeTone.WARNING -> lp.warn
+        StatusBadgeTone.POSITIVE -> lp.ok
+        else -> contentColor
+    }
+    val verticalPad = if (trailingAction != null && bottomAction == null) 6.dp else 10.dp
+
+    Surface(
+        shape = look.tileShape,
+        color = containerColor,
+        border = BorderStroke(look.controlBorderWidth, borderColor),
+        modifier = modifier
+            .fillMaxWidth()
+            .linkpointPoliteStatus(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = verticalPad),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Text(
+                    text = message,
+                    style = textStyle,
+                    color = contentColor,
+                    modifier = Modifier.weight(1f),
+                )
+                trailingAction?.invoke()
+            }
+            bottomAction?.invoke()
+        }
+    }
+}
+
+/**
+ * Shared accessible dropdown selector wrapping a clickable [Surface] and [DropdownMenu] with
+ * `Role.Button`, explicit field [label] and [selectedValue] semantics, `"Expanded"` / `"Collapsed"`
+ * `stateDescription` (WCAG 2.2 SC 4.1.2, Technique G10), `48.dp` minimum height, and
+ * [Modifier.linkpointFocusRingIndicator] (WCAG 2.2 SC 2.4.7, Techniques G195 & C40).
+ */
+@Composable
+fun ThemedDropdownSelector(
+    label: String,
+    selectedValue: String,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    expandedStateLabel: String = "Expanded",
+    collapsedStateLabel: String = "Collapsed",
+    menuContent: @Composable ColumnScope.() -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val resolvedShape = look.inputShape
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
+            Surface(
+                onClick = { onExpandedChange(!expanded) },
+                enabled = enabled,
+                shape = resolvedShape,
+                color = look.inputContainer,
+                border = BorderStroke(
+                    width = look.controlBorderWidth,
+                    color = if (expanded) look.inputFocusedBorder else look.inputUnfocusedBorder,
+                ),
+                interactionSource = interactionSource,
+                modifier = modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                    .linkpointFocusRingIndicator(interactionSource, shape = resolvedShape)
+                    .semantics(
+                        mergeDescendants = true,
+                        properties = AccessibleControlsDefaults.buildDropdownSelectorSemantics(
+                            label = label,
+                            selectedValue = selectedValue,
+                            expanded = expanded,
+                            expandedStateLabel = expandedStateLabel,
+                            collapsedStateLabel = collapsedStateLabel,
+                        ),
+                    ),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = selectedValue,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (enabled) look.inputTextColor else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.ArrowDropDown,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+            content = menuContent,
+        )
+    }
 }
 
 /**

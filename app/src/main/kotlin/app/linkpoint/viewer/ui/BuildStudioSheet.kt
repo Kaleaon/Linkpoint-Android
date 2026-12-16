@@ -139,6 +139,7 @@ enum class BuildStudioTab(
     SHAPE("Shape"),
     TEXTURE("Texture"),
     CONTENTS("Contents"),
+    FEATURES("Features"),
 }
 
 internal enum class BuildEditKind {
@@ -263,6 +264,7 @@ fun BuildStudioSheet(
                 BuildStudioTab.SHAPE,
                 BuildStudioTab.TEXTURE,
                 BuildStudioTab.CONTENTS,
+                BuildStudioTab.FEATURES,
             )
         }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
@@ -628,6 +630,7 @@ fun BuildStudioSheet(
                             BuildStudioTab.SHAPE -> stringResource(R.string.world_build_studio_tab_shape)
                             BuildStudioTab.TEXTURE -> stringResource(R.string.world_build_studio_tab_texture)
                             BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
+                            BuildStudioTab.FEATURES -> stringResource(R.string.world_build_studio_tab_features)
                         }
                     app.linkpoint.viewer.SubViewEntry(
                         id = tab.name.lowercase(),
@@ -1881,6 +1884,24 @@ fun BuildStudioSheet(
                     }
                 }
 
+                BuildStudioTab.FEATURES -> {
+                    if (selectedObject != null) {
+                        BuildStudioFeaturesTab(
+                            host = host,
+                            selectedObject = selectedObject,
+                            inspectInfo = inspectInfo,
+                            inventoryState = inventoryState,
+                            capabilities = capabilities,
+                            isConnected = isConnected,
+                            disconnectedMsg = disconnectedMsg,
+                            onOpenAssetPicker = { assetType, title, onPicked ->
+                                activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
+                            },
+                            onStatus = { msg, isError -> setStatus(msg, isError) },
+                        )
+                    }
+                }
+
                 BuildStudioTab.CONTENTS -> {
                     if (selectedObject != null) {
                         val loadState = objId?.let { taskInventoryStates[it] }
@@ -2161,7 +2182,17 @@ fun BuildStudioSheet(
                                                             minHeight = 48.dp,
                                                         ).testTag("contents_edit_script"),
                                                     variant = ThemedButtonVariant.OUTLINED,
-                                                ) { Text(stringResource(R.string.world_build_studio_edit)) }
+                                                ) {
+                                                    Text(
+                                                        stringResource(
+                                                            if (item.canModify) {
+                                                                R.string.world_build_studio_edit
+                                                            } else {
+                                                                R.string.world_build_studio_inspect
+                                                            },
+                                                        ),
+                                                    )
+                                                }
                                             } else if (item.isNotecard && item.assetId != null) {
                                                 ThemedButton(
                                                     onClick = {
@@ -2341,6 +2372,7 @@ fun BuildStudioSheet(
             host = host,
             objectId = objId,
             scriptItem = openScript,
+            canModify = openScript.canModify,
             onDismiss = { editingScript = null },
         )
     }
@@ -3761,7 +3793,7 @@ private fun BuildStudioPbrSection(
 }
 
 @Composable
-private fun PbrColorCard(
+internal fun PbrColorCard(
     title: String,
     r: Float,
     g: Float,
@@ -3823,7 +3855,7 @@ private fun PbrColorCard(
                 onValueChange = onRChange,
                 valueRange = 0f..1f,
                 enabled = enabled,
-                valueFormatter = { "%.2f".format(it) },
+                valueFormatter = { app.linkpoint.viewer.ui.components.LocaleFormatters.formatDecimal(it, decimals = 2) },
                 onValueChangeFinished = onCommit,
                 modifier = Modifier.testTag("${testTagPrefix}_r"),
             )
@@ -3833,7 +3865,7 @@ private fun PbrColorCard(
                 onValueChange = onGChange,
                 valueRange = 0f..1f,
                 enabled = enabled,
-                valueFormatter = { "%.2f".format(it) },
+                valueFormatter = { app.linkpoint.viewer.ui.components.LocaleFormatters.formatDecimal(it, decimals = 2) },
                 onValueChangeFinished = onCommit,
                 modifier = Modifier.testTag("${testTagPrefix}_g"),
             )
@@ -3843,7 +3875,7 @@ private fun PbrColorCard(
                 onValueChange = onBChange,
                 valueRange = 0f..1f,
                 enabled = enabled,
-                valueFormatter = { "%.2f".format(it) },
+                valueFormatter = { app.linkpoint.viewer.ui.components.LocaleFormatters.formatDecimal(it, decimals = 2) },
                 onValueChangeFinished = onCommit,
                 modifier = Modifier.testTag("${testTagPrefix}_b"),
             )
