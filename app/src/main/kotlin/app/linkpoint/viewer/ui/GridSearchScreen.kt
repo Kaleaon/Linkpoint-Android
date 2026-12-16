@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -63,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -460,12 +460,9 @@ fun GridSearchScreen(host: ViewerHost) {
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ThemedFlowActionRow(
+                                modifier = Modifier.selectableGroup(),
+                                horizontalSpacing = 6.dp,
                             ) {
                                 val landSorts = listOf(
                                     GridSearchSortOrder.DEFAULT,
@@ -538,13 +535,9 @@ fun GridSearchScreen(host: ViewerHost) {
 
             if (tab != GridSearchTab.PEOPLE) {
                 val anyLabel = stringResource(R.string.commerce_grid_search_category_any)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .testTag("grid_search_filter_row"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ThemedFlowActionRow(
+                    modifier = Modifier.testTag("grid_search_filter_row"),
+                    horizontalSpacing = 6.dp,
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.commerce_grid_search_maturity_g_short),

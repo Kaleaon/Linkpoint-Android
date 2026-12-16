@@ -14,6 +14,7 @@ import android.view.ViewConfiguration
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
@@ -28,6 +29,7 @@ import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AnimFetcher
@@ -124,6 +126,8 @@ import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfil
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
+import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
+import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
 import app.linkpoint.viewer.world.resolveDiffuseAlphaEmissiveMask
 import app.linkpoint.viewer.world.resolveEffectiveMrOrSpecTextureId
 import app.linkpoint.viewer.world.resolveEffectiveNormalTextureId
@@ -147,6 +151,7 @@ import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
+import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
@@ -653,6 +658,7 @@ class GlesWorldRenderer(
     @Volatile private var frustumCuller: FrustumCuller? = null
     private val categoryBeaconCollector = CategoryBeaconCollector()
     private var lastStructuralVersion = -1L
+    private var lastSyncedMouselook: Boolean = false
     private var lastSyncNanos = 0L
     private var lastEnvSyncNanos = 0L
     private var lastWeatherShelterCheckNs = 0L
@@ -677,6 +683,7 @@ class GlesWorldRenderer(
     private val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     private val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
     private var lastHighlightTransparent = false
+    private var lastSecondaryMapsAllowed = true
     private var sunShadowSceneMotionDirty = false
     private val markSunShadowSceneMotionDirty: () -> Unit = { sunShadowSceneMotionDirty = true }
     private var isBuildingDrawItems: Boolean = false
@@ -787,6 +794,7 @@ class GlesWorldRenderer(
                     maxTextureSize = glContext.maxTextureSize,
                     compressionProfile = glContext.compressionProfile,
                     blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
+                    deviceTier = deviceTier,
                 ),
                 textureFetcher = textureFetcher,
                 waterHiddenLocalIds = waterHiddenLocalIds,
@@ -807,6 +815,7 @@ class GlesWorldRenderer(
             totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
             vramBudgetMb = mb,
             isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
+            deviceTier = deviceTier,
         )
         lastResolvedBudget = profile
         pendingBudget.request(profile)
@@ -836,9 +845,10 @@ class GlesWorldRenderer(
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
         val prevHighlight = renderDebugFilter.highlightTransparent
+        val prevMouselookVis = renderDebugFilter.mouselookSelfVisibility
         val next = transform(renderDebugFilter)
         renderDebugFilter = next
-        if (prevHighlight != next.highlightTransparent) {
+        if (prevHighlight != next.highlightTransparent || prevMouselookVis != next.mouselookSelfVisibility) {
             retainedDrawCache.invalidate()
         }
         forceSync = true
@@ -846,9 +856,14 @@ class GlesWorldRenderer(
 
     override fun resetRenderDebugFilter(preserveMouselookPref: Boolean) {
         val prevHighlight = renderDebugFilter.highlightTransparent
-        val keepMouselook = if (preserveMouselookPref) renderDebugFilter.hideSelfInMouselook else true
-        renderDebugFilter = RenderDebugFilter(hideSelfInMouselook = keepMouselook)
-        if (prevHighlight) {
+        val prevMouselookVis = renderDebugFilter.mouselookSelfVisibility
+        val keepMouselook = if (preserveMouselookPref) {
+            renderDebugFilter.mouselookSelfVisibility
+        } else {
+            MouselookSelfVisibility.HIDE_ALL
+        }
+        renderDebugFilter = RenderDebugFilter(mouselookSelfVisibility = keepMouselook)
+        if (prevHighlight || prevMouselookVis != keepMouselook) {
             retainedDrawCache.invalidate()
         }
         forceSync = true
@@ -942,6 +957,7 @@ class GlesWorldRenderer(
                 maxTextureSize = glContext.maxTextureSize,
                 compressionProfile = glContext.compressionProfile,
                 blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
+                deviceTier = deviceTier,
             ),
             textureFetcher = textureFetcher,
             waterHiddenLocalIds = waterHiddenLocalIds,
@@ -1181,6 +1197,7 @@ class GlesWorldRenderer(
                 maxTextureSize = glContext.maxTextureSize,
                 compressionProfile = glContext.compressionProfile,
                 blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
+                deviceTier = deviceTier,
             ).also {
                 it.budgetBytes = lastResolvedBudget.gpuTextureBudgetBytes
                 it.initFallbacks()
@@ -1621,6 +1638,13 @@ class GlesWorldRenderer(
         if (lastAppliedMaxBonesSupported >= 0 && shaders?.maxBonesForRiggedMesh() != lastAppliedMaxBonesSupported) {
             forceSync = true
         }
+        val isMouselookNow = cameraRig.mode == CameraMode.MOUSELOOK
+        if (isMouselookNow != lastSyncedMouselook &&
+            renderDebugFilter.mouselookSelfVisibility != MouselookSelfVisibility.SHOW_ALL
+        ) {
+            forceSync = true
+            retainedDrawCache.invalidate()
+        }
         if (forceSync || structuralVer != lastStructuralVersion || nowNanos - lastSyncNanos > 200_000_000L) {
             lastStructuralVersion = structuralVer
             lastSyncNanos = nowNanos
@@ -1818,6 +1842,7 @@ class GlesWorldRenderer(
         val budget = currentBudget
         val filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId)
         val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
+        lastSyncedMouselook = isMouselook
         val drawDist = effectiveDrawDistanceMeters()
         val culler = frustumCuller
         val sceneVersion = session.scene.structuralVersion
@@ -3134,6 +3159,11 @@ class GlesWorldRenderer(
             lastHighlightTransparent = currentHighlightTransparent
             retainedDrawCache.invalidate()
         }
+        val currentSecondaryMapsAllowed = currentBudget.allowSecondaryMaterialMaps
+        if (currentSecondaryMapsAllowed != lastSecondaryMapsAllowed) {
+            lastSecondaryMapsAllowed = currentSecondaryMapsAllowed
+            retainedDrawCache.invalidate()
+        }
         @Suppress("ktlint:standard:multiline-expression-wrapping")
         val buckets = retainedDrawCache.getOrRebuild(
             sceneVersion = session.scene.structuralVersion,
@@ -3667,7 +3697,9 @@ class GlesWorldRenderer(
     private fun buildDrawItems(tex: GlesTextureCache): Boolean {
         scratchDrawItems.clear()
         val fogEye = lastCameraPose.eye
-        val discardBoost = currentBudget.distantDiscardBoost
+        val budget = currentBudget
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val discardBoost = budget.distantDiscardBoost
         val maxDim = textureFetcher.maxDimension
         val highlightTransparent = renderDebugFilter.highlightTransparent
         var anyPendingTextures = false
@@ -3708,7 +3740,12 @@ class GlesWorldRenderer(
                         AvatarBodyMesh.FACE_TO_BAKED_SLOT.getOrElse(
                             buf.faceIndex,
                         ) { AvatarTextureSlots.UPPER_BAKED }
-                    val bomHidden = !isJelly && avatarTracker.isClassicSlotHidden(localId, bakedSlot)
+                    val mouselookHeadHidden = renderDebugFilter.shouldHideClassicAvatarSlotInMouselook(
+                        isSelfAvatar = d.isSelfAvatar,
+                        bakedSlot = bakedSlot,
+                        isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
+                    )
+                    val bomHidden = !isJelly && (avatarTracker.isClassicSlotHidden(localId, bakedSlot) || mouselookHeadHidden)
                     val rawBakedId = AvatarAppearanceResolver.bakedTextureFor(bakedSlot, avatarAppState, o.textures)
                     val resolved = AvatarAppearanceResolver.resolveTexture(rawBakedId, avatarAppState, o.textures)
                     val effectiveTexId = if (isJelly || bomHidden || resolved.isInvisible) null else resolved.textureId
@@ -3864,6 +3901,8 @@ class GlesWorldRenderer(
                 fun loadSlotTexture(
                     slotTexId: UUID?,
                     allowCompactRgb565: Boolean = true,
+                    slotTargetDim: Int = targetDim,
+                    usage: TextureUsage = TextureUsage.LINEAR_DATA,
                     slotMediaId: UUID? = null,
                 ): GlesTexture? = resolveGlesFaceSlotTexture(
                     textures = tex,
@@ -3872,9 +3911,10 @@ class GlesWorldRenderer(
                     isJelly = isJelly,
                     priorityTier = prioTier,
                     distanceSq = distSq,
-                    targetMaxDimension = targetDim,
+                    targetMaxDimension = slotTargetDim,
                     highPriority = highPrioTex,
                     allowCompactRgb565 = allowCompactRgb565,
+                    usage = usage,
                     onPendingTexture = { anyPendingTextures = true },
                 )
 
@@ -3973,7 +4013,19 @@ class GlesWorldRenderer(
                 var normalId: UUID? = null
                 var mrId: UUID? = null
                 var emissiveId: UUID? = null
-                if (glContext.isEs3 && !isJelly) {
+                val hadSecondaryBound =
+                    d.appliedNormalIds[i] != null ||
+                        d.appliedMrIds[i] != null ||
+                        d.appliedEmissiveIds[i] != null
+                val secondaryPolicy =
+                    SharedSecondaryMaterialMapPolicy.resolve(
+                        tierPolicy = tierPolicy,
+                        budget = budget,
+                        baseTargetDimension = targetDim,
+                        distanceMeters = distMeters,
+                        currentlyBound = hadSecondaryBound,
+                    )
+                if (glContext.isEs3 && !isJelly && secondaryPolicy.allowSecondaryMaps) {
                     normalId =
                         resolveGlesNormalTextureId(
                             isEs3 = glContext.isEs3,
@@ -4013,9 +4065,16 @@ class GlesWorldRenderer(
                     d.appliedNormalIds[i] = normalId
                     d.appliedMrIds[i] = mrId
                     d.appliedEmissiveIds[i] = emissiveId
-                    normalTex = loadSlotTexture(normalId, allowCompactRgb565 = false)
-                    mrTex = loadSlotTexture(mrId, allowCompactRgb565 = false)
-                    emissiveTex = loadSlotTexture(emissiveId, slotMediaId = mediaId)
+                    val secTargetDim = secondaryPolicy.targetMaxDimension
+                    normalTex =
+                        loadSlotTexture(
+                            normalId,
+                            allowCompactRgb565 = false,
+                            slotTargetDim = secTargetDim,
+                            usage = TextureUsage.TANGENT_NORMAL,
+                        )
+                    mrTex = loadSlotTexture(mrId, allowCompactRgb565 = false, slotTargetDim = secTargetDim)
+                    emissiveTex = loadSlotTexture(emissiveId, slotTargetDim = secTargetDim, slotMediaId = mediaId)
                 } else {
                     touchIfUnbound(tex, d.appliedNormalIds[i], null)
                     touchIfUnbound(tex, d.appliedMrIds[i], null)
@@ -4033,7 +4092,7 @@ class GlesWorldRenderer(
                     val hadMr = mrTex != null
                     val hadEmissive = emissiveTex != null
                     glesTex = if (isInvisibleTex) null else effectiveTexId?.let { tex.peekResident(it) }
-                    normalTex = normalId?.let { tex.peekResident(it) }
+                    normalTex = normalId?.let { tex.peekResident(it, usage = TextureUsage.TANGENT_NORMAL) }
                     mrTex = mrId?.let { tex.peekResident(it) }
                     emissiveTex = emissiveId?.let { tex.peekResident(it) }
                     if ((hadDiffuse && glesTex == null) ||
@@ -4810,11 +4869,14 @@ class GlesWorldRenderer(
         }
     }
 
-    private fun drainPendingDeviceTier() {
+    internal fun drainPendingDeviceTier() {
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
         deviceTier = nextTier
+        textures?.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
+        val tierBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, nextTier)
+        applyResolvedBudgetOnGlThread(tierBudget)
         vsyncDirty = true
         if (tierResult.renderScaleDirty) {
             renderScaleDirty = true
@@ -4829,20 +4891,31 @@ class GlesWorldRenderer(
         if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged) {
             forceSync = true
         }
+        retainedDrawCache.invalidate()
     }
 
     private fun drainPendingBudget() {
         val budget = pendingBudget.consume() ?: return
+        val effectiveBudget = if (budget.deviceTier == deviceTier) {
+            budget
+        } else {
+            recomputeMemoryBudgetForDeviceTier(budget, deviceTier)
+        }
+        applyResolvedBudgetOnGlThread(effectiveBudget)
+    }
+
+    private fun applyResolvedBudgetOnGlThread(budget: MemoryBudgetProfile) {
+        lastResolvedBudget = budget
         textures?.applyBudgetBytes(budget.gpuTextureBudgetBytes)
         val activeBuffers = collectActiveMeshBuffers()
-        primCache.resize(budget.gpuPrimCacheEntries, budget.gpuPrimCacheBytes, activeBuffers)
-        meshCache.resize(budget.gpuMeshCacheEntries, budget.gpuMeshCacheBytes, activeBuffers)
-        riggedMeshCache.resize(budget.gpuRiggedMeshCacheEntries, budget.gpuRiggedMeshCacheBytes, activeBuffers)
-        sculptCache.resize(budget.gpuSculptCacheEntries, budget.gpuSculptCacheBytes, activeBuffers)
-        primCache.sweepPending(activeBuffers) { it.destroy() }
-        meshCache.sweepPending(activeBuffers) { it.destroy() }
-        riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
-        sculptCache.sweepPending(activeBuffers) { it.destroy() }
+        resizeAndSweepGpuGeometryCaches(
+            budget = budget,
+            primCache = primCache,
+            meshCache = meshCache,
+            riggedMeshCache = riggedMeshCache,
+            sculptCache = sculptCache,
+            activeEntries = activeBuffers,
+        ) { it.destroy() }
     }
 
     private fun drainPendingGpuCacheFlush() {
@@ -6041,6 +6114,7 @@ internal fun resolveGlesFaceBaseTexture(
     targetMaxDimension: Int,
     highPriority: Boolean,
     allowCompactRgb565: Boolean = true,
+    usage: TextureUsage = TextureUsage.LINEAR_DATA,
     onPendingTexture: () -> Unit,
 ): GlesTexture? {
     if (isJelly || isInvisibleTex || effectiveTexId == null) return null
@@ -6054,6 +6128,7 @@ internal fun resolveGlesFaceBaseTexture(
             highPriority = highPriority,
             targetMaxDimension = targetMaxDimension,
             allowCompactRgb565 = allowCompactRgb565,
+            usage = usage,
         )
     if (res == null || res.isPreviewMip) {
         textures.enqueuePriority(
@@ -6063,6 +6138,7 @@ internal fun resolveGlesFaceBaseTexture(
             targetMaxDimension = targetMaxDimension,
             highPriority = highPriority,
             allowCompactRgb565 = allowCompactRgb565,
+            usage = usage,
         )
         onPendingTexture()
     }
@@ -6088,6 +6164,7 @@ internal fun resolveGlesFaceSlotTexture(
     targetMaxDimension: Int,
     highPriority: Boolean,
     allowCompactRgb565: Boolean = true,
+    usage: TextureUsage = TextureUsage.LINEAR_DATA,
     onPendingTexture: () -> Unit,
 ): GlesTexture? = resolveGlesFaceBaseTexture(
     textures = textures,
@@ -6100,5 +6177,6 @@ internal fun resolveGlesFaceSlotTexture(
     targetMaxDimension = targetMaxDimension,
     highPriority = highPriority,
     allowCompactRgb565 = allowCompactRgb565,
+    usage = usage,
     onPendingTexture = onPendingTexture,
 )

@@ -9,6 +9,7 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -616,6 +617,7 @@ class Prefs(
         internal const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
         internal const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
         internal const val KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED = "notify_radar_importance_migrated"
+        internal const val KEY_SERVER_DM_HISTORY_SYNC_ENABLED = "server_dm_history_sync_enabled"
         internal const val KEY_NOTIFY_PRIVATE_IM = "notify_private_im"
         internal const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
@@ -1253,10 +1255,31 @@ class Prefs(
         get() = sp.getBoolean("show_render_stats", false)
         set(v) = sp.edit { putBoolean("show_render_stats", v) }
 
-    /** Hide own avatar and worn body attachments when camera is in Mouselook mode. */
+    /** Controls self avatar and attachment visibility when camera is in Mouselook mode. */
+    var mouselookSelfVisibility: MouselookSelfVisibility
+        get() {
+            val raw = sp.getString("mouselook_self_visibility", null)
+            if (raw != null) return MouselookSelfVisibility.fromKey(raw)
+            if (sp.contains("hide_self_in_mouselook")) {
+                return if (sp.getBoolean("hide_self_in_mouselook", true)) {
+                    MouselookSelfVisibility.HIDE_ALL
+                } else {
+                    MouselookSelfVisibility.SHOW_ALL
+                }
+            }
+            return MouselookSelfVisibility.HIDE_ALL
+        }
+        set(v) = sp.edit {
+            putString("mouselook_self_visibility", v.storageKey)
+            putBoolean("hide_self_in_mouselook", v != MouselookSelfVisibility.SHOW_ALL)
+        }
+
+    /** Legacy boolean accessor kept for backward compatibility; prefer [mouselookSelfVisibility]. */
     var hideSelfInMouselook: Boolean
-        get() = sp.getBoolean("hide_self_in_mouselook", true)
-        set(v) = sp.edit { putBoolean("hide_self_in_mouselook", v) }
+        get() = mouselookSelfVisibility != MouselookSelfVisibility.SHOW_ALL
+        set(v) {
+            mouselookSelfVisibility = if (v) MouselookSelfVisibility.HIDE_ALL else MouselookSelfVisibility.SHOW_ALL
+        }
 
     /**
      * ID of the latest unacknowledged fatal/native crash report awaiting user review on LoginScreen.
@@ -2013,6 +2036,11 @@ class Prefs(
     var chatLogsEnabled: Boolean
         get() = sp.getBoolean("chat_logs_enabled", true)
         set(v) = sp.edit { putBoolean("chat_logs_enabled", v) }
+
+    /** Merge recent Second Life server-side 1-to-1 direct messages into session memory (independent of [chatLogsEnabled]). */
+    var serverDmHistorySyncEnabled: Boolean
+        get() = sp.getBoolean(KEY_SERVER_DM_HISTORY_SYNC_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_SERVER_DM_HISTORY_SYNC_ENABLED, v) }
 
     /** Target BCP-47 language code for on-device chat translation (defaults to device locale or "en"). */
     var chatTranslationTargetLanguage: String
@@ -2815,6 +2843,17 @@ class Prefs(
                 )
             }
             clearLegacyLocaleKey = true
+        }
+        // Map legacy hide_self_in_mouselook backup entries when mouselook_self_visibility is absent
+        // so restoring an older backup updates the canonical enum key cleanly.
+        val legacyMouselookEntry = validatedEntries["hide_self_in_mouselook"] as? TypedPrefValue.BooleanVal
+        if (legacyMouselookEntry != null && "mouselook_self_visibility" !in validatedEntries) {
+            val mappedMode = if (legacyMouselookEntry.value) {
+                MouselookSelfVisibility.HIDE_ALL
+            } else {
+                MouselookSelfVisibility.SHOW_ALL
+            }
+            validatedEntries["mouselook_self_visibility"] = TypedPrefValue.StringVal(mappedMode.storageKey)
         }
         if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey) {
             sp.edit {

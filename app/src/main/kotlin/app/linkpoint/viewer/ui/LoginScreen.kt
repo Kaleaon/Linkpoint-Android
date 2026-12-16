@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -118,9 +117,11 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -131,6 +132,7 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -472,8 +474,26 @@ fun LoginScreen(host: ViewerHost) {
         }
     }
 
+    val performUiAudio = rememberUiAudioPerformer()
+    var lastAuditedStartupOverlay by rememberSaveable { mutableStateOf(startupOverlay) }
+    var skipNextStartupOverlayOpenCue by remember { mutableStateOf(false) }
+    LaunchedEffect(startupOverlay) {
+        if (startupOverlay != lastAuditedStartupOverlay) {
+            lastAuditedStartupOverlay = startupOverlay
+            if (startupOverlay != StartupOverlay.NONE) {
+                if (skipNextStartupOverlayOpenCue) {
+                    skipNextStartupOverlayOpenCue = false
+                } else {
+                    performUiAudio(UiInteractionSound.DRAWER_OPEN)
+                }
+            } else {
+                skipNextStartupOverlayOpenCue = false
+            }
+        }
+    }
+
     val navigateStartupOverlayBack: () -> Unit = {
-        startupOverlay = when (startupOverlay) {
+        val nextOverlay = when (startupOverlay) {
             StartupOverlay.DIAGNOSTICS -> {
                 when {
                     openedDiagnosticsDirectly -> {
@@ -505,6 +525,13 @@ fun LoginScreen(host: ViewerHost) {
 
             StartupOverlay.NONE -> StartupOverlay.NONE
         }
+        if (nextOverlay != startupOverlay) {
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            if (nextOverlay != StartupOverlay.NONE) {
+                skipNextStartupOverlayOpenCue = true
+            }
+            startupOverlay = nextOverlay
+        }
     }
 
     if (startupOverlay != StartupOverlay.NONE) {
@@ -535,6 +562,7 @@ fun LoginScreen(host: ViewerHost) {
                 ) {
                     ThemedIconButton(
                         onClick = navigateStartupOverlayBack,
+                        playInteractionSound = false,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("startup_settings_back"),
@@ -1441,13 +1469,9 @@ fun LoginScreen(host: ViewerHost) {
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalSpacing = 6.dp,
                     ) {
                         for (account in savedAccounts) {
                             val selected = LoginSavedAccountRemovalLogic.matchesAccount(
