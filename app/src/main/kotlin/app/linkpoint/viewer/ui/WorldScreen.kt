@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.SystemClock
@@ -115,6 +116,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -190,6 +192,7 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.McpRuntimeStatus
@@ -201,6 +204,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.resolveActiveDisplayRotation
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -236,10 +240,12 @@ import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
+import app.linkpoint.viewer.world.PointerCapturePolicy
 import app.linkpoint.viewer.world.PreparedMaterialPayload
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -250,6 +256,7 @@ import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.StagedMaterialPreloader
+import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.VideoStopReason
@@ -262,10 +269,10 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -401,10 +408,79 @@ fun WorldScreen(
     val engineHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
     val composedRendererHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
     var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
+    val isActiveFlow = remember { MutableStateFlow(isActive) }
+    SideEffect {
+        isActiveFlow.value = isActive
+    }
 
     LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
-        StagedMaterialPreloader.withRenderAttemptGuard(
+        var glesMajor = 3
+        var glesMinor = 0
+        var vulkanCapability = VulkanCapabilityInfo()
+        var needsCorePreload = false
+        var preFlightTargetApi = FilamentBackendApi.OPENGL_ES.toMaterialTargetApi()
+
+        fun createSelection(
+            requestedBackend: RenderEngineBackend,
+            corePayloads: Map<String, PreparedMaterialPayload>?,
+        ): Pair<WorldRenderEngine, RenderBackendStatus> {
+            val previous = engineHolder[0]
+            return RenderBackendProbe.createEngineWithFallback(
+                requested = requestedBackend,
+                context = ctx,
+                session = host.session,
+                meshes = host.meshes,
+                textureFetcher = host.textures,
+                sculpts = host.sculpts,
+                materialFetcher = host.materials,
+                legacyMaterialFetcher = host.legacyMaterials,
+                animFetcher = host.animations,
+                predictivePreloader = host.predictivePreloader,
+                sharedResourcePool = host.sharedRenderPool,
+                preloadedCorePayloads = corePayloads,
+                deferOptionalMaterials = corePayloads != null,
+                filamentApiPreference = filamentGraphicsApi,
+                memoryBudgetProfile = host.memoryBudgetProfile,
+                deviceTier = host.deviceTier,
+                detectedGlesMajor = glesMajor,
+                detectedGlesMinor = glesMinor,
+                detectedVulkanCapability = vulkanCapability,
+            ).also { (engine, _) ->
+                engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
+                    host.soundController.updateCameraPose(eye, center, avatarPos)
+                    host.session.updateCameraPose(eye, center)
+                }
+                val initialHudLayout = host.hudOverlayLayoutSettings.value
+                engine.setGlobalHudLayout(
+                    globalScale = initialHudLayout.globalScale,
+                    paddingH = initialHudLayout.horizontalPadding,
+                    paddingTop = initialHudLayout.topPadding,
+                    paddingBottom = initialHudLayout.bottomPadding,
+                )
+                if (previous != null && previous !== engine) {
+                    engine.cameraRig.copyFrom(previous.cameraRig)
+                    val activeRawTransform = previous.displayedHudId
+                        ?.let { previous.hudLayoutSnapshots()[it] }
+                        ?: HudLayoutTransform()
+                    engine.restoreHudLayout(
+                        displayedHudId = previous.displayedHudId,
+                        scaleFactor = activeRawTransform.scaleFactor,
+                        offsetX = activeRawTransform.offsetX,
+                        offsetY = activeRawTransform.offsetY,
+                        visibleHudIds = previous.visibleHudIds,
+                        layouts = previous.hudLayoutSnapshots(),
+                        knownWornHudIds = previous.wornHuds.map { it.localId },
+                    )
+                    engine.hudEditLayoutMode = previous.hudEditLayoutMode
+                    engine.renderDebugFilter = previous.renderDebugFilter
+                }
+                engineHolder[0] = engine
+            }
+        }
+
+        val _ = StagedMaterialPreloader.coordinateRenderAttempt<Pair<WorldRenderEngine, RenderBackendStatus>>(
             shouldTrack = renderEngineBackend == RenderEngineBackend.FILAMENT,
+            isActive = isActiveFlow,
             beginAttempt = {
                 // Synchronous crash-recovery marker: if native engine creation,
                 // optional material staging, SwapChain creation, or the first
@@ -414,133 +490,62 @@ fun WorldScreen(
                 host.beginRenderAttempt()
             },
             completeAttempt = { host.completeRenderAttempt() },
-        ) { markAttemptComplete ->
-            if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
-                NativeGraphicsLoader.ensureInitialized(host.bugReporter)
-            }
-            val (glesMajor, glesMinor, vulkanCapability) = awaitSharedRenderBackendProbe(
-                probeJob = host.renderBackendProbeJob,
-                statusProvider = { host.renderBackendStatus.value },
-            )
-            val preFlight = RenderBackendProbe.evaluatePreFlight(
-                requested = renderEngineBackend,
-                glesMajor = glesMajor,
-                glesMinor = glesMinor,
-                filamentApiPreference = filamentGraphicsApi,
-                vulkanCapability = vulkanCapability,
-            )
-            val needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
-            val preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
-
-            fun createSelection(
-                requestedBackend: RenderEngineBackend,
-                corePayloads: Map<String, PreparedMaterialPayload>?,
-            ): Pair<WorldRenderEngine, RenderBackendStatus> {
-                val previous = engineHolder[0]
-                return RenderBackendProbe.createEngineWithFallback(
-                    requested = requestedBackend,
-                    context = ctx,
-                    session = host.session,
-                    meshes = host.meshes,
-                    textureFetcher = host.textures,
-                    sculpts = host.sculpts,
-                    materialFetcher = host.materials,
-                    legacyMaterialFetcher = host.legacyMaterials,
-                    animFetcher = host.animations,
-                    predictivePreloader = host.predictivePreloader,
-                    sharedResourcePool = host.sharedRenderPool,
-                    preloadedCorePayloads = corePayloads,
-                    deferOptionalMaterials = corePayloads != null,
-                    filamentApiPreference = filamentGraphicsApi,
-                    memoryBudgetProfile = host.memoryBudgetProfile,
-                    deviceTier = host.deviceTier,
-                    detectedGlesMajor = glesMajor,
-                    detectedGlesMinor = glesMinor,
-                    detectedVulkanCapability = vulkanCapability,
-                ).also { (engine, _) ->
-                    engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
-                        host.soundController.updateCameraPose(eye, center, avatarPos)
-                        host.session.updateCameraPose(eye, center)
-                    }
-                    val initialHudLayout = host.hudOverlayLayoutSettings.value
-                    engine.setGlobalHudLayout(
-                        globalScale = initialHudLayout.globalScale,
-                        paddingH = initialHudLayout.horizontalPadding,
-                        paddingTop = initialHudLayout.topPadding,
-                        paddingBottom = initialHudLayout.bottomPadding,
-                    )
-                    if (previous != null && previous !== engine) {
-                        engine.cameraRig.copyFrom(previous.cameraRig)
-                        val activeRawTransform = previous.displayedHudId
-                            ?.let { previous.hudLayoutSnapshots()[it] }
-                            ?: HudLayoutTransform()
-                        engine.restoreHudLayout(
-                            displayedHudId = previous.displayedHudId,
-                            scaleFactor = activeRawTransform.scaleFactor,
-                            offsetX = activeRawTransform.offsetX,
-                            offsetY = activeRawTransform.offsetY,
-                            visibleHudIds = previous.visibleHudIds,
-                            layouts = previous.hudLayoutSnapshots(),
-                            knownWornHudIds = previous.wornHuds.map { it.localId },
-                        )
-                        engine.hudEditLayoutMode = previous.hudEditLayoutMode
-                        engine.renderDebugFilter = previous.renderDebugFilter
-                    }
-                    engineHolder[0] = engine
-                }
-            }
-
-            val firstFrameRendered = CompletableDeferred<Unit>()
-            try {
-                val (engine, _) = StagedMaterialPreloader.initializeAndStageOptional<Pair<WorldRenderEngine, RenderBackendStatus>>(
-                    needsCorePreload = needsCorePreload,
-                    preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx, targetApi = preFlightTargetApi) },
-                    createEngine = { corePayloads -> createSelection(renderEngineBackend, corePayloads) },
-                    onEngineReady = { selection ->
-                        val activeEngine = selection.first
-                        if (activeEngine is WorldRenderer) {
-                            activeEngine.onFirstFrameRendered = {
-                                val _ = firstFrameRendered.complete(Unit)
-                            }
-                        } else {
-                            markAttemptComplete()
-                        }
-                        engineSelection = selection
-                    },
-                    shouldStageOptional = { (engine, _) -> engine is WorldRenderer },
-                    prepareOptional = { name ->
-                        val activeTargetApi = (engineHolder[0] as? WorldRenderer)?.activeFilamentApi?.toMaterialTargetApi()
-                            ?: preFlightTargetApi
-                        MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)
-                    },
-                    attachOptional = { (engine, _), name, payload ->
-                        (engine as? WorldRenderer)?.attachOptionalMaterial(name, payload) == true
-                    },
-                    warmOptionalVariant = { (engine, _), name ->
-                        val _ = (engine as? WorldRenderer)?.warmOptionalMaterialVariant(name)
-                    },
-                    cancelPendingWarmups = { (engine, _) ->
-                        (engine as? WorldRenderer)?.cancelPendingMaterialWarmups()
-                    },
-                    onOptionalFailure = { name, error ->
-                        Log.w("WorldScreen", "Optional material '$name' failed to stage; continuing without it", error)
-                    },
-                )
-                if (engine is WorldRenderer) {
-                    firstFrameRendered.await()
-                    markAttemptComplete()
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                // Core material preload or engine wiring failed outside the guarded
-                // WorldRenderer constructor. Never crash from a settings tap: fall
-                // back to the Lumiya GLES engine with the standard fallback notice.
-                Log.e("WorldScreen", "Staged renderer init failed; falling back to OpenGL ES", t)
+            shouldPreloadCore = { needsCorePreload },
+            prepareAttempt = {
                 if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
+                    NativeGraphicsLoader.ensureInitialized(host.bugReporter)
+                }
+                val (major, minor, capability) = awaitSharedRenderBackendProbe(
+                    probeJob = host.renderBackendProbeJob,
+                    statusProvider = { host.renderBackendStatus.value },
+                )
+                glesMajor = major
+                glesMinor = minor
+                vulkanCapability = capability
+                val preFlight = RenderBackendProbe.evaluatePreFlight(
+                    requested = renderEngineBackend,
+                    glesMajor = glesMajor,
+                    glesMinor = glesMinor,
+                    filamentApiPreference = filamentGraphicsApi,
+                    vulkanCapability = vulkanCapability,
+                )
+                needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
+                preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()
+            },
+            preloadCore = { MobileMaterialCompiler.prepareCoreMaterialPayloads(ctx, targetApi = preFlightTargetApi) },
+            createEngine = { corePayloads -> createSelection(renderEngineBackend, corePayloads) },
+            requiresFirstFrame = { (engine, _) -> engine is WorldRenderer },
+            attachFirstFrameListener = { (engine, _), onRendered ->
+                (engine as? WorldRenderer)?.onFirstFrameRendered = onRendered
+            },
+            onEngineReady = { selection ->
+                engineSelection = selection
+            },
+            prepareOptional = { name ->
+                val activeTargetApi = (engineHolder[0] as? WorldRenderer)?.activeFilamentApi?.toMaterialTargetApi()
+                    ?: preFlightTargetApi
+                MobileMaterialCompiler.prepareOptionalMaterialPayload(ctx, name, targetApi = activeTargetApi)
+            },
+            attachOptional = { (engine, _), name, payload ->
+                (engine as? WorldRenderer)?.attachOptionalMaterial(name, payload) == true
+            },
+            warmOptionalVariant = { (engine, _), name ->
+                val _ = (engine as? WorldRenderer)?.warmOptionalMaterialVariant(name)
+            },
+            cancelPendingWarmups = { (engine, _) ->
+                (engine as? WorldRenderer)?.cancelPendingMaterialWarmups()
+            },
+            onOptionalFailure = { name, error ->
+                Log.w("WorldScreen", "Optional material '$name' failed to stage; continuing without it", error)
+            },
+            onInitFailureFallback = if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
+                { t ->
+                    // Core material preload or engine wiring failed outside the guarded
+                    // WorldRenderer constructor. Never crash from a settings tap: fall
+                    // back to the Lumiya GLES engine with the standard fallback notice.
+                    Log.e("WorldScreen", "Staged renderer init failed; falling back to OpenGL ES", t)
                     val (engine, _) = createSelection(RenderEngineBackend.OPENGL_ES, null)
-                    markAttemptComplete()
-                    engineSelection = engine to RenderBackendProbe.buildInitFailureFallback(
+                    val fallbackSelection = engine to RenderBackendProbe.buildInitFailureFallback(
                         requested = renderEngineBackend,
                         glesMajor = glesMajor,
                         glesMinor = glesMinor,
@@ -548,11 +553,13 @@ fun WorldScreen(
                         filamentApiPreference = filamentGraphicsApi,
                         vulkanCapability = vulkanCapability,
                     )
-                } else {
-                    throw t
+                    engineSelection = fallbackSelection
+                    fallbackSelection
                 }
-            }
-        }
+            } else {
+                null
+            },
+        )
     }
 
     DisposableEffect(Unit) {
@@ -594,9 +601,10 @@ fun WorldScreen(
     val glowOn by host.glowOn.collectAsState()
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
     val showHoverText by host.showHoverText.collectAsState()
-    LaunchedEffect(renderer, showHoverText) { renderer.showHoverTextLabels = showHoverText }
     val showAvatarNameplates by host.showAvatarNameplates.collectAsState()
-    LaunchedEffect(renderer, showAvatarNameplates) { renderer.showAvatarNameplateLabels = showAvatarNameplates }
+    val privacyShield by host.privacyShieldState.collectAsState()
+    val effectiveShowHoverText = privacyShield.effectiveShowHoverText(showHoverText)
+    LaunchedEffect(renderer, effectiveShowHoverText) { renderer.showHoverTextLabels = effectiveShowHoverText }
     val antiAliasingMode by host.antiAliasingMode.collectAsState()
     LaunchedEffect(renderer, antiAliasingMode) { renderer.antiAliasingMode = antiAliasingMode }
     val ssaoQuality by host.ssaoQuality.collectAsState()
@@ -693,7 +701,12 @@ fun WorldScreen(
     LaunchedEffect(renderer, stereoHeadTrackingPaused) {
         renderer.stereoHeadTrackingPaused = stereoHeadTrackingPaused
     }
-    val xrManager = remember(ctx) { OpenXrSessionManager(ctx) }
+    val xrManager = remember(ctx, hostWindowView) {
+        OpenXrSessionManager(
+            context = ctx,
+            displayRotationProvider = { resolveActiveDisplayRotation(ctx, hostWindowView) },
+        )
+    }
     DisposableEffect(xrManager, renderer, isActive, stereoEnabled, xrHeadTracking, stereoHeadTrackingPaused) {
         xrManager.onHeadPose = { q ->
             renderer.cameraRig.stereo = renderer.cameraRig.stereo.copy(headRotation = q)
@@ -732,14 +745,21 @@ fun WorldScreen(
     val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
         !(rlvaEnabled && !host.session.rlva.canShowNames())
     }
+    val effectiveShowAvatarNameplates = privacyShield.effectiveShowAvatarNameplates(
+        savedShowAvatarNameplates = showAvatarNameplates,
+        rlvaAllowsNames = allowAvatarNames,
+    )
+    LaunchedEffect(renderer, effectiveShowAvatarNameplates) {
+        renderer.showAvatarNameplateLabels = effectiveShowAvatarNameplates
+    }
     val rlvaCanAlwaysRun = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canAlwaysRun()
     }
     val rlvaCanSitGround = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || (host.session.rlva.canSit() && host.session.rlva.canSitGround())
     }
-    LaunchedEffect(renderer, allowAvatarNames) {
-        renderer.allowAvatarNameplateLabels = allowAvatarNames
+    LaunchedEffect(renderer, allowAvatarNames, privacyShield.isActive) {
+        renderer.allowAvatarNameplateLabels = allowAvatarNames && !privacyShield.isActive
     }
     val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsState()
     val lovenseConfig by host.lovenseConfig.collectAsState()
@@ -873,6 +893,7 @@ fun WorldScreen(
         videoRecordingState.state,
         videoRecordingState.lastSavedClip,
         videoRecordingState.lastStopReason,
+        videoRecordingState.lastBlockReason,
         videoRecordingState.errorMessage,
     ) {
         val currentState = videoRecordingState.state
@@ -914,8 +935,7 @@ fun WorldScreen(
 
             currentState == VideoRecordingState.ERROR && lastObservedVideoState != VideoRecordingState.ERROR -> {
                 performHaptic(HapticEffect.REJECT)
-                val reason = videoRecordingState.errorMessage?.takeIf { it.isNotBlank() }
-                    ?: ctx.getString(R.string.phototools_error_unknown)
+                val reason = resolveVideoRecordingErrorReason(ctx, videoRecordingState)
                 captureStatus = ctx.getString(R.string.phototools_video_status_failed, reason)
             }
         }
@@ -1245,6 +1265,27 @@ fun WorldScreen(
     LaunchedEffect(isActive, anyOverlayOpen) {
         host.worldInput.overlayOpen = if (isActive) anyOverlayOpen else false
     }
+    val windowHasFocus by host.worldInput.windowHasFocus.collectAsState()
+    val pointerCaptured by host.worldInput.pointerCaptured.collectAsState()
+    LaunchedEffect(
+        surfaceViewRef,
+        camMode,
+        isActive,
+        windowHasFocus,
+        anyOverlayOpen,
+        imeVisible,
+        isInPip,
+    ) {
+        val shouldCapture = PointerCapturePolicy.shouldCapture(
+            isMouselook = camMode == CameraMode.MOUSELOOK,
+            worldActive = isActive,
+            windowHasFocus = windowHasFocus,
+            overlayOpen = anyOverlayOpen,
+            textInputFocused = host.worldInput.textInputFocused || imeVisible,
+            isInPip = isInPip,
+        )
+        surfaceViewRef?.syncPointerCapture(shouldCapture)
+    }
     LaunchedEffect(isActive, anyOverlayOpen, surfaceViewRef, hudTouchRestoreNonce) {
         if (shouldRestoreViewportFocusAfterOverlayClose(
                 isActive = isActive,
@@ -1279,6 +1320,20 @@ fun WorldScreen(
     }
 
     LaunchedEffect(renderer) {
+        renderer.onWorldSecondaryPick = { hit ->
+            val targetId = hit.fullId ?: hit.obj.fullId
+            if (!hit.isAvatar) {
+                host.session.requestObjectProperties(hit.obj.localId, targetId)
+            } else if (targetId != null) {
+                host.session.requestAgentName(targetId)
+            }
+            LinkpointHaptics.perform(
+                view = surfaceViewRef ?: hostWindowView,
+                effect = HapticEffect.VIEWPORT_PICK,
+                enabled = host.hapticFeedbackEnabled.value,
+            )
+            openPick(hit, preferRadial = true)
+        }
         renderer.onWorldPick = { hit ->
             val targetId = hit.fullId ?: hit.obj.fullId
             if (!hit.isAvatar) {
@@ -1646,7 +1701,12 @@ fun WorldScreen(
         mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
     val isWorldResumed = isActive && isLifecycleResumed
-    val gyroViewfinder = remember(ctx) { HandheldGyroViewfinderController(ctx) }
+    val gyroViewfinder = remember(ctx, hostWindowView) {
+        HandheldGyroViewfinderController(
+            context = ctx,
+            displayRotationProvider = { resolveActiveDisplayRotation(ctx, hostWindowView) },
+        )
+    }
     val gyroViewfinderState by gyroViewfinder.state.collectAsState()
     DisposableEffect(
         gyroViewfinder,
@@ -1684,7 +1744,12 @@ fun WorldScreen(
         }
     }
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
-    val gyroController = remember(ctx) { GyroCameraController(ctx) }
+    val gyroController = remember(ctx, hostWindowView) {
+        GyroCameraController(
+            context = ctx,
+            displayRotationProvider = { resolveActiveDisplayRotation(ctx, hostWindowView) },
+        )
+    }
     val phototoolsGyroViewfinderActive = activeTool == ActiveWorldTool.PHOTOTOOLS &&
         gyroViewfinderState.enabled
     val shouldTrackHandheldGyro = isActive && handheldGyroEnabled && !stereoEnabled &&
@@ -1800,6 +1865,7 @@ fun WorldScreen(
             renderer.diagnosticPickMode = false
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
+            renderer.onWorldSecondaryPick = null
             renderer.onHudMediaPick = null
             renderer.destroy()
             if (engineHolder[0] === renderer) {
@@ -1918,6 +1984,14 @@ fun WorldScreen(
                 WorldAction.CROUCH_FLY_DOWN -> pulseVerticalStep(-1, durationMs = KEY_TAP_PULSE_MS)
                 else -> Unit
             }
+        }
+    }
+
+    // Mouse scroll-wheel camera zoom gated on lifecycle resume.
+    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
+        if (!isWorldResumed) return@LaunchedEffect
+        host.worldInput.mouseScrollZoom.collect { deltaMeters ->
+            renderer.cameraRig.zoom(deltaMeters)
         }
     }
 
@@ -2481,6 +2555,41 @@ fun WorldScreen(
                             sv.onViewportTouchDown = {
                                 requestViewportFocus(clearComposeFocus = true)
                             }
+                            sv.onCapturedPointerDelta = { dx, dy ->
+                                val cfg = host.worldInput.config.value
+                                val sens = cfg.lookSensitivity
+                                val signedDy = if (cfg.invertLookY) -dy else dy
+                                renderer.cameraRig.handleTouchDrag(dx * sens, signedDy * sens)
+                            }
+                            sv.onCapturedPointerPrimaryAction = { pressed ->
+                                if (pressed) {
+                                    val scriptControls = host.session.scriptControls.value
+                                    if (scriptControls.hasButtonCapture) {
+                                        touchFirePressed = true
+                                    } else if (diagnosticPickMode) {
+                                        val _ = renderer.pickDiagnosticCenter()
+                                    } else if (!renderer.activateFocusedHudPrim()) {
+                                        val hit = renderer.pickCenter()
+                                        if (hit != null) {
+                                            val targetId = hit.fullId ?: hit.obj.fullId
+                                            if (!hit.isAvatar) {
+                                                host.session.requestObjectProperties(hit.obj.localId, targetId)
+                                            }
+                                            openPick(hit)
+                                        } else {
+                                            touchFirePressed = true
+                                        }
+                                    }
+                                } else {
+                                    touchFirePressed = false
+                                }
+                            }
+                            sv.onCapturedPointerScroll = { vscroll ->
+                                val _ = host.worldInput.dispatchMouseScrollDirect(vscroll)
+                            }
+                            sv.onPointerCaptureStateChanged = { hasCapture ->
+                                host.worldInput.setPointerCaptured(hasCapture)
+                            }
                             renderer.attach(sv)
                             if (isActive && !anyOverlayOpen) {
                                 sv.post {
@@ -2511,6 +2620,7 @@ fun WorldScreen(
                         }
                     },
                     onRelease = { sv ->
+                        sv.syncPointerCapture(false)
                         if (surfaceViewRef === sv) {
                             surfaceViewRef = null
                         }
@@ -2527,8 +2637,13 @@ fun WorldScreen(
             // and beneath the RLVa vision-sphere scrim, center reticle, and HUD controls.
             ProjectedWorldLabelOverlay(
                 labelsFlow = renderer.projectedWorldLabels,
-                visible = !zenMode && !capturing360 && (showHoverText || (showAvatarNameplates && allowAvatarNames)),
-                allowAvatarNames = allowAvatarNames,
+                visible = !zenMode && !capturing360 && (effectiveShowHoverText || effectiveShowAvatarNameplates),
+                allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
+            )
+
+            ViewportHoverTooltipOverlay(
+                hoveredTargetFlow = renderer.hoveredWorldTarget,
+                visible = !zenMode && !capturing360 && !anyOverlayOpen && !pointerCaptured,
             )
 
             // RLVa @setsphere vision-sphere vignette drawn over the 3D viewport and strictly beneath HUD / emergency controls.
@@ -6000,14 +6115,15 @@ internal fun BoxScope.WorldMinimapHud(
     minimapRestoreFocusRequester: FocusRequester? = null,
 ) {
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val privacyShield by host.privacyShieldState.collectAsState()
     val rlvaCanShowMinimap = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canShowMinimap()
     }
-    val rlvaCanShowLocation = remember(rlvaEnabled, rlvaRestrictions) {
-        !rlvaEnabled || host.session.rlva.canShowLocation()
+    val rlvaCanShowLocation = remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
+        !privacyShield.effectiveHideLocation(rlvaHidesLocation = rlvaEnabled && !host.session.rlva.canShowLocation())
     }
-    val rlvaCanShowNames = remember(rlvaEnabled, rlvaRestrictions) {
-        !rlvaEnabled || host.session.rlva.canShowNames()
+    val rlvaCanShowNames = remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
+        (!rlvaEnabled || host.session.rlva.canShowNames()) && !privacyShield.isActive
     }
     if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
     val nearbyAvatars by host.session.nearby.collectAsState()
@@ -6630,6 +6746,50 @@ internal fun DecoupledCameraResetPill(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("world_cam_reset_pill"),
     )
+}
+
+internal fun resolveVideoRecordingErrorReason(
+    ctx: Context,
+    snapshot: VideoRecordingSnapshot,
+): String {
+    val blockReasonString = when (snapshot.lastBlockReason) {
+        VideoPolicyBlockReason.CONSTRAINED_DEVICE ->
+            ctx.getString(R.string.phototools_video_block_constrained_device)
+
+        VideoPolicyBlockReason.LOW_GRAPHICS_PRESET ->
+            ctx.getString(R.string.phototools_video_block_low_graphics_preset)
+
+        VideoPolicyBlockReason.BATTERY_SAVER ->
+            ctx.getString(R.string.phototools_video_block_battery_saver)
+
+        VideoPolicyBlockReason.THERMAL_THROTTLING ->
+            ctx.getString(R.string.phototools_video_block_thermal_throttling)
+
+        VideoPolicyBlockReason.CONSERVE_BUDGET ->
+            ctx.getString(R.string.phototools_video_block_conserve_budget)
+
+        VideoPolicyBlockReason.GPU_OVERLOADED ->
+            ctx.getString(R.string.phototools_video_block_gpu_overloaded)
+
+        VideoPolicyBlockReason.INSUFFICIENT_STORAGE ->
+            ctx.getString(R.string.phototools_video_block_insufficient_storage)
+
+        null -> null
+    }
+    if (blockReasonString != null) return blockReasonString
+
+    val stopReasonString = when (snapshot.lastStopReason) {
+        VideoStopReason.BACKGROUNDED -> ctx.getString(R.string.phototools_video_status_stopped_background)
+        VideoStopReason.SEVERE_THERMAL -> ctx.getString(R.string.phototools_video_status_stopped_thermal)
+        VideoStopReason.DURATION_LIMIT -> ctx.getString(R.string.phototools_video_status_stopped_duration)
+        VideoStopReason.LOW_STORAGE -> ctx.getString(R.string.phototools_video_status_stopped_storage)
+        VideoStopReason.POWER_OR_THERMAL_POLICY -> ctx.getString(R.string.phototools_video_status_stopped_policy)
+        else -> null
+    }
+    if (stopReasonString != null) return stopReasonString
+
+    return snapshot.errorMessage?.takeIf { it.isNotBlank() }
+        ?: ctx.getString(R.string.phototools_error_unknown)
 }
 
 private data class SharedMediaTarget(
