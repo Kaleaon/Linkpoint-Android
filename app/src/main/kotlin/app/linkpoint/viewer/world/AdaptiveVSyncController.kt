@@ -276,9 +276,14 @@ class AdaptiveVSyncController(
     ): VSyncDecision {
         val refreshHz = sanitizeRefreshHz(displayRefreshHz)
 
-        // Picture-in-Picture and explicit in-app Battery Saver both cap cleanly to 30 FPS
-        // regardless of V-Sync mode to keep multitasking battery and thermal draw minimal.
-        val baseDecision = if (power.inPictureInPicture || power.appBatterySaver) {
+        // Picture-in-Picture, thermal protection, OS Battery Saver, and in-app Battery Saver all
+        // cap cleanly to 30 FPS regardless of V-Sync mode to keep battery and thermal draw safe.
+        val baseDecision = if (
+            power.inPictureInPicture ||
+            power.isThermalProtectionActive ||
+            power.osPowerSaveMode ||
+            power.appBatterySaver
+        ) {
             val targetCapFps = if (power.inPictureInPicture) {
                 WorldRenderOptimization.PIP_TARGET_FPS.toFloat()
             } else {
@@ -286,7 +291,12 @@ class AdaptiveVSyncController(
             }
             val ecoDivisor = divisorForTarget(refreshHz, targetCapFps)
             val ecoFps = (refreshHz / ecoDivisor).coerceAtMost(targetCapFps)
-            val badgePrefix = if (power.inPictureInPicture) "PiP" else "Eco"
+            val badgePrefix = when {
+                power.inPictureInPicture -> "PiP"
+                power.isThermalProtectionActive -> "Thermal"
+                power.osPowerSaveMode -> "Saver"
+                else -> "Eco"
+            }
             VSyncDecision(
                 mode = mode,
                 displayRefreshHz = refreshHz,
@@ -356,6 +366,8 @@ class AdaptiveVSyncController(
         }
         val badgePrefix = when {
             power.inPictureInPicture -> "PiP"
+            power.isThermalProtectionActive -> "Thermal"
+            power.osPowerSaveMode -> "Saver"
             power.appBatterySaver -> "Eco"
             baseDecision.mode == VSyncMode.STRICT -> "Strict"
             baseDecision.mode == VSyncMode.LOW_LATENCY -> "Low-Lat"

@@ -69,6 +69,13 @@ class SharedFramePacingCoordinator(
     var appliedThermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL
         private set
 
+    /**
+     * Unified Battery Saver state combining the in-app toggle, Android OS Battery Saver
+     * (`osPowerSaveMode`), and `telemetry.powerState.appBatterySaver`.
+     */
+    @Volatile var effectiveBatterySaver: Boolean = false
+        private set
+
     private var appliedBatterySaverEnabled: Boolean = false
 
     @Volatile var lastRenderedFrameNanos: Long = 0L
@@ -115,9 +122,15 @@ class SharedFramePacingCoordinator(
         }
 
         val previousTelemetry = appliedDisplayTelemetry
+        val nextEffectiveBatterySaver = resolveEffectiveBatterySaver(batterySaverEnabled, telemetry)
+        val effectiveBatterySaverChanged = nextEffectiveBatterySaver != effectiveBatterySaver
+        if (effectiveBatterySaverChanged) {
+            effectiveBatterySaver = nextEffectiveBatterySaver
+        }
         val powerConstraintChanged =
             previousTelemetry == null ||
                 batteryFlagChanged ||
+                effectiveBatterySaverChanged ||
                 telemetry.powerState.osPowerSaveMode != previousTelemetry.powerState.osPowerSaveMode ||
                 telemetry.powerState.appBatterySaver != previousTelemetry.powerState.appBatterySaver ||
                 telemetry.powerState.thermalThrottling != previousTelemetry.powerState.thermalThrottling
@@ -154,7 +167,6 @@ class SharedFramePacingCoordinator(
 
         var budgetTierChanged = false
         if (thermalTierChanged || powerConstraintChanged) {
-            val effectiveBatterySaver = effectiveBatterySaver(batterySaverEnabled, telemetry)
             val previousTier = currentBudget.tier
             val nextBudget = frameGovernor.recordFrameTimeNanos(
                 frameDurationNanos = 0L,
@@ -217,7 +229,7 @@ class SharedFramePacingCoordinator(
         val deadlineMissed = presentedIntervalNanos > deadlineThresholdNanos || safeWorkNanos > deadlineThresholdNanos
         val gpuFallenBehind = explicitGpuFallenBehind ?: deadlineMissed
 
-        val effectiveBatterySaver = effectiveBatterySaver(batterySaverEnabled, appliedDisplayTelemetry)
+        val effectiveBatterySaver = resolveEffectiveBatterySaver(batterySaverEnabled, appliedDisplayTelemetry)
         val vsyncTransitioned = if (!effectiveBatterySaver && !capturingCubemap) {
             vsyncController.recordFrameHealth(gpuFallenBehind)
         } else {
@@ -267,7 +279,7 @@ class SharedFramePacingCoordinator(
         if (capturingCubemap) {
             lastPresentedFrameNanos = 0L
         }
-        val effectiveBatterySaver = effectiveBatterySaver(batterySaverEnabled, appliedDisplayTelemetry)
+        val effectiveBatterySaver = resolveEffectiveBatterySaver(batterySaverEnabled, appliedDisplayTelemetry)
         val vsyncTransitioned = if (!effectiveBatterySaver && !capturingCubemap) {
             vsyncController.recordFrameHealth(true)
         } else {
@@ -331,7 +343,7 @@ class SharedFramePacingCoordinator(
         return wasSteppedDown
     }
 
-    private fun effectiveBatterySaver(
+    private fun resolveEffectiveBatterySaver(
         batterySaverEnabled: Boolean,
         telemetry: DisplayPowerTelemetry?,
     ): Boolean = batterySaverEnabled ||

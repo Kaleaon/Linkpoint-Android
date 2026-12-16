@@ -225,7 +225,7 @@ class AdaptiveVSyncControllerTest {
             val hot120 = controller.resolve(VSyncMode.ADAPTIVE, 120f, hot)
             assertEquals(4, hot120.vsyncInterval)
             assertEquals(30f, hot120.targetFps, 0.1f)
-            assertTrue(hot120.statusBadge.contains("thermal"))
+            assertTrue(hot120.statusBadge.startsWith("Thermal"))
 
             val hot60 = controller.resolve(VSyncMode.ADAPTIVE, 60f, hot)
             assertEquals(2, hot60.vsyncInterval)
@@ -270,12 +270,10 @@ class AdaptiveVSyncControllerTest {
         assertTrue(controller.recordFrameHealth(gpuFallenBehind = true))
         assertTrue(controller.isSteppedDownForLoad)
 
-        // STRICT and LOW_LATENCY must keep vsyncInterval == 1 even under GPU overload or thermal pressure.
+        // STRICT and LOW_LATENCY keep vsyncInterval == 1 under GPU overload and NORMAL/ELEVATED thermal pressure.
         for (power in listOf(
             DevicePowerState(isCharging = true, batteryPercent = 90, thermalHeadroom = 0.50f),
             DevicePowerState(isCharging = true, batteryPercent = 90, thermalHeadroom = 0.82f),
-            DevicePowerState(isCharging = true, batteryPercent = 90, thermalHeadroom = 0.95f),
-            DevicePowerState(isCharging = true, batteryPercent = 90, thermalThrottling = true),
         )) {
             val strict = controller.resolve(VSyncMode.STRICT, 120f, power)
             assertEquals(1, strict.vsyncInterval)
@@ -286,6 +284,26 @@ class AdaptiveVSyncControllerTest {
             assertEquals(1, lowLat.vsyncInterval)
             assertEquals(120f, lowLat.targetFps, 0.1f)
             assertFalse(lowLat.steppedDownForLoad)
+        }
+
+        // STRICT and LOW_LATENCY enforce the 30 FPS protective cap once THROTTLED thermal protection activates.
+        for (power in listOf(
+            DevicePowerState(isCharging = true, batteryPercent = 90, thermalHeadroom = 0.95f),
+            DevicePowerState(isCharging = true, batteryPercent = 90, thermalThrottling = true),
+        )) {
+            val strict = controller.resolve(VSyncMode.STRICT, 120f, power)
+            assertEquals(4, strict.vsyncInterval)
+            assertEquals(30f, strict.targetFps, 0.1f)
+            assertTrue(strict.fixedSourceCompatibility)
+            assertFalse(strict.steppedDownForLoad)
+            assertEquals("Thermal 30Hz", strict.statusBadge)
+
+            val lowLat = controller.resolve(VSyncMode.LOW_LATENCY, 120f, power)
+            assertEquals(4, lowLat.vsyncInterval)
+            assertEquals(30f, lowLat.targetFps, 0.1f)
+            assertTrue(lowLat.fixedSourceCompatibility)
+            assertFalse(lowLat.steppedDownForLoad)
+            assertEquals("Thermal 30Hz", lowLat.statusBadge)
         }
 
         // ADAPTIVE stays off 30 FPS eco during ELEVATED (stepping only for load) and enters 30 FPS eco on THROTTLING.
@@ -540,5 +558,74 @@ class AdaptiveVSyncControllerTest {
         controller.resetLoadState()
         assertEquals(0f, controller.rollingBehindRatio, 0.0001f)
         assertFalse(controller.isSteppedDownForLoad)
+    }
+
+    @Test
+    fun `osPowerSaveMode and thermal protection cap STRICT and LOW_LATENCY to 30 FPS across 60Hz 90Hz and 120Hz displays`() {
+        val controller = AdaptiveVSyncController()
+        val refreshToDivisor = listOf(60f to 2, 90f to 3, 120f to 4)
+        val protectiveCases = listOf(
+            DevicePowerState(isCharging = true, batteryPercent = 90, osPowerSaveMode = true) to "Saver",
+            DevicePowerState(isCharging = true, batteryPercent = 90, thermalThrottling = true) to "Thermal",
+            DevicePowerState(isCharging = true, batteryPercent = 90, thermalHeadroom = 0.95f) to "Thermal",
+        )
+
+        for ((power, expectedPrefix) in protectiveCases) {
+            for (mode in VSyncMode.entries) {
+                for ((hz, expectedDivisor) in refreshToDivisor) {
+                    val decision = controller.resolve(mode, hz, power)
+                    assertEquals(expectedDivisor, decision.vsyncInterval)
+                    assertEquals(30f, decision.targetFps, 0.1f)
+                    assertEquals(30f, decision.surfaceFrameRateHint, 0.1f)
+                    assertTrue(decision.fixedSourceCompatibility)
+                    assertEquals("$expectedPrefix 30Hz", decision.statusBadge)
+
+                    // Higher user cap (60 FPS) must not override protective 30 FPS cap.
+                    val withHigherCap = controller.resolve(mode, hz, power, userFrameRateCap = FrameRateCap.FPS_60)
+                    assertEquals(30f, withHigherCap.targetFps, 0.1f)
+                    assertEquals("$expectedPrefix 30Hz", withHigherCap.statusBadge)
+
+                    // Lower user cap (24 FPS) still clamps below 30 FPS.
+                    val withLowerCap = controller.resolve(mode, hz, power, userFrameRateCap = FrameRateCap.FPS_24)
+                    assertEquals(24f, withLowerCap.targetFps, 0.1f)
+                    assertEquals("$expectedPrefix 24Hz (cap)", withLowerCap.statusBadge)
+                }
+            }
+        }
+
+        // Normal unplugged battery above low-battery threshold keeps STRICT and LOW_LATENCY at native refresh rate.
+        val normalUnplugged = DevicePowerState(isCharging = false, batteryPercent = 55)
+        for ((hz, _) in refreshToDivisor) {
+            val strict = controller.resolve(VSyncMode.STRICT, hz, normalUnplugged)
+            assertEquals(1, strict.vsyncInterval)
+            assertEquals(hz, strict.targetFps, 0.1f)
+
+            val lowLat = controller.resolve(VSyncMode.LOW_LATENCY, hz, normalUnplugged)
+            assertEquals(1, lowLat.vsyncInterval)
+            assertEquals(hz, lowLat.targetFps, 0.1f)
+        }
+    }
+
+    @Test
+    fun `status badges distinguish PiP, thermal protection, OS Battery Saver, and in-app Battery Saver`() {
+        val controller = AdaptiveVSyncController()
+        val cases = listOf(
+            DevicePowerState(inPictureInPicture = true, thermalThrottling = true, osPowerSaveMode = true, appBatterySaver = true) to "PiP",
+            DevicePowerState(thermalThrottling = true, osPowerSaveMode = true, appBatterySaver = true) to "Thermal",
+            DevicePowerState(osPowerSaveMode = true, appBatterySaver = true) to "Saver",
+            DevicePowerState(appBatterySaver = true) to "Eco",
+        )
+
+        val prefixes = mutableSetOf<String>()
+        for ((power, expectedPrefix) in cases) {
+            prefixes += expectedPrefix
+            for (mode in VSyncMode.entries) {
+                val base = controller.resolve(mode, 120f, power)
+                assertEquals("$expectedPrefix 30Hz", base.statusBadge)
+                val capped = controller.resolve(mode, 120f, power, userFrameRateCap = FrameRateCap.FPS_24)
+                assertEquals("$expectedPrefix 24Hz (cap)", capped.statusBadge)
+            }
+        }
+        assertEquals(4, prefixes.size)
     }
 }
