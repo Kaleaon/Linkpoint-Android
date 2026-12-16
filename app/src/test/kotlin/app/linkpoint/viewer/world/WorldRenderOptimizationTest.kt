@@ -2596,6 +2596,54 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `resolveRenderResolutionProfile enforces eco cap on GAME_MODE_BATTERY and preserves thermal protection on PERFORMANCE`() {
+        val standard = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 128f,
+            maxDrawnObjects = 1000,
+            batterySaverEnabled = false,
+            gameMode = AndroidGameMode.STANDARD,
+        )
+        assertFalse(standard.enabled)
+        assertEquals(1.0f, standard.maxScale, 0.001f)
+
+        val battery = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 128f,
+            maxDrawnObjects = 1000,
+            batterySaverEnabled = false,
+            gameMode = AndroidGameMode.BATTERY,
+        )
+        assertTrue(battery.enabled)
+        assertEquals(WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE, battery.maxScale, 0.001f)
+        assertEquals(WorldRenderOptimization.THERMAL_PROTECT_MIN_RES_SCALE, battery.minScale, 0.001f)
+        assertTrue(battery.capOptionalPostFx)
+
+        val performance = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 128f,
+            maxDrawnObjects = 1000,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            gameMode = AndroidGameMode.PERFORMANCE,
+        )
+        assertFalse(performance.enabled)
+        assertEquals(1.0f, performance.maxScale, 0.001f)
+
+        val performanceThermal = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 128f,
+            maxDrawnObjects = 1000,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.THROTTLED,
+            gameMode = AndroidGameMode.PERFORMANCE,
+        )
+        assertTrue(performanceThermal.enabled)
+        assertEquals(WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE, performanceThermal.maxScale, 0.001f)
+        assertTrue(performanceThermal.capOptionalPostFx)
+    }
+
+    @Test
     fun `resolveQualityPostOptions and WorldRenderer wiring resolve tier-aware HDR precision and full SSAO options`() {
         val unthrottled = FilamentPowerLoadPolicy()
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {

@@ -1046,12 +1046,14 @@ object WorldRenderOptimization {
         governorMaxScale: Float = 1.0f,
         governorMinScale: Float? = null,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        gameMode: AndroidGameMode = AndroidGameMode.UNSUPPORTED,
     ): RenderResolutionProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val tierConstrained = tierPolicy.forceDynamicResolution
         val clampedGovMax = governorMaxScale.coerceIn(0.50f, 1.0f)
         val baseMin = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects)
         val tierBaseMin = if (tierConstrained) minOf(baseMin, tierPolicy.dynamicResMinScale) else baseMin
+        val effectiveBatteryEco = batterySaverEnabled || gameMode == AndroidGameMode.BATTERY
         return when {
             pictureInPictureMode -> RenderResolutionProfile(
                 enabled = true,
@@ -1061,7 +1063,7 @@ object WorldRenderOptimization {
                 capOptionalPostFx = true,
             )
 
-            batterySaverEnabled || thermalTier == ThermalHeadroomTier.THROTTLED -> {
+            effectiveBatteryEco || thermalTier == ThermalHeadroomTier.THROTTLED -> {
                 val effectiveMax = minOf(THERMAL_PROTECT_MAX_RES_SCALE, clampedGovMax, tierPolicy.dynamicResMaxScale)
                 val effectiveMin = minOf(
                     THERMAL_PROTECT_MIN_RES_SCALE,

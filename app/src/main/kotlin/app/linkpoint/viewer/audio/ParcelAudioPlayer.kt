@@ -54,8 +54,9 @@ internal object ParcelMediaOverrideLogic {
         hasAudioMedia: Boolean,
         simulatorState: MediaState,
         override: MediaUserOverride,
+        meteredBlocked: Boolean = false,
     ): Boolean {
-        if (!connected || !mediaOn || !hasAudioMedia) return false
+        if (meteredBlocked || !connected || !mediaOn || !hasAudioMedia) return false
         return when (override) {
             MediaUserOverride.FOLLOW_SIMULATOR -> simulatorState == MediaState.PLAYING
             MediaUserOverride.FORCE_PLAY -> true
@@ -97,6 +98,10 @@ data class ParcelAudioState(
     val mediaOverride: MediaUserOverride = MediaUserOverride.FOLLOW_SIMULATOR,
     /** True when parcel audio media playback is currently wanted/active (either simulator-driven or user-started). */
     val mediaWanted: Boolean = false,
+    /** True when automatic parcel music or audio media is currently held by the metered data saver gate. */
+    val meteredPaused: Boolean = false,
+    /** True when the resident explicitly chose to play parcel audio on a metered network for this session. */
+    val meteredOverrideActive: Boolean = false,
 ) {
     /** True while parcel audio media is playing, buffering, or actively commanded to play. */
     val isMediaPlaying: Boolean
@@ -128,6 +133,7 @@ class ParcelAudioPlayer(
     private val settings: StateFlow<AudioSettings>,
     cacheController: StreamingCacheController? = null,
     private val audioFocusCoordinator: AppAudioFocusCoordinator? = null,
+    private val dataSaverActive: StateFlow<Boolean> = MutableStateFlow(false),
 ) {
     private val appContext = context.applicationContext
     private val _state = MutableStateFlow(ParcelAudioState(customMusicUrl = prefs.customMusicUrl))
@@ -136,6 +142,7 @@ class ParcelAudioPlayer(
     private val customUrl = MutableStateFlow(prefs.customMusicUrl)
     private val userPaused = MutableStateFlow(false)
     private val stoppedMusicUrl = MutableStateFlow<String?>(null)
+    private val meteredAudioOverride = MutableStateFlow(false)
 
     private val mediaSessionController = ParcelAudioMediaSessionController(
         context = appContext,
@@ -207,7 +214,13 @@ class ParcelAudioPlayer(
             ) { ov, c, f, paused, stoppedUrl ->
                 ControlInputs(ov, c, f, paused, stoppedUrl)
             }
-            combine(baseInputs, controlInputs, session.region) { inp, ctrl, region ->
+            val meteredInputs = combine(
+                dataSaverActive,
+                meteredAudioOverride,
+            ) { saverActive, meteredOverride ->
+                saverActive to meteredOverride
+            }
+            combine(baseInputs, controlInputs, session.region, meteredInputs) { inp, ctrl, region, metered ->
                 ApplySnapshot(
                     inputs = inp,
                     override = ctrl.override,
@@ -216,6 +229,8 @@ class ParcelAudioPlayer(
                     paused = ctrl.paused,
                     stoppedMusicUrl = ctrl.stoppedMusicUrl,
                     regionName = region?.name?.takeIf { it.isNotBlank() },
+                    dataSaverActive = metered.first,
+                    meteredOverrideActive = metered.second,
                 )
             }.collect { snap ->
                 apply(
@@ -226,6 +241,8 @@ class ParcelAudioPlayer(
                     paused = snap.paused,
                     stoppedUrl = snap.stoppedMusicUrl,
                     regionName = snap.regionName,
+                    saverActive = snap.dataSaverActive,
+                    meteredOverride = snap.meteredOverrideActive,
                 )
             }
         }
@@ -247,6 +264,8 @@ class ParcelAudioPlayer(
         val paused: Boolean,
         val stoppedMusicUrl: String?,
         val regionName: String?,
+        val dataSaverActive: Boolean,
+        val meteredOverrideActive: Boolean,
     )
 
     private class Inputs(
@@ -344,6 +363,19 @@ class ParcelAudioPlayer(
         }
     }
 
+    /** Allow parcel music and audio media playback on metered networks for the remainder of this session. */
+    fun allowPlaybackOnMeteredNetwork() {
+        meteredAudioOverride.value = true
+        userPaused.value = false
+        stoppedMusicUrl.value = null
+        val _ = audioFocusCoordinator?.requestMediaFocusRecovery()
+    }
+
+    /** Clears the session-scoped metered playback override (e.g. on disconnect or logout). */
+    fun resetMeteredAudioOverride() {
+        meteredAudioOverride.value = false
+    }
+
     /** Force reconnect the currently active music stream. */
     fun reconnectMusic() {
         userPaused.value = false
@@ -381,7 +413,13 @@ class ParcelAudioPlayer(
         paused: Boolean,
         stoppedUrl: String?,
         regionName: String?,
+        saverActive: Boolean,
+        meteredOverride: Boolean,
     ) {
+        val meteredBlocked = ParcelAudioPlaybackControlLogic.isMeteredGateBlocking(
+            dataSaverActive = saverActive,
+            meteredOverrideActive = meteredOverride,
+        )
         val effectiveMusicUrl = custom.takeIf { it.isNotBlank() } ?: i.musicUrl
         if (effectiveMusicUrl != lastEffectiveMusicUrl) {
             lastEffectiveMusicUrl = effectiveMusicUrl
@@ -393,11 +431,19 @@ class ParcelAudioPlayer(
         val activeStoppedUrl = if (stoppedUrl == effectiveMusicUrl) stoppedUrl else null
         // Allow custom radio stream even when not on a music-enabled parcel; parcel streams require connection.
         val allowMusicHere = if (custom.isNotBlank()) true else i.connected
+        val musicWouldPlayUnmetered = ParcelAudioPlaybackControlLogic.shouldPlayMusic(
+            allowMusicHere = allowMusicHere,
+            effectiveMusicOn = i.cfg.effectiveMusicOn,
+            effectiveMusicUrl = effectiveMusicUrl,
+            stoppedMusicUrl = activeStoppedUrl,
+            meteredBlocked = false,
+        )
         val musicConfigured = ParcelAudioPlaybackControlLogic.shouldPlayMusic(
             allowMusicHere = allowMusicHere,
             effectiveMusicOn = i.cfg.effectiveMusicOn,
             effectiveMusicUrl = effectiveMusicUrl,
             stoppedMusicUrl = activeStoppedUrl,
+            meteredBlocked = meteredBlocked,
         )
 
         val audio = i.media?.takeIf { it.isAudioOnly && it.url.isNotBlank() }
@@ -413,13 +459,23 @@ class ParcelAudioPlayer(
             mediaOverride.value = reconciledOverride
         }
 
+        val mediaWouldPlayUnmetered = ParcelMediaOverrideLogic.shouldPlayMedia(
+            connected = i.connected,
+            mediaOn = i.cfg.effectiveMediaOn,
+            hasAudioMedia = audio != null,
+            simulatorState = i.playback.state,
+            override = reconciledOverride,
+            meteredBlocked = false,
+        )
         val mediaConfigured = ParcelMediaOverrideLogic.shouldPlayMedia(
             connected = i.connected,
             mediaOn = i.cfg.effectiveMediaOn,
             hasAudioMedia = audio != null,
             simulatorState = i.playback.state,
             override = reconciledOverride,
+            meteredBlocked = meteredBlocked,
         )
+        val meteredPaused = meteredBlocked && (musicWouldPlayUnmetered || mediaWouldPlayUnmetered)
 
         val effectivePaused = paused && (musicConfigured || mediaConfigured)
         if (!musicConfigured && !mediaConfigured && paused) {
@@ -466,6 +522,8 @@ class ParcelAudioPlayer(
             media = i.media,
             mediaOverride = reconciledOverride,
             mediaWanted = mediaWanted,
+            meteredPaused = meteredPaused,
+            meteredOverrideActive = meteredOverride,
         )
         syncMediaSession(
             parcelNameOverride = i.parcelName,

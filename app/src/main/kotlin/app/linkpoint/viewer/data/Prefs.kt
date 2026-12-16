@@ -546,6 +546,9 @@ class Prefs(
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         internal const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
+        const val KEY_CELLULAR_DATA_SAVER_MODE = "cellular_data_saver_mode"
+        const val KEY_CELLULAR_DATA_SAVER_PRESET = "cellular_data_saver_preset"
+        const val KEY_CELLULAR_DATA_BUDGET_MB = "cellular_data_budget_mb"
         const val KEY_VOICE_HANDHELD_SPEAKER_DEFAULT = "voice_handheld_speaker_default"
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
         const val KEY_ACCOUNT_MATURITY_RATING = "account_maturity_rating"
@@ -1408,6 +1411,30 @@ class Prefs(
     var autoReconnect: Boolean
         get() = sp.getBoolean("auto_reconnect", true)
         set(v) = sp.edit { putBoolean("auto_reconnect", v) }
+
+    /** Adaptive cellular data saver mode key (`off`, `auto_on_metered`, `always_on`). */
+    var cellularDataSaverModeKey: String
+        get() = sp.getString(KEY_CELLULAR_DATA_SAVER_MODE, app.linkpoint.viewer.net.CellularDataSaverMode.DEFAULT.key)
+            ?: app.linkpoint.viewer.net.CellularDataSaverMode.DEFAULT.key
+        set(v) = sp.edit { putString(KEY_CELLULAR_DATA_SAVER_MODE, app.linkpoint.viewer.net.CellularDataSaverMode.byKey(v).key) }
+
+    /** Adaptive cellular data saver preset key (`balanced` = 512px, `strict` = 256px). */
+    var cellularDataSaverPresetKey: String
+        get() = sp.getString(KEY_CELLULAR_DATA_SAVER_PRESET, app.linkpoint.viewer.net.CellularDataSaverPreset.DEFAULT.key)
+            ?: app.linkpoint.viewer.net.CellularDataSaverPreset.DEFAULT.key
+        set(v) = sp.edit { putString(KEY_CELLULAR_DATA_SAVER_PRESET, app.linkpoint.viewer.net.CellularDataSaverPreset.byKey(v).key) }
+
+    /** Optional per-session metered data warning threshold in MB (`0` disables budget warnings). */
+    var cellularDataBudgetMb: Int
+        get() = app.linkpoint.viewer.net.CellularDataSaverPolicy.clampBudgetMb(
+            sp.getInt(KEY_CELLULAR_DATA_BUDGET_MB, 0),
+        )
+        set(v) = sp.edit {
+            putInt(
+                KEY_CELLULAR_DATA_BUDGET_MB,
+                app.linkpoint.viewer.net.CellularDataSaverPolicy.clampBudgetMb(v),
+            )
+        }
 
     /** Post notifications for incoming private IMs and object IMs while backgrounded. */
     var notifyPrivateIm: Boolean
