@@ -106,13 +106,14 @@ class MemoryBudgetProfileTest {
     }
 
     @Test
-    fun `high-end 512 MiB and 1024 MiB heaps preserve exact legacy default ceilings`() {
+    fun `high-end 512 MiB and 1024 MiB heaps preserve exact legacy default ceilings on non-constrained RAM`() {
         for (heapMb in listOf(512L, 1024L)) {
             val heapBytes = heapMb * MIB
-            for (ramGb in listOf(2L, 4L, 8L)) {
+            for (ramGb in listOf(0L, 6L, 8L)) {
+                val ramBytes = ramGb * GIB
                 val profile = MemoryBudgetProfile.forDevice(
                     maxHeapBytes = heapBytes,
-                    totalDeviceRamBytes = ramGb * GIB,
+                    totalDeviceRamBytes = ramBytes,
                     vramBudgetMb = 256,
                 )
                 assertEquals(TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES, profile.textureDecodedCacheBytes)
@@ -129,7 +130,6 @@ class MemoryBudgetProfileTest {
                 assertEquals(SoundFetcher.DEFAULT_MAX_CACHE_BYTES, profile.soundRawCacheBytes)
                 assertEquals(AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES, profile.soundPcmCacheBytes)
                 assertEquals(StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES, profile.coilMemoryCacheBytes)
-                assertEquals(SharedRenderResourcePool.DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES, profile.sharedRiggedGeometryPoolBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES, profile.textureStagingPoolBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_SLAB_BYTES, profile.textureStagingSlabBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES, profile.geometryScratchPoolBytes)
@@ -147,12 +147,96 @@ class MemoryBudgetProfileTest {
                 assertEquals(Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES, profile.maxLitMaskedMaterials)
                 assertEquals(Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES, profile.maxLitBlendMaterials)
 
-                val expectedEffVramMb = effectiveVramBudgetMb(256, heapBytes, totalMemBytes = ramGb * GIB).toLong()
+                val expectedEffVramMb = effectiveVramBudgetMb(256, heapBytes, totalMemBytes = ramBytes).toLong()
+                val expectedSharedGeomBytes = (expectedEffVramMb / 3L).coerceIn(32L, 192L) * MIB
+                val expectedRiggedBytes = minOf(
+                    expectedSharedGeomBytes,
+                    ((expectedEffVramMb * 24L) / 256L).coerceIn(6L, 48L) * MIB,
+                )
                 assertEquals(expectedEffVramMb * MIB, profile.gpuTextureBudgetBytes)
                 assertEquals((expectedEffVramMb / 2L).coerceIn(32L, 256L) * MIB, profile.sharedTexturePoolBytes)
-                assertEquals((expectedEffVramMb / 3L).coerceIn(32L, 192L) * MIB, profile.sharedGeometryPoolBytes)
+                assertEquals(expectedSharedGeomBytes, profile.sharedGeometryPoolBytes)
+                assertEquals(expectedRiggedBytes, profile.sharedRiggedGeometryPoolBytes)
+                if (ramGb > 0L) {
+                    assertEquals(SharedRenderResourcePool.DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES, profile.sharedRiggedGeometryPoolBytes)
+                }
             }
         }
+    }
+
+    @Test
+    fun `large 512 MiB heap on 2 to 4 GiB RAM or isLowRamDevice scales down all caches and pools`() {
+        val largeHeapBytes = 512L * MIB
+        val cases = listOf(
+            Triple(2L * GIB, false, 128L * MIB),
+            Triple(3L * GIB, false, 192L * MIB),
+            Triple(4L * GIB, false, 256L * MIB),
+            Triple(2L * GIB, true, 128L * MIB),
+            Triple(4L * GIB, true, 128L * MIB),
+            Triple(8L * GIB, true, 128L * MIB),
+            Triple(0L, true, 128L * MIB),
+        )
+        for ((ramBytes, isLowRam, expectedEffectiveHeapBytes) in cases) {
+            val maxAllowedJvmBytes = (expectedEffectiveHeapBytes * 55L) / 100L
+            for (vramMb in listOf(64, 256, 512, 1024)) {
+                val profile = MemoryBudgetProfile.forDevice(
+                    maxHeapBytes = largeHeapBytes,
+                    totalDeviceRamBytes = ramBytes,
+                    vramBudgetMb = vramMb,
+                    isLowRamDevice = isLowRam,
+                )
+                assertTrue(
+                    "Total JVM heap cache bytes (${profile.totalJvmHeapCacheBytes / MIB} MiB) must be <= 55% " +
+                        "of effective heap (${maxAllowedJvmBytes / MIB} MiB) for ram=${ramBytes / GIB}GiB lowRam=$isLowRam vram=$vramMb",
+                    profile.totalJvmHeapCacheBytes <= maxAllowedJvmBytes,
+                )
+                assertTrue(profile.textureDecodedCacheBytes < TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES)
+                assertTrue(profile.textureMipCacheBytes < TextureFetcher.DEFAULT_MAX_MIP_CACHE_BYTES)
+                assertTrue(profile.textureStagedRawBytes < TextureFetcher.DEFAULT_MAX_STAGED_RAW_BYTES)
+                assertTrue(profile.meshRawCacheBytes < MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
+                assertTrue(profile.meshDecodedCacheBytes < MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
+                assertTrue(profile.meshDecodedCacheEntries < MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES)
+                assertTrue(profile.materialCacheBytes < MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
+                assertTrue(profile.sculptCacheBytes < SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
+                assertTrue(profile.animCacheBytes < AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES)
+                assertTrue(profile.legacyMaterialCacheEntries < LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES)
+                assertTrue(profile.backgroundPendingWriteBytes < BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES)
+                assertTrue(profile.soundRawCacheBytes < SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
+                assertTrue(profile.soundPcmCacheBytes < AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES)
+                assertTrue(profile.coilMemoryCacheBytes < StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES)
+                assertTrue(profile.sharedTexturePoolBytes < SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES)
+                assertTrue(profile.sharedGeometryPoolBytes < SharedRenderResourcePool.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
+                assertTrue(profile.sharedRiggedGeometryPoolBytes <= profile.sharedGeometryPoolBytes)
+                assertTrue(profile.sharedRiggedGeometryPoolBytes < SharedRenderResourcePool.DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES)
+                assertTrue(profile.textureStagingPoolBytes < SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES)
+                assertTrue(profile.geometryScratchPoolBytes < SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES)
+                assertTrue(profile.gpuPrimCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES)
+                assertTrue(profile.gpuMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES)
+                assertTrue(profile.gpuRiggedMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES)
+                assertTrue(profile.gpuSculptCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES)
+                assertTrue(profile.maxUnlitMaterials <= Materials.DEFAULT_MAX_UNLIT_INSTANCES / 2)
+                assertTrue(profile.maxLitMaterials <= Materials.DEFAULT_MAX_LIT_INSTANCES / 2)
+                assertTrue(profile.maxLitMaskedMaterials <= Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES / 2)
+                assertTrue(profile.maxLitBlendMaterials <= Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES / 2)
+            }
+        }
+    }
+
+    @Test
+    fun `high-end sharedRiggedGeometryPoolBytes uses effVramMb rather than raw clampedVramMb`() {
+        // Unknown RAM with 512 MiB heap caps effective VRAM at 204 MiB (40% of 512 MiB),
+        // even when 1024 MiB is requested.
+        val profile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * MIB,
+            totalDeviceRamBytes = 0L,
+            vramBudgetMb = 1024,
+            isLowRamDevice = false,
+        )
+        val expectedEffVramMb = effectiveVramBudgetMb(1024, 512L * MIB, totalMemBytes = 0L).toLong()
+        assertEquals(204L, expectedEffVramMb)
+        assertEquals(((expectedEffVramMb * 24L) / 256L) * MIB, profile.sharedRiggedGeometryPoolBytes)
+        assertTrue(profile.sharedRiggedGeometryPoolBytes < 48L * MIB)
+        assertTrue(profile.sharedRiggedGeometryPoolBytes <= profile.sharedGeometryPoolBytes)
     }
 
     @Test

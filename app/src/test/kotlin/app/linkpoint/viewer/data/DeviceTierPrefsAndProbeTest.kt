@@ -312,6 +312,14 @@ class DeviceTierPrefsAndProbeTest {
         val constrainedHost = ViewerHost(app, Prefs(freshSharedPreferences("tex_tier_constrained"), DeviceTierDefaults.CONSTRAINED))
         assertEquals(TextureMemoryTier.CONSTRAINED, constrainedHost.textureMemoryTier)
         assertEquals(TextureMemoryTier.fromDeviceTier(constrainedHost.deviceTier), constrainedHost.textureMemoryTier)
+        assertTrue(
+            "CONSTRAINED ViewerHost must clamp decoded cache <= 12 MiB even with large heap",
+            constrainedHost.textures.maxDecodedCacheBytes <= TextureMemoryTier.CONSTRAINED.maxDecodedCacheBytes,
+        )
+        assertTrue(
+            "CONSTRAINED ViewerHost must clamp mip cache <= 3 MiB even with large heap",
+            constrainedHost.textures.maxMipCacheBytes <= TextureMemoryTier.CONSTRAINED.maxMipCacheBytes,
+        )
 
         // Configure ActivityManager as a low-RAM device, then verify STANDARD and HIGH_END hosts still get STANDARD.
         shadowAm.setIsLowRamDevice(true)

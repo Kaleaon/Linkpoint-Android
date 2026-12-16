@@ -14,6 +14,7 @@ import app.linkpoint.viewer.audio.AndroidSoundBackend
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.Materials
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 
@@ -115,6 +116,7 @@ data class MemoryBudgetProfile(
         private const val GIB: Long = 1024L * 1024L * 1024L
 
         const val HIGH_END_HEAP_THRESHOLD_BYTES: Long = 512L * MIB
+        const val CONSTRAINED_MAX_DEVICE_RAM_BYTES: Long = 4L * GIB
         const val DEFAULT_VRAM_BUDGET_MB: Int = 256
         const val DEFAULT_COIL_MEMORY_CACHE_BYTES: Long = StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES
         const val CONSTRAINED_HEAP_TARGET_PERCENT: Long = 52L
@@ -150,12 +152,15 @@ data class MemoryBudgetProfile(
                 isLowRamDevice = isLowRamDevice,
             ).toLong()
 
-            if (safeHeapBytes >= HIGH_END_HEAP_THRESHOLD_BYTES) {
+            val isConstrainedPhysicalRam =
+                isLowRamDevice || (totalDeviceRamBytes in 1L..CONSTRAINED_MAX_DEVICE_RAM_BYTES)
+
+            if (safeHeapBytes >= HIGH_END_HEAP_THRESHOLD_BYTES && !isConstrainedPhysicalRam) {
                 val sharedTexBytes = (effVramMb / 2L).coerceIn(32L, 256L) * MIB
                 val sharedGeomBytes = (effVramMb / 3L).coerceIn(32L, 192L) * MIB
                 val sharedRiggedBytes = minOf(
                     sharedGeomBytes,
-                    ((clampedVramMb.toLong() * 24L) / 256L).coerceIn(6L, 48L) * MIB,
+                    ((effVramMb * 24L) / 256L).coerceIn(6L, 48L) * MIB,
                 )
                 return MemoryBudgetProfile(
                     maxHeapBytes = safeHeapBytes,
@@ -199,13 +204,26 @@ data class MemoryBudgetProfile(
                 )
             }
 
-            // Constrained JVM heap (< 512 MiB): allocate 52% of maxHeapBytes across all 15
-            // JVM-heap caches so cumulative ceilings stay comfortably <= 55% of maxMemory().
-            val targetHeapBytes = (safeHeapBytes * CONSTRAINED_HEAP_TARGET_PERCENT) / 100L
+            // Constrained JVM heap (< 512 MiB) or constrained physical RAM (<= 4 GiB / isLowRamDevice):
+            // derive an effective constrained heap ceiling from physical RAM so android:largeHeap="true"
+            // cannot inflate budgets on 2-4 GiB phones, then allocate 52% of effectiveHeapBytes across
+            // all 15 JVM-heap caches so cumulative ceilings stay comfortably <= 55% of the effective ceiling.
+            val effectiveHeapBytes = if (isConstrainedPhysicalRam) {
+                minOf(
+                    safeHeapBytes,
+                    constrainedPhysicalRamHeapCeilingBytes(
+                        totalDeviceRamBytes = totalDeviceRamBytes,
+                        isLowRamDevice = isLowRamDevice,
+                    ),
+                )
+            } else {
+                safeHeapBytes
+            }
+            val targetHeapBytes = (effectiveHeapBytes * CONSTRAINED_HEAP_TARGET_PERCENT) / 100L
             fun heapShare(weightPercent: Long, legacyDefault: Long): Long = minOf((targetHeapBytes * weightPercent) / 100L, legacyDefault)
                 .coerceAtLeast(MIN_SUBSYSTEM_CACHE_BYTES)
 
-            val heapRatio = (safeHeapBytes.toDouble() / HIGH_END_HEAP_THRESHOLD_BYTES.toDouble()).coerceIn(0.25, 1.0)
+            val heapRatio = (effectiveHeapBytes.toDouble() / HIGH_END_HEAP_THRESHOLD_BYTES.toDouble()).coerceIn(0.25, 1.0)
             val deviceRamRatio = if (totalDeviceRamBytes > 0L) {
                 (totalDeviceRamBytes.toDouble() / (4.0 * GIB)).coerceIn(0.25, 1.0)
             } else {
@@ -238,7 +256,7 @@ data class MemoryBudgetProfile(
             val coilMem = heapShare(7L, DEFAULT_COIL_MEMORY_CACHE_BYTES)
 
             val vramScale = (clampedVramMb.toDouble() / DEFAULT_VRAM_BUDGET_MB.toDouble()).coerceIn(0.25, 1.0)
-            val minSharedFloorBytes = if (safeHeapBytes < 256L * MIB) 8L * MIB else 16L * MIB
+            val minSharedFloorBytes = if (effectiveHeapBytes < 256L * MIB) 8L * MIB else 16L * MIB
             val maxSharedTex = heapShare(19L, SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES)
             val maxSharedGeom = heapShare(15L, SharedRenderResourcePool.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
             val sharedTexBytes = minOf(
@@ -353,6 +371,19 @@ data class MemoryBudgetProfile(
                 maxLitMaskedMaterials = maxLitMaskedMaterials,
                 maxLitBlendMaterials = maxLitBlendMaterials,
             )
+        }
+
+        internal fun constrainedPhysicalRamHeapCeilingBytes(
+            totalDeviceRamBytes: Long,
+            isLowRamDevice: Boolean,
+        ): Long {
+            if (isLowRamDevice) return 128L * MIB
+            val ramMb = (totalDeviceRamBytes / MIB).coerceAtLeast(0L)
+            return when {
+                ramMb <= RenderMemoryBudget.RAM_CLASS_2GB_MAX_MB -> 128L * MIB
+                ramMb <= RenderMemoryBudget.RAM_CLASS_3GB_MAX_MB -> 192L * MIB
+                else -> 256L * MIB
+            }
         }
 
         private fun queryDeviceMemory(context: Context): Pair<Long, Boolean> = runCatching {

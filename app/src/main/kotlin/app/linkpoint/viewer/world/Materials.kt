@@ -1441,10 +1441,17 @@ class Materials(
         maxLitMasked: Int,
         maxLitBlend: Int,
     ) {
-        instances.resize(maxUnlit)
-        litInstances.resize(maxLit)
-        litMaskedInstances.resize(maxLitMasked)
-        litBlendInstances.resize(maxLitBlend)
+        val clamped = clampCacheCaps(
+            deviceTier = deviceTier,
+            maxUnlit = maxUnlit,
+            maxLit = maxLit,
+            maxLitMasked = maxLitMasked,
+            maxLitBlend = maxLitBlend,
+        )
+        instances.resize(clamped.maxUnlit)
+        litInstances.resize(clamped.maxLit)
+        litMaskedInstances.resize(clamped.maxLitMasked)
+        litBlendInstances.resize(clamped.maxLitBlend)
     }
 
     /**
@@ -2507,6 +2514,22 @@ class Materials(
                 maxLit = policy.maxLitMaterialInstances,
                 maxLitMasked = policy.maxLitMaskedMaterialInstances,
                 maxLitBlend = policy.maxLitBlendMaterialInstances,
+            )
+        }
+
+        fun clampCacheCaps(
+            deviceTier: DeviceTier,
+            maxUnlit: Int,
+            maxLit: Int,
+            maxLitMasked: Int,
+            maxLitBlend: Int,
+        ): MaterialCacheCaps {
+            val tierCaps = cacheCapsFor(deviceTier)
+            return MaterialCacheCaps(
+                maxUnlit = minOf(maxUnlit, tierCaps.maxUnlit),
+                maxLit = minOf(maxLit, tierCaps.maxLit),
+                maxLitMasked = minOf(maxLitMasked, tierCaps.maxLitMasked),
+                maxLitBlend = minOf(maxLitBlend, tierCaps.maxLitBlend),
             )
         }
 
