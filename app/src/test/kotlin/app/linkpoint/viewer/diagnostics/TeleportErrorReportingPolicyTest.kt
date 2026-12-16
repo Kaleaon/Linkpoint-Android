@@ -39,6 +39,19 @@ class TeleportErrorReportingPolicyTest {
     fun expectedTeleportInvalidTportAndCanonicalRejectionsAreNotAutoReported() {
         for (token in listOf(
             "invalid_tport",
+            "noaccess_tport",
+            "no_access_tport",
+            "estate_banned",
+            "parcel_banned",
+            "parcel_full",
+            "region_restarting",
+            "region_shutting_down",
+            "cannot_teleport_while_sitting",
+            "cant_tport_initiate",
+            "busy_tport",
+            "toofast_tport",
+            "no_payment_info",
+            "adult_only",
             "no_response",
             "couldnt_start_teleport",
             "too_many_requests",
@@ -90,6 +103,11 @@ class TeleportErrorReportingPolicyTest {
             teleportFailureReasonResId(TeleportMessages.CODE_LANDMARK_NOT_FOUND),
         )
         assertEquals(R.string.teleport_error_region_full, teleportFailureReasonResId(TeleportMessages.CODE_REGION_FULL))
+        assertEquals(R.string.teleport_error_parcel_full, teleportFailureReasonResId(TeleportMessages.CODE_PARCEL_FULL))
+        assertEquals(
+            R.string.teleport_error_region_restarting,
+            teleportFailureReasonResId(TeleportMessages.CODE_REGION_RESTARTING),
+        )
         assertEquals(
             R.string.teleport_error_access_denied,
             teleportFailureReasonResId(TeleportMessages.CODE_ACCESS_DENIED),
@@ -122,6 +140,10 @@ class TeleportErrorReportingPolicyTest {
         assertEquals(
             R.string.teleport_error_no_home,
             teleportFailureReasonResId(TeleportMessages.CODE_NO_HOME),
+        )
+        assertEquals(
+            R.string.teleport_error_sitting,
+            teleportFailureReasonResId(TeleportMessages.CODE_CANNOT_TELEPORT_SITTING),
         )
         assertNull(teleportFailureReasonResId(null))
         assertNull(teleportFailureReasonResId("unknown_code"))

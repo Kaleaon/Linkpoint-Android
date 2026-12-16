@@ -243,10 +243,11 @@ class DevicePowerDisplayMonitor(
         }
 
         val osPowerSave = runCatching { powerManager?.isPowerSaveMode == true }.getOrDefault(false)
-        val osThermalThrottling = runCatching {
-            (powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE) >=
-                PowerManager.THERMAL_STATUS_MODERATE
-        }.getOrDefault(false)
+        val currentThermalStatus = runCatching {
+            powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE
+        }.getOrDefault(PowerManager.THERMAL_STATUS_NONE)
+        val osThermalThrottling = currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+        val isSevereThermal = currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
         val thermalHeadroom = thermalHeadroomPoller.poll()
         val thermalThrottling = osThermalThrottling ||
             (thermalHeadroom != null && thermalHeadroom >= DevicePowerState.THERMAL_HEADROOM_CRITICAL_THRESHOLD)
@@ -261,6 +262,7 @@ class DevicePowerDisplayMonitor(
                 batteryPercent = batteryPct,
                 osPowerSaveMode = osPowerSave,
                 thermalThrottling = thermalThrottling,
+                isSevereThermal = isSevereThermal,
                 appBatterySaver = appBatterySaver,
                 inPictureInPicture = pictureInPictureFlag,
                 thermalHeadroom = thermalHeadroom,

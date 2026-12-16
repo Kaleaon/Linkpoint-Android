@@ -1,5 +1,20 @@
 package app.linkpoint.core.inventory
 
+import java.util.UUID
+
+/**
+ * Structured metadata for a single `inv_item` record inside a Second Life / OpenSim
+ * notecard's `LLEmbeddedItems` block.
+ */
+data class NotecardEmbeddedItem(
+    val extCharIndex: Int,
+    val itemId: UUID,
+    val name: String,
+    val description: String = "",
+    val assetType: Int = -1,
+    val invType: Int = -1,
+)
+
 /**
  * Parsed representation of a Second Life / OpenSim notecard asset (`AT_NOTECARD = 7`),
  * preserving the raw `LLEmbeddedItems` block verbatim so text edits never drop embedded inventory items.
@@ -8,12 +23,14 @@ data class ParsedNotecard(
     val bodyText: String,
     val embeddedItemsBlock: ByteArray? = null,
     val embeddedItemCount: Int = 0,
+    val embeddedItems: List<NotecardEmbeddedItem> = emptyList(),
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is ParsedNotecard) return false
         if (bodyText != other.bodyText) return false
         if (embeddedItemCount != other.embeddedItemCount) return false
+        if (embeddedItems != other.embeddedItems) return false
         if (embeddedItemsBlock != null) {
             if (other.embeddedItemsBlock == null) return false
             if (!embeddedItemsBlock.contentEquals(other.embeddedItemsBlock)) return false
@@ -27,6 +44,7 @@ data class ParsedNotecard(
         var result = bodyText.hashCode()
         result = 31 * result + (embeddedItemsBlock?.contentHashCode() ?: 0)
         result = 31 * result + embeddedItemCount
+        result = 31 * result + embeddedItems.hashCode()
         return result
     }
 }
@@ -56,6 +74,63 @@ object NotecardParser {
     private val TEXT_LENGTH_MARKER = "Text length ".toByteArray(Charsets.US_ASCII)
     private val NAME_FIELD = "name".toByteArray(Charsets.US_ASCII)
     private val DESC_FIELD = "desc".toByteArray(Charsets.US_ASCII)
+
+    private const val EMBEDDED_ITEM_CODEPOINT_BASE = 0x100000
+
+    private val ASSET_TYPE_MAP = mapOf(
+        "texture" to 0,
+        "sound" to 1,
+        "callcard" to 2,
+        "landmark" to 3,
+        "lndmrk" to 3,
+        "script" to 4,
+        "clothing" to 5,
+        "object" to 6,
+        "notecard" to 7,
+        "category" to 8,
+        "lsltext" to 10,
+        "lslbyte" to 11,
+        "txtr_tga" to 12,
+        "bodypart" to 13,
+        "snd_wav" to 17,
+        "img_tga" to 18,
+        "jpeg" to 19,
+        "animatn" to 20,
+        "animation" to 20,
+        "gesture" to 21,
+        "simstate" to 22,
+        "link" to 24,
+        "link_f" to 25,
+        "mesh" to 49,
+        "settings" to 56,
+        "material" to 57,
+    )
+
+    private val INV_TYPE_MAP = mapOf(
+        "texture" to 0,
+        "sound" to 1,
+        "callcard" to 2,
+        "landmark" to 3,
+        "lndmrk" to 3,
+        "object" to 6,
+        "notecard" to 7,
+        "category" to 8,
+        "root" to 9,
+        "lsl" to 10,
+        "script" to 10,
+        "snapshot" to 15,
+        "attach" to 17,
+        "attachment" to 17,
+        "wearable" to 18,
+        "clothing" to 18,
+        "bodypart" to 18,
+        "animatn" to 19,
+        "animation" to 19,
+        "gesture" to 20,
+        "mesh" to 22,
+        "settings" to 25,
+        "material" to 26,
+    )
 
     fun parse(assetBytes: ByteArray): ParsedNotecard {
         if (assetBytes.isEmpty()) return ParsedNotecard(bodyText = "")
@@ -111,10 +186,21 @@ object NotecardParser {
                         } else {
                             null
                         }
+                        val parsedEmbeddedItems = if (embeddedBlock != null) {
+                            parseEmbeddedItems(embeddedBlock)
+                        } else {
+                            emptyList()
+                        }
+                        val effectiveEmbeddedCount = if (embeddedBlock != null) {
+                            maxOf(embeddedCount, parsedEmbeddedItems.size)
+                        } else {
+                            0
+                        }
                         return ParsedNotecard(
                             bodyText = decodeCleanUtf8(assetBytes, bodyStart, safeLen),
                             embeddedItemsBlock = embeddedBlock,
-                            embeddedItemCount = if (embeddedBlock != null) embeddedCount else 0,
+                            embeddedItemCount = effectiveEmbeddedCount,
+                            embeddedItems = parsedEmbeddedItems,
                         )
                     }
                 } else if (
@@ -216,6 +302,188 @@ object NotecardParser {
         val textLengthLine = "Text length ${utf8Body.size}\n".toByteArray(Charsets.US_ASCII)
         val trailer = "\n}\n".toByteArray(Charsets.US_ASCII)
         return prefix + embedded + textLengthLine + utf8Body + trailer
+    }
+
+    /**
+     * Replaces Second Life private-use embedded item marker characters (`U+100000` and above,
+     * where `extCharIndex = codePoint - 0x100000`) in [bodyText] with readable item labels
+     * such as `[Item Name]`.
+     */
+    fun formatBodyForDisplay(
+        bodyText: String,
+        embeddedItems: List<NotecardEmbeddedItem>,
+        fallbackLabel: String = "Attachment",
+    ): String {
+        if (bodyText.isEmpty()) return bodyText
+        var hasMarker = false
+        var scan = 0
+        while (scan < bodyText.length) {
+            val cp = bodyText.codePointAt(scan)
+            if (cp >= EMBEDDED_ITEM_CODEPOINT_BASE) {
+                hasMarker = true
+                break
+            }
+            scan += Character.charCount(cp)
+        }
+        if (!hasMarker) return bodyText
+
+        val itemsByIndex = HashMap<Int, NotecardEmbeddedItem>(embeddedItems.size)
+        for (item in embeddedItems) {
+            itemsByIndex.putIfAbsent(item.extCharIndex, item)
+        }
+        val sb = StringBuilder(bodyText.length)
+        var i = 0
+        while (i < bodyText.length) {
+            val cp = bodyText.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            if (cp >= EMBEDDED_ITEM_CODEPOINT_BASE) {
+                val extIndex = cp - EMBEDDED_ITEM_CODEPOINT_BASE
+                val label = itemsByIndex[extIndex]?.name?.takeIf { it.isNotBlank() } ?: fallbackLabel
+                sb.append('[').append(label).append(']')
+            } else {
+                sb.append(bodyText, i, i + charCount)
+            }
+            i += charCount
+        }
+        return sb.toString()
+    }
+
+    /**
+     * Parses structured [NotecardEmbeddedItem] entries from a raw `LLEmbeddedItems` block.
+     * Brace depth is tracked inside each `inv_item` record so nested `permissions` and
+     * `sale_info` sub-blocks cannot overwrite top-level item fields.
+     */
+    internal fun parseEmbeddedItems(embeddedItemsBlock: ByteArray): List<NotecardEmbeddedItem> {
+        if (embeddedItemsBlock.isEmpty()) return emptyList()
+        val text = String(embeddedItemsBlock, Charsets.UTF_8).replace("\r\n", "\n")
+        val items = ArrayList<NotecardEmbeddedItem>()
+
+        var blockDepth = 0
+        var inInvItem = false
+        var invItemDepth = 0
+        var pendingExtCharIndex = -1
+        var fallbackExtCharIndex = 0
+
+        var itemId: UUID? = null
+        var name = ""
+        var description = ""
+        var assetType = -1
+        var invType = -1
+
+        fun resetItemFields() {
+            itemId = null
+            name = ""
+            description = ""
+            assetType = -1
+            invType = -1
+        }
+
+        fun flushItem() {
+            val resolvedId = itemId
+            if (resolvedId != null) {
+                val extIndex = if (pendingExtCharIndex >= 0) pendingExtCharIndex else fallbackExtCharIndex
+                items += NotecardEmbeddedItem(
+                    extCharIndex = extIndex,
+                    itemId = resolvedId,
+                    name = name.ifBlank { "Unnamed Item" },
+                    description = description,
+                    assetType = assetType,
+                    invType = invType,
+                )
+                fallbackExtCharIndex = maxOf(fallbackExtCharIndex + 1, extIndex + 1)
+            }
+            resetItemFields()
+            pendingExtCharIndex = -1
+        }
+
+        for (rawLine in text.lineSequence()) {
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty()) continue
+
+            if (!inInvItem) {
+                if (blockDepth == 2 && trimmed.startsWith("ext char index ")) {
+                    pendingExtCharIndex = trimmed.removePrefix("ext char index ").trim().toIntOrNull() ?: -1
+                } else if (blockDepth == 2 && trimmed.startsWith("inv_item")) {
+                    resetItemFields()
+                    inInvItem = true
+                    invItemDepth = 0
+                    for (ch in trimmed) {
+                        if (ch == '{') {
+                            blockDepth++
+                            invItemDepth++
+                        } else if (ch == '}') {
+                            if (blockDepth > 0) blockDepth--
+                            if (invItemDepth > 0) invItemDepth--
+                        }
+                    }
+                    continue
+                }
+
+                for (ch in trimmed) {
+                    if (ch == '{') {
+                        blockDepth++
+                    } else if (ch == '}') {
+                        if (blockDepth > 0) blockDepth--
+                        if (blockDepth < 2) {
+                            pendingExtCharIndex = -1
+                        }
+                    }
+                }
+            } else {
+                if (trimmed == "{") {
+                    blockDepth++
+                    invItemDepth++
+                    continue
+                }
+                if (trimmed == "}") {
+                    if (blockDepth > 0) blockDepth--
+                    if (invItemDepth > 0) invItemDepth--
+                    if (invItemDepth == 0) {
+                        flushItem()
+                        inInvItem = false
+                    }
+                    continue
+                }
+
+                if (invItemDepth == 1) {
+                    val sep = trimmed.indexOfFirst { it == ' ' || it == '\t' }
+                    if (sep > 0) {
+                        val key = trimmed.substring(0, sep).trim()
+                        val value = trimmed.substring(sep + 1).trim()
+                        when (key) {
+                            "item_id" -> itemId = runCatching { UUID.fromString(value) }.getOrNull()
+                            "name" -> name = value.removeSuffix("|")
+                            "desc" -> description = value.removeSuffix("|")
+                            "type" -> assetType = value.toIntOrNull() ?: (ASSET_TYPE_MAP[value.lowercase()] ?: -1)
+                            "inv_type" -> invType = value.toIntOrNull() ?: (INV_TYPE_MAP[value.lowercase()] ?: -1)
+                        }
+                    }
+                }
+
+                // Only count structural braces on non-text lines (ignore braces inside name/desc values).
+                val isTextValueLine = invItemDepth == 1 && (trimmed.startsWith("name") || trimmed.startsWith("desc"))
+                if (!isTextValueLine) {
+                    for (ch in trimmed) {
+                        if (ch == '{') {
+                            blockDepth++
+                            invItemDepth++
+                        } else if (ch == '}') {
+                            if (blockDepth > 0) blockDepth--
+                            if (invItemDepth > 0) invItemDepth--
+                            if (invItemDepth == 0) {
+                                flushItem()
+                                inInvItem = false
+                                break
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (inInvItem) {
+            flushItem()
+        }
+        return items
     }
 
     private fun decodeCleanUtf8(bytes: ByteArray, offset: Int, length: Int): String {
