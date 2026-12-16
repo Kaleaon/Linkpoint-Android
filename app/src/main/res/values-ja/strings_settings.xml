@@ -112,6 +112,8 @@
     <string name="settings_abandon_land_message">\"%1$s\" (%2$s m²) を完全に放棄しますか？所有権は直ちに Governor Linden またはエステート所有者へ返還されます。この操作は元に戻せません。</string>
     <string name="settings_abandon_land_sent">\"%1$s\" の放棄リクエストを送信しました。</string>
     <string name="settings_abandon_land_title">土地を放棄しますか？</string>
+    <string name="settings_advanced_rlva_panel_title">詳細設定とRLVa</string>
+    <string name="settings_appearance_panel_title">テーマとレイアウトスタジオ</string>
     <string name="settings_appearance_picker_active">アクティブ: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">構造ジオメトリ、フラミング、タイポグラフィ、ナビゲーションクローム — %1$sカラープリセットと独立してペアリングします。</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s・下段のプリセットグループをタップして展開</string>
@@ -126,6 +128,7 @@
     <string name="settings_background_keep_wifi_on_summary_off">オフ — バッテリーを節約するためにアイドル時に Android 睡眠 Wi-Fi を許可します</string>
     <string name="settings_background_keep_wifi_on_summary_on">アクティブ — バックグラウンドドロップを減らすためにログインしながら、低レイテンシのWi-Fiロックを保持</string>
     <string name="settings_background_keep_wifi_on_title">接続中にWi-Fi Awakeをキープ</string>
+    <string name="settings_brand_header_title">Linkpoint設定</string>
     <string name="settings_cache_cached_grids_active_badge">使用中</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">%1$s（%2$s）のディスク上のキャッシュファイルを削除します。使用中のグリッドや他のグリッドのキャッシュは保持されます。</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -205,6 +208,7 @@
     <string name="settings_controller_mapping_dia_sl_default_current">SL デフォルト: %1$s · 電流: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">アンバインド</string>
     <string name="settings_controls_clear_pad_undo">すべてのゲームパッドの結合をクリア</string>
+    <string name="settings_controls_panel_title">操作と入力</string>
     <string name="settings_controls_reset_defaults_undo">キーボードとゲームパッドのバインディングをデフォルトにリセット</string>
     <string name="settings_controls_settings_bind_esc">ビンドエスク</string>
     <string name="settings_controls_settings_bind_tab">ビンタブ</string>
@@ -233,6 +237,7 @@
     <string name="settings_developer_settings_open_full_bug_reports_filamat">フルバグレポートと.filamat診断を開く</string>
     <string name="settings_developer_settings_tip_while_in_the_3d">ヒント: 3D Worldビューでは、パフォーマンスモニターのオーバーレイをヘッダーから直接クローズしたり、いつでも再エンザブルすることができます。</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s・描画: %2$sm/%3$s objs・VRAMキャップ: %4$sMB</string>
+    <string name="settings_diagnostics_panel_title">開発者設定・診断・バグ報告</string>
     <string name="settings_estate_tools_abandon_land">土地を放棄</string>
     <string name="settings_estate_tools_broadcast">ブロードキャスト</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">放送局の通知メッセージ</string>
@@ -263,6 +268,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">バッテリーセーバーがアクティブにしている間、TAAとMSAAがパユース</string>
     <string name="settings_graphics_aa_summary_gles">アンチエイリアシングモードはFilament PBRエンジンを必要とします</string>
     <string name="settings_graphics_aa_title">アンチエイリアシング</string>
+    <string name="settings_graphics_panel_title">グラフィックと品質</string>
     <string name="settings_graphics_settings_detected_tier">検出されたデバイス層: %1$s · 推奨: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. ライブターゲット: %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">プリセット名(例:クラブ、写真)</string>
@@ -318,6 +324,7 @@
     <string name="settings_large_type_summary_off">標準の文字サイズ — オンにするとすべてのレイアウトパックで本文18sp・小さいラベル14spになります</string>
     <string name="settings_large_type_summary_on">有効 — すべてのレイアウトパックで本文を18sp、小さいラベルを14spに拡大します</string>
     <string name="settings_large_type_title">大きい文字</string>
+    <string name="settings_local_region_panel_title">ローカルリージョン</string>
     <string name="settings_lovense_active_objects_header">アクティブスクリプトオブジェクト(%1$d)</string>
     <string name="settings_lovense_consent_allow_session">セッションの許可</string>
     <string name="settings_lovense_consent_deny">デンディ</string>
@@ -547,6 +554,10 @@
     <string name="settings_outfits_revert_shape_undo">ボディシェイプを編集前の状態に戻しました</string>
     <string name="settings_outfits_shape_discard_body">未保存のボディシェイプ編集はまだグリッドに同期されていません。今閉じるとプレビューが元に戻り、変更は破棄されます。</string>
     <string name="settings_outfits_shape_discard_title">未保存のシェイプ変更を破棄しますか？</string>
+    <string name="settings_panel_collapse_cd">%1$sを折りたたむ</string>
+    <string name="settings_panel_expand_cd">%1$sを展開</string>
+    <string name="settings_panel_state_collapsed">折りたたみ済み</string>
+    <string name="settings_panel_state_expanded">展開済み</string>
     <string name="settings_parcel_admin_add_allowed">許可される追加</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">アドバンスト:UUIDを入力してください</string>
     <string name="settings_parcel_admin_allowed">許可される(%1$s)</string>
@@ -623,6 +634,11 @@
     <string name="settings_rlva_trusted_owner_invalid">有効なnon-zero UUID (例:a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6)を入力してください。</string>
     <string name="settings_rlva_trusted_owner_uuid_label">信頼の所有者 UUID</string>
     <string name="settings_rlva_trusted_owners_header">信頼できる所有者UUID(%1$d)</string>
+    <string name="settings_search_clear_cd">検索をクリア</string>
+    <string name="settings_search_empty_message">「%1$s」に一致する設定パネルはありません。</string>
+    <string name="settings_search_empty_title">一致する設定がありません</string>
+    <string name="settings_search_placeholder">設定を検索（例: レーティング、通知、RLVa）</string>
+    <string name="settings_search_reset_action">検索をリセット</string>
     <string name="settings_security_biometric_account_summary_off">オフ — 保存済みアカウントは生体認証なしで自動入力・切替されます</string>
     <string name="settings_security_biometric_account_summary_on">有効 — 保存済みアカウントの自動入力やサインイン前に指紋・顔認証・端末認証が必要です</string>
     <string name="settings_security_biometric_account_title">保存済みアカウントの生体認証ロック解除</string>

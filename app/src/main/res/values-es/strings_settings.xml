@@ -120,6 +120,8 @@
     <string name="settings_abandon_land_message">¿Abandonar permanentemente \"%1$s\" (%2$s m²)? La propiedad volverá de inmediato a Governor Linden o al propietario de la finca. Esta acción no se puede deshacer.</string>
     <string name="settings_abandon_land_sent">Solicitud enviada para abandonar \"%1$s\".</string>
     <string name="settings_abandon_land_title">¿Abandonar terreno?</string>
+    <string name="settings_advanced_rlva_panel_title">Avanzado y RLVa</string>
+    <string name="settings_appearance_panel_title">Estudio de tema y diseño</string>
     <string name="settings_appearance_picker_active">Activo: %1$s</string>
     <string name="settings_appearance_picker_structural_geometry_framing_typography_a">Geometría estructural, encuadre, tipografía y cromo de navegación - se combina independientemente con cualquiera de los presets de color %1$s.</string>
     <string name="settings_appearance_picker_tap_any_preset_group_below">%1$s · Pulsa cualquier grupo preestablecido a continuación para ampliar</string>
@@ -134,6 +136,7 @@
     <string name="settings_background_keep_wifi_on_summary_off">Off — permite a Android dormir Wi-Fi cuando ocio para ahorrar batería</string>
     <string name="settings_background_keep_wifi_on_summary_on">Active — mantiene un bloqueo Wi-Fi de baja latencia mientras se ha iniciado sesión para reducir las gotas de fondo</string>
     <string name="settings_background_keep_wifi_on_title">Mantenga la conexión Wi-Fi mientras se conecta</string>
+    <string name="settings_brand_header_title">Ajustes de Linkpoint</string>
     <string name="settings_cache_cached_grids_active_badge">Activo</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">Esto elimina los archivos almacenados en caché en disco para %1$s (%2$s). Tu grid activo y los demás grids en caché permanecen intactos.</string>
     <plurals name="settings_cache_cached_grids_subtitle">
@@ -217,6 +220,7 @@
     <string name="settings_controller_mapping_dia_sl_default_current">Predeterminado del SL: %1$s · Corriente: %2$s</string>
     <string name="settings_controller_mapping_dia_unbind">Desasignar</string>
     <string name="settings_controls_clear_pad_undo">Borrar todos los acoplamientos del juego</string>
+    <string name="settings_controls_panel_title">Controles y entrada</string>
     <string name="settings_controls_reset_defaults_undo">Reiniciar el teclado y las uniones del teclado del juego a los predeterminados</string>
     <string name="settings_controls_settings_bind_esc">Asignar Esc</string>
     <string name="settings_controls_settings_bind_tab">Asignar Tab</string>
@@ -245,6 +249,7 @@
     <string name="settings_developer_settings_open_full_bug_reports_filamat">Informes completos de errores abiertos &amp;gt; Diagnósticos .filamat</string>
     <string name="settings_developer_settings_tip_while_in_the_3d">Consejo: Mientras que en la vista 3D World, puede cerrar la Superposición de Monitor de Rendimiento directamente desde su encabezado o re-enable en cualquier momento aquí.</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · Dibujo: %2$sm / %3$s objs · VRAM cap: %4$sMB</string>
+    <string name="settings_diagnostics_panel_title">Ajustes de desarrollador, diagnóstico e informes de errores</string>
     <string name="settings_estate_tools_abandon_land">Abandonar terreno</string>
     <string name="settings_estate_tools_broadcast">Radiodifusión</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">Aviso de la región de radiodifusión</string>
@@ -275,6 +280,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA y MSAA se detuvo mientras que el guardabosques está activo</string>
     <string name="settings_graphics_aa_summary_gles">Los modos anti-aliasing requieren el motor Filament PBR</string>
     <string name="settings_graphics_aa_title">Antialiasing</string>
+    <string name="settings_graphics_panel_title">Gráficos y calidad</string>
     <string name="settings_graphics_settings_detected_tier">Nivel del dispositivo detectado: %1$s · Recomendado: %2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. Objetivo en vivo: %2$s (%3$s).</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Nombre del teléfono (por ejemplo, Clubbing, Photo)</string>
@@ -330,6 +336,7 @@
     <string name="settings_large_type_summary_off">Escala de texto predeterminada — activa esta opción para usar texto de 18sp y etiquetas pequeñas de 14sp</string>
     <string name="settings_large_type_summary_on">Activado — amplía el texto principal a 18sp y las etiquetas pequeñas a 14sp en todos los paquetes de diseño</string>
     <string name="settings_large_type_title">Texto grande</string>
+    <string name="settings_local_region_panel_title">Tu región local</string>
     <string name="settings_lovense_active_objects_header">Objetos scripts activos (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Permiso de período de sesiones</string>
     <string name="settings_lovense_consent_deny">Negación</string>
@@ -573,6 +580,10 @@
     <string name="settings_outfits_revert_shape_undo">Se revirtió la forma corporal al estado previo a la edición</string>
     <string name="settings_outfits_shape_discard_body">Tus ediciones de forma corporal sin guardar aún no se sincronizaron con el grid. Si cierras ahora, se revertirá la vista previa y se descartarán.</string>
     <string name="settings_outfits_shape_discard_title">¿Descartar los cambios de forma sin guardar?</string>
+    <string name="settings_panel_collapse_cd">Contraer %1$s</string>
+    <string name="settings_panel_expand_cd">Expandir %1$s</string>
+    <string name="settings_panel_state_collapsed">Contraído</string>
+    <string name="settings_panel_state_expanded">Expandido</string>
     <string name="settings_parcel_admin_add_allowed">Añadir permitido</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Avanzado: introduzca UUID</string>
     <string name="settings_parcel_admin_allowed">(%1$s)</string>
@@ -649,6 +660,11 @@
     <string name="settings_rlva_trusted_owner_invalid">Introduzca un UUID válido (por ejemplo, a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
     <string name="settings_rlva_trusted_owner_uuid_label">Propietario de confianza UUID</string>
     <string name="settings_rlva_trusted_owners_header">Propiedad Fideicomiso UUIDs (%1$d)</string>
+    <string name="settings_search_clear_cd">Borrar búsqueda</string>
+    <string name="settings_search_empty_message">Ningún panel de ajustes coincide con «%1$s».</string>
+    <string name="settings_search_empty_title">No hay ajustes coincidentes</string>
+    <string name="settings_search_placeholder">Buscar ajustes (p. ej., Madurez, Notificaciones, RLVa)</string>
+    <string name="settings_search_reset_action">Restablecer búsqueda</string>
     <string name="settings_security_biometric_account_summary_off">Desactivado — las cuentas guardadas se autocompletan y cambian sin confirmación biométrica</string>
     <string name="settings_security_biometric_account_summary_on">Activo — se requiere huella, rostro o credencial del dispositivo antes de autocompletar o iniciar sesión en cuentas guardadas</string>
     <string name="settings_security_biometric_account_title">Desbloqueo biométrico de cuentas guardadas</string>
