@@ -748,15 +748,51 @@ class LegacyMaterialAndAlphaResolverTest {
         )
         assertEquals(ResolvedAlphaKind.BLEND, hudBlend.kind)
 
-        // Invisible sentinel texture always stays BLEND on HUDs (preserving click-catchers) even with PBR OPAQUE.
-        val hudInvisible = AlphaResolver.resolve(
+        // Explicit PBR OPAQUE takes precedence over legacy invisible sentinel textures on HUDs and in world.
+        val hudInvisibleOpaque = AlphaResolver.resolve(
             hud = true,
             isInvisibleTexture = true,
             faceAlpha = 1f,
             textureHasAlpha = false,
             pbrAlphaMode = AlphaMode.OPAQUE,
         )
-        assertEquals(ResolvedAlphaKind.BLEND, hudInvisible.kind)
+        assertEquals(ResolvedAlphaKind.OPAQUE, hudInvisibleOpaque.kind)
+        assertEquals(
+            ResolvedAlphaKind.OPAQUE,
+            AlphaResolver.resolve(
+                hud = false,
+                isInvisibleTexture = true,
+                faceAlpha = 0f,
+                textureHasAlpha = true,
+                textureFullyTransparent = true,
+                pbrAlphaMode = AlphaMode.OPAQUE,
+            ).kind,
+        )
+
+        // Invisible sentinel textures stay BLEND on HUDs (preserving click-catchers) and HIDDEN in world
+        // for legacy non-PBR, PBR BLEND, and PBR MASK faces.
+        for (mode in listOf(null, AlphaMode.BLEND, AlphaMode.MASK)) {
+            assertEquals(
+                ResolvedAlphaKind.BLEND,
+                AlphaResolver.resolve(
+                    hud = true,
+                    isInvisibleTexture = true,
+                    faceAlpha = 1f,
+                    textureHasAlpha = false,
+                    pbrAlphaMode = mode,
+                ).kind,
+            )
+            assertEquals(
+                ResolvedAlphaKind.HIDDEN,
+                AlphaResolver.resolve(
+                    hud = false,
+                    isInvisibleTexture = true,
+                    faceAlpha = 1f,
+                    textureHasAlpha = false,
+                    pbrAlphaMode = mode,
+                ).kind,
+            )
+        }
 
         // Legacy non-PBR HUD behavior remains unchanged.
         assertEquals(

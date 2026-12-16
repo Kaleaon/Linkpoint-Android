@@ -56,10 +56,44 @@ class EditorDirtyGuardsTest {
         assertFalse(NotecardEditorLogic.hasUnsavedEdits(createMode, "  New Notecard  ", ""))
         assertTrue(NotecardEditorLogic.hasUnsavedEdits(createMode, "Custom Title", ""))
         assertTrue(NotecardEditorLogic.hasUnsavedEdits(createMode, "New Notecard", "Draft line"))
+        assertTrue(NotecardEditorLogic.hasUnsavedEdits(createMode, "New Notecard", "", attachmentsChanged = true))
 
-        // Edit mode: clean when body matches initialText, dirty otherwise.
+        // Edit mode: clean when body matches initialText and attachments are unchanged, dirty otherwise.
         assertFalse(NotecardEditorLogic.hasUnsavedEdits(editMode, "Test Item", "Hello world"))
         assertTrue(NotecardEditorLogic.hasUnsavedEdits(editMode, "Test Item", "Hello world!"))
+        assertTrue(NotecardEditorLogic.hasUnsavedEdits(editMode, "Test Item", "Hello world", attachmentsChanged = true))
+
+        // Save gate: adding or removing attachments enables Save in Edit mode.
+        assertFalse(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = false,
+                title = "Test Item",
+                body = "Hello world",
+                initialBody = "Hello world",
+                saving = false,
+                attachmentsChanged = false,
+            ),
+        )
+        assertTrue(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = false,
+                title = "Test Item",
+                body = "Hello world",
+                initialBody = "Hello world",
+                saving = false,
+                attachmentsChanged = true,
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.canSaveNotecard(
+                isCreate = false,
+                title = "Test Item",
+                body = "Hello world",
+                initialBody = "Hello world",
+                saving = true,
+                attachmentsChanged = true,
+            ),
+        )
 
         // Dismiss action: saving always blocks; dirty prompts; clean dismisses immediately.
         assertEquals(
@@ -298,12 +332,12 @@ class EditorDirtyGuardsTest {
         val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
         val hostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
 
-        // Requirement 1: NotecardEditorDialog dirty guard & embedded item preservation notice
+        // Requirement 1: NotecardEditorDialog dirty guard & interactive embedded attachments section
         assertTrue(notecardSrc.contains("NotecardEditorLogic.hasUnsavedEdits"))
         assertTrue(notecardSrc.contains("ConfirmDestructiveDialog("))
         assertTrue(notecardSrc.contains("\"notecard_discard_confirm\""))
-        assertTrue(notecardSrc.contains("embeddedItemsBlock = mode.embeddedItemsBlock"))
-        assertTrue(notecardSrc.contains("\"notecard_editor_embedded_items_notice\""))
+        assertTrue(notecardSrc.contains("NotecardParser.serializeEmbeddedItems"))
+        assertTrue(notecardSrc.contains("\"notecard_editor_attachments_section\""))
 
         // Requirement 2: InventoryPropertiesSheet dirty guard + swipe confirmValueChange
         assertTrue(dialogsSrc.contains("InventoryPropertiesEditorLogic.isDirty"))
