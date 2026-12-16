@@ -317,7 +317,11 @@
     <string name="social_info_read_notecard">Lea la nota</string>
     <string name="social_info_remove_folder_chip">Quitar</string>
     <string name="social_info_remove_folder_failed_fallback">No se pudieron quitar los elementos de \"%1$s\".</string>
-    <string name="social_info_remove_folder_success_fallback">Se quitaron %1$d elementos de \"%2$s\".</string>
+    <plurals name="social_info_remove_folder_success_fallback">
+        <item quantity="one">Se quitó %1$d elemento de \"%2$s\".</item>
+        <item quantity="many">Se quitaron %1$d elementos de \"%2$s\".</item>
+        <item quantity="other">Se quitaron %1$d elementos de \"%2$s\".</item>
+    </plurals>
     <string name="social_info_remove_from_current_outfit">Quitar del atuendo actual</string>
     <string name="social_info_remove_from_current_outfit_desc">Quita la ropa, los accesorios y los gestos puestos de esta carpeta</string>
     <string name="social_info_remove_from_layer">Quitar de %1$s</string>

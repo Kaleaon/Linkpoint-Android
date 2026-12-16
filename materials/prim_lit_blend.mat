@@ -52,6 +52,6 @@ fragment {
             waterFogAdd = srgbToLinear(materialParams.uWaterFogColor) * L * c.a;
         }
 //!include pbr_lit_normal_and_post.glsl
-        material.postLightingColor = vec4(postAdd + waterFogAdd, 0.0);
+        material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);
     }
 }

@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -58,6 +59,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -90,13 +92,13 @@ private val PRESET_GROUP_ORDER = listOf(
 )
 
 private enum class ThemeStudioTab(
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val icon: ImageVector,
     val tag: String,
 ) {
-    CUSTOMIZE("Customize", Icons.Filled.Tune, "appearance_tab_customize"),
-    PALETTES("Palettes", Icons.Filled.Palette, "appearance_tab_palettes"),
-    LAYOUTS("Layouts", Icons.Filled.GridView, "appearance_tab_layouts"),
+    CUSTOMIZE(R.string.theme_studio_tab_customize, Icons.Filled.Tune, "appearance_tab_customize"),
+    PALETTES(R.string.theme_studio_tab_palettes, Icons.Filled.Palette, "appearance_tab_palettes"),
+    LAYOUTS(R.string.theme_studio_tab_layouts, Icons.Filled.GridView, "appearance_tab_layouts"),
 }
 
 /**
@@ -140,6 +142,7 @@ fun AppearanceBottomSheet(
 
     var editingToken by remember { mutableStateOf<EditableThemeToken?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var validationErrors by remember { mutableStateOf<List<ThemeValidationError>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var pendingExportJson by remember { mutableStateOf<String?>(null) }
 
@@ -165,11 +168,16 @@ fun AppearanceBottomSheet(
                 writeOutcome.fold(
                     onSuccess = {
                         errorMessage = null
-                        statusMessage = "Exported theme JSON"
+                        validationErrors = emptyList()
+                        statusMessage = context.getString(R.string.theme_studio_status_exported)
                     },
                     onFailure = { err ->
                         statusMessage = null
-                        errorMessage = "Export failed: ${err.message ?: err::class.simpleName.orEmpty()}"
+                        validationErrors = emptyList()
+                        errorMessage = context.getString(
+                            R.string.theme_studio_error_export_failed,
+                            err.message ?: err::class.simpleName.orEmpty(),
+                        )
                     },
                 )
             }
@@ -190,15 +198,21 @@ fun AppearanceBottomSheet(
                         if (validation.valid && validation.theme != null) {
                             draftTheme = validation.theme
                             errorMessage = null
-                            statusMessage = "Imported \"${validation.theme.name}\""
+                            validationErrors = emptyList()
+                            statusMessage = context.getString(R.string.theme_studio_status_imported, validation.theme.name)
                         } else {
                             statusMessage = null
-                            errorMessage = validation.errors.joinToString("; ")
+                            errorMessage = null
+                            validationErrors = validation.errors
                         }
                     },
                     onFailure = { err ->
                         statusMessage = null
-                        errorMessage = "File import error: ${err.message ?: "Unable to read file."}"
+                        validationErrors = emptyList()
+                        errorMessage = context.getString(
+                            R.string.theme_studio_error_file_import,
+                            err.message ?: context.getString(R.string.theme_studio_error_unable_read_file),
+                        )
                     },
                 )
             }
@@ -206,11 +220,16 @@ fun AppearanceBottomSheet(
     }
 
     val subtitlePaletteName = savedCustomTheme?.name ?: activePalette.name
+    val sheetTitle = SettingsThemeStyle.formatTitle(stringResource(R.string.theme_studio_sheet_title), activeLayout)
+    val resolvedErrorMessage = errorMessage ?: validationErrors
+        .takeIf { it.isNotEmpty() }
+        ?.map { it.formatLocalized() }
+        ?.joinToString("; ")
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        paneTitleText = SettingsThemeStyle.formatTitle("Theme Studio", activeLayout),
+        paneTitleText = sheetTitle,
     ) {
         Column(
             modifier = Modifier
@@ -238,7 +257,7 @@ fun AppearanceBottomSheet(
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = SettingsThemeStyle.formatTitle("Theme Studio", activeLayout),
+                        text = sheetTitle,
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
@@ -258,7 +277,10 @@ fun AppearanceBottomSheet(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("appearance_sheet_close"),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close appearance sheet")
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
+                    )
                 }
             }
             Row(
@@ -284,6 +306,9 @@ fun AppearanceBottomSheet(
                                 role = Role.Tab,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
+                                    if (!selected) {
+                                        performUiAudio(UiInteractionSound.TAB_SWITCH)
+                                    }
                                     activeTab = tab
                                 },
                             )
@@ -303,7 +328,7 @@ fun AppearanceBottomSheet(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = tab.label,
+                                text = stringResource(tab.labelRes),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 color = tabColor,
@@ -338,9 +363,12 @@ fun AppearanceBottomSheet(
                                 draftTheme = draftTheme,
                                 fallbackColors = fallbackColors,
                                 contrastWarnings = contrastWarnings,
-                                errorMessage = errorMessage,
+                                errorMessage = resolvedErrorMessage,
                                 statusMessage = statusMessage,
-                                onDismissError = { errorMessage = null },
+                                onDismissError = {
+                                    errorMessage = null
+                                    validationErrors = emptyList()
+                                },
                                 onRenameTheme = { nextName ->
                                     val updated = draftTheme.copy(
                                         active = true,
@@ -366,7 +394,8 @@ fun AppearanceBottomSheet(
                             draftTheme = toSave
                             host.saveCustomTheme(toSave)
                             errorMessage = null
-                            statusMessage = "Saved to device"
+                            validationErrors = emptyList()
+                            statusMessage = context.getString(R.string.theme_studio_status_saved)
                         },
                         onShareLink = {
                             val link = CustomThemeCodec.encodeShareLink(
@@ -376,9 +405,15 @@ fun AppearanceBottomSheet(
                                 ),
                             )
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cm?.setPrimaryClip(ClipData.newPlainText("Linkpoint Theme", link))
+                            cm?.setPrimaryClip(
+                                ClipData.newPlainText(
+                                    context.getString(R.string.theme_studio_clipboard_label),
+                                    link,
+                                ),
+                            )
                             errorMessage = null
-                            statusMessage = "Share link copied"
+                            validationErrors = emptyList()
+                            statusMessage = context.getString(R.string.theme_studio_status_share_copied)
                         },
                         onExportJson = {
                             val toExport = draftTheme.copy(
@@ -390,13 +425,15 @@ fun AppearanceBottomSheet(
                         },
                         onImportJson = {
                             errorMessage = null
+                            validationErrors = emptyList()
                             importDocLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                         },
                         onReset = {
                             host.resetCustomTheme()
                             draftTheme = CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name)
                             errorMessage = null
-                            statusMessage = "Reset to ${activePalette.name}"
+                            validationErrors = emptyList()
+                            statusMessage = context.getString(R.string.theme_studio_status_reset, activePalette.name)
                         },
                     )
                 }
@@ -536,12 +573,12 @@ private fun writeThemeTextToUri(context: Context, uri: Uri, text: String): Resul
     context = context,
     uri = uri,
     content = text,
-    openErrorMessage = "Unable to open destination file.",
+    openErrorMessage = context.getString(R.string.theme_studio_error_unable_open_dest),
 )
 
 private fun readThemeTextFromUri(context: Context, uri: Uri, maxBytes: Int): Result<String> = runCatching {
     val input = context.contentResolver.openInputStream(uri)
-        ?: error("Unable to open selected file.")
+        ?: error(context.getString(R.string.theme_studio_error_unable_open_selected))
     input.use { stream ->
         val buffer = ByteArray(8192)
         val out = ByteArrayOutputStream()
@@ -1067,7 +1104,7 @@ private fun FeaturedDesignCombosStrip(
     val performHaptic = rememberHapticPerformer()
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ThemedSectionTitle("Featured Design Combos")
+        ThemedSectionTitle(stringResource(R.string.settings_appearance_featured_combos_title))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1137,12 +1174,13 @@ private fun AppearanceLayoutPackSection(
     glassPausedByPowerPolicy: Boolean = false,
 ) {
     val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
     val activeChrome = LayoutPacks.byKey(currentLayoutKey).navChrome
     val isPipBoy = activeChrome == NavChrome.PIP_BOY
     val supportsGlass = activeChrome.supportsGlassEffects()
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ThemedSectionTitle("Layout Pack (${LayoutPacks.ALL.size})")
+        ThemedSectionTitle(stringResource(R.string.settings_appearance_layout_pack_title, LayoutPacks.ALL.size))
         Text(
             text = stringResource(R.string.settings_appearance_picker_structural_geometry_framing_typography_a, Palettes.ALL.size),
             style = MaterialTheme.typography.labelSmall,
@@ -1162,8 +1200,8 @@ private fun AppearanceLayoutPackSection(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         ThemedSwitchRow(
-                            title = "CRT scanlines & phosphor vignette",
-                            summary = "Subtle retro CRT texture over Pip-Boy chrome",
+                            title = stringResource(R.string.settings_appearance_crt_title),
+                            summary = stringResource(R.string.settings_appearance_crt_summary),
                             checked = crtEffectsEnabled,
                             onCheckedChange = {
                                 performHaptic(HapticEffect.CHIP_TAP)
@@ -1175,7 +1213,7 @@ private fun AppearanceLayoutPackSection(
                         )
                         if (crtPausedByPowerPolicy) {
                             Text(
-                                text = "Paused while Battery Saver or thermal protection is active",
+                                text = stringResource(R.string.settings_appearance_effects_paused_note),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
@@ -1201,8 +1239,8 @@ private fun AppearanceLayoutPackSection(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         ThemedSwitchRow(
-                            title = "Refractive glass & specular blur",
-                            summary = "AGSL fluid refraction on Android 13+ with crisp specular glass fallback",
+                            title = stringResource(R.string.settings_appearance_glass_title),
+                            summary = stringResource(R.string.settings_appearance_glass_summary),
                             checked = glassEffectsEnabled,
                             onCheckedChange = {
                                 performHaptic(HapticEffect.CHIP_TAP)
@@ -1214,7 +1252,7 @@ private fun AppearanceLayoutPackSection(
                         )
                         if (glassPausedByPowerPolicy) {
                             Text(
-                                text = "Paused while Battery Saver or thermal protection is active",
+                                text = stringResource(R.string.settings_appearance_effects_paused_note),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
@@ -1248,11 +1286,15 @@ private fun AppearanceLayoutPackSection(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         for (pack in pair) {
+                            val isSelected = currentLayoutKey == pack.key
                             LayoutPackTile(
                                 pack = pack,
-                                selected = currentLayoutKey == pack.key,
+                                selected = isSelected,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
+                                    if (isSelected) {
+                                        performUiAudio(UiInteractionSound.SELECTION_TICK)
+                                    }
                                     onSelectLayout(pack.key)
                                 },
                                 modifier = Modifier.weight(1f),
@@ -1277,6 +1319,7 @@ private fun AppearanceColourPackSection(
     val lp = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
     val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
     val activePalette = Palettes.byKey(currentPaletteKey)
     val activeGroup = activePalette.family()
 
@@ -1297,7 +1340,7 @@ private fun AppearanceColourPackSection(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             ThemedSectionTitle(
-                title = "Colour Presets (${Palettes.ALL.size})",
+                title = stringResource(R.string.settings_appearance_colour_presets_title, Palettes.ALL.size),
                 modifier = Modifier.weight(1f),
             )
             ThemedButton(
@@ -1315,7 +1358,13 @@ private fun AppearanceColourPackSection(
                 variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(
-                    text = if (allVisibleExpanded) "Minimize all" else "Expand all",
+                    text = stringResource(
+                        if (allVisibleExpanded) {
+                            R.string.settings_appearance_minimize_all
+                        } else {
+                            R.string.settings_appearance_expand_all
+                        },
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
@@ -1427,11 +1476,13 @@ private fun AppearanceColourPackSection(
                                     onClickLabel = if (isExpanded) "Minimize ${group.label}" else "Expand ${group.label}",
                                 ) {
                                     performHaptic(HapticEffect.CHIP_TAP)
-                                    expandedGroupKeys = if (isExpanded) {
-                                        expandedGroupKeys - group.name
-                                    } else {
+                                    val nextExpanded = !isExpanded
+                                    expandedGroupKeys = if (nextExpanded) {
                                         expandedGroupKeys + group.name
+                                    } else {
+                                        expandedGroupKeys - group.name
                                     }
+                                    LinkpointUiAudio.performToggle(performUiAudio, nextExpanded)
                                 }
                                 .semantics {
                                     stateDescription = if (isExpanded) "Expanded" else "Minimized"
@@ -1828,7 +1879,13 @@ private fun PaletteRow(
             titleAccessory = {
                 Icon(
                     imageVector = if (palette.light) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                    contentDescription = if (palette.light) "Light palette" else "Dark palette",
+                    contentDescription = stringResource(
+                        if (palette.light) {
+                            R.string.settings_appearance_palette_light_cd
+                        } else {
+                            R.string.settings_appearance_palette_dark_cd
+                        },
+                    ),
                     modifier = Modifier.size(13.dp),
                     tint = if (selected) groupAccent else cs.onSurfaceVariant,
                 )

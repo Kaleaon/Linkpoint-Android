@@ -54,6 +54,6 @@ fragment {
         if (intensity <= 0.002) {
             discard;
         }
-        material.baseColor = vec4(materialParams.uRayColor * intensity, intensity);
+        material.baseColor = vec4(materialParams.uRayColor * getExposure() * intensity, intensity);
     }
 }
