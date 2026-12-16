@@ -115,6 +115,28 @@ class TerrainTest {
         assertFalse(h.isPatchDirty(0, 0))
     }
 
+    @Test fun heightmapSnapshotHeightsCopiesWithoutConsumingDirtyPatches() {
+        val h = Heightmap()
+        h.put(TerrainPatch(2, 4, FloatArray(256) { 33.25f }))
+        assertTrue(h.isPatchDirty(2, 4))
+
+        val snapshot = h.snapshotHeights()
+        assertEquals(Heightmap.SIZE * Heightmap.SIZE, snapshot.size)
+        val sampleIndex = (4 * 16) * Heightmap.SIZE + (2 * 16)
+        assertEquals(33.25f, snapshot[sampleIndex], 0f)
+
+        // Dirty flags must remain untouched for the 3D terrain mesh builder.
+        assertTrue(h.isPatchDirty(2, 4))
+
+        // Mutating the returned copy or subsequent puts must not alias each other.
+        snapshot[sampleIndex] = -999f
+        assertEquals(33.25f, h.at(2 * 16f, 4 * 16f)!!, 0f)
+        h.put(TerrainPatch(2, 4, FloatArray(256) { 48.5f }))
+        assertEquals(-999f, snapshot[sampleIndex], 0f)
+        assertEquals(48.5f, h.snapshotHeights()[sampleIndex], 0f)
+        assertTrue(h.isPatchDirty(2, 4))
+    }
+
     @Test fun compositionRisesWithHeight() {
         val low = FloatArray(256 * 256) { 5f }
         val high = FloatArray(256 * 256) { 60f }

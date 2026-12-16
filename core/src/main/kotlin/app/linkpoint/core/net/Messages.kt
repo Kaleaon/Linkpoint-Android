@@ -1851,6 +1851,7 @@ object Messages {
 
     const val TRANSFER_CHANNEL_ASSET = 2
     const val TRANSFER_SOURCE_ASSET = 2
+    const val TRANSFER_SOURCE_SIM_INV_ITEM = 3
     const val TRANSFER_STATUS_OK = 0
     const val TRANSFER_STATUS_DONE = 1
     const val TRANSFER_STATUS_SKIP = 2
@@ -1897,6 +1898,40 @@ object Messages {
         sourceType = TRANSFER_SOURCE_ASSET,
         priority = priority,
         params = WireWriter().uuid(assetId).s32(assetType).toByteArray(),
+    )
+
+    /**
+     * Convenience `TransferRequest` for fetching an inventory or task-inventory asset via the
+     * simulator (`LLTST_SIM_INV_ITEM = 3`).
+     *
+     * Encodes `LLTransferSourceParamsInvItem` (100 bytes):
+     * `AgentID (LLUUID) + SessionID (LLUUID) + OwnerID (LLUUID) + TaskID (LLUUID) +
+     * ItemID (LLUUID) + AssetID (LLUUID) + AssetType (S32)`.
+     */
+    fun transferSimInvItemRequest(
+        transferId: UUID,
+        agentId: UUID,
+        sessionId: UUID,
+        ownerId: UUID,
+        taskId: UUID,
+        itemId: UUID,
+        assetId: UUID = UUID(0L, 0L),
+        assetType: Int,
+        priority: Float = 100.0f,
+    ): Outgoing = transferRequest(
+        transferId = transferId,
+        channelType = TRANSFER_CHANNEL_ASSET,
+        sourceType = TRANSFER_SOURCE_SIM_INV_ITEM,
+        priority = priority,
+        params = WireWriter()
+            .uuid(agentId)
+            .uuid(sessionId)
+            .uuid(ownerId)
+            .uuid(taskId)
+            .uuid(itemId)
+            .uuid(assetId)
+            .s32(assetType)
+            .toByteArray(),
     )
 
     /**
@@ -2508,6 +2543,30 @@ object Messages {
         )
     }
 
+    /**
+     * Copy an embedded item from a notecard into an inventory folder (`CopyInventoryFromNotecard`, Low 265).
+     * For agent inventory notecards, [objectId] is [NULL_UUID]; for in-world object task notecards,
+     * [objectId] is the task/prim UUID.
+     */
+    fun copyInventoryFromNotecard(
+        agentId: UUID,
+        sessionId: UUID,
+        notecardItemId: UUID,
+        itemId: UUID,
+        folderId: UUID,
+        objectId: UUID = NULL_UUID,
+    ): Outgoing = Outgoing(
+        Msg.CopyInventoryFromNotecard,
+        agentData(agentId, sessionId)
+            .uuid(notecardItemId)
+            .uuid(objectId)
+            .u8(1)
+            .uuid(itemId)
+            .uuid(folderId)
+            .toByteArray(),
+        true,
+    )
+
     /** Copy an inventory item into [newFolderId] (`CopyInventoryItem`, Low 269). */
     fun copyInventoryItem(
         agentId: UUID,
@@ -2704,18 +2763,27 @@ object Messages {
         isTemporary: Boolean,
         isPhantom: Boolean,
         castShadows: Boolean,
-    ): Outgoing = Outgoing(
-        Msg.ObjectFlagUpdate,
-        agentData(agentId, sessionId)
+        extraPhysics: app.linkpoint.core.scene.ObjectPhysicsData? = null,
+    ): Outgoing {
+        val w = agentData(agentId, sessionId)
             .u32(localId)
             .bool(usePhysics)
             .bool(isTemporary)
             .bool(isPhantom)
             .bool(castShadows)
-            .u8(0) // ExtraPhysics block count
-            .toByteArray(),
-        true,
-    )
+        if (extraPhysics == null) {
+            w.u8(0) // ExtraPhysics block count
+        } else {
+            val clamped = extraPhysics.clamped()
+            w.u8(1)
+                .u8(clamped.physicsShapeType)
+                .f32(clamped.density)
+                .f32(clamped.friction)
+                .f32(clamped.restitution)
+                .f32(clamped.gravityMultiplier)
+        }
+        return Outgoing(Msg.ObjectFlagUpdate, w.toByteArray(), true)
+    }
 
     fun objectImage(
         agentId: UUID,

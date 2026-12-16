@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
@@ -30,10 +31,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.BluetoothAudio
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Headset
+import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.RecordVoiceOver
@@ -77,6 +81,7 @@ import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -105,6 +110,9 @@ import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.voice.VoiceAudioRoute
+import app.linkpoint.viewer.voice.VoiceAudioRouteKind
+import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -573,7 +581,14 @@ fun VoiceControlsSheet(
     val parcel by host.session.parcel.collectAsState()
     val region by host.session.region.collectAsState()
     val groups by host.session.groups.collectAsState()
+    val audioRouting by host.voiceAudioRoutingState.collectAsState()
+    val headTrackingStatus by host.headTrackingStatus.collectAsState()
+    val audioSettings by host.audioSettings.collectAsState()
     val cs = MaterialTheme.colorScheme
+
+    LaunchedEffect(host) {
+        host.refreshVoiceAudioRoutes()
+    }
 
     var moderatorSelfMutedNotice by remember { mutableStateOf<Boolean?>(null) }
 
@@ -927,6 +942,19 @@ fun VoiceControlsSheet(
                 }
             }
         }
+
+        // Audio Output Route Picker & Shared Head-Tracking Status Card
+        VoiceAudioOutputAndHeadTrackingSection(
+            routingState = audioRouting,
+            headTrackingStatus = headTrackingStatus,
+            headTrackedSpatialAudioEnabled = audioSettings.headTrackedSpatialAudio,
+            onSelectRoute = { deviceType ->
+                val _ = host.selectVoiceAudioRoute(deviceType)
+            },
+            onRecenterHeadTracking = { host.recenterHeadTracking() },
+        )
+
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
         // Push-to-Talk switch & Hold/Toggle mode selector
         Row(
@@ -1910,6 +1938,176 @@ fun ChatVoiceBar(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun VoiceAudioOutputAndHeadTrackingSection(
+    routingState: VoiceAudioRoutingState,
+    headTrackingStatus: HeadTrackingStatus,
+    headTrackedSpatialAudioEnabled: Boolean,
+    onSelectRoute: (Int) -> Unit,
+    onRecenterHeadTracking: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val routes = routingState.availableRoutes.ifEmpty {
+        listOf(
+            VoiceAudioRoute(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, VoiceAudioRouteKind.SPEAKER),
+            VoiceAudioRoute(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, VoiceAudioRouteKind.EARPIECE),
+        )
+    }
+    val activeDeviceType = routingState.activeRoute?.deviceType
+        ?: if (routingState.defaultHandheldSpeaker) {
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        } else {
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+        }
+    val isVoiceHeadTrackingActive = headTrackingStatus.supportedByOs &&
+        headTrackedSpatialAudioEnabled &&
+        routingState.isHeadsetActive &&
+        headTrackingStatus.active
+
+    val headTrackingStatusText = when {
+        !headTrackingStatus.supportedByOs ->
+            stringResource(R.string.social_voice_head_tracking_requires_android_13)
+
+        !headTrackedSpatialAudioEnabled ->
+            stringResource(R.string.social_voice_head_tracking_disabled)
+
+        !routingState.isHeadsetActive ->
+            stringResource(R.string.social_voice_head_tracking_paused_handheld)
+
+        headTrackingStatus.active ->
+            stringResource(R.string.social_voice_head_tracking_active)
+
+        else ->
+            stringResource(R.string.social_voice_head_tracking_no_sensor)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("voice_audio_output_section"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.social_voice_audio_output_title),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+            fontWeight = FontWeight.SemiBold,
+        )
+
+        ThemedFlowActionRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup()
+                .testTag("voice_audio_output_row"),
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp,
+        ) {
+            routes.forEach { route ->
+                val label = when (route.kind) {
+                    VoiceAudioRouteKind.SPEAKER ->
+                        stringResource(R.string.social_voice_route_speaker)
+
+                    VoiceAudioRouteKind.EARPIECE ->
+                        stringResource(R.string.social_voice_route_earpiece)
+
+                    VoiceAudioRouteKind.BLUETOOTH ->
+                        route.productName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.social_voice_route_bluetooth)
+
+                    VoiceAudioRouteKind.WIRED_HEADSET ->
+                        route.productName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.social_voice_route_wired_headset)
+
+                    VoiceAudioRouteKind.USB_HEADSET ->
+                        route.productName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.social_voice_route_usb_headset)
+                }
+                val icon = when (route.kind) {
+                    VoiceAudioRouteKind.SPEAKER -> Icons.AutoMirrored.Filled.VolumeUp
+
+                    VoiceAudioRouteKind.EARPIECE -> Icons.Filled.Call
+
+                    VoiceAudioRouteKind.BLUETOOTH -> Icons.Filled.BluetoothAudio
+
+                    VoiceAudioRouteKind.WIRED_HEADSET,
+                    VoiceAudioRouteKind.USB_HEADSET,
+                    -> Icons.Filled.Headset
+                }
+                ThemedHudChip(
+                    label = label,
+                    icon = icon,
+                    selected = route.deviceType == activeDeviceType,
+                    role = Role.RadioButton,
+                    onClick = { onSelectRoute(route.deviceType) },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("voice_audio_route_chip_${route.kind.name.lowercase()}"),
+                )
+            }
+        }
+
+        Surface(
+            shape = LocalLinkpointLook.current.cardShape,
+            color = cs.surfaceContainer,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("voice_head_tracking_card"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Hearing,
+                    contentDescription = null,
+                    tint = if (isVoiceHeadTrackingActive) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.social_voice_head_tracking_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = headTrackingStatusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isVoiceHeadTrackingActive) cs.primary else cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("voice_head_tracking_status"),
+                    )
+                }
+                ThemedButton(
+                    onClick = onRecenterHeadTracking,
+                    enabled = isVoiceHeadTrackingActive,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("voice_head_tracking_recenter_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.social_voice_head_tracking_recenter),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
