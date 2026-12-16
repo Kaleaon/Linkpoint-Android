@@ -494,6 +494,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("sensitive-paths.json: categories must be a non-empty object", result.stderr)
 
+    def test_fails_when_audit_open_prs_misses_sensitive_path_pattern(self) -> None:
+        fixture = self._create_repo_fixture()
+        audit_path = fixture / "tools/ci/audit_open_prs.py"
+        content = audit_path.read_text(encoding="utf-8")
+        target = "return any(path_matches_pattern(normalized, pattern) for pattern in patterns)"
+        replacement = "return False"
+        self.assertIn(target, content)
+        audit_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("audit_open_prs.py: does not protect sensitive-paths.json pattern", result.stderr)
+        self.assertIn("app/src/main/kotlin/app/linkpoint/viewer/world/", result.stderr)
+
+    def test_fails_when_audit_open_prs_default_merge_method_mismatches_ruleset(self) -> None:
+        fixture = self._create_repo_fixture()
+        audit_path = fixture / "tools/ci/audit_open_prs.py"
+        content = audit_path.read_text(encoding="utf-8")
+        target = 'DEFAULT_MERGE_METHOD = "SQUASH"'
+        replacement = 'DEFAULT_MERGE_METHOD = "MERGE"'
+        self.assertIn(target, content)
+        audit_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "audit_open_prs.py: DEFAULT_MERGE_METHOD must match main-protection.json merge_queue.merge_method ('SQUASH'), got 'MERGE'",
+            result.stderr,
+        )
+
     def test_fails_when_sensitive_path_gate_omits_preflight_need(self) -> None:
         fixture = self._create_repo_fixture()
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
@@ -1069,6 +1099,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                         f'{rel_path}: missing required local check "{check}"',
                         result.stderr,
                     )
+
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_native_texcomp_task(self) -> None:
+        cases = (
+            (
+                ".githooks/pre-commit",
+                '.githooks/pre-commit: missing required CI task ":app:testNativeTexcomp"',
+            ),
+            (
+                "AGENTS.md",
+                'AGENTS.md: missing required CI task ":app:testNativeTexcomp"',
+            ),
+            (
+                ".github/workflows/reusable-verify.yml",
+                'reusable-verify.yml: expected active CI task ":app:testNativeTexcomp" not found in workflow steps',
+            ),
+        )
+        for rel_path, expected_error in cases:
+            with self.subTest(file=rel_path):
+                fixture = self._create_repo_fixture()
+                target_path = fixture / rel_path
+                content = target_path.read_text(encoding="utf-8")
+                self.assertIn(":app:testNativeTexcomp", content)
+                target_path.write_text(
+                    content.replace(":app:testNativeTexcomp", "REMOVED_TASK"),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_error, result.stderr)
 
     def test_fails_when_pre_commit_uses_gnu_grep_p(self) -> None:
         for forbidden_line in (

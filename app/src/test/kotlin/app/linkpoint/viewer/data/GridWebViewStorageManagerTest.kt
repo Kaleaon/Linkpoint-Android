@@ -252,4 +252,32 @@ class GridWebViewStorageManagerTest {
         assertTrue("Active grid must survive low-disk reclamation", "grid_osgrid" in backend.profiles)
         assertTrue(manager.cachedStorageBytes() < 48L * 1024L * 1024L)
     }
+
+    @Test
+    fun clearGridStorageInFallbackModeSkipsInactiveGridAndClearsActiveGrid() {
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = false)
+        val manager = GridWebViewStorageManager(
+            initialGridKey = Grid.AGNI.key,
+            backend = backend,
+            mainThreadExecutor = { it.run() },
+        )
+
+        // Inactive grid must not wipe the active grid's shared default WebView storage.
+        manager.clearGridStorage(Grid.OSGRID.key)
+        assertEquals(0, backend.defaultProfileClearCount)
+
+        // Active grid clears default WebView storage.
+        manager.clearGridStorage(Grid.AGNI.key)
+        assertEquals(1, backend.defaultProfileClearCount)
+
+        // After switching to local, inactive agni is skipped while legacy alias "mock" (sanitized to "local") clears.
+        manager.onGridSwitched(Grid.LOCAL.key)
+        assertEquals(2, backend.defaultProfileClearCount)
+
+        manager.clearGridStorage(Grid.AGNI.key)
+        assertEquals(2, backend.defaultProfileClearCount)
+
+        manager.clearGridStorage("mock")
+        assertEquals(3, backend.defaultProfileClearCount)
+    }
 }

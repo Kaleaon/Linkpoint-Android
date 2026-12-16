@@ -206,7 +206,9 @@ class DiskByteCache(
     @Volatile internal var pendingReader: ((key: String) -> ByteArray?)? = null
 
     /** Optional async write-behind hook; returns true when the write was accepted for background persistence. */
-    @Volatile internal var backgroundWriter: ((key: String, data: ByteArray, timestampMs: Long) -> Boolean)? = null
+    @Volatile internal var backgroundWriter: (
+        (key: String, data: ByteArray, timestampMs: Long, expectedDirGeneration: Long?) -> Boolean
+    )? = null
 
     init {
         if (eagerScan) {
@@ -255,7 +257,7 @@ class DiskByteCache(
 
     fun directory(): File = synchronized(lock) { dir }
 
-    internal fun dirGeneration(): Long = synchronized(lock) { dirGeneration }
+    fun dirGeneration(): Long = synchronized(lock) { dirGeneration }
 
     fun maxBytes(): Long = synchronized(lock) { maxBytes }
 
@@ -381,13 +383,19 @@ class DiskByteCache(
         return unindexedDir != null && File(unindexedDir, fileName).isFile
     }
 
-    fun put(key: String, data: ByteArray, timestampMs: Long = System.currentTimeMillis()) {
+    fun put(
+        key: String,
+        data: ByteArray,
+        timestampMs: Long = System.currentTimeMillis(),
+        expectedDirGeneration: Long? = null,
+    ) {
         if (!enabled || data.isEmpty()) return
+        if (expectedDirGeneration != null && dirGeneration() != expectedDirGeneration) return
         val writer = backgroundWriter
-        if (writer != null && writer(key, data, timestampMs)) {
+        if (writer != null && writer(key, data, timestampMs, expectedDirGeneration)) {
             return
         }
-        val _ = putImmediate(key, data, timestampMs)
+        val _ = putImmediate(key, data, timestampMs, expectedDirGeneration = expectedDirGeneration)
     }
 
     /** Synchronous disk write used directly or by [BackgroundAssetCacheEngine]'s IO worker. */

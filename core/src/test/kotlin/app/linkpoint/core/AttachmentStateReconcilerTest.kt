@@ -366,6 +366,9 @@ class AttachmentStateReconcilerTest {
                     assertEquals(listOf(permItemId to 39), appearance!!.attachments)
 
                     // Permanent attachment's RLVa lock survives; temporary attachment's @fly=n is released!
+                    val _ = session.rlvaRestrictions.awaitState(what = "lost temp attachment RLVa lock released") {
+                        session.rlva.canFly()
+                    }
                     assertTrue(
                         "Surviving permanent attachment RLVa lock must be preserved",
                         session.rlva.isAnyObjectDetachLocked(setOf(permObjFullId)),
@@ -426,6 +429,9 @@ class AttachmentStateReconcilerTest {
                     val _ = session.wornAttachmentIds.awaitState(what = "temp attachment pruned after grace window") { worn ->
                         tempItemId !in worn
                     }
+                    val _ = session.rlvaRestrictions.awaitState(what = "lost temp attachment RLVa lock released after grace window") {
+                        session.rlva.canFly()
+                    }
                     assertTrue("RLVa restriction from lost temp attachment must be released after grace window", session.rlva.canFly())
                 } finally {
                     session.logout()
@@ -433,6 +439,349 @@ class AttachmentStateReconcilerTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `region switch holds transition for broadcast object UUIDs before ObjectUpdate and preserves surviving HUDs and RLVa locks`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val permItemId = UUID.randomUUID()
+        val tempItemId = UUID.randomUUID()
+        val hudItemId = UUID.randomUUID()
+        val oldPermObjFullId = UUID.randomUUID()
+        val newPermObjFullId = UUID.randomUUID()
+        val tempObjFullId = UUID.randomUUID()
+        val oldHudObjFullId = UUID.randomUUID()
+        val newHudObjFullId = UUID.randomUUID()
+
+        val agentId = UUID.randomUUID()
+        TestSim(agentId).use { sim1 ->
+            TestSim(agentId).use { sim2 ->
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.regionTransitionAttachmentGraceMs = 30_000L
+                try {
+                    session.connect(buildLogin(sim1, rootId, cofId))
+                    val selfLocalId = 100L
+                    session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 200L,
+                            fullId = oldPermObjFullId,
+                            parentId = selfLocalId,
+                            attachmentPoint = 39, // Neck
+                            attachItemId = permItemId,
+                        ),
+                    )
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 201L,
+                            fullId = tempObjFullId,
+                            parentId = selfLocalId,
+                            attachmentPoint = 5, // Left Hand
+                            attachItemId = tempItemId,
+                        ),
+                    )
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 202L,
+                            fullId = oldHudObjFullId,
+                            parentId = selfLocalId,
+                            attachmentPoint = AttachmentPoint.HUD_CENTER,
+                            attachItemId = hudItemId,
+                        ),
+                    )
+                    session.attachmentStateReconciler.recordAttach(setOf(permItemId), attachmentPt = 39)
+                    session.attachmentStateReconciler.recordAttach(setOf(tempItemId), attachmentPt = 5)
+                    session.attachmentStateReconciler.recordAttach(setOf(hudItemId), attachmentPt = AttachmentPoint.HUD_CENTER)
+
+                    session.setRlvaEnabled(true)
+                    val _ = session.rlva.processCommand(oldPermObjFullId, "Permanent Collar", "@detach=n")
+                    val _ = session.rlva.processCommand(tempObjFullId, "Temp Cuff", "@fly=n")
+                    val _ = session.rlva.processCommand(oldHudObjFullId, "Status HUD", "@sit=n")
+                    assertFalse(session.rlva.canFly())
+                    assertFalse(session.rlva.canSit())
+
+                    session.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = sim2.socket.localPort,
+                        seedCapability = "http://sim2.test/seed",
+                        startCapabilities = false,
+                    )
+
+                    // Region 2 sends broadcast AvatarAppearance with the re-rezzed body object's raw fullId (HUD omitted),
+                    // followed by the local avatar ObjectUpdate BEFORE any attachment ObjectUpdates arrive.
+                    sim2.inject(
+                        encodeAvatarAppearance(
+                            avatarId = agentId,
+                            cofVersion = 2,
+                            attachments = listOf(newPermObjFullId to 39),
+                        ),
+                    )
+                    sim2.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            encodeFullAvatarUpdate(localId = selfLocalId, fullId = agentId),
+                            true,
+                        ),
+                    )
+                    session.scene.awaitSceneValue(what = "avatar and appearance observed in region 2") { scene ->
+                        if (scene.findByFullId(agentId) != null && scene.avatarAppearance(agentId) != null) Unit else null
+                    }
+
+                    // Raw object UUID must NEVER enter wornAttachmentIds or WornAttachmentTracker,
+                    // and the HUD + its RLVa lock must NOT be prematurely pruned.
+                    assertFalse("Raw object fullId must not enter wornAttachmentIds", newPermObjFullId in session.wornAttachmentIds.value)
+                    assertNull(session.resolveAttachmentPointName(newPermObjFullId))
+                    assertTrue("Prior HUD must survive while awaiting attachment ObjectUpdates", hudItemId in session.wornAttachmentIds.value)
+                    assertFalse("Prior HUD RLVa lock must remain active", session.rlva.canSit())
+                    assertTrue("Transition must hold until pending objects and prior HUDs resolve", tempItemId in session.wornAttachmentIds.value)
+
+                    // Body attachment ObjectUpdate arrives with AttachItemID -> resolves newPermObjFullId,
+                    // but transition still holds for prior HUD confirmation.
+                    sim2.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            encodeFullAttachmentUpdate(
+                                localId = 300L,
+                                fullId = newPermObjFullId,
+                                parentId = selfLocalId,
+                                stateByte = encodeAttachmentState(39),
+                                nameValue = "AttachItemID STRING RW SV $permItemId",
+                            ),
+                            true,
+                        ),
+                    )
+                    val _ = session.scene.awaitSceneValue(what = "re-rezzed body attachment observed") { scene ->
+                        scene.findByFullId(newPermObjFullId)
+                    }
+                    assertFalse(newPermObjFullId in session.wornAttachmentIds.value)
+                    assertTrue("HUD must remain worn before its ObjectUpdate arrives", hudItemId in session.wornAttachmentIds.value)
+                    assertFalse("HUD RLVa lock must still be active before HUD ObjectUpdate", session.rlva.canSit())
+
+                    // HUD ObjectUpdate arrives -> satisfies priorHudIds gate and finalizes early (without waiting 30s).
+                    sim2.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            encodeFullAttachmentUpdate(
+                                localId = 302L,
+                                fullId = newHudObjFullId,
+                                parentId = selfLocalId,
+                                stateByte = encodeAttachmentState(AttachmentPoint.HUD_CENTER),
+                                nameValue = "AttachItemID STRING RW SV $hudItemId",
+                            ),
+                            true,
+                        ),
+                    )
+                    val _ = session.wornAttachmentIds.awaitState(what = "temp attachment pruned once HUD confirms") { worn ->
+                        tempItemId !in worn
+                    }
+                    val _ = session.rlvaRestrictions.awaitState(what = "lost temp attachment RLVa lock released once HUD confirms") {
+                        session.rlva.canFly()
+                    }
+
+                    assertEquals(setOf(permItemId, hudItemId), session.wornAttachmentIds.value)
+                    assertTrue("Surviving body attachment RLVa lock must be preserved", session.rlva.isAnyObjectDetachLocked(setOf(oldPermObjFullId)))
+                    assertFalse("Surviving HUD RLVa lock must be preserved", session.rlva.canSit())
+                    assertTrue("Lost temp attachment RLVa lock must be released", session.rlva.canFly())
+                    assertEquals("neck", session.resolveAttachmentPointName(permItemId))
+                    assertEquals("hud center", session.resolveAttachmentPointName(hudItemId))
+                    assertNull(session.resolveAttachmentPointName(tempItemId))
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `region switch prunes lost HUD and releases its RLVa lock when grace timeout expires`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val permItemId = UUID.randomUUID()
+        val lostHudItemId = UUID.randomUUID()
+        val permObjFullId = UUID.randomUUID()
+        val lostHudObjFullId = UUID.randomUUID()
+
+        val agentId = UUID.randomUUID()
+        TestSim(agentId).use { sim1 ->
+            TestSim(agentId).use { sim2 ->
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.regionTransitionAttachmentGraceMs = 200L
+                try {
+                    session.connect(buildLogin(sim1, rootId, cofId))
+                    val selfLocalId = 100L
+                    session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 200L,
+                            fullId = permObjFullId,
+                            parentId = selfLocalId,
+                            attachmentPoint = 39,
+                            attachItemId = permItemId,
+                        ),
+                    )
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 202L,
+                            fullId = lostHudObjFullId,
+                            parentId = selfLocalId,
+                            attachmentPoint = AttachmentPoint.HUD_TOP,
+                            attachItemId = lostHudItemId,
+                        ),
+                    )
+                    session.attachmentStateReconciler.recordAttach(setOf(permItemId), attachmentPt = 39)
+                    session.attachmentStateReconciler.recordAttach(setOf(lostHudItemId), attachmentPt = AttachmentPoint.HUD_TOP)
+                    session.setRlvaEnabled(true)
+                    val _ = session.rlva.processCommand(permObjFullId, "Permanent Collar", "@detach=n")
+                    val _ = session.rlva.processCommand(lostHudObjFullId, "Lost HUD", "@fly=n")
+                    assertFalse(session.rlva.canFly())
+
+                    session.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = sim2.socket.localPort,
+                        seedCapability = "http://sim2.test/seed",
+                        startCapabilities = false,
+                    )
+
+                    // Region 2 sends AvatarAppearance with the surviving body attachment's object UUID (unchanged fullId)
+                    // and its ObjectUpdate, but the HUD never arrives.
+                    sim2.inject(
+                        encodeAvatarAppearance(
+                            avatarId = agentId,
+                            cofVersion = 2,
+                            attachments = listOf(permObjFullId to 39),
+                        ),
+                    )
+                    sim2.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            encodeFullAvatarUpdate(localId = selfLocalId, fullId = agentId),
+                            true,
+                        ),
+                    )
+                    sim2.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            encodeFullAttachmentUpdate(
+                                localId = 200L,
+                                fullId = permObjFullId,
+                                parentId = selfLocalId,
+                                stateByte = encodeAttachmentState(39),
+                                nameValue = "AttachItemID STRING RW SV $permItemId",
+                            ),
+                            true,
+                        ),
+                    )
+
+                    val _ = session.wornAttachmentIds.awaitState(what = "lost HUD pruned after grace timeout") { worn ->
+                        lostHudItemId !in worn
+                    }
+                    val _ = session.rlvaRestrictions.awaitState(what = "lost HUD RLVa lock released on grace timeout") {
+                        session.rlva.canFly()
+                    }
+                    assertEquals(setOf(permItemId), session.wornAttachmentIds.value)
+                    assertTrue("Lost HUD RLVa lock must be released on grace timeout", session.rlva.canFly())
+                    assertTrue(
+                        "Surviving body attachment RLVa lock must be preserved",
+                        session.rlva.isAnyObjectDetachLocked(setOf(permObjFullId)),
+                    )
+                    assertNull(session.resolveAttachmentPointName(lostHudItemId))
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `reconciler maps prior object UUIDs, skips unknown raw UUIDs, and finalizes early on mid-transition HUD detach`() {
+        val reconciler = AttachmentStateReconciler()
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val permItemId = UUID.randomUUID()
+        val tempItemId = UUID.randomUUID()
+        val hudItemId = UUID.randomUUID()
+        val newItemId = UUID.randomUUID()
+        val permObjFullId = UUID.randomUUID()
+        val tempObjFullId = UUID.randomUUID()
+        val hudObjFullId = UUID.randomUUID()
+        val unknownObjFullId = UUID.randomUUID()
+        val identity: (Set<UUID>) -> Set<UUID> = { it }
+
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = permObjFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 39,
+                attachItemId = permItemId,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 201L,
+                fullId = tempObjFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 5,
+                attachItemId = tempItemId,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 202L,
+                fullId = hudObjFullId,
+                parentId = selfLocalId,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                attachItemId = hudItemId,
+            ),
+        )
+        reconciler.recordAttach(setOf(permItemId), attachmentPt = 39)
+        reconciler.recordAttach(setOf(tempItemId), attachmentPt = 5)
+        reconciler.recordAttach(setOf(hudItemId), attachmentPt = AttachmentPoint.HUD_CENTER)
+
+        val _ = reconciler.beginRegionTransition(scene, selfId, identity)
+        scene.clear()
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+
+        // AvatarAppearance arrives before attachment ObjectUpdates with:
+        // - permObjFullId (known from priorItemIdsByObjectId -> maps back to permItemId)
+        // - unknownObjFullId (new object fullId -> skipped from wornAttachmentIds, tracked in pendingAppearanceFullIds)
+        val appearanceResult = reconciler.onAvatarAppearanceAttachments(
+            attachments = listOf(permObjFullId to 39, unknownObjFullId to 6),
+            scene = scene,
+            selfId = selfId,
+            expandIds = identity,
+        )
+        assertFalse("Transition must not finalize while unknownObjFullId and prior HUD are pending", appearanceResult.completed)
+        assertFalse("Prior object fullId must not enter wornAttachmentIds", permObjFullId in reconciler.wornAttachmentIds.value)
+        assertFalse("Unknown object fullId must not enter wornAttachmentIds", unknownObjFullId in reconciler.wornAttachmentIds.value)
+        assertNull(reconciler.resolvePointId(unknownObjFullId, scene, selfId))
+        assertEquals(39, reconciler.resolvePointId(permItemId, scene, selfId))
+
+        // ObjectUpdate resolves unknownObjFullId -> removes from pendingAppearanceFullIds,
+        // but prior HUD is still neither confirmed nor detached.
+        reconciler.onSimulatorAttached(
+            attachItemId = newItemId,
+            fullId = unknownObjFullId,
+            attachmentPoint = 6,
+            expandIds = identity,
+        )
+        val afterBodyAttach = reconciler.onSceneObjectsObserved(scene, selfId, identity)
+        assertFalse("Transition must still wait for prior HUD confirmation or detach", afterBodyAttach.completed)
+
+        // User detaches the prior HUD mid-transition -> satisfies priorHudIds gate and finalizes early.
+        reconciler.recordDetach(setOf(hudItemId), recordOptimisticCofRemoval = false)
+        val afterHudDetach = reconciler.onSceneObjectsObserved(scene, selfId, identity)
+        assertTrue("Transition must finalize early once prior HUD is detached", afterHudDetach.completed)
+        assertTrue(tempItemId in afterHudDetach.prunedItemIds)
+        assertTrue(tempObjFullId in afterHudDetach.rlvaReleaseIds)
+        assertEquals(setOf(permItemId, newItemId), reconciler.wornAttachmentIds.value)
     }
 
     // ---- Requirement 8: Default-point replacement, batch outfit attach, RLVa shared folder ---------
@@ -676,6 +1025,9 @@ class AttachmentStateReconcilerTest {
                     ),
                 )
                 val _ = session.wornAttachmentIds.awaitState(what = "RLVa shared detach cleared") { cuffItemId !in it }
+                val _ = session.rlvaRestrictions.awaitState(what = "detached cuff RLVa restriction released") {
+                    session.rlva.canFly()
+                }
                 assertTrue("Detached cuff must release its RLVa restriction", session.rlva.canFly())
                 assertFalse(cuffItemId in session.attachmentStateReconciler.snapshotPendingUnknownPointItemIds())
             } finally {

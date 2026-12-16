@@ -354,14 +354,22 @@ class GridWebViewStorageManager internal constructor(
 
     /**
      * Clears cookies, DOM storage, and HTTP cache for ONLY [gridKey]'s profile, leaving all other
-     * grid profiles intact.
+     * grid profiles intact. When [WebViewFeature.MULTI_PROFILE] is unsupported, clears the shared
+     * default storage only if [gridKey] matches the active fallback grid so clearing an inactive
+     * grid never wipes the active grid's WebView session.
      */
     fun clearGridStorage(gridKey: String) {
-        val profileName = profileNameForGridKey(gridKey)
+        val sanitizedKey = GridCacheKey.sanitize(gridKey)
+        val profileName = profileNameForGridKey(sanitizedKey)
         mainThreadExecutor(
             Runnable {
                 if (!backend.isMultiProfileSupported()) {
-                    clearDefaultStorageOnMainThread()
+                    val isActiveFallbackGrid = synchronized(lock) {
+                        lastFallbackGridKey == sanitizedKey
+                    }
+                    if (isActiveFallbackGrid) {
+                        clearDefaultStorageOnMainThread()
+                    }
                     return@Runnable
                 }
                 val activeViews = snapshotActiveViews(profileName)
