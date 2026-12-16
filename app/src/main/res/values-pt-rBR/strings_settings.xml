@@ -774,6 +774,15 @@
     <string name="settings_parcel_admin_parcel_media_url">URL de mídia de parcels</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">URL do fluxo de música parcel</string>
     <string name="settings_parcel_admin_parcel_name">Nome do Parcel</string>
+    <string name="settings_parcel_admin_pass_apply">Aplicar configurações de passe</string>
+    <string name="settings_parcel_admin_pass_confirmed">Configurações de passe do terreno atualizadas (confirmado pelo simulador).</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">Digite uma duração positiva em horas (ex.: 1 ou 2.5).</string>
+    <string name="settings_parcel_admin_pass_hours_label">Duração do passe (horas)</string>
+    <string name="settings_parcel_admin_pass_price_invalid">Digite um número inteiro maior que 0 L$.</string>
+    <string name="settings_parcel_admin_pass_price_label">Preço do passe (L$)</string>
+    <string name="settings_parcel_admin_pass_sell_summary">Permitir que visitantes paguem uma taxa de entrada para acesso temporário a este terreno.</string>
+    <string name="settings_parcel_admin_pass_sell_switch">Vender passes de entrada</string>
+    <string name="settings_parcel_admin_pass_title">Passes de entrada</string>
     <string name="settings_parcel_admin_permissions_confirmed">Permissões de encomendas aplicadas (confirmadas pelo simulador).</string>
     <string name="settings_parcel_admin_readonly_notice">Somente leitura: apenas o proprietário ou oficiais autorizados podem modificar as configurações dos pacotes ou devolver objetos.</string>
     <string name="settings_parcel_admin_refresh_owners">Atualizar</string>

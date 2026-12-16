@@ -740,6 +740,15 @@
     <string name="settings_parcel_admin_parcel_media_url">パーセル メディア URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel ミュージックストリーム URL</string>
     <string name="settings_parcel_admin_parcel_name">小包の名前</string>
+    <string name="settings_parcel_admin_pass_apply">パス設定を適用</string>
+    <string name="settings_parcel_admin_pass_confirmed">区画パス設定を更新しました（シミュレーターで確認済み）。</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">正の時間数を入力してください（例: 1 または 2.5）。</string>
+    <string name="settings_parcel_admin_pass_hours_label">パスの有効時間（時間）</string>
+    <string name="settings_parcel_admin_pass_price_invalid">0 L$ より大きい整数を入力してください。</string>
+    <string name="settings_parcel_admin_pass_price_label">パス価格（L$）</string>
+    <string name="settings_parcel_admin_pass_sell_summary">訪問者が入場料を支払って、この区画に時間制限付きで入場できるようにします。</string>
+    <string name="settings_parcel_admin_pass_sell_switch">入場パスを販売</string>
+    <string name="settings_parcel_admin_pass_title">入場パス</string>
     <string name="settings_parcel_admin_permissions_confirmed">適用される小包の許可(シミュレータによって確認される)。</string>
     <string name="settings_parcel_admin_readonly_notice">読み取り専用: 小包所有者または認定グループ役員のみが小包の設定を変更したり、オブジェクトを返すことができます。</string>
     <string name="settings_parcel_admin_refresh_owners">更新</string>
