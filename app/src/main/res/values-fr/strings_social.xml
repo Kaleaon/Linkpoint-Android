@@ -164,11 +164,25 @@
         <item quantity="many">Avatars %1$d · %2$d dans la gamme de chat</item>
         <item quantity="other">Avatars %1$d · %2$d dans la gamme de chat</item>
     </plurals>
+    <plurals name="radar_avatar_census_filtered">
+        <item quantity="one">%1$d sur %2$d avatar · %3$d à portée de chat</item>
+        <item quantity="many">%1$d sur %2$d avatars · %3$d à portée de chat</item>
+        <item quantity="other">%1$d sur %2$d avatars · %3$d à portée de chat</item>
+    </plurals>
+    <string name="radar_avatars_filtered_empty">Aucun avatar ne correspond à la recherche ou au filtre actuel.</string>
     <string name="radar_band_chat">discussion</string>
     <string name="radar_band_far">hors de portée</string>
     <string name="radar_band_shout">cri</string>
     <string name="radar_band_whisper">chuchotement</string>
+    <string name="radar_clear_filters">Effacer les filtres</string>
     <string name="radar_elevation_level">NIVEAU</string>
+    <string name="radar_filter_all">Tous</string>
+    <string name="radar_filter_attachments">Accessoires</string>
+    <string name="radar_filter_chat_range">En chat ≤20 m</string>
+    <string name="radar_filter_friends">Amis</string>
+    <string name="radar_filter_lights">Lumières</string>
+    <string name="radar_filter_same_altitude">Même altitude</string>
+    <string name="radar_filter_scripted">Scriptés</string>
     <string name="radar_moderation_avatar_header">MODÉRATEUR — APPUI LONG</string>
     <string name="radar_moderation_no_land_permission">Nécessite les droits de modération de parcelle ou de domaine</string>
     <string name="radar_moderation_object_header">OBJET — APPUI LONG</string>
@@ -181,15 +195,30 @@
         <item quantity="many">Objets %1$d · %2$d dans la plage de chat</item>
         <item quantity="other">Objets %1$d · %2$d dans la plage de chat</item>
     </plurals>
+    <plurals name="radar_object_census_filtered">
+        <item quantity="one">%1$d sur %2$d objet · %3$d à portée de chat</item>
+        <item quantity="many">%1$d sur %2$d objets · %3$d à portée de chat</item>
+        <item quantity="other">%1$d sur %2$d objets · %3$d à portée de chat</item>
+    </plurals>
     <string name="radar_object_focus">Objectif</string>
     <string name="radar_object_light">Lumière</string>
     <string name="radar_object_scripted">Scénario</string>
     <string name="radar_object_static">Objet</string>
     <string name="radar_object_unnamed">Objet sans nom</string>
     <string name="radar_objects_empty">Aucun objet de scène à proximité détecté.</string>
+    <string name="radar_objects_filtered_empty">Aucun objet ne correspond à la recherche ou au filtre actuel.</string>
     <string name="radar_ring_chat_label">DISCUSSION 20m</string>
     <string name="radar_ring_shout_label">CRI 100m</string>
     <string name="radar_ring_whisper_label">CHUCHOT. 10m</string>
+    <string name="radar_search_avatars_hidden_placeholder">Noms masqués par RLVa</string>
+    <string name="radar_search_avatars_placeholder">Rechercher des avatars…</string>
+    <string name="radar_search_clear_cd">Effacer la recherche</string>
+    <string name="radar_search_objects_placeholder">Rechercher des objets…</string>
+    <string name="radar_sort_altitude">Hauteur</string>
+    <string name="radar_sort_chip_label">Trier : %1$s</string>
+    <string name="radar_sort_distance">Proximité</string>
+    <string name="radar_sort_friends_first">Amis en premier</string>
+    <string name="radar_sort_name">Nom</string>
     <string name="radar_toggle_moderation_action">Afficher ou masquer la modération</string>
     <string name="region_restart_dismiss">DISMISSAIRES</string>
     <string name="region_restart_stay">Restez</string>

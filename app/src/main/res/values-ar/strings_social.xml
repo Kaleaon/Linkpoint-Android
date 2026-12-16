@@ -197,11 +197,28 @@
         <item quantity="many">%1$d صورة رمزية · %2$d في نطاق الدردشة</item>
         <item quantity="other">%1$d صورة رمزية · %2$d في نطاق الدردشة</item>
     </plurals>
+    <plurals name="radar_avatar_census_filtered">
+        <item quantity="zero">%1$d من %2$d صورة رمزية · %3$d في نطاق الدردشة</item>
+        <item quantity="one">%1$d من %2$d صورة رمزية · %3$d في نطاق الدردشة</item>
+        <item quantity="two">%1$d من %2$d صورتين رمزيتين · %3$d في نطاق الدردشة</item>
+        <item quantity="few">%1$d من %2$d صور رمزية · %3$d في نطاق الدردشة</item>
+        <item quantity="many">%1$d من %2$d صورة رمزية · %3$d في نطاق الدردشة</item>
+        <item quantity="other">%1$d من %2$d صورة رمزية · %3$d في نطاق الدردشة</item>
+    </plurals>
+    <string name="radar_avatars_filtered_empty">لا توجد صور رمزية تطابق البحث أو التصفية الحالية.</string>
     <string name="radar_band_chat">محادثة</string>
     <string name="radar_band_far">خارج النطاق</string>
     <string name="radar_band_shout">صياح</string>
     <string name="radar_band_whisper">همس</string>
+    <string name="radar_clear_filters">مسح التصفية</string>
     <string name="radar_elevation_level">نفس المستوى</string>
+    <string name="radar_filter_all">الكل</string>
+    <string name="radar_filter_attachments">المرفقات</string>
+    <string name="radar_filter_chat_range">الدردشة ≤20م</string>
+    <string name="radar_filter_friends">الأصدقاء</string>
+    <string name="radar_filter_lights">الأضواء</string>
+    <string name="radar_filter_same_altitude">نفس الارتفاع</string>
+    <string name="radar_filter_scripted">مبرمجة</string>
     <string name="radar_moderation_avatar_header">المشرف — ضغط مطوّل</string>
     <string name="radar_moderation_no_land_permission">يتطلب إذن إدارة القطعة أو العقار</string>
     <string name="radar_moderation_object_header">الكائن — ضغط مطوّل</string>
@@ -217,15 +234,33 @@
         <item quantity="many">%1$d كائنًا · %2$d في نطاق الدردشة</item>
         <item quantity="other">%1$d كائن · %2$d في نطاق الدردشة</item>
     </plurals>
+    <plurals name="radar_object_census_filtered">
+        <item quantity="zero">%1$d من %2$d كائن · %3$d في نطاق الدردشة</item>
+        <item quantity="one">%1$d من %2$d كائن · %3$d في نطاق الدردشة</item>
+        <item quantity="two">%1$d من %2$d كائنين · %3$d في نطاق الدردشة</item>
+        <item quantity="few">%1$d من %2$d كائنات · %3$d في نطاق الدردشة</item>
+        <item quantity="many">%1$d من %2$d كائنًا · %3$d في نطاق الدردشة</item>
+        <item quantity="other">%1$d من %2$d كائن · %3$d في نطاق الدردشة</item>
+    </plurals>
     <string name="radar_object_focus">التركيز</string>
     <string name="radar_object_light">الضوء</string>
     <string name="radar_object_scripted">مبرمج</string>
     <string name="radar_object_static">اعتراض</string>
     <string name="radar_object_unnamed">الأجسام غير المسماة</string>
     <string name="radar_objects_empty">لم يتم اكتشاف أي أجسام مشهد قريبة</string>
+    <string name="radar_objects_filtered_empty">لا توجد كائنات تطابق البحث أو التصفية الحالية.</string>
     <string name="radar_ring_chat_label">محادثة 20م</string>
     <string name="radar_ring_shout_label">صياح 100م</string>
     <string name="radar_ring_whisper_label">همس 10م</string>
+    <string name="radar_search_avatars_hidden_placeholder">الأسماء مخفية بواسطة RLVa</string>
+    <string name="radar_search_avatars_placeholder">البحث في الصور الرمزية…</string>
+    <string name="radar_search_clear_cd">مسح البحث</string>
+    <string name="radar_search_objects_placeholder">البحث في الكائنات…</string>
+    <string name="radar_sort_altitude">الارتفاع</string>
+    <string name="radar_sort_chip_label">الفرز: %1$s</string>
+    <string name="radar_sort_distance">المسافة</string>
+    <string name="radar_sort_friends_first">الأصدقاء أولاً</string>
+    <string name="radar_sort_name">الاسم</string>
     <string name="radar_toggle_moderation_action">تبديل إجراءات الإشراف</string>
     <string name="region_restart_dismiss">تجاهل</string>
     <string name="region_restart_stay">ابدأي</string>
