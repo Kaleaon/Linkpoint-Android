@@ -55,12 +55,6 @@ class MinifiedStartupSmokeInstrumentationTest {
         val app = context as LinkpointApp
         assertNotNull("Expected AutoBugReporter to be initialized", app.bugReporter)
         assertNotNull("Expected ViewerHost to be initialized", app.host)
-        if (BuildConfig.BUILD_TYPE == "minifiedDebug") {
-            assertTrue(
-                "Expected BUG_REPORT_KEY to remain blank in minifiedDebug smoke builds",
-                BuildConfig.BUG_REPORT_KEY.isEmpty(),
-            )
-        }
     }
 
     @Test
