@@ -24,13 +24,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -130,7 +126,13 @@ internal fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = w
         else -> SheetDragHandleStyle.ROUNDED_PILL
     }
 
-    CardStyle.RULE, CardStyle.QUIET, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL ->
+    CardStyle.RULE, CardStyle.QUIET -> if (pack.isSharpCorners) {
+        SheetDragHandleStyle.SHARP_BAR
+    } else {
+        SheetDragHandleStyle.ROUNDED_PILL
+    }
+
+    CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL ->
         SheetDragHandleStyle.ROUNDED_PILL
 }
 
@@ -333,30 +335,19 @@ fun ThemedBottomSheet(
     val resolvedLook = LocalLinkpointLook.current
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val currentCanDismiss by rememberUpdatedState(canDismiss)
-    val performUiAudio = rememberUiAudioPerformer()
-    var openCueEmitted by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (playTransitionSound && !openCueEmitted) {
-            openCueEmitted = true
-            performUiAudio(UiInteractionSound.DRAWER_OPEN)
-        }
-    }
-    var closeCueEmitted by remember { mutableStateOf(false) }
-    val emitCloseOnce: () -> Unit = {
-        if (playTransitionSound && !closeCueEmitted) {
-            closeCueEmitted = true
-            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-        }
-    }
+    val transitionAudio = rememberModalTransitionAudioController(
+        playTransitionSound = playTransitionSound,
+        canDismiss = canDismiss,
+    )
     val handleDismissRequest: () -> Unit = {
         if (currentCanDismiss) {
-            emitCloseOnce()
+            transitionAudio.emitCloseOnce()
             currentOnDismiss()
         }
     }
     val handleClose: (() -> Unit)? = onClose?.let { closeAction ->
         {
-            emitCloseOnce()
+            transitionAudio.emitCloseOnceUnconditionally()
             closeAction()
         }
     }
@@ -408,41 +399,43 @@ fun ThemedBottomSheet(
             applyNavigationBarsPadding = true,
             applyImePadding = true,
         ) {
-            if (title != null) {
-                ThemedToolPanel(
-                    title = title,
-                    subtitle = subtitle,
-                    accentColor = accentColor,
-                    onClose = handleClose,
-                    playCloseSound = !playTransitionSound,
-                    closeTestTag = closeTestTag,
-                    closeContentDescription = closeContentDescription,
-                    headerActions = headerActions,
-                    headerFocusRequester = headerFocusRequester,
-                    scrollableBody = scrollableBody,
-                    embeddedInSheet = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    content = content,
-                )
-            } else {
-                CompositionLocalProvider(LocalPanelHeaderFocusRequester provides headerFocusRequester) {
-                    val maxMeasure = resolvedLook.measure
-                    if (maxMeasure != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(cs.surfaceDim.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            Column(
+            ProvideModalTransitionAudioScope(transitionAudio) {
+                if (title != null) {
+                    ThemedToolPanel(
+                        title = title,
+                        subtitle = subtitle,
+                        accentColor = accentColor,
+                        onClose = handleClose,
+                        playCloseSound = !playTransitionSound,
+                        closeTestTag = closeTestTag,
+                        closeContentDescription = closeContentDescription,
+                        headerActions = headerActions,
+                        headerFocusRequester = headerFocusRequester,
+                        scrollableBody = scrollableBody,
+                        embeddedInSheet = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        content = content,
+                    )
+                } else {
+                    CompositionLocalProvider(LocalPanelHeaderFocusRequester provides headerFocusRequester) {
+                        val maxMeasure = resolvedLook.measure
+                        if (maxMeasure != null) {
+                            Box(
                                 modifier = Modifier
-                                    .widthIn(max = maxMeasure)
-                                    .fillMaxWidth(),
-                                content = content,
-                            )
+                                    .fillMaxWidth()
+                                    .background(cs.surfaceDim.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .widthIn(max = maxMeasure)
+                                        .fillMaxWidth(),
+                                    content = content,
+                                )
+                            }
+                        } else {
+                            content()
                         }
-                    } else {
-                        content()
                     }
                 }
             }

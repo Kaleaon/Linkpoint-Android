@@ -1486,4 +1486,194 @@ class LocalUiSoundsTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `cooldown buckets isolate GROUP_CHAT from PRIVATE_IM and RADAR_ALERTS from high-priority alerts`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.7f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(nowMs = 10_000L)
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        // Warm up IM_RECEIVED and ALERT samples so subsequent plays hit the immediate SoundPool path.
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS))
+        testScope.advanceUntilIdle()
+        assertTrue(sounds.play(UiSoundEffect.ALERT, cooldownBucket = UiSoundCooldownBucket.RADAR_ALERT))
+        testScope.advanceUntilIdle()
+        assertEquals(2, pool.playCalls.size)
+
+        // Advance past warmup stream durations and cooldowns before testing isolated buckets.
+        clock.advance(500L)
+
+        // Same-bucket GROUP_CHAT is throttled within 200ms, while PRIVATE_IM plays immediately.
+        assertTrue(
+            sounds.play(
+                UiSoundEffect.IM_RECEIVED,
+                channel = BackgroundNotificationChannel.GROUP_CHAT,
+                cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
+            ),
+        )
+        clock.advance(50L)
+        assertFalse(
+            sounds.play(
+                UiSoundEffect.IM_RECEIVED,
+                channel = BackgroundNotificationChannel.GROUP_CHAT,
+                cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
+            ),
+        )
+        assertTrue(
+            sounds.play(
+                UiSoundEffect.IM_RECEIVED,
+                channel = BackgroundNotificationChannel.PRIVATE_IM,
+                cooldownBucket = UiSoundCooldownBucket.PRIVATE_IM,
+            ),
+        )
+        assertEquals(4, pool.playCalls.size)
+
+        // Advance past IM stream durations before testing 4 concurrent ALERT-family buckets (<= MAX_UI_STREAMS).
+        clock.advance(500L)
+
+        // Same-bucket RADAR_ALERTS is throttled within 250ms, while DEBIT_ALERT, MCP_APPROVAL,
+        // and WORLD_ALERTS (ALERT) all play immediately.
+        assertTrue(
+            sounds.play(
+                UiSoundEffect.ALERT,
+                channel = BackgroundNotificationChannel.RADAR_ALERTS,
+                cooldownBucket = UiSoundCooldownBucket.RADAR_ALERT,
+            ),
+        )
+        clock.advance(50L)
+        assertFalse(
+            sounds.play(
+                UiSoundEffect.ALERT,
+                channel = BackgroundNotificationChannel.RADAR_ALERTS,
+                cooldownBucket = UiSoundCooldownBucket.RADAR_ALERT,
+            ),
+        )
+        assertTrue(
+            sounds.play(
+                UiSoundEffect.ALERT,
+                channel = BackgroundNotificationChannel.WORLD_ALERTS,
+                cooldownBucket = UiSoundCooldownBucket.DEBIT_ALERT,
+            ),
+        )
+        assertTrue(
+            sounds.play(
+                UiSoundEffect.ALERT,
+                channel = BackgroundNotificationChannel.MCP_APPROVALS,
+                cooldownBucket = UiSoundCooldownBucket.MCP_APPROVAL,
+            ),
+        )
+        // Advance past the 160ms RADAR_ALERT stream duration while staying within its 250ms cooldown.
+        clock.advance(120L)
+        assertFalse(
+            sounds.play(
+                UiSoundEffect.ALERT,
+                channel = BackgroundNotificationChannel.RADAR_ALERTS,
+                cooldownBucket = UiSoundCooldownBucket.RADAR_ALERT,
+            ),
+        )
+        assertTrue(
+            sounds.play(
+                UiSoundEffect.ALERT,
+                channel = BackgroundNotificationChannel.WORLD_ALERTS,
+                cooldownBucket = UiSoundCooldownBucket.ALERT,
+            ),
+        )
+        assertEquals(8, pool.playCalls.size)
+
+        sounds.release()
+    }
+
+    @Test
+    fun `custom notification tones honor isolated cooldown buckets without cross-channel suppression`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.7f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(nowMs = 20_000L)
+        val createdPlayers = mutableListOf<FakeUiCustomTonePlayer>()
+        val toneUris = mapOf(
+            BackgroundNotificationChannel.RADAR_ALERTS to "content://tones/radar",
+            BackgroundNotificationChannel.WORLD_ALERTS to "content://tones/world",
+            BackgroundNotificationChannel.MCP_APPROVALS to "content://tones/mcp",
+        )
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { channel -> toneUris[channel] },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+        )
+
+        assertTrue(
+            sounds.play(
+                UiSoundEffect.ALERT,
+                channel = BackgroundNotificationChannel.RADAR_ALERTS,
+                cooldownBucket = UiSoundCooldownBucket.RADAR_ALERT,
+            ),
+        )
+        testScope.advanceUntilIdle()
+        assertEquals(1, createdPlayers.size)
+        assertEquals("content://tones/radar", createdPlayers.last().preparedUri)
+
+        // Rapid second RADAR_ALERTS tone within 250ms is debounced.
+        clock.advance(50L)
+        assertFalse(
+            sounds.play(
+                UiSoundEffect.ALERT,
+                channel = BackgroundNotificationChannel.RADAR_ALERTS,
+                cooldownBucket = UiSoundCooldownBucket.RADAR_ALERT,
+            ),
+        )
+
+        // DEBIT_ALERT, MCP_APPROVAL, and WORLD_ALERTS custom tones all play immediately within 250ms.
+        assertTrue(
+            sounds.play(
+                UiSoundEffect.ALERT,
+                channel = BackgroundNotificationChannel.WORLD_ALERTS,
+                cooldownBucket = UiSoundCooldownBucket.DEBIT_ALERT,
+            ),
+        )
+        testScope.advanceUntilIdle()
+        assertEquals(2, createdPlayers.size)
+        assertEquals("content://tones/world", createdPlayers.last().preparedUri)
+
+        assertTrue(
+            sounds.play(
+                UiSoundEffect.ALERT,
+                channel = BackgroundNotificationChannel.MCP_APPROVALS,
+                cooldownBucket = UiSoundCooldownBucket.MCP_APPROVAL,
+            ),
+        )
+        testScope.advanceUntilIdle()
+        assertEquals(3, createdPlayers.size)
+        assertEquals("content://tones/mcp", createdPlayers.last().preparedUri)
+
+        assertTrue(
+            sounds.play(
+                UiSoundEffect.ALERT,
+                channel = BackgroundNotificationChannel.WORLD_ALERTS,
+                cooldownBucket = UiSoundCooldownBucket.ALERT,
+            ),
+        )
+        testScope.advanceUntilIdle()
+        assertEquals(4, createdPlayers.size)
+        assertEquals("content://tones/world", createdPlayers.last().preparedUri)
+
+        sounds.release()
+    }
 }

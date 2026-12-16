@@ -153,6 +153,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -227,6 +228,7 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -763,8 +765,14 @@ fun WorldScreen(
     val rlvaCanAlwaysRun = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canAlwaysRun()
     }
+    val rlvaCanFly = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canFly()
+    }
     val rlvaCanSitGround = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || (host.session.rlva.canSit() && host.session.rlva.canSitGround())
+    }
+    val rlvaCanUnsit = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canUnsit()
     }
     LaunchedEffect(renderer, allowAvatarNames, privacyShield.isActive) {
         renderer.allowAvatarNameplateLabels = allowAvatarNames && !privacyShield.isActive
@@ -978,6 +986,7 @@ fun WorldScreen(
         }
     }
     val connectionState by host.session.state.collectAsState()
+    val isConnected = connectionState == ConnectionState.CONNECTED
     val currentRegion by host.session.region.collectAsState()
     val regionIdentity = currentRegion?.let { it.regionId to it.handle }
     var lastRegionIdentity by remember { mutableStateOf(regionIdentity) }
@@ -1419,7 +1428,17 @@ fun WorldScreen(
                         canSit = host.session.rlva.canSit(),
                         isSeated = host.session.isSeated.value,
                         canUnsit = host.session.rlva.canUnsit(),
-                        onSit = { sitTargetId, sitOffset -> host.session.sitOn(sitTargetId, sitOffset) },
+                        onSit = { sitTargetId, sitOffset ->
+                            var sat = false
+                            val _ = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { disconnectedBanner = it },
+                            ) {
+                                sat = host.session.sitOn(sitTargetId, sitOffset)
+                            }
+                            sat
+                        },
                         onTouch = {
                             var touched = false
                             val _ = runConnectedSessionAction(
@@ -1889,11 +1908,16 @@ fun WorldScreen(
     }
 
     val owner = LocalLifecycleOwner.current
+    val windowInfo = LocalWindowInfo.current
     val latestIsInPip by rememberUpdatedState(isInPip)
     var isLifecycleResumed by remember(owner) {
         mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
     val isWorldResumed = isActive && isLifecycleResumed
+    val isWorldInputActive = shouldDispatchWorldInput(
+        isWorldResumed = isWorldResumed,
+        isWindowFocused = windowInfo.isWindowFocused,
+    )
     val gyroViewfinder = remember(ctx, hostWindowView) {
         HandheldGyroViewfinderController(
             context = ctx,
@@ -2264,8 +2288,7 @@ fun WorldScreen(
                 WorldAction.TOGGLE_VOICE_MUTE -> {
                     val voice = host.session.voice
                     if (voice.listenOnly.value) {
-                        val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(
-                            ctx,
+                        val hasMic = ctx.checkSelfPermission(
                             android.Manifest.permission.RECORD_AUDIO,
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
@@ -2310,8 +2333,8 @@ fun WorldScreen(
     }
 
     // Smooth ~60 Hz (or 30 Hz when power/adaptive capped) look/turn/zoom + immediate-edge & 10 Hz simulator AgentUpdate movement dispatch.
-    LaunchedEffect(isWorldResumed, renderer) {
-        if (!isWorldResumed) {
+    LaunchedEffect(isWorldInputActive, renderer) {
+        if (!isWorldInputActive) {
             haltWorldInputs()
             return@LaunchedEffect
         }
@@ -2328,6 +2351,15 @@ fun WorldScreen(
         var lastAvatarYaw = host.session.bodyYawRadians
         var cameraTurnPulseActive = false
         decoupledYawState.reset(lastAvatarYaw)
+        launch {
+            host.session.forcedYawEvents.collect { forcedYaw ->
+                val wrappedYaw = CameraRig.wrapAngle(forcedYaw)
+                renderer.cameraRig.applyForcedAvatarYaw(wrappedYaw)
+                decoupledYawState.reset(wrappedYaw)
+                lastAvatarYaw = wrappedYaw
+                cameraTurnPulseActive = false
+            }
+        }
         while (true) {
             val stepMs = if (host.batterySaverEnabled.value || renderer.stats.targetFps <= 35) 33L else 16L
             val dt = stepMs / 1000f
@@ -2495,7 +2527,8 @@ fun WorldScreen(
                 lastMouselook = isMouselook
                 lastPrimaryFire = primaryFireActive
                 lastAvatarYaw = step.avatarYaw
-                cameraTurnPulseActive = explicitTurn == 0 && step.effectiveTurn != 0
+                cameraTurnPulseActive = explicitTurn == 0 && step.headingChangedFromCamera
+                val cameraHeadingOnly = !hasInput && !stateChanged
                 host.session.setMovement(
                     forward = fwd,
                     strafe = strafe,
@@ -2506,6 +2539,7 @@ fun WorldScreen(
                     turn = step.effectiveTurn,
                     mouselook = isMouselook,
                     primaryFire = primaryFireActive,
+                    cameraHeadingOnly = cameraHeadingOnly,
                 )
                 decoupledYawState.onDispatched(step.avatarYaw)
             }
@@ -2975,10 +3009,8 @@ fun WorldScreen(
                             ActiveWorldTool.LOVENSE_CONTROL,
                             ActiveWorldTool.AVATAR_HEALTH,
                         ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        ThemedFlowActionRow(
+                            horizontalSpacing = 6.dp,
                         ) {
                             AudioMuteHudChip(
                                 muted = audioSettings.masterMuted,
@@ -4301,15 +4333,30 @@ fun WorldScreen(
                         }
                         val renderFlyChip: @Composable () -> Unit = {
                             if (!isSeated) {
+                                val flyLockedState = stringResource(R.string.world_rlva_locked_state)
+                                val flyEnabled = isFlyChipEnabled(
+                                    isConnected = isConnected,
+                                    isFlying = isFlying,
+                                    rlvaCanFly = rlvaCanFly,
+                                )
+                                val flyRlvaLocked = isFlyChipRlvaLocked(
+                                    isFlying = isFlying,
+                                    rlvaCanFly = rlvaCanFly,
+                                )
                                 ThemedChip(
                                     selected = isFlying,
+                                    enabled = flyEnabled,
                                     onClick = {
-                                        val nextFly = !host.session.isFlying.value
-                                        LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
-                                        host.session.setFlying(nextFly)
-                                        if (!nextFly) {
-                                            upStepJob?.cancel()
-                                            stepUp = 0
+                                        if (host.session.state.value == ConnectionState.CONNECTED) {
+                                            val nextFly = !host.session.isFlying.value
+                                            host.session.setFlying(nextFly)
+                                            if (host.session.isFlying.value == nextFly) {
+                                                LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
+                                                if (!nextFly) {
+                                                    upStepJob?.cancel()
+                                                    stepUp = 0
+                                                }
+                                            }
                                         }
                                     },
                                     shape = MaterialTheme.shapes.small,
@@ -4321,6 +4368,9 @@ fun WorldScreen(
                                                 "Fly (parcel restricts flying)"
                                             } else {
                                                 "Fly"
+                                            }
+                                            if (flyRlvaLocked) {
+                                                stateDescription = flyLockedState
                                             }
                                         }
                                         .testTag("world_fly_chip"),
@@ -4771,11 +4821,8 @@ fun WorldScreen(
                                                             color = cs.onSurfaceVariant,
                                                             modifier = Modifier.semantics { heading() },
                                                         )
-                                                        Row(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .horizontalScroll(rememberScrollState()),
-                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        ThemedFlowActionRow(
+                                                            horizontalSpacing = 6.dp,
                                                         ) {
                                                             ThemedChip(
                                                                 selected = camMode == CameraMode.ORBIT,
@@ -4833,11 +4880,8 @@ fun WorldScreen(
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = cs.onSurfaceVariant,
                                                         )
-                                                        Row(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .horizontalScroll(rememberScrollState()),
-                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        ThemedFlowActionRow(
+                                                            horizontalSpacing = 6.dp,
                                                         ) {
                                                             for (preset in CameraSnapPreset.entries) {
                                                                 ThemedChip(
@@ -4854,11 +4898,8 @@ fun WorldScreen(
                                                             }
                                                         }
                                                         if (savedCameraBookmarks.isNotEmpty()) {
-                                                            Row(
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .horizontalScroll(rememberScrollState()),
-                                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                            ThemedFlowActionRow(
+                                                                horizontalSpacing = 6.dp,
                                                             ) {
                                                                 for (bookmark in savedCameraBookmarks) {
                                                                     ThemedChip(
@@ -5331,10 +5372,16 @@ fun WorldScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             if (isSeated) {
+                                val standLockedState = stringResource(R.string.world_rlva_locked_state)
                                 ThemedButton(
+                                    enabled = isStandUpButtonEnabled(
+                                        isConnected = isConnected,
+                                        rlvaCanUnsit = rlvaCanUnsit,
+                                    ),
                                     onClick = {
-                                        performHaptic(HapticEffect.CONFIRM)
-                                        host.session.standUp()
+                                        if (host.session.state.value == ConnectionState.CONNECTED && host.session.standUp()) {
+                                            performHaptic(HapticEffect.CONFIRM)
+                                        }
                                     },
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = cs.tertiaryContainer.copy(alpha = 0.94f),
@@ -5344,6 +5391,11 @@ fun WorldScreen(
                                     shape = MaterialTheme.shapes.medium,
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
+                                        .semantics {
+                                            if (!rlvaCanUnsit) {
+                                                stateDescription = standLockedState
+                                            }
+                                        }
                                         .testTag("world_stand_up_button"),
                                     variant = ThemedButtonVariant.TONAL,
                                 ) {
@@ -6751,6 +6803,11 @@ internal fun remapHardwareMovementPulseForCameraMode(
     action
 }
 
+internal fun shouldDispatchWorldInput(
+    isWorldResumed: Boolean,
+    isWindowFocused: Boolean,
+): Boolean = isWorldResumed && isWindowFocused
+
 internal fun shouldShowReleaseKeysChip(scriptControls: ScriptControlState): Boolean = scriptControls.hasCapturedControls
 
 internal fun shouldShowFireButton(
@@ -6894,6 +6951,22 @@ private fun ContextualFireButton(
     }
 }
 
+internal fun isFlyChipEnabled(
+    isConnected: Boolean,
+    isFlying: Boolean,
+    rlvaCanFly: Boolean,
+): Boolean = isConnected && (isFlying || rlvaCanFly)
+
+internal fun isFlyChipRlvaLocked(
+    isFlying: Boolean,
+    rlvaCanFly: Boolean,
+): Boolean = !isFlying && !rlvaCanFly
+
+internal fun isStandUpButtonEnabled(
+    isConnected: Boolean,
+    rlvaCanUnsit: Boolean,
+): Boolean = isConnected && rlvaCanUnsit
+
 internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {
     if (hit == null || hit.isAvatar) return null
     return hit.fullId ?: hit.obj.fullId
@@ -6965,13 +7038,17 @@ internal fun dispatchQuickTouch(
             if (sitTargetId != null) {
                 val sitOffset = WorldPicker.localSitOffset(hit, scene)
                 val sat = onSit(sitTargetId, sitOffset)
+                val disconnected = disconnectedBannerProvider()
+                if (disconnected != null) {
+                    return QuickTouchOutcome(bannerMessage = disconnected, performHaptic = false)
+                }
                 val message = when {
                     sat -> "Sitting on $label"
                     rlvaEnabled && !canSit -> "Sit blocked by RLVa"
                     rlvaEnabled && isSeated && !canUnsit -> "Stand blocked by RLVa"
                     else -> "Unable to sit on $label"
                 }
-                QuickTouchOutcome(bannerMessage = message, performHaptic = true)
+                QuickTouchOutcome(bannerMessage = message, performHaptic = sat)
             } else {
                 dispatchTouch()
             }
