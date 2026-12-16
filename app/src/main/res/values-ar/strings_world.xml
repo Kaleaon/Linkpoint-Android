@@ -114,7 +114,6 @@
     <string name="hud_layout_reset_button">إعادة تعيين تخطيط HUD</string>
     <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · نشطة</string>
-    <string name="offline_grid_cached_grids_cleared_notice">تم مسح ذاكرة التخزين المؤقت لشبكة %1$s.</string>
     <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="outfits_avatar_health_card_subtitle">أوقف الحركات العالقة أو ألغِ صلاحيات النصوص البرمجية أو أعد ضبط الهيكل المشوه</string>
     <string name="outfits_avatar_health_open_button">فتح</string>

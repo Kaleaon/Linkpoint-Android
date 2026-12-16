@@ -114,7 +114,6 @@
     <string name="hud_layout_reset_button">HUDレイアウトをリセット</string>
     <string name="hud_layout_section_title">HUDオーバーレイと余白</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · 使用中</string>
-    <string name="offline_grid_cached_grids_cleared_notice">%1$s のキャッシュを消去しました。</string>
     <string name="offline_grid_cached_grids_title">キャッシュ済みグリッド</string>
     <string name="outfits_avatar_health_card_subtitle">止まらないアニメーションの停止、スクリプト権限の取り消し、変形したスケルトンの初期化を行います</string>
     <string name="outfits_avatar_health_open_button">開く</string>

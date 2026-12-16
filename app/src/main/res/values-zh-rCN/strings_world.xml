@@ -114,7 +114,6 @@
     <string name="hud_layout_reset_button">重置 HUD 布局</string>
     <string name="hud_layout_section_title">HUD 叠加层与边距</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · 当前</string>
-    <string name="offline_grid_cached_grids_cleared_notice">已清除 %1$s 的缓存。</string>
     <string name="offline_grid_cached_grids_title">已缓存的网格</string>
     <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
     <string name="outfits_avatar_health_open_button">打开</string>

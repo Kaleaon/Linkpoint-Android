@@ -114,7 +114,6 @@
     <string name="hud_layout_reset_button">Restablecer diseño HUD</string>
     <string name="hud_layout_section_title">Superposiciones HUD y relleno</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Activo</string>
-    <string name="offline_grid_cached_grids_cleared_notice">Se borró la caché de %1$s.</string>
     <string name="offline_grid_cached_grids_title">Grids en caché</string>
     <string name="outfits_avatar_health_card_subtitle">Detén animaciones bloqueadas, revoca permisos de scripts o restablece un esqueleto deformado</string>
     <string name="outfits_avatar_health_open_button">Abrir</string>
