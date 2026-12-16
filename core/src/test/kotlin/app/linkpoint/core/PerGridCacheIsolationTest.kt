@@ -83,6 +83,33 @@ class PerGridCacheIsolationTest {
         val customA1 = GridCacheKey.fromIdentity("custom-a", "HTTPS://MyGrid.Example:443/login/")
         val customA2 = GridCacheKey.fromIdentity("custom-a", "https://mygrid.example/login/")
         assertEquals(customA1, customA2)
+        assertEquals(
+            app.linkpoint.core.login.LoginClient.customGridKey("HTTPS://MyGrid.Example:443/login/", "mygrid"),
+            app.linkpoint.core.login.LoginClient.customGridKey("https://mygrid.example/login/", "mygrid"),
+        )
+
+        val customHttp1 = GridCacheKey.fromIdentity("custom-http", "http://mygrid.example:80/login/")
+        val customHttp2 = GridCacheKey.fromIdentity("custom-http", "http://mygrid.example/login/")
+        assertEquals(customHttp1, customHttp2)
+        assertEquals(
+            app.linkpoint.core.login.LoginClient.customGridKey("http://mygrid.example:80/login/", "mygrid"),
+            app.linkpoint.core.login.LoginClient.customGridKey("http://mygrid.example/login/", "mygrid"),
+        )
+
+        // Cross-scheme ports (http:443 and https:80) remain distinct from default ports in both GridCacheKey and LoginClient.
+        val httpPort443 = GridCacheKey.fromIdentity("custom-http-443", "http://mygrid.example:443/login/")
+        val httpsPort80 = GridCacheKey.fromIdentity("custom-https-80", "https://mygrid.example:80/login/")
+        assertNotEquals(customHttp1, httpPort443)
+        assertNotEquals(customA1, httpsPort80)
+        assertNotEquals(httpPort443, httpsPort80)
+        assertNotEquals(
+            app.linkpoint.core.login.LoginClient.customGridKey("http://mygrid.example/login/", "mygrid"),
+            app.linkpoint.core.login.LoginClient.customGridKey("http://mygrid.example:443/login/", "mygrid"),
+        )
+        assertNotEquals(
+            app.linkpoint.core.login.LoginClient.customGridKey("https://mygrid.example/login/", "mygrid"),
+            app.linkpoint.core.login.LoginClient.customGridKey("https://mygrid.example:80/login/", "mygrid"),
+        )
 
         // Distinct ports, paths, schemes, and hosts never collide.
         val port8002 = GridCacheKey.fromIdentity("custom-1", "http://opensim.example:8002/")

@@ -749,7 +749,13 @@ object LoginClient {
             else -> path
         }
         val finalPath = strippedPath.ifEmpty { "/" }
-        return URI(uri.scheme.lowercase(), null, host.lowercase(), uri.port, finalPath, uri.query, null).toASCIIString()
+        val scheme = uri.scheme.lowercase()
+        val effectivePort = when {
+            scheme == "http" && uri.port == 80 -> -1
+            scheme == "https" && uri.port == 443 -> -1
+            else -> uri.port
+        }
+        return URI(scheme, null, host.lowercase(), effectivePort, finalPath, uri.query, null).toASCIIString()
     }
 
     /** Derive the OpenSim `/get_grid_info` probe URL for a login URI. */
