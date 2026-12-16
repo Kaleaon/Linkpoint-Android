@@ -119,6 +119,8 @@ internal data class LitMaterialKey(
     val emissiveMask: Boolean = false,
     val legacyNormalUv: Boolean = false,
     val normalMapIsRg8: Boolean = false,
+    val baseTextureRequiresShaderSrgbDecode: Boolean = false,
+    val emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
     val normalScale: Float = 1f,
     val occlusionStrength: Float = 1f,
     val emissiveStrength: Float = 1f,
@@ -145,6 +147,8 @@ internal data class LitMaterialKey(
             emissiveMask: Boolean = false,
             legacyNormalUv: Boolean = false,
             normalMapIsRg8: Boolean = false,
+            baseTextureRequiresShaderSrgbDecode: Boolean = false,
+            emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
             isolationKey: Long = 0L,
         ): LitMaterialKey {
             val legacySpec = resolved.legacySpecular
@@ -182,6 +186,8 @@ internal data class LitMaterialKey(
                 emissiveMask = emissiveMask,
                 legacyNormalUv = legacyNormalUv,
                 normalMapIsRg8 = normalMapIsRg8,
+                baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
                 normalScale = resolved.normalScale,
                 occlusionStrength = resolved.occlusionStrength,
                 emissiveStrength = resolved.emissiveStrength,
@@ -210,6 +216,8 @@ internal data class LitMaterialKey(
             emissiveMask: Boolean = false,
             legacyNormalUv: Boolean = false,
             normalMapIsRg8: Boolean = false,
+            baseTextureRequiresShaderSrgbDecode: Boolean = false,
+            emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
             isolationKey: Long = 0L,
         ): LitMaterialKey {
             val legacySpec = resolved.legacySpecular
@@ -247,6 +255,8 @@ internal data class LitMaterialKey(
                 emissiveMask = emissiveMask,
                 legacyNormalUv = legacyNormalUv,
                 normalMapIsRg8 = normalMapIsRg8,
+                baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
                 normalScale = resolved.normalScale,
                 occlusionStrength = resolved.occlusionStrength,
                 emissiveStrength = resolved.emissiveStrength,
@@ -274,6 +284,8 @@ internal data class LitMaterialKey(
             emissiveMask: Boolean = false,
             legacyNormalUv: Boolean = false,
             normalMapIsRg8: Boolean = false,
+            baseTextureRequiresShaderSrgbDecode: Boolean = false,
+            emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
             isolationKey: Long = 0L,
         ): LitMaterialKey {
             val legacySpec = resolved.legacySpecular
@@ -312,6 +324,8 @@ internal data class LitMaterialKey(
                 emissiveMask = emissiveMask,
                 legacyNormalUv = legacyNormalUv,
                 normalMapIsRg8 = normalMapIsRg8,
+                baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
                 normalScale = resolved.normalScale,
                 occlusionStrength = resolved.occlusionStrength,
                 emissiveStrength = resolved.emissiveStrength,

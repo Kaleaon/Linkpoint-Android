@@ -543,7 +543,7 @@ jobs:
   verify-gate:
     name: Verify Gate
     needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -110,6 +110,7 @@ import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -136,15 +137,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.UUID
-
-private val chatTimeFmt: DateTimeFormatter =
-    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
 internal fun shouldShowChatVoiceBar(
     isThreadOpen: Boolean,
@@ -1542,7 +1536,7 @@ private fun Messages(
                             } else {
                                 stringResource(R.string.social_chat_auto_translate_chip)
                             }
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(autoTranslateLabel) },
                                 leadingIcon = {
                                     Icon(
@@ -1570,7 +1564,7 @@ private fun Messages(
                                     .testTag("im_auto_translate_chip"),
                             )
                             if (onOpenFullLog != null) {
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
                                     leadingIcon = {
                                         Icon(
@@ -1587,7 +1581,7 @@ private fun Messages(
                                         .testTag("im_overflow_logs_item"),
                                 )
                             }
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.chat_im_close_thread_cd, openName)) },
                                 leadingIcon = {
                                     Icon(
@@ -1604,7 +1598,7 @@ private fun Messages(
                                     .testTag("im_header_close_button"),
                             )
                             if (id != me) {
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     enabled = isConnected,
                                     text = {
                                         Text(
@@ -1994,7 +1988,7 @@ internal fun ConferenceConversationView(
                     onDismissRequest = { showConferenceOverflowMenu = false },
                     modifier = Modifier.testTag("conference_header_more_menu"),
                 ) {
-                    DropdownMenuItem(
+                    ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.chat_conference_roster)) },
                         leadingIcon = {
                             Icon(Icons.Filled.Groups, contentDescription = null)
@@ -2008,7 +2002,7 @@ internal fun ConferenceConversationView(
                             .testTag("conference_roster_button"),
                     )
                     if (onOpenFullLog != null) {
-                        DropdownMenuItem(
+                        ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
                             leadingIcon = {
                                 Icon(Icons.Filled.History, contentDescription = null)
@@ -2022,7 +2016,7 @@ internal fun ConferenceConversationView(
                                 .testTag("conference_overflow_logs_item"),
                         )
                     }
-                    DropdownMenuItem(
+                    ThemedDropdownMenuItem(
                         text = {
                             Text(
                                 text = stringResource(R.string.chat_conference_leave),
@@ -2065,8 +2059,9 @@ internal fun ConferenceConversationView(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(visibleEntries, key = { it.id }) { line ->
-                        val ts = remember(line.timestampMs) {
-                            chatTimeFmt.format(Instant.ofEpochMilli(line.timestampMs).atZone(ZoneId.systemDefault()))
+                        val locale = Locale.getDefault()
+                        val ts = remember(line.timestampMs, locale) {
+                            LocaleFormatters.formatLocalizedShortTime(line.timestampMs, locale = locale)
                         }
                         val confContactSetState by host.contactSetState.collectAsState()
                         val confMutedIds by host.session.mutedIds.collectAsState()
@@ -2787,7 +2782,7 @@ private fun GroupsChat(
                                 onDismissRequest = { showGroupOverflowMenu = false },
                                 modifier = Modifier.testTag("group_header_more_menu"),
                             ) {
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.social_chat_roster)) },
                                     leadingIcon = {
                                         Icon(Icons.Filled.Groups, contentDescription = null)
@@ -2826,7 +2821,7 @@ private fun GroupsChat(
                                         pluralStringResource(R.plurals.group_mute_status_snoozed_short, mins, mins)
                                     }
                                 }
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(muteMenuLabel) },
                                     leadingIcon = {
                                         Icon(
@@ -2864,7 +2859,7 @@ private fun GroupsChat(
                                 } else {
                                     stringResource(R.string.social_chat_auto_translate_chip)
                                 }
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(groupAutoTranslateLabel) },
                                     leadingIcon = {
                                         Icon(Icons.Filled.Translate, contentDescription = null)
@@ -2888,7 +2883,7 @@ private fun GroupsChat(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("group_auto_translate_chip"),
                                 )
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = {
                                         Text(
                                             pluralStringResource(
@@ -2921,7 +2916,7 @@ private fun GroupsChat(
                                         .testTag("group_session_notices_toggle"),
                                 )
                                 if (onOpenFullLog != null) {
-                                    DropdownMenuItem(
+                                    ThemedDropdownMenuItem(
                                         text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
                                         leadingIcon = {
                                             Icon(Icons.Filled.History, contentDescription = null)
@@ -2936,7 +2931,7 @@ private fun GroupsChat(
                                     )
                                 }
                                 if (gid in activeSessions) {
-                                    DropdownMenuItem(
+                                    ThemedDropdownMenuItem(
                                         enabled = isConnected,
                                         text = {
                                             Text(
@@ -2977,7 +2972,7 @@ private fun GroupsChat(
                                 modifier = Modifier.testTag("group_mute_options_menu"),
                             ) {
                                 if (activeSilenceRule != null) {
-                                    DropdownMenuItem(
+                                    ThemedDropdownMenuItem(
                                         text = { Text(stringResource(R.string.group_mute_option_unmute)) },
                                         onClick = {
                                             showGroupMuteMenu = false
@@ -2988,7 +2983,7 @@ private fun GroupsChat(
                                             .testTag("group_mute_option_unmute"),
                                     )
                                 }
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.group_mute_option_15m)) },
                                     onClick = {
                                         showGroupMuteMenu = false
@@ -2998,7 +2993,7 @@ private fun GroupsChat(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("group_mute_option_15m"),
                                 )
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.group_mute_option_1h)) },
                                     onClick = {
                                         showGroupMuteMenu = false
@@ -3008,7 +3003,7 @@ private fun GroupsChat(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("group_mute_option_1h"),
                                 )
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
                                     onClick = {
                                         showGroupMuteMenu = false
@@ -3018,7 +3013,7 @@ private fun GroupsChat(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("group_mute_option_until_relog"),
                                 )
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
                                     onClick = {
                                         showGroupMuteMenu = false
@@ -3568,10 +3563,10 @@ internal fun TranscriptList(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
-                val time =
-                    Instant.ofEpochMilli(msg.timestampMs)
-                        .atZone(ZoneId.systemDefault())
-                        .format(chatTimeFmt.withLocale(Locale.getDefault()))
+                val locale = Locale.getDefault()
+                val time = remember(msg.timestampMs, locale) {
+                    LocaleFormatters.formatLocalizedShortTime(msg.timestampMs, locale = locale)
+                }
                 val senderId = msg.senderId
                 val canBlock = !readOnly && onToggleBlock != null && !msg.outgoing && senderId != null && senderId != selfId
                 val canSendIm = canSendImForMessage(
@@ -3823,10 +3818,9 @@ private fun QueuedChatBubble(
     val accentColor = if (isFailed) cs.error else lp.warn
     val bubbleBg = if (isFailed) cs.errorContainer.copy(alpha = 0.28f) else lp.warn.copy(alpha = 0.12f)
     val bubbleBorder = accentColor.copy(alpha = 0.50f)
-    val time = remember(queued.enqueuedAtMs) {
-        Instant.ofEpochMilli(queued.enqueuedAtMs)
-            .atZone(ZoneId.systemDefault())
-            .format(chatTimeFmt.withLocale(Locale.getDefault()))
+    val locale = Locale.getDefault()
+    val time = remember(queued.enqueuedAtMs, locale) {
+        LocaleFormatters.formatLocalizedShortTime(queued.enqueuedAtMs, locale = locale)
     }
 
     Column(
@@ -4254,8 +4248,9 @@ internal fun GroupMuteSnoozeHeaderChip(
         ThemedHudChip(
             label = label,
             icon = if (activeRule != null) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
-            checked = activeRule != null,
+            active = activeRule != null,
             contentDescription = "$chipCd, $label",
+            stateDescription = label,
             onClick = { menuExpanded = true },
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

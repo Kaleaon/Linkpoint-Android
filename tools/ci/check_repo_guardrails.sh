@@ -11,8 +11,11 @@
 #   5. Validates .github/rulesets/main-protection.json (including pull_request
 #      review thread resolution and stale review dismissal),
 #      .github/rulesets/shared-branches-protection.json (non_fast_forward on shared
-#      branches without deletion or pull_request rules), .coderabbit.yaml
-#      request_changes_workflow, and .githooks/pre-push ancestry checks.
+#      branches without deletion or pull_request rules),
+#      .github/rulesets/sync-branches-protection.json (deletion protection on
+#      import-build and tests-only without pull_request or non_fast_forward rules,
+#      matching BASE_PROTECTED_BRANCHES in tools/ci/prune_merged_branches.py),
+#      .coderabbit.yaml request_changes_workflow, and .githooks/pre-push ancestry checks.
 #   6. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
 #      its artifact name with github.run_attempt (directly or via a step output)
 #      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
@@ -608,6 +611,57 @@ else
   end
 end
 
+# 2b2. Validate .github/rulesets/sync-branches-protection.json and prune allowlist parity
+sync_branch_refs = %w[
+  refs/heads/import-build
+  refs/heads/tests-only
+]
+sync_ruleset_path = File.join(repo_root, ".github", "rulesets", "sync-branches-protection.json")
+if !File.exist?(sync_ruleset_path)
+  errors << "sync-branches-protection.json: file not found"
+else
+  sync_ruleset = JSON.parse(File.read(sync_ruleset_path))
+  errors << "sync-branches-protection.json: target must be branch" unless sync_ruleset["target"] == "branch"
+  errors << "sync-branches-protection.json: enforcement must be active" unless sync_ruleset["enforcement"] == "active"
+  errors << "sync-branches-protection.json: bypass_actors must be empty" unless sync_ruleset["bypass_actors"] == []
+
+  sync_includes = sync_ruleset.dig("conditions", "ref_name", "include") || []
+  sync_branch_refs.each do |ref|
+    unless sync_includes.include?(ref)
+      errors << "sync-branches-protection.json: ref_name.include missing #{ref.inspect}"
+    end
+  end
+
+  sync_rules = sync_ruleset["rules"] || []
+  sync_rule_types = sync_rules.map { |r| r["type"] }
+  unless sync_rule_types.include?("deletion")
+    errors << "sync-branches-protection.json: missing required rule \"deletion\""
+  end
+  %w[pull_request non_fast_forward].each do |forbidden_type|
+    if sync_rule_types.include?(forbidden_type)
+      errors << "sync-branches-protection.json: must exclude rule #{forbidden_type.inspect}"
+    end
+  end
+end
+
+prune_py_path = File.join(repo_root, "tools", "ci", "prune_merged_branches.py")
+if !File.exist?(prune_py_path)
+  errors << "tools/ci/prune_merged_branches.py: file not found"
+else
+  prune_py_text = File.read(prune_py_path, encoding: "UTF-8")
+  base_protected_match = prune_py_text.match(/BASE_PROTECTED_BRANCHES[^=]*=\s*frozenset\(\s*\{(.*?)\}\s*\)/m)
+  if !base_protected_match
+    errors << "tools/ci/prune_merged_branches.py: missing BASE_PROTECTED_BRANCHES frozenset definition"
+  else
+    protected_entries = base_protected_match[1].gsub(/#.*$/, "").scan(/["\x27]([^"\x27]*)["\x27]/).flatten
+    %w[import-build tests-only].each do |branch_name|
+      unless protected_entries.include?(branch_name)
+        errors << "tools/ci/prune_merged_branches.py: BASE_PROTECTED_BRANCHES missing #{branch_name.inspect}"
+      end
+    end
+  end
+end
+
 # 2c. Validate .coderabbit.yaml review gating settings
 coderabbit_path = File.join(repo_root, ".coderabbit.yaml")
 if !File.exist?(coderabbit_path)
@@ -724,10 +778,21 @@ else
       if sec_paths.is_a?(Array)
         %w[
           .github/workflows/
+          .github/actions/
           .github/rulesets/
+          .revyl/
           tools/ci/
+          tools/opensim/
+          tools/compile_materials.sh
+          build.gradle.kts
+          settings.gradle.kts
+          gradlew
+          gradlew.bat
+          gradle/wrapper/
           gradle/verification-metadata.xml
           gradle/verification-keyring.keys
+          core/build.gradle.kts
+          mockgrid/build.gradle.kts
           .github/CODEOWNERS
           .github/sensitive-paths.json
         ].each do |req_sec_path|
@@ -940,6 +1005,18 @@ else
       errors << "reusable-verify.yml (job #{job_id}): must declare needs: [preflight] (got #{raw_needs.inspect})"
     end
   end
+
+  verify_gate_job = reusable_jobs["verify-gate"]
+  if !verify_gate_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a verify-gate job"
+  else
+    verify_gate_if = verify_gate_job["if"]
+    if !verify_gate_job.key?("if") || !verify_gate_if.is_a?(String) || verify_gate_if.strip.empty?
+      errors << "reusable-verify.yml (job verify-gate): must declare a job-level \"if\" condition using !cancelled() (got #{verify_gate_if.inspect})"
+    elsif verify_gate_if.match?(/\balways\s*\(\s*\)/) || !verify_gate_if.match?(/!\s*cancelled\s*\(\s*\)/)
+      errors << "reusable-verify.yml (job verify-gate): job-level \"if\" condition must use !cancelled() and must not use always() (got #{verify_gate_if.inspect})"
+    end
+  end
 end
 
 ci_run_scripts = reusable_jobs.values.flat_map do |job|
@@ -1142,6 +1219,18 @@ else
         errors << "publish.yml (job build, #{step_label.inspect}): release actions/upload-artifact must specify a non-empty name"
       else
         release_upload_names << upload_name
+        preceding_steps = build_steps[0...idx]
+        encoded_in_output = upload_name.scan(/\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\s*\}\}/).any? do |step_id, output_key|
+          step_output_encodes_run_attempt.call(preceding_steps, step_id, output_key)
+        end
+        if upload_name.include?("github.run_attempt") || encoded_in_output
+          errors << "publish.yml (job build, #{step_label.inspect}): release actions/upload-artifact name must not include github.run_attempt (got #{upload_name.inspect}); use a run-scoped name with overwrite: true so Re-run failed jobs can download the artifact from attempt 1"
+        end
+      end
+
+      overwrite = with_cfg["overwrite"]
+      unless overwrite == true || overwrite.to_s.strip.downcase == "true"
+        errors << "publish.yml (job build, #{step_label.inspect}): release actions/upload-artifact must set overwrite: true so full workflow reruns replace the cross-job artifact cleanly"
       end
     end
   end
@@ -1201,8 +1290,17 @@ else
       download_name = with_cfg["name"].to_s.strip
       if download_name.empty?
         errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact must specify a non-empty name"
-      elsif !download_name.include?("needs.build.outputs.") && !release_upload_names.empty? && !release_upload_names.include?(download_name)
-        errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name #{download_name.inspect} must match jobs.build release upload name (#{release_upload_names.map(&:inspect).join(", ")})"
+      else
+        preceding_steps = release_steps[0...idx]
+        encoded_in_output = download_name.scan(/\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\s*\}\}/).any? do |step_id, output_key|
+          step_output_encodes_run_attempt.call(preceding_steps, step_id, output_key)
+        end
+        if download_name.include?("github.run_attempt") || encoded_in_output
+          errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name must not include github.run_attempt (got #{download_name.inspect}); use a run-scoped name so Re-run failed jobs can download the artifact from attempt 1"
+        end
+        if !download_name.include?("needs.build.outputs.") && !release_upload_names.empty? && !release_upload_names.include?(download_name)
+          errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name #{download_name.inspect} must match jobs.build release upload name (#{release_upload_names.map(&:inspect).join(", ")})"
+        end
       end
     end
   end
