@@ -62,7 +62,7 @@
     <string name="dest_offline_grid_cache_location">Armazenamento de cache: %1$s</string>
     <string name="dest_offline_grid_cache_subtitle">Local de armazenamento e configurações de cache</string>
     <string name="dest_offline_grid_cache_title">Cache da Grelha Local</string>
-    <string name="dest_offline_grid_oar_body">Esta caixa de areia hospeda o layout da região local do Linkpoint. Importação de arquivos OAR completo é gerenciada externamente; use a aba Estado para iniciar, parar ou compartilhar a região.</string>
+    <string name="dest_offline_grid_oar_body">Importe ou exporte instantâneos do OpenSim Archive (.oar) para a região sandbox local.</string>
     <string name="dest_offline_grid_oar_runtime_status">Situação do simulador: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Laybox de uma única região</string>
     <string name="dest_offline_grid_oar_title">Estado do mundo OAR</string>
@@ -399,7 +399,7 @@
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // BLOQUEADO</string>
     <string name="shell_design_pack_link">CONEXÃO</string>
-    <string name="shell_design_pack_pip_os">[PIP-OS]</string>
+    <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_error_recovery_connection_recovery">Recuperação de conexão</string>
     <string name="shell_error_recovery_issue">Edição: %1$s (%2$s)</string>
@@ -495,7 +495,7 @@
     <string name="shell_login_linkpoint_95_grid_sign_in">Linkpoint 95 - Grelha de entrada</string>
     <string name="shell_login_linkpoint_aqua_sign_in">Linkpoint Aqua - Iniciar sessão</string>
     <string name="shell_login_linkpoint_is_an_open_source">Linkpoint é um visualizador de terceiros de código aberto, não é feito por, afiliado ou endossado pelo Laboratório Linden.</string>
-    <string name="shell_login_linkpoint_os_sign_in">[LINKPOINT OS // SIGN IN ]</string>
+    <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // ENTRAR ]</string>
     <string name="shell_login_liquid_glass_grid_access">Vidro Líquido · Acesso à grade</string>
     <string name="shell_login_local_sim_failed">Falha no simulador local: %1$s</string>
     <string name="shell_login_local_sim_running_lan">Simulador local: Em execução (Wi-Fi/LAN)</string>
@@ -606,7 +606,7 @@
     <string name="shell_notification_center_dismiss">Dispensar</string>
     <string name="shell_notification_center_do_not_disturb">Não perturbe.</string>
     <string name="shell_notification_center_from">De: %1$s</string>
-    <string name="shell_notification_center_grant">Grant.</string>
+    <string name="shell_notification_center_grant">Conceder</string>
     <string name="shell_notification_center_mark_all_read">Marcar todos lidos</string>
     <string name="shell_notification_center_no_notifications_in">Sem notificações no %1$s.</string>
     <string name="shell_notification_center_notifications">Notificações</string>
@@ -654,7 +654,7 @@
         <item quantity="other">%1$d contas salvas prontas</item>
     </plurals>
     <string name="shell_root_split_cockpit_expand_fullscreen">Expandir %1$s para tela cheia</string>
-    <string name="shell_root_split_cockpit_label">Cockpit.</string>
+    <string name="shell_root_split_cockpit_label">Cockpit</string>
     <string name="shell_root_split_cockpit_tools">Ferramentas</string>
     <string name="shell_root_split_cockpit_tools_cd">Alternar ferramenta do painel</string>
     <string name="shell_root_switch_alt_account">Mudar de Conta Alt</string>

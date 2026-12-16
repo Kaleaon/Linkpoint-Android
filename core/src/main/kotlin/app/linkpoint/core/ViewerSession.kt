@@ -111,6 +111,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
@@ -372,7 +373,7 @@ class ViewerSession(
     private val clock: () -> Long = System::currentTimeMillis,
     private val handshakeTimeoutMs: Long = 30_000,
     private val silenceTimeoutMs: Long = 60_000,
-    private val watchdogIntervalMs: Long = 5_000,
+    private val watchdogIntervalMs: Long = BackgroundPowerProfile.FOREGROUND_WATCHDOG_INTERVAL_MS,
     /**
      * Object-media auto-play settings (design §6, Phase 5): the viewer's
      * ParcelMediaAutoPlayEnable / MediaTentativeAutoPlay, both default 1 in
@@ -391,12 +392,12 @@ class ViewerSession(
     private val reconnectProbeMs: Long = 3_000L,
     private val eventQueueBaseBackoffMs: Long = 1_000L,
     private val monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
-    private val pingIntervalMs: Long = 5_000L,
+    private val pingIntervalMs: Long = DEFAULT_PING_INTERVAL_MS,
     private val pingTimeoutMs: Long = 5_000L,
     private val maxMissedPings: Int = 3,
     private val backgroundPauseDelayMs: Long = 10_000L,
     private val foregroundIdleUpdateIntervalMs: Long = AGENT_UPDATE_IDLE_MS,
-    private val backgroundIdleUpdateIntervalMs: Long = 2_000L,
+    private val backgroundIdleUpdateIntervalMs: Long = BackgroundPowerProfile.BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS,
     private val agentUpdateIdleIntervalMs: Long = foregroundIdleUpdateIntervalMs,
     private val agentUpdatePausedIntervalMs: Long = backgroundIdleUpdateIntervalMs,
     private val appearanceBakeDebounceMs: Long = AppearanceBakeCoordinator.DEFAULT_DEBOUNCE_MS,
@@ -591,15 +592,19 @@ class ViewerSession(
         mapItemsBacking.updateMaxEntries(defaults.mapItemsCacheCap)
         _mapItems.value = mapItemsBacking.toMap()
     }
-    private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
-        scope = circuitScope,
-        remote = InetSocketAddress(endpointPolicy.resolveAndValidate(host).first(), port),
-        monotonicClock = monotonicClock,
-        pingIntervalMs = pingIntervalMs,
-        pingTimeoutMs = pingTimeoutMs,
-        maxMissedPings = maxMissedPings,
-        endpointPolicy = endpointPolicy,
-    )
+    private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = (
+        circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
+            scope = circuitScope,
+            remote = InetSocketAddress(endpointPolicy.resolveAndValidate(host).first(), port),
+            monotonicClock = monotonicClock,
+            pingIntervalMs = pingIntervalMs,
+            pingTimeoutMs = pingTimeoutMs,
+            maxMissedPings = maxMissedPings,
+            endpointPolicy = endpointPolicy,
+        )
+        ).also { created ->
+        activeCircuitPingSilenceMs()?.let(created::setPingSilenceMs)
+    }
     private val ids = AtomicLong(1)
     private val pingSeq = java.util.concurrent.atomic.AtomicInteger(0)
     private val pauseSerial = java.util.concurrent.atomic.AtomicInteger(0)
@@ -619,6 +624,11 @@ class ViewerSession(
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
     val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
     private val circuitTimeoutSignal = kotlinx.coroutines.channels.Channel<Circuit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private val watchdogWake = Channel<Unit>(Channel.CONFLATED)
+    private val _watchdogWakeCount = MutableStateFlow(0L)
+    internal val watchdogWakeCount: StateFlow<Long> = _watchdogWakeCount
+    private val _agentUpdateLoopWakeCount = MutableStateFlow(0L)
+    internal val agentUpdateLoopWakeCount: StateFlow<Long> = _agentUpdateLoopWakeCount
 
     @Volatile private var currentSeedCapability: String = ""
 
@@ -844,6 +854,11 @@ class ViewerSession(
      */
     val resolvedFavoriteLandmarks: StateFlow<ResolvedFavoritesSnapshot> = _resolvedFavoriteLandmarks
     private val landmarkAssetCache = SynchronizedLruMap<UUID, ParsedLandmarkAsset>(MAX_LANDMARK_ASSET_CACHE_ENTRIES)
+
+    /** Clears the in-memory parsed landmark asset cache. */
+    fun clearLandmarkAssetCache() {
+        landmarkAssetCache.clear()
+    }
     private val landmarkHttpSemaphore = Semaphore(LANDMARK_FETCH_CONCURRENCY)
     private val inFlightLandmarkFetches = ConcurrentHashMap<UUID, CompletableDeferred<ByteArray>>()
     private var favoriteResolutionJob: Job? = null
@@ -1703,10 +1718,12 @@ class ViewerSession(
 
     /** Per-group role titles available to the resident (`GroupTitlesReply`, Low 376). */
     val groupTitles: StateFlow<Map<UUID, List<GroupTitle>>> = _groupTitles
+    private val groupRolesBacking = SynchronizedLruMap<UUID, List<GroupRoleData>>(tierDefaults.groupRosterCacheGroupsCap)
     private val _groupRoles = MutableStateFlow<Map<UUID, List<GroupRoleData>>>(emptyMap())
 
     /** Per-group role definitions (`GroupRoleDataReply`, Low 372). */
     val groupRoles: StateFlow<Map<UUID, List<GroupRoleData>>> = _groupRoles
+    private val groupMembersBacking = SynchronizedLruMap<UUID, GroupMembersState>(tierDefaults.groupRosterCacheGroupsCap)
     private val _groupMembers = MutableStateFlow<Map<UUID, GroupMembersState>>(emptyMap())
 
     /** Per-group incrementally assembled member roster (`GroupMembersReply`, Low 367). */
@@ -1736,24 +1753,37 @@ class ViewerSession(
                         synchronized(buf) {
                             var removed = 0
                             for (id in bannedSet) {
-                                if (buf.entries.remove(id) != null) removed++
+                                buf.entries.remove(id)?.let { removedMember ->
+                                    removed++
+                                    buf.totalContribution = (buf.totalContribution - removedMember.contribution).coerceAtLeast(0)
+                                }
                                 val _ = buf.pendingNameRequests.remove(id)
                             }
                             if (removed > 0) {
-                                buf.totalCount = (buf.totalCount - removed).coerceAtLeast(buf.entries.size)
+                                buf.receivedCount = (buf.receivedCount - removed).coerceAtLeast(buf.entries.size)
+                                buf.totalCount = (buf.totalCount - removed).coerceAtLeast(buf.receivedCount)
                             }
                         }
                     }
                 }
-                _groupMembers.update { map ->
-                    val state = map[gid] ?: return@update map
-                    val remaining = state.members.filterNot { it.agentId in bannedSet }
-                    map + (
-                        gid to state.copy(
-                            totalCount = (state.totalCount - bannedSet.size).coerceAtLeast(remaining.size),
-                            members = remaining,
-                        )
-                        )
+                val updated = groupMembersBacking.computeIfPresent(gid) { _, state ->
+                    var removedContribution = 0
+                    val remaining = ArrayList<GroupMember>(state.members.size)
+                    for (member in state.members) {
+                        if (member.agentId in bannedSet) {
+                            removedContribution += member.contribution
+                        } else {
+                            val _ = remaining.add(member)
+                        }
+                    }
+                    state.copy(
+                        totalCount = (state.totalCount - bannedSet.size).coerceAtLeast(remaining.size),
+                        members = remaining,
+                        totalContribution = state.totalContribution?.let { (it - removedContribution).coerceAtLeast(0) },
+                    )
+                }
+                if (updated != null) {
+                    _groupMembers.value = groupMembersBacking.toMap()
                 }
             }
         },
@@ -1761,6 +1791,8 @@ class ViewerSession(
         onErrorNotice = { msg -> val _ = _notices.tryEmit(ViewerNotice.Error(msg)) },
         scope = scope,
         roleMembersFlushWindowMs = groupRosterFlushWindowMs,
+        maxCachedGroups = tierDefaults.groupRosterCacheGroupsCap,
+        maxMembersPerGroup = tierDefaults.groupRosterMaxMembersPerGroup,
     )
 
     /** Per-group ban list state fetched from the `GroupBanList` capability. */
@@ -2026,6 +2058,93 @@ class ViewerSession(
                 }
             }
         }
+
+        val activeGroup = _activeGroupId.value
+        val protectedGroupIds = if (activeGroup != null) setOf(activeGroup) else emptySet()
+        trimGroupRosterCaches(tier, protectedGroupIds)
+        groupAdmin.trimCaches(tier, protectedGroupIds)
+    }
+
+    private fun trimGroupRosterCaches(tier: MemoryTrimTier, protectedGroupIds: Set<UUID>) {
+        synchronized(memberRosterPublishLock) {
+            val bufferIterator = memberBuffers.entries.iterator()
+            while (bufferIterator.hasNext()) {
+                val (reqId, buf) = bufferIterator.next()
+                val expected = activeMemberRequests[buf.groupId]
+                if (expected != null && expected != reqId) {
+                    bufferIterator.remove()
+                    val _ = dirtyMemberGroups.remove(buf.groupId, reqId)
+                }
+            }
+            val inFlightMemberGroups = memberBuffers.values.mapTo(HashSet()) { it.groupId }
+            val changed = when (tier) {
+                MemoryTrimTier.MODERATE -> {
+                    val half = (groupMembersBacking.capacity / 2).coerceAtLeast(1)
+                    groupMembersBacking.trimToSize(half) { gid, state ->
+                        gid in inFlightMemberGroups || state.loading || gid in protectedGroupIds
+                    }
+                }
+
+                MemoryTrimTier.NORMAL -> groupMembersBacking.removeWhere { gid, state ->
+                    gid !in inFlightMemberGroups && !state.loading && gid !in protectedGroupIds
+                }
+
+                MemoryTrimTier.AGGRESSIVE -> groupMembersBacking.removeWhere { gid, _ ->
+                    gid !in inFlightMemberGroups
+                }
+            }
+            if (changed) {
+                _groupMembers.value = groupMembersBacking.toMap()
+            }
+            val activeIterator = activeMemberRequests.entries.iterator()
+            while (activeIterator.hasNext()) {
+                val (gid, reqId) = activeIterator.next()
+                if (!memberBuffers.containsKey(reqId) && !groupMembersBacking.containsKey(gid)) {
+                    activeIterator.remove()
+                }
+            }
+        }
+        cancelGroupMembersFlushIfIdle()
+
+        synchronized(roleRosterPublishLock) {
+            val bufferIterator = roleBuffers.entries.iterator()
+            while (bufferIterator.hasNext()) {
+                val (reqId, buf) = bufferIterator.next()
+                val expected = activeRoleRequests[buf.groupId]
+                if (expected != null && expected != reqId) {
+                    bufferIterator.remove()
+                    val _ = dirtyRoleGroups.remove(buf.groupId, reqId)
+                }
+            }
+            val inFlightRoleGroups = roleBuffers.values.mapTo(HashSet()) { it.groupId }
+            val changed = when (tier) {
+                MemoryTrimTier.MODERATE -> {
+                    val half = (groupRolesBacking.capacity / 2).coerceAtLeast(1)
+                    groupRolesBacking.trimToSize(half) { gid, _ ->
+                        gid in inFlightRoleGroups || gid in protectedGroupIds
+                    }
+                }
+
+                MemoryTrimTier.NORMAL -> groupRolesBacking.removeWhere { gid, _ ->
+                    gid !in inFlightRoleGroups && gid !in protectedGroupIds
+                }
+
+                MemoryTrimTier.AGGRESSIVE -> groupRolesBacking.removeWhere { gid, _ ->
+                    gid !in inFlightRoleGroups
+                }
+            }
+            if (changed) {
+                _groupRoles.value = groupRolesBacking.toMap()
+            }
+            val activeIterator = activeRoleRequests.entries.iterator()
+            while (activeIterator.hasNext()) {
+                val (gid, reqId) = activeIterator.next()
+                if (!roleBuffers.containsKey(reqId) && !groupRolesBacking.containsKey(gid)) {
+                    activeIterator.remove()
+                }
+            }
+        }
+        cancelGroupRolesFlushIfIdle()
     }
 
     @Volatile private var activeSearchQueryId: UUID? = null
@@ -2050,6 +2169,10 @@ class ViewerSession(
         val entries = LinkedHashMap<UUID, GroupMember>()
         val pendingNameRequests = LinkedHashSet<UUID>()
         var totalCount: Int = 0
+        var receivedCount: Int = 0
+        var totalContribution: Int = 0
+        var truncated: Boolean = false
+        var queuedNameRequestCount: Int = 0
     }
 
     private class RoleRosterBuffer(
@@ -2188,7 +2311,7 @@ class ViewerSession(
         synchronized(presenceInactivityLock) {
             presenceInactivityJob?.cancel()
             presenceInactivityJob = null
-            presenceInactivityTracker.reset(monotonicClock())
+            presenceInactivityTracker.reset(monotonicClock(), inForeground = _inForeground.value)
             _autoAwayActive.value = false
         }
         _presenceConfig.update { it.copy(status = PresenceStatus.ONLINE) }
@@ -2247,6 +2370,23 @@ class ViewerSession(
         scene.clear()
         heightmap.clear()
         _terrainVersion.value = 0
+        resetMediaWaterAndCollisionState()
+    }
+
+    private fun resetMediaWaterAndCollisionState() {
+        val jobsToCancel = mediaFetchJobs.values.toList()
+        mediaFetchJobs.clear()
+        jobsToCancel.forEach { it.cancel() }
+        lastFetchedMediaVersion.clear()
+        mediaFetchCooldownUntil.clear()
+        _parcelMedia.value = null
+        _mediaPlayback.value = MediaPlayback()
+        mediaImpls.clear()
+        mediaFrameQueue.clear()
+        waterPrimTracker.clear()
+        _waterPrims.value = emptyMap()
+        _meanCollisions.value = emptyList()
+        meanCollisionCooldowns.clear()
     }
 
     private suspend fun fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
@@ -3306,6 +3446,8 @@ class ViewerSession(
             requestNames(_friends.value.map { it.id })
             circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
             replayPresenceAnimationsIfNeeded()
+            evaluateBackgroundAutoAwayIfConnected()
+            syncPresenceInactivityMonitor()
             // Start capabilities after CONNECTED and session jobs are registered so an immediate
             // permanent seed error cannot tear down the session before connect() finishes.
             startCaps(result.seedCapability)
@@ -6000,80 +6142,7 @@ class ViewerSession(
                 handleUuidNames(m)
             }
 
-            is Incoming.ObjectProperties -> if (m.items.isNotEmpty()) {
-                val missingAgents = ArrayList<UUID>()
-                val missingGroups = ArrayList<UUID>()
-                var namesChanged = false
-                var ownersChanged = false
-                var groupOwnedChanged = false
-                for (item in m.items) {
-                    val merged = objectPropertiesBacking.compute(item.objectId) { _, existing ->
-                        if (existing == null) {
-                            item
-                        } else {
-                            item.copy(
-                                name = item.name.ifBlank { existing.name },
-                                description = item.description.ifBlank { existing.description },
-                                ownerId = item.ownerId ?: existing.ownerId,
-                                creatorId = item.creatorId ?: existing.creatorId,
-                                groupId = item.groupId ?: existing.groupId,
-                                lastOwnerId = item.lastOwnerId ?: existing.lastOwnerId,
-                                baseMask = if (item.baseMask != 0L) item.baseMask else existing.baseMask,
-                                ownerMask = if (item.ownerMask != 0L) item.ownerMask else existing.ownerMask,
-                                groupMask = if (item.groupMask != 0L) item.groupMask else existing.groupMask,
-                                everyoneMask = if (item.everyoneMask != 0L) item.everyoneMask else existing.everyoneMask,
-                                nextOwnerMask = if (item.nextOwnerMask != 0L) item.nextOwnerMask else existing.nextOwnerMask,
-                                saleType = item.saleType,
-                                salePrice = item.salePrice,
-                                touchName = item.touchName.ifBlank { existing.touchName },
-                                sitName = item.sitName.ifBlank { existing.sitName },
-                            )
-                        }
-                    }!!
-                    if (merged.name.isNotBlank() && names[item.objectId] != merged.name) {
-                        names[item.objectId] = merged.name
-                        namesChanged = true
-                    }
-                    val validOwner = merged.ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-                    val validGroup = merged.groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-                    if (validOwner != null) {
-                        if (objectOwnersBacking.put(item.objectId, validOwner) != validOwner) ownersChanged = true
-                        if (groupOwnedObjectsBacking.remove(item.objectId)) groupOwnedChanged = true
-                        scene.applyObjectOwner(item.objectId, validOwner)
-                        if (!names.containsKey(validOwner)) missingAgents += validOwner
-                    } else if (validGroup != null) {
-                        if (objectOwnersBacking.put(item.objectId, validGroup) != validGroup) ownersChanged = true
-                        if (groupOwnedObjectsBacking.add(item.objectId)) groupOwnedChanged = true
-                        missingGroups += validGroup
-                    }
-                    merged.creatorId?.let { cid ->
-                        if ((cid.mostSignificantBits != 0L || cid.leastSignificantBits != 0L) && !names.containsKey(cid)) {
-                            missingAgents += cid
-                        }
-                    }
-                    merged.lastOwnerId?.let { lid ->
-                        if ((lid.mostSignificantBits != 0L || lid.leastSignificantBits != 0L) && !names.containsKey(lid)) {
-                            missingAgents += lid
-                        }
-                    }
-                }
-                objectPropertiesDirty.set(false)
-                _objectProperties.value = objectPropertiesBacking.toMap()
-                if (ownersChanged) {
-                    objectOwnersDirty.set(false)
-                    _objectOwners.value = objectOwnersBacking.toMap()
-                }
-                if (groupOwnedChanged) {
-                    groupOwnedObjectsDirty.set(false)
-                    _groupOwnedObjects.value = groupOwnedObjectsBacking.toSet()
-                }
-                if (namesChanged) {
-                    knownNamesDirty.set(false)
-                    _knownNames.value = names.toMap()
-                }
-                if (missingGroups.isNotEmpty()) requestGroupNames(missingGroups.distinct())
-                if (missingAgents.isNotEmpty()) requestNames(missingAgents.distinct())
-            }
+            is Incoming.ObjectProperties -> handleObjectProperties(m)
 
             is Incoming.UuidGroupNames -> {
                 val updates = m.names.filter { it.first != UUID(0, 0) && it.second.isNotBlank() }.toMap()
@@ -6700,13 +6769,15 @@ class ViewerSession(
                     synchronized(memberRosterPublishLock) {
                         val _ = dirtyMemberGroups.remove(m.groupId)
                         activeMemberRequests.remove(m.groupId)?.let { val _ = memberBuffers.remove(it) }
-                        _groupMembers.update { it - m.groupId }
+                        val _ = groupMembersBacking.remove(m.groupId)
+                        _groupMembers.value = groupMembersBacking.toMap()
                     }
                     cancelGroupMembersFlushIfIdle()
                     synchronized(roleRosterPublishLock) {
                         val _ = dirtyRoleGroups.remove(m.groupId)
                         activeRoleRequests.remove(m.groupId)?.let { val _ = roleBuffers.remove(it) }
-                        _groupRoles.update { it - m.groupId }
+                        val _ = groupRolesBacking.remove(m.groupId)
+                        _groupRoles.value = groupRolesBacking.toMap()
                     }
                     cancelGroupRolesFlushIfIdle()
                     groupAdmin.clearGroup(m.groupId)
@@ -7756,7 +7827,8 @@ class ViewerSession(
         for (chunk in fresh.chunked(50)) circuit?.send(Messages.uuidNameRequest(chunk))
     }
 
-    private fun requestNames(wanted: List<UUID>) {
+    /** Request display/legacy names for [wanted] agent UUIDs via `GetDisplayNames` or `UUIDNameRequest`. */
+    fun requestNames(wanted: List<UUID>) {
         if (wanted.isEmpty()) return
         if (_capabilities.value.containsKey("GetDisplayNames")) {
             displayNameCache.request(wanted, scope)
@@ -9832,6 +9904,35 @@ class ViewerSession(
         }
     }
 
+    private fun requireEditableInventoryItem(
+        item: InventoryItem,
+        itemLabel: String,
+    ): InventoryItem {
+        val inv = _inventory.value
+        val resolved = inv.resolveItem(item)
+        if (resolved.isLink) {
+            val message = "This linked $itemLabel's original item is not loaded yet."
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+        if (inv.isLibraryItem(item) || inv.isLibraryItem(resolved)) {
+            val message = "Library ${itemLabel}s are read-only. Copy the $itemLabel to your inventory before editing."
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+        if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
+            val message = "Restore this $itemLabel from Trash before editing."
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+        if (!resolved.canOwnerModify) {
+            val message = "This $itemLabel is no-modify and cannot be edited."
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+        return resolved
+    }
+
     private fun requireNotCurrentOutfitFolder(folderId: UUID, message: String) {
         if (_inventory.value.isCurrentOutfitFolder(folderId)) {
             _notices.tryEmit(ViewerNotice.Error(message))
@@ -10224,22 +10325,34 @@ class ViewerSession(
     /**
      * Update an inventory item's description, permissions, and/or sale settings via AISv3
      * `PATCH /item/{itemId}` with automatic UDP `UpdateInventoryItem` fallback.
-     * Enforces [InventoryItem.effectiveAllowedMask] clamping so disallowed permission bits
-     * are never sent to the grid.
+     * Rejects read-only targets (Library, links, Trash, Current Outfit), enforces
+     * [InventoryItem.effectiveAllowedMask] clamping, and enforces Second Life's Next-Owner
+     * Copy-or-Transfer invariant so invalid permission masks are never sent to the grid.
      */
     suspend fun updateInventoryItemPropertiesAsync(
         itemId: UUID,
         update: InventoryItemPropertiesUpdate,
     ): InventoryItem {
         requireConnected()
-        val currentItem = _inventory.value.findItem(itemId)
+        val state = _inventory.value
+        val currentItem = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
         requireNotLibraryItem(currentItem, "Library items are read-only and cannot be modified.")
+        require(!currentItem.isLink) { "Inventory links are read-only and cannot be modified." }
+        require(!state.isItemInTrash(currentItem)) { "Move this item out of Trash before editing its properties." }
+        require(!state.isItemInCurrentOutfit(currentItem)) { "Items in Current Outfit cannot be modified directly." }
         val allowed = currentItem.effectiveAllowedMask()
         val cleanName = update.name?.trim()?.take(63)?.takeIf { it.isNotEmpty() }
         val cleanDescription = update.description?.take(127)
         val clampedNextOwner = update.nextOwnerMask?.let { requested ->
-            (requested and allowed) or (currentItem.nextOwnerMask and InventoryPermissions.PERM_CMT.inv())
+            val clamped = (requested and allowed) or (currentItem.nextOwnerMask and InventoryPermissions.PERM_CMT.inv())
+            val allowedCopyOrTransfer = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER
+            if ((allowed and allowedCopyOrTransfer) != 0L) {
+                require((clamped and allowedCopyOrTransfer) != 0L) {
+                    "Next-owner permissions must keep either Copy or Transfer enabled."
+                }
+            }
+            clamped
         }
         val clampedGroup = update.groupMask?.let { requested ->
             (requested and allowed) or (currentItem.groupMask and InventoryPermissions.PERM_CMT.inv())
@@ -11284,7 +11397,11 @@ class ViewerSession(
      */
     suspend fun fetchNotecard(item: InventoryItem): ParsedNotecard {
         requireConnected()
-        val assetId = item.assetId
+        val resolved = _inventory.value.resolveItem(item)
+        if (resolved.isLink) {
+            throw java.io.IOException("This linked notecard's original item is not loaded yet.")
+        }
+        val assetId = resolved.assetId
             ?: throw java.io.IOException("This notecard has no readable asset ID.")
         return fetchNotecardByAssetId(assetId)
     }
@@ -11404,7 +11521,7 @@ class ViewerSession(
         preserveExistingEmbeddedItems: Boolean = true,
     ): UUID? {
         requireConnected()
-        requireNotLibraryItem(item, "Library notecards are read-only. Copy the notecard to your inventory before editing.")
+        val resolved = requireEditableInventoryItem(item, "notecard")
         val cap = _capabilities.value["UpdateNotecardAgentInventory"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not advertise UpdateNotecardAgentInventory.")
         val resolvedEmbeddedItemsBlock = when {
@@ -11412,9 +11529,9 @@ class ViewerSession(
 
             !preserveExistingEmbeddedItems -> null
 
-            item.assetId != null && item.assetId != Messages.NULL_UUID -> {
+            resolved.assetId != null && resolved.assetId != Messages.NULL_UUID -> {
                 try {
-                    NotecardParser.parse(fetchNotecardBytesByAssetId(item.assetId)).embeddedItemsBlock
+                    NotecardParser.parse(fetchNotecardBytesByAssetId(resolved.assetId)).embeddedItemsBlock
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -11428,7 +11545,7 @@ class ViewerSession(
             else -> null
         }
         val expectedDirGen = assetDiskCache?.dirGeneration()
-        val reqBody = Llsd.toXml(mapOf("item_id" to item.id))
+        val reqBody = Llsd.toXml(mapOf("item_id" to resolved.id))
         val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (!step1.ok) {
             throw java.io.IOException("Notecard update request failed (HTTP ${step1.status}).")
@@ -11465,11 +11582,11 @@ class ViewerSession(
                 assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
             }
             updateInventoryState { st, _ ->
-                val list = st.items[item.parentId] ?: return@updateInventoryState st
+                val list = st.items[resolved.parentId] ?: return@updateInventoryState st
                 st.copy(
                     items = st.items + (
-                        item.parentId to list.map { cur ->
-                            if (cur.id == item.id) cur.copy(assetId = newAssetId) else cur
+                        resolved.parentId to list.map { cur ->
+                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId) else cur
                         }
                         ),
                 )
@@ -17784,17 +17901,14 @@ class ViewerSession(
                 val _ = memberBuffers.remove(oldReqId)
             }
             memberBuffers[reqId] = MemberRosterBuffer(groupId = groupId, requestId = reqId)
-            _groupMembers.update {
-                it + (
-                    groupId to GroupMembersState(
-                        groupId = groupId,
-                        totalCount = expectedTotal,
-                        members = emptyList(),
-                        loading = true,
-                        complete = false,
-                    )
-                    )
-            }
+            groupMembersBacking[groupId] = GroupMembersState(
+                groupId = groupId,
+                totalCount = expectedTotal,
+                members = emptyList(),
+                loading = true,
+                complete = false,
+            )
+            _groupMembers.value = groupMembersBacking.toMap()
         }
         cancelGroupMembersFlushIfIdle()
         circuit!!.send(Messages.groupMembersRequest(agentId, sessionId, groupId, reqId))
@@ -17855,22 +17969,33 @@ class ViewerSession(
                 activeMemberRequests[groupId]?.let { activeReqId ->
                     memberBuffers[activeReqId]?.let { buf ->
                         synchronized(buf) {
-                            if (buf.entries.remove(ejecteeId) != null) {
-                                buf.totalCount = (buf.totalCount - 1).coerceAtLeast(buf.entries.size)
+                            buf.entries.remove(ejecteeId)?.let { removedMember ->
+                                buf.totalContribution = (buf.totalContribution - removedMember.contribution).coerceAtLeast(0)
+                                buf.receivedCount = (buf.receivedCount - 1).coerceAtLeast(buf.entries.size)
+                                buf.totalCount = (buf.totalCount - 1).coerceAtLeast(buf.receivedCount)
                             }
                             val _ = buf.pendingNameRequests.remove(ejecteeId)
                         }
                     }
                 }
-                _groupMembers.update { map ->
-                    val state = map[groupId] ?: return@update map
-                    val remaining = state.members.filterNot { it.agentId == ejecteeId }
-                    map + (
-                        groupId to state.copy(
-                            totalCount = (state.totalCount - 1).coerceAtLeast(remaining.size),
-                            members = remaining,
-                        )
-                        )
+                val updated = groupMembersBacking.computeIfPresent(groupId) { _, state ->
+                    var removedContribution = 0
+                    val remaining = ArrayList<GroupMember>(state.members.size)
+                    for (member in state.members) {
+                        if (member.agentId == ejecteeId) {
+                            removedContribution += member.contribution
+                        } else {
+                            val _ = remaining.add(member)
+                        }
+                    }
+                    state.copy(
+                        totalCount = (state.totalCount - 1).coerceAtLeast(remaining.size),
+                        members = remaining,
+                        totalContribution = state.totalContribution?.let { (it - removedContribution).coerceAtLeast(0) },
+                    )
+                }
+                if (updated != null) {
+                    _groupMembers.value = groupMembersBacking.toMap()
                 }
             }
             val targetName = names[ejecteeId] ?: "member"
@@ -19240,7 +19365,30 @@ class ViewerSession(
             if (anims.isNotEmpty()) sendAnimations(anims)
             sendAgentUpdate()
         }
+        if (prevStatus == config.status) {
+            evaluateBackgroundAutoAwayIfConnected()
+        }
         syncPresenceInactivityMonitor()
+    }
+
+    private fun evaluateBackgroundAutoAwayIfConnected() {
+        if (_state.value != ConnectionState.CONNECTED || _inForeground.value) return
+        val bgAway = synchronized(presenceInactivityLock) {
+            presenceInactivityTracker.setForeground(false)
+            val triggered = presenceInactivityTracker.evaluateBackgroundAutoAway(
+                config = _presenceConfig.value,
+                currentStatus = _presenceConfig.value.status,
+                nowMs = monotonicClock(),
+            )
+            _autoAwayActive.value = presenceInactivityTracker.autoAwayActive
+            triggered
+        }
+        if (bgAway != null) {
+            applyPresenceStatusTransition(
+                status = bgAway,
+                reason = "Presence automatically set to Away while backgrounded",
+            )
+        }
     }
 
     /**
@@ -21823,19 +21971,19 @@ class ViewerSession(
     }
 
     /**
-     * Fetch the UTF-8 text of a task-inventory asset (such as a modifiable LSL script whose asset
-     * UUID is masked to `UUID(0, 0)` by the simulator) via UDP `TransferRequest`
-     * (`LLTST_SIM_INV_ITEM = 3`).
+     * Fetch the raw bytes of a task-inventory asset (such as a modifiable LSL script or prim
+     * notecard whose asset UUID is masked to `UUID(0, 0)` by the simulator) via UDP
+     * `TransferRequest` (`LLTST_SIM_INV_ITEM = 3`).
      *
      * Throws [java.io.IOException] if the simulator denies access, reports an error, or times out.
      */
-    suspend fun fetchTaskAssetText(
+    suspend fun fetchTaskAssetBytes(
         taskId: UUID,
         itemId: UUID,
         assetType: Int = 10,
         ownerId: UUID? = null,
         assetId: UUID? = null,
-    ): String {
+    ): ByteArray {
         requireConnected()
         val c = circuit ?: throw java.io.IOException("Not connected to simulator")
         val transferId = UUID.randomUUID()
@@ -21861,27 +22009,32 @@ class ViewerSession(
             val bytes = withTimeoutOrNull(udpTransferTimeoutMs) { pending.completion.await() }
             completed = pending.completion.isCompleted
             if (bytes != null) {
-                return String(bytes, Charsets.UTF_8)
+                return bytes
+            }
+            val (noun, capitalizedNoun) = when (assetType) {
+                10 -> "script" to "Script"
+                7 -> "notecard" to "Notecard"
+                else -> "asset" to "Asset"
             }
             val status = pending.failureStatus
             val message = when (status) {
                 Messages.TRANSFER_STATUS_INSUFFICIENT_PERMISSIONS ->
-                    "Simulator denied access to this script (insufficient permissions)"
+                    "Simulator denied access to this $noun (insufficient permissions)"
 
                 Messages.TRANSFER_STATUS_UNKNOWN_SOURCE ->
-                    "Script source was not found on the simulator"
+                    "$capitalizedNoun source was not found on the simulator"
 
                 Messages.TRANSFER_STATUS_ABORT ->
-                    "Simulator aborted the script transfer"
+                    "Simulator aborted the $noun transfer"
 
                 Messages.TRANSFER_STATUS_ERROR ->
-                    "Simulator reported an error while transferring the script"
+                    "Simulator reported an error while transferring the $noun"
 
                 null ->
-                    "Timed out waiting for script transfer from simulator"
+                    "Timed out waiting for $noun transfer from simulator"
 
                 else ->
-                    "Script transfer failed (status $status)"
+                    "$capitalizedNoun transfer failed (status $status)"
             }
             throw java.io.IOException(message)
         } finally {
@@ -21890,6 +22043,58 @@ class ViewerSession(
                 circuit?.send(Messages.transferAbort(transferId))
             }
         }
+    }
+
+    /**
+     * Fetch the UTF-8 text of a task-inventory asset (such as a modifiable LSL script whose asset
+     * UUID is masked to `UUID(0, 0)` by the simulator) via UDP `TransferRequest`
+     * (`LLTST_SIM_INV_ITEM = 3`).
+     *
+     * Throws [java.io.IOException] if the simulator denies access, reports an error, or times out.
+     */
+    suspend fun fetchTaskAssetText(
+        taskId: UUID,
+        itemId: UUID,
+        assetType: Int = 10,
+        ownerId: UUID? = null,
+        assetId: UUID? = null,
+    ): String = String(
+        fetchTaskAssetBytes(
+            taskId = taskId,
+            itemId = itemId,
+            assetType = assetType,
+            ownerId = ownerId,
+            assetId = assetId,
+        ),
+        Charsets.UTF_8,
+    )
+
+    /**
+     * Fetch and parse a task-inventory notecard (`AT_NOTECARD = 7`), preserving any
+     * `LLEmbeddedItems` block via [NotecardParser.parse].
+     *
+     * When [assetId] is present and non-null, fetches via the region's `ViewerAsset` capability
+     * ([fetchNotecardByAssetId]). When [assetId] is null or masked (`NULL_UUID`), falls back to
+     * UDP `TransferRequest` (`LLTST_SIM_INV_ITEM = 3`) via [fetchTaskAssetBytes].
+     */
+    suspend fun fetchTaskNotecard(
+        taskId: UUID,
+        itemId: UUID,
+        ownerId: UUID? = null,
+        assetId: UUID? = null,
+    ): ParsedNotecard {
+        val readableAssetId = assetId?.takeIf { it != Messages.NULL_UUID }
+        if (readableAssetId != null) {
+            return fetchNotecardByAssetId(readableAssetId)
+        }
+        val bytes = fetchTaskAssetBytes(
+            taskId = taskId,
+            itemId = itemId,
+            assetType = 7,
+            ownerId = ownerId,
+            assetId = null,
+        )
+        return NotecardParser.parse(bytes)
     }
 
     /**
@@ -22043,15 +22248,15 @@ class ViewerSession(
         isMono: Boolean = true,
     ): ScriptCompileResult {
         requireConnected()
-        _inventory.value.findItem(itemId)?.let { existing ->
-            requireNotLibraryItem(existing, "Library scripts are read-only. Copy the script to your inventory before editing.")
-        }
+        val resolvedItemId = _inventory.value.findItem(itemId)?.let { existing ->
+            requireEditableInventoryItem(existing, "script").id
+        } ?: itemId
         val cap = _capabilities.value["UpdateScriptAgent"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptAgent")
         val expectedDirGen = assetDiskCache?.dirGeneration()
         val reqBody = Llsd.toXml(
             mapOf(
-                "item_id" to itemId,
+                "item_id" to resolvedItemId,
                 "target" to if (isMono) "mono" else "lsl2",
             ),
         )
@@ -22090,7 +22295,7 @@ class ViewerSession(
             }
             updateInventoryState { state, _ ->
                 val updatedItems = state.items.mapValues { (_, list) ->
-                    list.map { item -> if (item.id == itemId) item.copy(assetId = newAssetId) else item }
+                    list.map { item -> if (item.id == resolvedItemId) item.copy(assetId = newAssetId) else item }
                 }
                 state.copy(items = updatedItems)
             }
@@ -27123,6 +27328,82 @@ class ViewerSession(
         return objectPropertiesBacking[id]
     }
 
+    internal fun handleObjectProperties(m: Incoming.ObjectProperties) {
+        if (m.items.isEmpty()) return
+        val missingAgents = ArrayList<UUID>()
+        val missingGroups = ArrayList<UUID>()
+        var namesChanged = false
+        var ownersChanged = false
+        var groupOwnedChanged = false
+        for (item in m.items) {
+            val merged = objectPropertiesBacking.compute(item.objectId) { _, existing ->
+                if (existing == null) {
+                    item
+                } else {
+                    item.copy(
+                        name = item.name.ifBlank { existing.name },
+                        description = item.description.ifBlank { existing.description },
+                        ownerId = item.ownerId ?: existing.ownerId,
+                        creatorId = item.creatorId ?: existing.creatorId,
+                        groupId = item.groupId ?: existing.groupId,
+                        lastOwnerId = item.lastOwnerId ?: existing.lastOwnerId,
+                        baseMask = if (item.baseMask != 0L) item.baseMask else existing.baseMask,
+                        ownerMask = if (item.ownerMask != 0L) item.ownerMask else existing.ownerMask,
+                        groupMask = if (item.groupMask != 0L) item.groupMask else existing.groupMask,
+                        everyoneMask = if (item.everyoneMask != 0L) item.everyoneMask else existing.everyoneMask,
+                        nextOwnerMask = if (item.nextOwnerMask != 0L) item.nextOwnerMask else existing.nextOwnerMask,
+                        saleType = item.saleType,
+                        salePrice = item.salePrice,
+                        touchName = item.touchName,
+                        sitName = item.sitName,
+                    )
+                }
+            }!!
+            if (merged.name.isNotBlank() && names[item.objectId] != merged.name) {
+                names[item.objectId] = merged.name
+                namesChanged = true
+            }
+            val validOwner = merged.ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            val validGroup = merged.groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            if (validOwner != null) {
+                if (objectOwnersBacking.put(item.objectId, validOwner) != validOwner) ownersChanged = true
+                if (groupOwnedObjectsBacking.remove(item.objectId)) groupOwnedChanged = true
+                scene.applyObjectOwner(item.objectId, validOwner)
+                if (!names.containsKey(validOwner)) missingAgents += validOwner
+            } else if (validGroup != null) {
+                if (objectOwnersBacking.put(item.objectId, validGroup) != validGroup) ownersChanged = true
+                if (groupOwnedObjectsBacking.add(item.objectId)) groupOwnedChanged = true
+                missingGroups += validGroup
+            }
+            merged.creatorId?.let { cid ->
+                if ((cid.mostSignificantBits != 0L || cid.leastSignificantBits != 0L) && !names.containsKey(cid)) {
+                    missingAgents += cid
+                }
+            }
+            merged.lastOwnerId?.let { lid ->
+                if ((lid.mostSignificantBits != 0L || lid.leastSignificantBits != 0L) && !names.containsKey(lid)) {
+                    missingAgents += lid
+                }
+            }
+        }
+        objectPropertiesDirty.set(false)
+        _objectProperties.value = objectPropertiesBacking.toMap()
+        if (ownersChanged) {
+            objectOwnersDirty.set(false)
+            _objectOwners.value = objectOwnersBacking.toMap()
+        }
+        if (groupOwnedChanged) {
+            groupOwnedObjectsDirty.set(false)
+            _groupOwnedObjects.value = groupOwnedObjectsBacking.toSet()
+        }
+        if (namesChanged) {
+            knownNamesDirty.set(false)
+            _knownNames.value = names.toMap()
+        }
+        if (missingGroups.isNotEmpty()) requestGroupNames(missingGroups.distinct())
+        if (missingAgents.isNotEmpty()) requestNames(missingAgents.distinct())
+    }
+
     internal fun handleObjectPropertiesFamily(m: Incoming.ObjectPropertiesFamily) {
         val nilId = UUID(0, 0)
         var anyDirty = false
@@ -27312,16 +27593,30 @@ class ViewerSession(
         val buf = memberBuffers.computeIfAbsent(m.requestId) {
             MemberRosterBuffer(groupId = m.groupId, requestId = m.requestId)
         }
+        val maxMembersPerGroup = tierDefaults.groupRosterMaxMembersPerGroup.coerceAtLeast(1)
+        val initialNameLookupCap = tierDefaults.groupRosterInitialNameLookupCap.coerceAtLeast(0)
         val isComplete = synchronized(buf) {
             for (member in m.members) {
-                if (!buf.entries.containsKey(member.agentId)) {
-                    val _ = buf.pendingNameRequests.add(member.agentId)
+                val existing = buf.entries[member.agentId]
+                if (existing != null) {
+                    buf.totalContribution += (member.contribution - existing.contribution)
+                    buf.entries[member.agentId] = member
+                } else {
+                    buf.receivedCount++
+                    buf.totalContribution += member.contribution
+                    if (buf.entries.size < maxMembersPerGroup) {
+                        buf.entries[member.agentId] = member
+                        if (buf.queuedNameRequestCount < initialNameLookupCap && buf.pendingNameRequests.add(member.agentId)) {
+                            buf.queuedNameRequestCount++
+                        }
+                    } else {
+                        buf.truncated = true
+                    }
                 }
-                buf.entries[member.agentId] = member
             }
-            val total = maxOf(buf.totalCount, m.totalMemberCount, buf.entries.size)
+            val total = maxOf(buf.totalCount, m.totalMemberCount, buf.receivedCount)
             buf.totalCount = total
-            m.members.isEmpty() || buf.entries.size >= total
+            m.members.isEmpty() || buf.receivedCount >= total
         }
         if (isComplete) {
             var nameBatch: List<UUID> = emptyList()
@@ -27330,28 +27625,33 @@ class ViewerSession(
                 if (currentExpected != null && currentExpected != m.requestId) return
                 val _ = dirtyMemberGroups.remove(m.groupId, m.requestId)
                 val _ = memberBuffers.remove(m.requestId)
-                val (snapshot, total, drainedNames) = synchronized(buf) {
+                val (snapshot, total, totalContribution, truncated, drainedNames) = synchronized(buf) {
                     val membersSnapshot = ArrayList(buf.entries.values)
-                    val finalTotal = maxOf(buf.totalCount, membersSnapshot.size)
+                    val finalTotal = maxOf(buf.totalCount, buf.receivedCount, membersSnapshot.size)
                     val names = if (buf.pendingNameRequests.isNotEmpty()) {
                         ArrayList(buf.pendingNameRequests).also { buf.pendingNameRequests.clear() }
                     } else {
                         emptyList()
                     }
-                    Triple(membersSnapshot, finalTotal, names)
+                    GroupRosterSnapshot(
+                        members = membersSnapshot,
+                        totalCount = finalTotal,
+                        totalContribution = buf.totalContribution,
+                        truncated = buf.truncated,
+                        pendingNames = names,
+                    )
                 }
                 nameBatch = drainedNames
-                _groupMembers.update {
-                    it + (
-                        m.groupId to GroupMembersState(
-                            groupId = m.groupId,
-                            totalCount = total,
-                            members = snapshot,
-                            loading = false,
-                            complete = true,
-                        )
-                        )
-                }
+                groupMembersBacking[m.groupId] = GroupMembersState(
+                    groupId = m.groupId,
+                    totalCount = total,
+                    members = snapshot,
+                    loading = false,
+                    complete = true,
+                    truncated = truncated,
+                    totalContribution = totalContribution,
+                )
+                _groupMembers.value = groupMembersBacking.toMap()
             }
             if (nameBatch.isNotEmpty()) requestNames(nameBatch)
             cancelGroupMembersFlushIfIdle()
@@ -27363,6 +27663,14 @@ class ViewerSession(
             }
         }
     }
+
+    private data class GroupRosterSnapshot(
+        val members: List<GroupMember>,
+        val totalCount: Int,
+        val totalContribution: Int,
+        val truncated: Boolean,
+        val pendingNames: List<UUID>,
+    )
 
     internal fun handleGroupRoleDataReply(m: Incoming.GroupRoleDataReply) {
         val expectedReq = activeRoleRequests[m.groupId]
@@ -27384,7 +27692,8 @@ class ViewerSession(
                 val _ = dirtyRoleGroups.remove(m.groupId, m.requestId)
                 val _ = roleBuffers.remove(m.requestId)
                 val snapshot = synchronized(buf) { ArrayList(buf.entries.values) }
-                _groupRoles.update { it + (m.groupId to snapshot) }
+                groupRolesBacking[m.groupId] = snapshot
+                _groupRoles.value = groupRolesBacking.toMap()
             }
             cancelGroupRolesFlushIfIdle()
         } else {
@@ -27437,26 +27746,31 @@ class ViewerSession(
                 val expected = activeMemberRequests[groupId]
                 if (expected != null && expected != reqId) return@synchronized
                 val buf = memberBuffers[reqId] ?: return@synchronized
-                val (snapshot, total) = synchronized(buf) {
+                val (snapshot, total, totalContribution, truncated) = synchronized(buf) {
                     val membersSnapshot = ArrayList(buf.entries.values)
-                    val currentTotal = maxOf(buf.totalCount, membersSnapshot.size)
+                    val currentTotal = maxOf(buf.totalCount, buf.receivedCount, membersSnapshot.size)
                     if (buf.pendingNameRequests.isNotEmpty()) {
                         val _ = pendingNames.addAll(buf.pendingNameRequests)
                         buf.pendingNameRequests.clear()
                     }
-                    membersSnapshot to currentTotal
+                    GroupRosterSnapshot(
+                        members = membersSnapshot,
+                        totalCount = currentTotal,
+                        totalContribution = buf.totalContribution,
+                        truncated = buf.truncated,
+                        pendingNames = emptyList(),
+                    )
                 }
-                _groupMembers.update {
-                    it + (
-                        groupId to GroupMembersState(
-                            groupId = groupId,
-                            totalCount = total,
-                            members = snapshot,
-                            loading = true,
-                            complete = false,
-                        )
-                        )
-                }
+                groupMembersBacking[groupId] = GroupMembersState(
+                    groupId = groupId,
+                    totalCount = total,
+                    members = snapshot,
+                    loading = true,
+                    complete = false,
+                    truncated = truncated,
+                    totalContribution = totalContribution,
+                )
+                _groupMembers.value = groupMembersBacking.toMap()
             }
         }
         if (pendingNames.isNotEmpty()) {
@@ -27505,7 +27819,8 @@ class ViewerSession(
                 if (expected != null && expected != reqId) return@synchronized
                 val buf = roleBuffers[reqId] ?: return@synchronized
                 val snapshot = synchronized(buf) { ArrayList(buf.entries.values) }
-                _groupRoles.update { it + (groupId to snapshot) }
+                groupRolesBacking[groupId] = snapshot
+                _groupRoles.value = groupRolesBacking.toMap()
             }
         }
     }
@@ -27536,12 +27851,14 @@ class ViewerSession(
             dirtyMemberGroups.clear()
             activeMemberRequests.clear()
             memberBuffers.clear()
+            groupMembersBacking.clear()
             _groupMembers.value = emptyMap()
         }
         synchronized(roleRosterPublishLock) {
             dirtyRoleGroups.clear()
             activeRoleRequests.clear()
             roleBuffers.clear()
+            groupRolesBacking.clear()
             _groupRoles.value = emptyMap()
         }
     }
@@ -28150,6 +28467,7 @@ class ViewerSession(
         }
         resetAgentPauseState(rescheduleIfBackgrounded = false)
         while (circuitTimeoutSignal.tryReceive().isSuccess) { /* drain stale signals */ }
+        while (watchdogWake.tryReceive().isSuccess) { /* drain stale wakes */ }
         loginTimestampSecBacking = null
         lastSimTelemetryEmitAtMs = 0L
         _simTelemetry.value = SimTelemetry()
@@ -28307,7 +28625,7 @@ class ViewerSession(
         cancelMapLandmarkResolutionJobs()
         cancelInFlightLandmarkFetches()
         cancelGestureFetchJobs()
-        landmarkAssetCache.clear()
+        clearLandmarkAssetCache()
         _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
         _mapBlocksLoading.value = false
         mapItemsBacking.clear()
@@ -28947,11 +29265,11 @@ class ViewerSession(
         return floatArrayOf(x, y, z)
     }
 
-    /** Transmit the active camera pose, draw distance, and movement flags to root and active child circuits. */
-    private fun sendAgentUpdate() {
+    /** Transmit the active camera pose, draw distance, and movement flags to root and (when foreground) active child circuits. */
+    private fun sendAgentUpdate(includeChildrenWhenPaused: Boolean = false) {
         val snapshot = currentAgentCameraSnapshot()
         circuit?.send(buildAgentUpdate(snapshot, effectiveControlFlags()))
-        if (children.isNotEmpty()) {
+        if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
             val childUpdate = buildAgentUpdate(snapshot, flags = 0L)
             for (child in children.values) {
                 child.circuit.send(childUpdate)
@@ -29195,7 +29513,8 @@ class ViewerSession(
         private const val STAND_UP_LATCH_MS = 600L
         private const val SIT_ON_GROUND_LATCH_MS = 600L
         private const val AGENT_UPDATE_ACTIVE_MS = 100L
-        private const val AGENT_UPDATE_IDLE_MS = 1_000L
+        private const val AGENT_UPDATE_IDLE_MS = BackgroundPowerProfile.FOREGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS
+        private const val DEFAULT_PING_INTERVAL_MS = 5_000L
         private const val PASSIVE_CONTROL_FLAGS_MASK =
             AgentControl.FLY or AgentControl.MOUSELOOK or AgentControl.AWAY
         private const val MAX_CAP_REFRESHES = 4
@@ -29246,9 +29565,30 @@ class ViewerSession(
         private const val MAP_ITEM_REFRESH_COOLDOWN_MS = 15_000L
     }
 
+    private fun activeCircuitPingSilenceMs(profile: BackgroundPowerProfile = _powerProfile.value): Long? = if (profile.isBackgroundPaused && pingIntervalMs == DEFAULT_PING_INTERVAL_MS) {
+        profile.circuitPingSilenceMs
+    } else {
+        null
+    }
+
+    private fun applyCircuitPingSilenceToAllCircuits(profile: BackgroundPowerProfile) {
+        val silenceMs = activeCircuitPingSilenceMs(profile)
+        circuit?.setPingSilenceMs(silenceMs)
+        for (child in children.values) {
+            child.circuit.setPingSilenceMs(silenceMs)
+        }
+    }
+
     private fun updateAgentPaused(paused: Boolean) {
+        val wasPaused = _agentPaused.value
+        val profile = BackgroundPowerProfile.forPausedState(paused)
+        applyCircuitPingSilenceToAllCircuits(profile)
+        _powerProfile.value = profile
         _agentPaused.value = paused
-        _powerProfile.value = BackgroundPowerProfile.forPausedState(paused)
+        if (wasPaused && !paused) {
+            val _ = agentUpdateWake.trySend(Unit)
+            val _ = watchdogWake.trySend(Unit)
+        }
     }
 
     private fun activeThrottleBps(): List<Float> = _powerProfile.value.throttleBps
@@ -29297,14 +29637,33 @@ class ViewerSession(
             sendAgentUpdate()
         }
         if (inForeground) {
-            recordUserActivity()
-        } else if (_state.value == ConnectionState.CONNECTED) {
-            val bgAway = synchronized(presenceInactivityLock) {
-                val triggered = presenceInactivityTracker.onBackgrounded(
-                    config = _presenceConfig.value,
-                    currentStatus = _presenceConfig.value.status,
+            val restoredStatus = synchronized(presenceInactivityLock) {
+                val status = presenceInactivityTracker.onForegrounded(
                     nowMs = monotonicClock(),
+                    currentStatus = _presenceConfig.value.status,
                 )
+                _autoAwayActive.value = presenceInactivityTracker.autoAwayActive
+                status
+            }
+            if (restoredStatus != null) {
+                applyPresenceStatusTransition(
+                    status = restoredStatus,
+                    reason = "Presence automatically restored to Online",
+                )
+                syncPresenceInactivityMonitor()
+            }
+        } else {
+            val bgAway = synchronized(presenceInactivityLock) {
+                val triggered = if (_state.value == ConnectionState.CONNECTED) {
+                    presenceInactivityTracker.onBackgrounded(
+                        config = _presenceConfig.value,
+                        currentStatus = _presenceConfig.value.status,
+                        nowMs = monotonicClock(),
+                    )
+                } else {
+                    presenceInactivityTracker.setForeground(false)
+                    null
+                }
                 _autoAwayActive.value = presenceInactivityTracker.autoAwayActive
                 triggered
             }
@@ -29314,7 +29673,9 @@ class ViewerSession(
                     reason = "Presence automatically set to Away while backgrounded",
                 )
             }
-            syncPresenceInactivityMonitor()
+            if (_state.value == ConnectionState.CONNECTED) {
+                syncPresenceInactivityMonitor()
+            }
         }
     }
 
@@ -29341,7 +29702,7 @@ class ViewerSession(
                 val serial = pauseSerial.incrementAndGet()
                 circuit?.send(Messages.agentPause(agentId, sessionId, serial))
                 sendActiveThrottleToAllCircuits()
-                sendAgentUpdate()
+                sendAgentUpdate(includeChildrenWhenPaused = true)
             }
         }
     }
@@ -29386,10 +29747,35 @@ class ViewerSession(
             sendActiveThrottleToAllCircuits()
             sendAgentUpdate()
         }
+        evaluateBackgroundAutoAwayIfConnected()
         syncPresenceInactivityMonitor(resetActivityClock = true)
     }
 
-    internal fun idleAgentUpdateIntervalMs(): Long = if (_agentPaused.value) agentUpdatePausedIntervalMs else agentUpdateIdleIntervalMs
+    internal fun idleAgentUpdateIntervalMs(): Long {
+        val profile = _powerProfile.value
+        return if (profile.isBackgroundPaused) {
+            if (agentUpdatePausedIntervalMs != BackgroundPowerProfile.BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS) {
+                agentUpdatePausedIntervalMs
+            } else {
+                profile.idleAgentUpdateIntervalMs
+            }
+        } else {
+            if (agentUpdateIdleIntervalMs != BackgroundPowerProfile.FOREGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS) {
+                agentUpdateIdleIntervalMs
+            } else {
+                profile.idleAgentUpdateIntervalMs
+            }
+        }
+    }
+
+    internal fun activeWatchdogIntervalMs(): Long {
+        val profile = _powerProfile.value
+        return if (watchdogIntervalMs != BackgroundPowerProfile.FOREGROUND_WATCHDOG_INTERVAL_MS) {
+            watchdogIntervalMs
+        } else {
+            profile.watchdogIntervalMs
+        }
+    }
 
     internal fun agentUpdateDelayMs(): Long {
         val now = monotonicClock()
@@ -29416,6 +29802,7 @@ class ViewerSession(
                 sendAgentUpdate()
             }
             val woken = withTimeoutOrNull(agentUpdateDelayMs()) { agentUpdateWake.receive() } != null
+            _agentUpdateLoopWakeCount.update { it + 1L }
             if (woken) {
                 delay(AGENT_UPDATE_ACTIVE_MS)
             }
@@ -29424,9 +29811,13 @@ class ViewerSession(
 
     private suspend fun watchdog() {
         while (currentCoroutineContext().isActive) {
-            val timedOutCircuit = withTimeoutOrNull(watchdogIntervalMs) {
-                circuitTimeoutSignal.receive()
+            val timedOutCircuit = withTimeoutOrNull(activeWatchdogIntervalMs()) {
+                select<Circuit?> {
+                    circuitTimeoutSignal.onReceive { it }
+                    watchdogWake.onReceive { null }
+                }
             }
+            _watchdogWakeCount.update { it + 1L }
             if (_state.value == ConnectionState.RECONNECTING && !isTransportRecoveryRunning()) {
                 val _ = errorRecoveryManager?.logTelemetry(
                     "session",

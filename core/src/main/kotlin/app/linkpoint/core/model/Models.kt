@@ -2104,6 +2104,9 @@ object ParcelUpdateFlags {
     /** Sale listing fields only: `FOR_SALE` parcel flag, sale price, and authorized buyer UUID. */
     const val SALE: Long = PARCEL_FLAGS or SALE_PRICE or AUTH_BUYER_ID
 
+    /** Entry pass selling fields only: `USE_PASS_LIST` parcel flag, pass price, and pass duration in hours. */
+    const val PASS: Long = PARCEL_FLAGS or PASS_PRICE or PASS_HOURS
+
     /** All 17 defined `ParcelPropertiesUpdate` fields. */
     const val ALL: Long =
         PARCEL_FLAGS or
@@ -4726,6 +4729,8 @@ data class GroupMembersState(
     val members: List<GroupMember> = emptyList(),
     val loading: Boolean = false,
     val complete: Boolean = false,
+    val truncated: Boolean = false,
+    val totalContribution: Int? = null,
 )
 
 /** Banned resident entry returned by the `GroupBanList` capability. */
