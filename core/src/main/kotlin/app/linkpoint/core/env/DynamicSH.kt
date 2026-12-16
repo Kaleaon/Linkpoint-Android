@@ -128,14 +128,21 @@ object DynamicSH {
         out[8] = 0.546274 * (x * x - y * y)
     }
 
-    // One sample's display-space sky radiance (clipped to [0, 1]). The single implementation
-    // of the sky function: [skyRadiance] computes the elevation weights per direction,
-    // [computeSH] passes the precomputed ones.
-    private fun evalSample(
+    // One sample's display-space sky radiance (clipped to [0, 1]) using precomputed elevation
+    // weights and pre-normalized sun/moon directions (zero per-sample pow/sqrt).
+    internal fun evalSamplePrecomputed(
         zenith: DoubleArray,
         horizon: DoubleArray,
-        sky: Sky,
-        state: SkyState,
+        sunlight: DoubleArray,
+        moonBrightness: Double,
+        hasSun: Boolean,
+        sunX: Double,
+        sunY: Double,
+        sunZ: Double,
+        hasMoon: Boolean,
+        moonX: Double,
+        moonY: Double,
+        moonZ: Double,
         x: Double,
         y: Double,
         z: Double,
@@ -159,27 +166,110 @@ object DynamicSH {
             g = horizon[1] + (g1 - horizon[1]) * tGround
             b = horizon[2] + (g2 - horizon[2]) * tGround
         }
-        if (state.sunUp) {
-            val glow = glowFactor(x, y, z, state.sunDirection)
+        if (hasSun) {
+            val glow = glowFactorUnit(x, y, z, sunX, sunY, sunZ)
             if (glow > 0.0) {
                 val s = SUN_GLOW_SCALE * glow
-                r += sky.sunlightColor[0] * s
-                g += sky.sunlightColor[1] * s
-                b += sky.sunlightColor[2] * s
+                r += sunlight[0] * s
+                g += sunlight[1] * s
+                b += sunlight[2] * s
             }
         }
-        if (state.moonUp) {
-            val glow = glowFactor(x, y, z, state.moonDirection)
+        if (hasMoon) {
+            val glow = glowFactorUnit(x, y, z, moonX, moonY, moonZ)
             if (glow > 0.0) {
-                val s = SUN_GLOW_SCALE * sky.moonBrightness * glow
-                r += sky.sunlightColor[0] * s
-                g += sky.sunlightColor[1] * s
-                b += sky.sunlightColor[2] * s
+                val s = SUN_GLOW_SCALE * moonBrightness * glow
+                r += sunlight[0] * s
+                g += sunlight[1] * s
+                b += sunlight[2] * s
             }
         }
         outRgb[0] = r.coerceIn(0.0, 1.0)
         outRgb[1] = g.coerceIn(0.0, 1.0)
         outRgb[2] = b.coerceIn(0.0, 1.0)
+    }
+
+    /**
+     * Writes the unit-length version of [dir] into [out] and returns true when [dir] has
+     * usable length (`lenSq >= 1e-12`); returns false otherwise (zero heap allocations).
+     */
+    internal fun normalizeDirectionInto(dir: DoubleArray, out: DoubleArray): Boolean {
+        val lenSq = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]
+        if (lenSq < 1e-12) return false
+        val invLen = 1.0 / sqrt(lenSq)
+        out[0] = dir[0] * invLen
+        out[1] = dir[1] * invLen
+        out[2] = dir[2] * invLen
+        return true
+    }
+
+    // One sample's display-space sky radiance (clipped to [0, 1]). The single implementation
+    // of the sky function: [skyRadiance] computes the elevation weights per direction,
+    // [computeSH] and [DynamicCubemap] pass precomputed elevation weights and hoisted directions.
+    private fun evalSample(
+        zenith: DoubleArray,
+        horizon: DoubleArray,
+        sky: Sky,
+        state: SkyState,
+        x: Double,
+        y: Double,
+        z: Double,
+        tSky: Double,
+        tGround: Double,
+        up: Boolean,
+        outRgb: DoubleArray,
+    ) {
+        var hasSun = false
+        var sunX = 0.0
+        var sunY = 0.0
+        var sunZ = 0.0
+        if (state.sunUp) {
+            val d = state.sunDirection
+            val lenSq = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
+            if (lenSq >= 1e-12) {
+                val invLen = 1.0 / sqrt(lenSq)
+                sunX = d[0] * invLen
+                sunY = d[1] * invLen
+                sunZ = d[2] * invLen
+                hasSun = true
+            }
+        }
+        var hasMoon = false
+        var moonX = 0.0
+        var moonY = 0.0
+        var moonZ = 0.0
+        if (state.moonUp) {
+            val d = state.moonDirection
+            val lenSq = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
+            if (lenSq >= 1e-12) {
+                val invLen = 1.0 / sqrt(lenSq)
+                moonX = d[0] * invLen
+                moonY = d[1] * invLen
+                moonZ = d[2] * invLen
+                hasMoon = true
+            }
+        }
+        evalSamplePrecomputed(
+            zenith = zenith,
+            horizon = horizon,
+            sunlight = sky.sunlightColor,
+            moonBrightness = sky.moonBrightness,
+            hasSun = hasSun,
+            sunX = sunX,
+            sunY = sunY,
+            sunZ = sunZ,
+            hasMoon = hasMoon,
+            moonX = moonX,
+            moonY = moonY,
+            moonZ = moonZ,
+            x = x,
+            y = y,
+            z = z,
+            tSky = tSky,
+            tGround = tGround,
+            up = up,
+            outRgb = outRgb,
+        )
     }
 
     /** Display-space sky radiance at one direction (clipped to [0, 1]). Never throws. */
@@ -191,13 +281,10 @@ object DynamicSH {
         )
     }
 
-    // Glow falloff for one disc: 1 inside 2deg, 0 outside 8deg, linear between. Returns 0 when
-    // the direction is unusable (zero-length) or outside the disc.
-    private fun glowFactor(x: Double, y: Double, z: Double, dir: DoubleArray): Double {
-        val lenSq = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]
-        if (lenSq < 1e-12) return 0.0
-        val len = sqrt(lenSq)
-        val cosang = (x * dir[0] + y * dir[1] + z * dir[2]) / len
+    // Glow falloff for one disc given a pre-normalized direction: 1 inside 2deg, 0 outside 8deg,
+    // linear between.
+    private fun glowFactorUnit(x: Double, y: Double, z: Double, dx: Double, dy: Double, dz: Double): Double {
+        val cosang = x * dx + y * dy + z * dz
         if (cosang <= COS_8_DEG) return 0.0
         val glow = (cosang - COS_8_DEG) / (COS_2_DEG - COS_8_DEG)
         return if (glow > 1.0) 1.0 else glow
@@ -245,11 +332,36 @@ object DynamicSH {
         val linG = DoubleArray(SAMPLE_COUNT)
         val linB = DoubleArray(SAMPLE_COUNT)
         val disp = DoubleArray(3)
+        val sunNorm = DoubleArray(3)
+        val moonNorm = DoubleArray(3)
+        val hasSun = state.sunUp && normalizeDirectionInto(state.sunDirection, sunNorm)
+        val hasMoon = state.moonUp && normalizeDirectionInto(state.moonDirection, moonNorm)
+        val zenith = sky.blueDensity
+        val horizon = sky.blueHorizon
+        val sunlight = sky.sunlightColor
+        val moonBrightness = sky.moonBrightness
         for (i in 0 until SAMPLE_COUNT) {
             val d = sampleDirs[i]
-            evalSample(
-                sky.blueDensity, sky.blueHorizon, sky, state, d[0], d[1], d[2],
-                sampleTSky[i], sampleTGround[i], sampleUp[i], disp,
+            evalSamplePrecomputed(
+                zenith = zenith,
+                horizon = horizon,
+                sunlight = sunlight,
+                moonBrightness = moonBrightness,
+                hasSun = hasSun,
+                sunX = sunNorm[0],
+                sunY = sunNorm[1],
+                sunZ = sunNorm[2],
+                hasMoon = hasMoon,
+                moonX = moonNorm[0],
+                moonY = moonNorm[1],
+                moonZ = moonNorm[2],
+                x = d[0],
+                y = d[1],
+                z = d[2],
+                tSky = sampleTSky[i],
+                tGround = sampleTGround[i],
+                up = sampleUp[i],
+                outRgb = disp,
             )
             // Linearise through the LUT (the 8-bit quantization cmgen's PNG imposed); the LUT
             // index is the rounded 0..255 level.

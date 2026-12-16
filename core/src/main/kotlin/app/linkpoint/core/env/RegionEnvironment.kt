@@ -90,12 +90,11 @@ class RegionEnvironment(
         if (cycle == null) {
             // No day cycle yet: the viewer's built-in default (W-6) — the ENV_DEFAULT DayInstance
             // (llenvironment.cpp:866-875) is a STATIC defaults(0) sky/water pair with no day
-            // cycle and no blenders, so the same sample comes back at any time; only the cloud
-            // scroll moves (LLEnvironment::updateCloudScroll), and the trunk already accumulates
-            // that per frame from the sampled sky's scroll rate. The pre-W-6 WindLight estimate
-            // (wall-clock presets) is gone — the viewer never shows it.
-            val sky = Env.DEFAULT_SKY
-            return EnvSample(sky, Env.DEFAULT_WATER, Env.skyState(sky), false)
+            // cycle and no blenders, so the same cached sample comes back at any time; only the
+            // cloud scroll moves (LLEnvironment::updateCloudScroll), and the trunk already
+            // accumulates that per frame from the sampled sky's scroll rate. The pre-W-6
+            // WindLight estimate (wall-clock presets) is gone — the viewer never shows it.
+            return DEFAULT_SAMPLE
         }
         val f = Env.dayFraction(nowSeconds, dayLength, dayOffset)
         val sky = Env.skyAt(cycle, f)
@@ -108,6 +107,16 @@ class RegionEnvironment(
     }
 
     companion object {
+        /**
+         * Cached static sample for the built-in default environment (W-6), avoiding per-call
+         * [EnvSample] allocation and 1,024-sample [DynamicSH.computeSH] recomputation on 1 Hz
+         * environment syncs while keeping [FALLBACK.estimated] true.
+         */
+        private val DEFAULT_SAMPLE: EnvSample by lazy {
+            val sky = Env.DEFAULT_SKY
+            EnvSample(sky, Env.DEFAULT_WATER, Env.skyState(sky), false)
+        }
+
         /** Used before the region has answered: the built-in default (W-6), not an estimate. */
         val FALLBACK = RegionEnvironment(null, 14400.0, 0.0)
 

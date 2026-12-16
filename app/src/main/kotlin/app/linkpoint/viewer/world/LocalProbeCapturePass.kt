@@ -1,28 +1,20 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.LocalProbeCaptureScheduler
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterRenderLayers
-import com.google.android.filament.Box
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
-import com.google.android.filament.IndexBuffer
 import com.google.android.filament.Material
 import com.google.android.filament.RenderTarget
-import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.Texture
-import com.google.android.filament.TextureSampler
-import com.google.android.filament.VertexBuffer
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.max
 
 /**
@@ -119,35 +111,30 @@ internal object LocalProbeTextureLifecycle {
  * All methods MUST run strictly on the Filament render thread between `Renderer.beginFrame` and
  * `Renderer.endFrame`.
  */
-class LocalProbeCapturePass(
+internal class LocalProbeCapturePass(
     private val engine: Engine,
     scene: Scene,
     private val textureDestroyer: FilamentTextureDestroyer? = null,
-    private val prefilterMaterialProvider: () -> Material? = { null },
+    prefilterMaterialProvider: () -> Material? = { null },
+    sharedPrefilter: CubemapGgxPrefilter? = null,
 ) {
-    private class PrefilterResources(
-        val scene: Scene,
-        val cameraEntity: Int,
-        val view: View,
-        val vertexBuffer: VertexBuffer,
-        val indexBuffer: IndexBuffer,
-        val quadEntity: Int,
-        val sampler: TextureSampler,
-    )
-
     private val cameraEntity: Int = EntityManager.get().create()
     private val camera: Camera = engine.createCamera(cameraEntity)
     private val view: View = engine.createView()
     private val scheduler = LocalProbeCaptureScheduler<Texture>(
         maxCachedStaticProbes = MAX_CACHED_PROBES,
     )
+    private val ownsPrefilter: Boolean = sharedPrefilter == null
+    private val prefilter: CubemapGgxPrefilter = sharedPrefilter ?: CubemapGgxPrefilter(
+        engine = engine,
+        textureDestroyer = textureDestroyer,
+        materialProvider = prefilterMaterialProvider,
+    )
 
     private var depthTexture: Texture? = null
     private var stagingCubemap: Texture? = null
     private var activeFaceRenderTarget: RenderTarget? = null
     private var resolvedColorFormat: Texture.InternalFormat? = null
-    private var prefilterResources: PrefilterResources? = null
-    private var prefilterInitFailed: Boolean = false
 
     /** Number of ready probe cubemaps currently retained in the LRU cache. */
     val cachedProbeCount: Int get() = scheduler.cachedCount
@@ -241,209 +228,42 @@ class LocalProbeCapturePass(
         }
     }
 
-    private fun tryCreateCubemap(colorFormat: Texture.InternalFormat): Texture? = try {
+    private fun tryCreateCubemap(
+        colorFormat: Texture.InternalFormat,
+        usage: Int = CUBEMAP_USAGE,
+    ): Texture? = try {
         Texture.Builder()
             .width(CUBEMAP_SIZE)
             .height(CUBEMAP_SIZE)
             .levels(CUBEMAP_LEVELS)
             .sampler(Texture.Sampler.SAMPLER_CUBEMAP)
             .format(colorFormat)
-            .usage(CUBEMAP_USAGE)
+            .usage(usage)
             .build(engine)
     } catch (_: Exception) {
         null
     }
 
-    private fun ensurePrefilterResources(material: Material): PrefilterResources? {
-        prefilterResources?.let { return it }
-        if (prefilterInitFailed) return null
-        var createdScene: Scene? = null
-        var createdCamEntity = 0
-        var createdView: View? = null
-        var createdVb: VertexBuffer? = null
-        var createdIb: IndexBuffer? = null
-        var createdQuadEntity = 0
-        return try {
-            val pScene = engine.createScene().also { createdScene = it }
-            val pCamEntity = EntityManager.get().create().also { createdCamEntity = it }
-            val pCam = engine.createCamera(pCamEntity)
-            val pView = engine.createView().also { createdView = it }
-            pView.scene = pScene
-            pView.camera = pCam
-            pView.isPostProcessingEnabled = false
-            pView.isShadowingEnabled = false
-            pView.isScreenSpaceRefractionEnabled = false
-            pView.antiAliasing = View.AntiAliasing.NONE
-            pView.dithering = View.Dithering.NONE
-            pView.isFrustumCullingEnabled = false
-
-            // Single device-space fullscreen triangle covering NDC [-1, 1]^2 with zero diagonal seam.
-            val verts = floatArrayOf(
-                -1f, -1f, 0f,
-                3f, -1f, 0f,
-                -1f, 3f, 0f,
-            )
-            val vb = VertexBuffer.Builder()
-                .bufferCount(1)
-                .vertexCount(3)
-                .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
-                .build(engine)
-                .also { createdVb = it }
-            val vd = ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder()).apply {
-                for (v in verts) putFloat(v)
-                flip()
-            }
-            vb.setBufferAt(engine, 0, vd)
-
-            val ib = IndexBuffer.Builder()
-                .indexCount(3)
-                .bufferType(IndexBuffer.Builder.IndexType.USHORT)
-                .build(engine)
-                .also { createdIb = it }
-            val id = ByteBuffer.allocateDirect(3 * 2).order(ByteOrder.nativeOrder()).apply {
-                putShort(0)
-                putShort(1)
-                putShort(2)
-                flip()
-            }
-            ib.setBuffer(engine, id)
-
-            val quadEntity = EntityManager.get().create().also { createdQuadEntity = it }
-            RenderableManager.Builder(1)
-                .boundingBox(Box(0f, 0f, 0f, 2f, 2f, 2f))
-                .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 3)
-                .material(0, material.defaultInstance)
-                .culling(false)
-                .castShadows(false)
-                .receiveShadows(false)
-                .build(engine, quadEntity)
-            pScene.addEntity(quadEntity)
-
-            val sampler = TextureSampler(
-                TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR,
-                TextureSampler.MagFilter.LINEAR,
-                TextureSampler.WrapMode.CLAMP_TO_EDGE,
-            )
-            PrefilterResources(
-                scene = pScene,
-                cameraEntity = pCamEntity,
-                view = pView,
-                vertexBuffer = vb,
-                indexBuffer = ib,
-                quadEntity = quadEntity,
-                sampler = sampler,
-            ).also { prefilterResources = it }
-        } catch (_: Exception) {
-            prefilterInitFailed = true
-            if (createdQuadEntity != 0) {
-                createdScene?.remove(createdQuadEntity)
-                engine.destroyEntity(createdQuadEntity)
-                EntityManager.get().destroy(createdQuadEntity)
-            }
-            createdVb?.let { engine.destroyVertexBuffer(it) }
-            createdIb?.let { engine.destroyIndexBuffer(it) }
-            createdView?.let { engine.destroyView(it) }
-            if (createdCamEntity != 0) {
-                engine.destroyCameraComponent(createdCamEntity)
-                EntityManager.get().destroy(createdCamEntity)
-            }
-            createdScene?.let { engine.destroyScene(it) }
-            null
-        }
-    }
-
-    private fun destroyPrefilterResources() {
-        val res = prefilterResources ?: return
-        prefilterResources = null
-        res.view.renderTarget = null
-        res.scene.remove(res.quadEntity)
-        engine.destroyEntity(res.quadEntity)
-        EntityManager.get().destroy(res.quadEntity)
-        engine.destroyVertexBuffer(res.vertexBuffer)
-        engine.destroyIndexBuffer(res.indexBuffer)
-        engine.destroyView(res.view)
-        engine.destroyCameraComponent(res.cameraEntity)
-        EntityManager.get().destroy(res.cameraEntity)
-        engine.destroyScene(res.scene)
-    }
-
-    /**
-     * Render a GGX roughness-prefiltered cubemap from [sourceCubemap] (whose box mip chain has
-     * already been generated via [Texture.generateMipmaps]). Populates mip 0 (direct copy) and
-     * mips 1..6 (32x32 down to 1x1, 8,190 texels across 6 faces) using [DynamicCubemap]'s GGX
-     * roughness mapping. Returns `null` if the prefilter material is unavailable or any GPU step
-     * fails so callers fall back cleanly to the hardware-mipped [sourceCubemap].
-     */
     private fun prefilterCubemap(
         renderer: Renderer,
         sourceCubemap: Texture,
-    ): Texture? {
-        val material = prefilterMaterialProvider() ?: return null
-        val resources = ensurePrefilterResources(material) ?: return null
-        val destCubemap = allocateCubemap() ?: return null
-        val rm = engine.renderableManager
-        val renderableInstance = rm.getInstance(resources.quadEntity)
-        if (renderableInstance == 0) {
-            destroyTextureImmediately(destCubemap)
-            return null
-        }
+    ): Texture? = prefilter.prefilter(
+        renderer = renderer,
+        sourceCubemap = sourceCubemap,
+        size = CUBEMAP_SIZE,
+        levels = CUBEMAP_LEVELS,
+        format = selectColorFormat(),
+        usage = CubemapGgxPrefilter.OUTPUT_USAGE,
+        allocateDestination = ::allocatePrefilterOutputCubemap,
+    )
 
-        val mi = try {
-            material.createInstance()
-        } catch (_: Exception) {
-            destroyTextureImmediately(destCubemap)
-            return null
-        }
-
-        var activeTarget: RenderTarget? = null
-        var renderSubmitted = false
-        return try {
-            mi.setParameter("uSourceCubemap", sourceCubemap, resources.sampler)
-            mi.setParameter("uSourceResolution", CUBEMAP_SIZE.toFloat())
-            mi.setParameter("uMaxMipLevel", (CUBEMAP_LEVELS - 1).toFloat())
-            rm.setMaterialInstanceAt(renderableInstance, 0, mi)
-
-            for (level in 0 until CUBEMAP_LEVELS) {
-                val levelSize = DynamicCubemap.mipSizeForLevel(CUBEMAP_SIZE, level)
-                val roughness = DynamicCubemap.ggxPerceptualRoughnessForLevel(level, CUBEMAP_LEVELS)
-                val sampleCount = DynamicCubemap.ggxSampleCountForLevel(level)
-                mi.setParameter("uRoughness", roughness)
-                mi.setParameter("uSampleCount", sampleCount.toFloat())
-                mi.setParameter("uMipLevel", level.toFloat())
-                resources.view.viewport = Viewport(0, 0, levelSize, levelSize)
-
-                for (faceIndex in 0 until CUBEMAP_FACES.size) {
-                    val face = CUBEMAP_FACES[faceIndex]
-                    mi.setParameter("uFaceIndex", faceIndex.toFloat())
-                    val target = RenderTarget.Builder()
-                        .texture(RenderTarget.AttachmentPoint.COLOR0, destCubemap)
-                        .mipLevel(RenderTarget.AttachmentPoint.COLOR0, level)
-                        .layer(RenderTarget.AttachmentPoint.COLOR0, face.ordinal)
-                        .build(engine)
-                    activeTarget = target
-                    resources.view.renderTarget = target
-                    renderSubmitted = true
-                    renderer.render(resources.view)
-                    resources.view.renderTarget = null
-                    engine.destroyRenderTarget(target)
-                    activeTarget = null
-                }
-            }
-            destCubemap
-        } catch (_: Exception) {
-            resources.view.renderTarget = null
-            activeTarget?.let { engine.destroyRenderTarget(it) }
-            LocalProbeTextureLifecycle.cleanupFailedPrefilterTarget(
-                destCubemap = destCubemap,
-                renderSubmitted = renderSubmitted,
-                retire = ::retireTexture,
-                destroyImmediately = ::destroyTextureImmediately,
-            )
+    private fun allocatePrefilterOutputCubemap(): Texture? {
+        val initialFormat = selectColorFormat()
+        return tryCreateCubemap(initialFormat, CubemapGgxPrefilter.OUTPUT_USAGE) ?: if (initialFormat != Texture.InternalFormat.RGBA8) {
+            resolvedColorFormat = Texture.InternalFormat.RGBA8
+            tryCreateCubemap(Texture.InternalFormat.RGBA8, CubemapGgxPrefilter.OUTPUT_USAGE)
+        } else {
             null
-        } finally {
-            resources.view.renderTarget = null
-            rm.setMaterialInstanceAt(renderableInstance, 0, material.defaultInstance)
-            engine.destroyMaterialInstance(mi)
         }
     }
 
@@ -630,7 +450,9 @@ class LocalProbeCapturePass(
             cached = scheduler.clearAll(),
             destroyImmediately = ::destroyTextureImmediately,
         )
-        destroyPrefilterResources()
+        if (ownsPrefilter) {
+            prefilter.destroy()
+        }
         engine.destroyView(view)
         engine.destroyCameraComponent(cameraEntity)
         EntityManager.get().destroy(cameraEntity)

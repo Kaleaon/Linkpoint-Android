@@ -373,4 +373,49 @@ class DynamicCubemapTest {
             assertEquals("night mismatch at level=$level", freshNight.levelBuffer(level), second.levelBuffer(level))
         }
     }
+
+    @Test fun generateLevel0MatchesFullGenerateAndPacksSingleSlab() {
+        val noon = noonSample()
+        val night = midnightSample()
+
+        val full = DynamicCubemap.generate(noon.sky, noon.state, DynamicCubemap.BASE_SIZE)
+        val level0Only = DynamicCubemap.generateLevel0(noon.sky, noon.state, DynamicCubemap.BASE_SIZE)
+        assertEquals(DynamicCubemap.BASE_SIZE, level0Only.size)
+        assertEquals(1, level0Only.levels)
+        assertEquals(6 * 64 * 64 * 4, level0Only.levelBytes(0))
+        assertEquals(6 * 64 * 64 * 4, level0Only.totalBytes())
+        assertEquals(full.levelBuffer(0), level0Only.levelBuffer(0))
+
+        // Scratch(size, levels = 1) reuses its level-0 Cubemap view across rebuilds.
+        val scratch1 = DynamicCubemap.Scratch(DynamicCubemap.BASE_SIZE, levels = 1)
+        val a = DynamicCubemap.generateLevel0(noon.sky, noon.state, scratch1)
+        assertEquals(full.levelBuffer(0), a.levelBuffer(0))
+        val b = DynamicCubemap.generateLevel0(night.sky, night.state, scratch1)
+        assertSame("Scratch(levels=1) must reuse its level0 Cubemap view", a, b)
+        val fullNight = DynamicCubemap.generate(night.sky, night.state, DynamicCubemap.BASE_SIZE)
+        assertEquals(fullNight.levelBuffer(0), b.levelBuffer(0))
+    }
+
+    @Test fun level0LutMatchesExactSkyRadianceAcrossAllSixFaces() {
+        val sky = Env.DEFAULT_SKY
+        val sun = doubleArrayOf(0.25, -0.35, 0.90)
+        val moon = doubleArrayOf(-0.4, 0.5, 0.75)
+        val state = Env.skyState(sky, sun, moon)
+        val cube = DynamicCubemap.generateLevel0(sky, state, DynamicCubemap.BASE_SIZE)
+        val disp = DoubleArray(3)
+        for (face in 0 until DynamicCubemap.FACE_COUNT) {
+            for (y in 0 until DynamicCubemap.BASE_SIZE step 4) {
+                for (x in 0 until DynamicCubemap.BASE_SIZE step 4) {
+                    val dir = cube.texelDirection(face, x, y)
+                    DynamicSH.skyRadiance(sky, state, dir[0], dir[1], dir[2], disp)
+                    val actual = cube.unpackTexel(0, face, x, y)
+                    for (c in 0 until 3) {
+                        val expected = DynamicSH.srgbToLinear(disp[c])
+                        val tol = maxOf(expected * 0.02, 0.004)
+                        assertEquals("face=$face ($x,$y) ch=$c", expected, actual[c].toDouble(), tol)
+                    }
+                }
+            }
+        }
+    }
 }
