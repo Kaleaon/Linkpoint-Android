@@ -16,8 +16,10 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "linkpoint-android"
+val isImportBuild =
+    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true
 include(":core")
-if (file("mockgrid").isDirectory) {
+if (!isImportBuild && file("mockgrid/build.gradle.kts").isFile) {
     include(":mockgrid")
 }
 if (providers.gradleProperty("linkpoint.jvmOnly").orNull?.toBoolean() != true) {
