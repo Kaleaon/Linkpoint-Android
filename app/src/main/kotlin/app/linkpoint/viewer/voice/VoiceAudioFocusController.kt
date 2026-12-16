@@ -323,12 +323,14 @@ class VoiceAudioFocusController internal constructor(
                 if (AudioDeviceInfo.TYPE_BLUETOOTH_SCO !in outputs || !bridge.isBluetoothScoAvailableOffCall()) {
                     return false
                 }
+                val wasSpeakerActive = activeCommunicationDeviceType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
                 val _ = runCatching { bridge.setSpeakerphoneOn(false) }
-                if (!scoRequested) {
-                    scoRequested = true
-                    val _ = runCatching { bridge.startBluetoothSco() }
+                if (!tryStartBluetoothSco()) {
+                    if (wasSpeakerActive) {
+                        val _ = runCatching { bridge.setSpeakerphoneOn(true) }
+                    }
+                    return false
                 }
-                val _ = runCatching { bridge.setBluetoothScoOn(true) }
             }
 
             AudioDeviceInfo.TYPE_WIRED_HEADSET,
@@ -345,6 +347,23 @@ class VoiceAudioFocusController internal constructor(
         userPreferredDeviceType = deviceType
         activeCommunicationDeviceType = deviceType
         publishRoutingState(devices = devices, activeType = deviceType)
+        return true
+    }
+
+    private fun tryStartBluetoothSco(): Boolean {
+        if (!scoRequested) {
+            if (runCatching { bridge.startBluetoothSco() }.isFailure) {
+                scoRequested = false
+                return false
+            }
+            scoRequested = true
+        }
+        if (runCatching { bridge.setBluetoothScoOn(true) }.isFailure) {
+            scoRequested = false
+            val _ = runCatching { bridge.setBluetoothScoOn(false) }
+            val _ = runCatching { bridge.stopBluetoothSco() }
+            return false
+        }
         return true
     }
 
@@ -578,20 +597,22 @@ class VoiceAudioFocusController internal constructor(
         if (userPref != null && resolvedUserPref == null) {
             userPreferredDeviceType = null
         }
-        val target = resolvedUserPref ?: if (hasBtSco) {
+        var target = resolvedUserPref ?: if (hasBtSco) {
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO
         } else {
             selectLegacyFallbackDeviceType(outputs, defaultHandheldSpeaker)
         }
-        when (target) {
-            AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> {
-                val _ = runCatching { bridge.setSpeakerphoneOn(false) }
-                if (!scoRequested) {
-                    scoRequested = true
-                    val _ = runCatching { bridge.startBluetoothSco() }
+        if (target == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+            val _ = runCatching { bridge.setSpeakerphoneOn(false) }
+            if (!tryStartBluetoothSco()) {
+                if (userPreferredDeviceType == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+                    userPreferredDeviceType = null
                 }
-                val _ = runCatching { bridge.setBluetoothScoOn(true) }
+                target = selectLegacyFallbackDeviceType(outputs, defaultHandheldSpeaker)
             }
+        }
+        when (target) {
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> Unit
 
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> {
                 if (scoRequested) {

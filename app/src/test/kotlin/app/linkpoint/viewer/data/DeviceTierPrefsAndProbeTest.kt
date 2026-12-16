@@ -135,8 +135,10 @@ class DeviceTierPrefsAndProbeTest {
         for (defaults in listOf(DeviceTierDefaults.STANDARD, DeviceTierDefaults.HIGH_END)) {
             val sp = freshSharedPreferences("device_tier_${defaults.tier.name.lowercase()}_test")
             val prefs = Prefs(sp, defaults)
+            val expectedShadowDetail = if (defaults.tier == DeviceTier.STANDARD) 1 else SHADOW_DETAIL_DEFAULT
+            val expectedShadowScale = if (defaults.tier == DeviceTier.STANDARD) 0.75f else 1.0f
 
-            assertEquals(SHADOW_DETAIL_DEFAULT, prefs.shadowDetail)
+            assertEquals(expectedShadowDetail, prefs.shadowDetail)
             assertEquals(SsaoQuality.MEDIUM, prefs.ssaoQuality)
             assertEquals(GLOW_DEFAULT, prefs.glowOn)
             assertTrue(prefs.dynamicSkyIbl)
@@ -147,7 +149,7 @@ class DeviceTierPrefsAndProbeTest {
             assertEquals(WorldRenderOptimization.DEFAULT_LOD_FACTOR, prefs.lodFactor, 0.001f)
             assertEquals(AvatarComplexity.DEFAULT_MAX_COMPLEXITY, prefs.maxAvatarComplexity)
             assertEquals(AntiAliasingMode.FXAA, prefs.antiAliasingMode)
-            assertEquals(1.0f, prefs.shadowResolutionScale, 0.001f)
+            assertEquals(expectedShadowScale, prefs.shadowResolutionScale, 0.001f)
             assertEquals(FrameRateCap.AUTO.key, prefs.frameRateCapKey)
             assertTrue(prefs.predictiveTexturePreloading)
             assertTrue(prefs.keepWorldSceneInBackground)
@@ -162,6 +164,7 @@ class DeviceTierPrefsAndProbeTest {
             assertTrue(backup.categories.values.all { it.isEmpty() })
 
             val host = ViewerHost(app, prefs)
+            assertEquals(expectedShadowDetail, host.shadowDetail.value)
             assertEquals(512, host.maxTextureDimension.value)
             assertEquals(512, host.textures.maxDimension)
             assertEquals(AntiAliasingMode.FXAA, host.antiAliasingMode.value)
@@ -169,8 +172,13 @@ class DeviceTierPrefsAndProbeTest {
             assertTrue(host.auroraSettings.value.skyAuroraEnabled)
             assertEquals(WorldRenderOptimization.DEFAULT_LOD_FACTOR, host.lodFactor.value, 0.001f)
             assertEquals(AvatarComplexity.DEFAULT_MAX_COMPLEXITY, host.maxAvatarComplexity.value)
-            assertEquals(1.0f, host.shadowResolutionScale.value, 0.001f)
+            assertEquals(expectedShadowScale, host.shadowResolutionScale.value, 0.001f)
             assertEquals(FrameRateCap.AUTO, host.frameRateCap.value)
+            if (defaults.tier == DeviceTier.STANDARD) {
+                val snapshot = host.currentGraphicsSnapshot()
+                assertEquals(GraphicsPreset.MID, WorldRenderOptimization.matchingPreset(snapshot))
+                assertTrue(snapshot.approxEquals(GraphicsPreset.MID.toSnapshot()))
+            }
             assertFalse(sp.contains("max_texture_dimension"))
             assertFalse(sp.contains("mesh_lod_factor"))
             assertFalse(sp.contains("max_avatar_complexity"))
@@ -312,6 +320,14 @@ class DeviceTierPrefsAndProbeTest {
         val constrainedHost = ViewerHost(app, Prefs(freshSharedPreferences("tex_tier_constrained"), DeviceTierDefaults.CONSTRAINED))
         assertEquals(TextureMemoryTier.CONSTRAINED, constrainedHost.textureMemoryTier)
         assertEquals(TextureMemoryTier.fromDeviceTier(constrainedHost.deviceTier), constrainedHost.textureMemoryTier)
+        assertTrue(
+            "CONSTRAINED ViewerHost must clamp decoded cache <= 12 MiB even with large heap",
+            constrainedHost.textures.maxDecodedCacheBytes <= TextureMemoryTier.CONSTRAINED.maxDecodedCacheBytes,
+        )
+        assertTrue(
+            "CONSTRAINED ViewerHost must clamp mip cache <= 3 MiB even with large heap",
+            constrainedHost.textures.maxMipCacheBytes <= TextureMemoryTier.CONSTRAINED.maxMipCacheBytes,
+        )
 
         // Configure ActivityManager as a low-RAM device, then verify STANDARD and HIGH_END hosts still get STANDARD.
         shadowAm.setIsLowRamDevice(true)

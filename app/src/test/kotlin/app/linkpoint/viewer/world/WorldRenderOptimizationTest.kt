@@ -10,6 +10,8 @@ import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
+import app.linkpoint.core.scene.FilamentQualityLevel
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ResolvedAlphaKind
@@ -2596,5 +2598,152 @@ class WorldRenderOptimizationTest {
         assertFalse(clampedMsaa.taaEnabled)
         assertFalse(clampedMsaa.msaaEnabled)
         assertEquals(1, clampedMsaa.msaaSampleCount)
+    }
+
+    @Test
+    fun `resolveQualityPostOptions and WorldRenderer wiring resolve tier-aware HDR precision and full SSAO options`() {
+        val unthrottled = FilamentPowerLoadPolicy()
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            for (preset in GraphicsPreset.entries) {
+                val viewQuality = FilamentRenderPolicy.resolveViewQuality(
+                    presetLevel = preset.level,
+                    dynamicSkyIbl = preset.dynamicSkyIbl,
+                    deviceTier = tier,
+                    powerPolicy = unthrottled,
+                )
+                val profile = WorldRenderOptimization.resolveQualityPostOptions(
+                    antiAliasingMode = preset.antiAliasingMode,
+                    ssaoQuality = preset.ssaoQuality,
+                    ssrEnabled = preset.ssrEnabled,
+                    dynamicSkyIbl = preset.dynamicSkyIbl,
+                    postProcessingActive = true,
+                    deviceTier = tier,
+                    presetLevel = preset.level,
+                )
+                val resolvedHdr = resolveWorldViewHdrColorBufferQuality(
+                    viewQuality = viewQuality,
+                    profile = profile,
+                    powerPolicy = unthrottled,
+                    deviceTier = tier,
+                )
+                val resolvedSsao = resolveWorldViewSsaoOptions(
+                    viewQuality = viewQuality,
+                    profile = profile,
+                    powerPolicy = unthrottled,
+                    deviceTier = tier,
+                )
+
+                val expectHighHdr = preset.level >= GraphicsPreset.HIGH.level
+                val expectedHdr = if (expectHighHdr) FilamentQualityLevel.HIGH else FilamentQualityLevel.MEDIUM
+                assertEquals("${preset.name} on $tier profile HDR", expectedHdr, profile.hdrColorBufferQuality)
+                assertEquals("${preset.name} on $tier view HDR", expectedHdr, resolvedHdr)
+
+                val expectHalfResSsao = profile.ssaoEnabled && profile.ssaoResolution < 1.0f
+                val expectedUpsampling = if (expectHalfResSsao) FilamentQualityLevel.HIGH else FilamentQualityLevel.LOW
+                assertEquals("${preset.name} on $tier profile SSAO upsampling", expectedUpsampling, profile.ssaoUpsampling)
+                assertEquals("${preset.name} on $tier view SSAO upsampling", expectedUpsampling, resolvedSsao.upsampling)
+
+                val expectBentNormals = preset.level >= GraphicsPreset.HIGH.level
+                assertEquals("${preset.name} on $tier profile bentNormals", expectBentNormals, profile.ssaoBentNormals)
+                assertEquals("${preset.name} on $tier view bentNormals", expectBentNormals, resolvedSsao.bentNormals)
+
+                val expectSsct = preset.level >= GraphicsPreset.HIGH_ULTRA.level
+                assertEquals("${preset.name} on $tier profile ssct", expectSsct, profile.ssaoSsctEnabled)
+                assertEquals("${preset.name} on $tier view ssct", expectSsct, resolvedSsao.ssctEnabled)
+
+                if (expectSsct) {
+                    // Verify conservative mobile SSCT defaults prevent GPU stalls and shadow acne.
+                    assertEquals(1, resolvedSsao.ssctRayCount)
+                    assertEquals(4, resolvedSsao.ssctSampleCount)
+                    assertTrue(resolvedSsao.ssctLightConeRad in 0.25f..0.75f)
+                    assertTrue(resolvedSsao.ssctShadowDistance in 0.1f..0.3f)
+                    assertTrue(resolvedSsao.ssctContactDistanceMax in 0.25f..1.0f)
+                    assertTrue(resolvedSsao.ssctIntensity in 0.3f..0.8f)
+                    assertTrue(resolvedSsao.ssctDepthBias >= 0.01f)
+                    assertTrue(resolvedSsao.ssctDepthSlopeBias >= 0.01f)
+                }
+            }
+        }
+
+        // Constrained tier and all throttle states force MEDIUM HDR and disable upsampling, bent normals, and SSCT.
+        val constrainedAndThrottledCases = listOf(
+            "CONSTRAINED" to (DeviceTier.CONSTRAINED to FilamentPowerLoadPolicy()),
+            "batterySaver" to (DeviceTier.HIGH_END to FilamentPowerLoadPolicy(batterySaverEnabled = true)),
+            "gpuOverloaded" to (DeviceTier.HIGH_END to FilamentPowerLoadPolicy(gpuOverloaded = true)),
+            "thermalThrottling" to (DeviceTier.HIGH_END to FilamentPowerLoadPolicy(thermalThrottling = true)),
+            "conserveMode" to (DeviceTier.STANDARD to FilamentPowerLoadPolicy(conserveMode = true)),
+        )
+        for ((label, caseConfig) in constrainedAndThrottledCases) {
+            val (tier, powerPolicy) = caseConfig
+            val viewQuality = FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                dynamicSkyIbl = true,
+                deviceTier = tier,
+                powerPolicy = powerPolicy,
+            )
+            val profile = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = GraphicsPreset.ULTRA.antiAliasingMode,
+                ssaoQuality = GraphicsPreset.ULTRA.ssaoQuality,
+                ssrEnabled = GraphicsPreset.ULTRA.ssrEnabled,
+                dynamicSkyIbl = true,
+                postProcessingActive = true,
+                batterySaverEnabled = powerPolicy.batterySaverEnabled,
+                thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
+                deviceTier = tier,
+                gpuOverloaded = powerPolicy.gpuOverloaded,
+                presetLevel = GraphicsPreset.ULTRA.level,
+            )
+            val resolvedHdr = resolveWorldViewHdrColorBufferQuality(
+                viewQuality = viewQuality,
+                profile = profile,
+                powerPolicy = powerPolicy,
+                deviceTier = tier,
+            )
+            val resolvedSsao = resolveWorldViewSsaoOptions(
+                viewQuality = viewQuality,
+                profile = profile,
+                powerPolicy = powerPolicy,
+                deviceTier = tier,
+            )
+
+            assertEquals("$label profile HDR must be MEDIUM", FilamentQualityLevel.MEDIUM, profile.hdrColorBufferQuality)
+            assertEquals("$label view HDR must be MEDIUM", FilamentQualityLevel.MEDIUM, resolvedHdr)
+            assertFalse("$label profile SSAO must be disabled", profile.ssaoEnabled)
+            assertFalse("$label view SSAO must be disabled", resolvedSsao.enabled)
+            assertEquals("$label profile upsampling must be LOW", FilamentQualityLevel.LOW, profile.ssaoUpsampling)
+            assertEquals("$label view upsampling must be LOW", FilamentQualityLevel.LOW, resolvedSsao.upsampling)
+            assertFalse("$label profile bentNormals must be disabled", profile.ssaoBentNormals)
+            assertFalse("$label view bentNormals must be disabled", resolvedSsao.bentNormals)
+            assertFalse("$label profile ssct must be disabled", profile.ssaoSsctEnabled)
+            assertFalse("$label view ssct must be disabled", resolvedSsao.ssctEnabled)
+        }
+
+        // Dirty-tracking equality: identical inputs produce equal profiles/plans, while HDR/SSCT transitions differ.
+        val highProfileA = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = GraphicsPreset.HIGH.antiAliasingMode,
+            ssaoQuality = GraphicsPreset.HIGH.ssaoQuality,
+            ssrEnabled = GraphicsPreset.HIGH.ssrEnabled,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.HIGH.level,
+        )
+        val highProfileB = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = GraphicsPreset.HIGH.antiAliasingMode,
+            ssaoQuality = GraphicsPreset.HIGH.ssaoQuality,
+            ssrEnabled = GraphicsPreset.HIGH.ssrEnabled,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.HIGH.level,
+        )
+        val highUltraProfile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = GraphicsPreset.HIGH_ULTRA.antiAliasingMode,
+            ssaoQuality = GraphicsPreset.HIGH_ULTRA.ssaoQuality,
+            ssrEnabled = GraphicsPreset.HIGH_ULTRA.ssrEnabled,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.HIGH_ULTRA.level,
+        )
+        assertEquals("Steady-state profiles must compare equal to avoid redundant JNI writes", highProfileA, highProfileB)
+        assertTrue("HIGH -> HIGH_ULTRA SSCT transition must break equality so dirty tracking re-syncs", highProfileA != highUltraProfile)
     }
 }
