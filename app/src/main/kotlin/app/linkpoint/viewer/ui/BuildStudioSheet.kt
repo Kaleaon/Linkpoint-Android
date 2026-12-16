@@ -31,8 +31,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
@@ -114,6 +112,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -303,23 +302,11 @@ fun BuildStudioSheet(
         onClose = onClose,
         showBody = !collapsed,
         headerActions = {
-            IconButton(
-                onClick = toggleCollapsed,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("build_studio_collapse_toggle"),
-            ) {
-                Icon(
-                    imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = stringResource(
-                        if (collapsed) {
-                            R.string.world_tool_dock_expand
-                        } else {
-                            R.string.world_tool_dock_collapse
-                        },
-                    ),
-                )
-            }
+            ThemedToolPanelCollapseButton(
+                collapsed = collapsed,
+                onToggle = toggleCollapsed,
+                testTag = "build_studio_collapse_toggle",
+            )
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
