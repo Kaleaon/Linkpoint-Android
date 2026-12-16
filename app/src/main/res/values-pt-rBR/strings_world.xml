@@ -637,6 +637,7 @@
     <string name="world_phototools_atmosphere_aurora">Ambiente e Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Tempo Dinâmico Aurora</string>
     <string name="world_phototools_bloom_strength">Força Bloom.</string>
+    <string name="world_phototools_camera_preset_name">Nome da predefinição da câmera</string>
     <string name="world_phototools_camera_roll">Câmera Roll</string>
     <string name="world_phototools_cinematic_look_studio">Look e estúdio cinematográfico</string>
     <string name="world_phototools_delete_look">Excluir estilo</string>
@@ -649,6 +650,7 @@
     <string name="world_phototools_lightning_activity">Actividade Relâmpago</string>
     <string name="world_phototools_look_name">Nome do estilo</string>
     <string name="world_phototools_midtones">Meios-tons</string>
+    <string name="world_phototools_overwrite_preset">Sobrescrever predefinição</string>
     <string name="world_phototools_precipitation_intensity">Intensidade da precipitação</string>
     <string name="world_phototools_quality_aa_label">Anti-Aliasing.</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA e RCE estão em pausa enquanto Battery Saver está ativa.</string>
