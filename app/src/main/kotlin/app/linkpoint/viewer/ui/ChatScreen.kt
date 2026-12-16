@@ -132,6 +132,8 @@ fun ChatScreen(host: ViewerHost) {
     val coalescer = remember { ChatAnnouncementCoalescer() }
     var liveAnnouncement by remember { mutableStateOf("") }
     var pendingVersion by remember { mutableIntStateOf(0) }
+    var activeImThreadName by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeGroupThreadName by rememberSaveable { mutableStateOf<String?>(null) }
 
     DisposableEffect(host) {
         host.setChatScreenVisible(true)
@@ -139,13 +141,22 @@ fun ChatScreen(host: ViewerHost) {
     }
 
     LaunchedEffect(target) {
-        if (target != null) host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+        if (target != null) {
+            activeImThreadName = target?.second
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+        }
     }
     LaunchedEffect(conferenceTarget) {
-        if (conferenceTarget != null) host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+        if (conferenceTarget != null) {
+            activeImThreadName = conferenceTarget?.second
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+        }
     }
     LaunchedEffect(groupTarget) {
-        if (groupTarget != null) host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+        if (groupTarget != null) {
+            activeGroupThreadName = groupTarget?.second
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+        }
     }
     LaunchedEffect(chatTabTarget) {
         chatTabTarget?.let { (_, requestedMode) ->
@@ -194,6 +205,7 @@ fun ChatScreen(host: ViewerHost) {
 
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
     var showLogsSheet by rememberSaveable { mutableStateOf(false) }
+    var showVoiceControlsSheet by rememberSaveable { mutableStateOf(false) }
     val incomingVoiceCall by host.session.incomingVoiceCall.collectAsState()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -308,6 +320,16 @@ fun ChatScreen(host: ViewerHost) {
                     )
                 }
             }
+            ChatVoiceBar(
+                host = host,
+                activeSubView = activeSubView,
+                onOpenControls = { showVoiceControlsSheet = true },
+                activeImName = activeImThreadName,
+                activeGroupName = activeGroupThreadName,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
             when (activeSubView) {
                 "local" -> {
                     val localLines = remember(chat) {
@@ -334,6 +356,7 @@ fun ChatScreen(host: ViewerHost) {
                         isConnected = isConnected,
                         conferenceTarget = conferenceTarget,
                         onOpenFullLog = { showLogsSheet = true },
+                        onActiveConversationChanged = { activeImThreadName = it },
                     )
                 }
 
@@ -342,6 +365,7 @@ fun ChatScreen(host: ViewerHost) {
                     groupTarget = groupTarget,
                     isConnected = isConnected,
                     onOpenFullLog = { showLogsSheet = true },
+                    onActiveGroupChanged = { activeGroupThreadName = it },
                 )
             }
         }
@@ -372,6 +396,27 @@ fun ChatScreen(host: ViewerHost) {
                 host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
             },
         )
+    }
+    if (showVoiceControlsSheet) {
+        val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ThemedBottomSheet(
+            onDismissRequest = { showVoiceControlsSheet = false },
+            sheetState = voiceSheetState,
+            modifier = Modifier.testTag("chat_voice_controls_sheet"),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 24.dp),
+            ) {
+                VoiceControlsSheet(
+                    host = host,
+                    onClose = { showVoiceControlsSheet = false },
+                    embeddedInSheet = true,
+                )
+            }
+        }
     }
     val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsState()
     pendingDownloadPrompt?.let { prompt ->
@@ -780,6 +825,7 @@ private fun Messages(
     conferenceTarget: Pair<UUID, String>? = null,
     clearNotificationOnOpen: Boolean = true,
     onOpenFullLog: (() -> Unit)? = null,
+    onActiveConversationChanged: ((String?) -> Unit)? = null,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -817,6 +863,14 @@ private fun Messages(
             openConferenceId = confId
             host.conferenceTarget.value = null
         }
+    }
+    LaunchedEffect(openId, openName, openConferenceId, conferenceSessions) {
+        val label = when {
+            openId != null -> openName.takeIf { it.isNotBlank() }
+            openConferenceId != null -> conferenceSessions[openConferenceId]?.title?.takeIf { it.isNotBlank() }
+            else -> null
+        }
+        onActiveConversationChanged?.invoke(label)
     }
     LaunchedEffect(openId, clearNotificationOnOpen) {
         if (clearNotificationOnOpen) {
@@ -1777,6 +1831,7 @@ private fun GroupsChat(
     isConnected: Boolean,
     clearNotificationOnOpen: Boolean = true,
     onOpenFullLog: (() -> Unit)? = null,
+    onActiveGroupChanged: ((String?) -> Unit)? = null,
 ) {
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val groups by host.session.groups.collectAsState()
@@ -1828,6 +1883,10 @@ private fun GroupsChat(
             openGroupName = gname
             host.groupTarget.value = null
         }
+    }
+    LaunchedEffect(openGroupId, openGroupName) {
+        val label = if (openGroupId != null) openGroupName.takeIf { it.isNotBlank() } else null
+        onActiveGroupChanged?.invoke(label)
     }
     LaunchedEffect(openGroupId, clearNotificationOnOpen) {
         if (clearNotificationOnOpen) {
