@@ -437,33 +437,48 @@ class BuildAndTaskInventoryTest {
         assertEquals(0x0000c000L, note.nextOwnerMask)
     }
 
+    private data class TaskInventoryTypeCase(
+        val assetTypeToken: String,
+        val invTypeToken: String,
+        val expectedAssetType: Int,
+        val expectedInvType: Int,
+        val expectedTypeLabel: String,
+    )
+
     @Test
     fun taskInventoryParserMapsStringAndIntegerInvTypes() {
         val cases = listOf(
-            Triple("texture", "texture", 0),
-            Triple("sound", "sound", 1),
-            Triple("landmark", "landmark", 3),
-            Triple("clothing", "clothing", 18),
-            Triple("object", "object", 6),
-            Triple("notecard", "notecard", 7),
-            Triple("lsltext", "lsl", 10),
-            Triple("bodypart", "bodypart", 18),
-            Triple("animation", "animation", 19),
-            Triple("gesture", "gesture", 20),
-            Triple("mesh", "mesh", 22),
-            Triple("settings", "settings", 25),
-            Triple("mesh", "22", 22),
+            TaskInventoryTypeCase("texture", "texture", 0, 0, "Texture"),
+            TaskInventoryTypeCase("sound", "sound", 1, 1, "Sound"),
+            TaskInventoryTypeCase("landmark", "landmark", 3, 3, "Landmark"),
+            TaskInventoryTypeCase("lndmrk", "lndmrk", 3, 3, "Landmark"),
+            TaskInventoryTypeCase("LNDMRK", "LnDmRk", 3, 3, "Landmark"),
+            TaskInventoryTypeCase("3", "3", 3, 3, "Landmark"),
+            TaskInventoryTypeCase("clothing", "clothing", 5, 18, "Clothing"),
+            TaskInventoryTypeCase("object", "object", 6, 6, "Object"),
+            TaskInventoryTypeCase("notecard", "notecard", 7, 7, "Notecard"),
+            TaskInventoryTypeCase("lsltext", "lsl", 10, 10, "LSL Script"),
+            TaskInventoryTypeCase("bodypart", "bodypart", 13, 18, "Body Part"),
+            TaskInventoryTypeCase("animation", "animation", 20, 19, "Animation"),
+            TaskInventoryTypeCase("animatn", "animatn", 20, 19, "Animation"),
+            TaskInventoryTypeCase("AnImAtN", "ANIMATN", 20, 19, "Animation"),
+            TaskInventoryTypeCase("20", "19", 20, 19, "Animation"),
+            TaskInventoryTypeCase("gesture", "gesture", 21, 20, "Gesture"),
+            TaskInventoryTypeCase("mesh", "mesh", 49, 22, "Mesh"),
+            TaskInventoryTypeCase("settings", "settings", 56, 25, "Settings"),
+            TaskInventoryTypeCase("mesh", "22", 49, 22, "Mesh"),
+            TaskInventoryTypeCase("unknown_type", "unknown_inv_type", -1, -1, "Asset (-1)"),
         )
         val raw = buildString {
-            cases.forEachIndexed { idx, (assetTypeStr, invTypeStr, _) ->
+            cases.forEachIndexed { idx, testCase ->
                 val id = UUID(0L, (idx + 1).toLong())
                 val assetId = UUID(1L, (idx + 1).toLong())
                 appendLine("inv_item\t0")
                 appendLine("{")
                 appendLine("\titem_id\t$id")
                 appendLine("\tasset_id\t$assetId")
-                appendLine("\ttype\t$assetTypeStr")
-                appendLine("\tinv_type\t$invTypeStr")
+                appendLine("\ttype\t${testCase.assetTypeToken}")
+                appendLine("\tinv_type\t${testCase.invTypeToken}")
                 appendLine("\tname\tItem_${idx.toString().padStart(2, '0')}|")
                 appendLine("\tdesc\tDesc_$idx|")
                 appendLine("}")
@@ -471,11 +486,13 @@ class BuildAndTaskInventoryTest {
         }
         val items = TaskInventoryParser.parse(raw).associateBy { it.itemId }
         assertEquals(cases.size, items.size)
-        cases.forEachIndexed { idx, (_, invTypeStr, expectedInvType) ->
+        cases.forEachIndexed { idx, testCase ->
             val id = UUID(0L, (idx + 1).toLong())
             val parsed = items[id]
-            assertNotNull("Missing parsed item for inv_type=$invTypeStr", parsed)
-            assertEquals("Unexpected invType for '$invTypeStr'", expectedInvType, parsed!!.invType)
+            assertNotNull("Missing parsed item for type=${testCase.assetTypeToken}, inv_type=${testCase.invTypeToken}", parsed)
+            assertEquals("Unexpected assetType for '${testCase.assetTypeToken}'", testCase.expectedAssetType, parsed!!.assetType)
+            assertEquals("Unexpected invType for '${testCase.invTypeToken}'", testCase.expectedInvType, parsed.invType)
+            assertEquals("Unexpected typeLabel for '${testCase.assetTypeToken}'", testCase.expectedTypeLabel, parsed.typeLabel)
         }
     }
 

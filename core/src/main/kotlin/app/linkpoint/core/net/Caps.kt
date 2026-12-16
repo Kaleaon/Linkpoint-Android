@@ -56,6 +56,7 @@ object Caps {
         "UpdateScriptAgent",
         "UpdateNotecardTaskInventory",
         "UpdateNotecardAgentInventory",
+        "UpdateGestureAgentInventory",
         "ChatSessionRequest",
         CAP_PERSISTENT_CHAT_CONVERSATIONS,
         CAP_PERSISTENT_CHAT_HISTORY,
