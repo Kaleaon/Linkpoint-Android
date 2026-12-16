@@ -416,4 +416,46 @@ class DeviceTierPrefsAndProbeTest {
         assertEquals(1024, standardHost.textures.maxDimension)
         assertEquals(1024, standardHost.maxTextureDimension.value)
     }
+
+    @Test
+    fun `DeviceCapabilityProbe probe avoids EGL probe by default on cold startup`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val shadowAm = shadowOf(am)
+        val shadowPm = shadowOf(context.packageManager)
+
+        shadowAm.setIsLowRamDevice(false)
+        shadowAm.setMemoryClass(512)
+        shadowAm.setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 12L * DeviceTierThresholds.BYTES_PER_GIB })
+        shadowAm.setDeviceConfigurationInfo(ConfigurationInfo().apply { reqGlEsVersion = 0x00030002 })
+        shadowPm.setSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, true)
+
+        val appPrefs = Prefs(context)
+        try {
+            // Cold cache: no persisted GPU renderer. Default probe(context) must keep allowEglProbe = false
+            // and never populate cachedGpuRenderer via EGL on startup.
+            appPrefs.cachedGpuRenderer = ""
+            appPrefs.cachedGpuRendererFingerprint = ""
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+
+            val coldProfile = DeviceCapabilityProbe.probe(context)
+            assertEquals(3, coldProfile.glesMajor)
+            assertEquals(2, coldProfile.glesMinor)
+            assertFalse(coldProfile.vulkanDriverDenylisted)
+            assertEquals("", appPrefs.cachedGpuRenderer)
+
+            // Warm cache: when a denylisted GPU renderer is already cached for this Build.FINGERPRINT,
+            // probe(context) still reads it without touching EGL.
+            appPrefs.cachedGpuRenderer = "PowerVR Rogue GE8320"
+            appPrefs.cachedGpuRendererFingerprint = Build.FINGERPRINT.orEmpty().trim()
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+
+            val warmProfile = DeviceCapabilityProbe.probe(context)
+            assertTrue(warmProfile.vulkanDriverDenylisted)
+        } finally {
+            appPrefs.cachedGpuRenderer = ""
+            appPrefs.cachedGpuRendererFingerprint = ""
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+        }
+    }
 }

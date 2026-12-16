@@ -585,6 +585,7 @@ class TextureFetcher(
         }
 
         val reqGen = generation.get()
+        val expectedDirGen = diskCache?.dirGeneration()
         val hadPreview = mipCache.containsKey(id)
         val decodeGate = if (highPriority) avatarDecodeGate else worldDecodeGate
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
@@ -646,7 +647,7 @@ class TextureFetcher(
                         }
                     }.also { built ->
                         if (compCacheKey != null && built.pixelFormat.isCompressed) {
-                            writeCompressedDiskCache(compCacheKey, built)
+                            writeCompressedDiskCache(compCacheKey, built, expectedDirGeneration = expectedDirGen)
                         }
                     }
                 }
@@ -820,6 +821,7 @@ class TextureFetcher(
         }
 
         val reqGen = generation.get()
+        val expectedDirGen = diskCache?.dirGeneration()
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
             runCatching {
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
@@ -879,7 +881,7 @@ class TextureFetcher(
                         }
                     }.also { built ->
                         if (compCacheKey != null && built.pixelFormat.isCompressed) {
-                            writeCompressedDiskCache(compCacheKey, built)
+                            writeCompressedDiskCache(compCacheKey, built, expectedDirGeneration = expectedDirGen)
                         }
                     }
                 }
@@ -1054,9 +1056,13 @@ class TextureFetcher(
         return decoded
     }
 
-    private suspend fun writeCompressedDiskCache(compCacheKey: String, data: TextureData) {
+    private suspend fun writeCompressedDiskCache(
+        compCacheKey: String,
+        data: TextureData,
+        expectedDirGeneration: Long? = null,
+    ) {
         val blob = CompressedTextureCacheCodec.encode(data) ?: return
-        writeDiskCachedRaw(compCacheKey, blob)
+        writeDiskCachedRaw(compCacheKey, blob, expectedDirGeneration = expectedDirGeneration)
     }
 
     private fun hasLocalRaw(id: UUID, cacheKey: String): Boolean {
@@ -1084,12 +1090,16 @@ class TextureFetcher(
         }
     }
 
-    private suspend fun writeDiskCachedRaw(cacheKey: String, data: ByteArray) {
+    private suspend fun writeDiskCachedRaw(
+        cacheKey: String,
+        data: ByteArray,
+        expectedDirGeneration: Long? = null,
+    ) {
         val cache = diskCache ?: return
         if (!cache.enabled || data.isEmpty()) return
         withContext(Dispatchers.IO) {
             diskGate.withPermit {
-                cache.put(cacheKey, data)
+                cache.put(cacheKey, data, expectedDirGeneration = expectedDirGeneration)
             }
         }
     }
@@ -1154,10 +1164,11 @@ class TextureFetcher(
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 val activeCap = capturedCap ?: capability()
                     ?: throw IOException("No capability for Texture $id")
+                val expectedDirGen = diskCache?.dirGeneration()
                 val url = capabilityAssetUrl(activeCap, "texture_id", id)
                 val body = fetchFromHttpWithRetry(id, url, isPreload)
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-                writeDiskCachedRaw(cacheKey, body)
+                writeDiskCachedRaw(cacheKey, body, expectedDirGeneration = expectedDirGen)
                 body
             }
         }
