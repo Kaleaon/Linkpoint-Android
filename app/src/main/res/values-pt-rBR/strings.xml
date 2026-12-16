@@ -704,6 +704,9 @@
     <string name="phototools_video_status_recording">Gravando clipe %1$s (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$s salvo em Movies/Linkpoint</string>
     <string name="phototools_video_status_stopped_background">Gravação interrompida em segundo plano</string>
+    <string name="phototools_video_status_stopped_duration">Gravação interrompida ao atingir o limite de duração do clipe</string>
+    <string name="phototools_video_status_stopped_policy">Gravação interrompida por política de energia, temperatura ou desempenho</string>
+    <string name="phototools_video_status_stopped_storage">Gravação interrompida por pouco espaço de armazenamento livre</string>
     <string name="phototools_video_status_stopped_thermal">Gravação interrompida para resfriar o dispositivo (calor severo)</string>
     <string name="phototools_video_stop">Parar gravação</string>
     <string name="phototools_video_stopping">Salvando clipe…</string>

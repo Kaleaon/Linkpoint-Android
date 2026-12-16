@@ -664,6 +664,9 @@
     <string name="phototools_video_status_recording">%1$sクリップを録画中 (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$sをMovies/Linkpointに保存しました</string>
     <string name="phototools_video_status_stopped_background">バックグラウンド移行のため録画を停止しました</string>
+    <string name="phototools_video_status_stopped_duration">クリップの最大録画時間に達したため録画を停止しました</string>
+    <string name="phototools_video_status_stopped_policy">省電力・温度・パフォーマンス制限のため録画を停止しました</string>
+    <string name="phototools_video_status_stopped_storage">空きストレージ容量が少ないため録画を停止しました</string>
     <string name="phototools_video_status_stopped_thermal">端末の高温保護のため録画を停止しました</string>
     <string name="phototools_video_stop">録画を停止</string>
     <string name="phototools_video_stopping">クリップを保存中…</string>

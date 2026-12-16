@@ -59,7 +59,9 @@ import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import com.google.android.filament.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.nio.ByteBuffer
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -511,25 +513,67 @@ class WorldRenderer(
             mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)
         },
     )
-    private val videoRecorder: ViewportVideoRecorder = ViewportVideoRecorder(context, engine)
+    private val _videoRecordingState = MutableStateFlow(VideoRecordingSnapshot())
+
+    @Volatile private var videoRecorder: ViewportVideoRecorder? = null
 
     override val supportsViewportVideoRecording: Boolean = true
-    override val videoRecordingState: StateFlow<VideoRecordingSnapshot>
-        get() = videoRecorder.state
+    override val videoRecordingState: StateFlow<VideoRecordingSnapshot> = _videoRecordingState.asStateFlow()
+
+    private fun evaluateVideoRecordingPolicy(availableStorageBytes: Long? = null): VideoRecordingDecision {
+        val powerState = displayPowerMonitor.telemetry.value.powerState
+        val videoPowerPolicy = currentBudget.toFilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaverEnabled || powerState.osPowerSaveMode,
+            thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+        )
+        return VideoRecordingPolicy.evaluate(
+            deviceTier = deviceTier,
+            graphicsPresetLevel = currentGraphicsPreset().level,
+            powerPolicy = videoPowerPolicy,
+            thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
+            budgetTier = currentBudget.tier.toVideoBudgetTier(),
+            availableStorageBytes = availableStorageBytes,
+        )
+    }
 
     override fun startVideoRecording(
         resolution: VideoResolution,
         metadata: SnapshotMetadata?,
     ): Boolean {
         if (destroyed) return false
-        if (displayPowerMonitor.telemetry.value.powerState.isSevereThermal) {
+        val decision = evaluateVideoRecordingPolicy(availableStorageBytes = context.cacheDir.usableSpace)
+        if (!decision.allowed) {
+            val blockReason = decision.blockReason
+            val stopReason = blockReason?.toVideoStopReason() ?: VideoStopReason.POWER_OR_THERMAL_POLICY
+            val message = blockReason?.statusMessage ?: "Video recording is currently unavailable"
+            _videoRecordingState.value = _videoRecordingState.value.copy(
+                state = VideoRecordingState.ERROR,
+                lastStopReason = stopReason,
+                errorMessage = message,
+            )
             return false
         }
-        return videoRecorder.start(resolution = resolution, metadata = metadata)
+        val requestedCap = resolution.toPolicyCap()
+        val effectiveResolution = decision.resolveResolution(requestedCap).toVideoResolution()
+        val effectiveBitrateBps = decision.resolveBitrateBps(requestedCap)
+        val recorder = videoRecorder ?: ViewportVideoRecorder(
+            context = context,
+            engine = engine,
+            _state = _videoRecordingState,
+        ).also { videoRecorder = it }
+        return recorder.start(
+            resolution = effectiveResolution,
+            metadata = metadata,
+            bitrateBps = effectiveBitrateBps,
+            maxDurationMs = decision.maxDurationMs,
+            minFreeStorageBytes = decision.minFreeStorageBytes,
+            lowStorageStopFloorBytes = decision.lowStorageStopFloorBytes,
+        )
     }
 
     override fun stopVideoRecording(reason: VideoStopReason) {
-        videoRecorder.stop(reason)
+        videoRecorder?.stop(reason)
     }
     private var lastBackgroundWarmupNanos: Long = 0L
     private var lastRetiredReclaimNanos: Long = 0L
@@ -1859,9 +1903,10 @@ class WorldRenderer(
     }
 
     override fun stop() {
-        val currentVideoState = videoRecorder.state.value.state
-        if (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING) {
-            videoRecorder.stop(VideoStopReason.BACKGROUNDED)
+        val recorder = videoRecorder
+        val currentVideoState = recorder?.state?.value?.state
+        if (recorder != null && (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)) {
+            recorder.stop(VideoStopReason.BACKGROUNDED)
         }
         hudControls.cancelActiveHudGrab()
         started = false
@@ -2284,6 +2329,7 @@ class WorldRenderer(
                         isolatedObject = renderDebugFilter.isolatedLocalId != null,
                         deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
+                        allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
                     )
                     if (allowLocalProbe) {
                         val probeObj = enclosingLocalProbeObj
@@ -2319,7 +2365,12 @@ class WorldRenderer(
                                 stats = stats.copy(iblRebuilds = ibl.rebuilds)
                             }
                         }
-                        if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(dynamicSkyIbl, deviceTier, powerPolicy) &&
+                        if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
+                                dynamicSkyIbl = dynamicSkyIbl,
+                                deviceTier = deviceTier,
+                                powerPolicy = powerPolicy,
+                                allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
+                            ) &&
                             localProbeCapturePass.hasAllocatedTargets
                         ) {
                             localProbeCapturePass.releaseTargets()
@@ -2331,6 +2382,7 @@ class WorldRenderer(
                         shadowDetail = shadowDetail,
                         deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
+                        allowPlanarMirrors = currentBudget.allowPlanarMirrors,
                     ) && planarMirrorPass.hasViewportSize && session.scene.hasReflectionProbes
                     val visibleMirror = if (allowPlanarMirror) {
                         val mirrorCuller = FrustumCuller.fromCamera(
@@ -2407,7 +2459,12 @@ class WorldRenderer(
                         planarMirrorWasActive = false
                         planarMirrorLastLocalId = null
                         planarMirrorFramesSinceRedraw = 0
-                        if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(shadowDetail, deviceTier, powerPolicy) &&
+                        if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
+                                shadowDetail = shadowDetail,
+                                deviceTier = deviceTier,
+                                powerPolicy = powerPolicy,
+                                allowPlanarMirrors = currentBudget.allowPlanarMirrors,
+                            ) &&
                             planarMirrorPass.isReady
                         ) {
                             planarMirrorPass.releaseTarget()
@@ -2429,12 +2486,26 @@ class WorldRenderer(
                 onFirstFrameRendered = null
                 callback?.invoke()
             }
-            val currentVideoState = videoRecorder.state.value.state
-            if (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING) {
-                if (displayPowerMonitor.telemetry.value.powerState.isSevereThermal) {
-                    videoRecorder.stop(VideoStopReason.SEVERE_THERMAL)
+            val activeRecorder = videoRecorder
+            val currentVideoState = activeRecorder?.state?.value?.state
+            if (activeRecorder != null &&
+                (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)
+            ) {
+                val powerState = displayPowerMonitor.telemetry.value.powerState
+                val liveDecision = evaluateVideoRecordingPolicy()
+                val sampledFreeBytes = activeRecorder.sampleFreeStorageBytesIfDue(frameTimeNanos)
+                val stopTrigger = VideoRecordingPolicy.evaluateActiveStopReason(
+                    decision = liveDecision,
+                    activeMaxDurationMs = activeRecorder.activeMaxDurationMs,
+                    elapsedMs = activeRecorder.currentElapsedMs(frameTimeNanos),
+                    availableStorageBytes = sampledFreeBytes,
+                    isSevereThermal = powerState.isSevereThermal,
+                    lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
+                )
+                if (stopTrigger != null) {
+                    activeRecorder.stop(stopTrigger.toVideoStopReason())
                 } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
-                    val _ = videoRecorder.renderFrameIfDue(
+                    val _ = activeRecorder.renderFrameIfDue(
                         renderer = renderer,
                         view = view,
                         camera = camera,
@@ -7695,7 +7766,8 @@ class WorldRenderer(
         onFirstFrameRendered = null
         trimDispatcher.cancel()
         cancelPendingMaterialWarmups()
-        videoRecorder.destroy()
+        videoRecorder?.destroy()
+        videoRecorder = null
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
         viewportPicker.shutdown()

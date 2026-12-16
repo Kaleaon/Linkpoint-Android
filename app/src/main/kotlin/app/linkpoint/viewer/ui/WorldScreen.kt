@@ -822,6 +822,12 @@ fun WorldScreen(
 
                     VideoStopReason.SEVERE_THERMAL -> ctx.getString(R.string.phototools_video_status_stopped_thermal)
 
+                    VideoStopReason.DURATION_LIMIT -> ctx.getString(R.string.phototools_video_status_stopped_duration)
+
+                    VideoStopReason.LOW_STORAGE -> ctx.getString(R.string.phototools_video_status_stopped_storage)
+
+                    VideoStopReason.POWER_OR_THERMAL_POLICY -> ctx.getString(R.string.phototools_video_status_stopped_policy)
+
                     else -> if (newClipSaved) {
                         ctx.getString(R.string.phototools_video_status_saved, clip.displayName)
                     } else {

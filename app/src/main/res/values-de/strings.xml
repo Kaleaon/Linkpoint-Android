@@ -684,6 +684,9 @@
     <string name="phototools_video_status_recording">%1$s-Clip wird aufgenommen (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$s in Movies/Linkpoint gespeichert</string>
     <string name="phototools_video_status_stopped_background">Aufnahme im Hintergrund automatisch gestoppt</string>
+    <string name="phototools_video_status_stopped_duration">Aufnahme nach Erreichen der maximalen Clipdauer gestoppt</string>
+    <string name="phototools_video_status_stopped_policy">Aufnahme wegen Energie-, Wärme- oder Leistungsrichtlinie gestoppt</string>
+    <string name="phototools_video_status_stopped_storage">Aufnahme wegen geringem freiem Speicherplatz gestoppt</string>
     <string name="phototools_video_status_stopped_thermal">Aufnahme wegen starker Wärmeentwicklung gestoppt</string>
     <string name="phototools_video_stop">Aufnahme stoppen</string>
     <string name="phototools_video_stopping">Clip wird gespeichert…</string>

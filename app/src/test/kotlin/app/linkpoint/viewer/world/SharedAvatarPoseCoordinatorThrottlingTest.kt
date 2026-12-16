@@ -399,6 +399,174 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
     }
 
     @Test
+    fun animeshAttachedToJellyDolledOwnerThrottlesTo250msOnFirstFrameAndRefreshesWhenRestored() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+        val animeshId = UUID.randomUUID()
+        val animId = UUID.randomUUID()
+
+        scene.putForTest(SimObject(localId = 10L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(128f, 130f, 25f)))
+        scene.putForTest(SimObject(localId = 20L, fullId = ownerId, pcode = PCode.AVATAR, position = Vec3(128f, 134f, 25f)))
+        scene.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = animeshId,
+                parentId = 20L,
+                attachmentPoint = 1,
+                pcode = PCode.PRIM,
+                position = Vec3(0f, 0f, 0f),
+                isAnimesh = true,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+        scene.applyObjectAnimation(animeshId, listOf(animId))
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.avatarOverrides = mapOf(ownerId to AvatarRenderOverride.ALWAYS_JELLYDOLL)
+
+        // Frame 1: processAvatar runs before processAnimesh so owner JellyDoll state is visible on frame 1.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = Vec3(128f, 128f, 25f),
+        )
+        assertTrue(coordinator.isJellyDolled(20L))
+        assertEquals(1L, coordinator.animeshPoseRevision(200L))
+
+        // At +100ms (well past 33ms active cadence, below 250ms JellyDoll cadence): must stay throttled even if anim revision bumps.
+        scene.applyObjectAnimation(animeshId, listOf(animId, UUID.randomUUID()))
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.100f,
+            nowNanos = 1_100_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = Vec3(128f, 128f, 25f),
+        )
+        assertEquals(
+            "Animesh on JellyDolled owner must throttle to 250ms cadence",
+            1L,
+            coordinator.animeshPoseRevision(200L),
+        )
+
+        // At +260ms (>= 250ms JellyDoll cadence): updates once.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.160f,
+            nowNanos = 1_260_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = Vec3(128f, 128f, 25f),
+        )
+        assertEquals(2L, coordinator.animeshPoseRevision(200L))
+
+        // Restoring owner from JellyDoll immediately refreshes attached Animesh on the same frame.
+        coordinator.avatarOverrides = mapOf(ownerId to AvatarRenderOverride.ALWAYS_RENDER)
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.010f,
+            nowNanos = 1_270_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = Vec3(128f, 128f, 25f),
+        )
+        assertFalse(coordinator.isJellyDolled(20L))
+        assertEquals(
+            "Animesh must refresh immediately when owner leaves JellyDoll mode",
+            3L,
+            coordinator.animeshPoseRevision(200L),
+        )
+    }
+
+    @Test
+    fun distantAnimeshScalesCadence2xBeyond16mAnd3xBeyond32m() {
+        val scene = SceneStore()
+        val nearId = UUID.randomUUID()
+        val midId = UUID.randomUUID()
+        val farId = UUID.randomUUID()
+        val animId = UUID.randomUUID()
+        val camPos = Vec3(128f, 128f, 25f)
+
+        // Near (8m), mid (20m > 16m => 2x = 66ms), far (40m > 32m => 3x = 99ms).
+        scene.putForTest(
+            SimObject(
+                localId = 301L,
+                fullId = nearId,
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 136f, 25f),
+                isAnimesh = true,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 302L,
+                fullId = midId,
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 148f, 25f),
+                isAnimesh = true,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 303L,
+                fullId = farId,
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 168f, 25f),
+                isAnimesh = true,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+        scene.applyObjectAnimation(nearId, listOf(animId))
+        scene.applyObjectAnimation(midId, listOf(animId))
+        scene.applyObjectAnimation(farId, listOf(animId))
+
+        val coordinator = SharedAvatarPoseCoordinator()
+
+        // Frame 1: initial pose for all three.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            cameraPos = camPos,
+        )
+        assertEquals(1L, coordinator.animeshPoseRevision(301L))
+        assertEquals(1L, coordinator.animeshPoseRevision(302L))
+        assertEquals(1L, coordinator.animeshPoseRevision(303L))
+
+        // At +40ms: near (>= 33ms) updates; mid (< 66ms) and far (< 99ms) stay throttled.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.040f,
+            nowNanos = 1_040_000_000L,
+            cameraPos = camPos,
+        )
+        assertEquals(2L, coordinator.animeshPoseRevision(301L))
+        assertEquals("Mid-distance Animesh (>16m) must use 2x cadence (66ms)", 1L, coordinator.animeshPoseRevision(302L))
+        assertEquals("Far-distance Animesh (>32m) must use 3x cadence (99ms)", 1L, coordinator.animeshPoseRevision(303L))
+
+        // At +70ms: mid (>= 66ms) updates; far (< 99ms) stays throttled.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.030f,
+            nowNanos = 1_070_000_000L,
+            cameraPos = camPos,
+        )
+        assertEquals(2L, coordinator.animeshPoseRevision(302L))
+        assertEquals("Far-distance Animesh (>32m) must remain throttled at 70ms", 1L, coordinator.animeshPoseRevision(303L))
+
+        // At +105ms: far (>= 99ms) updates.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.035f,
+            nowNanos = 1_105_000_000L,
+            cameraPos = camPos,
+        )
+        assertEquals(2L, coordinator.animeshPoseRevision(303L))
+    }
+
+    @Test
     fun bothWorldRendererAndGlesWorldRendererWireDecodedTrianglesAndThrottlingInputs() {
         val root = File(System.getProperty("user.dir") ?: ".")
         val worldRenderer = File(root, "src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt").readText()
