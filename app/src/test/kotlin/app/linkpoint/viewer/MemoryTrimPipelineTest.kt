@@ -26,6 +26,7 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.HudLayoutTransform
@@ -161,6 +162,30 @@ class MemoryTrimPipelineTest {
             )
         } finally {
             host.unregisterActiveRenderEngine(recorder)
+        }
+    }
+
+    @Test
+    fun viewerHostInitDoesNotClearSharedRenderPoolOnInitialDisconnectedReplay() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val freshHost = ViewerHost(app, Prefs(app, app.deviceTierDefaults), app.bugReporter)
+        try {
+            val sample = TextureData(
+                width = 16,
+                height = 16,
+                hasAlpha = false,
+                levels = listOf(ByteArray(16 * 16 * 4) { 0x55 }),
+            )
+            freshHost.sharedRenderPool.putTexture(UUID.randomUUID(), sample)
+            // Wait briefly for ViewerHost.init's Dispatchers.Default session.state collector to run.
+            Thread.sleep(100L)
+            assertTrue(
+                "Initial DISCONNECTED replay in ViewerHost.init must not asynchronously clear sharedRenderPool",
+                freshHost.sharedRenderPool.textureCount >= 1,
+            )
+        } finally {
+            freshHost.scope.cancel()
+            freshHost.sharedRenderPool.shutdown()
         }
     }
 

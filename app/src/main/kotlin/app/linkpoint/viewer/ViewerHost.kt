@@ -2377,7 +2377,11 @@ class ViewerHost(
         }
         scope.launch {
             var reconnectWakeLockHeld = false
+            var seenNonDisconnectedState = false
             session.state.collect { st ->
+                if (st != ConnectionState.DISCONNECTED) {
+                    seenNonDisconnectedState = true
+                }
                 bugReporter.recordBreadcrumb("session", "Connection state -> ${st.name}")
                 syncPowerWifiLock(state = st)
                 reconnectWakeLockHeld = syncReconnectWakeLockForState(
@@ -2529,7 +2533,9 @@ class ViewerHost(
                         activeSetId = aoProfile.value.activeSet().id,
                         activeSetName = aoProfile.value.activeSet().name,
                     )
-                    sharedRenderPool.clear()
+                    if (seenNonDisconnectedState) {
+                        sharedRenderPool.clear()
+                    }
                     if (canStartAutoReconnect) {
                         syncForegroundService(statusOverride = "Reconnecting…")
                         scheduleAutoReconnect()
