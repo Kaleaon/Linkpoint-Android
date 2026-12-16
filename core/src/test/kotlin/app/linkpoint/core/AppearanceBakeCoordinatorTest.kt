@@ -15,7 +15,6 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ShapeSaveResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Caps
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
@@ -329,7 +328,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = createTestViewerSession(http, scope, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
                 val config =
@@ -386,7 +385,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http, scope)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 1))
                 val _ = session.capabilities.awaitStateValue(timeoutMs = 4_000) { it["FetchInventoryDescendents2"] }
@@ -579,7 +578,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 30L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = createTestViewerSession(http, scope, appearanceBakeDebounceMs = 30L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 10))
                 val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 4_000) { it.isSsaEnabled }
@@ -706,7 +705,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 120L, appearanceBakeRetryBaseDelayMs = 10L).apply {
+            val session = createTestViewerSession(http, scope, appearanceBakeDebounceMs = 120L, appearanceBakeRetryBaseDelayMs = 10L).apply {
                 udpFolderFetchTimeoutMs = 10L
             }
             try {
@@ -893,7 +892,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = createTestViewerSession(http, scope, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitStateValue(timeoutMs = 4_000) { it["FetchInventoryDescendents2"] }
@@ -943,7 +942,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = createTestViewerSession(http, scope, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitStateValue(timeoutMs = 4_000) { it["UpdateAvatarAppearance"] }
@@ -995,7 +994,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = createTestViewerSession(http, scope, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 9))
                 val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 4_000) { it.isSsaEnabled }
@@ -1071,7 +1070,7 @@ class AppearanceBakeCoordinatorTest {
                     else -> HttpResponse(404, ByteArray(0))
                 }
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
+            val session = createTestViewerSession(http, scope, appearanceBakeDebounceMs = 20L, appearanceBakeRetryBaseDelayMs = 10L)
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 14))
                 val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(timeoutMs = 4_000) { it.isSsaEnabled }
@@ -1121,7 +1120,7 @@ class AppearanceBakeCoordinatorTest {
                     maxResponseBytes: Int,
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http, scope)
             try {
                 session.connect(buildLogin(sim))
                 val myId = session.selfId!!
@@ -1333,10 +1332,9 @@ class AppearanceBakeCoordinatorTest {
                     InventoryFolder(rlvSubFolderId, rlvRootId, "outfit", -1, 1),
                 ),
             )
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http,
                 scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 appearanceBakeDebounceMs = 20L,
                 appearanceBakeRetryBaseDelayMs = 10L,
             )
@@ -1562,10 +1560,9 @@ class AppearanceBakeCoordinatorTest {
                 }
             }
 
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http,
                 scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 appearanceBakeDebounceMs = 15L,
                 appearanceBakeRetryBaseDelayMs = 10L,
             ).apply {
@@ -1687,10 +1684,9 @@ class AppearanceBakeCoordinatorTest {
                 }
             }
 
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http,
                 scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 eventQueueBaseBackoffMs = 0L,
                 appearanceBakeDebounceMs = 10L,
                 appearanceBakeRetryBaseDelayMs = 10L,
@@ -2104,7 +2100,7 @@ class AppearanceBakeCoordinatorTest {
                         else -> HttpResponse(404, ByteArray(0))
                     }
                 }
-                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 try {
                     session.connect(buildLogin(sim))
                     if (label == "saveAndSyncShape") {
@@ -2373,10 +2369,9 @@ class AppearanceBakeCoordinatorTest {
                 }
             }
 
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http,
                 scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 appearanceBakeDebounceMs = 10L,
                 appearanceBakeRetryBaseDelayMs = 5L,
             )
@@ -2471,10 +2466,9 @@ class AppearanceBakeCoordinatorTest {
                 }
             }
 
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http,
                 scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             val capObservedOnSsaSignal = CompletableDeferred<Pair<String?, String?>>()
             val observerJob = scope.launch(Dispatchers.Unconfined) {
@@ -2529,10 +2523,9 @@ class AppearanceBakeCoordinatorTest {
                     maxResponseBytes: Int,
                 ): HttpResponse = HttpResponse(404, ByteArray(0))
             }
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http,
                 scope,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             // Send an unsolicited AgentWearablesUpdate as soon as CompleteAgentMovement is received
             // (before connect() has transitioned _state to ConnectionState.CONNECTED).

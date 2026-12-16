@@ -22,6 +22,7 @@ internal class AttachmentStateReconciler(
     private val clock: () -> Long = System::currentTimeMillis,
     private val optimisticCofDedupWindowMs: Long = DEFAULT_OPTIMISTIC_COF_DEDUP_WINDOW_MS,
     private val worldAttachMatchWindowMs: Long = DEFAULT_WORLD_ATTACH_MATCH_WINDOW_MS,
+    private val onBeforePublishTransitionPrune: (Set<UUID>) -> Unit = {},
 ) {
     private data class PendingWorldAttach(
         val localId: Long,
@@ -522,9 +523,11 @@ internal class AttachmentStateReconciler(
         val prunedExpanded = expandIds(prunedRaw).filterNotTo(LinkedHashSet()) { it in survivingIds }
 
         val rlvaReleaseIds = LinkedHashSet<UUID>()
+        var changed = false
+        var pendingChanged = false
         if (prunedExpanded.isNotEmpty()) {
-            val changed = attachedItemIds.removeAll(prunedExpanded)
-            val pendingChanged = pendingUnknownPointItemIds.removeAll(prunedExpanded)
+            changed = attachedItemIds.removeAll(prunedExpanded)
+            pendingChanged = pendingUnknownPointItemIds.removeAll(prunedExpanded)
             for (id in prunedExpanded) {
                 tracker.removeFallback(id)
                 pendingOptimisticCofAdds.remove(id)
@@ -537,17 +540,21 @@ internal class AttachmentStateReconciler(
                     }
                 }
             }
-            if (changed) {
-                syncWornAttachmentIds()
-            } else if (pendingChanged) {
-                syncPendingUnknownPointIds()
-            }
         }
 
         for (unmappedFullId in transition.priorUnmappedAttachedFullIds) {
             if (unmappedFullId !in survivingFullIds && unmappedFullId !in survivingIds) {
                 rlvaReleaseIds.add(unmappedFullId)
             }
+        }
+
+        if (rlvaReleaseIds.isNotEmpty()) {
+            onBeforePublishTransitionPrune(rlvaReleaseIds)
+        }
+        if (changed) {
+            syncWornAttachmentIds()
+        } else if (pendingChanged) {
+            syncPendingUnknownPointIds()
         }
 
         return TransitionReconcileResult(

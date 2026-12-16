@@ -384,6 +384,7 @@ class ViewerSession(
     maxRetainedGroupChatSessions: Int = DeviceTierDefaults.forTier(deviceTier).maxRetainedGroupChatSessions,
     maxRetainedConferenceChatSessions: Int = DeviceTierDefaults.forTier(deviceTier).maxRetainedConferenceChatSessions,
     maxTotalGroupAndConferenceChatEntries: Int = DeviceTierDefaults.forTier(deviceTier).maxTotalGroupAndConferenceChatEntries,
+    private val logoutTimeoutMs: Long = 5_000L,
 ) {
     private val tierDefaults: DeviceTierDefaults = DeviceTierDefaults.forTier(deviceTier)
     private val effectiveMaxChatEntries: Int = maxChatEntries.coerceAtLeast(1)
@@ -917,6 +918,15 @@ class ViewerSession(
         clock = { monotonicClock() },
         optimisticCofDedupWindowMs = OPTIMISTIC_COF_DEDUP_WINDOW_MS,
         worldAttachMatchWindowMs = WORLD_ATTACH_MATCH_WINDOW_MS,
+        onBeforePublishTransitionPrune = { rlvaReleaseIds ->
+            for (id in rlvaReleaseIds) {
+                rlva.releaseObject(id)
+            }
+            if (rlva.enabled) {
+                _rlvaRestrictions.value = rlva.activeRestrictions()
+                _rlvaVisionSphere.value = rlva.visionSphereState()
+            }
+        },
     )
     internal var regionTransitionAttachmentGraceMs: Long = AttachmentStateReconciler.DEFAULT_REGION_TRANSITION_GRACE_MS
     private val regionTransitionReconcileJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
@@ -10274,8 +10284,8 @@ class ViewerSession(
                 }
                 c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
                 val idsToClear = expandAttachmentItemIds(setOf(rawItem.id, item.id, targetId))
-                attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = true)
                 attachmentRlvaGate.releaseDetachedItem(rawItem.id, targetId)
+                attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = true)
                 rlvaReleased = true
                 detachedTargetIds += idsToClear
             } else {
@@ -23537,7 +23547,7 @@ class ViewerSession(
         _state.value = ConnectionState.LOGGING_OUT
         val done = CompletableDeferred<Unit>().also { logoutDone = it }
         circuit?.send(Messages.logoutRequest(agentId, sessionId))
-        withTimeoutOrNull(5_000) { done.await() }
+        withTimeoutOrNull(logoutTimeoutMs) { done.await() }
         if (logoutDone === done && _state.value == ConnectionState.LOGGING_OUT) {
             logoutDone = null
             circuit?.flushAcksNow()

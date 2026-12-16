@@ -4,7 +4,6 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.PendingOffer
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.ImDialog
@@ -108,6 +107,16 @@ class ConferenceSessionTest {
                             imsReceived += parsed
                             imsSignal.signal()
                         }
+                    }
+
+                    Msg.LogoutRequest -> {
+                        send(
+                            Outgoing(
+                                Msg.LogoutReply,
+                                WireWriter().uuid(agent).uuid(agent).u8(1).uuid(UUID(0, 0)).toByteArray(),
+                                true,
+                            ),
+                        )
                     }
                 }
             }
@@ -265,7 +274,7 @@ class ConferenceSessionTest {
     fun startConferenceSessionSendsDialog14WithPackedInviteesAndSupportsSendAndLeave() = runBlocking {
         ConferenceTestSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(FakeCapHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(FakeCapHttp(), scope)
             try {
                 session.connect(login(sim))
                 val _ = session.region.awaitStateValue(what = "region") { it }
@@ -325,7 +334,7 @@ class ConferenceSessionTest {
         ConferenceTestSim().use { sim ->
             val http = FakeCapHttp()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http, scope)
             try {
                 session.connect(login(sim, seedCap = "http://caps.test/seed"))
                 val _ = session.capabilities.awaitStateValue(what = "ChatSessionRequest cap") { it["ChatSessionRequest"] }
@@ -452,7 +461,7 @@ class ConferenceSessionTest {
     fun udpSessionInviteDeclineAndMuteTextChatEnforcement() = runBlocking {
         ConferenceTestSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(FakeCapHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(FakeCapHttp(), scope)
             try {
                 session.connect(login(sim))
                 val _ = session.region.awaitStateValue(what = "region") { it }
