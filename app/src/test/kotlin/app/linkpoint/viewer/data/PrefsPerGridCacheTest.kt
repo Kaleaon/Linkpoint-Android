@@ -872,5 +872,36 @@ class PrefsPerGridCacheTest {
         assertTrue(viewerHostSrc.contains("switchActiveGridCacheLocked(Grid.AGNI)"))
     }
 
+    @Test
+    fun removeCustomGridSkipsSharedScopeCachePurgeWhenSurvivingGridAliasesCacheKey() {
+        val sp = PerGridTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val sharedAgentId = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val localScope = GridCacheKey.fromGrid(Grid.LOCAL)
+
+        prefs.gridKey = Grid.LOCAL.key
+        prefs.activeGridCacheKey = localScope
+        prefs.muteCacheStore.save(sharedAgentId, "1 $sharedAgentId LocalMuted|0\n", 777L)
+        prefs.saveAvatarOverrides(mapOf(sharedAgentId to AvatarRenderOverride.ALWAYS_RENDER), localScope)
+        val tpEntry = TeleportHistoryEntry("LocalRegion", 42L, 128f, 128f, 25f, 1_700_000_010_000L)
+        prefs.saveRecentTeleportLocations(Grid.LOCAL.key, listOf(tpEntry))
+        val _ = prefs.upsertSavedAccount(SavedAccountProfile(Grid.LOCAL.key, Grid.LOCAL.label, "Local Resident"))
+
+        // Deleting legacy "mock" (which resolves to Grid.LOCAL's GridCacheKey) must leave Grid.LOCAL's caches intact.
+        val _ = prefs.removeCustomGrid(Grid.LEGACY_MOCK_KEY)
+
+        assertEquals(localScope, prefs.activeGridCacheKey)
+        assertEquals(777L, prefs.loadCachedMuteList(sharedAgentId, localScope)?.crc)
+        assertEquals(mapOf(sharedAgentId to AvatarRenderOverride.ALWAYS_RENDER), prefs.loadAvatarOverrides(localScope))
+        assertEquals(listOf(tpEntry), prefs.loadRecentTeleportLocations(Grid.LOCAL.key))
+        assertEquals(listOf(Grid.LOCAL.key), prefs.loadSavedAccounts().map { it.gridKey })
+
+        // Deleting a built-in preset key directly must also preserve its own caches and saved accounts.
+        val _ = prefs.removeCustomGrid(Grid.LOCAL.key)
+        assertEquals(localScope, prefs.activeGridCacheKey)
+        assertEquals(777L, prefs.loadCachedMuteList(sharedAgentId, localScope)?.crc)
+        assertEquals(listOf(Grid.LOCAL.key), prefs.loadSavedAccounts().map { it.gridKey })
+    }
+
     private fun PerGridTestSharedPreferences.keysContaining(fragment: String): Boolean = data.keys.any { it.contains(fragment) && it != "custom_grids" && it != "saved_account_profiles" }
 }
