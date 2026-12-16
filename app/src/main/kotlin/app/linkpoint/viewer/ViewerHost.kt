@@ -58,6 +58,11 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginRetryClassifier
+import app.linkpoint.core.mcp.AutomationContextSnapshot
+import app.linkpoint.core.mcp.AutomationRule
+import app.linkpoint.core.mcp.AutomationRuleEngine
+import app.linkpoint.core.mcp.BuiltInRoutines
+import app.linkpoint.core.mcp.DefaultAutomationRules
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpExecutionResult
@@ -2356,6 +2361,28 @@ class ViewerHost(
     internal val mcpBridge = McpSessionBridgeImpl(this)
     val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
+    internal val customRoutinesState = MutableStateFlow(prefs.loadCustomRoutines())
+    val customRoutines: StateFlow<List<QuickRoutine>> = customRoutinesState.asStateFlow()
+    internal val allRoutinesState = MutableStateFlow(
+        BuiltInRoutines.ALL + customRoutinesState.value,
+    )
+    val allRoutines: StateFlow<List<QuickRoutine>> = allRoutinesState.asStateFlow()
+    internal val automationRulesState = MutableStateFlow(
+        prefs.loadAutomationRules() ?: DefaultAutomationRules.STARTER_RULES,
+    )
+    val automationRules: StateFlow<List<AutomationRule>> = automationRulesState.asStateFlow()
+    internal val automationBannerStateFlow = MutableStateFlow<AutomationBannerState?>(null)
+    val automationBannerState: StateFlow<AutomationBannerState?> = automationBannerStateFlow.asStateFlow()
+    val automationRuleEngine = AutomationRuleEngine(
+        runner = quickRoutineRunner,
+        policy = mcpPolicy,
+        scope = scope,
+        rulesProvider = { automationRulesState.value },
+        routinesProvider = { allRoutinesState.value },
+        onBeforeExecute = { rule, routine, reason ->
+            mcpController.onBeforeAutomaticRuleExecute(rule, routine, reason)
+        },
+    )
     val mcpStatus: StateFlow<McpRuntimeStatus> = McpRuntime.status
     val mcpRelayState: StateFlow<McpRelayConnectionState> = McpRuntime.relayState
     val mcpPermissions = mcpPolicy.permissions
@@ -2595,6 +2622,31 @@ class ViewerHost(
                     assetBlacklistStore.clearTemporary()
                 }
                 lastRegionHandle = handle
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.region,
+                session.parcel,
+                displayPowerMonitor.telemetry,
+                appInForeground,
+            ) { region, parcel, telemetry, inForeground ->
+                AutomationContextSnapshot(
+                    regionName = region?.name,
+                    regionHandle = region?.handle,
+                    parcelLocalId = parcel?.localId,
+                    parcelName = parcel?.name,
+                    batterySaverActive = telemetry.powerState.osPowerSaveMode || telemetry.powerState.appBatterySaver,
+                    thermalThrottlingActive = telemetry.powerState.isThermalProtectionActive,
+                    appInForeground = inForeground,
+                )
+            }.collect { snapshot ->
+                automationRuleEngine.onContextChanged(snapshot)
+            }
+        }
+        scope.launch {
+            quickRoutineStatus.collect { status ->
+                mcpController.onRoutineStatusUpdated(status)
             }
         }
         scope.launch {
@@ -6276,6 +6328,22 @@ class ViewerHost(
     fun stopQuickRoutine() = mcpController.stopQuickRoutine()
 
     fun dismissQuickRoutineStatus() = mcpController.dismissQuickRoutineStatus()
+
+    fun saveCustomRoutine(routine: QuickRoutine) = mcpController.saveCustomRoutine(routine)
+
+    fun deleteCustomRoutine(routineId: String) = mcpController.deleteCustomRoutine(routineId)
+
+    fun moveCustomRoutine(routineId: String, delta: Int) = mcpController.moveCustomRoutine(routineId, delta)
+
+    fun saveAutomationRule(rule: app.linkpoint.core.mcp.AutomationRule) = mcpController.saveAutomationRule(rule)
+
+    fun setAutomationRuleEnabled(ruleId: String, enabled: Boolean) = mcpController.setAutomationRuleEnabled(ruleId, enabled)
+
+    fun deleteAutomationRule(ruleId: String) = mcpController.deleteAutomationRule(ruleId)
+
+    fun undoLastAutomationExecution() = mcpController.undoLastAutomationExecution()
+
+    fun dismissAutomationBanner() = mcpController.dismissAutomationBanner()
 
     fun resetMcpKillSwitch() = mcpController.resetMcpKillSwitch()
 
