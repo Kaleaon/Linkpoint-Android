@@ -1942,7 +1942,8 @@ internal class GlesHudPass(
                 for (i in m.faces.indices) {
                     val buf = m.faces[i]
                     val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
-                    GlesHudDrawPlanner.preloadTextureId(app)?.let { out += it }
+                    val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                    GlesHudDrawPlanner.preloadTextureId(app, mediaId)?.let { out += it }
                 }
             }
         }
@@ -1954,7 +1955,8 @@ internal class GlesHudPass(
             for (i in m.faces.indices) {
                 val buf = m.faces[i]
                 val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
-                GlesHudDrawPlanner.preloadTextureId(app)?.let { textures.touch(it) }
+                val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                GlesHudDrawPlanner.preloadTextureId(app, mediaId)?.let { textures.touch(it) }
             }
             for (f in m.faces) f.destroy()
         }
