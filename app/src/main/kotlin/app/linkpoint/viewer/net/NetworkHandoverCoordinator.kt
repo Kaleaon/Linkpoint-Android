@@ -3,10 +3,10 @@ package app.linkpoint.viewer.net
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.NetworkMonitor
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
@@ -39,9 +39,8 @@ internal class NetworkHandoverCoordinator(
             if (collectorJob?.isActive == true) return
             val initialGeneration = networkMonitor.networkGeneration.value
             collectorJob =
-                scope.launch {
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     networkMonitor.networkGeneration
-                        .drop(1)
                         .filter { gen -> gen > initialGeneration }
                         .collectLatest { gen ->
                             if (debounceMs > 0L) {

@@ -34,6 +34,10 @@ class RetainedGlesDrawCacheLifecycleTest {
         hasNormalMap: Boolean = normalTexGlId != 0,
         hasMrMap: Boolean = mrTexGlId != 0,
         hasEmissiveMap: Boolean = emissiveTexGlId != 0,
+        textureFlipY: Boolean = false,
+        normalTexFlipY: Boolean = false,
+        mrTexFlipY: Boolean = false,
+        emissiveTexFlipY: Boolean = false,
     ): GlesDrawItem<String> = GlesDrawItem(
         localId = localId,
         mesh = mesh,
@@ -51,6 +55,10 @@ class RetainedGlesDrawCacheLifecycleTest {
         hasNormalMap = hasNormalMap,
         hasMrMap = hasMrMap,
         hasEmissiveMap = hasEmissiveMap,
+        textureFlipY = textureFlipY,
+        normalTexFlipY = normalTexFlipY,
+        mrTexFlipY = mrTexFlipY,
+        emissiveTexFlipY = emissiveTexFlipY,
     )
 
     private fun glesFile(name: String): String {
@@ -374,23 +382,226 @@ class RetainedGlesDrawCacheLifecycleTest {
     }
 
     @Test
+    fun previewMipPromotionToCompressedUpdatesFlipFlagsInPlaceAcrossDiffuseAndPbrSlots() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val buckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(
+                    drawItem(
+                        localId = 1L,
+                        mesh = "opaque_pbr",
+                        textureGlId = 10,
+                        isPbr = true,
+                        normalTexGlId = 20,
+                        mrTexGlId = 30,
+                        emissiveTexGlId = 40,
+                        textureFlipY = false,
+                        normalTexFlipY = false,
+                        mrTexFlipY = false,
+                        emissiveTexFlipY = false,
+                    ),
+                    drawItem(
+                        localId = 2L,
+                        mesh = "alpha_shared_slots",
+                        textureGlId = 10,
+                        isTransparent = true,
+                        isPbr = true,
+                        normalTexGlId = 99,
+                        emissiveTexGlId = 10,
+                        textureFlipY = false,
+                        normalTexFlipY = false,
+                        emissiveTexFlipY = false,
+                    ),
+                )
+            }
+
+        // Promote uncompressed preview mips (false) to compressed ASTC/ETC2 handles (true).
+        cache.onBeforeDestroyTexture(oldGlId = 10, replacementGlId = 110, whiteTextureId = WHITE_TEX, replacementFlipY = true)
+        cache.onBeforeDestroyTexture(oldGlId = 20, replacementGlId = 120, whiteTextureId = WHITE_TEX, replacementFlipY = true)
+        cache.onBeforeDestroyTexture(oldGlId = 30, replacementGlId = 130, whiteTextureId = WHITE_TEX, replacementFlipY = true)
+        cache.onBeforeDestroyTexture(oldGlId = 40, replacementGlId = 140, whiteTextureId = WHITE_TEX, replacementFlipY = true)
+
+        assertFalse("Promotion must keep cache non-dirty", cache.isDirty)
+        val opaque1 = buckets.opaque.single()
+        assertEquals(110, opaque1.textureGlId)
+        assertEquals(120, opaque1.normalTexGlId)
+        assertEquals(130, opaque1.mrTexGlId)
+        assertEquals(140, opaque1.emissiveTexGlId)
+        assertTrue(opaque1.textureFlipY)
+        assertTrue(opaque1.normalTexFlipY)
+        assertTrue(opaque1.mrTexFlipY)
+        assertTrue(opaque1.emissiveTexFlipY)
+
+        val alpha2 = buckets.transparent.single()
+        assertEquals(110, alpha2.textureGlId)
+        assertEquals(110, alpha2.emissiveTexGlId)
+        assertTrue(alpha2.textureFlipY)
+        assertTrue(alpha2.emissiveTexFlipY)
+        // Unmatched normal slot on alpha2 must keep its original handle and flip flag.
+        assertEquals(99, alpha2.normalTexGlId)
+        assertFalse(alpha2.normalTexFlipY)
+
+        // Next frame reuses cached buckets with updated flip flags intact.
+        val reused =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                error("Cache must reuse after flip-flag-updating promotion")
+            }
+        assertEquals(1L, cache.reuseHits)
+        assertTrue(reused.opaque.single().textureFlipY)
+        assertTrue(reused.opaque.single().normalTexFlipY)
+        assertTrue(reused.opaque.single().mrTexFlipY)
+        assertTrue(reused.opaque.single().emissiveTexFlipY)
+    }
+
+    @Test
+    fun reverseReplacementFromCompressedToUncompressedClearsMatchedFlipFlagsOnly() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val buckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(
+                    drawItem(
+                        localId = 1L,
+                        mesh = "pbr_compressed",
+                        textureGlId = 210,
+                        isPbr = true,
+                        normalTexGlId = 220,
+                        mrTexGlId = 230,
+                        emissiveTexGlId = 240,
+                        textureFlipY = true,
+                        normalTexFlipY = true,
+                        mrTexFlipY = true,
+                        emissiveTexFlipY = true,
+                    ),
+                )
+            }
+
+        // Replace compressed diffuse (210) and metallic-roughness (230) with uncompressed handles (false).
+        cache.onBeforeDestroyTexture(oldGlId = 210, replacementGlId = 310, whiteTextureId = WHITE_TEX, replacementFlipY = false)
+        cache.onBeforeDestroyTexture(oldGlId = 230, replacementGlId = 330, whiteTextureId = WHITE_TEX, replacementFlipY = false)
+
+        assertFalse(cache.isDirty)
+        val item = buckets.opaque.single()
+        assertEquals(310, item.textureGlId)
+        assertFalse(item.textureFlipY)
+        assertEquals(330, item.mrTexGlId)
+        assertFalse(item.mrTexFlipY)
+        // Unmatched compressed normal and emissive slots must preserve flipY = true.
+        assertEquals(220, item.normalTexGlId)
+        assertTrue(item.normalTexFlipY)
+        assertEquals(240, item.emissiveTexGlId)
+        assertTrue(item.emissiveTexFlipY)
+    }
+
+    @Test
+    fun evictionAndZeroReplacementResetMatchedFlipFlagsToFalseWhilePreservingUnmatchedSlots() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val buckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(
+                    drawItem(
+                        localId = 1L,
+                        mesh = "pbr_evict",
+                        textureGlId = 410,
+                        isPbr = true,
+                        normalTexGlId = 420,
+                        mrTexGlId = 430,
+                        emissiveTexGlId = 440,
+                        textureFlipY = true,
+                        normalTexFlipY = true,
+                        mrTexFlipY = true,
+                        emissiveTexFlipY = true,
+                    ),
+                )
+            }
+
+        // Evict normal (null) and mr (0) — even if replacementFlipY=true is passed, clear must force false.
+        cache.onBeforeDestroyTexture(oldGlId = 420, replacementGlId = null, whiteTextureId = WHITE_TEX, replacementFlipY = true)
+        cache.onBeforeDestroyTexture(oldGlId = 430, replacementGlId = 0, whiteTextureId = WHITE_TEX, replacementFlipY = true)
+
+        var item = buckets.opaque.single()
+        assertEquals(0, item.normalTexGlId)
+        assertFalse(item.hasNormalMap)
+        assertFalse(item.normalTexFlipY)
+        assertEquals(0, item.mrTexGlId)
+        assertFalse(item.hasMrMap)
+        assertFalse(item.mrTexFlipY)
+        // Unmatched diffuse and emissive slots stay intact.
+        assertEquals(410, item.textureGlId)
+        assertTrue(item.textureFlipY)
+        assertEquals(440, item.emissiveTexGlId)
+        assertTrue(item.hasEmissiveMap)
+        assertTrue(item.emissiveTexFlipY)
+        assertTrue(cache.isDirty)
+
+        // Evict diffuse (fallback to uncompressed whiteTextureId) and emissive.
+        cache.onBeforeDestroyTexture(oldGlId = 410, replacementGlId = null, whiteTextureId = WHITE_TEX, replacementFlipY = true)
+        cache.onBeforeDestroyTexture(oldGlId = 440, replacementGlId = null, whiteTextureId = WHITE_TEX, replacementFlipY = true)
+        item = buckets.opaque.single()
+        assertEquals(WHITE_TEX, item.textureGlId)
+        assertFalse("Fallback whiteTextureId must have textureFlipY=false", item.textureFlipY)
+        assertEquals(0, item.emissiveTexGlId)
+        assertFalse(item.hasEmissiveMap)
+        assertFalse(item.emissiveTexFlipY)
+    }
+
+    @Test
+    fun midBuildScratchDrawItemsSynchronizesFlipFlagsAcrossDiffuseAndPbrSlots() {
+        val scratch =
+            mutableListOf(
+                drawItem(
+                    localId = 1L,
+                    mesh = "mid_build_pbr",
+                    textureGlId = 500,
+                    isPbr = true,
+                    normalTexGlId = 501,
+                    mrTexGlId = 502,
+                    emissiveTexGlId = 503,
+                    textureFlipY = false,
+                    normalTexFlipY = true,
+                    mrTexFlipY = true,
+                    emissiveTexFlipY = false,
+                ),
+            )
+
+        // Promote diffuse 500 (false -> true), reverse-replace normal 501 (true -> false),
+        // evict mr 502 (true -> false), promote emissive 503 (false -> true).
+        assertTrue(rebindOrClearDrawItemsTexture(scratch, oldGlId = 500, replacementGlId = 600, whiteTextureId = WHITE_TEX, replacementFlipY = true))
+        assertTrue(rebindOrClearDrawItemsTexture(scratch, oldGlId = 501, replacementGlId = 601, whiteTextureId = WHITE_TEX, replacementFlipY = false))
+        assertTrue(rebindOrClearDrawItemsTexture(scratch, oldGlId = 502, replacementGlId = null, whiteTextureId = WHITE_TEX, replacementFlipY = true))
+        assertTrue(rebindOrClearDrawItemsTexture(scratch, oldGlId = 503, replacementGlId = 603, whiteTextureId = WHITE_TEX, replacementFlipY = true))
+
+        val item = scratch.single()
+        assertEquals(600, item.textureGlId)
+        assertTrue(item.textureFlipY)
+        assertEquals(601, item.normalTexGlId)
+        assertTrue(item.hasNormalMap)
+        assertFalse(item.normalTexFlipY)
+        assertEquals(0, item.mrTexGlId)
+        assertFalse(item.hasMrMap)
+        assertFalse(item.mrTexFlipY)
+        assertEquals(603, item.emissiveTexGlId)
+        assertTrue(item.hasEmissiveMap)
+        assertTrue(item.emissiveTexFlipY)
+    }
+
+    @Test
     fun glesWorldRendererWiresPreDestroyHookToEnvRetainedDrawCacheAndScratchItems() {
         val rendererSrc = glesFile("GlesWorldRenderer.kt")
         assertTrue(
-            "GlesWorldRenderer wires texCache.onBeforeDestroyTexture",
-            rendererSrc.contains("texCache.onBeforeDestroyTexture ="),
+            "GlesWorldRenderer resolves replacementFlipY via texCache.isTopDownGlId",
+            rendererSrc.contains("texCache.isTopDownGlId("),
         )
         assertTrue(
             "GlesWorldRenderer forwards pre-destroy hook to env.onBeforeDestroyTexture",
             rendererSrc.contains("env.onBeforeDestroyTexture(oldGlId, replacementGlId)"),
         )
         assertTrue(
-            "GlesWorldRenderer forwards pre-destroy hook to retainedDrawCache.onBeforeDestroyTexture",
-            rendererSrc.contains("retainedDrawCache.onBeforeDestroyTexture(oldGlId, replacementGlId, texCache.whiteTextureId)"),
+            "GlesWorldRenderer forwards replacementFlipY to retainedDrawCache.onBeforeDestroyTexture",
+            rendererSrc.contains("retainedDrawCache.onBeforeDestroyTexture(oldGlId, replacementGlId, texCache.whiteTextureId, replacementFlipY)"),
         )
         assertTrue(
-            "GlesWorldRenderer cleans scratchDrawItems on mid-build texture destruction",
-            rendererSrc.contains("rebindOrClearDrawItemsTexture(") && rendererSrc.contains("items = scratchDrawItems"),
+            "GlesWorldRenderer cleans scratchDrawItems and propagates replacementFlipY on mid-build texture destruction",
+            rendererSrc.contains("items = scratchDrawItems") && rendererSrc.contains("replacementFlipY = replacementFlipY"),
         )
     }
 
