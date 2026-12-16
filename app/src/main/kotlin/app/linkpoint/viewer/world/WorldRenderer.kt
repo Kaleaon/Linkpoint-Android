@@ -2517,15 +2517,20 @@ class WorldRenderer(
         val lookSnap = cinematicLook
         val studioOverride = lookSnap.studioBackdrop.overridesWorldSky
         val showSkyLayer = renderDebugFilter.showSky && renderDebugFilter.isolatedLocalId == null && !studioOverride
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val powerPolicy = currentPowerLoadPolicy()
+        val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
         val effectiveAuroraStrength = FilamentRenderPolicy.resolveSkyAuroraStrength(
             rawStrength = auroraFrame.auroraStrength,
             showSky = showSkyLayer,
             filter = renderDebugFilter,
+            capOptionalPostFx = capOptionalPostFx,
         )
         val effectiveGodRaysStrength = FilamentRenderPolicy.resolveGodRaysStrength(
             rawStrength = auroraFrame.godRaysStrength,
             showSky = showSkyLayer,
             filter = renderDebugFilter,
+            capOptionalPostFx = capOptionalPostFx,
         )
         environmentRenderer.updateAurora(
             aurora = auroraFrame,
@@ -4390,7 +4395,7 @@ class WorldRenderer(
         val normalKhr = normalTex?.let { effectivePbr.transforms[TextureSlot.NORMAL] }
         val mrKhr = mrTex?.let { resolved?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
-        val doubleSided = !hud && effectivePbr.doubleSided
+        val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
                 materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f) to "hidden"
@@ -7342,6 +7347,17 @@ internal fun resolveEffectiveFacePbr(
     if (!hud && legacyMaterial != null) return legacyMaterial.toDielectricPbr()
     return if (isBom || (!hud && isGpuSkinned)) LitMaterial.AVATAR_SKIN_PBR else LitMaterial.LEGACY_PRIM_PBR
 }
+
+/**
+ * Resolve whether a Filament face material should disable backface culling.
+ *
+ * HUD faces always render double-sided to match OpenGL ES HUD drawing (`glDisable(GL_CULL_FACE)`)
+ * and two-sided HUD ray picking. Non-HUD faces respect [effectivePbrDoubleSided].
+ */
+internal fun resolveFaceDoubleSided(
+    hud: Boolean,
+    effectivePbrDoubleSided: Boolean,
+): Boolean = hud || effectivePbrDoubleSided
 
 /**
  * Resolve the normal map texture UUID for one face with strict glTF PBR precedence over legacy

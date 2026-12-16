@@ -260,7 +260,12 @@ class NavigationBoundsAndAreaSearchTest {
                 )
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
-                assertNotNull(session.region.value)
+                val initialRegion = session.region.value
+                assertNotNull(initialRegion)
+                val seeded = session.mapBlocks.awaitStateValue(what = "initial region map block seeded") {
+                    if (it.containsKey(initialRegion!!.gridX to initialRegion.gridY)) true else null
+                }
+                assertTrue(seeded)
 
                 // Populate both completed and in-flight task inventories in the initial region.
                 val completedTask = UUID(0x8888L, 1L)
@@ -272,23 +277,26 @@ class NavigationBoundsAndAreaSearchTest {
                 assertEquals(1, session.activeTaskInventoryXferCount())
 
                 // Trigger a real region transition via TeleportFinish to the MockGrid simulator.
-                val initialRegion = session.region.value!!
                 val ipOctets = login.simIp.split('.').map { it.toInt() }
                 val tpBody = WireWriter()
                     .uuid(UUID.fromString(login.agentId))
                     .u32(0L)
                     .u8(ipOctets[0]).u8(ipOctets[1]).u8(ipOctets[2]).u8(ipOctets[3])
                     .u16(login.simPort)
-                    .u64(initialRegion.handle)
+                    .u64(initialRegion!!.handle)
                     .str2("")
                     .u8(initialRegion.access ?: 13)
                     .u32(0L)
                     .toByteArray()
                 session.dispatchMessageForTest(Received(Msg.TeleportFinish, tpBody))
-                val cleared = session.taskInventories.awaitStateValue(what = "task inventories cleared on teleport") {
-                    if (it.isEmpty() && session.taskInventoryStates.value.isEmpty()) true else null
+                val inventoriesCleared = session.taskInventories.awaitStateValue(what = "task inventories cleared on teleport") {
+                    if (it.isEmpty()) true else null
                 }
-                assertTrue(cleared)
+                val statesCleared = session.taskInventoryStates.awaitStateValue(what = "task inventory states cleared on teleport") {
+                    if (it.isEmpty()) true else null
+                }
+                assertTrue(inventoriesCleared)
+                assertTrue(statesCleared)
                 assertEquals(0, session.activeTaskInventoryXferCount())
                 val activeRegion = session.region.value
                 assertNotNull("Active region metadata must remain intact after transition", activeRegion)
