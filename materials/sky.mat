@@ -160,5 +160,6 @@ fragment {
             }
         }
         material.baseColor = vec4(toneMapSky(color), 1.0);
+        material.baseColor.rgb *= getExposure();
     }
 }

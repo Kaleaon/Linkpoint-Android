@@ -81,10 +81,11 @@ class BackgroundAssetCacheEngine(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val sweepIntervalMs: Long = DEFAULT_SWEEP_INTERVAL_MS,
     private val writePurgeThresholdBytes: Long = DEFAULT_WRITE_PURGE_THRESHOLD_BYTES,
-    private val maxPendingWriteBytes: Long = MAX_PENDING_WRITE_BYTES,
+    maxPendingWriteBytes: Long = MAX_PENDING_WRITE_BYTES,
     private val onOverviewChanged: ((CacheOverview) -> Unit)? = null,
 ) {
-    private val effectiveMaxPendingWriteBytes: Long = maxPendingWriteBytes.coerceAtLeast(0L)
+    /** Maximum cumulative in-flight write-behind payload bytes retained in JVM memory. */
+    val maxPendingWriteBytes: Long = maxPendingWriteBytes.coerceAtLeast(0L)
     private data class PendingKey(val generation: Long, val bucket: CacheBucket, val key: String)
 
     private data class WriteRequest(
@@ -484,7 +485,7 @@ class BackgroundAssetCacheEngine(
         val limit = cache.maxBytes()
         val payloadSize = data.size.toLong()
         if (limit <= 0L || payloadSize > limit) return false
-        if (pendingWriteBytes.get() + payloadSize > effectiveMaxPendingWriteBytes) return false
+        if (pendingWriteBytes.get() + payloadSize > maxPendingWriteBytes) return false
         val copy = data.copyOf()
         val generation = cacheGeneration.get()
         val dirGeneration = expectedDirGeneration ?: currentDirGen
