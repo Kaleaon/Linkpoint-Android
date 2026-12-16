@@ -205,6 +205,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -1162,12 +1163,14 @@ fun WorldScreen(
             lastRegionIdentity = null
         }
     }
-    LaunchedEffect(captureStatus, capturingPhoto, capturing360) {
-        if (!captureStatus.isNullOrBlank() && !capturingPhoto && !capturing360) {
-            delay(4_000L)
-            captureStatus = null
-        }
-    }
+    AccessibleAutoDismissEffect(
+        key = captureStatus,
+        active = !captureStatus.isNullOrBlank() && !capturingPhoto && !capturing360,
+        baseTimeoutMs = 4_000L,
+        containsText = true,
+        containsControls = true,
+        onDismiss = { captureStatus = null },
+    )
     LaunchedEffect(rlvaEnabled, rlvaRestrictions) {
         if (!canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
             if (activeTool == ActiveWorldTool.EEP_EDITOR) {
@@ -1303,12 +1306,13 @@ fun WorldScreen(
         }
     }
 
-    LaunchedEffect(quickTouchBanner) {
-        if (quickTouchBanner != null) {
-            delay(3200)
-            quickTouchBanner = null
-        }
-    }
+    AccessibleAutoDismissEffect(
+        key = quickTouchBanner,
+        baseTimeoutMs = 3_200L,
+        containsText = true,
+        containsControls = true,
+        onDismiss = { quickTouchBanner = null },
+    )
 
     LaunchedEffect(renderer) {
         renderer.onWorldSecondaryPick = { hit ->
@@ -3360,44 +3364,11 @@ fun WorldScreen(
                             TopCenterBannerKind.CAPTURE_STATUS -> {
                                 val activeStatus = captureStatus
                                 if (!activeStatus.isNullOrBlank()) {
-                                    val captureInProgress = capturingPhoto || capturing360
-                                    Surface(
-                                        shape = MaterialTheme.shapes.small,
-                                        color = cs.secondaryContainer.copy(alpha = 0.92f),
-                                        contentColor = cs.onSecondaryContainer,
-                                        modifier = Modifier
-                                            .semantics { liveRegion = LiveRegionMode.Polite }
-                                            .testTag("world_capture_status"),
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = activeStatus,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                modifier = Modifier.padding(
-                                                    start = 10.dp,
-                                                    end = if (captureInProgress) 10.dp else 2.dp,
-                                                    top = 6.dp,
-                                                    bottom = 6.dp,
-                                                ),
-                                            )
-                                            if (!captureInProgress) {
-                                                ThemedIconButton(
-                                                    onClick = { captureStatus = null },
-                                                    modifier = Modifier
-                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                        .testTag("world_capture_status_dismiss_button"),
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Close,
-                                                        contentDescription = stringResource(R.string.capture_status_dismiss_cd),
-                                                        tint = cs.onSecondaryContainer,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
+                                    WorldCaptureStatusBanner(
+                                        status = activeStatus,
+                                        captureInProgress = capturingPhoto || capturing360,
+                                        onDismiss = { captureStatus = null },
+                                    )
                                 }
                             }
 
@@ -4350,33 +4321,13 @@ fun WorldScreen(
                         }
 
                         if (banner != null && pick == null) {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = cs.surface.copy(alpha = 0.92f),
-                                contentColor = cs.onSurface,
-                                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f)),
-                                modifier = Modifier.testTag("world_quick_touch_banner"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        text = banner.second,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.linkpointPoliteStatus(),
-                                    )
-                                    ThemedButton(
-                                        onClick = {
-                                            quickTouchBanner = null
-                                            openPick(banner.first)
-                                        },
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_quick_touch_open_sheet"),
-                                        variant = ThemedButtonVariant.TEXT,
-                                    ) { Text(stringResource(R.string.world_world_menu)) }
-                                }
-                            }
+                            WorldQuickTouchBanner(
+                                message = banner.second,
+                                onOpenMenu = {
+                                    quickTouchBanner = null
+                                    openPick(banner.first)
+                                },
+                            )
                         }
 
                         if (pick != null && selectedPickPresentation == WorldPickPresentation.ACTION_SHEET) {
@@ -6727,6 +6678,94 @@ internal fun DecoupledCameraResetPill(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("world_cam_reset_pill"),
     )
+}
+
+@Composable
+internal fun WorldCaptureStatusBanner(
+    status: String,
+    captureInProgress: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = cs.secondaryContainer.copy(alpha = 0.92f),
+        contentColor = cs.onSecondaryContainer,
+        modifier = modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("world_capture_status"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(
+                        start = 10.dp,
+                        end = if (captureInProgress) 10.dp else 2.dp,
+                        top = 6.dp,
+                        bottom = 6.dp,
+                    ),
+            )
+            if (!captureInProgress) {
+                ThemedIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_capture_status_dismiss_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.capture_status_dismiss_cd),
+                        tint = cs.onSecondaryContainer,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WorldQuickTouchBanner(
+    message: String,
+    onOpenMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = cs.surface.copy(alpha = 0.92f),
+        contentColor = cs.onSurface,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.75f)),
+        modifier = modifier.testTag("world_quick_touch_banner"),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .linkpointPoliteStatus(),
+            )
+            ThemedButton(
+                onClick = onOpenMenu,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_quick_touch_open_sheet"),
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(R.string.world_world_menu))
+            }
+        }
+    }
 }
 
 private data class SharedMediaTarget(

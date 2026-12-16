@@ -169,8 +169,8 @@ class SessionTeardownAndWorldLifecycleTest {
             assertTrue("Region-crossing effect must clear `$reset`", regionEffectBody.contains(reset))
         }
 
-        val captureEffectStart = worldSrc.indexOf("LaunchedEffect(captureStatus, capturingPhoto, capturing360)", disconnectEffectStart)
-        assertTrue("WorldScreen must define captureStatus auto-dismiss LaunchedEffect", captureEffectStart > disconnectEffectStart)
+        val captureEffectStart = worldSrc.indexOf("AccessibleAutoDismissEffect(\n        key = captureStatus,", disconnectEffectStart)
+        assertTrue("WorldScreen must define captureStatus AccessibleAutoDismissEffect", captureEffectStart > disconnectEffectStart)
         val disconnectEffectBody = worldSrc.substring(disconnectEffectStart, captureEffectStart)
 
         for (reset in listOf(
@@ -195,7 +195,7 @@ class SessionTeardownAndWorldLifecycleTest {
     fun worldScreenCaptureStatusAutoDismissesAfterFourSecondsAndSupportsManualDismiss() {
         val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
 
-        val captureEffectStart = worldSrc.indexOf("LaunchedEffect(captureStatus, capturingPhoto, capturing360)")
+        val captureEffectStart = worldSrc.indexOf("AccessibleAutoDismissEffect(\n        key = captureStatus,")
         val rlvaEffectStart = worldSrc.indexOf("LaunchedEffect(rlvaEnabled, rlvaRestrictions)", captureEffectStart)
         val captureEffectBody = worldSrc.substring(captureEffectStart, rlvaEffectStart)
 
@@ -204,19 +204,19 @@ class SessionTeardownAndWorldLifecycleTest {
             captureEffectBody.contains("!captureStatus.isNullOrBlank() && !capturingPhoto && !capturing360"),
         )
         assertTrue(
-            "Capture status auto-dismiss must wait 4 seconds before clearing",
-            captureEffectBody.contains("delay(4_000L)") && captureEffectBody.contains("captureStatus = null"),
+            "Capture status auto-dismiss must use AccessibleAutoDismissEffect with 4s base timeout before clearing",
+            captureEffectBody.contains("baseTimeoutMs = 4_000L") && captureEffectBody.contains("captureStatus = null"),
         )
 
-        val bannerStart = worldSrc.indexOf("TopCenterBannerKind.CAPTURE_STATUS ->")
-        val bannerEnd = worldSrc.indexOf("Slot 4 (Bottom Thumb-Zone)", bannerStart)
+        val bannerStart = worldSrc.indexOf("internal fun WorldCaptureStatusBanner(")
+        val bannerEnd = worldSrc.indexOf("internal fun WorldQuickTouchBanner(", bannerStart)
         val bannerBody = worldSrc.substring(bannerStart, bannerEnd)
 
         assertTrue(
             "CAPTURE_STATUS banner must include an IconButton that clears captureStatus when capture is not in progress",
             bannerBody.contains("if (!captureInProgress)") &&
                 bannerBody.contains("IconButton(") &&
-                bannerBody.contains("onClick = { captureStatus = null }"),
+                bannerBody.contains("onClick = onDismiss"),
         )
         assertTrue(
             "CAPTURE_STATUS dismiss IconButton must have at least a 48dp by 48dp touch target",
