@@ -137,8 +137,30 @@ internal object NotecardEditorLogic {
         body: String,
         attachmentsChanged: Boolean = false,
     ): Boolean = when (mode) {
-        is NotecardEditMode.Edit -> body != mode.initialText || attachmentsChanged
+        is NotecardEditMode.Edit -> body != NotecardParser.encodeBodyForEditing(
+            bodyText = mode.initialText,
+            embeddedItems = mode.embeddedItems,
+        ) || attachmentsChanged
+
         is NotecardEditMode.Create -> body.isNotEmpty() || title.trim() != DEFAULT_NEW_NOTECARD_TITLE || attachmentsChanged
+    }
+
+    fun resolveWireBody(
+        mode: NotecardEditMode,
+        editedBody: String,
+        attachments: List<NotecardEmbeddedItem>,
+        attachmentsChanged: Boolean,
+    ): String {
+        val markerSource = when {
+            mode is NotecardEditMode.Edit && !attachmentsChanged -> mode.initialText
+            attachments.isEmpty() -> ""
+            else -> attachments.joinToString(separator = "") { NotecardParser.markerForIndex(it.extCharIndex) }
+        }
+        return NotecardParser.restoreEmbeddedMarkers(
+            editedText = editedBody,
+            originalBodyText = markerSource,
+            embeddedItems = attachments,
+        )
     }
 
     fun dismissAction(
@@ -689,9 +711,15 @@ fun NotecardEditorDialog(
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val isCreate = mode is NotecardEditMode.Create
-    val initialBody = when (mode) {
-        is NotecardEditMode.Create -> ""
-        is NotecardEditMode.Edit -> mode.initialText
+    val initialBody = remember(mode) {
+        when (mode) {
+            is NotecardEditMode.Create -> ""
+
+            is NotecardEditMode.Edit -> NotecardParser.encodeBodyForEditing(
+                bodyText = mode.initialText,
+                embeddedItems = mode.embeddedItems,
+            )
+        }
     }
     val look = LocalLinkpointLook.current
     val initialAttachments = remember(mode) {
@@ -716,9 +744,17 @@ fun NotecardEditorDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var showDiscardConfirm by remember(mode) { mutableStateOf(false) }
 
-    val byteCount = remember(body) { body.toByteArray(Charsets.UTF_8).size }
     val attachmentsChanged = remember(attachments, initialAttachments, attachmentsModified) {
         attachmentsModified || attachments != initialAttachments
+    }
+    val byteCount = remember(mode, body, attachments, attachmentsChanged) {
+        val payloadText = NotecardEditorLogic.resolveWireBody(
+            mode = mode,
+            editedBody = body,
+            attachments = attachments,
+            attachmentsChanged = attachmentsChanged,
+        )
+        payloadText.toByteArray(Charsets.UTF_8).size
     }
     val isDirty = isCreate || body != initialBody || attachmentsChanged
     val hasUnsavedEdits = NotecardEditorLogic.hasUnsavedEdits(
@@ -761,6 +797,12 @@ fun NotecardEditorDialog(
                         try {
                             when (mode) {
                                 is NotecardEditMode.Create -> {
+                                    val wireBody = NotecardEditorLogic.resolveWireBody(
+                                        mode = mode,
+                                        editedBody = body,
+                                        attachments = attachments,
+                                        attachmentsChanged = attachmentsChanged,
+                                    )
                                     val serializedBlock = if (attachments.isNotEmpty()) {
                                         NotecardParser.serializeEmbeddedItems(attachments)
                                     } else {
@@ -769,13 +811,19 @@ fun NotecardEditorDialog(
                                     val _ = host.session.createNotecardAsync(
                                         folderId = mode.folderId,
                                         name = title.trim(),
-                                        bodyText = body,
+                                        bodyText = wireBody,
                                         embeddedItemsBlock = serializedBlock,
                                     )
-                                    onSaved(body)
+                                    onSaved(wireBody)
                                 }
 
                                 is NotecardEditMode.Edit -> {
+                                    val restoredBody = NotecardEditorLogic.resolveWireBody(
+                                        mode = mode,
+                                        editedBody = body,
+                                        attachments = attachments,
+                                        attachmentsChanged = attachmentsChanged,
+                                    )
                                     val blockToSave = if (!attachmentsChanged && mode.embeddedItemsBlock != null) {
                                         mode.embeddedItemsBlock
                                     } else {
@@ -783,11 +831,11 @@ fun NotecardEditorDialog(
                                     }
                                     val _ = host.session.saveNotecardText(
                                         item = mode.item,
-                                        plainText = body,
+                                        plainText = restoredBody,
                                         embeddedItemsBlock = blockToSave,
                                         preserveExistingEmbeddedItems = false,
                                     )
-                                    onSaved(body)
+                                    onSaved(restoredBody)
                                 }
                             }
                         } catch (e: CancellationException) {
@@ -929,12 +977,18 @@ fun NotecardEditorDialog(
                                     }
                                     ThemedButton(
                                         onClick = {
-                                            val (updatedBody, updatedItems) = NotecardParser.removeEmbeddedItem(
-                                                bodyText = body,
+                                            val wireBody = NotecardEditorLogic.resolveWireBody(
+                                                mode = mode,
+                                                editedBody = body,
+                                                attachments = attachments,
+                                                attachmentsChanged = attachmentsChanged,
+                                            )
+                                            val (updatedWireBody, updatedItems) = NotecardParser.removeEmbeddedItem(
+                                                bodyText = wireBody,
                                                 embeddedItems = attachments,
                                                 removeIndex = index,
                                             )
-                                            body = updatedBody
+                                            body = NotecardParser.encodeBodyForEditing(updatedWireBody, updatedItems)
                                             attachments = updatedItems
                                             attachmentsModified = true
                                         },
@@ -998,12 +1052,18 @@ fun NotecardEditorDialog(
         NotecardAttachmentPickerSheet(
             host = host,
             onSelectItem = { picked ->
-                val (updatedBody, updatedItems) = NotecardParser.appendEmbeddedItem(
-                    bodyText = body,
+                val wireBody = NotecardEditorLogic.resolveWireBody(
+                    mode = mode,
+                    editedBody = body,
+                    attachments = attachments,
+                    attachmentsChanged = attachmentsChanged,
+                )
+                val (updatedWireBody, updatedItems) = NotecardParser.appendEmbeddedItem(
+                    bodyText = wireBody,
                     embeddedItems = attachments,
                     item = picked,
                 )
-                body = updatedBody
+                body = NotecardParser.encodeBodyForEditing(updatedWireBody, updatedItems)
                 attachments = updatedItems
                 attachmentsModified = true
             },

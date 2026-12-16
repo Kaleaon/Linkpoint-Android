@@ -221,9 +221,10 @@ internal fun rememberOutgoingTranslationPreview(
     isLocalChat: Boolean,
 ): OutgoingTranslationPreviewState {
     val activeGestures by host.session.activeGestures.collectAsState()
+    val sessionEpoch by host.chatTranslationController.sessionEpoch.collectAsState()
     var previewState by remember { mutableStateOf(OutgoingTranslationPreviewState()) }
 
-    LaunchedEffect(enabled, draftText, replyLanguageCode, isLocalChat, activeGestures) {
+    LaunchedEffect(enabled, draftText, replyLanguageCode, isLocalChat, activeGestures, sessionEpoch) {
         if (!enabled) {
             previewState = OutgoingTranslationPreviewState()
             return@LaunchedEffect
