@@ -472,6 +472,11 @@
     <string name="world_map_teleport_home">Телепорт домой</string>
     <string name="world_map_teleport_to">Телепорт в %1$s</string>
     <string name="world_map_teleport_to_region_or_slurl">Телепорт в регион или по SLurl</string>
+    <string name="world_minimap_altitude_above">Выше (+%1$dм)</string>
+    <string name="world_minimap_altitude_below">Ниже (-%1$dм)</string>
+    <string name="world_minimap_altitude_level">На уровне</string>
+    <string name="world_minimap_callout_dismiss_cd">Закрыть карточку жителя</string>
+    <string name="world_minimap_callout_walk">Идти</string>
     <string name="world_movement_hide_cd">Скрыть джойстик движения</string>
     <string name="world_movement_reveal_cd">Показать джойстик движения</string>
     <string name="world_phototools_atmosphere_aurora">Атмосфера и сияние</string>

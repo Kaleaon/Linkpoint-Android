@@ -463,6 +463,11 @@
     <string name="world_map_teleport_home">Teletransportar a casa</string>
     <string name="world_map_teleport_to">Teleport a %1$s</string>
     <string name="world_map_teleport_to_region_or_slurl">Telepuerto a región o SLurl</string>
+    <string name="world_minimap_altitude_above">Arriba (+%1$dm)</string>
+    <string name="world_minimap_altitude_below">Abajo (-%1$dm)</string>
+    <string name="world_minimap_altitude_level">Mismo nivel</string>
+    <string name="world_minimap_callout_dismiss_cd">Cerrar tarjeta del residente</string>
+    <string name="world_minimap_callout_walk">Caminar</string>
     <string name="world_movement_hide_cd">Ocultar la almohadilla de movimiento</string>
     <string name="world_movement_reveal_cd">Mostrar almohadilla de movimiento</string>
     <string name="world_phototools_atmosphere_aurora">Atmósfera &amp;amp; Aurora</string>

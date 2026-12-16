@@ -16,8 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
@@ -83,9 +86,11 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
@@ -95,6 +100,7 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -114,6 +120,24 @@ internal object MinimapAccessibility {
         MiniMapRelationshipKind.FRIEND -> "Friend"
         MiniMapRelationshipKind.BLOCKED -> "Blocked"
         MiniMapRelationshipKind.RESIDENT -> "Resident"
+    }
+
+    fun altitudeArrow(altitude: AltitudeRelation): String = when (altitude) {
+        AltitudeRelation.ABOVE -> "▲"
+        AltitudeRelation.LEVEL -> "●"
+        AltitudeRelation.BELOW -> "▼"
+    }
+
+    fun formatCalloutMetadata(
+        distanceMeters: Int,
+        altitude: AltitudeRelation,
+        altitudeStatusText: String,
+        relationshipLabel: String,
+        rlvaCanShowLocation: Boolean,
+    ): String = if (rlvaCanShowLocation) {
+        "${distanceMeters}m · $altitudeStatusText · $relationshipLabel"
+    } else {
+        "${altitudeArrow(altitude)} · $relationshipLabel"
     }
 
     fun formatContentDescription(
@@ -277,6 +301,10 @@ fun WorldMinimapOverlay(
     terrainTileBitmapFlow: StateFlow<ImageBitmap?>? = null,
     friendIds: Set<UUID> = emptySet(),
     mutedIds: Set<UUID> = emptySet(),
+    onTeleportToAvatar: ((MiniMapAvatarPip) -> Unit)? = null,
+    onFocusAvatar: (MiniMapAvatarPip) -> Unit = {},
+    onOpenProfile: (MiniMapAvatarPip) -> Unit = {},
+    onStartIm: (MiniMapAvatarPip) -> Unit = {},
 ) {
     if (!state.visible || !rlvaCanShowMinimap) return
     val cs = MaterialTheme.colorScheme
@@ -457,7 +485,11 @@ fun WorldMinimapOverlay(
                             onTeleport = {
                                 val target = nearestPip
                                 if (target != null) {
-                                    onLongPressTeleport(target.x, target.y)
+                                    if (onTeleportToAvatar != null) {
+                                        onTeleportToAvatar(target)
+                                    } else {
+                                        onLongPressTeleport(target.x, target.y)
+                                    }
                                 } else {
                                     onLongPressTeleport(
                                         MinimapAccessibility.REGION_CENTER_COORD,
@@ -485,7 +517,13 @@ fun WorldMinimapOverlay(
                                 )
                             },
                             onWalkToNearest = { pip -> onTapWalk(pip.x, pip.y) },
-                            onTeleportToNearest = { pip -> onLongPressTeleport(pip.x, pip.y) },
+                            onTeleportToNearest = { pip ->
+                                if (onTeleportToAvatar != null) {
+                                    onTeleportToAvatar(pip)
+                                } else {
+                                    onLongPressTeleport(pip.x, pip.y)
+                                }
+                            },
                             rlvaCanShowNames = rlvaCanShowNames,
                             onSelectNearest = { pip -> selectedPipId = pip.id },
                         ),
@@ -765,13 +803,31 @@ fun WorldMinimapOverlay(
                 MinimapResidentCalloutPill(
                     pip = selectedPip,
                     distanceMeters = distMeters,
+                    selfPosZ = selfPos.z,
                     rlvaCanShowNames = rlvaCanShowNames,
+                    rlvaCanShowLocation = rlvaCanShowLocation,
                     onWalk = {
                         onTapWalk(selectedPip.x, selectedPip.y)
                         selectedPipId = null
                     },
                     onTeleport = {
-                        onLongPressTeleport(selectedPip.x, selectedPip.y)
+                        if (onTeleportToAvatar != null) {
+                            onTeleportToAvatar(selectedPip)
+                        } else {
+                            onLongPressTeleport(selectedPip.x, selectedPip.y)
+                        }
+                        selectedPipId = null
+                    },
+                    onFocusAvatar = {
+                        onFocusAvatar(selectedPip)
+                        selectedPipId = null
+                    },
+                    onOpenProfile = {
+                        onOpenProfile(selectedPip)
+                        selectedPipId = null
+                    },
+                    onStartIm = {
+                        onStartIm(selectedPip)
                         selectedPipId = null
                     },
                     onDismiss = { selectedPipId = null },
@@ -846,9 +902,14 @@ private fun DrawScope.drawPipAltitudeCaret(
 private fun MinimapResidentCalloutPill(
     pip: MiniMapAvatarPip,
     distanceMeters: Int,
+    selfPosZ: Float,
     rlvaCanShowNames: Boolean,
+    rlvaCanShowLocation: Boolean,
     onWalk: () -> Unit,
     onTeleport: () -> Unit,
+    onFocusAvatar: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onStartIm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -861,6 +922,24 @@ private fun MinimapResidentCalloutPill(
         MiniMapRelationshipKind.BLOCKED -> cs.onSurfaceVariant
         MiniMapRelationshipKind.RESIDENT -> cs.onSurfaceVariant
     }
+    val deltaMeters = abs((pip.z - selfPosZ).roundToInt()).coerceAtLeast(1)
+    val altitudeStatusText = when (pip.altitude) {
+        AltitudeRelation.ABOVE -> stringResource(R.string.world_minimap_altitude_above, deltaMeters)
+        AltitudeRelation.BELOW -> stringResource(R.string.world_minimap_altitude_below, deltaMeters)
+        AltitudeRelation.LEVEL -> stringResource(R.string.world_minimap_altitude_level)
+    }
+    val metadataText = MinimapAccessibility.formatCalloutMetadata(
+        distanceMeters = distanceMeters,
+        altitude = pip.altitude,
+        altitudeStatusText = altitudeStatusText,
+        relationshipLabel = badgeLabel,
+        rlvaCanShowLocation = rlvaCanShowLocation,
+    )
+    val walkLabel = stringResource(R.string.world_minimap_callout_walk)
+    val tpLabel = stringResource(R.string.world_minimap_callout_tp)
+    val lookAtLabel = stringResource(R.string.social_people_look_at)
+    val profileLabel = stringResource(R.string.social_people_profile)
+    val imLabel = stringResource(R.string.world_minimap_callout_im)
 
     Surface(
         modifier = Modifier
@@ -872,7 +951,7 @@ private fun MinimapResidentCalloutPill(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -889,7 +968,7 @@ private fun MinimapResidentCalloutPill(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${distanceMeters}m · $badgeLabel",
+                        text = metadataText,
                         style = MaterialTheme.typography.labelSmall,
                         color = badgeColor,
                         maxLines = 1,
@@ -904,7 +983,7 @@ private fun MinimapResidentCalloutPill(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Dismiss resident callout",
+                        contentDescription = stringResource(R.string.world_minimap_callout_dismiss_cd),
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -914,23 +993,80 @@ private fun MinimapResidentCalloutPill(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ThemedHudChip(
-                    label = "Walk",
+                    label = walkLabel,
                     onClick = onWalk,
                     accent = cs.secondary,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        walkLabel,
+                        displayName,
+                        "resident",
+                    ),
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("minimap_callout_walk_button"),
                 )
                 ThemedHudChip(
-                    label = "TP",
+                    label = tpLabel,
                     onClick = onTeleport,
                     accent = cs.primary,
-                    checked = true,
+                    active = true,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        tpLabel,
+                        displayName,
+                        "resident",
+                    ),
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("minimap_callout_tp_button"),
+                )
+            }
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp,
+            ) {
+                ThemedHudChip(
+                    label = lookAtLabel,
+                    icon = Icons.Filled.CenterFocusStrong,
+                    onClick = onFocusAvatar,
+                    accent = cs.primary,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        lookAtLabel,
+                        displayName,
+                        "resident",
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("minimap_callout_cam_button"),
+                )
+                ThemedHudChip(
+                    label = profileLabel,
+                    icon = Icons.Filled.Info,
+                    onClick = onOpenProfile,
+                    accent = cs.primary,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        profileLabel,
+                        displayName,
+                        "resident",
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("minimap_callout_profile_button"),
+                )
+                ThemedHudChip(
+                    label = imLabel,
+                    icon = Icons.AutoMirrored.Filled.Chat,
+                    onClick = onStartIm,
+                    accent = cs.primary,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        imLabel,
+                        displayName,
+                        "resident",
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("minimap_callout_im_button"),
                 )
             }
         }

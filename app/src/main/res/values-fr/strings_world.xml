@@ -463,6 +463,11 @@
     <string name="world_map_teleport_home">Téléportation</string>
     <string name="world_map_teleport_to">Téléporter vers %1$s</string>
     <string name="world_map_teleport_to_region_or_slurl">Téléport vers la région ou SLurl</string>
+    <string name="world_minimap_altitude_above">Au-dessus (+%1$dm)</string>
+    <string name="world_minimap_altitude_below">En dessous (-%1$dm)</string>
+    <string name="world_minimap_altitude_level">Même niveau</string>
+    <string name="world_minimap_callout_dismiss_cd">Fermer la fiche du résident</string>
+    <string name="world_minimap_callout_walk">Marcher</string>
     <string name="world_movement_hide_cd">Cacher le tampon de mouvement</string>
     <string name="world_movement_reveal_cd">Afficher le tampon de mouvement</string>
     <string name="world_phototools_atmosphere_aurora">Atmosphère et Aurora</string>

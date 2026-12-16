@@ -458,6 +458,13 @@
     <string name="world_map_teleport_home">Teleport Home</string>
     <string name="world_map_teleport_to">Teleport to %1$s</string>
     <string name="world_map_teleport_to_region_or_slurl">Teleport to region or SLurl</string>
+    <string name="world_minimap_altitude_above">Above (+%1$dm)</string>
+    <string name="world_minimap_altitude_below">Below (-%1$dm)</string>
+    <string name="world_minimap_altitude_level">Level</string>
+    <string name="world_minimap_callout_dismiss_cd">Dismiss resident callout</string>
+    <string name="world_minimap_callout_im" translatable="false">IM</string>
+    <string name="world_minimap_callout_tp" translatable="false">TP</string>
+    <string name="world_minimap_callout_walk">Walk</string>
     <string name="world_movement_hide_cd">Hide movement pad</string>
     <string name="world_movement_reveal_cd">Show movement pad</string>
     <string name="world_phototools_atmosphere_aurora">Atmosphere &amp; Aurora</string>
