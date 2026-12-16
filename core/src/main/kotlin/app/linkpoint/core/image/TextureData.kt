@@ -699,8 +699,8 @@ class TextureFetcher(
         if (existing != null) {
             if (existing.completedFailureOrNull() != null) return true
             val existingData = existing.completedValueOrNull()
-            if (existingData != null && !existingData.isPreviewMip) {
-                if (prevTarget == null || clampedTarget > prevTarget) {
+            if (existingData != null && !existingData.isPreviewMip && prevTarget != null) {
+                if (clampedTarget > prevTarget) {
                     requestedTargets[usageKey] = clampedTarget
                 }
                 return true
@@ -1194,6 +1194,32 @@ class TextureFetcher(
         if (img.width > 0 && img.height > 0 && usage == TextureUsage.TANGENT_NORMAL) {
             val topDown = TextureOps.toTopDownRgba(img)
             val targetFormat = if (topDown.hasAlpha) TexturePixelFormat.RGBA8 else TexturePixelFormat.RG8
+            if (existingCompressed != null &&
+                existingCompressed.pixelFormat == targetFormat &&
+                existingCompressed.usage == TextureUsage.TANGENT_NORMAL &&
+                existingCompressed.isTopDown &&
+                existingCompressed.width == img.width &&
+                existingCompressed.height == img.height &&
+                existingCompressed.hasAlpha == topDown.hasAlpha &&
+                existingCompressed.isFullyTransparent == topDown.isFullyTransparent &&
+                existingCompressed.levels.isNotEmpty()
+            ) {
+                return TextureData(
+                    width = img.width,
+                    height = img.height,
+                    hasAlpha = topDown.hasAlpha,
+                    levels = existingCompressed.levels,
+                    isFullyTransparent = topDown.isFullyTransparent,
+                    isPreviewMip = isPreviewMip,
+                    targetMaxDimension = targetMaxDimension,
+                    pixelFormat = targetFormat,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                    isTopDown = true,
+                )
+            }
+            if (isSuperseded()) {
+                throw CancellationException("Texture compression superseded by higher-resolution request")
+            }
             val levels = compressor?.compressMipChain(
                 rgbaTopDown = topDown.rgba,
                 width = img.width,
@@ -1226,6 +1252,7 @@ class TextureFetcher(
             if (targetFormat.isCompressed) {
                 if (existingCompressed != null &&
                     existingCompressed.pixelFormat == targetFormat &&
+                    existingCompressed.usage == usage &&
                     existingCompressed.width == img.width &&
                     existingCompressed.height == img.height &&
                     existingCompressed.hasAlpha == topDown.hasAlpha &&
@@ -1241,6 +1268,8 @@ class TextureFetcher(
                         isPreviewMip = isPreviewMip,
                         targetMaxDimension = targetMaxDimension,
                         pixelFormat = targetFormat,
+                        usage = usage,
+                        isTopDown = true,
                     )
                 }
                 if (isSuperseded()) {
