@@ -224,6 +224,9 @@
     <string name="service_status_reconnecting_region">%1$s에 다시 연결 중…</string>
     <string name="service_status_region">리전: %1$s</string>
     <string name="service_status_voice_active">음성 활성화됨</string>
+    <string name="service_teleport_stage_handshaking">리전과 핸드셰이크 중</string>
+    <string name="service_teleport_stage_loading_region">리전 불러오는 중</string>
+    <string name="service_teleport_stage_requesting">텔레포트 요청 중</string>
     <string name="service_title_connected_grid">%1$s · %2$s</string>
     <string name="service_title_connecting">%1$s · 연결 중</string>
     <string name="service_title_connecting_grid">%1$s · %2$s에 연결 중</string>

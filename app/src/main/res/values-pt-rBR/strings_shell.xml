@@ -232,6 +232,9 @@
     <string name="service_status_reconnecting_region">Reconectando a %1$s…</string>
     <string name="service_status_region">Região: %1$s</string>
     <string name="service_status_voice_active">Voz ativa</string>
+    <string name="service_teleport_stage_handshaking">Conectando com a região</string>
+    <string name="service_teleport_stage_loading_region">Carregando região</string>
+    <string name="service_teleport_stage_requesting">Solicitando teleporte</string>
     <string name="service_title_connected_grid">%1$s · %2$s</string>
     <string name="service_title_connecting">%1$s · Conectando</string>
     <string name="service_title_connecting_grid">%1$s · Conectando a %2$s</string>
