@@ -69,9 +69,15 @@ class AndroidSoundBackend private constructor(
     private val maxStagedBytes: Long = DEFAULT_MAX_STAGED_BYTES,
 ) : SoundBackend {
     @Volatile
-    private var maxPcmCacheBytesLimit: Long = maxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES)
+    private var totalMaxPcmCacheBytesLimit: Long = maxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES)
 
-    internal val maxPcmCacheBytes: Long get() = maxPcmCacheBytesLimit
+    @Volatile
+    internal var maxPcmCacheBytesLimit: Long = partitionPcmCacheBudget(
+        totalMaxPcmCacheBytes = maxPcmCacheBytes,
+        hasSpatialEngine = spatialAudioEngine.maxVoices > 0,
+    ).first
+
+    internal val maxPcmCacheBytes: Long get() = totalMaxPcmCacheBytesLimit
 
     internal interface PoolHandle {
         fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit)
@@ -136,7 +142,12 @@ class AndroidSoundBackend private constructor(
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build(),
         spatializerMonitor = createPlatformSpatializerMonitor(context),
-        spatialAudioEngine = createPlatformSpatialAudioEngine(),
+        spatialAudioEngine = createPlatformSpatialAudioEngine(
+            maxPcmCacheBytes = partitionPcmCacheBudget(
+                totalMaxPcmCacheBytes = maxPcmCacheBytes,
+                hasSpatialEngine = true,
+            ).second,
+        ),
         maxPcmCacheBytes = maxPcmCacheBytes,
         headTrackingHub = headTrackingHub,
     )
@@ -786,21 +797,28 @@ class AndroidSoundBackend private constructor(
      * buffers over the new limit without interrupting active channels or in-flight decodes.
      */
     fun updateCacheLimits(maxPcmCacheBytes: Long) {
-        val clamped = maxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES)
+        val clampedTotal = maxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES)
+        val (binauralLimit, spatialLimit) = partitionPcmCacheBudget(
+            totalMaxPcmCacheBytes = clampedTotal,
+            hasSpatialEngine = spatialAudioEngine.maxVoices > 0,
+        )
         synchronized(lock) {
-            maxPcmCacheBytesLimit = clamped
-            if (released || pcmCache.isEmpty() || pcmCacheBytes <= clamped) return
-            val busy = HashSet<UUID>(channels.size + decodingPcm.size)
-            for (c in channels.values) busy += c.soundId
-            busy.addAll(decodingPcm)
-            val it = pcmCache.entries.iterator()
-            while (pcmCacheBytes > clamped && it.hasNext()) {
-                val (id, buf) = it.next()
-                if (id in busy) continue
-                pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
-                it.remove()
+            totalMaxPcmCacheBytesLimit = clampedTotal
+            maxPcmCacheBytesLimit = binauralLimit
+            if (!released && pcmCache.isNotEmpty() && pcmCacheBytes > binauralLimit) {
+                val busy = HashSet<UUID>(channels.size + decodingPcm.size)
+                for (c in channels.values) busy += c.soundId
+                busy.addAll(decodingPcm)
+                val it = pcmCache.entries.iterator()
+                while (pcmCacheBytes > binauralLimit && it.hasNext()) {
+                    val (id, buf) = it.next()
+                    if (id in busy) continue
+                    pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
+                    it.remove()
+                }
             }
         }
+        spatialAudioEngine.updateCacheLimits(spatialLimit)
     }
 
     /**
@@ -813,23 +831,26 @@ class AndroidSoundBackend private constructor(
      */
     fun trimMemory(aggressive: Boolean) {
         synchronized(lock) {
-            if (released || pcmCache.isEmpty()) return
-            val busy = HashSet<UUID>(channels.size + decodingPcm.size)
-            for (c in channels.values) busy += c.soundId
-            busy.addAll(decodingPcm)
-            val targetBytes = if (aggressive) {
-                0L
-            } else {
-                minOf(pcmCacheBytes / 2L, (maxPcmCacheBytesLimit / 2L).coerceAtLeast(0L))
-            }
-            val it = pcmCache.entries.iterator()
-            while (it.hasNext() && (aggressive || pcmCacheBytes > targetBytes)) {
-                val (id, buf) = it.next()
-                if (id in busy) continue
-                pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
-                it.remove()
+            if (released) return
+            if (pcmCache.isNotEmpty()) {
+                val busy = HashSet<UUID>(channels.size + decodingPcm.size)
+                for (c in channels.values) busy += c.soundId
+                busy.addAll(decodingPcm)
+                val targetBytes = if (aggressive) {
+                    0L
+                } else {
+                    minOf(pcmCacheBytes / 2L, (maxPcmCacheBytesLimit / 2L).coerceAtLeast(0L))
+                }
+                val it = pcmCache.entries.iterator()
+                while (it.hasNext() && (aggressive || pcmCacheBytes > targetBytes)) {
+                    val (id, buf) = it.next()
+                    if (id in busy) continue
+                    pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
+                    it.remove()
+                }
             }
         }
+        spatialAudioEngine.trimMemory(aggressive)
     }
 
     internal fun pcmCacheEntryCountForTesting(): Int = synchronized(lock) { pcmCache.size }
@@ -2299,5 +2320,22 @@ class AndroidSoundBackend private constructor(
         private const val IDLE_PAUSE_NS = 200_000_000L
         private const val IDLE_WAIT_MS = 50L
         private const val RENDER_JOIN_TIMEOUT_MS = 500L
+
+        /**
+         * Partition [totalMaxPcmCacheBytes] between the binaural (`FloatArray`, 4 bytes/sample) and
+         * spatial (`ShortArray`, 2 bytes/sample) PCM caches so their combined ceiling never exceeds
+         * [totalMaxPcmCacheBytes]. When no spatial engine is active (`hasSpatialEngine == false`),
+         * 100% of the budget goes to binaural playback.
+         */
+        internal fun partitionPcmCacheBudget(
+            totalMaxPcmCacheBytes: Long,
+            hasSpatialEngine: Boolean,
+        ): Pair<Long, Long> {
+            val total = totalMaxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES)
+            if (!hasSpatialEngine) return total to 0L
+            val spatial = (total / 3L).coerceAtLeast(1L)
+            val binaural = total - spatial
+            return binaural to spatial
+        }
     }
 }

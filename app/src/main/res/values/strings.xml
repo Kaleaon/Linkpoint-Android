@@ -329,6 +329,8 @@
     <string name="inbound_share_sheet_title">Share to Linkpoint</string>
     <string name="inbound_share_text_banner">Shared text · Ready as Notecard (.txt)</string>
     <string name="inventory_action_copy_to_my_inventory">Copy to My Inventory…</string>
+    <string name="inventory_action_find_original">Find Original</string>
+    <string name="inventory_action_find_original_subtitle">Jump to the original item or folder in Inventory</string>
     <string name="inventory_action_properties">Properties</string>
     <string name="inventory_action_properties_subtitle">Permissions, creator, and sale settings</string>
     <string name="inventory_action_share">Share…</string>
@@ -400,6 +402,8 @@
     <string name="inventory_filter_settings">Settings</string>
     <string name="inventory_filter_textures">Textures</string>
     <string name="inventory_filter_transfer">Transfer</string>
+    <string name="inventory_find_original_broken">Original item could not be found — the link may be broken or purged.</string>
+    <string name="inventory_find_original_not_loaded">Original item is still loading from inventory. Try again once folder sync finishes.</string>
     <string name="inventory_folder_empty">This folder is empty.</string>
     <plurals name="inventory_folder_item_count">
         <item quantity="one">%1$d item</item>
@@ -463,6 +467,7 @@
     <string name="inventory_settings_open_eep_desc">Load sliders from this Settings asset to edit or save a copy</string>
     <string name="inventory_settings_use_shared">Use Shared Environment</string>
     <string name="inventory_settings_use_shared_desc">Clear local override and restore region/parcel lighting</string>
+    <string name="inventory_share_action_short">Share</string>
     <string name="inventory_share_dialog_title">Share \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Search directory by name or UUID…</string>
     <string name="inventory_share_empty_friends">No friends match your filter.</string>
@@ -473,6 +478,16 @@
     <string name="inventory_share_nocopy_body">\"%1$s\" is no-copy. Giving it to %2$s will permanently remove it from your inventory.</string>
     <string name="inventory_share_nocopy_confirm">Give Item</string>
     <string name="inventory_share_nocopy_title">Give no-copy item?</string>
+    <string name="inventory_share_picker_close_cd">Close share picker</string>
+    <string name="inventory_share_picker_empty">No inventory items or folders here.</string>
+    <string name="inventory_share_picker_folder_confirm_action">Share Folder</string>
+    <string name="inventory_share_picker_folder_confirm_body">Send folder \"%1$s\" and its contents to %2$s?</string>
+    <string name="inventory_share_picker_folder_confirm_title">Share folder?</string>
+    <string name="inventory_share_picker_folder_share_cd">Share folder %1$s</string>
+    <string name="inventory_share_picker_invalid_recipient">Choose another resident to receive inventory offers.</string>
+    <string name="inventory_share_picker_open_cd">Share inventory with %1$s</string>
+    <string name="inventory_share_picker_search_hint">Search inventory items or folders…</string>
+    <string name="inventory_share_picker_title">Share with %1$s</string>
     <string name="inventory_share_search_placeholder">Filter friends or nearby…</string>
     <string name="inventory_share_subtree_load_failed">Could not load all subfolder contents. Try again before sharing.</string>
     <string name="inventory_share_success">Offered \"%1$s\" to %2$s.</string>

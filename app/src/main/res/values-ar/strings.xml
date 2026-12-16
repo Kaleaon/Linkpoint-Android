@@ -120,6 +120,7 @@
     <string name="group_bans_panel_subtitle">المقيمون الممنوعون من الانضمام أو العودة إلى هذه المجموعة</string>
     <string name="group_bans_panel_title">المقيمون المحظورون</string>
     <string name="group_charter_section">الميثاق</string>
+    <string name="group_chat_muted_cd">دردشة المجموعة مكتومة</string>
     <string name="group_create_charter_label">الميثاق</string>
     <string name="group_create_confirm_action">دفع L$100 وإنشاء</string>
     <string name="group_create_confirm_body">أكد إنشاء \"%1$s\". ستفرض Second Life رسوماً قدرها L$100 لإنشاء المجموعة.</string>
@@ -209,6 +210,23 @@
     <string name="group_members_loading">قائمة أعضاء تحديد الموقع</string>
     <string name="group_membership_default_title">العضوية</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
+    <string name="group_mute_chip_cd">كتم أو تأجيل دردشة المجموعة</string>
+    <string name="group_mute_chip_label">كتم</string>
+    <string name="group_mute_option_15m">تأجيل 15 دقيقة</string>
+    <string name="group_mute_option_1h">تأجيل ساعة واحدة</string>
+    <string name="group_mute_option_indefinite">كتم إلى أجل غير مسمى</string>
+    <string name="group_mute_option_unmute">إلغاء الكتم</string>
+    <string name="group_mute_option_until_relog">كتم حتى إعادة تسجيل الدخول</string>
+    <string name="group_mute_status_indefinite">مكتوم</string>
+    <plurals name="group_mute_status_snoozed_short">
+        <item quantity="zero">مؤجّل %1$d د</item>
+        <item quantity="one">مؤجّل %1$d د</item>
+        <item quantity="two">مؤجّل %1$d د</item>
+        <item quantity="few">مؤجّل %1$d د</item>
+        <item quantity="many">مؤجّل %1$d د</item>
+        <item quantity="other">مؤجّل %1$d د</item>
+    </plurals>
+    <string name="group_mute_status_until_relog">حتى إعادة الدخول</string>
     <string name="group_post_notice_attachment_label">ملحق المخزون (اختياري)</string>
     <string name="group_post_notice_attachment_none">لا شيء</string>
     <string name="group_post_notice_body">الرسالة</string>
@@ -219,6 +237,19 @@
     <string name="group_post_notice_send">إرسال إشعار</string>
     <string name="group_post_notice_subject">الموضوع</string>
     <string name="group_post_notice_title">الإشعار بمجموعات الوظائف</string>
+    <string name="group_pref_mute_chat">كتم دردشة المجموعة</string>
+    <string name="group_pref_mute_chat_cd">كتم أو تأجيل دردشة المجموعة لـ %1$s</string>
+    <string name="group_pref_mute_status_active">التنبيهات نشطة</string>
+    <string name="group_pref_mute_status_indefinite">مكتوم إلى أجل غير مسمى</string>
+    <plurals name="group_pref_mute_status_snoozed">
+        <item quantity="zero">مؤجّل (متبقي %1$d دقيقة)</item>
+        <item quantity="one">مؤجّل (متبقي دقيقة واحدة - %1$d)</item>
+        <item quantity="two">مؤجّل (متبقي دقيقتان - %1$d)</item>
+        <item quantity="few">مؤجّل (متبقي %1$d دقائق)</item>
+        <item quantity="many">مؤجّل (متبقي %1$d دقيقة)</item>
+        <item quantity="other">مؤجّل (متبقي %1$d دقيقة)</item>
+    </plurals>
+    <string name="group_pref_mute_status_until_relog">مؤجّل حتى إعادة تسجيل الدخول</string>
     <string name="group_pref_receive_notices">الإشعارات الجماعية المتلقاة</string>
     <string name="group_pref_receive_notices_desc">تقديم إشعارات وملحقات واردة من هذه المجموعة</string>
     <string name="group_pref_show_in_profile">عرض في الصورة العامة</string>
@@ -330,6 +361,8 @@
     <string name="inbound_share_sheet_title">المشاركة إلى Linkpoint</string>
     <string name="inbound_share_text_banner">نص مشترك · جاهز كبطاقة ملاحظات (.txt)</string>
     <string name="inventory_action_copy_to_my_inventory">نسخ إلى مخزوني…</string>
+    <string name="inventory_action_find_original">العثور على الأصل</string>
+    <string name="inventory_action_find_original_subtitle">الانتقال إلى العنصر أو المجلد الأصلي في المخزون</string>
     <string name="inventory_action_properties">الممتلكات</string>
     <string name="inventory_action_properties_subtitle">الأذون والمبدعين ومواقع البيع</string>
     <string name="inventory_action_share">شاير…</string>
@@ -421,6 +454,8 @@
     <string name="inventory_filter_settings">إعدادات البيئة</string>
     <string name="inventory_filter_textures">النصوص</string>
     <string name="inventory_filter_transfer">التحويل</string>
+    <string name="inventory_find_original_broken">تعذر العثور على العنصر الأصلي — قد يكون الرابط معطلاً أو محذوفاً.</string>
+    <string name="inventory_find_original_not_loaded">لا يزال العنصر الأصلي قيد التحميل من المخزون. حاول مرة أخرى بعد انتهاء مزامنة المجلدات.</string>
     <string name="inventory_folder_empty">هذا الملف فارغ</string>
     <plurals name="inventory_folder_item_count">
         <item quantity="zero">لا توجد عناصر (%1$d)</item>
@@ -496,6 +531,7 @@
     <string name="inventory_settings_open_eep_desc">تحميل المنزلقات من أصل الإعدادات هذا لتحريره أو حفظ نسخة</string>
     <string name="inventory_settings_use_shared">استخدام البيئة المشتركة</string>
     <string name="inventory_settings_use_shared_desc">مسح التجاوز المحلي واستعادة إضاءة المنطقة/القطعة</string>
+    <string name="inventory_share_action_short">مشاركة</string>
     <string name="inventory_share_dialog_title">مشاركة \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">ابحث في الدليل بالاسم أو UUID…</string>
     <string name="inventory_share_empty_friends">لا أصدقاء يطابقون مرشحك</string>
@@ -506,6 +542,16 @@
     <string name="inventory_share_nocopy_body">\"%1$s\" غير قابل للنسخ. سيؤدي إعطاؤه إلى %2$s إلى إزالته نهائياً من مخزونك.</string>
     <string name="inventory_share_nocopy_confirm">البند</string>
     <string name="inventory_share_nocopy_title">لا تعطي شيئاً؟</string>
+    <string name="inventory_share_picker_close_cd">إغلاق منتقي المشاركة</string>
+    <string name="inventory_share_picker_empty">لا توجد عناصر أو مجلدات مخزون هنا.</string>
+    <string name="inventory_share_picker_folder_confirm_action">مشاركة المجلد</string>
+    <string name="inventory_share_picker_folder_confirm_body">إرسال المجلد \"%1$s\" ومحتوياته إلى %2$s؟</string>
+    <string name="inventory_share_picker_folder_confirm_title">مشاركة المجلد؟</string>
+    <string name="inventory_share_picker_folder_share_cd">مشاركة المجلد %1$s</string>
+    <string name="inventory_share_picker_invalid_recipient">اختر مقيماً آخر لتلقي عروض المخزون.</string>
+    <string name="inventory_share_picker_open_cd">مشاركة المخزون مع %1$s</string>
+    <string name="inventory_share_picker_search_hint">البحث في عناصر المخزون أو المجلدات…</string>
+    <string name="inventory_share_picker_title">مشاركة مع %1$s</string>
     <string name="inventory_share_search_placeholder">الأصدقاء القدامى أو قريبين…</string>
     <string name="inventory_share_subtree_load_failed">تعذّر تحميل جميع محتويات المجلدات الفرعية. حاول مرة أخرى قبل المشاركة.</string>
     <string name="inventory_share_success">عرض \"%1$s\" إلى %2$s.</string>

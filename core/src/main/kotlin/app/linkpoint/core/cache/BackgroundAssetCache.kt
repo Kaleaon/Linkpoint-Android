@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
@@ -83,6 +85,7 @@ class BackgroundAssetCacheEngine(
     private val writePurgeThresholdBytes: Long = DEFAULT_WRITE_PURGE_THRESHOLD_BYTES,
     maxPendingWriteBytes: Long = MAX_PENDING_WRITE_BYTES,
     private val onOverviewChanged: ((CacheOverview) -> Unit)? = null,
+    private val sweepMutex: Mutex? = null,
 ) {
     /** Maximum cumulative in-flight write-behind payload bytes retained in JVM memory. */
     @Volatile
@@ -181,7 +184,7 @@ class BackgroundAssetCacheEngine(
             }
             // Initial startup sweep clears stale assets or low-disk overflow from previous sessions
             // and emits an updated CacheOverview once indexed usage is known.
-            runSweepInternal(force = false)
+            runSweepWithOptionalLock(force = false)
             while (isActive) {
                 var force = false
                 val signaled = kotlinx.coroutines.withTimeoutOrNull(sweepIntervalMs) {
@@ -190,7 +193,7 @@ class BackgroundAssetCacheEngine(
                 if (signaled != null) {
                     force = signaled
                 }
-                runSweepInternal(force = force)
+                runSweepWithOptionalLock(force = force)
             }
         }
 
@@ -388,6 +391,15 @@ class BackgroundAssetCacheEngine(
 
     /** Trigger an immediate background disk-space / high-water purge sweep. */
     suspend fun runMaintenanceNow(forceSweep: Boolean = true): AutoPurgeSummary = withContext(ioDispatcher) {
+        runSweepWithOptionalLock(force = forceSweep)
+    }
+
+    /**
+     * Trigger an immediate background disk-space / high-water purge sweep when the caller already
+     * holds [sweepMutex]. Because Kotlin [Mutex] is not reentrant, callers holding [sweepMutex]
+     * must invoke this helper instead of [runMaintenanceNow].
+     */
+    suspend fun runMaintenanceNowLocked(forceSweep: Boolean = true): AutoPurgeSummary = withContext(ioDispatcher) {
         runSweepInternal(force = forceSweep)
     }
 
@@ -522,6 +534,15 @@ class BackgroundAssetCacheEngine(
             pendingWriteBytes.addAndGet(-payloadSize)
         }
         return false
+    }
+
+    private suspend fun runSweepWithOptionalLock(force: Boolean): AutoPurgeSummary {
+        val mutex = sweepMutex
+        return if (mutex != null) {
+            mutex.withLock { runSweepInternal(force = force) }
+        } else {
+            runSweepInternal(force = force)
+        }
     }
 
     private fun runSweepInternal(force: Boolean): AutoPurgeSummary {

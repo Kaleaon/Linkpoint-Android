@@ -160,8 +160,14 @@ class RuntimeTierPropagationAppTest {
             context = app,
             vramBudgetMb = DeviceTierDefaults.CONSTRAINED.vramBudgetMb,
         )
-        assertEquals(expectedBudget.textureDecodedCacheBytes, host.textures.maxDecodedCacheBytes)
-        assertEquals(expectedBudget.textureMipCacheBytes, host.textures.maxMipCacheBytes)
+        assertEquals(
+            minOf(expectedBudget.textureDecodedCacheBytes, host.textureMemoryTier.maxDecodedCacheBytes),
+            host.textures.maxDecodedCacheBytes,
+        )
+        assertEquals(
+            minOf(expectedBudget.textureMipCacheBytes, host.textureMemoryTier.maxMipCacheBytes),
+            host.textures.maxMipCacheBytes,
+        )
         assertEquals(expectedBudget.textureStagedRawBytes, host.textures.maxStagedRawBytes)
         assertEquals(expectedBudget.legacyMaterialCacheEntries, host.legacyMaterials.maxEntries)
         assertEquals(expectedBudget.animCacheBytes, host.animations.maxCachedBytes)

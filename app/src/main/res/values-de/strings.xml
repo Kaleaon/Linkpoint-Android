@@ -120,6 +120,7 @@
     <string name="group_bans_panel_subtitle">Einwohner, die dieser Gruppe nicht beitreten oder wieder beitreten dürfen</string>
     <string name="group_bans_panel_title">Gesperrte Einwohner</string>
     <string name="group_charter_section">Charta</string>
+    <string name="group_chat_muted_cd">Gruppenchat stummgeschaltet</string>
     <string name="group_create_charter_label">Satzung</string>
     <string name="group_create_confirm_action">L$100 zahlen &amp; erstellen</string>
     <string name="group_create_confirm_body">Bestätige das Erstellen von \"%1$s\". Second Life berechnet L$100 für die Gruppenerstellung.</string>
@@ -205,6 +206,19 @@
     <string name="group_members_loading">Mitgliedslisten laden…</string>
     <string name="group_membership_default_title">Gruppenmitgliedschaft</string>
     <string name="group_meta_summary">%1$s · %2$s · %3$s</string>
+    <string name="group_mute_chip_cd">Gruppenchat stummschalten oder pausieren</string>
+    <string name="group_mute_chip_label">Stumm</string>
+    <string name="group_mute_option_15m">15 Min. pausieren</string>
+    <string name="group_mute_option_1h">1 Stunde pausieren</string>
+    <string name="group_mute_option_indefinite">Dauerhaft stummschalten</string>
+    <string name="group_mute_option_unmute">Stummschaltung aufheben</string>
+    <string name="group_mute_option_until_relog">Bis zum erneuten Anmelden stummschalten</string>
+    <string name="group_mute_status_indefinite">Stummgeschaltet</string>
+    <plurals name="group_mute_status_snoozed_short">
+        <item quantity="one">Pausiert %1$d Min.</item>
+        <item quantity="other">Pausiert %1$d Min.</item>
+    </plurals>
+    <string name="group_mute_status_until_relog">Bis zum Relog</string>
     <string name="group_post_notice_attachment_label">Bestandsanlage (fakultativ)</string>
     <string name="group_post_notice_attachment_none">Keine</string>
     <string name="group_post_notice_body">Nachricht</string>
@@ -215,6 +229,15 @@
     <string name="group_post_notice_send">Übermittlungsbekanntmachung</string>
     <string name="group_post_notice_subject">Thema</string>
     <string name="group_post_notice_title">Gruppenmitteilung</string>
+    <string name="group_pref_mute_chat">Gruppenchat stummschalten</string>
+    <string name="group_pref_mute_chat_cd">Gruppenchat für %1$s stummschalten oder pausieren</string>
+    <string name="group_pref_mute_status_active">Benachrichtigungen aktiv</string>
+    <string name="group_pref_mute_status_indefinite">Dauerhaft stummgeschaltet</string>
+    <plurals name="group_pref_mute_status_snoozed">
+        <item quantity="one">Pausiert (noch %1$d Min.)</item>
+        <item quantity="other">Pausiert (noch %1$d Min.)</item>
+    </plurals>
+    <string name="group_pref_mute_status_until_relog">Bis zum erneuten Anmelden pausiert</string>
     <string name="group_pref_receive_notices">Gruppenmitteilungen erhalten</string>
     <string name="group_pref_receive_notices_desc">Übermitteln Sie eingehende Mitteilungen und Anhänge von dieser Gruppe</string>
     <string name="group_pref_show_in_profile">Zeigen im Profil</string>
@@ -306,6 +329,8 @@
     <string name="inbound_share_sheet_title">Mit Linkpoint teilen</string>
     <string name="inbound_share_text_banner">Geteilter Text · Bereit als Notizkarte (.txt)</string>
     <string name="inventory_action_copy_to_my_inventory">In mein Inventar kopieren…</string>
+    <string name="inventory_action_find_original">Original suchen</string>
+    <string name="inventory_action_find_original_subtitle">Zum ursprünglichen Objekt oder Ordner im Inventar springen</string>
     <string name="inventory_action_properties">Eigenschaften</string>
     <string name="inventory_action_properties_subtitle">Berechtigungen, Schöpfer und Verkaufseinstellungen</string>
     <string name="inventory_action_share">Anteil …</string>
@@ -377,6 +402,8 @@
     <string name="inventory_filter_settings">Einstellungen</string>
     <string name="inventory_filter_textures">Texturen</string>
     <string name="inventory_filter_transfer">Übertragung</string>
+    <string name="inventory_find_original_broken">Das Originalobjekt konnte nicht gefunden werden — der Link ist möglicherweise defekt oder gelöscht.</string>
+    <string name="inventory_find_original_not_loaded">Das Originalobjekt wird noch aus dem Inventar geladen. Versuche es nach der Ordnersynchronisierung erneut.</string>
     <string name="inventory_folder_empty">Dieser Ordner ist leer.</string>
     <plurals name="inventory_folder_item_count">
         <item quantity="one">%1$d-Position</item>
@@ -440,6 +467,7 @@
     <string name="inventory_settings_open_eep_desc">Regler aus diesem Einstellungs-Asset laden, um es zu bearbeiten oder eine Kopie zu speichern</string>
     <string name="inventory_settings_use_shared">Geteilte Umgebung verwenden</string>
     <string name="inventory_settings_use_shared_desc">Lokale Überschreibung aufheben und Regions-/Parzellenbeleuchtung wiederherstellen</string>
+    <string name="inventory_share_action_short">Teilen</string>
     <string name="inventory_share_dialog_title">Teilen Sie \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Verzeichnis nach Name oder UUID durchsuchen…</string>
     <string name="inventory_share_empty_friends">Keine Freunde passen zu Ihrem Filter.</string>
@@ -450,6 +478,16 @@
     <string name="inventory_share_nocopy_body">\"%1$s\" ist keine Kopie. Wenn Sie es %2$s geben, wird es dauerhaft aus Ihrem Inventar entfernt.</string>
     <string name="inventory_share_nocopy_confirm">Geben Sie Position</string>
     <string name="inventory_share_nocopy_title">No-Copy Items angeben?</string>
+    <string name="inventory_share_picker_close_cd">Teilen-Auswahl schließen</string>
+    <string name="inventory_share_picker_empty">Keine Inventarobjekte oder Ordner vorhanden.</string>
+    <string name="inventory_share_picker_folder_confirm_action">Ordner teilen</string>
+    <string name="inventory_share_picker_folder_confirm_body">Ordner \"%1$s\" und dessen Inhalt an %2$s senden?</string>
+    <string name="inventory_share_picker_folder_confirm_title">Ordner teilen?</string>
+    <string name="inventory_share_picker_folder_share_cd">Ordner %1$s teilen</string>
+    <string name="inventory_share_picker_invalid_recipient">Wählen Sie einen anderen Bewohner für Inventarangebote.</string>
+    <string name="inventory_share_picker_open_cd">Inventar mit %1$s teilen</string>
+    <string name="inventory_share_picker_search_hint">Inventarobjekte oder Ordner durchsuchen…</string>
+    <string name="inventory_share_picker_title">Mit %1$s teilen</string>
     <string name="inventory_share_search_placeholder">Freunde filtern oder in der Nähe…</string>
     <string name="inventory_share_subtree_load_failed">Nicht alle Unterordnerinhalte konnten geladen werden. Versuche es vor dem Teilen erneut.</string>
     <string name="inventory_share_success">Angeboten \"%1$s\" zu %2$s.</string>

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
@@ -43,6 +42,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ExperiencePermissionDecision
+import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -69,12 +71,15 @@ import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 
@@ -133,6 +138,9 @@ sealed class SystemDialogMoment(val priority: Int) {
     /** Priority 5: Standard script runtime permission (`llRequestPermissions`). */
     data class ScriptPermission(val prompt: ScriptPermissionPrompt) : SystemDialogMoment(5)
 
+    /** Priority 5: Second Life Experience permission request (`ExperiencePermissionRequest`). */
+    data class ExperiencePermission(val prompt: ExperiencePermissionPrompt) : SystemDialogMoment(5)
+
     /** Priority 6: General simulator / estate alert (`NotificationKind.SIMULATOR_ALERT`). */
     data class SimulatorAlert(val record: NotificationRecord) : SystemDialogMoment(6)
 
@@ -161,6 +169,7 @@ object SystemDialogQueueBuilder {
         dialogs: List<ScriptDialog>,
         doNotDisturb: Boolean,
         isZen: Boolean = false,
+        experiencePermissions: List<ExperiencePermissionPrompt> = emptyList(),
     ): List<SystemDialogMoment> {
         val moments = mutableListOf<SystemDialogMoment>()
 
@@ -193,9 +202,12 @@ object SystemDialogQueueBuilder {
             // 4. Inventory offers, group invitations, friend requests
             otherOffers.forEach { moments += SystemDialogMoment.InventoryOrSocialOffer(it) }
 
-            // 5. Standard (non-caution) script permissions
+            // 5. Standard (non-caution) script permissions & Experience permission prompts
             scriptPermissions.filterNot { it.requiresCaution }.forEach {
                 moments += SystemDialogMoment.ScriptPermission(it)
+            }
+            experiencePermissions.forEach {
+                moments += SystemDialogMoment.ExperiencePermission(it)
             }
 
             // 6. General simulator alerts
@@ -309,6 +321,7 @@ fun SystemDialogSheetHost(
     }
     val onDisconnected: (String) -> Unit = { reconnectingNotice = it }
     val scriptPermissions by session.scriptPermissions.collectAsState()
+    val experiencePermissions by session.experiencePermissions.collectAsState()
     val notifications by session.notifications.collectAsState()
     val offers by session.offers.collectAsState()
     val dialogs by session.dialogs.collectAsState()
@@ -317,6 +330,7 @@ fun SystemDialogSheetHost(
 
     val queue = remember(
         scriptPermissions,
+        experiencePermissions,
         notifications,
         offers,
         paymentTarget,
@@ -332,6 +346,7 @@ fun SystemDialogSheetHost(
             dialogs = dialogs,
             doNotDisturb = doNotDisturb,
             isZen = isZen,
+            experiencePermissions = experiencePermissions,
         )
     }
 
@@ -416,6 +431,19 @@ fun SystemDialogSheetHost(
             )
         }
 
+        is SystemDialogMoment.ExperiencePermission -> {
+            ExperiencePermissionSheetContent(
+                host = host,
+                prompt = active.prompt,
+                queueSize = queueSize,
+                isConnected = isConnected,
+                disconnectedMsg = disconnectedMsg,
+                reconnectingNotice = reconnectingNotice,
+                onDisconnected = onDisconnected,
+                modifier = modifier,
+            )
+        }
+
         is SystemDialogMoment.SimulatorAlert -> {
             SimulatorAlertSheetContent(
                 record = active.record,
@@ -452,7 +480,7 @@ private fun SystemDialogSheetContainer(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val density = LocalDensity.current
     val windowHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
     val maxSheetHeight = if (windowHeightDp > 0.dp) {
@@ -461,21 +489,18 @@ private fun SystemDialogSheetContainer(
         480.dp
     }
     val accent = if (isUrgent) cs.primary else cs.secondary
-    val cornerRadius = layout.cornerLarge
-    val sheetShape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius)
 
-    Surface(
+    ThemedDockedSheetSurface(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 560.dp)
             .imePadding()
             .testTag("system_dialog_sheet_host"),
-        shape = sheetShape,
-        color = cs.surfaceContainerLow,
-        contentColor = cs.onSurface,
-        border = BorderStroke(1.5.dp, accent),
-        tonalElevation = 8.dp,
-        shadowElevation = 12.dp,
+        accentColor = accent,
+        paneTitleText = categoryLabel,
+        showDragHandle = true,
+        applyNavigationBarsPadding = false,
+        applyImePadding = false,
     ) {
         Column(
             modifier = Modifier
@@ -514,7 +539,7 @@ private fun SystemDialogSheetContainer(
                     )
                     if (queueSize > 1) {
                         Surface(
-                            shape = CircleShape,
+                            shape = look.badgeShape,
                             color = cs.surfaceContainerHighest,
                             contentColor = cs.onSurfaceVariant,
                             modifier = Modifier.testTag("system_dialog_queue_badge"),
@@ -1031,6 +1056,161 @@ private fun ScriptPermissionSheetContent(
                     .testTag("script_permission_grant"),
             ) {
                 Text(stringResource(R.string.social_social_and_rlva_grant))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExperiencePermissionSheetContent(
+    host: ViewerHost,
+    prompt: ExperiencePermissionPrompt,
+    queueSize: Int,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    reconnectingNotice: String?,
+    onDisconnected: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val coroutineScope = rememberCoroutineScope()
+    var isSubmitting by remember(prompt.experienceId) { mutableStateOf(false) }
+    var actionError by remember(prompt.experienceId) { mutableStateOf<String?>(null) }
+
+    val titleLabel = prompt.displayTitle
+    val ownerLabel = prompt.displayOwner
+    val objectLabel = prompt.displayObjectName
+    val explanationLabel = stringResource(R.string.system_dialog_experience_permission_explanation)
+    val summaryText = prompt.displayDescription
+    val inlineError = actionError ?: reconnectingNotice
+
+    fun submitDecision(decision: ExperiencePermissionDecision) {
+        if (isSubmitting) return
+        if (decision != ExperiencePermissionDecision.IGNORE && !isConnected) {
+            actionError = disconnectedMsg
+            onDisconnected(disconnectedMsg)
+            return
+        }
+        isSubmitting = true
+        actionError = null
+        val _ = coroutineScope.launch {
+            try {
+                val result = host.session.answerExperiencePermission(prompt, decision)
+                val err = result.exceptionOrNull()
+                if (err != null) {
+                    actionError = err.message?.takeIf { it.isNotBlank() } ?: disconnectedMsg
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                isSubmitting = false
+            }
+        }
+    }
+
+    SystemDialogSheetContainer(
+        categoryLabel = "EXPERIENCE PERMISSION",
+        icon = Icons.Filled.Security,
+        queueSize = queueSize,
+        onClose = { submitDecision(ExperiencePermissionDecision.IGNORE) },
+        modifier = modifier,
+        sheetTestTag = "experience_permission_banner",
+    ) {
+        if (!isConnected) {
+            SimulatorReconnectingBanner(testTag = "experience_permission_reconnecting_banner")
+        } else if (!inlineError.isNullOrBlank()) {
+            Text(
+                text = inlineError,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("experience_permission_error"),
+            )
+        }
+        Text(
+            text = titleLabel,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.linkpointHeading(),
+        )
+        Text(
+            text = stringResource(R.string.system_dialog_script_owner, ownerLabel),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (objectLabel.isNotBlank() && objectLabel != titleLabel) {
+            Text(
+                text = stringResource(R.string.system_dialog_experience_object_label, objectLabel),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (prompt.summary == null) {
+            Text(
+                text = stringResource(R.string.system_dialog_experience_id_label, prompt.experienceId.toString()),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (summaryText.isNotBlank()) {
+            Text(
+                text = summaryText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Text(
+            text = explanationLabel,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.linkpointAssertiveAlert(
+                announcement = "Experience permission request for $titleLabel, owner $ownerLabel. $explanationLabel",
+            ),
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedButton(
+                onClick = { submitDecision(ExperiencePermissionDecision.BLOCK) },
+                enabled = isConnected && !isSubmitting,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = "Block Experience $titleLabel (Owner: $ownerLabel)"
+                    }
+                    .testTag("experience_permission_block"),
+            ) {
+                Text(
+                    text = stringResource(R.string.system_dialog_experience_block),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            ThemedButton(
+                onClick = { submitDecision(ExperiencePermissionDecision.IGNORE) },
+                enabled = !isSubmitting,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = "Ignore Experience $titleLabel (Owner: $ownerLabel)"
+                    }
+                    .testTag("experience_permission_ignore"),
+            ) {
+                Text(stringResource(R.string.system_dialog_experience_ignore))
+            }
+            ThemedButton(
+                onClick = { submitDecision(ExperiencePermissionDecision.ALLOW) },
+                enabled = isConnected && !isSubmitting,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = "Allow Experience $titleLabel (Owner: $ownerLabel)"
+                    }
+                    .testTag("experience_permission_allow"),
+            ) {
+                Text(stringResource(R.string.system_dialog_experience_allow))
             }
         }
     }

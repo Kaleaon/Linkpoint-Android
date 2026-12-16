@@ -33,6 +33,18 @@
     <string name="chat_group_session_active_preview">Sessão ativa - toque para enviar uma mensagem</string>
     <string name="chat_group_session_starting">Iniciando sessão de grupo…</string>
     <string name="chat_group_tap_to_join_preview">Toque para entrar no chat do grupo sob demanda.</string>
+    <string name="chat_im_close_thread_cd">Fechar conversa com %1$s</string>
+    <string name="chat_im_compose_clear_search_cd">Limpar busca de residentes</string>
+    <string name="chat_im_compose_empty">Nenhum residente correspondente encontrado. Tente outro nome ou cole um UUID de residente.</string>
+    <string name="chat_im_compose_empty_initial">Ainda não há amigos nem residentes por perto. Digite um nome para buscar no diretório ou cole um UUID de residente.</string>
+    <string name="chat_im_compose_search_placeholder">Buscar amigos, próximos, diretório ou UUID</string>
+    <string name="chat_im_compose_subtitle">Escolha um amigo, um residente próximo ou pesquise no diretório da grade</string>
+    <string name="chat_im_compose_title">Nova mensagem</string>
+    <string name="chat_im_compose_uuid_source">UUID direto</string>
+    <string name="chat_im_empty_message">Nenhuma mensagem ainda. Inicie uma nova conversa com um amigo, residente próximo ou do diretório.</string>
+    <string name="chat_im_inbox_heading">Conversas</string>
+    <string name="chat_im_new_message">Nova mensagem</string>
+    <string name="chat_im_new_message_cd">Iniciar uma nova mensagem instantânea</string>
     <string name="chat_jump_to_bottom_cd">Ir para as mensagens mais recentes</string>
     <plurals name="chat_jump_to_bottom_new_messages">
         <item quantity="one">%1$d nova mensagem</item>
@@ -71,6 +83,12 @@
     <string name="inventory_preview_status_playing_world_sound">Disparado no mundo</string>
     <string name="inventory_preview_status_sound_muted">O som está silenciado nas configurações de áudio</string>
     <string name="inventory_preview_stop">Parar</string>
+    <string name="mic_permission_recovery_cancel">Cancelar</string>
+    <string name="mic_permission_recovery_dictation_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e ditar mensagens de chat.</string>
+    <string name="mic_permission_recovery_dictation_title">Acesso ao microfone para ditado</string>
+    <string name="mic_permission_recovery_open_settings">Abrir configurações</string>
+    <string name="mic_permission_recovery_voice_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e falar no chat de voz e nas chamadas.</string>
+    <string name="mic_permission_recovery_voice_title">Acesso ao microfone para voz</string>
     <string name="notif_action_reply">Responda.</string>
     <string name="notif_channel_group_chat_desc">Mensagens recebidas de chat em grupo e avisos de grupo enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_group_chat_name">Chat em grupo e avisos</string>
@@ -317,7 +335,11 @@
     <string name="social_info_read_notecard">Leia o cartão de notas.</string>
     <string name="social_info_remove_folder_chip">Remover</string>
     <string name="social_info_remove_folder_failed_fallback">Não foi possível remover itens de \"%1$s\".</string>
-    <string name="social_info_remove_folder_success_fallback">Removidos %1$d itens de \"%2$s\".</string>
+    <plurals name="social_info_remove_folder_success_fallback">
+        <item quantity="one">Removido %1$d item de \"%2$s\".</item>
+        <item quantity="many">Removidos %1$d itens de \"%2$s\".</item>
+        <item quantity="other">Removidos %1$d itens de \"%2$s\".</item>
+    </plurals>
     <string name="social_info_remove_from_current_outfit">Remover do traje atual</string>
     <string name="social_info_remove_from_current_outfit_desc">Retira roupas, anexos e gestos vestidos desta pasta</string>
     <string name="social_info_remove_from_layer">Remova do %1$s.</string>
@@ -492,6 +514,10 @@
     <string name="social_voice_captions_copy_action">Copiar transcrição</string>
     <string name="social_voice_captions_copy_cd">Copiar transcrição de voz</string>
     <string name="social_voice_captions_drag_cd">Arrastar sobreposição de legendas ao vivo</string>
+    <string name="social_voice_captions_error_audio_interrupted">Fluxo de áudio das legendas de voz interrompido.</string>
+    <string name="social_voice_captions_error_language_unavailable">Pacote de idioma de fala no dispositivo indisponível.</string>
+    <string name="social_voice_captions_error_recognizer_busy">O reconhecedor de fala no dispositivo está ocupado.</string>
+    <string name="social_voice_captions_error_unavailable">Legendas ao vivo temporariamente indisponíveis.</string>
     <string name="social_voice_captions_hide_cd">Ocultar legendas ao vivo</string>
     <string name="social_voice_captions_listening">Ouvindo voz recebida…</string>
     <string name="social_voice_captions_reset_position">Redefinir posição das legendas</string>

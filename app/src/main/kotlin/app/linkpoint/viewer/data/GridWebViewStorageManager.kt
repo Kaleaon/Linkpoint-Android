@@ -16,10 +16,23 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.login.Grid
+import org.json.JSONObject
 import java.io.File
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Immutable snapshot of WebView disk storage split into per-grid `grid_<key>` profiles and
+ * unattributed shared WebView overhead. Every file under `app_webview/` is counted at most once.
+ */
+data class WebViewStorageSnapshot(
+    val totalBytes: Long = 0L,
+    val sharedBytes: Long = 0L,
+    val perGridBytes: Map<String, Long> = emptyMap(),
+)
 
 /**
  * Persistence abstraction for per-profile last-used epoch timestamps so [GridWebViewStorageManager]
@@ -247,20 +260,98 @@ class GridWebViewStorageManager internal constructor(
     private var lastFallbackGridKey: String = GridCacheKey.sanitize(initialGridKey)
 
     @Volatile
-    private var cachedStorageBytesSnapshot: Long = 0L
+    private var storageSnapshot: WebViewStorageSnapshot = WebViewStorageSnapshot()
 
-    /** Returns the last asynchronously computed WebView storage size in bytes (zero-I/O). */
-    fun cachedStorageBytes(): Long = cachedStorageBytesSnapshot
+    /** Returns the last asynchronously computed total WebView storage size in bytes (zero-I/O). */
+    fun cachedStorageBytes(): Long = storageSnapshot.totalBytes
+
+    /** Returns the last asynchronously computed unattributed shared WebView overhead in bytes (zero-I/O). */
+    fun cachedSharedStorageBytes(): Long = storageSnapshot.sharedBytes
+
+    /** Returns the last asynchronously computed per-grid WebView profile bytes keyed by [GridCacheKey] (zero-I/O). */
+    fun cachedPerGridStorageBytes(): Map<String, Long> = storageSnapshot.perGridBytes
+
+    /** Returns the last asynchronously computed WebView storage breakdown (zero-I/O). */
+    fun cachedStorageSnapshot(): WebViewStorageSnapshot = storageSnapshot
 
     /**
-     * Scans `app_webview/` off the UI thread and updates [cachedStorageBytes]. Never called
-     * synchronously during startup `initialOverview()`.
+     * Scans `app_webview/` off the UI thread and updates [storageSnapshot] with per-grid
+     * `grid_<key>` profile bytes and unattributed shared WebView overhead. Queries [ProfileStore]
+     * on the Android main thread without holding [lock], and is never called synchronously during
+     * startup `initialOverview()`.
      */
     fun refreshStorageSnapshot(): Long {
+        val multiProfileRef = AtomicBoolean(false)
+        val storeProfilesRef = AtomicReference<List<String>>(emptyList())
+        val latch = CountDownLatch(1)
+        mainThreadExecutor(
+            Runnable {
+                try {
+                    val supported = runCatching { backend.isMultiProfileSupported() }.getOrDefault(false)
+                    multiProfileRef.set(supported)
+                    if (supported) {
+                        val names = runCatching { backend.getAllProfileNames() }
+                            .getOrDefault(emptyList())
+                            .filter(::isGridProfileName)
+                        storeProfilesRef.set(names)
+                    }
+                } finally {
+                    latch.countDown()
+                }
+            },
+        )
+        val _ = runCatching { latch.await(RECLAIM_MAIN_THREAD_TIMEOUT_MS, TimeUnit.MILLISECONDS) }
+
+        val multiProfileSupported = multiProfileRef.get()
+        val storeProfiles = storeProfilesRef.get()
+        val trackedProfiles = if (multiProfileSupported) {
+            synchronized(lock) {
+                buildSet {
+                    for (name in profileLastUsedMs.keys) {
+                        if (isGridProfileName(name)) {
+                            val _ = add(name)
+                        }
+                    }
+                    for (name in activeWebViewsByProfile.keys) {
+                        if (isGridProfileName(name)) {
+                            val _ = add(name)
+                        }
+                    }
+                }
+            }
+        } else {
+            emptySet()
+        }
+
         val dir = runCatching { webViewDataDirProvider() }.getOrNull()
-        val measured = if (dir != null && dir.exists()) computeDirectoryBytes(dir) else 0L
-        cachedStorageBytesSnapshot = measured
-        return measured
+        val scanned = if (dir != null && dir.exists()) {
+            computeStorageBreakdown(root = dir, multiProfileSupported = multiProfileSupported)
+        } else {
+            WebViewStorageSnapshot()
+        }
+
+        val snapshot = if (multiProfileSupported) {
+            val mergedPerGrid = LinkedHashMap<String, Long>(scanned.perGridBytes)
+            for (profileName in storeProfiles) {
+                val gridKey = gridKeyFromProfileName(profileName) ?: continue
+                val _ = mergedPerGrid.putIfAbsent(gridKey, 0L)
+            }
+            for (profileName in trackedProfiles) {
+                val gridKey = gridKeyFromProfileName(profileName) ?: continue
+                val _ = mergedPerGrid.putIfAbsent(gridKey, 0L)
+            }
+            val perGridSum = mergedPerGrid.values.sum()
+            WebViewStorageSnapshot(
+                totalBytes = scanned.sharedBytes + perGridSum,
+                sharedBytes = scanned.sharedBytes,
+                perGridBytes = mergedPerGrid.toMap(),
+            )
+        } else {
+            scanned
+        }
+
+        storageSnapshot = snapshot
+        return snapshot.totalBytes
     }
 
     /** Returns an immutable snapshot of persisted per-profile last-used timestamps (for diagnostics/tests). */
@@ -393,6 +484,7 @@ class GridWebViewStorageManager internal constructor(
                     }
                     if (isActiveFallbackGrid) {
                         clearDefaultStorageOnMainThread()
+                        storageSnapshot = WebViewStorageSnapshot()
                     }
                     return@Runnable
                 }
@@ -407,6 +499,9 @@ class GridWebViewStorageManager internal constructor(
                         removeProfileTimestampLocked(profileName)
                     }
                     val _ = backend.deleteProfile(profileName)
+                    updateSnapshotAfterGridClear(sanitizedKey, removeEntry = true)
+                } else {
+                    updateSnapshotAfterGridClear(sanitizedKey, removeEntry = false)
                 }
             },
         )
@@ -421,6 +516,7 @@ class GridWebViewStorageManager internal constructor(
             Runnable {
                 if (!backend.isMultiProfileSupported()) {
                     clearDefaultStorageOnMainThread()
+                    storageSnapshot = WebViewStorageSnapshot()
                     return@Runnable
                 }
                 val gridProfiles = LinkedHashSet<String>()
@@ -445,7 +541,7 @@ class GridWebViewStorageManager internal constructor(
                     purgeAndDeleteOrDeferProfileOnMainThread(profileName)
                 }
                 clearDefaultStorageOnMainThread()
-                cachedStorageBytesSnapshot = 0L
+                storageSnapshot = WebViewStorageSnapshot()
             },
         )
     }
@@ -453,17 +549,27 @@ class GridWebViewStorageManager internal constructor(
     /**
      * Purges and deletes the WebView profile for a removed grid [gridKey]. If an active WebView is
      * currently bound to that profile, clears its cookies/storage/cache immediately and defers
-     * `ProfileStore.deleteProfile` until disposal.
+     * `ProfileStore.deleteProfile` until disposal. When [WebViewFeature.MULTI_PROFILE] is
+     * unsupported, clears the shared default storage only if [gridKey] matches the active fallback
+     * grid so removing an inactive grid never wipes the active grid's WebView session.
      */
     fun deleteGridStorage(gridKey: String) {
-        val profileName = profileNameForGridKey(gridKey)
+        val sanitizedKey = GridCacheKey.sanitize(gridKey)
+        val profileName = profileNameForGridKey(sanitizedKey)
         mainThreadExecutor(
             Runnable {
                 if (!backend.isMultiProfileSupported()) {
-                    clearDefaultStorageOnMainThread()
+                    val isActiveFallbackGrid = synchronized(lock) {
+                        lastFallbackGridKey == sanitizedKey
+                    }
+                    if (isActiveFallbackGrid) {
+                        clearDefaultStorageOnMainThread()
+                        storageSnapshot = WebViewStorageSnapshot()
+                    }
                     return@Runnable
                 }
                 purgeAndDeleteOrDeferProfileOnMainThread(profileName)
+                updateSnapshotAfterGridClear(sanitizedKey, removeEntry = snapshotActiveViews(profileName).isEmpty())
             },
         )
     }
@@ -475,8 +581,10 @@ class GridWebViewStorageManager internal constructor(
      */
     fun reclaimInactiveProfiles(bytesToFree: Long): PurgeResult {
         if (bytesToFree <= 0L) return PurgeResult()
-        val beforeBytes = cachedStorageBytesSnapshot
+        val beforeSnapshot = storageSnapshot
+        val beforeBytes = beforeSnapshot.totalBytes
         var removedCount = 0
+        val removedProfiles = mutableListOf<String>()
         val latch = CountDownLatch(1)
         mainThreadExecutor(
             Runnable {
@@ -497,6 +605,7 @@ class GridWebViewStorageManager internal constructor(
                             continue
                         }
                         purgeAndDeleteOrDeferProfileOnMainThread(victim)
+                        removedProfiles += victim
                         removedCount++
                     }
                 } finally {
@@ -510,10 +619,21 @@ class GridWebViewStorageManager internal constructor(
         val afterBytes = if (webViewDataDirProvider() != null) {
             refreshStorageSnapshot()
         } else {
+            val remainingPerGrid = LinkedHashMap(beforeSnapshot.perGridBytes)
+            for (profileName in removedProfiles) {
+                val gridKey = gridKeyFromProfileName(profileName) ?: continue
+                val _ = remainingPerGrid.remove(gridKey)
+            }
             val estimatedReduction = minOf(beforeBytes, removedCount.toLong() * ESTIMATED_BYTES_PER_PROFILE)
-            val updated = (beforeBytes - estimatedReduction).coerceAtLeast(0L)
-            cachedStorageBytesSnapshot = updated
-            updated
+            val updatedTotal = (beforeBytes - estimatedReduction).coerceAtLeast(0L)
+            val perGridSum = remainingPerGrid.values.sum()
+            val updatedShared = (updatedTotal - perGridSum).coerceAtLeast(0L)
+            storageSnapshot = WebViewStorageSnapshot(
+                totalBytes = updatedShared + perGridSum,
+                sharedBytes = updatedShared,
+                perGridBytes = remainingPerGrid.toMap(),
+            )
+            storageSnapshot.totalBytes
         }
         val measuredFreed = (beforeBytes - afterBytes).coerceAtLeast(0L)
         val reportedFreed = if (measuredFreed > 0L) {
@@ -525,7 +645,39 @@ class GridWebViewStorageManager internal constructor(
     }
 
     internal fun setCachedStorageBytesForTest(bytes: Long) {
-        cachedStorageBytesSnapshot = bytes.coerceAtLeast(0L)
+        val coerced = bytes.coerceAtLeast(0L)
+        storageSnapshot = WebViewStorageSnapshot(
+            totalBytes = coerced,
+            sharedBytes = coerced,
+            perGridBytes = emptyMap(),
+        )
+    }
+
+    internal fun setCachedStorageSnapshotForTest(snapshot: WebViewStorageSnapshot) {
+        val coercedShared = snapshot.sharedBytes.coerceAtLeast(0L)
+        val coercedPerGrid = snapshot.perGridBytes.mapKeys { (key, _) -> GridCacheKey.sanitize(key) }
+            .mapValues { (_, bytes) -> bytes.coerceAtLeast(0L) }
+        storageSnapshot = WebViewStorageSnapshot(
+            totalBytes = coercedShared + coercedPerGrid.values.sum(),
+            sharedBytes = coercedShared,
+            perGridBytes = coercedPerGrid,
+        )
+    }
+
+    private fun updateSnapshotAfterGridClear(sanitizedKey: String, removeEntry: Boolean) {
+        val current = storageSnapshot
+        if (sanitizedKey !in current.perGridBytes) return
+        val updatedPerGrid = LinkedHashMap(current.perGridBytes)
+        if (removeEntry) {
+            val _ = updatedPerGrid.remove(sanitizedKey)
+        } else {
+            updatedPerGrid[sanitizedKey] = 0L
+        }
+        storageSnapshot = WebViewStorageSnapshot(
+            totalBytes = current.sharedBytes + updatedPerGrid.values.sum(),
+            sharedBytes = current.sharedBytes,
+            perGridBytes = updatedPerGrid.toMap(),
+        )
     }
 
     internal fun activeWebViewCount(gridKey: String): Int {
@@ -639,8 +791,84 @@ class GridWebViewStorageManager internal constructor(
         const val PROFILE_PREFIX: String = "grid_"
         private const val FALLBACK_TRACKING_KEY: String = "__default__"
         private const val WEBVIEW_DATA_DIR_NAME: String = "app_webview"
+        private const val PREF_STORE_FILE_NAME: String = "pref_store"
+        private const val MAX_PREF_STORE_BYTES: Long = 1024L * 1024L
         private const val RECLAIM_MAIN_THREAD_TIMEOUT_MS: Long = 2_000L
         private const val ESTIMATED_BYTES_PER_PROFILE: Long = 16L * 1024L * 1024L
+
+        internal fun computeStorageBreakdown(
+            root: File,
+            multiProfileSupported: Boolean,
+        ): WebViewStorageSnapshot = runCatching {
+            if (!root.exists()) return@runCatching WebViewStorageSnapshot()
+            if (root.isFile) {
+                val len = root.length().coerceAtLeast(0L)
+                return@runCatching WebViewStorageSnapshot(totalBytes = len, sharedBytes = len)
+            }
+            if (!multiProfileSupported) {
+                val total = computeDirectoryBytes(root)
+                return@runCatching WebViewStorageSnapshot(totalBytes = total, sharedBytes = total)
+            }
+            val prefStorePathToGridKey = parsePrefStoreProfilePaths(File(root, PREF_STORE_FILE_NAME))
+            var sharedBytes = 0L
+            val perGridBytes = LinkedHashMap<String, Long>()
+            val stack = ArrayDeque<Pair<File, String?>>()
+            stack.addLast(root to null)
+            while (stack.isNotEmpty()) {
+                val (current, inheritedGridKey) = stack.removeLast()
+                val children = runCatching { current.listFiles() }.getOrNull() ?: continue
+                for (child in children) {
+                    val isDir = runCatching { child.isDirectory }.getOrDefault(false)
+                    if (isDir) {
+                        val attributedKey = inheritedGridKey
+                            ?: gridKeyFromProfileName(child.name)
+                            ?: if (current == root) prefStorePathToGridKey[child.name] else null
+                        if (attributedKey != null) {
+                            val _ = perGridBytes.putIfAbsent(attributedKey, 0L)
+                        }
+                        stack.addLast(child to attributedKey)
+                    } else {
+                        val len = runCatching { child.length() }.getOrDefault(0L).coerceAtLeast(0L)
+                        if (inheritedGridKey != null) {
+                            perGridBytes[inheritedGridKey] = (perGridBytes[inheritedGridKey] ?: 0L) + len
+                        } else {
+                            sharedBytes += len
+                        }
+                    }
+                }
+            }
+            val total = sharedBytes + perGridBytes.values.sum()
+            WebViewStorageSnapshot(
+                totalBytes = total,
+                sharedBytes = sharedBytes,
+                perGridBytes = perGridBytes.toMap(),
+            )
+        }.getOrDefault(WebViewStorageSnapshot())
+
+        /**
+         * Best-effort parser for Chromium Android WebView's `pref_store` profile registry
+         * (`{"profile":{"list":[{"name":"grid_agni","path":"Profile 1"},...]}}`). Returns an
+         * empty map on any OEM layout, missing file, or malformed JSON.
+         */
+        private fun parsePrefStoreProfilePaths(prefStoreFile: File): Map<String, String> = runCatching {
+            if (!prefStoreFile.isFile) return@runCatching emptyMap()
+            val len = prefStoreFile.length()
+            if (len <= 0L || len > MAX_PREF_STORE_BYTES) return@runCatching emptyMap()
+            val json = JSONObject(prefStoreFile.readText())
+            val profileObj = json.optJSONObject("profile") ?: return@runCatching emptyMap()
+            val list = profileObj.optJSONArray("list") ?: return@runCatching emptyMap()
+            val mapping = LinkedHashMap<String, String>()
+            for (i in 0 until list.length()) {
+                val entry = list.optJSONObject(i) ?: continue
+                val name = entry.optString("name", "")
+                val path = entry.optString("path", "")
+                val gridKey = gridKeyFromProfileName(name) ?: continue
+                if (path.isNotBlank() && '/' !in path && '\\' !in path && path != "." && path != "..") {
+                    mapping[path] = gridKey
+                }
+            }
+            mapping
+        }.getOrDefault(emptyMap())
 
         internal fun computeDirectoryBytes(root: File): Long {
             if (!root.exists()) return 0L
@@ -650,12 +878,12 @@ class GridWebViewStorageManager internal constructor(
             stack.addLast(root)
             while (stack.isNotEmpty()) {
                 val current = stack.removeLast()
-                val children = current.listFiles() ?: continue
+                val children = runCatching { current.listFiles() }.getOrNull() ?: continue
                 for (child in children) {
-                    if (child.isDirectory) {
+                    if (runCatching { child.isDirectory }.getOrDefault(false)) {
                         stack.addLast(child)
                     } else {
-                        total += child.length().coerceAtLeast(0L)
+                        total += runCatching { child.length() }.getOrDefault(0L).coerceAtLeast(0L)
                     }
                 }
             }
@@ -670,6 +898,12 @@ class GridWebViewStorageManager internal constructor(
 
         /** Returns true if [profileName] is a Linkpoint per-grid WebView profile. */
         fun isGridProfileName(profileName: String): Boolean = profileName.startsWith(PROFILE_PREFIX) && profileName.length > PROFILE_PREFIX.length
+
+        /** Extracts and sanitizes the [GridCacheKey] from a `grid_<key>` profile name, or null if not a grid profile. */
+        fun gridKeyFromProfileName(profileName: String): String? {
+            if (!isGridProfileName(profileName)) return null
+            return GridCacheKey.sanitize(profileName.removePrefix(PROFILE_PREFIX))
+        }
 
         private fun runOnAndroidMainThread(block: Runnable) {
             val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull()

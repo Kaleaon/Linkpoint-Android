@@ -39,12 +39,6 @@ android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
     ndkVersion = "28.2.13676358"
-    testBuildType =
-        providers
-            .gradleProperty("linkpoint.testBuildType")
-            .orNull
-            ?.takeIf { it.isNotBlank() }
-            ?: "debug"
 
     fun readDotEnvValue(
         dotEnvText: String?,
@@ -173,23 +167,6 @@ android {
                 )
             buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(debugBugReportKey))
             isPseudoLocalesEnabled = true
-            signingConfig = signingConfigs.getByName("debug")
-        }
-        create("minifiedDebug") {
-            initWith(getByName("debug"))
-            // Keep BUG_REPORT_KEY blank so emulator smoke runs never upload synthetic crash reports.
-            buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(""))
-            // Run R8 in full shrinking/obfuscation mode while signing with the debug keystore and
-            // retaining x86_64 native libraries for pixel6Api34Atd Gradle Managed Device smoke tests.
-            isDebuggable = false
-            isMinifyEnabled = true
-            isShrinkResources = true
-            matchingFallbacks += listOf("debug", "release")
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-            )
-            testProguardFile("proguard-test-rules.pro")
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
@@ -332,9 +309,11 @@ abstract class StampReleaseManifestTask : DefaultTask() {
         manifest =
             manifest.replace(
                 Regex("""android:versionName="[^"]*""""),
-                """android:versionName="$name"""",
+                Regex.escapeReplacement("""android:versionName="$name""""),
             )
-        updatedManifest.get().asFile.writeText(manifest, Charsets.UTF_8)
+        val outFile = updatedManifest.get().asFile
+        outFile.parentFile?.mkdirs()
+        outFile.writeText(manifest, Charsets.UTF_8)
     }
 }
 
@@ -411,8 +390,6 @@ dependencies {
     testImplementation(libs.org.json)
     debugImplementation(platform(libs.compose.bom))
     debugImplementation(libs.compose.ui.test.manifest)
-    "minifiedDebugImplementation"(platform(libs.compose.bom))
-    "minifiedDebugImplementation"(libs.compose.ui.test.manifest)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.kotlinx.coroutines.test)
@@ -422,8 +399,8 @@ dependencies {
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.compose.ui.test.junit4)
     // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
-    // to androidTest so MinifiedStartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
-    androidTestImplementation("androidx.work:work-runtime:2.7.1") {
+    // to androidTest so StartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
+    androidTestImplementation(libs.androidx.work.runtime) {
         isTransitive = false
     }
 }
@@ -783,6 +760,7 @@ abstract class GenerateDesignTokensTask : org.gradle.api.DefaultTask() {
     }
 }
 
+@org.gradle.api.tasks.CacheableTask
 abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
     @get:org.gradle.api.tasks.InputFile
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
@@ -795,6 +773,9 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
     @get:org.gradle.api.tasks.InputFile
     @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
     abstract val palettesFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.OutputFile
+    abstract val reportFile: org.gradle.api.file.RegularFileProperty
 
     @org.gradle.api.tasks.TaskAction
     fun verify() {
@@ -820,6 +801,9 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
                     "\nRun `./gradlew :app:generateDesignTokens` and commit the updated files.",
             )
         }
+        val outFile = reportFile.get().asFile
+        outFile.parentFile?.mkdirs()
+        outFile.writeText("OK\n", Charsets.UTF_8)
     }
 }
 
@@ -935,6 +919,7 @@ val verifyDesignTokensParity =
         snapshotFile.set(canonicalTokensSnapshot)
         layoutPacksFile.set(generatedLayoutPacksKt)
         palettesFile.set(generatedPalettesKt)
+        reportFile.set(layout.buildDirectory.file("reports/design-tokens-parity.txt"))
         mustRunAfter(generateDesignTokens)
     }
 

@@ -156,12 +156,12 @@ class TerrainMaterialTest {
             src.contains("void postLighting("),
         )
         assertTrue(
-            "terrain.mat must write postAdd with alpha 0.0 above water",
-            src.contains("material.postLightingColor = vec4(postAdd, 0.0);"),
+            "terrain.mat must write exposed postAdd with alpha 0.0 above water",
+            src.contains("material.postLightingColor = vec4(postAdd * exposure, 0.0);"),
         )
         assertTrue(
-            "terrain.mat must blend underwater fog inline via postLightingColor",
-            src.contains("postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L,") &&
+            "terrain.mat must blend exposed underwater fog inline via postLightingColor",
+            src.contains("(postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure,") &&
                 src.contains("clamp(1.0 - D, 0.0, 1.0)"),
         )
     }
