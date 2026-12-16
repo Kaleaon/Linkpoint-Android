@@ -192,6 +192,54 @@ class FilamentSharedCoreTest {
         val pbr = ResolvedPbr.resolve(null, null)
         val xform = TextureTransform()
         val shiftedXform = TextureTransform(offsetU = 0.25f)
+        val unlitDefaultPbr = UnlitMaterialKey.of(faceA, textureNative = 42L, blend = false, pbr = pbr, khrBase = xform)
+        val unlitTintedR = UnlitMaterialKey.of(
+            faceA,
+            textureNative = 42L,
+            blend = false,
+            pbr = pbr.copy(baseColor = floatArrayOf(0.5f, 1f, 1f, 1f)),
+        )
+        val unlitTintedG = UnlitMaterialKey.of(
+            faceA,
+            textureNative = 42L,
+            blend = false,
+            pbr = pbr.copy(baseColor = floatArrayOf(1f, 0.5f, 1f, 1f)),
+        )
+        val unlitTintedB = UnlitMaterialKey.of(
+            faceA,
+            textureNative = 42L,
+            blend = false,
+            pbr = pbr.copy(baseColor = floatArrayOf(1f, 1f, 0.5f, 1f)),
+        )
+        val unlitTintedA = UnlitMaterialKey.of(
+            faceA,
+            textureNative = 42L,
+            blend = true,
+            pbr = pbr.copy(baseColor = floatArrayOf(1f, 1f, 1f, 0.4f)),
+        )
+        val unlitKhrShifted = UnlitMaterialKey.of(
+            faceA,
+            textureNative = 42L,
+            blend = false,
+            pbr = pbr,
+            khrBase = shiftedXform,
+        )
+        val unlitKhrRotated = UnlitMaterialKey.of(
+            faceA,
+            textureNative = 42L,
+            blend = false,
+            pbr = pbr,
+            khrBase = TextureTransform(rotation = 0.75f),
+        )
+        assertEquals(unlitA, unlitDefaultPbr)
+        assertEquals(unlitA.hashCode(), unlitDefaultPbr.hashCode())
+        assertNotEquals(unlitA, unlitTintedR)
+        assertNotEquals(unlitA, unlitTintedG)
+        assertNotEquals(unlitA, unlitTintedB)
+        assertNotEquals(unlitBlend, unlitTintedA)
+        assertNotEquals(unlitA, unlitKhrShifted)
+        assertNotEquals(unlitA, unlitKhrRotated)
+        assertNotEquals(unlitKhrShifted, unlitKhrRotated)
         val opaqueA = LitMaterialKey.ofOpaque(faceA, 10L, pbr, xform, 0L, xform, 0L, xform, 0L, xform)
         val opaqueB = LitMaterialKey.ofOpaque(faceB, 10L, pbr, xform, 0L, xform, 0L, xform, 0L, xform)
         val opaqueShifted = LitMaterialKey.ofOpaque(faceA, 10L, pbr, shiftedXform, 0L, xform, 0L, xform, 0L, xform)

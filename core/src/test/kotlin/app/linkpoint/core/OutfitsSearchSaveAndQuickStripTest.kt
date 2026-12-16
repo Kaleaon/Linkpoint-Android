@@ -274,6 +274,61 @@ class OutfitsSearchSaveAndQuickStripTest {
     }
 
     @Test
+    fun computeOutfitLinkDiffNeverEmitsDescriptionUpdatesForNonLinkItems() {
+        val realWearable = testItem(
+            parentId = activeOutfitId,
+            name = "No-Mod Tattoo",
+            assetType = 5,
+            description = "Creator metadata",
+            assetId = UUID.randomUUID(),
+        )
+        val selfLinkId = UUID.randomUUID()
+        val selfLink = InventoryItem(
+            id = selfLinkId,
+            parentId = activeOutfitId,
+            name = "Self Link",
+            assetType = 24,
+            invType = 18,
+            description = "Keep me",
+            assetId = selfLinkId,
+        )
+        val nullTargetLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = activeOutfitId,
+            name = "Null Target Link",
+            assetType = 24,
+            invType = 18,
+            description = "Keep me too",
+            assetId = null,
+        )
+        val realLinkTarget = UUID.randomUUID()
+        val realLink = testItem(
+            parentId = activeOutfitId,
+            name = "Linked Tattoo",
+            assetType = 24,
+            description = "@1400",
+            assetId = realLinkTarget,
+        )
+
+        val diff = computeOutfitLinkDiff(
+            existingItems = listOf(realWearable, selfLink, nullTargetLink, realLink),
+            desiredTargetIds = listOf(realWearable.id, selfLink.id, nullTargetLink.id, realLinkTarget),
+            desiredDescriptions = mapOf(
+                realWearable.id to "@1400",
+                selfLink.id to "@1401",
+                nullTargetLink.id to "@1402",
+                realLinkTarget to "@1403",
+            ),
+        )
+
+        assertTrue(diff.staleLinkIds.isEmpty())
+        assertTrue(diff.missingTargetIds.isEmpty())
+        assertEquals(1, diff.descriptionUpdates.size)
+        assertEquals(realLink.id, diff.descriptionUpdates.single().existingItem.id)
+        assertEquals("@1403", diff.descriptionUpdates.single().newDescription)
+    }
+
+    @Test
     fun chunkObjectDetachIdsSplitsIntoMax255Chunks() {
         assertEquals(emptyList<List<Long>>(), ViewerSession.chunkObjectDetachIds(emptyList()))
         assertEquals(listOf(listOf(1L)), ViewerSession.chunkObjectDetachIds(listOf(1L)))

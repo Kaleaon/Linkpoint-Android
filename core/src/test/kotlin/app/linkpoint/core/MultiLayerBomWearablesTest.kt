@@ -22,6 +22,7 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarTextureSlots
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +38,7 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class MultiLayerBomWearablesTest {
 
@@ -1389,6 +1391,153 @@ class MultiLayerBomWearablesTest {
                 assertEquals("@1401", cofDescByTarget[tat2.id.toString()])
                 assertEquals("@1402", cofDescByTarget[tat3.id.toString()])
             } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun pendingLayerOrderMutationFinishingAfterLogoutResetDoesNotUnderflow(): Unit = runBlocking {
+        LayerFakeSim().use { sim ->
+            val rootId = UUID.randomUUID()
+            val cofId = UUID.randomUUID()
+            val myOutfitsId = UUID.randomUUID()
+            val tat1 = wearableItem(rootId, "Tat 1", WearableType.TATTOO)
+            val tat2 = wearableItem(rootId, "Tat 2", WearableType.TATTOO)
+            val tat3 = wearableItem(rootId, "Tat 3", WearableType.TATTOO)
+            val cofLink1 = InventoryItem(UUID.randomUUID(), cofId, tat1.name, ViewerSession.AT_LINK, 18, "@1400", tat1.id, flags = tat1.flags)
+            val cofLink2 = InventoryItem(UUID.randomUUID(), cofId, tat2.name, ViewerSession.AT_LINK, 18, "@1401", tat2.id, flags = tat2.flags)
+            val cofLink3 = InventoryItem(UUID.randomUUID(), cofId, tat3.name, ViewerSession.AT_LINK, 18, "@1402", tat3.id, flags = tat3.flags)
+            val firstPatchStarted = CompletableDeferred<Unit>()
+            val releaseFirstPatch = CompletableDeferred<Unit>()
+            val secondPatchStarted = CompletableDeferred<Unit>()
+            val releaseSecondPatch = CompletableDeferred<Unit>()
+            val patchCount = AtomicInteger(0)
+
+            val staleCofPayload = Llsd.toXml(
+                mapOf(
+                    "folders" to listOf(
+                        mapOf(
+                            "folder_id" to cofId,
+                            "version" to 5,
+                            "descendents" to 3,
+                            "categories" to emptyList<Any>(),
+                            "items" to listOf(
+                                mapOf("item_id" to cofLink1.id, "parent_id" to cofId, "name" to tat1.name, "type" to ViewerSession.AT_LINK, "inv_type" to 18, "asset_id" to tat1.id, "flags" to tat1.flags, "desc" to "@1400"),
+                                mapOf("item_id" to cofLink2.id, "parent_id" to cofId, "name" to tat2.name, "type" to ViewerSession.AT_LINK, "inv_type" to 18, "asset_id" to tat2.id, "flags" to tat2.flags, "desc" to "@1401"),
+                                mapOf("item_id" to cofLink3.id, "parent_id" to cofId, "name" to tat3.name, "type" to ViewerSession.AT_LINK, "inv_type" to 18, "asset_id" to tat3.id, "flags" to tat3.flags, "desc" to "@1402"),
+                            ),
+                        ),
+                    ),
+                ),
+            ).toByteArray(Charsets.UTF_8)
+
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    method == "POST" && url == "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    method == "POST" && url == "http://sim.test/fetch" -> HttpResponse(200, staleCofPayload)
+
+                    method == "PATCH" && url.startsWith("http://sim.test/ais/item/") -> {
+                        val n = patchCount.incrementAndGet()
+                        if (n == 1) {
+                            val _ = firstPatchStarted.complete(Unit)
+                            try {
+                                releaseFirstPatch.await()
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            }
+                        } else if (n == 2) {
+                            val _ = secondPatchStarted.complete(Unit)
+                            releaseSecondPatch.await()
+                        }
+                        val itemId = url.substringAfterLast('/')
+                        HttpResponse(200, Llsd.toXml(mapOf("item_id" to itemId)).toByteArray(Charsets.UTF_8))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                // Session 1: start a layer reorder whose PATCH hangs across logout/resetSharedSessionState.
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "http://sim.test/seed"))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                setInventoryItems(session, mapOf(rootId to listOf(tat1, tat2, tat3), cofId to listOf(cofLink1, cofLink2, cofLink3)))
+                syncInitialWearables(
+                    sim,
+                    session,
+                    wearables = listOf(
+                        WornWearable(WearableType.TATTOO, tat1.id, tat1.assetId!!, tat1.name),
+                        WornWearable(WearableType.TATTOO, tat2.id, tat2.assetId!!, tat2.name),
+                        WornWearable(WearableType.TATTOO, tat3.id, tat3.assetId!!, tat3.name),
+                    ),
+                )
+                assertTrue(session.moveWearableLayerResult(tat3.id, -2).isSuccess)
+                firstPatchStarted.await()
+                session.logout()
+                val _ = releaseFirstPatch.complete(Unit)
+
+                // Session 2: reconnect and verify an in-flight reorder still blocks stale COF reconciliation
+                // (would fail if the previous session's finally block had underflowed an AtomicInteger to -1).
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId).copy(seedCapability = "http://sim.test/seed"))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap (reconnect)") { it["InventoryAPIv3"] != null }
+                setInventoryItems(session, mapOf(rootId to listOf(tat1, tat2, tat3), cofId to listOf(cofLink1, cofLink2, cofLink3)))
+                syncInitialWearables(
+                    sim,
+                    session,
+                    wearables = listOf(
+                        WornWearable(WearableType.TATTOO, tat1.id, tat1.assetId, tat1.name),
+                        WornWearable(WearableType.TATTOO, tat2.id, tat2.assetId, tat2.name),
+                        WornWearable(WearableType.TATTOO, tat3.id, tat3.assetId, tat3.name),
+                    ),
+                )
+                assertTrue(session.moveWearableLayerResult(tat3.id, -2).isSuccess)
+                secondPatchStarted.await()
+                session.fetchInventoryFolders(listOf(cofId))
+                assertEquals(
+                    "In-flight reorder after previous logout/reset must still block stale COF reconciliation",
+                    listOf(tat3.id, tat1.id, tat2.id),
+                    session.wornWearables.value[WearableType.TATTOO].orEmpty().map { it.itemId },
+                )
+                val _ = releaseSecondPatch.complete(Unit)
+            } finally {
+                val _ = releaseFirstPatch.complete(Unit)
+                val _ = releaseSecondPatch.complete(Unit)
                 session.logout()
                 scope.cancel()
             }

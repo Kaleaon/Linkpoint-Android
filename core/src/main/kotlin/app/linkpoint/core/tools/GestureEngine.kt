@@ -7,7 +7,11 @@ sealed class GestureStep {
     data class Animation(val name: String, val assetId: UUID, val stop: Boolean = false) : GestureStep()
     data class Sound(val name: String, val assetId: UUID) : GestureStep()
     data class Chat(val text: String) : GestureStep()
-    data class Wait(val waitSeconds: Float, val waitForAnimations: Boolean = false) : GestureStep()
+    data class Wait(
+        val waitSeconds: Float,
+        val waitForAnimations: Boolean = false,
+        val waitForTime: Boolean = waitSeconds > 0f,
+    ) : GestureStep()
 }
 
 /** A decoded Second Life gesture asset. */
@@ -36,6 +40,9 @@ data class ActiveGesture(
  * Decodes the official LLMultiGesture text asset format (version 2).
  */
 object GestureEngine {
+    const val WAIT_FLAG_TIME = 0x01
+    const val WAIT_FLAG_ALL_ANIM = 0x02
+
     private val NULL_UUID = UUID(0L, 0L)
 
     fun parseAsset(rawBytes: ByteArray): GestureAsset? {
@@ -81,7 +88,13 @@ object GestureEngine {
                     if (idx + 1 >= lines.size) break
                     val waitSec = lines[idx++].trim().toFloatOrNull()?.coerceIn(0f, 30f) ?: 0f
                     val flags = lines[idx++].trim().toIntOrNull() ?: 0
-                    steps += GestureStep.Wait(waitSec, waitForAnimations = (flags and 1) != 0)
+                    val waitForAnimations = (flags and WAIT_FLAG_ALL_ANIM) != 0
+                    val waitForTime = (flags and WAIT_FLAG_TIME) != 0 || (flags == 0 && waitSec > 0f)
+                    steps += GestureStep.Wait(
+                        waitSeconds = waitSec,
+                        waitForAnimations = waitForAnimations,
+                        waitForTime = waitForTime,
+                    )
                 }
 
                 else -> break
@@ -108,7 +121,7 @@ object GestureEngine {
                 trimmed[trig.length].isWhitespace()
             ) {
                 val tail = trimmed.substring(trig.length).trim()
-                val replaced = if (g.replaceWith.isNotBlank()) "${g.replaceWith.trim()} $tail" else ""
+                val replaced = if (g.replaceWith.isNotBlank()) "${g.replaceWith.trim()} $tail" else tail
                 return g to replaced
             }
         }
