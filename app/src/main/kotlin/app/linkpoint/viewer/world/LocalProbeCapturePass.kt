@@ -55,10 +55,11 @@ class LocalProbeCapturePass(
     init {
         view.scene = scene
         view.camera = camera
-        // Include world geometry and water, exclude MIRROR_LAYER so probe captures never sample
-        // an unbound or stale planar mirror target.
+        // Include world geometry, water, and non-shadow-casting effects/sky; exclude MIRROR_LAYER
+        // so probe captures never sample an unbound or stale planar mirror target.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
         view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)
+        view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
         view.isPostProcessingEnabled = false
         view.isShadowingEnabled = false
         view.isScreenSpaceRefractionEnabled = false

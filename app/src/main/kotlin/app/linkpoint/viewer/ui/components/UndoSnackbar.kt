@@ -16,7 +16,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -43,9 +42,9 @@ val LocalSnackbarHostState = staticCompositionLocalOf<SnackbarHostState?> { null
 /**
  * Computes the effective Undo snackbar timeout honoring Android's accessibility timeout
  * preferences (WCAG 2.2 SC 2.2.1) by querying Compose
- * [ComposeAccessibilityManager.calculateRecommendedTimeoutMillis] (backed by Android
+ * [ComposeAccessibilityManager.calculateRecommendedTimeoutMillis] (backed by Android API 29+
  * `AccessibilityManager.getRecommendedTimeoutMillis`) with `containsText = true` and
- * `containsControls = true`.
+ * `containsControls = true`, clamping to at least [baseTimeoutMs].
  */
 internal fun resolveUndoSnackbarTimeoutMs(
     baseTimeoutMs: Long = UNDO_SNACKBAR_TIMEOUT_MS,

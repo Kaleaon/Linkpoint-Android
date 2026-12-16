@@ -1056,6 +1056,8 @@ class AndroidSoundBackend private constructor(
         return currentDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
     }
 
+    internal fun currentCacheDir(): File = dir
+
     /**
      * Reclaim oldest inactive staged `.ogg` files in the active staging directory until at least
      * [bytesToFree] bytes have been freed (or no inactive staged files remain).

@@ -304,6 +304,8 @@ class SoundController(
     /** Total bytes currently occupied by staged `.ogg` files on disk. */
     fun stagedBytesUsed(): Long = backend.stagedBytesUsed()
 
+    internal fun currentCacheDirectory(): File = backend.currentCacheDir()
+
     /** Reclaim oldest inactive staged `.ogg` files until at least [bytesToFree] bytes are freed. */
     fun reclaimStagedBytes(bytesToFree: Long): PurgeResult = backend.reclaimStagedBytes(bytesToFree)
 
