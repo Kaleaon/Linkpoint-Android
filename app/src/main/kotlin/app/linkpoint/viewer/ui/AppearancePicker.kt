@@ -1,5 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -21,8 +27,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,6 +43,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,6 +75,10 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.LinkpointCrystal
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 private val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.TERMINAL_NEON,
@@ -73,10 +87,19 @@ private val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.DAYLIGHT,
 )
 
+private enum class ThemeStudioTab(
+    val label: String,
+    val icon: ImageVector,
+    val tag: String,
+) {
+    CUSTOMIZE("Customize", Icons.Filled.Tune, "appearance_tab_customize"),
+    PALETTES("Palettes", Icons.Filled.Palette, "appearance_tab_palettes"),
+    LAYOUTS("Layouts", Icons.Filled.GridView, "appearance_tab_layouts"),
+}
+
 /**
- * Reusable Layout Pack + Colour Pack switcher rendered inside a [ModalBottomSheet],
- * accessible from both the Login screen and the main viewer header so users can
- * test any layout pack × colour pack live in place.
+ * Reusable three-tab Theme Studio (`Customize`, `Palettes`, `Layouts`) rendered inside a
+ * [ModalBottomSheet], accessible from both the Login screen and Settings / viewer header.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,6 +108,7 @@ fun AppearanceBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val paletteKey by host.palette.collectAsState()
+    val savedCustomTheme by host.customTheme.collectAsState()
     val activeLayout by host.activeLayoutPack.collectAsState()
     val layoutKey = activeLayout.key
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
@@ -92,21 +116,106 @@ fun AppearanceBottomSheet(
     val uiEffects by host.uiEffectsState.collectAsState()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
+    var activeTab by rememberSaveable { mutableStateOf(ThemeStudioTab.CUSTOMIZE) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val activePalette = Palettes.byKey(paletteKey)
+    val fallbackColors = remember(activePalette.key) {
+        CustomThemeCodec.fallbackColorsForPalette(activePalette)
+    }
+    var draftTheme by remember(activePalette.key) {
+        mutableStateOf(
+            savedCustomTheme ?: CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name),
+        )
+    }
+    LaunchedEffect(savedCustomTheme, activePalette.key) {
+        val external = savedCustomTheme
+        if (external != null && external != draftTheme) {
+            draftTheme = external
+        } else if (external == null && draftTheme.active) {
+            draftTheme = CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name)
+        }
+    }
+
+    var editingToken by remember { mutableStateOf<EditableThemeToken?>(null) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var pendingExportJson by remember { mutableStateOf<String?>(null) }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val performUiAudio = rememberUiAudioPerformer()
+    val performHaptic = rememberHapticPerformer()
+
+    val contrastWarnings = remember(draftTheme.colors, fallbackColors) {
+        CustomThemeCodec.auditCustomThemeContrast(draftTheme.colors, fallbackColors)
+    }
+
+    val exportDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri: Uri? ->
+        val json = pendingExportJson
+        pendingExportJson = null
+        if (uri != null && json != null) {
+            scope.launch {
+                val writeOutcome = withContext(Dispatchers.IO) {
+                    writeThemeTextToUri(context, uri, json)
+                }
+                writeOutcome.fold(
+                    onSuccess = {
+                        errorMessage = null
+                        statusMessage = "Exported theme JSON"
+                    },
+                    onFailure = { err ->
+                        statusMessage = null
+                        errorMessage = "Export failed: ${err.message ?: err::class.simpleName.orEmpty()}"
+                    },
+                )
+            }
+        }
+    }
+
+    val importDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val readOutcome = withContext(Dispatchers.IO) {
+                    readThemeTextFromUri(context, uri, maxBytes = CustomThemeCodec.MAX_THEME_FILE_SIZE)
+                }
+                readOutcome.fold(
+                    onSuccess = { raw ->
+                        val validation = host.importCustomThemeJson(raw)
+                        if (validation.valid && validation.theme != null) {
+                            draftTheme = validation.theme
+                            errorMessage = null
+                            statusMessage = "Imported \"${validation.theme.name}\""
+                        } else {
+                            statusMessage = null
+                            errorMessage = validation.errors.joinToString("; ")
+                        }
+                    },
+                    onFailure = { err ->
+                        statusMessage = null
+                        errorMessage = "File import error: ${err.message ?: "Unable to read file."}"
+                    },
+                )
+            }
+        }
+    }
+
+    val subtitlePaletteName = savedCustomTheme?.name ?: activePalette.name
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        paneTitleText = SettingsThemeStyle.formatTitle("Theme, Layout & Preset Groups", activeLayout),
+        paneTitleText = SettingsThemeStyle.formatTitle("Theme Studio", activeLayout),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 640.dp)
                 .navigationBarsPadding()
-                .fillMaxHeight(0.84f),
+                .fillMaxHeight(0.88f),
         ) {
             Row(
                 modifier = Modifier
@@ -124,11 +233,11 @@ fun AppearanceBottomSheet(
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = SettingsThemeStyle.formatTitle("Theme, Layout & Preset Groups", activeLayout),
+                        text = SettingsThemeStyle.formatTitle("Theme Studio", activeLayout),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        text = "${activeLayout.name} · ${activePalette.name} · ${activePalette.family().label}",
+                        text = "${activeLayout.name} · $subtitlePaletteName",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -147,30 +256,302 @@ fun AppearanceBottomSheet(
                     Icon(Icons.Filled.Close, contentDescription = "Close appearance sheet")
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                appearanceSettingsItems(
-                    currentLayoutKey = layoutKey,
-                    currentPaletteKey = paletteKey,
-                    crtEffectsEnabled = crtEffectsEnabled,
-                    glassEffectsEnabled = glassEffectsEnabled,
-                    crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
-                    glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
-                    largeTypeEnabled = largeTypeEnabled,
-                    selectedFamily = family,
-                    onSelectFamily = { family = it },
-                    onSelectLayout = host::setLayout,
-                    onSelectPalette = host::setPalette,
-                    onToggleCrtEffects = host::setCrtEffectsEnabled,
-                    onToggleGlassEffects = host::setGlassEffectsEnabled,
-                    onToggleLargeType = host::setLargeTypeEnabled,
-                )
+                for (tab in ThemeStudioTab.entries) {
+                    val selected = activeTab == tab
+                    val tabColor = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .selectable(
+                                selected = selected,
+                                role = Role.Tab,
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    activeTab = tab
+                                },
+                            )
+                            .testTag(tab.tag),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = null,
+                                tint = tabColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = tabColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                ),
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            when (activeTab) {
+                ThemeStudioTab.CUSTOMIZE -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        item(key = "custom_theme_studio_body") {
+                            CustomThemeStudioTabContent(
+                                draftTheme = draftTheme,
+                                fallbackColors = fallbackColors,
+                                contrastWarnings = contrastWarnings,
+                                errorMessage = errorMessage,
+                                statusMessage = statusMessage,
+                                onDismissError = { errorMessage = null },
+                                onRenameTheme = { nextName ->
+                                    val updated = draftTheme.copy(
+                                        active = true,
+                                        name = nextName.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH),
+                                    )
+                                    draftTheme = updated
+                                    statusMessage = null
+                                    host.setCustomThemePreview(updated)
+                                },
+                                onSelectToken = { token ->
+                                    editingToken = token
+                                },
+                            )
+                        }
+                    }
+                    CustomThemeStudioFooter(
+                        onSave = {
+                            val toSave = draftTheme.copy(
+                                version = CustomThemeCodec.SCHEMA_VERSION,
+                                active = true,
+                                name = CustomThemeCodec.normalizeThemeName(draftTheme.name),
+                            )
+                            draftTheme = toSave
+                            host.saveCustomTheme(toSave)
+                            errorMessage = null
+                            statusMessage = "Saved to device"
+                        },
+                        onShareLink = {
+                            val link = CustomThemeCodec.encodeShareLink(
+                                draftTheme.copy(
+                                    version = CustomThemeCodec.SCHEMA_VERSION,
+                                    active = true,
+                                ),
+                            )
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("Linkpoint Theme", link))
+                            errorMessage = null
+                            statusMessage = "Share link copied"
+                        },
+                        onExportJson = {
+                            val toExport = draftTheme.copy(
+                                version = CustomThemeCodec.SCHEMA_VERSION,
+                                active = true,
+                            )
+                            pendingExportJson = CustomThemeCodec.toJsonString(toExport, pretty = true)
+                            exportDocLauncher.launch(CustomThemeCodec.exportFileName(toExport))
+                        },
+                        onImportJson = {
+                            errorMessage = null
+                            importDocLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                        onReset = {
+                            host.resetCustomTheme()
+                            draftTheme = CustomThemeCodec.themeFromPalette(activePalette, name = activePalette.name)
+                            errorMessage = null
+                            statusMessage = "Reset to ${activePalette.name}"
+                        },
+                    )
+                }
+
+                ThemeStudioTab.PALETTES -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        item(key = "palettes_live_preview") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                LiveDesignPreviewCard(
+                                    activeLayout = activeLayout,
+                                    activePalette = activePalette,
+                                    crtEffectsEnabled = crtEffectsEnabled && !uiEffects.crtPausedByPowerPolicy,
+                                    glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
+                                    crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                    glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                                    largeTypeEnabled = largeTypeEnabled,
+                                )
+                                FeaturedDesignCombosStrip(
+                                    currentLayoutKey = layoutKey,
+                                    currentPaletteKey = paletteKey,
+                                    onSelectCombo = { combo ->
+                                        host.setLayout(combo.layoutKey)
+                                        host.setPalette(combo.paletteKey)
+                                    },
+                                )
+                            }
+                        }
+                        item(key = "section_colour_packs") {
+                            AppearanceColourPackSection(
+                                currentPaletteKey = paletteKey,
+                                selectedFamily = family,
+                                onSelectFamily = { family = it },
+                                onSelectPalette = host::setPalette,
+                            )
+                        }
+                    }
+                }
+
+                ThemeStudioTab.LAYOUTS -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        item(key = "layouts_live_preview") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                LiveDesignPreviewCard(
+                                    activeLayout = activeLayout,
+                                    activePalette = activePalette,
+                                    crtEffectsEnabled = crtEffectsEnabled && !uiEffects.crtPausedByPowerPolicy,
+                                    glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
+                                    crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                    glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                                    largeTypeEnabled = largeTypeEnabled,
+                                )
+                                Surface(
+                                    shape = MaterialTheme.shapes.small,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.settings_large_type_title),
+                                        summary = stringResource(
+                                            if (largeTypeEnabled) {
+                                                R.string.settings_large_type_summary_on
+                                            } else {
+                                                R.string.settings_large_type_summary_off
+                                            },
+                                        ),
+                                        checked = largeTypeEnabled,
+                                        onCheckedChange = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            host.setLargeTypeEnabled(it)
+                                        },
+                                        modifier = Modifier
+                                            .padding(horizontal = 8.dp)
+                                            .testTag("appearance_large_type_switch"),
+                                    )
+                                }
+                            }
+                        }
+                        item(key = "section_layout_packs") {
+                            AppearanceLayoutPackSection(
+                                currentLayoutKey = layoutKey,
+                                crtEffectsEnabled = crtEffectsEnabled,
+                                glassEffectsEnabled = glassEffectsEnabled,
+                                crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                                onSelectLayout = host::setLayout,
+                                onToggleCrtEffects = host::setCrtEffectsEnabled,
+                                onToggleGlassEffects = host::setGlassEffectsEnabled,
+                            )
+                        }
+                    }
+                }
             }
         }
+    }
+
+    val tokenBeingEdited = editingToken
+    if (tokenBeingEdited != null) {
+        val currentHex = draftTheme.colors[tokenBeingEdited.key]
+            ?: fallbackColors[tokenBeingEdited.key]
+            ?: draftTheme.colors["ink"]
+            ?: "#FFFFFF"
+        TokenColorPickerDialog(
+            token = tokenBeingEdited,
+            initialHex = currentHex,
+            onColorChange = { nextHex ->
+                val updatedColors = LinkedHashMap(draftTheme.colors).apply {
+                    put(tokenBeingEdited.key, CustomThemeCodec.normalizeHexColor(nextHex))
+                }
+                val updated = draftTheme.copy(
+                    version = CustomThemeCodec.SCHEMA_VERSION,
+                    active = true,
+                    colors = updatedColors,
+                )
+                draftTheme = updated
+                statusMessage = null
+                host.setCustomThemePreview(updated)
+            },
+            onDismiss = { editingToken = null },
+        )
+    }
+}
+
+private fun writeThemeTextToUri(context: Context, uri: Uri, text: String): Result<Unit> = runCatching {
+    val out = context.contentResolver.openOutputStream(uri)
+        ?: error("Unable to open destination file.")
+    out.use { stream ->
+        stream.write(text.toByteArray(Charsets.UTF_8))
+        stream.flush()
+    }
+}
+
+private fun readThemeTextFromUri(context: Context, uri: Uri, maxBytes: Int): Result<String> = runCatching {
+    val input = context.contentResolver.openInputStream(uri)
+        ?: error("Unable to open selected file.")
+    input.use { stream ->
+        val buffer = ByteArray(8192)
+        val out = ByteArrayOutputStream()
+        val limit = maxBytes + 1
+        while (true) {
+            val read = stream.read(buffer)
+            if (read <= 0) break
+            val remaining = limit - out.size()
+            if (remaining <= 0) break
+            out.write(buffer, 0, minOf(read, remaining))
+        }
+        out.toByteArray().toString(Charsets.UTF_8)
     }
 }
 

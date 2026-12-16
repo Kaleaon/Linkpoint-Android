@@ -103,6 +103,14 @@
     <string name="filament_api_section_title">Filament Graphics API</string>
     <string name="filament_api_vulkan_name" translatable="false">Vulkan</string>
     <string name="filament_api_vulkan_subtitle">Explicit Vulkan backend with automatic OpenGL ES fallback if initialization fails</string>
+    <string name="outfits_open_docked_switcher">3D Switcher</string>
+    <string name="outfits_open_docked_switcher_cd">Open docked outfit lookbook over 3D viewport</string>
+    <string name="outfits_save_thumbnail_preview_cd">Outfit thumbnail preview</string>
+    <string name="outfits_save_thumbnail_toggle">Save viewport thumbnail</string>
+    <string name="outfits_save_thumbnail_unavailable">No viewport snapshot available</string>
+    <string name="outfits_view_mode_grid">Grid</string>
+    <string name="outfits_view_mode_list">List</string>
+    <string name="outfits_view_mode_toggle_cd">Toggle outfit grid or list view</string>
     <string name="render_engine_filament_name" translatable="false">Filament (PBR)</string>
     <string name="render_engine_filament_subtitle">Physically based PBR materials, sky IBL, cascaded sun shadows, and bloom</string>
     <string name="render_engine_gles_name" translatable="false">OpenGL ES (Lumiya)</string>
