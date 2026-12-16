@@ -625,6 +625,7 @@ class ViewerSession(
     private val folderParentIndex = HashMap<UUID, UUID>()
     private val folderAccessOrder = LinkedHashSet<UUID>()
     private val activeInventoryPath = LinkedHashSet<UUID>()
+    private val activeSubtreePrefetchPinCounts = HashMap<UUID, Int>()
     private var lastOpenedFolderId: UUID? = null
     private var folderIndexDirty = true
 
@@ -771,6 +772,59 @@ class ViewerSession(
         return evictedCount
     }
 
+    internal fun activeSubtreePrefetchPinCountForTest(): Int = synchronized(inventoryLock) {
+        activeSubtreePrefetchPinCounts.size
+    }
+
+    private fun pinSubtreeFoldersForPrefetchLocked(
+        scopePins: MutableSet<UUID>,
+        folderIds: Iterable<UUID>,
+    ) {
+        for (fid in folderIds) {
+            if (fid != Messages.NULL_UUID && scopePins.add(fid)) {
+                activeSubtreePrefetchPinCounts[fid] = (activeSubtreePrefetchPinCounts[fid] ?: 0) + 1
+            }
+        }
+    }
+
+    private fun releaseSubtreePrefetchPinsAndEvict(scopePins: MutableSet<UUID>) {
+        if (scopePins.isEmpty()) return
+        var evictedCount = 0
+        updateInventoryState(folderIndexMaintained = true) { st, index ->
+            for (fid in scopePins) {
+                val count = activeSubtreePrefetchPinCounts[fid] ?: continue
+                if (count <= 1) {
+                    val _ = activeSubtreePrefetchPinCounts.remove(fid)
+                } else {
+                    activeSubtreePrefetchPinCounts[fid] = count - 1
+                }
+            }
+            scopePins.clear()
+            if (index.size > inventoryMaxLoadedItems || st.loaded.size > inventoryMaxLoadedFolders) {
+                val (evictedState, evicted) = evictColdFoldersLocked(
+                    st = st,
+                    index = index,
+                    targetMaxItems = inventoryMaxLoadedItems,
+                    targetMaxFolders = inventoryMaxLoadedFolders,
+                    extraProtectedIds = emptySet(),
+                )
+                evictedCount = evicted
+                evictedState
+            } else {
+                st
+            }
+        }
+        if (evictedCount > 0) {
+            val snap = _inventory.value
+            val prevProgress = _inventoryCrawlProgress.value
+            _inventoryCrawlProgress.value = prevProgress.copy(
+                loadedFolders = snap.loadedPersonalFolderCount(),
+                totalFolders = snap.personalFolderCount(),
+                indexedItems = currentIndexedItemCount(snap),
+            )
+        }
+    }
+
     private fun evictColdFoldersLocked(
         st: InventoryState,
         index: HashMap<UUID, UUID>,
@@ -786,6 +840,7 @@ class ViewerSession(
 
         fun isProtected(fid: UUID): Boolean {
             if (fid in extraProtectedIds) return true
+            if (fid in activeSubtreePrefetchPinCounts) return true
             if (activeInventoryPath.isNotEmpty()) {
                 if (fid in activeInventoryPath) return true
             } else if (fid == lastOpenedFolderId) {
@@ -1713,6 +1768,7 @@ class ViewerSession(
             folderParentIndex.clear()
             folderAccessOrder.clear()
             activeInventoryPath.clear()
+            activeSubtreePrefetchPinCounts.clear()
             lastOpenedFolderId = null
             folderIndexDirty = true
             InventoryState()
@@ -2689,6 +2745,7 @@ class ViewerSession(
             updateInventoryState { _, index ->
                 index.clear()
                 folderAccessOrder.clear()
+                activeSubtreePrefetchPinCounts.clear()
                 lastOpenedFolderId = null
                 InventoryState(
                     rootId = rootFolderId,
@@ -8991,8 +9048,13 @@ class ViewerSession(
                 require(item.canOwnerTransfer) { "Folders containing non-transferable items cannot be shared." }
             }
         }
-        fetchInventorySubtreeAsync(folderId)
-        return shareInventoryFolder(folderId, recipientId, recipientName)
+        val sharePins = LinkedHashSet<UUID>()
+        return try {
+            fetchInventorySubtreesInternal(listOf(folderId), sharePins)
+            shareInventoryFolder(folderId, recipientId, recipientName)
+        } finally {
+            releaseSubtreePrefetchPinsAndEvict(sharePins)
+        }
     }
 
     suspend fun moveInventoryItemAsync(itemId: UUID, newFolderId: UUID, newName: String = "") {
@@ -21301,26 +21363,65 @@ class ViewerSession(
     /**
      * Iteratively fetch every unloaded folder in the subtrees rooted at [folderIds] using
      * deduplicated [fetchInventoryFoldersBatch] calls until no known descendant folder remains
-     * unloaded. Fails closed by throwing if any required folder fetch fails or leaves a folder
-     * unloaded.
+     * unloaded. Temporarily pins all discovered subtree folders against LRU eviction for the
+     * duration of the prefetch, tracks visited folder IDs to avoid re-fetching, enforces a
+     * deterministic upper bound of [MAX_SUBTREE_PREFETCH_ITERATIONS] iterations, and releases
+     * temporary pins with a cleanup eviction pass on exit.
      */
     suspend fun fetchInventorySubtreesAsync(folderIds: Collection<UUID>) {
         val roots = folderIds.distinct()
         if (roots.isEmpty()) return
         requireConnected()
+        val scopePins = LinkedHashSet<UUID>()
+        try {
+            fetchInventorySubtreesInternal(roots, scopePins)
+        } finally {
+            releaseSubtreePrefetchPinsAndEvict(scopePins)
+        }
+    }
+
+    private suspend fun fetchInventorySubtreesInternal(
+        roots: List<UUID>,
+        scopePins: MutableSet<UUID>,
+    ) {
+        val visited = LinkedHashSet<UUID>()
+        var iterations = 0
         while (true) {
-            val state = _inventory.value
-            val unloaded = LinkedHashSet<UUID>()
-            for (rootId in roots) {
-                if (rootId !in state.folders) continue
-                for (fid in state.subtreeFolderIds(rootId)) {
-                    if (fid !in state.loaded) {
-                        unloaded.add(fid)
+            val (unloaded, previouslyVisitedStillUnloaded) = synchronized(inventoryLock) {
+                val state = _inventory.value
+                val discovered = LinkedHashSet<UUID>()
+                val toFetch = LinkedHashSet<UUID>()
+                val stalled = LinkedHashSet<UUID>()
+                for (rootId in roots) {
+                    if (rootId !in state.folders) continue
+                    for (fid in state.subtreeFolderIds(rootId)) {
+                        val _ = discovered.add(fid)
+                        if (fid !in state.loaded) {
+                            if (fid in visited) {
+                                val _ = stalled.add(fid)
+                            } else {
+                                val _ = toFetch.add(fid)
+                            }
+                        }
                     }
                 }
+                pinSubtreeFoldersForPrefetchLocked(scopePins, discovered)
+                toFetch to stalled
+            }
+            if (previouslyVisitedStillUnloaded.isNotEmpty()) {
+                throw java.io.IOException(
+                    "Subtree prefetch stalled: ${previouslyVisitedStillUnloaded.size} previously fetched folder(s) were evicted or left unloaded.",
+                )
             }
             if (unloaded.isEmpty()) return
+            if (iterations >= MAX_SUBTREE_PREFETCH_ITERATIONS) {
+                throw java.io.IOException(
+                    "Subtree prefetch exceeded maximum of $MAX_SUBTREE_PREFETCH_ITERATIONS iterations with ${unloaded.size} folder(s) still unloaded.",
+                )
+            }
+            iterations++
             val batch = unloaded.toList()
+            val _ = visited.addAll(batch)
             val _ = fetchInventoryFoldersBatch(batch, requireAllRequested = true)
             val afterState = _inventory.value
             val stillUnloaded = batch.filter { it !in afterState.loaded }
@@ -24818,6 +24919,9 @@ class ViewerSession(
 
         /** Maximum per-folder crawl attempts before giving up on a persistently omitted/failing folder. */
         const val MAX_INVENTORY_CRAWL_ATTEMPTS = 3
+
+        /** Maximum loop iterations permitted during a single [fetchInventorySubtreesAsync] traversal. */
+        const val MAX_SUBTREE_PREFETCH_ITERATIONS = 64
 
         /** Inter-packet pacing delay (ms) for sequential bulk UDP inventory operations. */
         const val UDP_BULK_THROTTLE_MS = 50L
