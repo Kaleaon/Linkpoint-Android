@@ -2543,6 +2543,30 @@ object Messages {
         )
     }
 
+    /**
+     * Copy an embedded item from a notecard into an inventory folder (`CopyInventoryFromNotecard`, Low 265).
+     * For agent inventory notecards, [objectId] is [NULL_UUID]; for in-world object task notecards,
+     * [objectId] is the task/prim UUID.
+     */
+    fun copyInventoryFromNotecard(
+        agentId: UUID,
+        sessionId: UUID,
+        notecardItemId: UUID,
+        itemId: UUID,
+        folderId: UUID,
+        objectId: UUID = NULL_UUID,
+    ): Outgoing = Outgoing(
+        Msg.CopyInventoryFromNotecard,
+        agentData(agentId, sessionId)
+            .uuid(notecardItemId)
+            .uuid(objectId)
+            .u8(1)
+            .uuid(itemId)
+            .uuid(folderId)
+            .toByteArray(),
+        true,
+    )
+
     /** Copy an inventory item into [newFolderId] (`CopyInventoryItem`, Low 269). */
     fun copyInventoryItem(
         agentId: UUID,

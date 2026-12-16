@@ -435,6 +435,49 @@
     <string name="my_environments_subtitle">应用物品栏中保存的 EEP 天空、水体和昼夜循环资产</string>
     <string name="my_environments_title">我的环境</string>
     <string name="my_environments_use_shared">使用共享环境</string>
+    <string name="notecard_asset_type_animation">动画</string>
+    <string name="notecard_asset_type_body_part">身体部位</string>
+    <string name="notecard_asset_type_calling_card">名片</string>
+    <string name="notecard_asset_type_clothing">服装</string>
+    <string name="notecard_asset_type_folder">文件夹</string>
+    <string name="notecard_asset_type_gesture">动作手势</string>
+    <string name="notecard_asset_type_item">物品</string>
+    <string name="notecard_asset_type_landmark">地标</string>
+    <string name="notecard_asset_type_material">材质</string>
+    <string name="notecard_asset_type_mesh">网格模型</string>
+    <string name="notecard_asset_type_notecard">记事卡</string>
+    <string name="notecard_asset_type_object">物体</string>
+    <string name="notecard_asset_type_script">脚本</string>
+    <string name="notecard_asset_type_settings">环境设置</string>
+    <string name="notecard_asset_type_sound">声音</string>
+    <string name="notecard_asset_type_texture">纹理</string>
+    <string name="notecard_close_cd">关闭记事卡</string>
+    <string name="notecard_copied_item">已复制</string>
+    <string name="notecard_copy_all">全部复制</string>
+    <string name="notecard_copy_all_copying">正在复制…</string>
+    <string name="notecard_copy_all_failed">无法复制内嵌物品。</string>
+    <plurals name="notecard_copy_all_partial">
+        <item quantity="other">已复制 %1$d / %2$d 项（%3$d 项失败）。</item>
+    </plurals>
+    <plurals name="notecard_copy_all_success">
+        <item quantity="other">已将全部 %1$d 项复制到物品栏。</item>
+    </plurals>
+    <string name="notecard_copy_item">复制</string>
+    <string name="notecard_copy_item_failed">无法复制“%1$s”：%2$s</string>
+    <string name="notecard_copy_item_success">已将“%1$s”复制到物品栏。</string>
+    <string name="notecard_copy_retry">重试</string>
+    <string name="notecard_copy_unknown_error">未知错误</string>
+    <string name="notecard_copying_item">正在复制…</string>
+    <plurals name="notecard_editor_preserved_items_count">
+        <item quantity="other">包含 %1$d 个内嵌物品 — 保存时将保留。</item>
+    </plurals>
+    <plurals name="notecard_editor_preserved_items_named">
+        <item quantity="other">包含 %1$d 个内嵌物品 — 保存时将保留：%2$s</item>
+    </plurals>
+    <string name="notecard_embedded_items_header">内嵌物品 (%1$d)</string>
+    <string name="notecard_embedded_slurls_header">内嵌 SLurl 目的地</string>
+    <string name="notecard_empty_body">此记事卡为空。</string>
+    <string name="notecard_loading">正在加载记事卡…</string>
     <string name="notif_channel_radar_alerts_desc">Linkpoint 在后台运行时雷达检测到的虚拟人物进出提醒</string>
     <string name="notif_channel_radar_alerts_name">雷达出现提醒</string>
     <string name="offline_grid_accounts_empty">尚未创建本地居民账号。</string>

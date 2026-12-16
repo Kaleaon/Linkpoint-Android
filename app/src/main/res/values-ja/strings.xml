@@ -435,6 +435,49 @@
     <string name="my_environments_subtitle">インベントリに保存された EEP の空・水・デイサイクルアセットを適用</string>
     <string name="my_environments_title">マイ環境</string>
     <string name="my_environments_use_shared">共有環境を使用</string>
+    <string name="notecard_asset_type_animation">アニメーション</string>
+    <string name="notecard_asset_type_body_part">ボディパーツ</string>
+    <string name="notecard_asset_type_calling_card">コーリングカード</string>
+    <string name="notecard_asset_type_clothing">衣類</string>
+    <string name="notecard_asset_type_folder">フォルダ</string>
+    <string name="notecard_asset_type_gesture">ジェスチャー</string>
+    <string name="notecard_asset_type_item">アイテム</string>
+    <string name="notecard_asset_type_landmark">ランドマーク</string>
+    <string name="notecard_asset_type_material">マテリアル</string>
+    <string name="notecard_asset_type_mesh">メッシュ</string>
+    <string name="notecard_asset_type_notecard">ノートカード</string>
+    <string name="notecard_asset_type_object">オブジェクト</string>
+    <string name="notecard_asset_type_script">スクリプト</string>
+    <string name="notecard_asset_type_settings">環境設定</string>
+    <string name="notecard_asset_type_sound">サウンド</string>
+    <string name="notecard_asset_type_texture">テクスチャ</string>
+    <string name="notecard_close_cd">ノートカードを閉じる</string>
+    <string name="notecard_copied_item">コピー済み</string>
+    <string name="notecard_copy_all">すべてコピー</string>
+    <string name="notecard_copy_all_copying">コピー中…</string>
+    <string name="notecard_copy_all_failed">埋め込みアイテムをコピーできませんでした。</string>
+    <plurals name="notecard_copy_all_partial">
+        <item quantity="other">%2$d 件中 %1$d 件をコピーしました（%3$d 件失敗）。</item>
+    </plurals>
+    <plurals name="notecard_copy_all_success">
+        <item quantity="other">%1$d 件すべてをインベントリにコピーしました。</item>
+    </plurals>
+    <string name="notecard_copy_item">コピー</string>
+    <string name="notecard_copy_item_failed">「%1$s」をコピーできませんでした: %2$s</string>
+    <string name="notecard_copy_item_success">「%1$s」をインベントリにコピーしました。</string>
+    <string name="notecard_copy_retry">再試行</string>
+    <string name="notecard_copy_unknown_error">不明なエラー</string>
+    <string name="notecard_copying_item">コピー中…</string>
+    <plurals name="notecard_editor_preserved_items_count">
+        <item quantity="other">埋め込みアイテム %1$d 件を含む — 保存時に保持されます。</item>
+    </plurals>
+    <plurals name="notecard_editor_preserved_items_named">
+        <item quantity="other">埋め込みアイテム %1$d 件を含む — 保存時に保持されます: %2$s</item>
+    </plurals>
+    <string name="notecard_embedded_items_header">埋め込みアイテム (%1$d)</string>
+    <string name="notecard_embedded_slurls_header">埋め込みSLurl移動先</string>
+    <string name="notecard_empty_body">このノートカードは空です。</string>
+    <string name="notecard_loading">ノートカードを読み込み中…</string>
     <string name="notif_channel_radar_alerts_desc">バックグラウンド中にレーダーが検出したアバターの出入り通知</string>
     <string name="notif_channel_radar_alerts_name">レーダー在席通知</string>
     <string name="offline_grid_accounts_empty">ローカル住人アカウントはまだ作成されていません。</string>

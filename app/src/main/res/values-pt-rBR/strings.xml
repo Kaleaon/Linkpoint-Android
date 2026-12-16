@@ -459,6 +459,57 @@
     <string name="my_environments_subtitle">Aplique recursos EEP de céu, água e ciclo diário salvos no inventário</string>
     <string name="my_environments_title">Meus ambientes</string>
     <string name="my_environments_use_shared">Usar ambiente compartilhado</string>
+    <string name="notecard_asset_type_animation">Animação</string>
+    <string name="notecard_asset_type_body_part">Parte do corpo</string>
+    <string name="notecard_asset_type_calling_card">Cartão de visita</string>
+    <string name="notecard_asset_type_clothing">Roupa</string>
+    <string name="notecard_asset_type_folder">Pasta</string>
+    <string name="notecard_asset_type_gesture">Gesto</string>
+    <string name="notecard_asset_type_item">Item</string>
+    <string name="notecard_asset_type_landmark">Marco</string>
+    <string name="notecard_asset_type_material">Material</string>
+    <string name="notecard_asset_type_mesh">Malha</string>
+    <string name="notecard_asset_type_notecard">Nota</string>
+    <string name="notecard_asset_type_object">Objeto</string>
+    <string name="notecard_asset_type_script">Script</string>
+    <string name="notecard_asset_type_settings">Configurações</string>
+    <string name="notecard_asset_type_sound">Som</string>
+    <string name="notecard_asset_type_texture">Textura</string>
+    <string name="notecard_close_cd">Fechar nota</string>
+    <string name="notecard_copied_item">Copiado</string>
+    <string name="notecard_copy_all">Copiar tudo</string>
+    <string name="notecard_copy_all_copying">Copiando…</string>
+    <string name="notecard_copy_all_failed">Não foi possível copiar os itens incorporados.</string>
+    <plurals name="notecard_copy_all_partial">
+        <item quantity="one">Copiado %1$d de %2$d item (%3$d falhou).</item>
+        <item quantity="many">Copiados %1$d de %2$d itens (%3$d falharam).</item>
+        <item quantity="other">Copiados %1$d de %2$d itens (%3$d falharam).</item>
+    </plurals>
+    <plurals name="notecard_copy_all_success">
+        <item quantity="one">%1$d item copiado para o inventário.</item>
+        <item quantity="many">Todos os %1$d itens copiados para o inventário.</item>
+        <item quantity="other">Todos os %1$d itens copiados para o inventário.</item>
+    </plurals>
+    <string name="notecard_copy_item">Copiar</string>
+    <string name="notecard_copy_item_failed">Não foi possível copiar \"%1$s\": %2$s</string>
+    <string name="notecard_copy_item_success">\"%1$s\" copiado para o inventário.</string>
+    <string name="notecard_copy_retry">Tentar novamente</string>
+    <string name="notecard_copy_unknown_error">Erro desconhecido</string>
+    <string name="notecard_copying_item">Copiando…</string>
+    <plurals name="notecard_editor_preserved_items_count">
+        <item quantity="one">Contém %1$d item incorporado — preservado ao salvar.</item>
+        <item quantity="many">Contém %1$d itens incorporados — preservados ao salvar.</item>
+        <item quantity="other">Contém %1$d itens incorporados — preservados ao salvar.</item>
+    </plurals>
+    <plurals name="notecard_editor_preserved_items_named">
+        <item quantity="one">Contém %1$d item incorporado — preservado ao salvar: %2$s</item>
+        <item quantity="many">Contém %1$d itens incorporados — preservados ao salvar: %2$s</item>
+        <item quantity="other">Contém %1$d itens incorporados — preservados ao salvar: %2$s</item>
+    </plurals>
+    <string name="notecard_embedded_items_header">Itens incorporados (%1$d)</string>
+    <string name="notecard_embedded_slurls_header">Destinos SLurl incorporados</string>
+    <string name="notecard_empty_body">Esta nota está vazia.</string>
+    <string name="notecard_loading">Carregando nota…</string>
     <string name="notif_channel_radar_alerts_desc">Chegadas e saídas de avatares detectadas pelo radar com o Linkpoint em segundo plano</string>
     <string name="notif_channel_radar_alerts_name">Presença do radar</string>
     <string name="offline_grid_accounts_empty">Nenhuma conta de residente local criada ainda.</string>
