@@ -73,11 +73,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -477,6 +479,7 @@ private fun SystemDialogSheetContainer(
     modifier: Modifier = Modifier,
     sheetTestTag: String = "system_dialog_sheet",
     isUrgent: Boolean = false,
+    transitionAudioKey: Any? = Unit,
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -489,85 +492,94 @@ private fun SystemDialogSheetContainer(
         480.dp
     }
     val accent = if (isUrgent) cs.primary else cs.secondary
+    val transitionAudio = rememberModalTransitionAudioController(
+        lifecycleKey = transitionAudioKey,
+    )
 
-    ThemedDockedSheetSurface(
-        modifier = modifier
-            .fillMaxWidth()
-            .widthIn(max = 560.dp)
-            .imePadding()
-            .testTag("system_dialog_sheet_host"),
-        accentColor = accent,
-        paneTitleText = categoryLabel,
-        showDragHandle = true,
-        applyNavigationBarsPadding = false,
-        applyImePadding = false,
-    ) {
-        Column(
-            modifier = Modifier
+    ProvideModalTransitionAudioScope(transitionAudio) {
+        ThemedDockedSheetSurface(
+            modifier = modifier
                 .fillMaxWidth()
-                .heightIn(max = maxSheetHeight)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-                .testTag(sheetTestTag),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .widthIn(max = 560.dp)
+                .imePadding()
+                .testTag("system_dialog_sheet_host"),
+            accentColor = accent,
+            paneTitleText = categoryLabel,
+            showDragHandle = true,
+            applyNavigationBarsPadding = false,
+            applyImePadding = false,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxSheetHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag(sheetTestTag),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f),
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = categoryLabel.uppercase(Locale.ROOT),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        color = accent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.linkpointHeading(),
-                    )
-                    if (queueSize > 1) {
-                        Surface(
-                            shape = look.badgeShape,
-                            color = cs.surfaceContainerHighest,
-                            contentColor = cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("system_dialog_queue_badge"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.system_dialog_queue_counter, queueSize),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = categoryLabel.uppercase(Locale.ROOT),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.linkpointHeading(),
+                        )
+                        if (queueSize > 1) {
+                            Surface(
+                                shape = look.badgeShape,
+                                color = cs.surfaceContainerHighest,
+                                contentColor = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("system_dialog_queue_badge"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.system_dialog_queue_counter, queueSize),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
                         }
                     }
+                    ThemedButton(
+                        onClick = {
+                            transitionAudio.emitCloseOnce()
+                            onClose()
+                        },
+                        variant = ThemedButtonVariant.TEXT,
+                        playInteractionSound = false,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("system_dialog_close"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.system_dialog_close),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
                 }
-                ThemedButton(
-                    onClick = onClose,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("system_dialog_close"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.system_dialog_close),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
+                content()
             }
-            content()
         }
     }
 }
@@ -592,6 +604,7 @@ private fun RegionRestartSheetContent(
         modifier = modifier,
         sheetTestTag = "region_restart_sheet",
         isUrgent = true,
+        transitionAudioKey = "region_restart:${record.id}",
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -666,6 +679,7 @@ private fun SimulatorAlertSheetContent(
         modifier = modifier,
         sheetTestTag = "simulator_alert_sheet",
         isUrgent = record.modal,
+        transitionAudioKey = "simulator_alert:${record.id}",
     ) {
         if (record.subtitle.isNotBlank()) {
             Text(
@@ -758,6 +772,7 @@ private fun OfferSheetContent(
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
         sheetTestTag = "pending_offers_banner",
         isUrgent = offer is PendingOffer.Lure || offer is PendingOffer.TeleportRequest,
+        transitionAudioKey = "offer:${offer.id}",
     ) {
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "offer_reconnecting_banner")
@@ -992,6 +1007,7 @@ private fun ScriptPermissionSheetContent(
         },
         modifier = modifier,
         sheetTestTag = "script_permission_banner",
+        transitionAudioKey = "script_permission:${prompt.taskId}:${prompt.itemId}:${prompt.questions}",
     ) {
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "script_permission_reconnecting_banner")
@@ -1115,6 +1131,7 @@ private fun ExperiencePermissionSheetContent(
         onClose = { submitDecision(ExperiencePermissionDecision.IGNORE) },
         modifier = modifier,
         sheetTestTag = "experience_permission_banner",
+        transitionAudioKey = "experience_permission:${prompt.experienceId}:${prompt.objectId}",
     ) {
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "experience_permission_reconnecting_banner")
@@ -1265,6 +1282,7 @@ private fun ScriptDialogSheetContent(
         onClose = { session.dismissDialog(dialog) },
         modifier = modifier,
         sheetTestTag = "script_dialog_card",
+        transitionAudioKey = "script_dialog:${dialog.objectId}:${dialog.channel}",
     ) {
         Text(
             text = dialog.objectName.ifBlank { "Object" },
