@@ -445,8 +445,9 @@ object FilamentRenderPolicy {
         rawStrength: Float,
         showSky: Boolean,
         filter: RenderDebugFilter = RenderDebugFilter(),
+        capOptionalPostFx: Boolean = false,
     ): Float {
-        if (!showSky || !filter.showSky || !filter.showGodRays || filter.isolatedLocalId != null) return 0f
+        if (capOptionalPostFx || !showSky || !filter.showSky || !filter.showGodRays || filter.isolatedLocalId != null) return 0f
         if (!rawStrength.isFinite() || rawStrength <= 0.005f) return 0f
         return (rawStrength * 0.65f).coerceIn(0f, MAX_FILAMENT_GOD_RAYS_STRENGTH)
     }
@@ -456,8 +457,9 @@ object FilamentRenderPolicy {
         rawStrength: Float,
         showSky: Boolean,
         filter: RenderDebugFilter = RenderDebugFilter(),
+        capOptionalPostFx: Boolean = false,
     ): Float {
-        if (!showSky || !filter.showSky || !filter.showSkyAurora || filter.isolatedLocalId != null) return 0f
+        if (capOptionalPostFx || !showSky || !filter.showSky || !filter.showSkyAurora || filter.isolatedLocalId != null) return 0f
         if (!rawStrength.isFinite() || rawStrength <= 0.005f) return 0f
         return rawStrength.coerceIn(0f, 1f)
     }

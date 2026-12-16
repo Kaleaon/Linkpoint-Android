@@ -744,6 +744,7 @@ object RenderBackendProbe {
                     context = context,
                     session = session,
                     settings = settings,
+                    deviceTier = deviceTier,
                     input = input,
                 )
             },
