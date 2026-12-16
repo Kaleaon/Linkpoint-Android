@@ -1826,6 +1826,9 @@ object GroupPowers {
     /** Set parcel sale price and authorized buyer for group-owned land (`GP_LAND_SET_SALE_INFO = 0x1 << 14`). */
     const val GP_LAND_SET_SALE_INFO: Long = 1L shl 14
 
+    /** Subdivide and join group-owned land parcels (`GP_LAND_DIVIDE_JOIN = 0x1 << 15`). */
+    const val GP_LAND_DIVIDE_JOIN: Long = 1L shl 15
+
     /** Moderate group chat and voice sessions (`GP_SESSION_MODERATOR = 0x1 << 37`). */
     const val SESSION_MODERATE: Long = 1L shl 37
 
@@ -1977,6 +1980,31 @@ fun canReleaseParcel(
     if (!parcel.isGroupOwned && owner == selfId) return true
     val owningGroup = groups.firstOrNull { it.id == owner } ?: return false
     return GroupPowers.hasPower(owningGroup.powers, GroupPowers.GP_LAND_RELEASE)
+}
+
+/**
+ * Returns true when [selfId] is authorized to subdivide or join [parcel]:
+ * - Godlike agents
+ * - Estate owners of the current region
+ * - Direct individual parcel owners (`!parcel.isGroupOwned && parcel.ownerId == selfId`)
+ * - Members of the owning group who hold `GroupPowers.GP_LAND_DIVIDE_JOIN`
+ */
+fun canDivideOrJoinParcel(
+    parcel: ParcelInfo?,
+    selfId: UUID?,
+    groups: List<GroupInfo>,
+    estateOwnerId: UUID? = null,
+    isGodlike: Boolean = false,
+): Boolean {
+    if (parcel == null || parcel.localId < 0) return false
+    if (isGodlike) return true
+    if (selfId == null || (selfId.mostSignificantBits == 0L && selfId.leastSignificantBits == 0L)) return false
+    if (estateOwnerId != null && estateOwnerId == selfId) return true
+    val owner = parcel.ownerId ?: return false
+    if (owner.mostSignificantBits == 0L && owner.leastSignificantBits == 0L) return false
+    if (!parcel.isGroupOwned && owner == selfId) return true
+    val owningGroup = groups.firstOrNull { it.id == owner } ?: return false
+    return GroupPowers.hasPower(owningGroup.powers, GroupPowers.GP_LAND_DIVIDE_JOIN)
 }
 
 data class ParcelInfo(
@@ -4959,12 +4987,14 @@ object TaskInventoryParser {
             "sound" to 1,
             "callcard" to 2,
             "landmark" to 3,
+            "lndmrk" to 3,
             "clothing" to 5,
             "object" to 6,
             "notecard" to 7,
             "lsltext" to 10,
             "lslbyte" to 11,
             "bodypart" to 13,
+            "animatn" to 20,
             "animation" to 20,
             "gesture" to 21,
             "mesh" to 49,
@@ -4978,6 +5008,7 @@ object TaskInventoryParser {
             "sound" to 1,
             "callcard" to 2,
             "landmark" to 3,
+            "lndmrk" to 3,
             "clothing" to 18,
             "wearable" to 18,
             "bodypart" to 18,
@@ -4990,6 +5021,7 @@ object TaskInventoryParser {
             "snapshot" to 15,
             "attach" to 17,
             "attachment" to 17,
+            "animatn" to 19,
             "animation" to 19,
             "gesture" to 20,
             "mesh" to 22,
