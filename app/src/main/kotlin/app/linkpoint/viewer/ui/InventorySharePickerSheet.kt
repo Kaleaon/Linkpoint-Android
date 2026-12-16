@@ -66,8 +66,10 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -286,6 +288,7 @@ internal fun InventorySharePickerSheetContent(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val performUiAudio = rememberUiAudioPerformer()
     val title = stringResource(R.string.inventory_share_picker_title, recipientName)
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val invalidRecipientMsg = stringResource(R.string.inventory_share_picker_invalid_recipient)
@@ -744,6 +747,7 @@ internal fun InventorySharePickerSheetContent(
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) {
+                                        performUiAudio(UiInteractionSound.BUTTON_TAP)
                                         currentFolderId = folder.id
                                         searchQuery = ""
                                     },
@@ -823,6 +827,7 @@ internal fun InventorySharePickerSheetContent(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .clickable(enabled = !sending, role = Role.Button) {
+                                performUiAudio(UiInteractionSound.BUTTON_TAP)
                                 if (guardMessage != null) {
                                     inlineFeedback = AsyncActionFeedback.Error(guardMessage)
                                 } else if (!itemEval.canShare) {

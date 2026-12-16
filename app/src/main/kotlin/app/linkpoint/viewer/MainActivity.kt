@@ -390,6 +390,17 @@ class MainActivity :
         }
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::host.isInitialized) {
+            handleActivityTouchEvent(
+                actionMasked = ev.actionMasked,
+                source = ev.source,
+                worldInput = host.worldInput,
+            )
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (::host.isInitialized && host.worldInput.onGenericMotionEvent(event)) return true
         return super.dispatchGenericMotionEvent(event)
@@ -621,6 +632,16 @@ internal fun shouldAutoRequestNotificationPermission(
     isGranted: Boolean,
     alreadyRequested: Boolean,
 ): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU && !isGranted && !alreadyRequested
+
+internal fun handleActivityTouchEvent(
+    actionMasked: Int,
+    source: Int,
+    worldInput: app.linkpoint.viewer.input.WorldInputController,
+) {
+    if (actionMasked == MotionEvent.ACTION_DOWN) {
+        worldInput.onTouchInteraction(source)
+    }
+}
 
 internal fun handleActivityPaused(
     worldInput: app.linkpoint.viewer.input.WorldInputController,
