@@ -504,7 +504,7 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext ?: context
         val localizedContext = LocalizedContextProvider.wrap(appContext)
         val app = appContext as? LinkpointApp
-        val host = app?.let { runCatching { it.host }.getOrNull() }
+        val host = app?.hostOrNull
         val prefs = host?.prefs ?: Prefs(appContext)
         val poster = AndroidBackgroundNotificationPoster(
             context = localizedContext,
