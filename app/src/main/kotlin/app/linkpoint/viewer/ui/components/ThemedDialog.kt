@@ -48,6 +48,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 
 /**
@@ -248,6 +249,7 @@ fun ThemedModalDialog(
         onDismissRequest = handleDismiss,
         properties = properties,
     ) {
+        SyncDialogWindowSystemBars()
         ProvideModalTransitionAudioScope(transitionAudio) {
             content(handleDismiss)
         }
@@ -326,6 +328,7 @@ fun ThemedDialog(
         onDismissRequest = handleDismiss,
         properties = properties,
     ) {
+        SyncDialogWindowSystemBars()
         ProvideModalTransitionAudioScope(transitionAudio) {
             NonModalPanelFocusEffect(
                 panelFocusRequester = headerFocusRequester,

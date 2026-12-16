@@ -581,6 +581,7 @@ private fun LocalChat(
     onOpenFullLog: () -> Unit,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
+    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
     val contactSetState by host.contactSetState.collectAsState()
     val localAuto by host.chatTranslationLocalAuto.collectAsState()
     val targetLang by host.chatTranslationTargetLanguage.collectAsState()
@@ -636,8 +637,11 @@ private fun LocalChat(
         }
     }
 
-    LaunchedEffect(text, inputFocused) {
-        val shouldType = inputFocused && text.isNotBlank() && !text.trimStart().startsWith("/")
+    LaunchedEffect(text, inputFocused, chatBarCommandLineEnabled) {
+        val shouldType = inputFocused &&
+            text.isNotBlank() &&
+            !text.trimStart().startsWith("/") &&
+            !isViewerChatBarCommandInput(text, chatBarCommandLineEnabled)
         if (shouldType) {
             host.session.setLocalChatTyping(true)
             delay(TYPING_IDLE_TIMEOUT_MS)
@@ -828,6 +832,7 @@ private fun LocalChat(
             val payload = if (
                 replyTranslateEnabled &&
                 outgoingText == text &&
+                !isViewerChatBarCommandInput(outgoingText, chatBarCommandLineEnabled) &&
                 !outgoingPreview.isExcluded &&
                 !outgoingPreview.translatedText.isNullOrBlank()
             ) {
@@ -836,7 +841,11 @@ private fun LocalChat(
                 outgoingText
             }
             if (host.canQueueOutboundChat()) {
-                val parsed = parseViewerSlashCommand(payload, range)
+                val parsed = parseViewerSlashCommand(
+                    raw = payload,
+                    range = range,
+                    commandLineEnabled = chatBarCommandLineEnabled,
+                )
                 if (parsed is SlashCommandAction.SendChat && parsed.channel == 0) {
                     val enqueued = host.enqueueLocalChat(
                         text = parsed.message,
@@ -856,7 +865,11 @@ private fun LocalChat(
             }
             when (val result = dispatchChatOrSlashCommand(host, payload, range, scope)) {
                 SlashCommandDispatchResult.Ignored -> {
-                    commandError = validateSlashCommandError(outgoingText, range)
+                    commandError = validateSlashCommandError(
+                        raw = outgoingText,
+                        range = range,
+                        commandLineEnabled = chatBarCommandLineEnabled,
+                    )
                 }
 
                 SlashCommandDispatchResult.ChatSent -> {
@@ -1536,7 +1549,7 @@ private fun Messages(
                             } else {
                                 stringResource(R.string.social_chat_auto_translate_chip)
                             }
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(autoTranslateLabel) },
                                 leadingIcon = {
                                     Icon(
@@ -1564,7 +1577,7 @@ private fun Messages(
                                     .testTag("im_auto_translate_chip"),
                             )
                             if (onOpenFullLog != null) {
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
                                     leadingIcon = {
                                         Icon(
@@ -1581,7 +1594,7 @@ private fun Messages(
                                         .testTag("im_overflow_logs_item"),
                                 )
                             }
-                            DropdownMenuItem(
+                            ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.chat_im_close_thread_cd, openName)) },
                                 leadingIcon = {
                                     Icon(
@@ -1598,7 +1611,7 @@ private fun Messages(
                                     .testTag("im_header_close_button"),
                             )
                             if (id != me) {
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     enabled = isConnected,
                                     text = {
                                         Text(
@@ -1988,7 +2001,7 @@ internal fun ConferenceConversationView(
                     onDismissRequest = { showConferenceOverflowMenu = false },
                     modifier = Modifier.testTag("conference_header_more_menu"),
                 ) {
-                    DropdownMenuItem(
+                    ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.chat_conference_roster)) },
                         leadingIcon = {
                             Icon(Icons.Filled.Groups, contentDescription = null)
@@ -2002,7 +2015,7 @@ internal fun ConferenceConversationView(
                             .testTag("conference_roster_button"),
                     )
                     if (onOpenFullLog != null) {
-                        DropdownMenuItem(
+                        ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
                             leadingIcon = {
                                 Icon(Icons.Filled.History, contentDescription = null)
@@ -2016,7 +2029,7 @@ internal fun ConferenceConversationView(
                                 .testTag("conference_overflow_logs_item"),
                         )
                     }
-                    DropdownMenuItem(
+                    ThemedDropdownMenuItem(
                         text = {
                             Text(
                                 text = stringResource(R.string.chat_conference_leave),
@@ -2782,7 +2795,7 @@ private fun GroupsChat(
                                 onDismissRequest = { showGroupOverflowMenu = false },
                                 modifier = Modifier.testTag("group_header_more_menu"),
                             ) {
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.social_chat_roster)) },
                                     leadingIcon = {
                                         Icon(Icons.Filled.Groups, contentDescription = null)
@@ -2821,7 +2834,7 @@ private fun GroupsChat(
                                         pluralStringResource(R.plurals.group_mute_status_snoozed_short, mins, mins)
                                     }
                                 }
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(muteMenuLabel) },
                                     leadingIcon = {
                                         Icon(
@@ -2859,7 +2872,7 @@ private fun GroupsChat(
                                 } else {
                                     stringResource(R.string.social_chat_auto_translate_chip)
                                 }
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(groupAutoTranslateLabel) },
                                     leadingIcon = {
                                         Icon(Icons.Filled.Translate, contentDescription = null)
@@ -2883,7 +2896,7 @@ private fun GroupsChat(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("group_auto_translate_chip"),
                                 )
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = {
                                         Text(
                                             pluralStringResource(
@@ -2916,7 +2929,7 @@ private fun GroupsChat(
                                         .testTag("group_session_notices_toggle"),
                                 )
                                 if (onOpenFullLog != null) {
-                                    DropdownMenuItem(
+                                    ThemedDropdownMenuItem(
                                         text = { Text(stringResource(R.string.social_presence_and_logs_chat_im_logs)) },
                                         leadingIcon = {
                                             Icon(Icons.Filled.History, contentDescription = null)
@@ -2931,7 +2944,7 @@ private fun GroupsChat(
                                     )
                                 }
                                 if (gid in activeSessions) {
-                                    DropdownMenuItem(
+                                    ThemedDropdownMenuItem(
                                         enabled = isConnected,
                                         text = {
                                             Text(
@@ -2972,7 +2985,7 @@ private fun GroupsChat(
                                 modifier = Modifier.testTag("group_mute_options_menu"),
                             ) {
                                 if (activeSilenceRule != null) {
-                                    DropdownMenuItem(
+                                    ThemedDropdownMenuItem(
                                         text = { Text(stringResource(R.string.group_mute_option_unmute)) },
                                         onClick = {
                                             showGroupMuteMenu = false
@@ -2983,7 +2996,7 @@ private fun GroupsChat(
                                             .testTag("group_mute_option_unmute"),
                                     )
                                 }
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.group_mute_option_15m)) },
                                     onClick = {
                                         showGroupMuteMenu = false
@@ -2993,7 +3006,7 @@ private fun GroupsChat(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("group_mute_option_15m"),
                                 )
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.group_mute_option_1h)) },
                                     onClick = {
                                         showGroupMuteMenu = false
@@ -3003,7 +3016,7 @@ private fun GroupsChat(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("group_mute_option_1h"),
                                 )
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
                                     onClick = {
                                         showGroupMuteMenu = false
@@ -3013,7 +3026,7 @@ private fun GroupsChat(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("group_mute_option_until_relog"),
                                 )
-                                DropdownMenuItem(
+                                ThemedDropdownMenuItem(
                                     text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
                                     onClick = {
                                         showGroupMuteMenu = false
@@ -4248,8 +4261,9 @@ internal fun GroupMuteSnoozeHeaderChip(
         ThemedHudChip(
             label = label,
             icon = if (activeRule != null) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
-            checked = activeRule != null,
+            active = activeRule != null,
             contentDescription = "$chipCd, $label",
+            stateDescription = label,
             onClick = { menuExpanded = true },
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

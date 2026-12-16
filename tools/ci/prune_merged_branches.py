@@ -3,8 +3,8 @@
 
 Default mode prunes already-merged remote branches under the configured prefix
 (default: ``origin/stitch/*``) that have no open pull request on GitHub, while
-strictly protecting ``main``, ``master``, the configured base branch, and
-``stitch/pr-assets``.
+strictly protecting ``main``, ``master``, the configured base branch,
+``stitch/pr-assets``, ``import-build``, and ``tests-only``.
 
 Opt-in stale mode (``--prune-stale-without-pr``) evaluates unmerged remote
 branches that have no open pull request on GitHub and are at least

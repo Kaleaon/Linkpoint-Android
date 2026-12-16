@@ -78,6 +78,38 @@ class GpuTexturesColorSpaceTest {
     }
 
     @Test
+    fun mediaInternalFormatSelectsSrgb8A8WhenSupportedAndRgba8Otherwise() {
+        assertEquals(
+            Texture.InternalFormat.SRGB8_A8,
+            GpuTextures.resolveMediaInternalFormat(
+                colorSpace = TextureColorSpace.SRGB,
+                supportsSrgb8A8 = true,
+            ),
+        )
+        assertEquals(
+            Texture.InternalFormat.RGBA8,
+            GpuTextures.resolveMediaInternalFormat(
+                colorSpace = TextureColorSpace.SRGB,
+                supportsSrgb8A8 = false,
+            ),
+        )
+        assertEquals(
+            Texture.InternalFormat.RGBA8,
+            GpuTextures.resolveMediaInternalFormat(
+                colorSpace = TextureColorSpace.LINEAR,
+                supportsSrgb8A8 = true,
+            ),
+        )
+        assertEquals(
+            Texture.InternalFormat.RGBA8,
+            GpuTextures.resolveMediaInternalFormat(
+                colorSpace = TextureColorSpace.LINEAR,
+                supportsSrgb8A8 = false,
+            ),
+        )
+    }
+
+    @Test
     fun compressedFormatsSelectSrgbVariantsWhenSupportedAndFallBackToLinear() {
         assertEquals(
             Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4,

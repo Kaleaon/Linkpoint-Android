@@ -203,6 +203,9 @@
     <string name="settings_cellular_data_saver_title">移动数据节省</string>
     <string name="settings_cellular_data_saver_usage_label">本次会话计费流量：%1$s MB</string>
     <string name="settings_cellular_data_saver_usage_reset">重置</string>
+    <string name="settings_chat_bar_command_line_summary_off">聊天命令需要前导斜杠；普通词语将发送到本地聊天</string>
+    <string name="settings_chat_bar_command_line_summary_on">无需前导斜杠即可运行 Firestorm 命令（gth、gtp、flr、tp2cam、dd、cao、calc）</string>
+    <string name="settings_chat_bar_command_line_title">聊天栏命令行</string>
     <string name="settings_chat_translation_downloaded_packs_header">已下载的离线语言包</string>
     <string name="settings_chat_translation_local_auto_summary">在设备端自动内联翻译收到的外语附近聊天消息</string>
     <string name="settings_chat_translation_local_auto_title">自动翻译本地聊天</string>
