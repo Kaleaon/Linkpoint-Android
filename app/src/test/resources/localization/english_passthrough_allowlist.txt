@@ -30,6 +30,7 @@ string:qr_summary_slurl
 string:qr_summary_tls
 string:qs_tile_content_description
 string:service_title_connected_grid
+string:settings_cellular_data_saver_budget_mb
 string:settings_connection_panel_subtitle
 string:settings_controller_mapping_dia_d_pad
 string:settings_estate_top_objects_caption
@@ -143,7 +144,9 @@ string:notecard_asset_type_script
 string:notecard_asset_type_texture
 string:parcel_prim_usage_label
 string:qr_summary_destination
+string:settings_cellular_data_saver_preset_strict
 string:settings_controller_mapping_dia_actions
+string:settings_graphics_game_mode_standard
 string:settings_outfit_bom_dialogs_wearable_modifiable
 string:shell_grid_splash_note
 string:shell_login_destination
@@ -193,6 +196,7 @@ string:presence_widget_status_badge_cd
 string:presence_widget_unread_im_badge
 string:service_status_region
 string:settings_backup_cat_grids_navigation
+string:settings_graphics_game_mode_standard
 string:settings_lovense_status_offline
 string:settings_lovense_status_online
 string:settings_outfits_appearance_outfits
@@ -249,6 +253,7 @@ string:presence_status_offline
 string:presence_status_online
 string:presence_widget_unread_im_badge
 string:qr_summary_endpoint
+string:settings_graphics_game_mode_standard
 string:settings_lovense_status_offline
 string:settings_lovense_status_online
 string:settings_outfit_bom_dialogs_wearable_slot_detail

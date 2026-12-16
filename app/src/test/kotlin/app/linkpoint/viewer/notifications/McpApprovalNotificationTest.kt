@@ -346,4 +346,68 @@ class McpApprovalNotificationTest {
         assertFalse(McpApprovalActionSecurity.verifyNonce("   ", nonce))
         assertFalse(McpApprovalActionSecurity.verifyNonce(null, nonce))
     }
+
+    @Test
+    fun `suppresses posting and cancels active notification when Do Not Disturb or channel toggle disables alerts`() {
+        val pending = MutableStateFlow<List<McpPendingApproval>>(emptyList())
+        val inForeground = MutableStateFlow(false)
+        val inPip = MutableStateFlow(false)
+        val doNotDisturb = MutableStateFlow(false)
+        val notifyMcpApprovals = MutableStateFlow(true)
+        val poster = FakePoster()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val controller = McpApprovalNotificationController(
+            scope = scope,
+            pendingApprovals = pending,
+            appInForeground = inForeground,
+            isInPictureInPictureMode = inPip,
+            poster = poster,
+            clock = { 10_000L },
+            doNotDisturb = doNotDisturb,
+            notifyMcpApprovals = notifyMcpApprovals,
+        )
+        try {
+            controller.start()
+
+            // Backgrounded with DND off and channel enabled -> posts notification.
+            val req1 = samplePending(id = "req-1")
+            pending.value = listOf(req1)
+            assertEquals(1, poster.posted.size)
+            assertEquals(0, poster.cancelCount)
+
+            // Enabling DND cancels active notification immediately.
+            doNotDisturb.value = true
+            assertEquals(1, poster.cancelCount)
+
+            // New approvals while DND is active stay suppressed in both background and PiP.
+            val req2 = samplePending(id = "req-2")
+            pending.value = listOf(req1, req2)
+            inForeground.value = true
+            inPip.value = true
+            assertEquals(1, poster.posted.size)
+
+            // Disabling DND while still in PiP posts the pending approval.
+            doNotDisturb.value = false
+            assertEquals(2, poster.posted.size)
+            assertEquals("req-1", poster.posted.last().pending.id)
+            assertFalse(poster.posted.last().onlyAlertOnce)
+
+            // Disabling notifyMcpApprovals cancels the active PiP notification immediately.
+            notifyMcpApprovals.value = false
+            assertEquals(2, poster.cancelCount)
+
+            // Switching to background while channel is disabled keeps it suppressed.
+            inForeground.value = false
+            inPip.value = false
+            assertEquals(2, poster.posted.size)
+
+            // Re-enabling notifyMcpApprovals posts again.
+            notifyMcpApprovals.value = true
+            assertEquals(3, poster.posted.size)
+            assertFalse(poster.posted.last().onlyAlertOnce)
+        } finally {
+            controller.stop()
+            scope.cancel()
+        }
+    }
 }

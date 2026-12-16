@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
@@ -129,6 +130,11 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.calendar.CalendarEventDraft
+import app.linkpoint.viewer.calendar.EventCalendarIntents
+import app.linkpoint.viewer.calendar.EventReminderScheduler
+import app.linkpoint.viewer.calendar.EventReminderStore
+import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
@@ -6552,9 +6558,29 @@ internal fun GroupNoticeCard(
                 }
             }
 
-            Row(
+            val reminders by remember(ctx) { EventReminderStore.observe(ctx) }.collectAsState()
+            var noticeReminderDraft by remember(notice.id) { mutableStateOf<CalendarEventDraft?>(null) }
+            var noticeReminderFeedback by remember(notice.id) { mutableStateOf<String?>(null) }
+            val existingNoticeReminder = reminders.firstOrNull { it.id == "notice_${notice.id}" }
+            val reminderScheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
+            val reminderCanceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
+            val reminderPermDeniedMsg = stringResource(R.string.event_reminder_permission_denied_notice)
+
+            noticeReminderFeedback?.let { feedback ->
+                Text(
+                    text = feedback,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("notice_reminder_feedback_${notice.id}"),
+                )
+            }
+
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val onExportIcs: () -> Unit = {
                     if (!isExportingIcs) {
@@ -6580,12 +6606,56 @@ internal fun GroupNoticeCard(
                 }
                 if (isEventLike) {
                     ThemedButton(
+                        onClick = {
+                            val draft = EventCalendarIntents.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
+                            scope.launch {
+                                val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("notice_save_calendar_${notice.id}"),
+                        variant = ThemedButtonVariant.TONAL,
+                    ) {
+                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.event_action_save_to_calendar))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            noticeReminderDraft = EventCalendarIntents.fromGroupNotice(
+                                notice = notice,
+                                defaultZone = ZoneId.systemDefault(),
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("notice_remind_me_${notice.id}"),
+                        variant = if (existingNoticeReminder != null) {
+                            ThemedButtonVariant.PRIMARY
+                        } else {
+                            ThemedButtonVariant.OUTLINED
+                        },
+                    ) {
+                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(
+                                if (existingNoticeReminder != null) {
+                                    R.string.event_action_reminder_set
+                                } else {
+                                    R.string.event_action_remind_me
+                                },
+                            ),
+                        )
+                    }
+                    ThemedButton(
                         onClick = onExportIcs,
                         enabled = !isExportingIcs,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
-                        variant = ThemedButtonVariant.TONAL,
+                        variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -6612,6 +6682,29 @@ internal fun GroupNoticeCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.linkpointAssertiveAlert().testTag("notice_export_ics_error_${notice.id}"),
+                )
+            }
+
+            noticeReminderDraft?.let { draft ->
+                EventReminderPickerDialog(
+                    draft = draft,
+                    existingReminder = existingNoticeReminder,
+                    onSelectLeadTime = { lead ->
+                        val reminder = ScheduledEventReminder.fromDraft(draft, lead)
+                        val _ = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                        noticeReminderFeedback = if (EventReminderScheduler.hasNotificationPermission(ctx)) {
+                            reminderScheduledMsg
+                        } else {
+                            reminderPermDeniedMsg
+                        }
+                        noticeReminderDraft = null
+                    },
+                    onCancelReminder = {
+                        EventReminderScheduler.cancelReminder(ctx, draft.id)
+                        noticeReminderFeedback = reminderCanceledMsg
+                        noticeReminderDraft = null
+                    },
+                    onDismiss = { noticeReminderDraft = null },
                 )
             }
         }

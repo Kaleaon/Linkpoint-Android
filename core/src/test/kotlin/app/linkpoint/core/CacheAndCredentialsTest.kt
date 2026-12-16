@@ -893,6 +893,88 @@ class CacheAndCredentialsTest {
     }
 
     @Test
+    fun assetCacheManagerInvokesOnStreamingDirDeletedBeforeRemovingStreamingDirectories() {
+        val deletedCalls = mutableListOf<Pair<File, Boolean>>()
+        val initialRoot = File(tempRoot, "streaming-cb-initial")
+        val manager = AssetCacheManager(
+            initialRootDir = initialRoot,
+            initialTotalLimitBytes = 512L * 1024L,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 24L * 1024L,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { 4L * 1024L }, // Low disk for inactive auto-purge check below
+            initialGridKey = Grid.AGNI.key,
+            onStreamingDirDeleted = { dir ->
+                val uidExists = File(dir, "0001.uid").exists()
+                deletedCalls += dir.canonicalFile to uidExists
+            },
+        )
+
+        fun seedStreamingDir(dir: File, payloadBytes: Int = 1024): File {
+            dir.mkdirs()
+            File(dir, "0001.uid").writeBytes(ByteArray(16) { 0x01 })
+            File(dir, "segment.exo").writeBytes(ByteArray(payloadBytes) { 0x02 })
+            return dir
+        }
+
+        // 1. clearGrid on inactive grid invokes callback before removing streaming dir.
+        val osgridStreaming = seedStreamingDir(File(manager.gridDirectory(Grid.OSGRID.key), CacheBucket.STREAMING.dirName))
+        manager.clearGrid(Grid.OSGRID.key)
+        assertEquals(1, deletedCalls.size)
+        assertEquals(osgridStreaming.canonicalFile, deletedCalls[0].first)
+        assertTrue("onStreamingDirDeleted must run before clearGrid removes files", deletedCalls[0].second)
+        assertFalse(osgridStreaming.exists())
+
+        // 2. clearAllGrids invokes callback for inactive grids and legacy un-namespaced streaming dir before deletion.
+        deletedCalls.clear()
+        val aditiStreaming = seedStreamingDir(File(manager.gridDirectory(Grid.ADITI.key), CacheBucket.STREAMING.dirName))
+        val legacyStreaming = seedStreamingDir(File(initialRoot, CacheBucket.STREAMING.dirName))
+        manager.clearAllGrids()
+        assertEquals(
+            setOf(aditiStreaming.canonicalFile to true, legacyStreaming.canonicalFile to true),
+            deletedCalls.toSet(),
+        )
+        assertFalse(aditiStreaming.exists())
+        assertFalse(legacyStreaming.exists())
+
+        // 3. cleanupLegacyUnnamespacedCaches invokes callback before deletion.
+        deletedCalls.clear()
+        val legacyStreaming2 = seedStreamingDir(File(initialRoot, CacheBucket.STREAMING.dirName))
+        manager.cleanupLegacyUnnamespacedCaches()
+        assertEquals(listOf(legacyStreaming2.canonicalFile to true), deletedCalls)
+        assertFalse(legacyStreaming2.exists())
+
+        // 4. deleteInactiveUnit during auto-purge invokes callback before deleting inactive streaming dir.
+        deletedCalls.clear()
+        val purgeStreaming = seedStreamingDir(
+            File(manager.gridDirectory(Grid.OSGRID.key), CacheBucket.STREAMING.dirName),
+            payloadBytes = 32 * 1024,
+        )
+        val purgeSummary = manager.autoPurgeIfNeeded(nowMs = 1_000_000L)
+        assertTrue("Auto-purge must reclaim inactive streaming dir", purgeSummary.bytesFreed >= 32L * 1024L)
+        assertEquals(listOf(purgeStreaming.canonicalFile to true), deletedCalls)
+        assertFalse(purgeStreaming.exists())
+
+        // 5. configureLocation with clearOldLocation=true invokes callback for all streaming dirs under old root.
+        deletedCalls.clear()
+        val oldAgniStreaming = seedStreamingDir(File(manager.gridDirectory(Grid.AGNI.key), CacheBucket.STREAMING.dirName))
+        val oldAditiStreaming = seedStreamingDir(File(manager.gridDirectory(Grid.ADITI.key), CacheBucket.STREAMING.dirName))
+        val oldLegacyStreaming = seedStreamingDir(File(initialRoot, CacheBucket.STREAMING.dirName))
+        val relocatedRoot = File(tempRoot, "streaming-cb-relocated")
+        manager.configureLocation(relocatedRoot, isExternal = true, clearOldLocation = true)
+        assertEquals(
+            setOf(
+                oldAgniStreaming.canonicalFile to true,
+                oldAditiStreaming.canonicalFile to true,
+                oldLegacyStreaming.canonicalFile to true,
+            ),
+            deletedCalls.toSet(),
+        )
+        assertFalse(initialRoot.exists())
+    }
+
+    @Test
     fun formatBytesAndFormatMbBudgetRespectLocaleAcrossGermanFrenchAndArabic() {
         val arLocale = Locale.forLanguageTag("ar")
         val arEgLocale = Locale.forLanguageTag("ar-EG")

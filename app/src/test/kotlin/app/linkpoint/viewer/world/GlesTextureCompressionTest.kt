@@ -166,7 +166,7 @@ class GlesTextureCompressionTest {
         try {
             val fetcher = TextureFetcher(dummyHttp, scope, { null })
             val pool = SharedRenderResourcePool()
-            val fakeCompressor = TextureBlockCompressor { _, w, h, fmt ->
+            val fakeCompressor = TextureBlockCompressor { _, w, h, fmt, _ ->
                 listOf(ByteArray(fmt.mipLevelBytes(w, h).toInt()))
             }
 

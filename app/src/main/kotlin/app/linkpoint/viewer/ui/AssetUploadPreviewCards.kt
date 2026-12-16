@@ -538,7 +538,7 @@ internal fun NonMeshAssetInspectionCard(
             when (inspection) {
                 is AssetInspection.Image -> {
                     ThemedSectionTitle("Image / Texture Pre-Flight")
-                    if (imagePreviewBitmap != null) {
+                    if (imagePreviewBitmap != null && !imagePreviewBitmap.isRecycled) {
                         Image(
                             bitmap = imagePreviewBitmap.asImageBitmap(),
                             contentDescription = "Selected image preview",

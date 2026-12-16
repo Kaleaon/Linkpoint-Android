@@ -178,6 +178,9 @@ class AndroidConnectivityObserver internal constructor(
     /** Monotonic handover / connectivity-restoration counter backed by [BasicNetworkMonitor.networkGeneration]. */
     val handoverCount: StateFlow<Long> get() = networkMonitor.networkGeneration
 
+    /** Reactive metered-network indicator backed by [BasicNetworkMonitor.isMetered]. */
+    val isMetered: StateFlow<Boolean> get() = networkMonitor.isMetered
+
     /**
      * Evaluates whether [capabilities] represent a validated, non-captive internet connection.
      * Requires [NetworkCapabilities.NET_CAPABILITY_INTERNET], [NetworkCapabilities.NET_CAPABILITY_VALIDATED],
@@ -190,6 +193,15 @@ class AndroidConnectivityObserver internal constructor(
             !capabilityReader(capabilities, NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
     }
 
+    /**
+     * Evaluates whether [capabilities] represent a metered network connection (i.e. lacking
+     * [NetworkCapabilities.NET_CAPABILITY_NOT_METERED]). Returns `false` when [capabilities] is `null`.
+     */
+    internal fun isNetworkCapabilitiesMetered(capabilities: NetworkCapabilities?): Boolean {
+        if (capabilities == null) return false
+        return !capabilityReader(capabilities, NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
     internal val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             // Rely on the immediately following onCapabilitiesChanged callback for authoritative
@@ -198,17 +210,19 @@ class AndroidConnectivityObserver internal constructor(
 
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
             val ready = isNetworkCapabilitiesReady(networkCapabilities)
-            onNetworkSnapshot(network.networkHandle, online = ready, forceOffline = true)
+            val metered = ready && isNetworkCapabilitiesMetered(networkCapabilities)
+            onNetworkSnapshot(network.networkHandle, online = ready, forceOffline = true, metered = metered)
         }
 
         override fun onLost(network: Network) {
-            onNetworkSnapshot(network.networkHandle, online = false)
+            onNetworkSnapshot(network.networkHandle, online = false, metered = false)
         }
 
         override fun onUnavailable() {
             synchronized(handleLock) {
                 activeNetworkHandle = null
                 networkMonitor.setOnlineStatus(false)
+                networkMonitor.setMeteredStatus(false)
             }
         }
     }
@@ -222,6 +236,7 @@ class AndroidConnectivityObserver internal constructor(
         networkHandle: Long?,
         online: Boolean,
         forceOffline: Boolean = false,
+        metered: Boolean? = null,
     ) {
         if (!online) {
             synchronized(handleLock) {
@@ -233,6 +248,7 @@ class AndroidConnectivityObserver internal constructor(
                 if (matchesActive) {
                     activeNetworkHandle = null
                     networkMonitor.setOnlineStatus(false)
+                    networkMonitor.setMeteredStatus(false)
                 }
             }
             return
@@ -242,6 +258,9 @@ class AndroidConnectivityObserver internal constructor(
             val prev = activeNetworkHandle
             if (networkHandle != null) activeNetworkHandle = networkHandle
             val switched = prev != null && networkHandle != null && prev != networkHandle
+            if (metered != null) {
+                networkMonitor.setMeteredStatus(metered)
+            }
             if (switched) {
                 networkMonitor.notifyNetworkHandover()
             } else {
@@ -251,7 +270,7 @@ class AndroidConnectivityObserver internal constructor(
         }
         if (switchedInterface || !wasOnline) {
             val _ = runCatching {
-                Log.i(TAG, "Network ready (handover=$switchedInterface, gen=$generation)")
+                Log.i(TAG, "Network ready (handover=$switchedInterface, metered=${networkMonitor.isMetered.value}, gen=$generation)")
             }
         }
     }
@@ -327,17 +346,19 @@ class AndroidConnectivityObserver internal constructor(
     fun refreshNow() {
         val access = connectivityAccess ?: return
         val snapshotResult = runCatching {
-            val active = access.activeNetwork() ?: return@runCatching (null to false)
-            val caps = access.getNetworkCapabilities(active) ?: return@runCatching (active.networkHandle to false)
-            active.networkHandle to isNetworkCapabilitiesReady(caps)
+            val active = access.activeNetwork() ?: return@runCatching Triple(null, false, false)
+            val caps = access.getNetworkCapabilities(active) ?: return@runCatching Triple(active.networkHandle, false, false)
+            val ready = isNetworkCapabilitiesReady(caps)
+            val metered = ready && isNetworkCapabilitiesMetered(caps)
+            Triple(active.networkHandle, ready, metered)
         }
         snapshotResult.fold(
-            onSuccess = { (handle, ready) ->
-                onNetworkSnapshot(handle, online = ready, forceOffline = true)
+            onSuccess = { (handle, ready, metered) ->
+                onNetworkSnapshot(handle, online = ready, forceOffline = true, metered = metered)
             },
             onFailure = { t ->
                 val _ = runCatching { Log.w(TAG, "Failed to refresh network connectivity state", t) }
-                onNetworkSnapshot(networkHandle = null, online = false, forceOffline = true)
+                onNetworkSnapshot(networkHandle = null, online = false, forceOffline = true, metered = false)
             },
         )
     }

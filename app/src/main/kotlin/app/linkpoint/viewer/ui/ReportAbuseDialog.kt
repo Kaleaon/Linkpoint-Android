@@ -146,7 +146,8 @@ fun ReportAbuseDialog(
     ThemedDialog(
         title = stringResource(R.string.report_abuse_title),
         subtitle = stringResource(R.string.report_abuse_subtitle),
-        onDismissRequest = { if (!isSubmitting) onDismiss() },
+        onDismissRequest = onDismiss,
+        canDismiss = !isSubmitting,
         accentColor = cs.error,
         maxWidth = 540.dp,
         maxHeight = 680.dp,

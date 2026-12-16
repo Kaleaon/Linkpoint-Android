@@ -87,6 +87,46 @@ enum class ThermalPressure {
 }
 
 /**
+ * Android Game Dashboard / `GameManager` mode snapshot (API 31+), mapped to a pure-Kotlin enum
+ * so frame pacing and render resolution policies remain JVM-testable.
+ */
+enum class AndroidGameMode(
+    val key: String,
+) {
+    /** API < 31 or `GameManager.GAME_MODE_UNSUPPORTED`. */
+    UNSUPPORTED(key = "unsupported"),
+
+    /** `GameManager.GAME_MODE_STANDARD` — balanced default behavior. */
+    STANDARD(key = "standard"),
+
+    /** `GameManager.GAME_MODE_PERFORMANCE` — favors native refresh rate unless thermally constrained. */
+    PERFORMANCE(key = "performance"),
+
+    /** `GameManager.GAME_MODE_BATTERY` — enforces 30 FPS eco pacing and resolution caps. */
+    BATTERY(key = "battery"),
+
+    /** `GameManager.GAME_MODE_CUSTOM` (API 34+) — user-customized Game Dashboard profile. */
+    CUSTOM(key = "custom"),
+    ;
+
+    companion object {
+        const val PLATFORM_MODE_UNSUPPORTED = 0
+        const val PLATFORM_MODE_STANDARD = 1
+        const val PLATFORM_MODE_PERFORMANCE = 2
+        const val PLATFORM_MODE_BATTERY = 3
+        const val PLATFORM_MODE_CUSTOM = 4
+
+        fun fromPlatformMode(platformMode: Int): AndroidGameMode = when (platformMode) {
+            PLATFORM_MODE_STANDARD -> STANDARD
+            PLATFORM_MODE_PERFORMANCE -> PERFORMANCE
+            PLATFORM_MODE_BATTERY -> BATTERY
+            PLATFORM_MODE_CUSTOM -> CUSTOM
+            else -> UNSUPPORTED
+        }
+    }
+}
+
+/**
  * Snapshot of current device power and thermal conditions used by [AdaptiveVSyncController].
  */
 data class DevicePowerState(
@@ -98,6 +138,7 @@ data class DevicePowerState(
     val appBatterySaver: Boolean = false,
     val inPictureInPicture: Boolean = false,
     val thermalHeadroom: Float? = null,
+    val gameMode: AndroidGameMode = AndroidGameMode.UNSUPPORTED,
 ) {
     /** Validated thermal headroom forecast (`>= 0f`, finite), or `null` when unavailable/invalid. */
     val sanitizedThermalHeadroom: Float?
@@ -131,11 +172,20 @@ data class DevicePowerState(
     val isThermalPreThrottle: Boolean
         get() = thermalTier == ThermalHeadroomTier.PRE_THROTTLE
 
-    /** True when OS/app power saving, PiP mode, thermal pressure, or low unplugged battery warrants 30 FPS eco pacing. */
+    /** True when Android Game Dashboard selected `GAME_MODE_BATTERY`. */
+    val isGameModeBattery: Boolean
+        get() = gameMode == AndroidGameMode.BATTERY
+
+    /** True when Android Game Dashboard selected `GAME_MODE_PERFORMANCE`. */
+    val isGameModePerformance: Boolean
+        get() = gameMode == AndroidGameMode.PERFORMANCE
+
+    /** True when OS/app power saving, Game Mode Battery, PiP mode, thermal pressure, or low unplugged battery warrants 30 FPS eco pacing. */
     val isPowerConstrained: Boolean
         get() = appBatterySaver ||
             inPictureInPicture ||
             osPowerSaveMode ||
+            isGameModeBattery ||
             isThermalProtectionActive ||
             (!isCharging && batteryPercent in 1..LOW_BATTERY_THRESHOLD_PERCENT)
 
@@ -276,9 +326,9 @@ class AdaptiveVSyncController(
     ): VSyncDecision {
         val refreshHz = sanitizeRefreshHz(displayRefreshHz)
 
-        // Picture-in-Picture and explicit in-app Battery Saver both cap cleanly to 30 FPS
-        // regardless of V-Sync mode to keep multitasking battery and thermal draw minimal.
-        val baseDecision = if (power.inPictureInPicture || power.appBatterySaver) {
+        // Picture-in-Picture, explicit in-app Battery Saver, and Android Game Mode Battery all
+        // cap cleanly to 30 FPS regardless of V-Sync mode to keep battery and thermal draw minimal.
+        val baseDecision = if (power.inPictureInPicture || power.appBatterySaver || power.isGameModeBattery) {
             val targetCapFps = if (power.inPictureInPicture) {
                 WorldRenderOptimization.PIP_TARGET_FPS.toFloat()
             } else {
@@ -286,7 +336,11 @@ class AdaptiveVSyncController(
             }
             val ecoDivisor = divisorForTarget(refreshHz, targetCapFps)
             val ecoFps = (refreshHz / ecoDivisor).coerceAtMost(targetCapFps)
-            val badgePrefix = if (power.inPictureInPicture) "PiP" else "Eco"
+            val badgePrefix = when {
+                power.inPictureInPicture -> "PiP"
+                power.appBatterySaver -> "Eco"
+                else -> "Game Eco"
+            }
             VSyncDecision(
                 mode = mode,
                 displayRefreshHz = refreshHz,
@@ -357,6 +411,7 @@ class AdaptiveVSyncController(
         val badgePrefix = when {
             power.inPictureInPicture -> "PiP"
             power.appBatterySaver -> "Eco"
+            power.isGameModeBattery -> "Game Eco"
             baseDecision.mode == VSyncMode.STRICT -> "Strict"
             baseDecision.mode == VSyncMode.LOW_LATENCY -> "Low-Lat"
             else -> "Adapt"
@@ -399,7 +454,9 @@ class AdaptiveVSyncController(
         }
 
         // 2. Unplugged normal battery: balance smoothness & power on high-refresh displays.
-        if (power.isUnpluggedNormal) {
+        //    When Android Game Dashboard selects Performance mode (and thermal/power protection
+        //    is not active), skip battery-conservation downclocking and prefer native refresh rate.
+        if (power.isUnpluggedNormal && !power.isGameModePerformance) {
             if (refreshHz >= HIGH_REFRESH_120_THRESHOLD_HZ) {
                 // 120 Hz / 144 Hz on battery -> clean half-rate (60 / 72 FPS), or quarter-rate if GPU overloaded.
                 val baseDivisor = 2

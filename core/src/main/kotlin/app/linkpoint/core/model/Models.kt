@@ -1,6 +1,7 @@
 package app.linkpoint.core.model
 
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
 import java.util.UUID
@@ -202,7 +203,15 @@ class TerrainInfo(
     val detailTextureIds: List<UUID>,
     val startHeights: FloatArray,
     val heightRanges: FloatArray,
-)
+    /** Optional four glTF 2.0 PBR terrain material UUIDs (null where a layer uses legacy diffuse). */
+    val materialIds: List<UUID?> = List(4) { null },
+    /** Optional per-layer UV transforms for PBR terrain layers (identity when absent). */
+    val materialTransforms: List<TextureTransform> = List(4) { TextureTransform() },
+) {
+    /** True when at least one terrain layer specifies a non-null PBR material UUID. */
+    val hasPbrMaterials: Boolean
+        get() = materialIds.any { it != null && (it.mostSignificantBits != 0L || it.leastSignificantBits != 0L) }
+}
 
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, LOGGING_OUT }
 
