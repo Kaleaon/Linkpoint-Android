@@ -48,8 +48,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
@@ -68,11 +66,11 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -421,339 +419,329 @@ fun BuyLandModal(
     val formattedPrice = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice)
     val formattedBalance = balance?.let { "L$ ${BuyLandModalDefaults.formatWholeNumber(it)}" } ?: "L$ —"
 
-    Dialog(
+    ThemedDialog(
+        title = stringResource(R.string.commerce_buy_land_title),
+        subtitle = stringResource(R.string.commerce_buy_land_subtitle, parcelTitle, formattedArea),
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        accentColor = cs.primary,
+        modifier = modifier.testTag("buy_land_modal"),
     ) {
-        ThemedToolPanel(
-            title = stringResource(R.string.commerce_buy_land_title),
-            subtitle = stringResource(R.string.commerce_buy_land_subtitle, parcelTitle, formattedArea),
-            accentColor = cs.primary,
-            onClose = onDismiss,
-            modifier = modifier
-                .fillMaxWidth(0.92f)
-                .padding(vertical = 16.dp)
-                .testTag("buy_land_modal"),
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                // 1. Segmented ownership toggle: Buy for Myself / Buy for Group
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        shape = CircleShape,
-                        color = cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(4.dp)
-                                .selectableGroup(),
-                        ) {
-                            OwnershipTogglePill(
-                                label = stringResource(R.string.commerce_buy_land_for_myself),
-                                selected = !buyForGroup,
-                                onClick = {
-                                    buyForGroup = false
-                                    submissionError = null
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("buy_land_mode_myself"),
-                            )
-                            OwnershipTogglePill(
-                                label = stringResource(R.string.commerce_buy_land_for_group),
-                                selected = buyForGroup,
-                                onClick = {
-                                    buyForGroup = true
-                                    submissionError = null
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("buy_land_mode_group"),
-                            )
-                        }
-                    }
-
-                    if (buyForGroup) {
-                        if (eligibleGroups.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.commerce_buy_land_no_eligible_groups),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.error,
-                                modifier = Modifier
-                                    .linkpointPoliteStatus()
-                                    .testTag("buy_land_no_eligible_groups"),
-                            )
-                        } else {
-                            val chosenLabel = selectedGroup?.name
-                                ?: stringResource(R.string.commerce_buy_land_select_group)
-                            ThemedDropdownSelector(
-                                label = stringResource(R.string.world_build_studio_perms_group),
-                                selectedValue = chosenLabel,
-                                expanded = groupMenuOpen,
-                                onExpandedChange = { groupMenuOpen = it },
-                                modifier = Modifier.testTag("buy_land_group_selector"),
-                            ) {
-                                for (group in eligibleGroups) {
-                                    ThemedDropdownMenuItem(
-                                        text = { Text(group.name) },
-                                        onClick = {
-                                            selectedGroupId = group.id
-                                            groupMenuOpen = false
-                                            submissionError = null
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 2. Parcel Price & Current Balance summary card
+            // 1. Segmented ownership toggle: Buy for Myself / Buy for Group
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
-                    shape = MaterialTheme.shapes.medium,
+                    shape = CircleShape,
                     color = cs.surfaceContainerLow,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(4.dp)
+                            .selectableGroup(),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.commerce_buy_land_sale_price),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                            )
-                            Text(
-                                text = "L$ $formattedPrice",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cs.primary,
-                                modifier = Modifier.testTag("buy_land_sale_price"),
-                            )
-                        }
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.commerce_linden_payment_modal_current_balance),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = formattedBalance,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (balance != null && balance!! < parcel.salePrice) cs.error else cs.onSurface,
-                                    modifier = Modifier.testTag("buy_land_current_balance"),
-                                )
-                            }
-                            if (buyCurrencyUrl != null) {
-                                ThemedButton(
-                                    onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("buy_land_buy_l_btn"),
-                                ) {
-                                    Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                                    Spacer(Modifier.width(4.dp))
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-                        when {
-                            balance != null && parcel.salePrice > 0 && balance!! < parcel.salePrice -> {
-                                val shortfall = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice - balance!!)
-                                Text(
-                                    text = stringResource(R.string.commerce_buy_land_shortfall, shortfall),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.error,
-                                    modifier = Modifier
-                                        .linkpointPoliteStatus()
-                                        .testTag("buy_land_shortfall_error"),
-                                )
-                            }
+                        OwnershipTogglePill(
+                            label = stringResource(R.string.commerce_buy_land_for_myself),
+                            selected = !buyForGroup,
+                            onClick = {
+                                buyForGroup = false
+                                submissionError = null
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("buy_land_mode_myself"),
+                        )
+                        OwnershipTogglePill(
+                            label = stringResource(R.string.commerce_buy_land_for_group),
+                            selected = buyForGroup,
+                            onClick = {
+                                buyForGroup = true
+                                submissionError = null
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("buy_land_mode_group"),
+                        )
+                    }
+                }
 
-                            balance == null && parcel.salePrice > 0 -> {
-                                Text(
-                                    text = stringResource(R.string.commerce_buy_land_balance_unavailable),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.error,
-                                    modifier = Modifier
-                                        .linkpointPoliteStatus()
-                                        .testTag("buy_land_balance_unavailable"),
+                if (buyForGroup) {
+                    if (eligibleGroups.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.commerce_buy_land_no_eligible_groups),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.error,
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("buy_land_no_eligible_groups"),
+                        )
+                    } else {
+                        val chosenLabel = selectedGroup?.name
+                            ?: stringResource(R.string.commerce_buy_land_select_group)
+                        ThemedDropdownSelector(
+                            label = stringResource(R.string.world_build_studio_perms_group),
+                            selectedValue = chosenLabel,
+                            expanded = groupMenuOpen,
+                            onExpandedChange = { groupMenuOpen = it },
+                            modifier = Modifier.testTag("buy_land_group_selector"),
+                        ) {
+                            for (group in eligibleGroups) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text(group.name) },
+                                    onClick = {
+                                        selectedGroupId = group.id
+                                        groupMenuOpen = false
+                                        submissionError = null
+                                    },
                                 )
                             }
                         }
                     }
                 }
+            }
 
-                // 3. Estate Covenant section
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 2. Parcel Price & Current Balance summary card
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stringResource(R.string.commerce_buy_land_estate_covenant),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurface,
+                            text = stringResource(R.string.commerce_buy_land_sale_price),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
                         )
-                        val estateName = covenant?.estateName?.takeIf { it.isNotBlank() }
-                        if (estateName != null) {
+                        Text(
+                            text = "L$ $formattedPrice",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.primary,
+                            modifier = Modifier.testTag("buy_land_sale_price"),
+                        )
+                    }
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = estateName,
-                                style = MaterialTheme.typography.labelMedium,
+                                text = stringResource(R.string.commerce_linden_payment_modal_current_balance),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = formattedBalance,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = if (balance != null && balance!! < parcel.salePrice) cs.error else cs.onSurface,
+                                modifier = Modifier.testTag("buy_land_current_balance"),
+                            )
+                        }
+                        if (buyCurrencyUrl != null) {
+                            ThemedButton(
+                                onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("buy_land_buy_l_btn"),
+                            ) {
+                                Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                    when {
+                        balance != null && parcel.salePrice > 0 && balance!! < parcel.salePrice -> {
+                            val shortfall = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice - balance!!)
+                            Text(
+                                text = stringResource(R.string.commerce_buy_land_shortfall, shortfall),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.error,
+                                modifier = Modifier
+                                    .linkpointPoliteStatus()
+                                    .testTag("buy_land_shortfall_error"),
+                            )
+                        }
+
+                        balance == null && parcel.salePrice > 0 -> {
+                            Text(
+                                text = stringResource(R.string.commerce_buy_land_balance_unavailable),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.error,
+                                modifier = Modifier
+                                    .linkpointPoliteStatus()
+                                    .testTag("buy_land_balance_unavailable"),
                             )
                         }
                     }
+                }
+            }
 
-                    EstateCovenantViewer(
-                        state = covenantState,
-                        onRetry = {
-                            submissionError = null
-                            covenantRetryNonce++
-                        },
-                        noneTestTag = "buy_land_covenant_none",
-                        errorTestTag = "buy_land_covenant_error",
-                        textBoxTestTag = "buy_land_covenant_text_box",
-                        retryButtonModifier = Modifier
+            // 3. Estate Covenant section
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.commerce_buy_land_estate_covenant),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurface,
+                    )
+                    val estateName = covenant?.estateName?.takeIf { it.isNotBlank() }
+                    if (estateName != null) {
+                        Text(
+                            text = estateName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                EstateCovenantViewer(
+                    state = covenantState,
+                    onRetry = {
+                        submissionError = null
+                        covenantRetryNonce++
+                    },
+                    noneTestTag = "buy_land_covenant_none",
+                    errorTestTag = "buy_land_covenant_error",
+                    textBoxTestTag = "buy_land_covenant_text_box",
+                    retryButtonModifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("buy_land_covenant_retry_btn"),
+                )
+
+                if (covenantState is CovenantLoadState.Loaded) {
+                    Row(
+                        modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("buy_land_covenant_retry_btn"),
-                    )
-
-                    if (covenantState is CovenantLoadState.Loaded) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clip(MaterialTheme.shapes.small)
-                                .toggleable(
-                                    value = covenantAccepted,
-                                    role = Role.Checkbox,
-                                    onValueChange = {
-                                        covenantAccepted = it
-                                        submissionError = null
-                                    },
-                                )
-                                .padding(horizontal = 4.dp)
-                                .testTag("buy_land_covenant_checkbox"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SkinCheckboxIndicator(
-                                checked = covenantAccepted,
-                                enabled = true,
-                            )
-                            Text(
-                                text = stringResource(R.string.commerce_buy_land_covenant_accept),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
-                            )
-                        }
-                    }
-                }
-
-                submissionError?.let { errorMessage ->
-                    ThemedInlineStatusBanner(
-                        message = errorMessage,
-                        modifier = Modifier.testTag("buy_land_submission_error"),
-                    )
-                }
-
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-
-                // 4. Bottom action bar: Cancel + Confirm Purchase
-                ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = 10.dp,
-                    verticalSpacing = 8.dp,
-                ) {
-                    ThemedButton(
-                        onClick = onDismiss,
-                        variant = ThemedButtonVariant.TEXT,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("buy_land_cancel_btn"),
-                    ) {
-                        Text(stringResource(R.string.settings_cache_settings_cancel))
-                    }
-                    ThemedButton(
-                        onClick = {
-                            val result = session.buyCurrentParcel(
-                                buyForGroup = buyForGroup,
-                                groupId = selectedGroup?.id,
-                                covenantLoaded = covenantReady,
-                                covenantAccepted = covenantAccepted,
-                            )
-                            when (result) {
-                                is ParcelPurchaseSubmissionResult.Sent -> {
+                            .clip(MaterialTheme.shapes.small)
+                            .toggleable(
+                                value = covenantAccepted,
+                                role = Role.Checkbox,
+                                onValueChange = {
+                                    covenantAccepted = it
                                     submissionError = null
-                                    onStatus(
-                                        context.getString(
-                                            R.string.commerce_buy_land_sent,
-                                            BuyLandModalDefaults.formatWholeNumber(result.notice.amount),
-                                        ),
-                                    )
-                                    onDismiss()
-                                }
-
-                                is ParcelPurchaseSubmissionResult.Rejected -> {
-                                    val message = context.getString(
-                                        R.string.commerce_buy_land_rejected,
-                                        BuyLandModalDefaults.validationSummary(result.reason),
-                                    )
-                                    submissionError = message
-                                    onStatus(message)
-                                }
-
-                                ParcelPurchaseSubmissionResult.Disconnected -> {
-                                    val message = context.getString(
-                                        R.string.commerce_buy_land_rejected,
-                                        context.getString(R.string.commerce_buy_land_disconnected),
-                                    )
-                                    submissionError = message
-                                    onStatus(message)
-                                }
-                            }
-                        },
-                        enabled = canConfirm,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("buy_land_confirm_btn"),
+                                },
+                            )
+                            .padding(horizontal = 4.dp)
+                            .testTag("buy_land_covenant_checkbox"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        SkinCheckboxIndicator(
+                            checked = covenantAccepted,
+                            enabled = true,
+                        )
                         Text(
-                            text = stringResource(R.string.commerce_buy_land_confirm_price, formattedPrice),
+                            text = stringResource(R.string.commerce_buy_land_covenant_accept),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurface,
                         )
                     }
+                }
+            }
+
+            submissionError?.let { errorMessage ->
+                ThemedInlineStatusBanner(
+                    message = errorMessage,
+                    modifier = Modifier.testTag("buy_land_submission_error"),
+                )
+            }
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+
+            // 4. Bottom action bar: Cancel + Confirm Purchase
+            ThemedFlowActionRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = 10.dp,
+                verticalSpacing = 8.dp,
+            ) {
+                ThemedButton(
+                    onClick = onDismiss,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("buy_land_cancel_btn"),
+                ) {
+                    Text(stringResource(R.string.settings_cache_settings_cancel))
+                }
+                ThemedButton(
+                    onClick = {
+                        val result = session.buyCurrentParcel(
+                            buyForGroup = buyForGroup,
+                            groupId = selectedGroup?.id,
+                            covenantLoaded = covenantReady,
+                            covenantAccepted = covenantAccepted,
+                        )
+                        when (result) {
+                            is ParcelPurchaseSubmissionResult.Sent -> {
+                                submissionError = null
+                                onStatus(
+                                    context.getString(
+                                        R.string.commerce_buy_land_sent,
+                                        BuyLandModalDefaults.formatWholeNumber(result.notice.amount),
+                                    ),
+                                )
+                                onDismiss()
+                            }
+
+                            is ParcelPurchaseSubmissionResult.Rejected -> {
+                                val message = context.getString(
+                                    R.string.commerce_buy_land_rejected,
+                                    BuyLandModalDefaults.validationSummary(result.reason),
+                                )
+                                submissionError = message
+                                onStatus(message)
+                            }
+
+                            ParcelPurchaseSubmissionResult.Disconnected -> {
+                                val message = context.getString(
+                                    R.string.commerce_buy_land_rejected,
+                                    context.getString(R.string.commerce_buy_land_disconnected),
+                                )
+                                submissionError = message
+                                onStatus(message)
+                            }
+                        }
+                    },
+                    enabled = canConfirm,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("buy_land_confirm_btn"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.commerce_buy_land_confirm_price, formattedPrice),
+                    )
                 }
             }
         }

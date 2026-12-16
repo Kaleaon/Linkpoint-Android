@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1378,6 +1379,7 @@ fun AccessibleModalOverlayHost(
         Box(
             modifier = modifier
                 .fillMaxSize()
+                .imePadding()
                 .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
                 .accessibleOverlayPane(paneTitle)
                 .onPreviewKeyEvent { keyEvent ->
@@ -1511,7 +1513,7 @@ fun MasterAudioMuteButton(
         outlineVariant = cs.outlineVariant,
         tonalFloating = tonalFloating,
     )
-    val shape = if (tonalFloating) CircleShape else MaterialTheme.shapes.medium
+    val shape = LocalLinkpointLook.current.buttonShape
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         Box(
@@ -3051,7 +3053,7 @@ fun ThemedStatusBadge(
                 state = stateDescriptionText ?: label,
             ),
         ),
-        shape = CircleShape,
+        shape = LocalLinkpointLook.current.badgeShape,
         color = colors.containerColor,
         border = BorderStroke(1.dp, colors.borderColor),
     ) {

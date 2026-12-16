@@ -132,6 +132,7 @@ import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -1182,7 +1183,7 @@ fun InventoryScreen(host: ViewerHost) {
                                     recentWindow = window
                                 },
                                 label = { Text(window.label, maxLines = 1) },
-                                shape = CircleShape,
+                                shape = LocalLinkpointLook.current.badgeShape,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("inventory_recent_window_${window.name.lowercase()}"),
@@ -1222,7 +1223,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 modifier = Modifier.size(16.dp),
                             )
                         },
-                        shape = CircleShape,
+                        shape = LocalLinkpointLook.current.badgeShape,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_sort_toggle"),
@@ -3116,7 +3117,7 @@ private fun ItemRow(
                 ) {
                     if (isAttached && wornWearable == null) {
                         Surface(
-                            shape = CircleShape,
+                            shape = LocalLinkpointLook.current.badgeShape,
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)),
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
@@ -3330,7 +3331,7 @@ internal fun InventoryActionBottomSheet(
                     )
                     if (wornHeaderEntry != null) {
                         Surface(
-                            shape = CircleShape,
+                            shape = LocalLinkpointLook.current.badgeShape,
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                             modifier = Modifier
@@ -3345,7 +3346,7 @@ internal fun InventoryActionBottomSheet(
                                 Box(
                                     modifier = Modifier
                                         .size(6.dp)
-                                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                                        .background(MaterialTheme.colorScheme.primary, LocalLinkpointLook.current.badgeShape),
                                 )
                                 Text(
                                     text = stringResource(R.string.social_info_currently_worn_on_layer, wornHeaderEntry.wearableType.label),

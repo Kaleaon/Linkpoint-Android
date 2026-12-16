@@ -120,7 +120,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ViewerNotice
@@ -157,6 +156,7 @@ import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -1247,55 +1247,48 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
     val cmd = pending ?: return
     val cs = MaterialTheme.colorScheme
 
-    Dialog(onDismissRequest = host::dismissPendingChatCommand) {
-        ThemedToolPanel(
-            title = stringResource(R.string.uri_chat_confirm_title),
-            subtitle = stringResource(R.string.uri_chat_confirm_subtitle, cmd.channel),
-            accentColor = cs.primary,
-            onClose = host::dismissPendingChatCommand,
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .widthIn(max = 460.dp)
-                .testTag("uri_chat_command_confirm_dialog"),
+    ThemedDialog(
+        title = stringResource(R.string.uri_chat_confirm_title),
+        subtitle = stringResource(R.string.uri_chat_confirm_subtitle, cmd.channel),
+        accentColor = cs.primary,
+        onDismissRequest = host::dismissPendingChatCommand,
+        modifier = Modifier.testTag("uri_chat_command_confirm_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = host::dismissPendingChatCommand,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
+            ) {
+                Text(stringResource(R.string.shell_login_cancel))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = host::confirmPendingChatCommand,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_confirm"),
+            ) {
+                Text(stringResource(R.string.uri_chat_confirm_send))
+            }
+        },
+    ) {
+        Text(
+            text = stringResource(R.string.uri_chat_confirm_body, cmd.channel),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        Surface(
+            shape = LocalLinkpointLook.current.cardShape,
+            color = cs.surfaceContainerLowest,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = stringResource(R.string.uri_chat_confirm_body, cmd.channel),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                text = cmd.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+                modifier = Modifier.padding(12.dp),
             )
-            Surface(
-                shape = LocalLinkpointLook.current.cardShape,
-                color = cs.surfaceContainerLowest,
-                border = BorderStroke(1.dp, cs.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = cmd.message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                    modifier = Modifier.padding(12.dp),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                ThemedButton(
-                    onClick = host::dismissPendingChatCommand,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
-                ) {
-                    Text(stringResource(R.string.shell_login_cancel))
-                }
-                ThemedButton(
-                    onClick = host::confirmPendingChatCommand,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_confirm"),
-                ) {
-                    Text(stringResource(R.string.uri_chat_confirm_send))
-                }
-            }
         }
     }
 }
@@ -1309,148 +1302,128 @@ private fun UriGroupInspectorDialog(host: ViewerHost) {
     val cs = MaterialTheme.colorScheme
     var joining by remember(current) { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = host::dismissGroupInspector) {
-        when (current) {
-            is app.linkpoint.viewer.UriGroupInspectorState.Loading -> {
-                ThemedToolPanel(
-                    title = stringResource(R.string.uri_group_inspector_title),
-                    subtitle = current.groupId.toString(),
-                    accentColor = cs.primary,
-                    onClose = host::dismissGroupInspector,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 460.dp)
-                        .testTag("uri_group_inspector_dialog"),
-                ) {
-                    val loadingText = stringResource(R.string.uri_group_inspector_loading)
-                    Text(
-                        text = loadingText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                    SkeletonDetail(
-                        contentDescription = loadingText,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+    when (current) {
+        is app.linkpoint.viewer.UriGroupInspectorState.Loading -> {
+            ThemedDialog(
+                title = stringResource(R.string.uri_group_inspector_title),
+                subtitle = current.groupId.toString(),
+                accentColor = cs.primary,
+                onDismissRequest = host::dismissGroupInspector,
+                modifier = Modifier.testTag("uri_group_inspector_dialog"),
+            ) {
+                val loadingText = stringResource(R.string.uri_group_inspector_loading)
+                Text(
+                    text = loadingText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                SkeletonDetail(
+                    contentDescription = loadingText,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
+        }
 
-            is app.linkpoint.viewer.UriGroupInspectorState.Error -> {
-                ThemedToolPanel(
-                    title = stringResource(R.string.uri_group_inspector_title),
-                    subtitle = current.groupId.toString(),
-                    accentColor = cs.error,
-                    onClose = host::dismissGroupInspector,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 460.dp)
-                        .testTag("uri_group_inspector_dialog"),
-                ) {
-                    Text(
-                        text = current.message.ifBlank { stringResource(R.string.uri_group_inspector_unavailable) },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.error,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+        is app.linkpoint.viewer.UriGroupInspectorState.Error -> {
+            ThemedDialog(
+                title = stringResource(R.string.uri_group_inspector_title),
+                subtitle = current.groupId.toString(),
+                accentColor = cs.error,
+                onDismissRequest = host::dismissGroupInspector,
+                modifier = Modifier.testTag("uri_group_inspector_dialog"),
+                confirmButton = {
+                    ThemedButton(
+                        onClick = host::dismissGroupInspector,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
+                        Text(stringResource(R.string.uri_dialog_close))
+                    }
+                },
+            ) {
+                Text(
+                    text = current.message.ifBlank { stringResource(R.string.uri_group_inspector_unavailable) },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.error,
+                )
+            }
+        }
+
+        is app.linkpoint.viewer.UriGroupInspectorState.Loaded -> {
+            val profile = current.profile
+            val isMember = myGroups.any { it.id == profile.groupId }
+            ThemedDialog(
+                title = profile.name.ifBlank { stringResource(R.string.uri_group_inspector_title) },
+                subtitle =
+                buildString {
+                    append("${profile.memberCount} members · ${profile.roleCount} roles · ")
+                    append(if (profile.openEnrollment) "Open enrollment" else "Invite only")
+                    append(if (profile.membershipFee > 0) " · Fee: L$${profile.membershipFee}" else " · Free")
+                },
+                accentColor = cs.primary,
+                onDismissRequest = host::dismissGroupInspector,
+                modifier = Modifier.testTag("uri_group_inspector_dialog"),
+                confirmButton = {
+                    if (isMember) {
                         ThemedButton(
-                            onClick = host::dismissGroupInspector,
+                            onClick = {
+                                host.groupTarget.value = profile.groupId to profile.name
+                                host.dismissGroupInspector()
+                            },
+                            variant = ThemedButtonVariant.PRIMARY,
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("uri_group_inspector_chat"),
+                        ) {
+                            Text(stringResource(R.string.commerce_grid_search_group_chat))
+                        }
+                    } else if (profile.openEnrollment) {
+                        ThemedButton(
+                            enabled = !joining,
+                            variant = ThemedButtonVariant.PRIMARY,
+                            onClick = {
+                                scope.launch {
+                                    joining = true
+                                    val result = runCatching { host.session.joinGroup(profile.groupId) }
+                                    val failure = result.exceptionOrNull()
+                                    if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                    joining = false
+                                    if (result.getOrDefault(false)) {
+                                        host.dismissGroupInspector()
+                                    }
+                                }
+                            },
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("uri_group_inspector_join"),
+                        ) {
+                            Text(
+                                if (profile.membershipFee > 0) {
+                                    stringResource(R.string.uri_group_inspector_join_fee, profile.membershipFee)
+                                } else {
+                                    stringResource(R.string.uri_group_inspector_join)
+                                },
+                            )
+                        }
+                    } else {
+                        ThemedButton(
+                            onClick = {},
+                            enabled = false,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
-                            Text(stringResource(R.string.uri_dialog_close))
+                            Text(stringResource(R.string.uri_group_inspector_invite_only))
                         }
                     }
-                }
-            }
-
-            is app.linkpoint.viewer.UriGroupInspectorState.Loaded -> {
-                val profile = current.profile
-                val isMember = myGroups.any { it.id == profile.groupId }
-                ThemedToolPanel(
-                    title = profile.name.ifBlank { stringResource(R.string.uri_group_inspector_title) },
-                    subtitle =
-                    buildString {
-                        append("${profile.memberCount} members · ${profile.roleCount} roles · ")
-                        append(if (profile.openEnrollment) "Open enrollment" else "Invite only")
-                        append(if (profile.membershipFee > 0) " · Fee: L$${profile.membershipFee}" else " · Free")
-                    },
-                    accentColor = cs.primary,
-                    onClose = host::dismissGroupInspector,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 460.dp)
-                        .testTag("uri_group_inspector_dialog"),
-                ) {
-                    Text(
-                        text = profile.charter.ifBlank { stringResource(R.string.uri_group_inspector_no_charter) },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    ) {
-                        if (isMember) {
-                            ThemedButton(
-                                onClick = {
-                                    host.groupTarget.value = profile.groupId to profile.name
-                                    host.dismissGroupInspector()
-                                },
-                                variant = ThemedButtonVariant.PRIMARY,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("uri_group_inspector_chat"),
-                            ) {
-                                Text(stringResource(R.string.commerce_grid_search_group_chat))
-                            }
-                        } else if (profile.openEnrollment) {
-                            ThemedButton(
-                                enabled = !joining,
-                                variant = ThemedButtonVariant.PRIMARY,
-                                onClick = {
-                                    scope.launch {
-                                        joining = true
-                                        val result = runCatching { host.session.joinGroup(profile.groupId) }
-                                        val failure = result.exceptionOrNull()
-                                        if (failure is kotlinx.coroutines.CancellationException) throw failure
-                                        joining = false
-                                        if (result.getOrDefault(false)) {
-                                            host.dismissGroupInspector()
-                                        }
-                                    }
-                                },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("uri_group_inspector_join"),
-                            ) {
-                                Text(
-                                    if (profile.membershipFee > 0) {
-                                        stringResource(R.string.uri_group_inspector_join_fee, profile.membershipFee)
-                                    } else {
-                                        stringResource(R.string.uri_group_inspector_join)
-                                    },
-                                )
-                            }
-                        } else {
-                            ThemedButton(
-                                onClick = {},
-                                enabled = false,
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            ) {
-                                Text(stringResource(R.string.uri_group_inspector_invite_only))
-                            }
-                        }
-                    }
-                }
+                },
+            ) {
+                Text(
+                    text = profile.charter.ifBlank { stringResource(R.string.uri_group_inspector_no_charter) },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                )
             }
         }
     }
@@ -1462,161 +1435,144 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
     val current = state ?: return
     val cs = MaterialTheme.colorScheme
 
-    Dialog(onDismissRequest = host::dismissParcelInspector) {
-        when (current) {
-            is app.linkpoint.viewer.UriParcelInspectorState.Loading -> {
-                ThemedToolPanel(
-                    title = stringResource(R.string.uri_parcel_inspector_title),
-                    subtitle = current.parcelId.toString(),
-                    accentColor = cs.primary,
-                    onClose = host::dismissParcelInspector,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 460.dp)
-                        .testTag("uri_parcel_inspector_dialog"),
-                ) {
-                    val loadingText = stringResource(R.string.uri_parcel_inspector_loading)
-                    Text(
-                        text = loadingText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                    SkeletonDetail(
-                        contentDescription = loadingText,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+    when (current) {
+        is app.linkpoint.viewer.UriParcelInspectorState.Loading -> {
+            ThemedDialog(
+                title = stringResource(R.string.uri_parcel_inspector_title),
+                subtitle = current.parcelId.toString(),
+                accentColor = cs.primary,
+                onDismissRequest = host::dismissParcelInspector,
+                modifier = Modifier.testTag("uri_parcel_inspector_dialog"),
+            ) {
+                val loadingText = stringResource(R.string.uri_parcel_inspector_loading)
+                Text(
+                    text = loadingText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                SkeletonDetail(
+                    contentDescription = loadingText,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
+        }
 
-            is app.linkpoint.viewer.UriParcelInspectorState.Error -> {
-                ThemedToolPanel(
-                    title = stringResource(R.string.uri_parcel_inspector_title),
-                    subtitle = current.parcelId.toString(),
-                    accentColor = cs.error,
-                    onClose = host::dismissParcelInspector,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 460.dp)
-                        .testTag("uri_parcel_inspector_dialog"),
-                ) {
-                    Text(
-                        text = current.message.ifBlank { stringResource(R.string.uri_parcel_inspector_unavailable) },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.error,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+        is app.linkpoint.viewer.UriParcelInspectorState.Error -> {
+            ThemedDialog(
+                title = stringResource(R.string.uri_parcel_inspector_title),
+                subtitle = current.parcelId.toString(),
+                accentColor = cs.error,
+                onDismissRequest = host::dismissParcelInspector,
+                modifier = Modifier.testTag("uri_parcel_inspector_dialog"),
+                confirmButton = {
+                    ThemedButton(
+                        onClick = host::dismissParcelInspector,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
-                        ThemedButton(
-                            onClick = host::dismissParcelInspector,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.uri_dialog_close))
-                        }
+                        Text(stringResource(R.string.uri_dialog_close))
                     }
-                }
+                },
+            ) {
+                Text(
+                    text = current.message.ifBlank { stringResource(R.string.uri_parcel_inspector_unavailable) },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.error,
+                )
             }
+        }
 
-            is app.linkpoint.viewer.UriParcelInspectorState.Loaded -> {
-                val info = current.info
-                ThemedToolPanel(
-                    title = info.name.ifBlank { stringResource(R.string.uri_parcel_inspector_title) },
-                    subtitle =
-                    buildString {
-                        append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
-                        append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
-                        append(" · ${info.maturityLabel}")
+        is app.linkpoint.viewer.UriParcelInspectorState.Loaded -> {
+            val info = current.info
+            ThemedDialog(
+                title = info.name.ifBlank { stringResource(R.string.uri_parcel_inspector_title) },
+                subtitle =
+                buildString {
+                    append(info.simName.ifBlank { "Region ${info.gridX}, ${info.gridY}" })
+                    append(" (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})")
+                    append(" · ${info.maturityLabel}")
+                },
+                accentColor = cs.primary,
+                onDismissRequest = host::dismissParcelInspector,
+                modifier = Modifier.testTag("uri_parcel_inspector_dialog"),
+            ) {
+                Text(
+                    text =
+                    info.description.ifBlank {
+                        stringResource(
+                            R.string.uri_parcel_inspector_no_description,
+                        )
                     },
-                    accentColor = cs.primary,
-                    onClose = host::dismissParcelInspector,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 460.dp)
-                        .testTag("uri_parcel_inspector_dialog"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text =
-                        info.description.ifBlank {
-                            stringResource(
-                                R.string.uri_parcel_inspector_no_description,
-                            )
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
-                    )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (info.ownerId != app.linkpoint.core.net.Messages.NULL_UUID) {
-                            ThemedButton(
-                                onClick = {
-                                    val ownerId = info.ownerId
-                                    val ownerName = host.session.knownName(ownerId).orEmpty()
-                                    host.dismissParcelInspector()
-                                    host.openProfile(ownerId, ownerName)
-                                },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("uri_parcel_inspector_owner"),
-                            ) {
-                                Text(stringResource(R.string.commerce_grid_search_owner_profile))
-                            }
-                        }
+                    if (info.ownerId != app.linkpoint.core.net.Messages.NULL_UUID) {
                         ThemedButton(
                             onClick = {
-                                val dest =
-                                    app.linkpoint.core.tools.SlurlDestination(
-                                        region = info.simName,
-                                        x = info.localX.toInt().coerceIn(0, 255),
-                                        y = info.localY.toInt().coerceIn(0, 255),
-                                        z = info.localZ.toInt().coerceIn(0, 4095),
-                                    )
+                                val ownerId = info.ownerId
+                                val ownerName = host.session.knownName(ownerId).orEmpty()
                                 host.dismissParcelInspector()
-                                host.openLocationOnMap(dest)
+                                host.openProfile(ownerId, ownerName)
                             },
-                            enabled = info.simName.isNotBlank(),
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier =
                             Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("uri_parcel_inspector_show_on_map"),
+                                .testTag("uri_parcel_inspector_owner"),
                         ) {
-                            Text(stringResource(R.string.commerce_grid_search_show_on_map))
+                            Text(stringResource(R.string.commerce_grid_search_owner_profile))
                         }
-                        if (info.simName.isNotBlank() || info.regionHandle != 0L) {
-                            ThemedButton(
-                                onClick = {
-                                    host.dismissParcelInspector()
-                                    if (info.simName.isNotBlank()) {
-                                        val dest =
-                                            app.linkpoint.core.tools.SlurlDestination(
-                                                region = info.simName,
-                                                x = info.localX.toInt().coerceIn(0, 255),
-                                                y = info.localY.toInt().coerceIn(0, 255),
-                                                z = info.localZ.toInt().coerceIn(0, 4095),
-                                            )
-                                        host.pendingTeleportPrompt.value = dest
-                                    } else {
-                                        host.teleportToParcel(info.parcelId)
-                                    }
-                                },
-                                variant = ThemedButtonVariant.PRIMARY,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("uri_parcel_inspector_teleport"),
-                            ) {
-                                Text(stringResource(R.string.shell_root_teleport))
-                            }
+                    }
+                    ThemedButton(
+                        onClick = {
+                            val dest =
+                                app.linkpoint.core.tools.SlurlDestination(
+                                    region = info.simName,
+                                    x = info.localX.toInt().coerceIn(0, 255),
+                                    y = info.localY.toInt().coerceIn(0, 255),
+                                    z = info.localZ.toInt().coerceIn(0, 4095),
+                                )
+                            host.dismissParcelInspector()
+                            host.openLocationOnMap(dest)
+                        },
+                        enabled = info.simName.isNotBlank(),
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("uri_parcel_inspector_show_on_map"),
+                    ) {
+                        Text(stringResource(R.string.commerce_grid_search_show_on_map))
+                    }
+                    if (info.simName.isNotBlank() || info.regionHandle != 0L) {
+                        ThemedButton(
+                            onClick = {
+                                host.dismissParcelInspector()
+                                if (info.simName.isNotBlank()) {
+                                    val dest =
+                                        app.linkpoint.core.tools.SlurlDestination(
+                                            region = info.simName,
+                                            x = info.localX.toInt().coerceIn(0, 255),
+                                            y = info.localY.toInt().coerceIn(0, 255),
+                                            z = info.localZ.toInt().coerceIn(0, 4095),
+                                        )
+                                    host.pendingTeleportPrompt.value = dest
+                                } else {
+                                    host.teleportToParcel(info.parcelId)
+                                }
+                            },
+                            variant = ThemedButtonVariant.PRIMARY,
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("uri_parcel_inspector_teleport"),
+                        ) {
+                            Text(stringResource(R.string.shell_root_teleport))
                         }
                     }
                 }
@@ -1644,118 +1600,111 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
     )
     var savedToRecent by remember(dest) { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = host::dismissPendingTeleport) {
-        ThemedToolPanel(
-            title = stringResource(R.string.shell_root_teleport_to_slurl),
-            subtitle =
-            dest.gridHost?.let {
-                stringResource(R.string.shell_root_external_link_host, it)
-            } ?: stringResource(R.string.shell_root_external_link),
-            accentColor = cs.primary,
-            onClose = host::dismissPendingTeleport,
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .widthIn(max = 460.dp)
-                .testTag("external_teleport_confirm_dialog"),
-        ) {
-            Text(
-                text = dest.toDisplayLabel(),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.primary,
-            )
-            if (!dest.gridHost.isNullOrBlank()) {
-                Text(
-                    text = stringResource(R.string.shell_root_grid_host, dest.gridHost.orEmpty()),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                )
+    ThemedDialog(
+        title = stringResource(R.string.shell_root_teleport_to_slurl),
+        subtitle =
+        dest.gridHost?.let {
+            stringResource(R.string.shell_root_external_link_host, it)
+        } ?: stringResource(R.string.shell_root_external_link),
+        accentColor = cs.primary,
+        onDismissRequest = host::dismissPendingTeleport,
+        modifier = Modifier.testTag("external_teleport_confirm_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = host::dismissPendingTeleport,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_cancel"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(stringResource(R.string.shell_login_cancel))
             }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = host::confirmPendingTeleport,
+                enabled = canTeleport,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_confirm"),
+            ) {
+                Text(stringResource(R.string.shell_root_teleport))
+            }
+        },
+    ) {
+        Text(
+            text = dest.toDisplayLabel(),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = cs.primary,
+        )
+        if (!dest.gridHost.isNullOrBlank()) {
             Text(
-                text = stringResource(R.string.shell_root_an_external_link_requested_an),
-                style = MaterialTheme.typography.bodySmall,
+                text = stringResource(R.string.shell_root_grid_host, dest.gridHost.orEmpty()),
+                style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )
-            if (!isConnected) {
+        }
+        Text(
+            text = stringResource(R.string.shell_root_an_external_link_requested_an),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        if (!isConnected) {
+            Text(
+                text = stringResource(R.string.shell_root_teleport_blocked_disconnected),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.error,
+                modifier = Modifier.testTag("external_teleport_blocked_reason"),
+            )
+        } else if (!canTeleportLocation) {
+            Text(
+                text = stringResource(R.string.shell_root_teleport_blocked_rlva),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.error,
+                modifier = Modifier.testTag("external_teleport_blocked_reason"),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedButton(
+                onClick = {
+                    host.dismissPendingTeleport()
+                    host.openLocationOnMap(dest)
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("external_teleport_open_map"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
                 Text(
-                    text = stringResource(R.string.shell_root_teleport_blocked_disconnected),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
-                    modifier = Modifier.testTag("external_teleport_blocked_reason"),
-                )
-            } else if (!canTeleportLocation) {
-                Text(
-                    text = stringResource(R.string.shell_root_teleport_blocked_rlva),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
-                    modifier = Modifier.testTag("external_teleport_blocked_reason"),
+                    text = stringResource(R.string.shell_root_teleport_open_map),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ThemedButton(
+                onClick = {
+                    host.saveLandmarkDestination(dest)
+                    savedToRecent = true
+                },
+                enabled = !savedToRecent,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("external_teleport_save_recent"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
-                ThemedButton(
-                    onClick = {
-                        host.dismissPendingTeleport()
-                        host.openLocationOnMap(dest)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("external_teleport_open_map"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Text(
-                        text = stringResource(R.string.shell_root_teleport_open_map),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = {
-                        host.saveLandmarkDestination(dest)
-                        savedToRecent = true
-                    },
-                    enabled = !savedToRecent,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("external_teleport_save_recent"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (savedToRecent) {
-                                R.string.shell_root_teleport_saved_recent
-                            } else {
-                                R.string.shell_root_teleport_save_recent
-                            },
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                ThemedButton(
-                    onClick = host::dismissPendingTeleport,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_cancel"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Text(stringResource(R.string.shell_login_cancel))
-                }
-                ThemedButton(
-                    onClick = host::confirmPendingTeleport,
-                    enabled = canTeleport,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_confirm"),
-                ) {
-                    Text(stringResource(R.string.shell_root_teleport))
-                }
+                Text(
+                    text = stringResource(
+                        if (savedToRecent) {
+                            R.string.shell_root_teleport_saved_recent
+                        } else {
+                            R.string.shell_root_teleport_save_recent
+                        },
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

@@ -57,7 +57,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -88,6 +87,7 @@ import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -983,45 +983,45 @@ private fun ParcelVideoPlayerDialog(
     DisposableEffect(exo) {
         onDispose { exo.release() }
     }
-    Dialog(onDismissRequest = onDismiss) {
-        ThemedToolPanel(
-            title = "Parcel Video Stream",
-            subtitle = url,
-            onClose = onDismiss,
-            modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp).testTag("parcel_video_dialog"),
-        ) {
-            errorMessage?.let { err ->
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier =
-                    Modifier
-                        .padding(bottom = 8.dp)
-                        .linkpointPoliteStatus(),
-                )
-            }
-            AndroidView(
-                factory = { context ->
-                    PlayerView(context).apply {
-                        player = exo
-                        useController = true
-                    }
-                },
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
-            )
-            Spacer(Modifier.height(4.dp))
+    ThemedDialog(
+        title = "Parcel Video Stream",
+        subtitle = url,
+        onDismissRequest = onDismiss,
+        scrollableBody = false,
+        maxWidth = 640.dp,
+        modifier = Modifier.testTag("parcel_video_dialog"),
+        confirmButton = {
             ThemedButton(
                 onClick = onDismiss,
-                modifier = Modifier.align(Alignment.End),
                 variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(stringResource(R.string.world_sound_close_player))
             }
+        },
+    ) {
+        errorMessage?.let { err ->
+            Text(
+                text = err,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier =
+                Modifier
+                    .padding(bottom = 8.dp)
+                    .linkpointPoliteStatus(),
+            )
         }
+        AndroidView(
+            factory = { context ->
+                PlayerView(context).apply {
+                    player = exo
+                    useController = true
+                }
+            },
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f),
+        )
     }
 }
 
