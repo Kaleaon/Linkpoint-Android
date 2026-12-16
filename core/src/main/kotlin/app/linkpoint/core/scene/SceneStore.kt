@@ -1183,6 +1183,38 @@ class SceneStore(
     }
 
     /**
+     * Computes the region-space position of [o], composing a linkset's parents without allocating
+     * a [Pair], [Vec3], or [Quat], writing `(x, y, z)` into [out] starting at [offset].
+     * Returns `true` when the parent chain resolves, or `false` if a parent is unknown or cyclic.
+     */
+    fun worldPosition(o: SimObject, out: FloatArray, offset: Int = 0): Boolean {
+        var px = o.position.x
+        var py = o.position.y
+        var pz = o.position.z
+        var cur = o
+        var depth = 0
+        while (cur.parentId != 0L) {
+            val p = objects[cur.parentId] ?: return false
+            val q = p.rotation
+            val tx = 2f * (q.y * pz - q.z * py)
+            val ty = 2f * (q.z * px - q.x * pz)
+            val tz = 2f * (q.x * py - q.y * px)
+            val rx = px + q.w * tx + (q.y * tz - q.z * ty)
+            val ry = py + q.w * ty + (q.z * tx - q.x * tz)
+            val rz = pz + q.w * tz + (q.x * ty - q.y * tx)
+            px = p.position.x + rx
+            py = p.position.y + ry
+            pz = p.position.z + rz
+            cur = p
+            if (++depth > 8) return false
+        }
+        out[offset] = px
+        out[offset + 1] = py
+        out[offset + 2] = pz
+        return true
+    }
+
+    /**
      * Resolves the non-avatar linkset root for [o]: for worn attachments returns the attachment
      * root (never the avatar), for world objects returns [root] when non-avatar, and returns
      * null for avatars themselves or when the parent chain is broken.

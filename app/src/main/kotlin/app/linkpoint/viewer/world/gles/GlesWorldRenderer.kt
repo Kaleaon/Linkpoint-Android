@@ -45,10 +45,10 @@ import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.AvatarTextureSlots
-import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CategoryBeaconCollector
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FaceAppearance
@@ -629,6 +629,7 @@ class GlesWorldRenderer(
         CameraPose(Vec3(122f, 128f, 32f), Vec3(128f, 128f, 30f), Vec3(0f, 0f, 1f))
 
     @Volatile private var frustumCuller: FrustumCuller? = null
+    private val categoryBeaconCollector = CategoryBeaconCollector()
     private var lastStructuralVersion = -1L
     private var lastSyncNanos = 0L
     private var lastEnvSyncNanos = 0L
@@ -3393,16 +3394,30 @@ class GlesWorldRenderer(
 
         // 6. Particles & 3D sky beacons
         val effectsBudget = resolveEffectsBudget()
+        val activeBeaconCuller = if (cubemapPoseOverride != null) null else frustumCuller
+        val effectiveBeaconRangeMeters =
+            minOf(effectiveFilter.beaconRangeMeters, effectiveDrawDistanceMeters()).coerceAtLeast(0f)
         val categoryBeacons =
             if (effectiveFilter.hasActiveCategoryBeacons) {
-                BeaconClassifier.collectCategoryBeacons(
+                categoryBeaconCollector.collect(
                     scene = session.scene,
-                    cameraPos = Vec3(viewCamPos[0], viewCamPos[1], viewCamPos[2]),
-                    enabledCategories = effectiveFilter.enabledBeaconCategories,
-                    maxRangeMeters = effectiveFilter.beaconRangeMeters,
-                    maxBeacons = BeaconClassifier.DEFAULT_MAX_BEACONS,
+                    cameraPosX = viewCamPos[0],
+                    cameraPosY = viewCamPos[1],
+                    cameraPosZ = viewCamPos[2],
+                    cameraLookAtX = pose.center.x,
+                    cameraLookAtY = pose.center.y,
+                    cameraLookAtZ = pose.center.z,
+                    enabledCategoryMask = effectiveFilter.enabledBeaconCategoryMask,
+                    maxRangeMeters = effectiveBeaconRangeMeters,
+                    maxBeacons = effectsBudget.maxCategoryBeacons,
+                    refreshIntervalNs = effectsBudget.categoryBeaconRefreshIntervalNs,
+                    nowNanos = lastFrameNanos,
+                    frustumCuller = activeBeaconCuller,
+                    columnHeightMeters = CATEGORY_BEACON_HEIGHT_METERS,
+                    columnHalfWidthMeters = effectiveFilter.beaconWidthMeters,
                 )
             } else {
+                categoryBeaconCollector.clear()
                 emptyList()
             }
         if (particleBatches.isNotEmpty() || activeBeacon != null || categoryBeacons.isNotEmpty()) {
@@ -3427,6 +3442,7 @@ class GlesWorldRenderer(
                 linearOutput = linearSceneOutput,
                 categoryBeacons = categoryBeacons,
                 beaconHalfWidth = effectiveFilter.beaconWidthMeters,
+                frustumCuller = activeBeaconCuller,
             )
         }
 
@@ -4730,6 +4746,7 @@ class GlesWorldRenderer(
             sharedPool.textureStreamer.onTexturePooled = null
         }
         predictivePreloadCoordinator.clearWarmQueue()
+        categoryBeaconCollector.clear()
         pickingSupport.clearSculptFaceCache()
         viewportPicker.shutdown()
         bgPrepWorker.shutdown()

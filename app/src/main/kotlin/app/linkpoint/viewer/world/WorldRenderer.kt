@@ -1196,6 +1196,7 @@ class WorldRenderer(
     private val categoryBeaconAssignedCategory = ArrayList<BeaconCategory?>()
     private val categoryBeaconMaterials = java.util.EnumMap<BeaconCategory, MaterialInstance>(BeaconCategory::class.java)
     private val categoryBeaconCustomFilamat = java.util.EnumMap<BeaconCategory, Boolean>(BeaconCategory::class.java)
+    private val categoryBeaconCollector = CategoryBeaconCollector()
 
     /** Optional listener notified of camera eye/center each frame for Ears-at-Camera 3D audio. */
     @Volatile override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
@@ -2805,7 +2806,7 @@ class WorldRenderer(
         }
         updateAvatarsEveryFrame(dt, now, posesAlreadyUpdated = posesUpdatedThisFrame)
         stepDynamicEffects()
-        syncBeacon()
+        syncBeacon(now)
         hudRenderer.sync(
             structuralVersion = structuralVer,
             motionBatch = motionBatch,
@@ -4395,7 +4396,7 @@ class WorldRenderer(
     }
 
     /** Keep the 3D Area Search sky-column beacon and pooled category beacons synced. */
-    private fun syncBeacon() {
+    private fun syncBeacon(now: Long) {
         val b = activeBeacon
         if (b == null) {
             if (beaconAddedToScene && beaconEntity != 0) {
@@ -4456,25 +4457,76 @@ class WorldRenderer(
             }
         }
 
-        syncCategoryBeacons(renderDebugFilter)
+        syncCategoryBeacons(renderDebugFilter, now)
     }
 
-    private fun syncCategoryBeacons(filter: RenderDebugFilter) {
+    private fun destroyCategoryBeaconResources() {
+        for (i in categoryBeaconEntities.indices) {
+            val ent = categoryBeaconEntities[i]
+            if (categoryBeaconInScene[i]) scene.remove(ent)
+            engine.destroyEntity(ent)
+            EntityManager.get().destroy(ent)
+        }
+        categoryBeaconEntities.clear()
+        categoryBeaconInScene.clear()
+        categoryBeaconAssignedCategory.clear()
+        for ((cat, mi) in categoryBeaconMaterials) {
+            if (categoryBeaconCustomFilamat[cat] == true) {
+                engine.destroyMaterialInstance(mi)
+            }
+        }
+        categoryBeaconMaterials.clear()
+        categoryBeaconCustomFilamat.clear()
+        categoryBeaconCollector.clear()
+    }
+
+    private fun trimCategoryBeaconEntities(maxEntities: Int) {
+        val targetSize = maxEntities.coerceAtLeast(0)
+        while (categoryBeaconEntities.size > targetSize) {
+            val lastIdx = categoryBeaconEntities.lastIndex
+            val ent = categoryBeaconEntities.removeAt(lastIdx)
+            val inScene = categoryBeaconInScene.removeAt(lastIdx)
+            categoryBeaconAssignedCategory.removeAt(lastIdx)
+            if (inScene) scene.remove(ent)
+            engine.destroyEntity(ent)
+            EntityManager.get().destroy(ent)
+        }
+    }
+
+    private fun syncCategoryBeacons(filter: RenderDebugFilter, now: Long) {
         if (!filter.hasActiveCategoryBeacons) {
-            for (i in categoryBeaconEntities.indices) {
-                if (categoryBeaconInScene[i]) {
-                    scene.remove(categoryBeaconEntities[i])
-                    categoryBeaconInScene[i] = false
-                }
+            if (categoryBeaconEntities.isNotEmpty() || categoryBeaconMaterials.isNotEmpty()) {
+                destroyCategoryBeaconResources()
+            } else {
+                categoryBeaconCollector.clear()
             }
             return
         }
-        val beacons = BeaconClassifier.collectCategoryBeacons(
+        val effectsBudget = resolveEffectsBudget()
+        val maxBeacons = effectsBudget.maxCategoryBeacons
+        trimCategoryBeaconEntities(maxBeacons)
+        val effectiveRangeMeters = minOf(filter.beaconRangeMeters, effectiveDrawDistanceMeters()).coerceAtLeast(0f)
+        val baseWidth = filter.beaconWidthMeters.coerceIn(
+            RenderDebugFilter.MIN_BEACON_WIDTH_METERS,
+            RenderDebugFilter.MAX_BEACON_WIDTH_METERS,
+        )
+        val lookAt = lastCameraPose.center
+        val beacons = categoryBeaconCollector.collect(
             scene = session.scene,
-            cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
-            enabledCategories = filter.enabledBeaconCategories,
-            maxRangeMeters = filter.beaconRangeMeters,
-            maxBeacons = BeaconClassifier.DEFAULT_MAX_BEACONS,
+            cameraPosX = camPos[0],
+            cameraPosY = camPos[1],
+            cameraPosZ = camPos[2],
+            cameraLookAtX = lookAt.x,
+            cameraLookAtY = lookAt.y,
+            cameraLookAtZ = lookAt.z,
+            enabledCategoryMask = filter.enabledBeaconCategoryMask,
+            maxRangeMeters = effectiveRangeMeters,
+            maxBeacons = maxBeacons,
+            refreshIntervalNs = effectsBudget.categoryBeaconRefreshIntervalNs,
+            nowNanos = now,
+            frustumCuller = frustumCuller,
+            columnHeightMeters = BeaconClassifier.DEFAULT_COLUMN_HEIGHT_METERS,
+            columnHalfWidthMeters = baseWidth,
         )
         if (beacons.isEmpty()) {
             for (i in categoryBeaconEntities.indices) {
@@ -4486,10 +4538,6 @@ class WorldRenderer(
             return
         }
         val face = ensureBeaconFace() ?: return
-        val baseWidth = filter.beaconWidthMeters.coerceIn(
-            RenderDebugFilter.MIN_BEACON_WIDTH_METERS,
-            RenderDebugFilter.MAX_BEACON_WIDTH_METERS,
-        )
         val pulseScale = baseWidth * (1f + 0.12f * sin(elapsedSeconds * 3.5f))
         for ((cat, mi) in categoryBeaconMaterials) {
             if (categoryBeaconCustomFilamat[cat] == true) {
@@ -4505,9 +4553,9 @@ class WorldRenderer(
                 RenderableManager.Builder(1)
                     .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, 0, face.indexCount)
                     .material(0, mi)
-                    .boundingBox(Box(0f, 0f, 0f, 1f, 1f, 40f))
+                    .boundingBox(face.bounds)
                     .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
-                    .culling(false)
+                    .culling(true)
                     .castShadows(false)
                     .receiveShadows(false)
                     .layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
@@ -4527,9 +4575,16 @@ class WorldRenderer(
                 categoryBeaconInScene[i] = true
             }
             Geometry.transform(
-                cb.position.x, cb.position.y, cb.position.z + 24f,
-                0f, 0f, 0f, 1f,
-                pulseScale, pulseScale, 48f,
+                cb.position.x,
+                cb.position.y,
+                cb.position.z + BeaconClassifier.DEFAULT_COLUMN_HEIGHT_METERS * 0.5f,
+                0f,
+                0f,
+                0f,
+                1f,
+                pulseScale,
+                pulseScale,
+                BeaconClassifier.DEFAULT_COLUMN_HEIGHT_METERS,
                 out = scratchTx,
             )
             tm.setTransform(tm.getInstance(ent), scratchTx)
@@ -7544,6 +7599,7 @@ class WorldRenderer(
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
         val aggressive = tier.isAggressive
+        destroyCategoryBeaconResources()
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
         materials.trimCaches(aggressive)
         reclaimUnusedRetiredMaterials()
@@ -8065,22 +8121,7 @@ class WorldRenderer(
             EntityManager.get().destroy(beaconEntity)
             beaconEntity = 0
         }
-        for (i in categoryBeaconEntities.indices) {
-            val ent = categoryBeaconEntities[i]
-            if (categoryBeaconInScene[i]) scene.remove(ent)
-            engine.destroyEntity(ent)
-            EntityManager.get().destroy(ent)
-        }
-        categoryBeaconEntities.clear()
-        categoryBeaconInScene.clear()
-        categoryBeaconAssignedCategory.clear()
-        for ((cat, mi) in categoryBeaconMaterials) {
-            if (categoryBeaconCustomFilamat[cat] == true) {
-                engine.destroyMaterialInstance(mi)
-            }
-        }
-        categoryBeaconMaterials.clear()
-        categoryBeaconCustomFilamat.clear()
+        destroyCategoryBeaconResources()
         beaconFace?.destroy(engine)
         beaconFace = null
         if (beaconUsesCustomFilamat) {

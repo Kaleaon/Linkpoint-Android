@@ -17,9 +17,11 @@ import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CategoryBeacon
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.HudExtents
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPrimPlacement
@@ -1144,6 +1146,7 @@ internal class GlesEnvironmentPasses(
         linearOutput: Boolean = false,
         categoryBeacons: List<CategoryBeacon> = emptyList(),
         beaconHalfWidth: Float = 0.22f,
+        frustumCuller: FrustumCuller? = null,
     ) {
         if (program == null || particleVbo == 0 || particleIbo == 0) return
         val hasParticles = particleBatches.values.any { it.isNotEmpty() } && maxSpritesTotal > 0
@@ -1306,7 +1309,19 @@ internal class GlesEnvironmentPasses(
                 val bx = cb.position.x
                 val by = cb.position.y
                 val bz = cb.position.z
-                val topZ = bz + 96f
+                if (frustumCuller != null &&
+                    !BeaconClassifier.isColumnVisible(
+                        frustumCuller = frustumCuller,
+                        x = bx,
+                        y = by,
+                        z = bz,
+                        halfWidthMeters = safeHalfW,
+                        heightMeters = CATEGORY_BEACON_HEIGHT_METERS,
+                    )
+                ) {
+                    continue
+                }
+                val topZ = bz + CATEGORY_BEACON_HEIGHT_METERS
                 val cat = cb.category
                 putQuad(
                     bx - rx * safeHalfW,
@@ -2725,6 +2740,8 @@ internal fun shouldRenderGlesSunShadowMap(
  * [FilamentRenderPolicy.resolveShadowMapMaxSize] so [DeviceTier.CONSTRAINED] devices never
  * allocate depth targets larger than their tier ceiling.
  */
+internal const val CATEGORY_BEACON_HEIGHT_METERS: Float = 96f
+
 internal fun resolveGlesSunShadowMapSize(
     viewportWidth: Int,
     viewportHeight: Int,
