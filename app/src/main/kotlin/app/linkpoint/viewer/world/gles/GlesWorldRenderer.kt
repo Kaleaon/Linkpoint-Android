@@ -674,6 +674,7 @@ class GlesWorldRenderer(
     private var textureDestroyEpoch: Long = 0L
     private var hasPendingDrawTextures: Boolean = true
     private var lastMaterialCompletionVersion: Long = -1L
+    private var lastLegacyMaterialCompletionVersion: Long = -1L
     private val frameGovernor = AdaptiveFrameGovernor(deviceTier = deviceTier)
 
     @Volatile private var currentBudget = frameGovernor.currentSnapshot
@@ -2751,16 +2752,20 @@ class GlesWorldRenderer(
         sharedPool.pumpAsyncStreams(textureFetcher)
         val preUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
         val matVersion = materialFetcher?.completionVersion ?: 0L
+        val legacyMatVersion = legacyMaterialFetcher?.completionVersion ?: 0L
         if (shouldInvalidateDrawCacheForTextures(
                 preUploadedCount = preUploaded.size,
                 hasPendingDrawTextures = hasPendingDrawTextures,
                 materialVersion = matVersion,
                 lastMaterialVersion = lastMaterialCompletionVersion,
+                legacyMaterialVersion = legacyMatVersion,
+                lastLegacyMaterialVersion = lastLegacyMaterialCompletionVersion,
             )
         ) {
             retainedDrawCache.invalidate()
         }
         lastMaterialCompletionVersion = matVersion
+        lastLegacyMaterialCompletionVersion = legacyMatVersion
         @Suppress("ktlint:standard:multiline-expression-wrapping")
         val buckets = retainedDrawCache.getOrRebuild(
             sceneVersion = session.scene.structuralVersion,
@@ -4464,7 +4469,11 @@ internal fun shouldInvalidateDrawCacheForTextures(
     hasPendingDrawTextures: Boolean,
     materialVersion: Long,
     lastMaterialVersion: Long,
-): Boolean = preUploadedCount > 0 || (hasPendingDrawTextures && materialVersion != lastMaterialVersion)
+    legacyMaterialVersion: Long = 0L,
+    lastLegacyMaterialVersion: Long = 0L,
+): Boolean = preUploadedCount > 0 ||
+    (hasPendingDrawTextures && materialVersion != lastMaterialVersion) ||
+    legacyMaterialVersion != lastLegacyMaterialVersion
 
 /**
  * Pure-Kotlin gate deciding whether optional OpenGL ES passes (offscreen bloom, depth of field,
