@@ -68,6 +68,18 @@ class WorldRenderOptimizationTest {
                 "${curr.label} weather drop cap should not regress",
                 curr.maxWeatherDrops >= prev.maxWeatherDrops,
             )
+            assertTrue(
+                "${curr.label} anisotropy level should not regress",
+                curr.anisotropyLevel >= prev.anisotropyLevel,
+            )
+        }
+
+        assertEquals(0f, GraphicsPreset.LOW.anisotropyLevel, 0.001f)
+        assertEquals(2f, GraphicsPreset.LOW_MID.anisotropyLevel, 0.001f)
+        assertEquals(4f, GraphicsPreset.MID.anisotropyLevel, 0.001f)
+        assertEquals(4f, GraphicsPreset.MID_HIGH.anisotropyLevel, 0.001f)
+        for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
+            assertEquals(8f, preset.anisotropyLevel, 0.001f)
         }
 
         for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
