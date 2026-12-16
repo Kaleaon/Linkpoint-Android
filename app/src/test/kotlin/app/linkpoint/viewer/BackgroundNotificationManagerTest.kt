@@ -893,7 +893,7 @@ class BackgroundNotificationManagerTest {
 
         val chatScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearLocalChat()"))
-        assertTrue(chatScreen.contains("host.backgroundNotifications.clearPrivateIm(it)"))
+        assertTrue(chatScreen.contains("host.backgroundNotifications.clearPrivateIm(peerId)"))
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearGroupChat(it)"))
         assertTrue(chatScreen.contains("host.groupNoticeTarget.collectAsState"))
         assertFalse(chatScreen.contains("ActiveChatView"))

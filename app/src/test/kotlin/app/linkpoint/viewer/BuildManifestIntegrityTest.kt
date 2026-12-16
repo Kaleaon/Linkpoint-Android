@@ -378,22 +378,63 @@ class BuildManifestIntegrityTest {
     }
 
     private fun stripGradleComments(source: String): String {
-        val tokenRegex =
-            Regex(
-                "\"\"\"[\\s\\S]*?\"\"\"" +
-                    "|\"(?:\\\\.|[^\"\\\\])*\"" +
-                    "|'(?:\\\\.|[^'\\\\])*'" +
-                    "|//[^\\n]*" +
-                    "|/\\*[\\s\\S]*?\\*/",
-            )
-        return tokenRegex.replace(source) { match ->
-            val token = match.value
-            if (token.startsWith("\"") || token.startsWith("'")) {
-                token
-            } else {
-                "\n".repeat(token.count { it == '\n' })
+        val out = StringBuilder(source.length)
+        var i = 0
+        val n = source.length
+        while (i < n) {
+            when {
+                source.startsWith("\"\"\"", i) -> {
+                    out.append("\"\"\"")
+                    i += 3
+                    while (i < n) {
+                        if (source.startsWith("\"\"\"", i)) {
+                            out.append("\"\"\"")
+                            i += 3
+                            break
+                        }
+                        out.append(source[i++])
+                    }
+                }
+
+                source[i] == '"' || source[i] == '\'' -> {
+                    val quote = source[i]
+                    out.append(source[i++])
+                    while (i < n) {
+                        val ch = source[i++]
+                        out.append(ch)
+                        if (ch == '\\' && i < n) {
+                            out.append(source[i++])
+                        } else if (ch == quote) {
+                            break
+                        }
+                    }
+                }
+
+                source.startsWith("//", i) -> {
+                    i += 2
+                    while (i < n && source[i] != '\n') {
+                        i++
+                    }
+                }
+
+                source.startsWith("/*", i) -> {
+                    i += 2
+                    while (i < n) {
+                        if (source.startsWith("*/", i)) {
+                            i += 2
+                            break
+                        }
+                        if (source[i] == '\n') {
+                            out.append('\n')
+                        }
+                        i++
+                    }
+                }
+
+                else -> out.append(source[i++])
             }
         }
+        return out.toString()
     }
 
     @Test
