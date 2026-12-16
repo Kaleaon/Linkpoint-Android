@@ -334,13 +334,44 @@ class MainActivity :
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (::host.isInitialized) handleWindowFocusChanged(hasFocus, host.worldInput, host.worldHaptics)
+        if (::host.isInitialized) {
+            handleWindowFocusChanged(
+                hasFocus = hasFocus,
+                worldInput = host.worldInput,
+                worldHaptics = host.worldHaptics,
+                releasePointerCapture = ::releaseWindowPointerCapture,
+            )
+        }
+    }
+
+    private fun releaseWindowPointerCapture() {
+        val focused = currentFocus
+        if (focused != null && focused.hasPointerCapture()) {
+            focused.releasePointerCapture()
+        }
+        val decor = window?.decorView
+        if (decor != null && decor.hasPointerCapture()) {
+            decor.releasePointerCapture()
+        }
     }
 
     private fun installKeyInterceptingWindowCallback() {
         val baseCallback = window.callback ?: return
-        window.callback = wrapKeyInterceptingWindowCallback(baseCallback) { event ->
+        window.callback = wrapKeyInterceptingWindowCallback(
+            baseCallback = baseCallback,
+            onPointerCaptureChanged = { hasCapture ->
+                if (::host.isInitialized) {
+                    host.worldInput.setPointerCaptured(hasCapture)
+                }
+            },
+        ) { event ->
             if (!::host.isInitialized) return@wrapKeyInterceptingWindowCallback false
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                event.keyCode == KeyEvent.KEYCODE_ESCAPE &&
+                host.worldInput.pointerCaptured.value
+            ) {
+                releaseWindowPointerCapture()
+            }
             if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
             host.worldInput.tryConsumeGlobalAction(
                 event = event,
@@ -607,8 +638,11 @@ internal fun handleWindowFocusChanged(
     hasFocus: Boolean,
     worldInput: app.linkpoint.viewer.input.WorldInputController,
     worldHaptics: app.linkpoint.viewer.ui.components.WorldHapticEngine? = null,
+    releasePointerCapture: () -> Unit = {},
 ) {
+    worldInput.setWindowHasFocus(hasFocus)
     if (!hasFocus) {
+        releasePointerCapture()
         worldInput.clearHeld()
         worldHaptics?.cancelAll()
     }
@@ -617,6 +651,7 @@ internal fun handleWindowFocusChanged(
 internal fun wrapKeyInterceptingWindowCallback(
     baseCallback: Window.Callback,
     onGenericMotionEvent: (MotionEvent) -> Boolean = { false },
+    onPointerCaptureChanged: (Boolean) -> Unit = {},
     onKeyEvent: (KeyEvent) -> Boolean,
 ): Window.Callback = object : Window.Callback by baseCallback {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -630,6 +665,7 @@ internal fun wrapKeyInterceptingWindowCallback(
     }
 
     override fun onPointerCaptureChanged(hasCapture: Boolean) {
+        onPointerCaptureChanged(hasCapture)
         baseCallback.onPointerCaptureChanged(hasCapture)
     }
 
