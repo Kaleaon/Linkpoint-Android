@@ -32,18 +32,130 @@ data class PresenceConfig(
     val busyMessage: String = DEFAULT_BUSY_MESSAGE,
     val busyAutoDeclineTp: Boolean = true,
     val busyAutoDeclineInventory: Boolean = true,
+    val autoAwayTimeoutSeconds: Int = DEFAULT_AUTO_AWAY_TIMEOUT_SECONDS,
+    val autoAwayOnBackground: Boolean = false,
+    val autoResponseEnabled: Boolean = false,
+    val autoResponseMessage: String = DEFAULT_AUTO_RESPONSE_MESSAGE,
+    val autoResponseNonFriendsEnabled: Boolean = false,
+    val autoResponseNonFriendsMessage: String = DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+    val autoResponseMutedEnabled: Boolean = false,
+    val autoResponseMutedMessage: String = DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
 ) {
+    fun normalizedAutoAwayTimeoutSeconds(): Int = autoAwayTimeoutSeconds.coerceIn(0, MAX_AUTO_AWAY_TIMEOUT_SECONDS)
+
     fun activeAutoReplyText(): String? = when (status) {
-        PresenceStatus.ONLINE -> null
+        PresenceStatus.ONLINE -> if (autoResponseEnabled) {
+            autoResponseMessage.trim().ifBlank { DEFAULT_AUTO_RESPONSE_MESSAGE }
+        } else {
+            null
+        }
+
         PresenceStatus.AWAY -> awayMessage.trim().ifBlank { DEFAULT_AWAY_MESSAGE }
+
         PresenceStatus.BUSY -> busyMessage.trim().ifBlank { DEFAULT_BUSY_MESSAGE }
     }
 
     companion object {
         const val DEFAULT_AWAY_MESSAGE = "I am currently away from my device and will reply when I return."
         const val DEFAULT_BUSY_MESSAGE = "I am in Busy mode right now and cannot respond to messages."
+        const val DEFAULT_AUTO_RESPONSE_MESSAGE =
+            "I am currently online, but using auto-response and will reply when available."
+        const val DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE =
+            "I am currently only responding to friends and will reply when available."
+        const val DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE =
+            "You have been muted and your messages are not being received."
+        const val DEFAULT_AUTO_AWAY_TIMEOUT_SECONDS = 0
+        const val MAX_AUTO_AWAY_TIMEOUT_SECONDS = 86_400
+        val AUTO_AWAY_TIMEOUT_PRESETS_SECONDS: List<Int> = listOf(0, 60, 300, 600, 900, 1800)
     }
 }
+
+/**
+ * Pure, JVM-testable inactivity tracker that distinguishes automatic Away transitions from manual
+ * Away or Busy selections.
+ */
+class PresenceInactivityTracker(
+    initialActivityMs: Long = 0L,
+) {
+    var lastActivityMs: Long = initialActivityMs
+        private set
+
+    var autoAwayActive: Boolean = false
+        private set
+
+    fun reset(nowMs: Long) {
+        lastActivityMs = nowMs
+        autoAwayActive = false
+    }
+
+    /**
+     * Records user interaction or input. Restores [PresenceStatus.ONLINE] only if automatic Away
+     * was active; manual Away and manual Busy are never cleared.
+     */
+    fun recordActivity(nowMs: Long, currentStatus: PresenceStatus): PresenceStatus? {
+        lastActivityMs = nowMs
+        if (!autoAwayActive) return null
+        autoAwayActive = false
+        return if (currentStatus == PresenceStatus.AWAY) PresenceStatus.ONLINE else null
+    }
+
+    /** Records an explicit manual presence selection, clearing any automatic-Away flag. */
+    fun onManualStatusSelected(status: PresenceStatus, nowMs: Long) {
+        autoAwayActive = false
+        lastActivityMs = nowMs
+    }
+
+    /**
+     * Handles the app entering the background. If [PresenceConfig.autoAwayOnBackground] is enabled
+     * and the resident is currently [PresenceStatus.ONLINE], marks automatic Away active.
+     */
+    fun onBackgrounded(config: PresenceConfig, currentStatus: PresenceStatus, nowMs: Long): PresenceStatus? {
+        if (!config.autoAwayOnBackground || currentStatus != PresenceStatus.ONLINE) return null
+        autoAwayActive = true
+        return PresenceStatus.AWAY
+    }
+
+    /** Elapsed inactivity in milliseconds since [lastActivityMs], clamped at 0 for clock jitter. */
+    fun elapsedInactivityMs(nowMs: Long): Long = (nowMs - lastActivityMs).coerceAtLeast(0L)
+
+    /**
+     * Remaining milliseconds before automatic Away triggers, or `null` if auto-away is disabled
+     * or the resident is not currently [PresenceStatus.ONLINE].
+     */
+    fun remainingTimeoutMs(config: PresenceConfig, currentStatus: PresenceStatus, nowMs: Long): Long? {
+        if (currentStatus != PresenceStatus.ONLINE) return null
+        val timeoutSeconds = config.normalizedAutoAwayTimeoutSeconds()
+        if (timeoutSeconds <= 0) return null
+        val timeoutMs = timeoutSeconds.toLong() * 1_000L
+        return (timeoutMs - elapsedInactivityMs(nowMs)).coerceAtLeast(0L)
+    }
+
+    /**
+     * Evaluates whether inactivity has exceeded [PresenceConfig.autoAwayTimeoutSeconds]. Returns
+     * [PresenceStatus.AWAY] when the threshold is reached while [PresenceStatus.ONLINE].
+     */
+    fun evaluateTimeout(config: PresenceConfig, currentStatus: PresenceStatus, nowMs: Long): PresenceStatus? {
+        val remaining = remainingTimeoutMs(config, currentStatus, nowMs) ?: return null
+        if (remaining > 0L) return null
+        autoAwayActive = true
+        return PresenceStatus.AWAY
+    }
+}
+
+/** Autoresponse mode matched by [PresenceAutoReplyPolicy.evaluateReply], ordered by precedence. */
+enum class PresenceAutoReplyMode(val label: String) {
+    MUTED("Muted"),
+    BUSY("Busy"),
+    AWAY("Away"),
+    AUTO_RESPONSE("Auto-Response"),
+    NON_FRIEND("Non-Friend"),
+}
+
+/** Typed autoresponse decision returned by [PresenceAutoReplyPolicy.evaluateReply]. */
+data class PresenceAutoReplyDecision(
+    val mode: PresenceAutoReplyMode,
+    val message: String,
+)
 
 /**
  * Pure, JVM-testable loop-safe IM auto-responder rate limiter.
@@ -60,8 +172,15 @@ class PresenceAutoReplyPolicy(
     }
 
     /**
-     * Returns the auto-response text to send for an incoming IM, or `null` if no auto-reply
-     * should be sent.
+     * Returns the matched [PresenceAutoReplyDecision] to send for an incoming IM, or `null` if no
+     * auto-reply should be sent.
+     *
+     * Precedence order:
+     * 1. Muted (when [isMuted] is true: sends muted reply if enabled, otherwise suppresses all replies)
+     * 2. Busy ([PresenceStatus.BUSY])
+     * 3. Away ([PresenceStatus.AWAY])
+     * 4. Standalone Autoresponse ([PresenceConfig.autoResponseEnabled])
+     * 5. Non-friend Autoresponse ([PresenceConfig.autoResponseNonFriendsEnabled] when `!isFriend`)
      */
     fun evaluateReply(
         config: PresenceConfig,
@@ -70,10 +189,48 @@ class PresenceAutoReplyPolicy(
         fromGroup: Boolean,
         isStandardAgentIm: Boolean,
         nowMs: Long,
-    ): String? {
-        val reply = config.activeAutoReplyText() ?: return null
+        isFriend: Boolean = false,
+        isMuted: Boolean = false,
+    ): PresenceAutoReplyDecision? {
         if (!isStandardAgentIm || fromGroup) return null
         if (senderId == UUID(0, 0) || senderId == selfId) return null
+
+        val decision = when {
+            isMuted -> if (config.autoResponseMutedEnabled) {
+                PresenceAutoReplyDecision(
+                    mode = PresenceAutoReplyMode.MUTED,
+                    message = config.autoResponseMutedMessage.trim()
+                        .ifBlank { PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE },
+                )
+            } else {
+                null
+            }
+
+            config.status == PresenceStatus.BUSY -> PresenceAutoReplyDecision(
+                mode = PresenceAutoReplyMode.BUSY,
+                message = config.busyMessage.trim().ifBlank { PresenceConfig.DEFAULT_BUSY_MESSAGE },
+            )
+
+            config.status == PresenceStatus.AWAY -> PresenceAutoReplyDecision(
+                mode = PresenceAutoReplyMode.AWAY,
+                message = config.awayMessage.trim().ifBlank { PresenceConfig.DEFAULT_AWAY_MESSAGE },
+            )
+
+            config.autoResponseEnabled -> PresenceAutoReplyDecision(
+                mode = PresenceAutoReplyMode.AUTO_RESPONSE,
+                message = config.autoResponseMessage.trim()
+                    .ifBlank { PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE },
+            )
+
+            config.autoResponseNonFriendsEnabled && !isFriend -> PresenceAutoReplyDecision(
+                mode = PresenceAutoReplyMode.NON_FRIEND,
+                message = config.autoResponseNonFriendsMessage.trim()
+                    .ifBlank { PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE },
+            )
+
+            else -> null
+        } ?: return null
+
         val prev = lastRepliedBySender[senderId]
         if (prev != null && (nowMs - prev) in 0L until cooldownMs) {
             return null
@@ -86,7 +243,7 @@ class PresenceAutoReplyPolicy(
                 iter.remove()
             }
         }
-        return reply
+        return decision
     }
 
     companion object {

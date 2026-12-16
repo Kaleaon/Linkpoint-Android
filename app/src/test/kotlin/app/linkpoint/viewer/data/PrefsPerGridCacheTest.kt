@@ -786,6 +786,78 @@ class PrefsPerGridCacheTest {
     }
 
     @Test
+    fun canonicalGridCacheKeyIsIdempotentForDefaultAndDerivedCustomGridKeys() {
+        val sp = PerGridTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val customGrid = Grid(
+            key = "custom-idempotent-1234",
+            label = "Idempotent Grid",
+            loginUrl = "http://idempotent.opensim.example:8002/",
+        )
+        val _ = prefs.addCustomGrid(customGrid)
+        val derivedKey = GridCacheKey.fromGrid(customGrid)
+
+        assertEquals(GridCacheKey.DEFAULT, prefs.canonicalGridCacheKey(""))
+        assertEquals(GridCacheKey.DEFAULT, prefs.canonicalGridCacheKey(GridCacheKey.DEFAULT))
+        assertEquals(GridCacheKey.DEFAULT, prefs.canonicalGridCacheKey("  DEFAULT  "))
+        assertEquals(derivedKey, prefs.canonicalGridCacheKey(customGrid.key))
+        assertEquals(derivedKey, prefs.canonicalGridCacheKey(derivedKey))
+        assertEquals(derivedKey, prefs.canonicalGridCacheKey("  ${derivedKey.uppercase()}  "))
+    }
+
+    @Test
+    fun recentTeleportLocationsPreserveCustomGridHistoryForDerivedKeysAndMigrateLegacyRawKey() {
+        val sp = PerGridTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val customGrid = Grid(
+            key = "custom-tp-derived-5678",
+            label = "Derived TP Grid",
+            loginUrl = "http://tp-derived.opensim.example:8002/",
+        )
+        val _ = prefs.addCustomGrid(customGrid)
+        val derivedKey = GridCacheKey.fromGrid(customGrid)
+        val canonicalPrefKey = "recent_teleports_$derivedKey"
+        val doubleHashedPrefKey = "recent_teleports_${GridCacheKey.fromIdentity(derivedKey)}"
+
+        val entry = TeleportHistoryEntry(
+            regionName = "DerivedRegion",
+            regionHandle = 9001L,
+            x = 100f,
+            y = 120f,
+            z = 30f,
+            timestampMs = 1_700_000_001_000L,
+        )
+        prefs.saveRecentTeleportLocations(customGrid.key, listOf(entry))
+        assertTrue(canonicalPrefKey in sp.data)
+
+        // Loading via the derived cache key must not double-hash or delete the stored entry.
+        assertEquals(listOf(entry), prefs.loadRecentTeleportLocations(derivedKey))
+        assertTrue(canonicalPrefKey in sp.data)
+        assertFalse(doubleHashedPrefKey in sp.data)
+        assertEquals(listOf(entry), prefs.loadRecentTeleportLocations(customGrid.key))
+
+        // Saving and clearing via the derived cache key must target the same single-hashed entry.
+        val updatedEntry = entry.copy(regionName = "UpdatedDerivedRegion", timestampMs = 1_700_000_002_000L)
+        prefs.saveRecentTeleportLocations(derivedKey, listOf(updatedEntry))
+        assertTrue(canonicalPrefKey in sp.data)
+        assertFalse(doubleHashedPrefKey in sp.data)
+        assertEquals(listOf(updatedEntry), prefs.loadRecentTeleportLocations(customGrid.key))
+
+        prefs.clearRecentTeleportLocations(derivedKey)
+        assertFalse(canonicalPrefKey in sp.data)
+        assertTrue(prefs.loadRecentTeleportLocations(customGrid.key).isEmpty())
+
+        // Legacy raw custom grid key migration must still work on first read.
+        val legacyEntry = entry.copy(regionName = "LegacyRawRegion", timestampMs = 1_700_000_003_000L)
+        val legacyPrefKey = "recent_teleports_${ChatLogStore.sanitizeKey(customGrid.key)}"
+        sp.data[legacyPrefKey] = RecentTeleportCodec.encode(listOf(legacyEntry))
+        assertEquals(listOf(legacyEntry), prefs.loadRecentTeleportLocations(customGrid.key))
+        assertFalse(legacyPrefKey in sp.data)
+        assertTrue(canonicalPrefKey in sp.data)
+        assertEquals(listOf(legacyEntry), prefs.loadRecentTeleportLocations(derivedKey))
+    }
+
+    @Test
     fun viewerHostWiresCanonicalAccountScopeSessionCacheClearsAndChatLogGridPurge() {
         val candidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -54,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.safeAreaChromePadding
 
 /**
  * Pure, JVM-testable WCAG 2.2 AA verified modal chrome tokens shared by [ThemedDialog] and
@@ -368,7 +368,7 @@ fun ThemedDialog(
             }
             val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
             val baseModifier = modifier
-                .then(if (!properties.decorFitsSystemWindows) Modifier.systemBarsPadding() else Modifier)
+                .then(if (!properties.decorFitsSystemWindows) Modifier.safeAreaChromePadding() else Modifier)
                 .fillMaxWidth(widthFraction)
                 .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
                 .then(

@@ -64,6 +64,7 @@ import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
@@ -235,7 +236,16 @@ object LindenPaymentModalDefaults {
 
     fun canAdvanceToConfirmation(step: PaymentModalStep, validation: PaymentValidationResult): Boolean = step == PaymentModalStep.ENTRY && validation is PaymentValidationResult.Valid
 
-    fun canTransmitMoneyTransfer(step: PaymentModalStep, validation: PaymentValidationResult): Boolean = step == PaymentModalStep.CONFIRM && validation is PaymentValidationResult.Valid
+    fun canTransmitMoneyTransfer(
+        step: PaymentModalStep,
+        validation: PaymentValidationResult,
+        guardrailBlocked: Boolean = false,
+        requiresGuardrailAck: Boolean = false,
+        guardrailAcknowledged: Boolean = false,
+    ): Boolean = step == PaymentModalStep.CONFIRM &&
+        validation is PaymentValidationResult.Valid &&
+        !guardrailBlocked &&
+        (!requiresGuardrailAck || guardrailAcknowledged)
 
     fun shouldOfferBuyLinden(
         validation: PaymentValidationResult?,
@@ -269,6 +279,8 @@ fun LindenPaymentModal(
     val customGrids by host.customGrids.collectAsState()
     val biometricPaymentEnabled by host.biometricPaymentConfirmEnabled.collectAsState()
     val biometricPaymentThreshold by host.biometricPaymentThresholdLinden.collectAsState()
+    val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsState()
+    val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsState()
 
     val activeGrid = remember(host.prefs.gridKey, customGrids) {
         Grid.byKey(host.prefs.gridKey, customGrids)
@@ -294,6 +306,7 @@ fun LindenPaymentModal(
     var submitError by remember(target) { mutableStateOf<String?>(null) }
     var submitRejectedReason by remember(target) { mutableStateOf<PaymentValidationResult?>(null) }
     var authenticatingBiometric by remember(target) { mutableStateOf(false) }
+    var guardrailAcknowledged by remember(target) { mutableStateOf(false) }
 
     LaunchedEffect(balance) {
         submitRejectedReason = null
@@ -396,6 +409,25 @@ fun LindenPaymentModal(
         LindenPaymentModalDefaults.isCustomInputVisible(target.isResident, payPrice)
     }
     val validationText = LindenPaymentModalDefaults.validationMessage(evaluation.validation)
+    val guardrailEvaluation = remember(
+        evaluation.effectiveAmount,
+        target,
+        recipientName,
+        ledgerNotices,
+        spendGuardrails,
+    ) {
+        LindenSpendGuardrailEvaluator.evaluate(
+            amount = evaluation.effectiveAmount ?: 0,
+            targetId = target.targetId,
+            targetName = recipientName,
+            ledger = ledgerNotices,
+            config = spendGuardrails,
+            checkDuplicate = target !is PaymentTarget.AssetUploadFee,
+        )
+    }
+    LaunchedEffect(evaluation.effectiveAmount, target, step) {
+        guardrailAcknowledged = false
+    }
 
     ThemedDialog(
         title = when {
@@ -504,6 +536,25 @@ fun LindenPaymentModal(
                             )
                         }
                     }
+
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                    Text(
+                        text = if (spendGuardrails.dailyCapLinden > 0) {
+                            stringResource(
+                                R.string.commerce_spend_today_with_cap,
+                                guardrailEvaluation.todayOutflowLinden,
+                                spendGuardrails.dailyCapLinden,
+                            )
+                        } else {
+                            stringResource(
+                                R.string.commerce_spend_today_summary,
+                                guardrailEvaluation.todayOutflowLinden,
+                            )
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (guardrailEvaluation.exceedsDailyCap) cs.error else cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("payment_daily_spend_summary"),
+                    )
                 }
             }
 
@@ -804,6 +855,16 @@ fun LindenPaymentModal(
                     }
 
                     val confirmIssue = submitError ?: validationText
+                    if (guardrailEvaluation.hasAnyAlert) {
+                        SpendGuardrailBanner(
+                            evaluation = guardrailEvaluation,
+                            paymentAmount = confirmedAmount,
+                            acknowledged = guardrailAcknowledged,
+                            onAcknowledgedChange = { guardrailAcknowledged = it },
+                            bannerTestTag = "payment_guardrail_banner",
+                            ackToggleTestTag = "payment_guardrail_ack_toggle",
+                        )
+                    }
                     val paymentGateDecision = remember(
                         biometricPaymentEnabled,
                         confirmedAmount,
@@ -870,8 +931,13 @@ fun LindenPaymentModal(
                     }
 
                     val canConfirmSend =
-                        LindenPaymentModalDefaults.canTransmitMoneyTransfer(step, evaluation.validation) &&
-                            !authenticatingBiometric
+                        LindenPaymentModalDefaults.canTransmitMoneyTransfer(
+                            step = step,
+                            validation = evaluation.validation,
+                            guardrailBlocked = guardrailEvaluation.isHardBlocked,
+                            requiresGuardrailAck = guardrailEvaluation.requiresExplicitConfirmation,
+                            guardrailAcknowledged = guardrailAcknowledged,
+                        ) && !authenticatingBiometric
                     val biometricPromptTitle = stringResource(
                         R.string.commerce_linden_payment_biometric_title,
                         confirmedAmount,
