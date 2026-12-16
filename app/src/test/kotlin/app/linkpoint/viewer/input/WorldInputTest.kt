@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.input
 
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -1717,5 +1718,141 @@ class WorldInputTest {
         } finally {
             job.cancel()
         }
+    }
+
+    @Test
+    fun isGamepadKeyEventClassifiesGamepadDpadByDeviceSourcesWithoutBreakingKeyboardOrRemotes() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        val dpadKeys = listOf(
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+        )
+
+        // 1. Gamepad-capable devices emitting SOURCE_DPAD (or SOURCE_KEYBOARD) for D-pad keys classify as gamepad.
+        val gamepadDeviceSources = InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_DPAD
+        val joystickDeviceSources = InputDevice.SOURCE_JOYSTICK or InputDevice.SOURCE_DPAD
+        for (keyCode in dpadKeys) {
+            assertTrue(
+                "Gamepad SOURCE_DPAD event for keyCode=$keyCode must classify as gamepad",
+                controller.isGamepadKeyEvent(keyCode, InputDevice.SOURCE_DPAD, gamepadDeviceSources),
+            )
+            assertTrue(
+                "Joystick SOURCE_DPAD event for keyCode=$keyCode must classify as gamepad",
+                controller.isGamepadKeyEvent(keyCode, InputDevice.SOURCE_DPAD, joystickDeviceSources),
+            )
+            assertTrue(
+                "Gamepad-capable device emitting D-pad keyCode=$keyCode with SOURCE_KEYBOARD must classify as gamepad",
+                controller.isGamepadKeyEvent(keyCode, InputDevice.SOURCE_KEYBOARD, gamepadDeviceSources),
+            )
+        }
+        assertTrue(
+            "SOURCE_DPAD event from a gamepad-capable device must classify as gamepad",
+            controller.isGamepadKeyEvent(KeyEvent.KEYCODE_UNKNOWN, InputDevice.SOURCE_DPAD, gamepadDeviceSources),
+        )
+
+        // 2. Physical keyboard arrow keys stay on the keyboard path.
+        for (keyCode in dpadKeys) {
+            assertFalse(
+                "Physical keyboard arrow keyCode=$keyCode must stay on keyboard path",
+                controller.isGamepadKeyEvent(keyCode, InputDevice.SOURCE_KEYBOARD, InputDevice.SOURCE_KEYBOARD),
+            )
+        }
+
+        // 3. Standalone D-pad remotes and Switch Access (no SOURCE_GAMEPAD/SOURCE_JOYSTICK) stay on keyboard path.
+        val remoteSources = InputDevice.SOURCE_DPAD or InputDevice.SOURCE_KEYBOARD
+        for (keyCode in dpadKeys) {
+            assertFalse(
+                "Standalone D-pad remote keyCode=$keyCode must stay on keyboard path",
+                controller.isGamepadKeyEvent(keyCode, InputDevice.SOURCE_DPAD, InputDevice.SOURCE_DPAD),
+            )
+            assertFalse(
+                "Remote with SOURCE_DPAD|SOURCE_KEYBOARD keyCode=$keyCode must stay on keyboard path",
+                controller.isGamepadKeyEvent(keyCode, InputDevice.SOURCE_DPAD, remoteSources),
+            )
+        }
+
+        // 4. Hybrid keyboard-gamepad devices: D-pad & gamepad buttons -> gamepad; normal keyboard keys -> keyboard.
+        val hybridSources = InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_KEYBOARD or InputDevice.SOURCE_DPAD
+        val normalKeyboardKeys = listOf(
+            KeyEvent.KEYCODE_W,
+            KeyEvent.KEYCODE_A,
+            KeyEvent.KEYCODE_ESCAPE,
+            KeyEvent.KEYCODE_BACK,
+            KeyEvent.KEYCODE_TAB,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_SPACE,
+            KeyEvent.KEYCODE_M,
+        )
+        for (keyCode in normalKeyboardKeys) {
+            assertFalse(
+                "Hybrid device normal keyboard keyCode=$keyCode must stay on keyboard path",
+                controller.isGamepadKeyEvent(keyCode, InputDevice.SOURCE_KEYBOARD, hybridSources),
+            )
+        }
+        assertTrue(
+            "Hybrid device D-pad key must classify as gamepad",
+            controller.isGamepadKeyEvent(KeyEvent.KEYCODE_DPAD_LEFT, InputDevice.SOURCE_DPAD, hybridSources),
+        )
+        assertTrue(
+            "Hybrid device gamepad button must classify as gamepad",
+            controller.isGamepadKeyEvent(KeyEvent.KEYCODE_BUTTON_A, InputDevice.SOURCE_KEYBOARD, hybridSources),
+        )
+
+        // 5. Null device sources (deviceSources = 0 on synthetic KeyEvents) fall back to eventSource and button codes.
+        assertFalse(
+            "Synthetic SOURCE_DPAD event with null device must stay on keyboard path",
+            controller.isGamepadKeyEvent(KeyEvent.KEYCODE_DPAD_UP, InputDevice.SOURCE_DPAD, 0),
+        )
+        assertTrue(
+            "Synthetic SOURCE_GAMEPAD event with null device must classify as gamepad",
+            controller.isGamepadKeyEvent(KeyEvent.KEYCODE_DPAD_UP, InputDevice.SOURCE_GAMEPAD, 0),
+        )
+        assertTrue(
+            "Synthetic SOURCE_JOYSTICK event with null device must classify as gamepad",
+            controller.isGamepadKeyEvent(KeyEvent.KEYCODE_DPAD_DOWN, InputDevice.SOURCE_JOYSTICK, 0),
+        )
+        assertTrue(
+            "Synthetic gamepad button code with null device and source=0 must classify as gamepad",
+            controller.isGamepadKeyEvent(KeyEvent.KEYCODE_BUTTON_A, 0, 0),
+        )
+        assertFalse(
+            "Synthetic keyboard key with null device and source=0 must stay on keyboard path",
+            controller.isGamepadKeyEvent(KeyEvent.KEYCODE_W, 0, 0),
+        )
+    }
+
+    @Test
+    fun gamepadDpadClassifiedViaDeviceSourcesRoutesToGamepadPresetAndDeduplicatesHat() {
+        val orbitPresetConfig = InputConfig.DEFAULT.withGamepadPreset(GamepadPreset.SL_CAMERA_ORBIT).copy(
+            keyboardEnabled = false,
+            gamepadEnabled = true,
+        )
+        val controller = WorldInputController(orbitPresetConfig)
+        controller.worldActive = true
+        controller.viewportFocused = false // Keyboard input is unfocused and disabled; gamepad must still work.
+        controller.visualMapperActive = true
+
+        val isGamepad = controller.isGamepadKeyEvent(
+            keyCode = KeyEvent.KEYCODE_DPAD_LEFT,
+            eventSource = InputDevice.SOURCE_DPAD,
+            deviceSources = InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_DPAD,
+        )
+        assertTrue(isGamepad)
+
+        // Pressing controller D-pad left activates ORBIT_LEFT (negative lookYaw), updates live state, and suppresses HAT duplicates.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, isGamepad = isGamepad))
+        assertTrue("SL_CAMERA_ORBIT D-pad left should orbit camera left", controller.axes.value.lookYaw < -0.5f)
+        assertTrue(KeyEvent.KEYCODE_DPAD_LEFT in controller.gamepadLive.value.pressedButtons)
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = false, isGamepad = isGamepad))
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+        assertFalse(KeyEvent.KEYCODE_DPAD_LEFT in controller.gamepadLive.value.pressedButtons)
+
+        // Lingering HAT packet after digital D-pad release must be suppressed by digitalPadButtonsSeen.
+        controller.dispatchMotionDirect(hatX = -1.0f)
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
     }
 }

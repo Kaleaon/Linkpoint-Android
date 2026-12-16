@@ -59,6 +59,8 @@ class SharedAvatarPoseCoordinator(
         var pose: AvatarPose,
         var poseRevision: Long = 0L,
         var lastSkinNanos: Long = 0L,
+        val animPlayer: AnimationPlayer = AnimationPlayer(),
+        var cachedAnimRevision: Long = -1L,
         var jointPosOverrides: Map<String, Vec3> = emptyMap(),
         var indexedJointPosOverrides: IndexedJointPosOverrides = IndexedJointPosOverrides.fromMap(jointPosOverrides),
         val poseWorkspace: AvatarPoseWorkspace = AvatarPoseWorkspace(),
@@ -128,7 +130,7 @@ class SharedAvatarPoseCoordinator(
      */
     fun updateJointOverrides(
         avatarSkins: Map<Long, List<LlMesh.MeshSkin>>,
-        animeshSkins: Map<Long, LlMesh.MeshSkin>,
+        animeshSkins: Map<Long, List<LlMesh.MeshSkin>>,
     ) {
         val nextAvatar = HashMap<Long, Map<String, Vec3>>(avatarSkins.size)
         for ((avatarId, skins) in avatarSkins) {
@@ -147,14 +149,14 @@ class SharedAvatarPoseCoordinator(
         }
 
         val nextAnimesh = HashMap<Long, Map<String, Vec3>>(animeshSkins.size)
-        for ((objId, skin) in animeshSkins) {
-            val overrides = AvatarRig.extractJointPositionOverrides(skin)
-            if (overrides.isNotEmpty()) nextAnimesh[objId] = overrides
+        for ((animeshRootId, skins) in animeshSkins) {
+            val overrides = AvatarRig.extractJointPositionOverrides(skins)
+            if (overrides.isNotEmpty()) nextAnimesh[animeshRootId] = overrides
         }
         animeshJointOverrides.clear()
         animeshJointOverrides.putAll(nextAnimesh)
-        for ((objId, st) in animeshStates) {
-            val overrides = animeshJointOverrides[objId].orEmpty()
+        for ((animeshRootId, st) in animeshStates) {
+            val overrides = animeshJointOverrides[animeshRootId].orEmpty()
             if (st.jointPosOverrides != overrides) {
                 st.jointPosOverrides = overrides
                 st.indexedJointPosOverrides = IndexedJointPosOverrides.fromMap(overrides)
@@ -246,7 +248,8 @@ class SharedAvatarPoseCoordinator(
                 val avatar = scene.get(attachRoot.parentId) ?: continue
                 if (!avatar.isAvatar) continue
                 bodyAttachments.getOrPut(avatar.localId) { ArrayList() }.add(o)
-            } else if (o.isAnimesh && o.sculpt?.kind == SculptKind.MESH) {
+            }
+            if (scene.isIndexedAnimeshRoot(o.localId)) {
                 seenAnimesh += o.localId
                 processAnimesh(
                     o = o,
@@ -315,7 +318,7 @@ class SharedAvatarPoseCoordinator(
         seenAnimesh.clear()
 
         for (o in scene.animeshObjects()) {
-            if (o.sculpt?.kind == SculptKind.MESH) {
+            if (scene.animeshRoot(o)?.localId == o.localId) {
                 seenAnimesh += o.localId
                 processAnimesh(
                     o = o,
@@ -368,28 +371,45 @@ class SharedAvatarPoseCoordinator(
         governorTier: AdaptiveFrameGovernor.BudgetTier,
     ) {
         val inFrustum = if (frustumCuller != null) {
-            val pos = scene.interpolatedWorldTransform(o, nowNanos)?.first ?: o.position
+            val attachRoot = scene.attachmentRoot(o)
+            val ownerAvatar = attachRoot?.let { scene.get(it.parentId) }?.takeIf { it.isAvatar }
+            val pos = ownerAvatar?.let { scene.interpolatedWorldTransform(it, nowNanos)?.first }
+                ?: scene.interpolatedWorldTransform(o, nowNanos)?.first
+                ?: o.position
             val radius = (maxOf(o.scale.x, o.scale.y, o.scale.z) * 0.87f).coerceAtLeast(1.5f)
             frustumCuller.intersectsSphere(pos.x, pos.y, pos.z, radius)
         } else {
             true
         }
+        val objAnim = scene.objectAnimation(o.fullId)
+        val activeAnimSequences = objAnim?.animationSequences.orEmpty()
+        val animRevision = objAnim?.revision ?: -1L
         val st = animeshStates[o.localId]
         val overrides = animeshJointOverrides[o.localId].orEmpty()
+        val scaleZ = o.scale.z.coerceIn(0.5f, 3.0f)
         if (st == null) {
+            val player = AnimationPlayer()
             val workspace = AvatarPoseWorkspace()
             val indexedOverrides = IndexedJointPosOverrides.fromMap(overrides)
+            val useWorkspaceAnim = inFrustum && animFetcher != null && activeAnimSequences.isNotEmpty()
+            if (useWorkspaceAnim) {
+                AvatarRig.writeProceduralLocalRotationsInto(workspace, AvatarMotionPose.STAND, 0f)
+                stepAnimationsInto(player, activeAnimSequences, 0f, workspace)
+            }
             val pose = AvatarRig.computePoseInto(
                 workspace = workspace,
-                avatarScaleZ = o.scale.z.coerceIn(0.5f, 3.0f),
+                avatarScaleZ = scaleZ,
                 motion = AvatarMotionPose.STAND,
                 indexedJointPosOverrides = indexedOverrides,
+                useWorkspaceAnim = useWorkspaceAnim,
             )
             animeshStates[o.localId] = AnimeshState(
                 localId = o.localId,
                 pose = pose,
                 poseRevision = 1L,
                 lastSkinNanos = nowNanos,
+                animPlayer = player,
+                cachedAnimRevision = animRevision,
                 jointPosOverrides = overrides,
                 indexedJointPosOverrides = indexedOverrides,
                 poseWorkspace = workspace,
@@ -403,15 +423,34 @@ class SharedAvatarPoseCoordinator(
             }
             val reenteredFrustum = !st.wasInFrustum
             st.wasInFrustum = true
-            val cadence = IDLE_SKIN_INTERVAL_NS * nonSelfCadenceMultiplier(batterySaverEnabled, governorTier)
-            if (reenteredFrustum || st.overridesDirty || nowNanos - st.lastSkinNanos >= cadence) {
+            val animChanged = animRevision != st.cachedAnimRevision
+            val hasAnims = st.animPlayer.hasTracks() || activeAnimSequences.isNotEmpty()
+            val baseCadence = if (hasAnims) ACTIVE_SKIN_INTERVAL_NS else IDLE_SKIN_INTERVAL_NS
+            val cadence = baseCadence * nonSelfCadenceMultiplier(batterySaverEnabled, governorTier)
+            if (reenteredFrustum || st.overridesDirty || animChanged || nowNanos - st.lastSkinNanos >= cadence) {
                 st.overridesDirty = false
+                st.cachedAnimRevision = animRevision
+                val useWorkspaceAnim = animFetcher != null && hasAnims
+                if (useWorkspaceAnim) {
+                    AvatarRig.writeProceduralLocalRotationsInto(
+                        st.poseWorkspace,
+                        AvatarMotionPose.STAND,
+                        st.phaseSeconds,
+                    )
+                    stepAnimationsInto(
+                        st.animPlayer,
+                        activeAnimSequences,
+                        st.phaseSeconds,
+                        st.poseWorkspace,
+                    )
+                }
                 st.pose = AvatarRig.computePoseInto(
                     workspace = st.poseWorkspace,
-                    avatarScaleZ = o.scale.z.coerceIn(0.5f, 3.0f),
+                    avatarScaleZ = scaleZ,
                     motion = AvatarMotionPose.STAND,
                     phaseSeconds = st.phaseSeconds,
                     indexedJointPosOverrides = st.indexedJointPosOverrides,
+                    useWorkspaceAnim = useWorkspaceAnim,
                 )
                 st.poseRevision++
                 st.lastSkinNanos = nowNanos
@@ -865,11 +904,12 @@ class SharedAvatarPoseCoordinator(
         member: SimObject,
         scene: SceneStore,
         isRigged: Boolean,
+        isAnimesh: Boolean = false,
     ): Triple<Vec3, Quat, Vec3>? {
-        if (isRigged) return Triple(avatarWorldPos, avatarWorldRot, UNIT_SCALE)
+        if (isRigged && !isAnimesh) return Triple(avatarWorldPos, avatarWorldRot, UNIT_SCALE)
         val pose = states[avatar.localId]?.pose ?: AvatarRig.computePose(avatar.scale.z)
         val (bonePos, boneRot) = pose.attachmentTransform(attachRoot.attachmentPoint)
-        val (relPos, relRot) = if (member.localId == attachRoot.localId) {
+        val (relPos, relRot) = if (isAnimesh || member.localId == attachRoot.localId) {
             attachRoot.position to attachRoot.rotation
         } else {
             scene.relativeTransform(member, attachRoot) ?: return null
@@ -878,7 +918,12 @@ class SharedAvatarPoseCoordinator(
         val finalLocalRot = boneRot * relRot
         val worldPos = avatarWorldPos + avatarWorldRot.rotate(finalLocalPos)
         val worldRot = avatarWorldRot * finalLocalRot
-        return Triple(worldPos, worldRot, Vec3(abs(member.scale.x), abs(member.scale.y), abs(member.scale.z)))
+        val scale = if (isAnimesh) {
+            UNIT_SCALE
+        } else {
+            Vec3(abs(member.scale.x), abs(member.scale.y), abs(member.scale.z))
+        }
+        return Triple(worldPos, worldRot, scale)
     }
 
     private fun resolveSeatedMotion(avatar: SimObject, raw: AvatarMotionPose): AvatarMotionPose {

@@ -347,4 +347,72 @@ class OutboundChatQueueTest {
         assertTrue(queue.pendingMessages.value.isEmpty())
         assertTrue(queue.drainAll().isEmpty())
     }
+
+    @Test
+    fun flushDefersUnreadyGroupChatWhileFlushingLocalAndPrivateImThenFlushesGroupChatInFifoOrder() {
+        var seq = 0
+        val queue = OutboundChatQueue(
+            clock = { 5_000L },
+            idGenerator = { "gated-${++seq}" },
+        )
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val accountId = UUID.randomUUID()
+
+        val g1 = queue.enqueue(
+            target = OutboundChatTarget.GroupChat(groupId, "Builders"),
+            text = "Group 1",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+        val local = queue.enqueue(
+            target = OutboundChatTarget.LocalChat(regionName = "Sandbox"),
+            text = "Local 1",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+        val g2 = queue.enqueue(
+            target = OutboundChatTarget.GroupChat(groupId, "Builders"),
+            text = "Group 2",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+        val im = queue.enqueue(
+            target = OutboundChatTarget.PrivateIm(peerId, "Alice"),
+            text = "IM 1",
+            gridKey = "agni",
+            accountId = accountId,
+        )!!
+
+        val sent = mutableListOf<String>()
+        var capsSettled = false
+        val firstReport = queue.flush(
+            currentRegionName = "Sandbox",
+            currentGridKey = "agni",
+            currentAccountId = accountId,
+            isItemReady = { it.target !is OutboundChatTarget.GroupChat || capsSettled },
+        ) { sent += "${it.clientId}:${it.text}" }
+
+        assertEquals(listOf(local.clientId, im.clientId), firstReport.sentIds)
+        assertEquals(2, firstReport.deferredCount)
+        assertEquals(listOf("gated-2:Local 1", "gated-4:IM 1"), sent)
+        assertEquals(listOf(g1.clientId, g2.clientId), queue.pendingMessages.value.map { it.clientId })
+        assertTrue(queue.pendingMessages.value.all { it.status == QueuedChatStatus.PENDING })
+
+        capsSettled = true
+        val secondReport = queue.flush(
+            currentRegionName = "Sandbox",
+            currentGridKey = "agni",
+            currentAccountId = accountId,
+            isItemReady = { it.target !is OutboundChatTarget.GroupChat || capsSettled },
+        ) { sent += "${it.clientId}:${it.text}" }
+
+        assertEquals(listOf(g1.clientId, g2.clientId), secondReport.sentIds)
+        assertEquals(0, secondReport.deferredCount)
+        assertEquals(
+            listOf("gated-2:Local 1", "gated-4:IM 1", "gated-1:Group 1", "gated-3:Group 2"),
+            sent,
+        )
+        assertTrue(queue.pendingMessages.value.isEmpty())
+    }
 }

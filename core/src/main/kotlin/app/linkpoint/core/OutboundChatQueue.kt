@@ -184,7 +184,7 @@ class OutboundChatQueue(
     }
 
     /**
-     * Flushes all [QueuedChatStatus.PENDING] items in strict FIFO order without duplicate dispatch.
+     * Flushes all ready [QueuedChatStatus.PENDING] items in strict FIFO order without duplicate dispatch.
      *
      * - Expired items (age > [ttlMs]) are discarded and reported in [OutboundChatFlushReport.expiredIds].
      * - Items whose recorded [QueuedChatMessage.gridKey] or [QueuedChatMessage.accountId] does not
@@ -193,6 +193,9 @@ class OutboundChatQueue(
      * - Queued [OutboundChatTarget.LocalChat] items whose recorded `regionName` does not match
      *   [currentRegionName] (case-insensitive) are discarded as stale and reported in
      *   [OutboundChatFlushReport.discardedRegionMismatchIds].
+     * - Items for which [isItemReady] returns `false` remain [QueuedChatStatus.PENDING] in place
+     *   and are counted in [OutboundChatFlushReport.deferredCount], allowing subsequent ready items
+     *   to flush while preserving strict FIFO order within each chat target.
      * - If [isStillConnected] returns `false` or [dispatch] throws [IllegalStateException], the
      *   item is reverted to [QueuedChatStatus.PENDING] and flushing stops until the next reconnect.
      * - Other non-cancellation exceptions mark the item [QueuedChatStatus.FAILED] so subsequent
@@ -203,6 +206,7 @@ class OutboundChatQueue(
         currentGridKey: String? = null,
         currentAccountId: UUID? = null,
         isStillConnected: () -> Boolean = { true },
+        isItemReady: (QueuedChatMessage) -> Boolean = { true },
         dispatch: (QueuedChatMessage) -> Unit,
     ): OutboundChatFlushReport {
         val normalizedRegion = currentRegionName?.trim()?.takeIf { it.isNotEmpty() }
@@ -222,35 +226,42 @@ class OutboundChatQueue(
                         expiredIds += expired.map { it.clientId }
                         publishLocked()
                     }
-                    val idx = entries.indexOfFirst { it.status == QueuedChatStatus.PENDING }
-                    if (idx < 0) {
-                        null
-                    } else {
-                        val candidate = entries[idx]
+                    var selected: QueuedChatMessage? = null
+                    var index = 0
+                    while (index < entries.size) {
+                        val candidate = entries[index]
+                        if (candidate.status != QueuedChatStatus.PENDING) {
+                            index++
+                            continue
+                        }
                         if (isScopeMismatch(candidate, normalizedGridKey, currentAccountId)) {
-                            entries.removeAt(idx)
+                            entries.removeAt(index)
                             discardedScopeIds += candidate.clientId
                             publishLocked()
-                            SKIPPED_SENTINEL
-                        } else if (isStaleLocalChatForRegion(candidate.target, normalizedRegion)) {
-                            entries.removeAt(idx)
+                            continue
+                        }
+                        if (isStaleLocalChatForRegion(candidate.target, normalizedRegion)) {
+                            entries.removeAt(index)
                             discardedRegionIds += candidate.clientId
                             publishLocked()
-                            SKIPPED_SENTINEL
-                        } else if (!isStillConnected()) {
-                            null
-                        } else {
-                            val sending = candidate.copy(status = QueuedChatStatus.SENDING, failureReason = null)
-                            entries[idx] = sending
-                            publishLocked()
-                            sending
+                            continue
                         }
+                        if (!isStillConnected()) {
+                            break
+                        }
+                        if (!isItemReady(candidate)) {
+                            index++
+                            continue
+                        }
+                        val sending = candidate.copy(status = QueuedChatStatus.SENDING, failureReason = null)
+                        entries[index] = sending
+                        publishLocked()
+                        selected = sending
+                        break
                     }
+                    selected
                 }
 
-                if (nextItem === SKIPPED_SENTINEL) {
-                    continue
-                }
                 if (nextItem == null) {
                     break
                 }
@@ -361,12 +372,5 @@ class OutboundChatQueue(
 
         /** Normalizes a grid key for case- and whitespace-insensitive session comparison. */
         fun normalizeGridKey(raw: String?): String? = raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
-
-        private val SKIPPED_SENTINEL = QueuedChatMessage(
-            clientId = "",
-            target = OutboundChatTarget.LocalChat(),
-            text = "",
-            enqueuedAtMs = 0L,
-        )
     }
 }

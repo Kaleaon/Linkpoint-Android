@@ -1,22 +1,31 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Edit
@@ -37,6 +46,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -62,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -73,16 +86,22 @@ import java.util.UUID
 fun SaveOutfitDialog(
     host: ViewerHost,
     onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
+    onSave: (name: String, saveThumbnail: Boolean) -> Unit,
+    candidateThumbnail: Bitmap? = null,
 ) {
+    val cs = MaterialTheme.colorScheme
     var name by remember { mutableStateOf("") }
+    var saveThumbnail by remember(candidateThumbnail != null) { mutableStateOf(candidateThumbnail != null) }
+    val imageBitmap = remember(candidateThumbnail) {
+        candidateThumbnail?.takeIf { !it.isRecycled }?.asImageBitmap()
+    }
     ThemedDialog(
         title = stringResource(R.string.settings_outfit_bom_dialogs_save_current_outfit),
         onDismissRequest = onDismiss,
         confirmButton = {
             ThemedButton(
                 enabled = name.trim().isNotEmpty(),
-                onClick = { onSave(name.trim()) },
+                onClick = { onSave(name.trim(), saveThumbnail && imageBitmap != null) },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("save_outfit_confirm"),
             ) { Text(stringResource(R.string.settings_outfit_bom_dialogs_save_outfit)) }
         },
@@ -90,6 +109,69 @@ fun SaveOutfitDialog(
             ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
         },
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 160.dp)
+                .aspectRatio(4f / 3f)
+                .clip(MaterialTheme.shapes.medium)
+                .background(cs.surfaceContainerHigh)
+                .testTag("save_outfit_thumbnail_preview"),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (imageBitmap != null) {
+                Image(
+                    bitmap = imageBitmap,
+                    contentDescription = stringResource(R.string.outfits_save_thumbnail_preview_cd),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(12.dp).testTag("save_outfit_thumbnail_fallback"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Checkroom,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.outfits_save_thumbnail_unavailable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .toggleable(
+                    value = saveThumbnail && imageBitmap != null,
+                    enabled = imageBitmap != null,
+                    role = Role.Switch,
+                    onValueChange = { saveThumbnail = it },
+                )
+                .testTag("save_outfit_thumbnail_toggle"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.outfits_save_thumbnail_toggle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (imageBitmap != null) cs.onSurface else cs.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            ThemedSwitch(
+                checked = saveThumbnail && imageBitmap != null,
+                onCheckedChange = null,
+                enabled = imageBitmap != null,
+            )
+        }
         Text(
             stringResource(R.string.settings_outfit_bom_dialogs_links_all_currently_worn_body),
             style = MaterialTheme.typography.bodySmall,
