@@ -331,6 +331,7 @@ fun PlanetScreen(
     val antiAliasingMode by host.antiAliasingMode.collectAsState()
     val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
     val vsyncMode by host.vsyncMode.collectAsState()
+    val frameRateCap by host.frameRateCap.collectAsState()
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
     val filamentGraphicsApi by host.filamentGraphicsApi.collectAsState()
 
@@ -342,6 +343,7 @@ fun PlanetScreen(
         antiAliasingMode,
         batterySaverEnabled,
         vsyncMode,
+        frameRateCap,
         renderEngineBackend,
         filamentGraphicsApi,
     ) {
@@ -353,6 +355,7 @@ fun PlanetScreen(
             antiAliasingMode = antiAliasingMode,
             batterySaverEnabled = batterySaverEnabled,
             vsyncMode = vsyncMode,
+            frameRateCap = frameRateCap,
             renderEngineBackend = renderEngineBackend,
             filamentGraphicsApi = filamentGraphicsApi,
         )
