@@ -24,11 +24,13 @@ runs:
           sudo mkdir -p \
             "$SDK_DIR/platforms" \
             "$SDK_DIR/build-tools" \
+            "$SDK_DIR/ndk" \
             "$SDK_DIR/licenses" 2>/dev/null || true
           sudo chown "$(id -u):$(id -g)" \
             "$SDK_DIR" \
             "$SDK_DIR/platforms" \
-            "$SDK_DIR/build-tools" 2>/dev/null || true
+            "$SDK_DIR/build-tools" \
+            "$SDK_DIR/ndk" 2>/dev/null || true
           sudo chown -R "$(id -u):$(id -g)" \
             "$SDK_DIR/licenses" 2>/dev/null || true
         fi
@@ -85,3 +87,23 @@ runs:
         fi
         ln -s "$SDK_CACHE_DIR/platforms/android-37.0" "$SDK_DIR/platforms/android-37.0"
         ln -s "$SDK_CACHE_DIR/build-tools/37.0.0" "$SDK_DIR/build-tools/37.0.0"
+
+        # Pre-install the pinned NDK with retries so AGP never hits transient
+        # truncated-ZIP InstallFailedException failures during Gradle configuration.
+        NDK_VERSION="28.2.13676358"
+        if [ ! -f "$SDK_DIR/ndk/$NDK_VERSION/source.properties" ]; then
+          ndk_installed=false
+          for attempt in 1 2 3; do
+            rm -rf "$SDK_DIR/ndk/$NDK_VERSION" "$SDK_DIR/.temp"
+            if "$SDKMANAGER" "ndk;$NDK_VERSION" && [ -f "$SDK_DIR/ndk/$NDK_VERSION/source.properties" ]; then
+              ndk_installed=true
+              break
+            fi
+            echo "sdkmanager ndk;$NDK_VERSION attempt $attempt failed; retrying..." >&2
+            sleep $((attempt * 5))
+          done
+          if [ "$ndk_installed" != "true" ]; then
+            echo "Failed to install Android NDK $NDK_VERSION after 3 attempts." >&2
+            exit 1
+          fi
+        fi
