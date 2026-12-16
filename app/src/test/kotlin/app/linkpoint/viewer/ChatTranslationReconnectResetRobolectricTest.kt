@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -165,14 +166,13 @@ class ChatTranslationReconnectResetRobolectricTest {
             seedTranslationState(controller, messageId = 201L)
             val epochBeforeMfa = controller.sessionEpoch.value
             val mfaResult = awaitReconnectAttempt(
-                isUserWantingConnected = { true },
-                connectionState = { ConnectionState.DISCONNECTED },
-                loginUiState = { LoginUi.NeedsMfa("MFA required") },
+                userWantsConnected = MutableStateFlow(true),
+                connectionState = MutableStateFlow(ConnectionState.DISCONNECTED),
+                loginUiState = MutableStateFlow(LoginUi.NeedsMfa("MFA required")),
                 onNeedsMfa = { controller.resetSessionState() },
                 onPermanentFailure = {},
                 onTimeoutCleanup = {},
                 timeoutMs = 200L,
-                pollIntervalMs = 10L,
             )
             assertEquals(ReconnectAttemptResult.ABORT, mfaResult)
             assertEquals(epochBeforeMfa + 1L, controller.sessionEpoch.value)
@@ -182,14 +182,13 @@ class ChatTranslationReconnectResetRobolectricTest {
             seedTranslationState(controller, messageId = 202L)
             val epochBeforePerm = controller.sessionEpoch.value
             val permResult = awaitReconnectAttempt(
-                isUserWantingConnected = { true },
-                connectionState = { ConnectionState.DISCONNECTED },
-                loginUiState = { LoginUi.Failed(message = "Bad credentials", code = "bad_credentials") },
+                userWantsConnected = MutableStateFlow(true),
+                connectionState = MutableStateFlow(ConnectionState.DISCONNECTED),
+                loginUiState = MutableStateFlow(LoginUi.Failed(message = "Bad credentials", code = "bad_credentials")),
                 onNeedsMfa = {},
                 onPermanentFailure = { controller.resetSessionState() },
                 onTimeoutCleanup = {},
                 timeoutMs = 200L,
-                pollIntervalMs = 10L,
             )
             assertEquals(ReconnectAttemptResult.ABORT, permResult)
             assertEquals(epochBeforePerm + 1L, controller.sessionEpoch.value)
