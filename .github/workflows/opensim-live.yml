@@ -10,7 +10,7 @@ name: OpenSim Live Tests
 #   passing status via the always-running gate job (`OpenSim Live Gate`), which
 #   is enforced on `main` via branch protection.
 # - Nightly schedules and manual dispatches with big_oar=true also run
-#   tools/opensim/live.py --big against the cached 770 MB real-world OAR.
+#   tools/opensim/live.py --big against the cached 6.84 GB real-world OAR.
 # - SecondLifeLiveTest is intentionally excluded so untrusted forks can never
 #   access Second Life credentials.
 
@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       big_oar:
-        description: 'Run --big against the cached 770 MB real-world OAR (Furniture Vault)'
+        description: 'Run --big against the cached 6.84 GB real-world OAR (Furniture Vault)'
         type: boolean
         default: false
 
@@ -95,7 +95,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.run_opensim == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ needs.changes.outputs.big_oar == 'true' && 120 || 60 }}
+    timeout-minutes: ${{ needs.changes.outputs.big_oar == 'true' && 140 || 60 }}
     steps:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -149,7 +149,7 @@ jobs:
 
       - name: Prepare big real-world OAR archive
         if: needs.changes.outputs.big_oar == 'true' && steps.restore-big-oar.outputs.cache-hit != 'true'
-        timeout-minutes: 25
+        timeout-minutes: 45
         env:
           OPENSIM_BIG_OAR_MIRROR_URLS: ${{ vars.OPENSIM_BIG_OAR_MIRROR_URLS }}
         run: python3 tools/opensim/live.py --prepare-big-oar
