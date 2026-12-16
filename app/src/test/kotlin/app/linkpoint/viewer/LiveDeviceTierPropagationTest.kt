@@ -200,7 +200,6 @@ class LiveDeviceTierPropagationTest {
         val tierUpdates = CopyOnWriteArrayList<DeviceTier>()
 
         override val cameraRig = CameraRig()
-        override var onHudMediaPick: ((PickHit) -> Unit)? = null
         override var yaw: Float = 0f
         override var pitch: Float = 0f
         override var distance: Float = 5f
@@ -238,6 +237,7 @@ class LiveDeviceTierPropagationTest {
         override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
         override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
         override var onWorldPick: ((PickHit) -> Unit)? = null
+        override var onHudMediaPick: ((PickHit) -> Unit)? = null
         override var diagnosticPickMode: Boolean = false
         override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
         override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
