@@ -345,6 +345,8 @@
     <string name="inbound_share_sheet_title">Поделиться в Linkpoint</string>
     <string name="inbound_share_text_banner">Общий текст · Готов как Записка (.txt)</string>
     <string name="inventory_action_copy_to_my_inventory">Копировать в мой инвентарь…</string>
+    <string name="inventory_action_find_original">Найти оригинал</string>
+    <string name="inventory_action_find_original_subtitle">Перейти к исходному объекту или папке в инвентаре</string>
     <string name="inventory_action_properties">Свойства</string>
     <string name="inventory_action_properties_subtitle">Права, создатель и настройки продажи</string>
     <string name="inventory_action_share">Поделиться…</string>
@@ -426,6 +428,8 @@
     <string name="inventory_filter_settings">Настройки</string>
     <string name="inventory_filter_textures">Текстуры</string>
     <string name="inventory_filter_transfer">Передача</string>
+    <string name="inventory_find_original_broken">Исходный объект не найден — возможно, ссылка повреждена или удалена.</string>
+    <string name="inventory_find_original_not_loaded">Исходный объект ещё загружается из инвентаря. Повторите попытку после синхронизации папок.</string>
     <string name="inventory_folder_empty">Эта папка пуста.</string>
     <plurals name="inventory_folder_item_count">
         <item quantity="one">%1$d предмет</item>

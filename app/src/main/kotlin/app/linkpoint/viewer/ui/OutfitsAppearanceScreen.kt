@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
@@ -1268,6 +1269,10 @@ private fun OutfitsAndWornTab(
                             },
                             onRename = { renameTarget = folder },
                             onDelete = { deleteTarget = folder },
+                            onFindOriginalItem = { contentItem ->
+                                val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
+                                host.requestInventoryReveal(contentItem.id, fallbackName = resolvedName)
+                            },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -1379,6 +1384,10 @@ private fun OutfitsAndWornTab(
                     },
                     onRename = { renameTarget = folder },
                     onDelete = { deleteTarget = folder },
+                    onFindOriginalItem = { contentItem ->
+                        val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
+                        host.requestInventoryReveal(contentItem.id, fallbackName = resolvedName)
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -1440,6 +1449,7 @@ private fun OutfitsAndWornTab(
         }
         items(filteredWornWearables, key = { "worn_wearable_${it.wearableType.code}_${it.itemId}" }) { worn ->
             val label = worn.name.ifBlank { worn.wearableType.label }
+            val findOriginalActionLabel = stringResource(R.string.inventory_action_find_original)
             val isRequiredBodyPart = worn.isMandatoryBodyPart
             val slotLayers = wornWearables[worn.wearableType].orEmpty()
             val layerIndex = slotLayers.indexOfFirst { it.itemId == worn.itemId }
@@ -1474,6 +1484,16 @@ private fun OutfitsAndWornTab(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.MyLocation,
+                        actionLabel = findOriginalActionLabel,
+                        entityName = label,
+                        iconSize = 18.dp,
+                        onClick = { host.requestInventoryReveal(worn.itemId, fallbackName = label) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("worn_find_original_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
+                    )
                     ThemedHudChip(
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
@@ -1497,6 +1517,7 @@ private fun OutfitsAndWornTab(
         }
         items(filteredWornAttachments, key = { it.key }) { entry ->
             val fallbackLabel = attachmentFallbackLabel
+            val findOriginalActionLabel = stringResource(R.string.inventory_action_find_original)
             val resolvedSlotLabel =
                 remember(entry, fallbackLabel, structuralRevision) {
                     resolveMergedWornAttachmentLabel(
@@ -1507,6 +1528,7 @@ private fun OutfitsAndWornTab(
                     )
                 }
             val resolvedPointName = if (resolvedSlotLabel != fallbackLabel) resolvedSlotLabel.lowercase() else ""
+            val revealItemId = entry.inventoryItem?.id ?: entry.detachItemId
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainerLow,
@@ -1531,6 +1553,18 @@ private fun OutfitsAndWornTab(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("cof_attachment_slot_${entry.testTagId}"),
+                        )
+                    }
+                    if (revealItemId != null) {
+                        ThemedEntityIconButton(
+                            icon = Icons.Filled.MyLocation,
+                            actionLabel = findOriginalActionLabel,
+                            entityName = entry.name,
+                            iconSize = 18.dp,
+                            onClick = { host.requestInventoryReveal(revealItemId, fallbackName = entry.name) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("cof_find_original_${entry.testTagId}"),
                         )
                     }
                     ThemedHudChip(
@@ -1769,6 +1803,7 @@ internal fun SavedOutfitLookbookCard(
     modifier: Modifier = Modifier,
     isOutfitSwapBusy: Boolean = false,
     isThisOutfitBusy: Boolean = false,
+    onFindOriginalItem: (InventoryItem) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val itemCount =
@@ -1888,6 +1923,16 @@ internal fun SavedOutfitLookbookCard(
                                             color = cs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
+                                        )
+                                        ThemedEntityIconButton(
+                                            icon = Icons.Filled.MyLocation,
+                                            actionLabel = stringResource(R.string.inventory_action_find_original),
+                                            entityName = resolvedName,
+                                            iconSize = 18.dp,
+                                            onClick = { onFindOriginalItem(contentItem) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("outfit_item_find_original_${contentItem.id}"),
                                         )
                                     }
                                 }

@@ -2497,6 +2497,7 @@ class ViewerHost(
     val subViews = ScreenSubViewRegistry()
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
+    val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
     val activeWorldToolName = MutableStateFlow("NONE")
@@ -6484,6 +6485,24 @@ class ViewerHost(
         if (pendingTabNavigation.value?.first == requestId) pendingTabNavigation.value = null
     }
 
+    /**
+     * Queues a one-shot request to reveal [itemId] in `InventoryScreen` (resolving links to their
+     * original item) and switches the app destination to `INVENTORY`.
+     */
+    fun requestInventoryReveal(itemId: UUID, fallbackName: String? = null) {
+        val stamp = System.nanoTime()
+        pendingInventoryReveal.value = PendingInventoryRevealRequest(
+            requestId = stamp,
+            itemId = itemId,
+            fallbackName = fallbackName,
+        )
+        requestAppNavigation(tab = "INVENTORY", clearMoreScreen = true)
+    }
+
+    fun consumeInventoryReveal(requestId: Long) {
+        if (pendingInventoryReveal.value?.requestId == requestId) pendingInventoryReveal.value = null
+    }
+
     fun reportMoreSubscreen(screenName: String?) {
         activeMoreSubscreen.value = screenName
     }
@@ -8617,3 +8636,13 @@ internal fun resolveGridCacheDisplayLabel(
     customGrids.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
     return gridKey
 }
+
+/**
+ * One-shot cross-screen request to switch to Inventory, resolve [itemId] to its original item
+ * (following links), open its parent folder, scroll to it, and briefly highlight it.
+ */
+data class PendingInventoryRevealRequest(
+    val requestId: Long,
+    val itemId: UUID,
+    val fallbackName: String? = null,
+)
