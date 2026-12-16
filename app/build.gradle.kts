@@ -221,10 +221,17 @@ android {
             enableSplit = false
         }
     }
+    sourceSets {
+        getByName("test") {
+            kotlin.directories.add("src/benchmarkTest/kotlin")
+        }
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
+            test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = "2g"
             test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
             test.timeout.set(Duration.ofMinutes(5))
@@ -814,4 +821,35 @@ val testNativeTexcomp =
 
 tasks.named("check") {
     dependsOn(verifyDesignTokensParity, testNativeTexcomp)
+}
+
+tasks.register<Test>("benchmarkTest") {
+    group = "verification"
+    description = "Runs opt-in wall-clock microbenchmark tests for :app in isolation."
+    useJUnit()
+    include("**/*BenchmarkTest.class")
+    maxHeapSize = "2g"
+    maxParallelForks = 1
+    timeout.set(Duration.ofMinutes(10))
+    dependsOn(prepareRobolectricDependencies)
+    jvmArgumentProviders.add(
+        RobolectricOfflineArgProvider(
+            prepareRobolectricDependencies.map { it.destinationDir },
+        ),
+    )
+    testLogging {
+        events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+        exceptionFormat = TestExceptionFormat.FULL
+        showExceptions = true
+        showCauses = true
+        showStackTraces = true
+    }
+}
+
+afterEvaluate {
+    val debugUnitTestTask = tasks.named<Test>("testDebugUnitTest").get()
+    tasks.named<Test>("benchmarkTest").configure {
+        testClassesDirs = debugUnitTestTask.testClassesDirs
+        classpath = debugUnitTestTask.classpath
+    }
 }

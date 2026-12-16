@@ -1,0 +1,704 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CustomTheme
+import app.linkpoint.viewer.theme.CustomThemeCodec
+import app.linkpoint.viewer.theme.EditableThemeToken
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.ThemeContrastWarning
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+private val QUICK_PICKER_SWATCHES = listOf(
+    "#22FF88",
+    "#00E477",
+    "#FFBD58",
+    "#6EC1FF",
+    "#D278FF",
+    "#FF6B7A",
+    "#DFE3E1",
+    "#0A0F0E",
+)
+
+/**
+ * Scrollable body of the Customize tab inside [AppearanceBottomSheet].
+ * Matches the approved Theme Studio layout: dismissible error alert, live WCAG AA
+ * Low contrast banner, 48-character Theme name input, and 2-column grid of all 15
+ * editable color token swatches.
+ */
+@Composable
+internal fun CustomThemeStudioTabContent(
+    draftTheme: CustomTheme,
+    fallbackColors: Map<String, String>,
+    contrastWarnings: List<ThemeContrastWarning>,
+    errorMessage: String?,
+    statusMessage: String?,
+    onDismissError: () -> Unit,
+    onRenameTheme: (String) -> Unit,
+    onSelectToken: (EditableThemeToken) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val performHaptic = rememberHapticPerformer()
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (!errorMessage.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = cs.errorContainer,
+                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("theme_studio_error_alert"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = cs.onErrorContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onErrorContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ThemedIconButton(
+                        onClick = onDismissError,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("theme_studio_error_dismiss"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Dismiss error",
+                            tint = cs.onErrorContainer,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (!statusMessage.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = lp.ok.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, lp.ok.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("theme_studio_status_banner"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = lp.ok,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = statusMessage,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurface,
+                    )
+                }
+            }
+        }
+
+        if (contrastWarnings.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = lp.warn.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, lp.warn.copy(alpha = 0.40f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {}
+                    .testTag("theme_studio_contrast_warning"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = lp.warn,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(18.dp),
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "Low contrast",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = lp.warn,
+                        )
+                        Text(
+                            text = contrastWarnings.joinToString(" · ") { warning ->
+                                "${warning.label}: ${String.format(Locale.US, "%.1f", warning.ratio)}:1"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Theme name",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                Text(
+                    text = "${draftTheme.name.length}/${CustomThemeCodec.MAX_THEME_NAME_LENGTH}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("theme_studio_name_counter"),
+                )
+            }
+            ThemedTextField(
+                value = draftTheme.name,
+                onValueChange = { updated ->
+                    onRenameTheme(updated.take(CustomThemeCodec.MAX_THEME_NAME_LENGTH))
+                },
+                singleLine = true,
+                placeholder = { Text(CustomThemeCodec.DEFAULT_THEME_NAME) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("theme_studio_name_input"),
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (pair in CustomThemeCodec.EDITABLE_THEME_TOKENS.chunked(2)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    for (token in pair) {
+                        val resolvedHex = (
+                            draftTheme.colors[token.key]
+                                ?: fallbackColors[token.key]
+                                ?: draftTheme.colors["ink"]
+                                ?: "#FFFFFF"
+                            ).uppercase(Locale.US)
+                        val swatchColor = CustomThemeCodec.parseHexToColor(resolvedHex) ?: cs.primary
+                        TokenSwatchTile(
+                            token = token,
+                            hex = resolvedHex,
+                            swatchColor = swatchColor,
+                            onClick = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onSelectToken(token)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (pair.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TokenSwatchTile(
+    token: EditableThemeToken,
+    hex: String,
+    swatchColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(8.dp)
+
+    Surface(
+        shape = shape,
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag("theme_token_${token.key}"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(swatchColor)
+                    .border(1.dp, cs.outlineVariant, CircleShape),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = token.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = hex,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Pinned bottom action bar for the Customize tab: full-width Save to device primary CTA
+ * above a four-action secondary row (Share link, Export JSON, Import, Reset), all meeting
+ * the 48 dp minimum touch target height.
+ */
+@Composable
+internal fun CustomThemeStudioFooter(
+    onSave: () -> Unit,
+    onShareLink: () -> Unit,
+    onExportJson: () -> Unit,
+    onImportJson: () -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val performHaptic = rememberHapticPerformer()
+    val buttonShape = RoundedCornerShape(8.dp)
+
+    Surface(
+        color = cs.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = cs.outlineVariant)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ThemedButton(
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onSave()
+                    },
+                    variant = ThemedButtonVariant.PRIMARY,
+                    shape = buttonShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.primary,
+                        contentColor = cs.onPrimary,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("theme_studio_save"),
+                ) {
+                    Text(
+                        text = "Save to device",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StudioSecondaryFooterButton(
+                        label = "Share link",
+                        tag = "theme_studio_share",
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onShareLink()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    StudioSecondaryFooterButton(
+                        label = "Export JSON",
+                        tag = "theme_studio_export",
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onExportJson()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    StudioSecondaryFooterButton(
+                        label = "Import",
+                        tag = "theme_studio_import",
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onImportJson()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    StudioSecondaryFooterButton(
+                        label = "Reset",
+                        tag = "theme_studio_reset",
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onReset()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioSecondaryFooterButton(
+    label: String,
+    tag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(8.dp)
+
+    Surface(
+        shape = shape,
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(tag),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * In-sheet color picker dialog with HSV sliders, quick preset swatches, and direct
+ * `#RGB` / `#RRGGBB` hex editing. Emits live updates immediately on valid changes.
+ */
+@Composable
+internal fun TokenColorPickerDialog(
+    token: EditableThemeToken,
+    initialHex: String,
+    onColorChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val initialColor = remember(initialHex) {
+        CustomThemeCodec.parseHexToColor(initialHex) ?: Color.White
+    }
+    val initialHsv = remember(initialColor) { colorToHsv(initialColor) }
+    var hue by remember(token.key) { mutableFloatStateOf(initialHsv[0]) }
+    var saturation by remember(token.key) { mutableFloatStateOf(initialHsv[1]) }
+    var value by remember(token.key) { mutableFloatStateOf(initialHsv[2]) }
+    var hexText by remember(token.key) { mutableStateOf(CustomThemeCodec.normalizeHexColor(initialHex)) }
+    var hexError by remember(token.key) { mutableStateOf<String?>(null) }
+
+    val currentColor = hsvToColor(hue, saturation, value)
+    val cs = MaterialTheme.colorScheme
+
+    fun applyHsv(nextH: Float, nextS: Float, nextV: Float) {
+        hue = nextH
+        saturation = nextS
+        value = nextV
+        val nextHex = CustomThemeCodec.colorToHex(hsvToColor(nextH, nextS, nextV))
+        hexText = nextHex
+        hexError = null
+        onColorChange(nextHex)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(currentColor)
+                        .border(1.dp, cs.outlineVariant, CircleShape),
+                )
+                Column {
+                    Text(
+                        text = token.label,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = token.key,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ThemedTextField(
+                    value = hexText,
+                    onValueChange = { input ->
+                        hexText = input
+                        val trimmed = input.trim()
+                        if (CustomThemeCodec.isValidHexColor(trimmed)) {
+                            val normalized = CustomThemeCodec.normalizeHexColor(trimmed)
+                            val parsed = CustomThemeCodec.parseHexToColor(normalized)
+                            if (parsed != null) {
+                                val hsv = colorToHsv(parsed)
+                                hue = hsv[0]
+                                saturation = hsv[1]
+                                value = hsv[2]
+                                hexError = null
+                                onColorChange(normalized)
+                            }
+                        } else {
+                            hexError = "Use #RGB or #RRGGBB"
+                        }
+                    },
+                    label = { Text("Hex color") },
+                    singleLine = true,
+                    isError = hexError != null,
+                    errorMessage = hexError,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("color_picker_hex_input"),
+                )
+
+                ColorChannelSlider(
+                    label = "Hue",
+                    valueText = "${hue.roundToInt()}°",
+                    value = hue,
+                    valueRange = 0f..360f,
+                    onValueChange = { applyHsv(it, saturation, value) },
+                )
+                ColorChannelSlider(
+                    label = "Saturation",
+                    valueText = "${(saturation * 100f).roundToInt()}%",
+                    value = saturation,
+                    valueRange = 0f..1f,
+                    onValueChange = { applyHsv(hue, it, value) },
+                )
+                ColorChannelSlider(
+                    label = "Brightness",
+                    valueText = "${(value * 100f).roundToInt()}%",
+                    value = value,
+                    valueRange = 0f..1f,
+                    onValueChange = { applyHsv(hue, saturation, it) },
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (presetHex in QUICK_PICKER_SWATCHES) {
+                        val presetColor = CustomThemeCodec.parseHexToColor(presetHex) ?: Color.White
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(presetColor)
+                                .border(1.dp, cs.outlineVariant, RoundedCornerShape(6.dp))
+                                .clickable(role = Role.Button) {
+                                    val hsv = colorToHsv(presetColor)
+                                    applyHsv(hsv[0], hsv[1], hsv[2])
+                                },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("color_picker_done"),
+            ) {
+                Text("Done")
+            }
+        },
+    )
+}
+
+@Composable
+private fun ColorChannelSlider(
+    label: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        SkinSlider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+private fun colorToHsv(color: Color): FloatArray {
+    val r = color.red.coerceIn(0f, 1f)
+    val g = color.green.coerceIn(0f, 1f)
+    val b = color.blue.coerceIn(0f, 1f)
+    val maxC = max(r, max(g, b))
+    val minC = min(r, min(g, b))
+    val delta = maxC - minC
+
+    val h = when {
+        delta <= 1e-6f -> 0f
+        maxC == r -> (60f * (((g - b) / delta) % 6f) + 360f) % 360f
+        maxC == g -> 60f * (((b - r) / delta) + 2f)
+        else -> 60f * (((r - g) / delta) + 4f)
+    }
+    val s = if (maxC <= 1e-6f) 0f else delta / maxC
+    return floatArrayOf(h.coerceIn(0f, 360f), s.coerceIn(0f, 1f), maxC.coerceIn(0f, 1f))
+}
+
+private fun hsvToColor(h: Float, s: Float, v: Float): Color {
+    val hue = ((h % 360f) + 360f) % 360f
+    val sat = s.coerceIn(0f, 1f)
+    val valComp = v.coerceIn(0f, 1f)
+    val c = valComp * sat
+    val x = c * (1f - abs((hue / 60f) % 2f - 1f))
+    val m = valComp - c
+    val (r1, g1, b1) = when {
+        hue < 60f -> Triple(c, x, 0f)
+        hue < 120f -> Triple(x, c, 0f)
+        hue < 180f -> Triple(0f, c, x)
+        hue < 240f -> Triple(0f, x, c)
+        hue < 300f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    return Color(
+        red = (r1 + m).coerceIn(0f, 1f),
+        green = (g1 + m).coerceIn(0f, 1f),
+        blue = (b1 + m).coerceIn(0f, 1f),
+        alpha = 1f,
+    )
+}

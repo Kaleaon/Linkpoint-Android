@@ -90,6 +90,8 @@ internal fun teleportFailureReasonResId(reasonCode: String?): Int? = when (reaso
     TeleportMessages.CODE_INVALID_TELEPORT -> R.string.teleport_error_invalid_tport
     TeleportMessages.CODE_LANDMARK_NOT_FOUND -> R.string.teleport_error_landmark_not_found
     TeleportMessages.CODE_REGION_FULL -> R.string.teleport_error_region_full
+    TeleportMessages.CODE_PARCEL_FULL -> R.string.teleport_error_parcel_full
+    TeleportMessages.CODE_REGION_RESTARTING -> R.string.teleport_error_region_restarting
     TeleportMessages.CODE_ACCESS_DENIED -> R.string.teleport_error_access_denied
     TeleportMessages.CODE_MATURITY_RESTRICTED -> R.string.teleport_error_maturity_restricted
     TeleportMessages.CODE_PAYMENT_INFO_REQUIRED -> R.string.teleport_error_payment_info_required
@@ -99,6 +101,7 @@ internal fun teleportFailureReasonResId(reasonCode: String?): Int? = when (reaso
     TeleportMessages.CODE_COULDNT_START -> R.string.teleport_error_couldnt_start
     TeleportMessages.CODE_TOO_MANY_REQUESTS -> R.string.teleport_error_too_many_requests
     TeleportMessages.CODE_NO_HOME -> R.string.teleport_error_no_home
+    TeleportMessages.CODE_CANNOT_TELEPORT_SITTING -> R.string.teleport_error_sitting
     else -> null
 }
 

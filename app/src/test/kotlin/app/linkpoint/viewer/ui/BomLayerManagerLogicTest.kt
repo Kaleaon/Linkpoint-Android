@@ -481,6 +481,65 @@ class BomLayerManagerLogicTest {
     }
 
     @Test
+    fun buildAttachmentSummariesPreservesLocalIdForSceneOnlyAndMatchedCofAttachments() {
+        val cofFolderId = UUID.randomUUID()
+        val matchedTargetId = UUID.randomUUID()
+        val unmatchedTargetId = UUID.randomUUID()
+        val sceneOnlyFullId = UUID.randomUUID()
+
+        val inv = InventoryState(
+            folders = mapOf(cofFolderId to InventoryFolder(cofFolderId, null, "Current Outfit", 46, 1)),
+            items = mapOf(
+                cofFolderId to listOf(
+                    InventoryItem(UUID.randomUUID(), cofFolderId, "Matched Coat", 24, 6, "", matchedTargetId),
+                    InventoryItem(UUID.randomUUID(), cofFolderId, "Pending Ring", 24, 6, "", unmatchedTargetId),
+                ),
+            ),
+            loaded = setOf(cofFolderId),
+        )
+
+        val matchedSceneObj = SimObject(
+            localId = 1001L,
+            fullId = UUID.randomUUID(),
+            parentId = 10L,
+            attachmentPoint = 1, // Chest
+            attachItemId = matchedTargetId,
+        )
+        val sceneOnlyObj = SimObject(
+            localId = 1002L,
+            fullId = sceneOnlyFullId,
+            parentId = 10L,
+            attachmentPoint = 35, // HUD Top Right
+            attachItemId = null,
+        )
+
+        val summaries = BomLayerManagerLogic.buildAttachmentSummaries(
+            cofItems = inv.items[cofFolderId].orEmpty(),
+            inv = inv,
+            sceneObjects = listOf(matchedSceneObj, sceneOnlyObj),
+            objectProperties = mapOf(
+                sceneOnlyFullId to ObjectPropertiesInfo(objectId = sceneOnlyFullId, name = "Experience HUD"),
+            ),
+            selfLocalId = 10L,
+            wornWearableItemIds = emptySet(),
+        )
+
+        assertEquals(3, summaries.size)
+
+        val matchedSummary = summaries.first { it.detachItemId == matchedTargetId }
+        assertEquals(1001L, matchedSummary.localId)
+
+        val unmatchedSummary = summaries.first { it.detachItemId == unmatchedTargetId }
+        assertNull(unmatchedSummary.localId)
+
+        val sceneOnlySummary = summaries.first { it.key == "scene_1002" }
+        assertNull(sceneOnlySummary.detachItemId)
+        assertEquals(1002L, sceneOnlySummary.localId)
+        assertEquals("Experience HUD", sceneOnlySummary.name)
+        assertTrue(sceneOnlySummary.isHud)
+    }
+
+    @Test
     fun buildAttachmentSummariesExcludesCofGesturesAndUnresolvedLinksWhileKeepingAttachablesAndSceneObjects() {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()

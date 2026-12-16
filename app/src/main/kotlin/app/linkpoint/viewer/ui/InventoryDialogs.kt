@@ -33,6 +33,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -467,7 +468,52 @@ internal enum class InventoryPropertiesDismissAction {
     DISMISS,
 }
 
+internal data class InventoryPropertiesControlState(
+    val descriptionEnabled: Boolean,
+    val nextCopyEnabled: Boolean,
+    val nextModifyEnabled: Boolean,
+    val nextTransferEnabled: Boolean,
+    val groupCopyEnabled: Boolean,
+    val everyoneCopyEnabled: Boolean,
+    val salePriceEnabled: Boolean,
+    val enabledSaleTypes: Set<Int>,
+)
+
 internal object InventoryPropertiesEditorLogic {
+    fun controlState(
+        item: InventoryItem,
+        readOnly: Boolean,
+        saving: Boolean,
+    ): InventoryPropertiesControlState {
+        val interactive = !readOnly && !saving
+        val allowedMask = item.effectiveAllowedMask()
+        val allowCopy = interactive && (allowedMask and InventoryPermissions.PERM_COPY) != 0L
+        val allowModify = interactive && (allowedMask and InventoryPermissions.PERM_MODIFY) != 0L
+        val allowTransfer = interactive && (allowedMask and InventoryPermissions.PERM_TRANSFER) != 0L
+        val enabledSaleTypes = buildSet {
+            if (interactive) {
+                add(InventorySaleType.NOT_FOR_SALE)
+                if (allowTransfer) {
+                    add(InventorySaleType.ORIGINAL)
+                    add(InventorySaleType.CONTENTS)
+                    if (allowCopy) {
+                        add(InventorySaleType.COPY)
+                    }
+                }
+            }
+        }
+        return InventoryPropertiesControlState(
+            descriptionEnabled = interactive && item.canOwnerModify,
+            nextCopyEnabled = allowCopy,
+            nextModifyEnabled = allowModify,
+            nextTransferEnabled = allowTransfer,
+            groupCopyEnabled = allowCopy,
+            everyoneCopyEnabled = allowCopy,
+            salePriceEnabled = interactive,
+            enabledSaleTypes = enabledSaleTypes,
+        )
+    }
+
     fun isDirty(
         item: InventoryItem,
         description: String,
@@ -540,10 +586,13 @@ internal fun InventoryPropertiesSheet(
         }
     }
 
-    val allowedMask = remember(item) { item.effectiveAllowedMask() }
-    val allowCopyToggle = (allowedMask and InventoryPermissions.PERM_COPY) != 0L
-    val allowModifyToggle = (allowedMask and InventoryPermissions.PERM_MODIFY) != 0L
-    val allowTransferToggle = (allowedMask and InventoryPermissions.PERM_TRANSFER) != 0L
+    val controls = remember(item, readOnly, saving) {
+        InventoryPropertiesEditorLogic.controlState(
+            item = item,
+            readOnly = readOnly,
+            saving = saving,
+        )
+    }
 
     var description by remember(item.id, item.description) { mutableStateOf(item.description) }
     var nextOwnerMask by remember(item.id, item.nextOwnerMask) { mutableLongStateOf(item.nextOwnerMask) }
@@ -650,6 +699,21 @@ internal fun InventoryPropertiesSheet(
                 )
             }
 
+            if (readOnly) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().testTag("inventory_properties_readonly_banner"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.inventory_properties_readonly_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(10.dp),
+                    )
+                }
+            }
+
             HorizontalDivider()
 
             PropertyMetaRow(label = stringResource(R.string.inventory_properties_creator), value = creatorName)
@@ -662,9 +726,10 @@ internal fun InventoryPropertiesSheet(
 
             ThemedTextField(
                 value = description,
-                onValueChange = { description = it.take(127) },
+                onValueChange = { if (!readOnly) description = it.take(127) },
                 label = { Text(stringResource(R.string.inventory_properties_description)) },
-                enabled = item.canOwnerModify && !saving,
+                enabled = controls.descriptionEnabled,
+                readOnly = readOnly,
                 singleLine = true,
                 modifier =
                 Modifier
@@ -682,7 +747,7 @@ internal fun InventoryPropertiesSheet(
             PermissionSwitchRow(
                 label = stringResource(R.string.inventory_properties_perm_copy),
                 checked = (nextOwnerMask and InventoryPermissions.PERM_COPY) != 0L,
-                enabled = allowCopyToggle && !saving,
+                enabled = controls.nextCopyEnabled,
                 onCheckedChange = { checked ->
                     nextOwnerMask = toggleMaskBit(nextOwnerMask, InventoryPermissions.PERM_COPY, checked)
                 },
@@ -691,7 +756,7 @@ internal fun InventoryPropertiesSheet(
             PermissionSwitchRow(
                 label = stringResource(R.string.inventory_properties_perm_modify),
                 checked = (nextOwnerMask and InventoryPermissions.PERM_MODIFY) != 0L,
-                enabled = allowModifyToggle && !saving,
+                enabled = controls.nextModifyEnabled,
                 onCheckedChange = { checked ->
                     nextOwnerMask = toggleMaskBit(nextOwnerMask, InventoryPermissions.PERM_MODIFY, checked)
                 },
@@ -700,7 +765,7 @@ internal fun InventoryPropertiesSheet(
             PermissionSwitchRow(
                 label = stringResource(R.string.inventory_properties_perm_transfer),
                 checked = (nextOwnerMask and InventoryPermissions.PERM_TRANSFER) != 0L,
-                enabled = allowTransferToggle && !saving,
+                enabled = controls.nextTransferEnabled,
                 onCheckedChange = { checked ->
                     nextOwnerMask = toggleMaskBit(nextOwnerMask, InventoryPermissions.PERM_TRANSFER, checked)
                 },
@@ -716,7 +781,7 @@ internal fun InventoryPropertiesSheet(
             PermissionSwitchRow(
                 label = stringResource(R.string.inventory_properties_group_copy),
                 checked = (groupMask and InventoryPermissions.PERM_COPY) != 0L,
-                enabled = allowCopyToggle && !saving,
+                enabled = controls.groupCopyEnabled,
                 onCheckedChange = { checked ->
                     groupMask = toggleMaskBit(groupMask, InventoryPermissions.PERM_COPY, checked)
                 },
@@ -725,7 +790,7 @@ internal fun InventoryPropertiesSheet(
             PermissionSwitchRow(
                 label = stringResource(R.string.inventory_properties_everyone_copy),
                 checked = (everyoneMask and InventoryPermissions.PERM_COPY) != 0L,
-                enabled = allowCopyToggle && !saving,
+                enabled = controls.everyoneCopyEnabled,
                 onCheckedChange = { checked ->
                     everyoneMask = toggleMaskBit(everyoneMask, InventoryPermissions.PERM_COPY, checked)
                 },
@@ -750,27 +815,25 @@ internal fun InventoryPropertiesSheet(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 saleOptions.forEach { (code, labelRes) ->
-                    val optionEnabled =
-                        when (code) {
-                            InventorySaleType.NOT_FOR_SALE -> !saving
-                            InventorySaleType.COPY -> allowCopyToggle && allowTransferToggle && !saving
-                            else -> allowTransferToggle && !saving
-                        }
                     ThemedChip(
                         selected = saleType == code,
-                        onClick = { saleType = code },
-                        enabled = optionEnabled,
+                        onClick = { if (!readOnly) saleType = code },
+                        enabled = code in controls.enabledSaleTypes,
                         label = { Text(stringResource(labelRes)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_prop_sale_$code"),
                     )
                 }
             }
             if (saleType != InventorySaleType.NOT_FOR_SALE) {
                 ThemedTextField(
                     value = salePriceText,
-                    onValueChange = { raw -> salePriceText = raw.filter { it.isDigit() }.take(7) },
+                    onValueChange = { raw -> if (!readOnly) salePriceText = raw.filter { it.isDigit() }.take(7) },
                     label = { Text(stringResource(R.string.inventory_properties_sale_price)) },
-                    enabled = !saving,
+                    enabled = controls.salePriceEnabled,
+                    readOnly = readOnly,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier =

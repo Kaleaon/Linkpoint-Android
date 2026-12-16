@@ -81,6 +81,7 @@ import app.linkpoint.viewer.data.ChatLogNavigationTarget
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
@@ -415,15 +416,17 @@ fun ChatLogHistorySheet(
             scope.launch {
                 val result =
                     withContext(Dispatchers.IO) {
-                        runCatching {
-                            context.contentResolver.openOutputStream(uri)?.use { out ->
-                                host.exportChatLogsToStream(
-                                    output = out,
-                                    query = debouncedQuery,
-                                    channelKey = selectedChannel,
-                                    channelLabel = selectedChannelLabel,
-                                )
-                            } ?: error("Unable to open destination file.")
+                        SafDocumentWriter.writeStream(
+                            context = context,
+                            uri = uri,
+                            openErrorMessage = "Unable to open destination file.",
+                        ) { out ->
+                            host.exportChatLogsToStream(
+                                output = out,
+                                query = debouncedQuery,
+                                channelKey = selectedChannel,
+                                channelLabel = selectedChannelLabel,
+                            )
                         }
                     }
                 statusMessage =

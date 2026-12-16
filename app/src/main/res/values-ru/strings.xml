@@ -376,6 +376,7 @@
     <string name="inventory_properties_perm_copy">Копирование</string>
     <string name="inventory_properties_perm_modify">Изменение</string>
     <string name="inventory_properties_perm_transfer">Передача</string>
+    <string name="inventory_properties_readonly_notice">Только чтение: элементы библиотеки нельзя редактировать.</string>
     <string name="inventory_properties_sale_contents">Содержимое</string>
     <string name="inventory_properties_sale_copy">Копия</string>
     <string name="inventory_properties_sale_none">Не продаётся</string>

@@ -37,6 +37,7 @@ class Prefs(
         DeviceHardwareTier.STANDARD
     },
     private val defaultKeepWorldSceneInBackground: Boolean = deviceTierDefaults.keepWorldSceneInBackground,
+    internal val secrets: SecretStore = SecretStore(sp),
 ) {
     constructor(
         sp: SharedPreferences,
@@ -78,6 +79,13 @@ class Prefs(
     var layoutKey: String
         get() = sp.getString("layout", "polished") ?: "polished"
         set(v) = sp.edit { putString("layout", v) }
+
+    /** Persisted version 1 custom theme JSON, or empty string when using a built-in palette directly. */
+    var customThemeJson: String
+        get() = sp.getString(KEY_CUSTOM_THEME_JSON, "") ?: ""
+        set(v) = sp.edit {
+            if (v.isBlank()) remove(KEY_CUSTOM_THEME_JSON) else putString(KEY_CUSTOM_THEME_JSON, v)
+        }
 
     /** Persisted BCP-47 language tag, or empty string for System default. */
     var appLanguageTag: String
@@ -306,6 +314,9 @@ class Prefs(
     var voicePttToggleMode: Boolean
         get() = sp.getBoolean("voice_ptt_toggle_mode", false)
         set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
+    var voiceLiveCaptionsEnabled: Boolean
+        get() = sp.getBoolean("voice_live_captions_enabled", false)
+        set(v) = sp.edit { putBoolean("voice_live_captions_enabled", v) }
     var voiceHandheldSpeakerDefault: Boolean
         get() = sp.getBoolean(KEY_VOICE_HANDHELD_SPEAKER_DEFAULT, false)
         set(v) = sp.edit { putBoolean(KEY_VOICE_HANDHELD_SPEAKER_DEFAULT, v) }
@@ -436,7 +447,6 @@ class Prefs(
     val deviceId: String
         get() = sp.getString("device", null) ?: UUID.randomUUID().toString().also { sp.edit { putString("device", it) } }
 
-    internal val secrets = SecretStore(sp)
     fun mfaHash(grid: String, name: String): String = secrets.get(AccountKey.mfaStorageKey(grid, name))
     fun saveMfaHash(grid: String, name: String, hash: String) = secrets.put(AccountKey.mfaStorageKey(grid, name), hash)
     fun clearMfaHash(grid: String, name: String) {
@@ -526,6 +536,7 @@ class Prefs(
         internal const val KEY_CHAT_TRANSLATION_AUTO_THREADS_LEGACY = "chat_translation_auto_threads"
         const val KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX = "chat_translation_auto_threads_v2_"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
+        const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
@@ -560,6 +571,7 @@ class Prefs(
         internal const val KEY_CACHED_GPU_RENDERER = "cached_gpu_renderer"
         internal const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
         internal const val KEY_RENDER_ATTEMPT_MARKER = "render_attempt_in_progress"
+        internal const val KEY_OUTFIT_PINNED_PREFIX = "outfit_pinned_v1_"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -660,6 +672,7 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, "avatar_hover_z_", scopes) ||
                 matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
+                matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
                 scopes.any { scope ->
                     storedKey == "recent_teleports_$scope" ||
                         storedKey == "avatar_overrides_v2_$scope" ||
@@ -825,12 +838,12 @@ class Prefs(
         get() = sp.getInt("vram_budget_mb", deviceTierDefaults.vramBudgetMb).coerceIn(64, 1024)
         set(v) = sp.edit { putInt("vram_budget_mb", v.coerceIn(64, 1024)) }
 
-    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, tier-aware default). */
     var maxTextureDimension: Int
         get() = app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(
             sp.getInt(
                 "max_texture_dimension",
-                app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
+                deviceTierDefaults.maxTextureDimension,
             ),
         )
         set(v) = sp.edit {
@@ -1103,6 +1116,11 @@ class Prefs(
     var quickTouchEnabled: Boolean
         get() = sp.getBoolean("quick_touch_enabled", false)
         set(v) = sp.edit { putBoolean("quick_touch_enabled", v) }
+
+    /** Anchored 8-slice radial pie menu on in-world object/avatar picks (when false, opens WorldActionSheet directly). */
+    var radialPieMenuEnabled: Boolean
+        get() = sp.getBoolean("radial_pie_menu_enabled", true)
+        set(v) = sp.edit { putBoolean("radial_pie_menu_enabled", v) }
 
     /** Tactile haptic feedback for 3D viewport interactions, HUD controls, and settings toggles. */
     var hapticFeedbackEnabled: Boolean
@@ -1911,6 +1929,7 @@ class Prefs(
         val updated = loadSavedAccounts().filterNot { it.normalizedIdentity() == targetId }
         val favKey = cachedFavoritesStorageKey(gridKey, residentName)
         val legacyFavKey = legacyCachedFavoritesStorageKey(gridKey, residentName)
+        val pinnedOutfitsKey = pinnedOutfitsStorageKey(gridKey, residentName)
         sp.edit {
             putString("saved_account_profiles", SavedAccountCodec.encode(updated))
             if (favKey != null) {
@@ -1919,8 +1938,55 @@ class Prefs(
             if (legacyFavKey != null && legacyFavKey != favKey) {
                 remove(legacyFavKey)
             }
+            if (pinnedOutfitsKey != null) {
+                remove(pinnedOutfitsKey)
+            }
         }
         return updated
+    }
+
+    private fun pinnedOutfitsStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val scope = canonicalAccountScope(cleanGrid, cleanName)
+        return "$KEY_OUTFIT_PINNED_PREFIX${ChatLogStore.sanitizeKey(scope)}"
+    }
+
+    /** Per-account pinned favorite outfit folder UUIDs. */
+    fun loadPinnedOutfitIds(accountScope: String): Set<UUID> {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return emptySet()
+        val raw = sp.getString("$KEY_OUTFIT_PINNED_PREFIX$safeScope", null).orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',')
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .mapNotNull { token -> runCatching { UUID.fromString(token) }.getOrNull() }
+            .toCollection(LinkedHashSet())
+    }
+
+    fun savePinnedOutfitIds(
+        accountScope: String,
+        ids: Set<UUID>,
+    ) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        val key = "$KEY_OUTFIT_PINNED_PREFIX$safeScope"
+        sp.edit {
+            if (ids.isEmpty()) {
+                remove(key)
+            } else {
+                putString(key, ids.joinToString(",") { it.toString() })
+            }
+        }
+    }
+
+    fun clearPinnedOutfitIds(accountScope: String) {
+        val safeScope = ChatLogStore.sanitizeKey(accountScope)
+        if (safeScope.isEmpty()) return
+        sp.edit { remove("$KEY_OUTFIT_PINNED_PREFIX$safeScope") }
     }
 
     private fun cachedFavoritesStorageKey(gridKey: String, residentName: String): String? {

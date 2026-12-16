@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CenterFocusWeak
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ControlCamera
@@ -283,6 +284,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     EEP_EDITOR(WorldToolPresentationMode.DOCKED_VIEWPORT),
     POSER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BODY_SHAPE(WorldToolPresentationMode.DOCKED_VIEWPORT),
+    OUTFITS(WorldToolPresentationMode.DOCKED_VIEWPORT),
     VOICE_MIXER(WorldToolPresentationMode.MODAL_SHEET),
     RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
@@ -660,6 +662,8 @@ fun WorldScreen(
     val inputConfig by host.worldInput.config.collectAsState()
 
     var selectedPick by remember { mutableStateOf<PickHit?>(null) }
+    var selectedPickPresentation by remember { mutableStateOf(WorldPickPresentation.ACTION_SHEET) }
+    var radialProfileTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var sharedMediaTarget by remember { mutableStateOf<Pair<PickHit, Int>?>(null) }
     var quickBuyTarget by remember { mutableStateOf<PickHit?>(null) }
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
@@ -902,7 +906,9 @@ fun WorldScreen(
         applyOverlayState(currentOverlayState().toggleTool(tool), nextPick = null)
     }
 
-    fun openPick(hit: PickHit) {
+    fun openPick(hit: PickHit, preferRadial: Boolean = host.radialPieMenuEnabled.value) {
+        radialProfileTarget = null
+        selectedPickPresentation = resolveWorldPickPresentation(preferRadial)
         applyOverlayState(currentOverlayState().openPick(), nextPick = hit)
     }
 
@@ -934,6 +940,7 @@ fun WorldScreen(
             activeTool = ActiveWorldTool.NONE
             hudMenuOpen = false
             selectedPick = null
+            radialProfileTarget = null
             sharedMediaTarget = null
             quickBuyTarget = null
             hudEditLayoutMode = false
@@ -958,6 +965,7 @@ fun WorldScreen(
                 )
             if (regionChanged) {
                 selectedPick = null
+                radialProfileTarget = null
                 sharedMediaTarget = null
                 quickBuyTarget = null
                 buildStudioTarget = null
@@ -974,6 +982,7 @@ fun WorldScreen(
     LaunchedEffect(connectionState) {
         if (connectionState == ConnectionState.DISCONNECTED || connectionState == ConnectionState.LOGGING_OUT) {
             applyOverlayState(WorldHudOverlayState(), nextPick = null)
+            radialProfileTarget = null
             buildStudioTarget = null
             buildMultiSelectMode = false
             buildMultiSelectedIds = emptyList()
@@ -1032,6 +1041,7 @@ fun WorldScreen(
     var wasImeVisible by remember { mutableStateOf(false) }
 
     val anyOverlayOpen = selectedPick != null ||
+        radialProfileTarget != null ||
         sharedMediaTarget != null ||
         quickBuyTarget != null ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
@@ -1332,8 +1342,8 @@ fun WorldScreen(
 
     val worldBackPreviewState = rememberPredictiveBackPreviewState()
     val worldReducedMotion = rememberReducedMotionEnabled()
-    // Back button closes diagnostic pick mode, HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first.
-    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded)) { progressFlow ->
+    // Back button closes diagnostic pick mode, HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, profile dialog, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first.
+    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || radialProfileTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded)) { progressFlow ->
         try {
             progressFlow.collect { event ->
                 worldBackPreviewState.onEvent(
@@ -1357,6 +1367,8 @@ fun WorldScreen(
                 camControlsExpanded -> camControlsExpanded = false
 
                 sharedMediaTarget != null -> sharedMediaTarget = null
+
+                radialProfileTarget != null -> radialProfileTarget = null
 
                 quickBuyTarget != null -> quickBuyTarget = null
 
@@ -2386,6 +2398,7 @@ fun WorldScreen(
                             ActiveWorldTool.EEP_EDITOR,
                             ActiveWorldTool.POSER,
                             ActiveWorldTool.BODY_SHAPE,
+                            ActiveWorldTool.OUTFITS,
                             ActiveWorldTool.AO,
                             ActiveWorldTool.RLVA_AUDIT,
                             ActiveWorldTool.LOVENSE_CONTROL,
@@ -3975,7 +3988,7 @@ fun WorldScreen(
                             }
                         }
 
-                        if (pick != null) {
+                        if (pick != null && selectedPickPresentation == WorldPickPresentation.ACTION_SHEET) {
                             val complexityReport = pick.fullId?.let { renderer.avatarComplexityOf(it) }
                             WorldActionSheet(
                                 host = host,
@@ -4676,6 +4689,18 @@ fun WorldScreen(
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
 
+                                            activeTool == ActiveWorldTool.OUTFITS -> OutfitLookbookSheet(
+                                                host = host,
+                                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                                embeddedInSheet = true,
+                                                collapsedOverride = dockedPeekCollapsed,
+                                                onToggleCollapsedOverride = ::toggleDockedPeek,
+                                                onCaptureViewportBitmap = {
+                                                    surfaceViewRef?.let { SnapshotCapture.captureSurfaceBitmap(it) }
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+
                                             activeTool == ActiveWorldTool.BUILD_STUDIO -> {
                                                 val targetHit = buildStudioTarget?.first
                                                 val initialTab = buildStudioTarget?.second ?: BuildStudioTab.CREATE
@@ -4998,6 +5023,18 @@ fun WorldScreen(
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                     ) {
                                                         WorldToolGridChip(
+                                                            label = stringResource(R.string.settings_outfits_appearance_outfits),
+                                                            icon = Icons.Filled.Checkroom,
+                                                            selected = activeTool == ActiveWorldTool.OUTFITS,
+                                                            onClick = {
+                                                                selectedPick = null
+                                                                activeTool = ActiveWorldTool.OUTFITS
+                                                            },
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .testTag("world_outfits_chip"),
+                                                        )
+                                                        WorldToolGridChip(
                                                             label = stringResource(R.string.world_tools_quick_routines),
                                                             icon = Icons.Filled.AutoAwesome,
                                                             selected = false,
@@ -5224,30 +5261,19 @@ fun WorldScreen(
                     }
                 }
 
-                // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets).
-                if (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) {
-                    WorldChatBar(
-                        host = host,
-                        focusRequester = worldChatFocusRequester,
-                        onOpenFullChat = onFocusChat,
-                        onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
-                        onDismissed = {
-                            if (shouldRestoreViewportFocusAfterChatDismissal(
-                                    isActive = isActive,
-                                    anyOverlayOpen = anyOverlayOpen,
-                                    textInputFocused = host.worldInput.textInputFocused,
-                                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
-                                    composeHudFocused = composeHudFocused,
-                                )
-                            ) {
-                                requestViewportFocus(clearComposeFocus = true)
-                            }
-                        },
-                        compactLayout = isCompactChatBar,
-                        feedExpanded = chatMiniFeedExpanded,
-                        onFeedExpandedChange = { expanded ->
-                            applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
-                        },
+                // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets),
+                // with the opt-in draggable 2-line live captions overlay stacked directly above it.
+                val liveCaptionState by host.voiceLiveCaptions.state.collectAsState()
+                val liveVoiceState by host.session.voice.state.collectAsState()
+                val showLiveCaptionsOverlay = liveCaptionState.supported &&
+                    liveCaptionState.enabled &&
+                    (liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED || liveCaptionState.hasTranscript)
+                val showBottomChatColumn = (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) ||
+                    showLiveCaptionsOverlay
+                if (showBottomChatColumn) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(
@@ -5256,20 +5282,67 @@ fun WorldScreen(
                                 top = 6.dp,
                                 bottom = 6.dp + extraHudPadBottom,
                             )
-                            .widthIn(max = 680.dp)
-                            .then(
-                                if (chatMiniFeedExpanded) {
-                                    Modifier.predictiveBackSheetPreview(
-                                        progress = worldBackPreviewState.progress,
-                                        reducedMotion = worldReducedMotion,
-                                    )
-                                } else {
-                                    Modifier
-                                },
+                            .widthIn(max = 680.dp),
+                    ) {
+                        if (showLiveCaptionsOverlay) {
+                            VoiceLiveCaptionOverlay(
+                                host = host,
+                                modifier = Modifier.alpha(if (hudEditLayoutMode) 0.45f else 1f),
                             )
-                            .alpha(if (hudEditLayoutMode) 0.45f else 1f),
-                    )
+                        }
+                        if (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) {
+                            WorldChatBar(
+                                host = host,
+                                focusRequester = worldChatFocusRequester,
+                                onOpenFullChat = onFocusChat,
+                                onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
+                                onDismissed = {
+                                    if (shouldRestoreViewportFocusAfterChatDismissal(
+                                            isActive = isActive,
+                                            anyOverlayOpen = anyOverlayOpen,
+                                            textInputFocused = host.worldInput.textInputFocused,
+                                            isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                            composeHudFocused = composeHudFocused,
+                                        )
+                                    ) {
+                                        requestViewportFocus(clearComposeFocus = true)
+                                    }
+                                },
+                                compactLayout = isCompactChatBar,
+                                feedExpanded = chatMiniFeedExpanded,
+                                onFeedExpandedChange = { expanded ->
+                                    applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
+                                },
+                                modifier = Modifier
+                                    .then(
+                                        if (chatMiniFeedExpanded) {
+                                            Modifier.predictiveBackSheetPreview(
+                                                progress = worldBackPreviewState.progress,
+                                                reducedMotion = worldReducedMotion,
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .alpha(if (hudEditLayoutMode) 0.45f else 1f),
+                            )
+                        }
+                    }
                 }
+            }
+
+            val radialPick = selectedPick
+            if (radialPick != null && !isInPip && selectedPickPresentation == WorldPickPresentation.RADIAL_PIE) {
+                WorldRadialPieMenu(
+                    host = host,
+                    hit = radialPick,
+                    onOpenMoreActions = { selectedPickPresentation = WorldPickPresentation.ACTION_SHEET },
+                    onOpenProfile = { profileId, profileName ->
+                        radialProfileTarget = profileId to profileName
+                    },
+                    onDismiss = { selectedPick = null },
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
 
             // Static opaque scrim during 6-face 360° panorama capture so 6 rapid camera flips never flash (WCAG 2.3.1).
@@ -5329,6 +5402,14 @@ fun WorldScreen(
                 },
                 is360Panorama = snapshotPreviewIs360,
                 onStatusMessage = { captureStatus = it },
+            )
+        }
+        radialProfileTarget?.let { (profileId, profileName) ->
+            ProfileDialog(
+                host = host,
+                id = profileId,
+                name = profileName,
+                onDismiss = { radialProfileTarget = null },
             )
         }
     }

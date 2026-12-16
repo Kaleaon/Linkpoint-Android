@@ -340,6 +340,7 @@
     <string name="inventory_properties_perm_copy">복사</string>
     <string name="inventory_properties_perm_modify">수정하기</string>
     <string name="inventory_properties_perm_transfer">전송</string>
+    <string name="inventory_properties_readonly_notice">읽기 전용: 라이브러리 항목은 편집할 수 없습니다.</string>
     <string name="inventory_properties_sale_contents">의논하기</string>
     <string name="inventory_properties_sale_copy">복사</string>
     <string name="inventory_properties_sale_none">판매하지 않음</string>

@@ -364,6 +364,7 @@
     <string name="inventory_properties_perm_copy">Copier</string>
     <string name="inventory_properties_perm_modify">Modifier</string>
     <string name="inventory_properties_perm_transfer">Transfert</string>
+    <string name="inventory_properties_readonly_notice">Lecture seule : les éléments de la bibliothèque ne peuvent pas être modifiés.</string>
     <string name="inventory_properties_sale_contents">Table des matières</string>
     <string name="inventory_properties_sale_copy">Copier</string>
     <string name="inventory_properties_sale_none">Pas à vendre</string>
