@@ -73,6 +73,7 @@ class AppAudioFocusCoordinator internal constructor(
     private var uiChimeExternalLeaseCount: Int = 0
     private var uiChimeCoMixLeaseCount: Int = 0
     private var uiChimeFocusGeneration: Long = 0L
+    private var uiChimeRequestSeq: Long = 0L
     private var uiChimeFocusRequestToken: Long? = null
 
     private var mediaWanted: Boolean = false
@@ -164,8 +165,8 @@ class AppAudioFocusCoordinator internal constructor(
                 uiChimeExternalLeaseCount = 0
                 uiChimeCoMixLeaseCount = 0
                 uiChimeFocusRequestToken = null
-                uiChimeFocusGeneration++
             }
+            uiChimeFocusGeneration++
             previousVoiceTokenToAbandon = if (voiceFocusActive || voiceFocusOwner != null) {
                 voiceFocusRequestToken
             } else {
@@ -320,8 +321,8 @@ class AppAudioFocusCoordinator internal constructor(
                 uiChimeExternalLeaseCount = 0
                 uiChimeCoMixLeaseCount = 0
                 uiChimeFocusRequestToken = null
-                uiChimeFocusGeneration++
             }
+            uiChimeFocusGeneration++
             previousRingtoneTokenToAbandon = if (ringtoneFocusActive || ringtoneFocusOwner != null) {
                 ringtoneFocusRequestToken
             } else {
@@ -466,8 +467,8 @@ class AppAudioFocusCoordinator internal constructor(
                 uiChimeExternalLeaseCount = 0
                 uiChimeCoMixLeaseCount = 0
                 uiChimeFocusRequestToken = null
-                uiChimeFocusGeneration++
             }
+            uiChimeFocusGeneration++
             previousPreviewTokenToAbandon = if (tonePreviewFocusActive || tonePreviewFocusOwner != null) {
                 tonePreviewFocusRequestToken
             } else {
@@ -593,6 +594,7 @@ class AppAudioFocusCoordinator internal constructor(
      */
     fun acquireUiChimeLease(): UiChimeFocusLease? {
         val gen: Long
+        val requestToken: Long
         synchronized(lock) {
             if (hasHigherThanMediaFocusLocked()) return null
             if (mediaFocusHeld) {
@@ -603,10 +605,11 @@ class AppAudioFocusCoordinator internal constructor(
                 uiChimeExternalLeaseCount++
                 return UiChimeFocusLease(generation = uiChimeFocusGeneration, externalFocus = true)
             }
-            gen = ++uiChimeFocusGeneration
+            gen = uiChimeFocusGeneration
+            requestToken = ++uiChimeRequestSeq
         }
 
-        val result = runCatching { bridge.requestUiChimeFocus(gen) }
+        val result = runCatching { bridge.requestUiChimeFocus(requestToken) }
             .getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
         if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             return null
@@ -623,15 +626,21 @@ class AppAudioFocusCoordinator internal constructor(
                 abandonSuperseded = true
                 uiChimeCoMixLeaseCount++
                 UiChimeFocusLease(generation = uiChimeFocusGeneration, externalFocus = false)
+            } else if (uiChimeExternalFocusHeld) {
+                // Another concurrent idle UI chime request already established external focus in
+                // this generation; abandon our redundant OS token and share the active grant.
+                abandonSuperseded = true
+                uiChimeExternalLeaseCount++
+                UiChimeFocusLease(generation = gen, externalFocus = true)
             } else {
                 uiChimeExternalFocusHeld = true
-                uiChimeFocusRequestToken = gen
+                uiChimeFocusRequestToken = requestToken
                 uiChimeExternalLeaseCount++
                 UiChimeFocusLease(generation = gen, externalFocus = true)
             }
         }
         if (abandonSuperseded) {
-            val _ = runCatching { bridge.abandonUiChimeFocus(gen) }
+            val _ = runCatching { bridge.abandonUiChimeFocus(requestToken) }
         }
         return lease
     }

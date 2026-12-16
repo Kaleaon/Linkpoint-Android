@@ -21,9 +21,14 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.voice.SlData
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,9 +38,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -105,6 +112,8 @@ class SoundController(
     @Volatile private var headDeltaQz: Float = 0f
 
     @Volatile private var headDeltaQw: Float = 1f
+
+    private val stereoPanTestJob = AtomicReference<Job?>(null)
 
     private val headTrackingListener: (Float, Float, Float, Float) -> Unit = { qx, qy, qz, qw ->
         headDeltaQx = qx
@@ -210,6 +219,7 @@ class SoundController(
                 voiceState = session.voice.state,
                 isSpatialChannel = session.voice.isSpatialChannel,
                 onSuspend = {
+                    cancelStereoPanTest()
                     localPreview.onSuspend()
                     scene.pause()
                     backend.suspend()
@@ -311,10 +321,19 @@ class SoundController(
      * scaled by [AudioSettings.effectiveSoundVolume].
      */
     fun playStereoPanTest() {
-        playStereoPanTest(settings.value, scope, ::playStereoPcmMedia)
+        val _ = playStereoPanTest(
+            cfg = settings.value,
+            scope = scope,
+            activeJob = stereoPanTestJob,
+            playPcm = ::playStereoPcmMedia,
+        )
     }
 
-    private fun playStereoPcmMedia(pcm: ShortArray) {
+    private fun cancelStereoPanTest() {
+        cancelStereoPanTest(stereoPanTestJob)
+    }
+
+    private suspend fun playStereoPcmMedia(pcm: ShortArray) = withContext(Dispatchers.IO) {
         val byteLen = pcm.size * 2
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -335,7 +354,7 @@ class SoundController(
             val _ = track.write(pcm, 0, pcm.size)
             track.play()
             val durationMs = (pcm.size / 2) * 1000L / STEREO_TEST_SAMPLE_RATE
-            Thread.sleep(durationMs + 80L)
+            delay(durationMs + 80L)
         } finally {
             val _ = runCatching { track.stop() }
             val _ = runCatching { track.release() }
@@ -369,6 +388,7 @@ class SoundController(
     }
 
     fun release() {
+        cancelStereoPanTest()
         localPreview.stop()
         headTrackingHub?.setConsumerActive(HeadTrackingHub.CONSUMER_SPATIAL_VOICE, false)
         headTrackingHub?.removeListener(headTrackingListener)
@@ -491,21 +511,40 @@ class SoundController(
             }
         }
 
+        internal fun cancelStereoPanTest(activeJob: AtomicReference<Job?>) {
+            activeJob.getAndSet(null)?.cancel()
+        }
+
         internal fun playStereoPanTest(
             cfg: AudioSettings,
             scope: CoroutineScope,
-            playPcm: (ShortArray) -> Unit,
-        ) {
+            activeJob: AtomicReference<Job?>? = null,
+            dispatcher: CoroutineDispatcher = Dispatchers.Default,
+            playPcm: suspend (ShortArray) -> Unit,
+        ): Job? {
             val vol = cfg.effectiveSoundVolume
-            if (!cfg.effectiveSoundOn || vol <= 0.001f) return
-            val _ = scope.launch(Dispatchers.Default) {
-                val _ = runCatching {
+            if (!cfg.effectiveSoundOn || vol <= 0.001f) {
+                activeJob?.getAndSet(null)?.cancel()
+                return null
+            }
+            val job = scope.launch(dispatcher, start = CoroutineStart.LAZY) {
+                try {
                     val pcm = synthesizeStereoPanTest(vol)
                     playPcm(pcm)
-                }.onFailure { err ->
-                    Log.w(TAG, "Stereo pan test failed: ${err.message}")
+                } catch (err: CancellationException) {
+                    throw err
+                } catch (err: Exception) {
+                    val _ = Log.w(TAG, "Stereo pan test failed: ${err.message}")
                 }
             }
+            if (activeJob != null) {
+                val _ = job.invokeOnCompletion {
+                    val _ = activeJob.compareAndSet(job, null)
+                }
+                activeJob.getAndSet(job)?.cancel()
+            }
+            val _ = job.start()
+            return job
         }
 
         internal fun synthesizeStereoPanTest(volume: Float): ShortArray {
