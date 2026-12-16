@@ -30,6 +30,15 @@
     <string name="chat_group_session_active_preview">Sitzung aktiv — Tippen Sie auf das Senden einer Nachricht</string>
     <string name="chat_group_session_starting">Gruppensitzung starten…</string>
     <string name="chat_group_tap_to_join_preview">Tippen sie auf anfrage an gruppenchat.</string>
+    <string name="chat_jump_to_bottom_cd">Zu den neuesten Nachrichten springen</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="one">%1$d neue Nachricht</item>
+        <item quantity="other">%1$d neue Nachrichten</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="one">%1$d neue Nachricht weiter unten. Zu den neuesten springen.</item>
+        <item quantity="other">%1$d neue Nachrichten weiter unten. Zu den neuesten springen.</item>
+    </plurals>
     <string name="chat_message_hint">Meldung %1$s</string>
     <string name="chat_open_profile_cd">Offenes Profil</string>
     <string name="chat_previous_session_divider">Vorherige Sitzung</string>

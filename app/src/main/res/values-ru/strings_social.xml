@@ -36,6 +36,19 @@
     <string name="chat_group_session_active_preview">Сессия активна — нажмите, чтобы отправить сообщение</string>
     <string name="chat_group_session_starting">Запуск сессии группы…</string>
     <string name="chat_group_tap_to_join_preview">Нажмите, чтобы присоединиться к чату группы</string>
+    <string name="chat_jump_to_bottom_cd">Перейти к последним сообщениям</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="one">%1$d новое сообщение</item>
+        <item quantity="few">%1$d новых сообщения</item>
+        <item quantity="many">%1$d новых сообщений</item>
+        <item quantity="other">%1$d нового сообщения</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="one">%1$d новое сообщение ниже. Перейти к последним.</item>
+        <item quantity="few">%1$d новых сообщения ниже. Перейти к последним.</item>
+        <item quantity="many">%1$d новых сообщений ниже. Перейти к последним.</item>
+        <item quantity="other">%1$d нового сообщения ниже. Перейти к последним.</item>
+    </plurals>
     <string name="chat_message_hint">Сообщение для %1$s</string>
     <string name="chat_open_profile_cd">Открыть профиль</string>
     <string name="chat_previous_session_divider">Предыдущая сессия</string>

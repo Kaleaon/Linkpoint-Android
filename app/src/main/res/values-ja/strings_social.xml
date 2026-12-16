@@ -27,6 +27,13 @@
     <string name="chat_group_session_active_preview">セッションをアクティブに — メッセージを送信するためにタップ</string>
     <string name="chat_group_session_starting">グループセッションの開始</string>
     <string name="chat_group_tap_to_join_preview">オンデマンドでグループチャットに参加する</string>
+    <string name="chat_jump_to_bottom_cd">最新のメッセージへ移動</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="other">新着メッセージ %1$d 件</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="other">下に新着メッセージが %1$d 件あります。最新へ移動します。</item>
+    </plurals>
     <string name="chat_message_hint">メッセージ %1$s</string>
     <string name="chat_open_profile_cd">プロフィールを開く</string>
     <string name="chat_previous_session_divider">前回のセッション</string>

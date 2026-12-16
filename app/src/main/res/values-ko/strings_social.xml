@@ -27,6 +27,13 @@
     <string name="chat_group_session_active_preview">Session active — 메시지 보내기</string>
     <string name="chat_group_session_starting">그룹 세션 시작…</string>
     <string name="chat_group_tap_to_join_preview">그룹 채팅에 참여하기</string>
+    <string name="chat_jump_to_bottom_cd">최신 메시지로 이동</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="other">새 메시지 %1$d개</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="other">아래에 새 메시지 %1$d개가 있습니다. 최신으로 이동.</item>
+    </plurals>
     <string name="chat_message_hint">메시지 %1$s</string>
     <string name="chat_open_profile_cd">관련 상품</string>
     <string name="chat_previous_session_divider">이전 세션</string>

@@ -27,6 +27,13 @@
     <string name="chat_group_session_active_preview">会话活动——调试发送消息</string>
     <string name="chat_group_session_starting">开始分组会话…</string>
     <string name="chat_group_tap_to_join_preview">点播可加入分组聊天</string>
+    <string name="chat_jump_to_bottom_cd">跳转到最新消息</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="other">%1$d 条新消息</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="other">下方有 %1$d 条新消息。跳转到最新。</item>
+    </plurals>
     <string name="chat_message_hint">信件 %1$s</string>
     <string name="chat_open_profile_cd">打开配置文件</string>
     <string name="chat_previous_session_divider">上次会话</string>
