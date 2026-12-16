@@ -88,10 +88,8 @@ import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.effectiveSlotTexture
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
-import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
-import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.DrawnRetentionPolicy
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.Geometry
@@ -160,63 +158,6 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-
-/** Pure-JVM result of evaluating [DisplayPowerTelemetry] against the last applied GLES V-Sync state. */
-internal data class GlesVSyncSyncResult(
-    val updated: Boolean,
-    val appliedDisplayTelemetry: DisplayPowerTelemetry?,
-    val decision: VSyncDecision,
-    val decisionChanged: Boolean,
-    val pacingChanged: Boolean,
-)
-
-/**
- * Pure-JVM policy mirroring [app.linkpoint.viewer.world.WorldRenderer]'s full
- * [DisplayPowerTelemetry] equality check so thermal and OS Battery Saver transitions
- * at a constant display refresh rate still resolve a new [VSyncDecision].
- */
-internal object GlesVSyncSyncPolicy {
-    fun sync(
-        telemetry: DisplayPowerTelemetry,
-        appliedDisplayTelemetry: DisplayPowerTelemetry?,
-        vsyncDirty: Boolean,
-        vsyncController: AdaptiveVSyncController,
-        mode: VSyncMode,
-        frameRateCap: FrameRateCap,
-        previousDecision: VSyncDecision,
-    ): GlesVSyncSyncResult {
-        val telemetryChanged = telemetry != appliedDisplayTelemetry
-        if (!telemetryChanged && !vsyncDirty) {
-            return GlesVSyncSyncResult(
-                updated = false,
-                appliedDisplayTelemetry = appliedDisplayTelemetry,
-                decision = previousDecision,
-                decisionChanged = false,
-                pacingChanged = false,
-            )
-        }
-        val decision = vsyncController.resolve(
-            mode = mode,
-            displayRefreshHz = telemetry.refreshRateHz,
-            power = telemetry.powerState,
-            userFrameRateCap = frameRateCap,
-        )
-        val decisionChanged = decision != previousDecision || vsyncDirty
-        val pacingChanged =
-            decisionChanged &&
-                (
-                    decision.targetFps != previousDecision.targetFps ||
-                        decision.vsyncInterval != previousDecision.vsyncInterval
-                    )
-        return GlesVSyncSyncResult(
-            updated = true,
-            appliedDisplayTelemetry = telemetry,
-            decision = decision,
-            decisionChanged = decisionChanged,
-            pacingChanged = pacingChanged,
-        )
-    }
-}
 
 /**
  * Pure-JVM coordinator for [SurfaceHolder.Callback] reattach cleanup, duplicate-callback
