@@ -27,6 +27,13 @@
     <string name="chat_group_session_active_preview">会话活动——调试发送消息</string>
     <string name="chat_group_session_starting">开始分组会话…</string>
     <string name="chat_group_tap_to_join_preview">点播可加入分组聊天</string>
+    <string name="chat_jump_to_bottom_cd">跳转到最新消息</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="other">%1$d 条新消息</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="other">下方有 %1$d 条新消息。跳转到最新。</item>
+    </plurals>
     <string name="chat_message_hint">信件 %1$s</string>
     <string name="chat_open_profile_cd">打开配置文件</string>
     <string name="chat_previous_session_divider">上次会话</string>
@@ -138,6 +145,8 @@
     <string name="social_chat_model_download_body">在 %1$s 和 %2$s 之间翻译需要下载离线语言包（约 %3$d MB）。翻译将在你的设备上私密运行。</string>
     <string name="social_chat_model_download_cancel">取消</string>
     <string name="social_chat_model_download_confirm">下载</string>
+    <string name="social_chat_model_download_low_storage_body">在%1$s和%2$s之间翻译需要下载离线语言包（约 %3$d MB），但设备可用存储空间低于安全下限。请先释放空间或清理缓存后再下载。</string>
+    <string name="social_chat_model_download_low_storage_title">存储空间不足，无法下载语言包</string>
     <string name="social_chat_model_download_metered_body">在 %1$s 和 %2$s 之间翻译需要离线语言包（约 %3$d MB）。当前已开启仅限 Wi-Fi 下载且正在使用按流量计费的网络。</string>
     <string name="social_chat_model_download_title">下载离线语言包？</string>
     <string name="social_chat_no_notices_received_in_during">本届会议期间没有收到%1$s号通知。</string>
@@ -400,11 +409,19 @@
     <string name="social_voice_active_speakers_header">主动发言者(%1$d)</string>
     <string name="social_voice_aec_title">回声取消( AEC)</string>
     <string name="social_voice_agc_title">自动增益控制( AGC)</string>
+    <string name="social_voice_audio_output_title">音频输出</string>
     <string name="social_voice_audio_processing_title">音频处理</string>
     <string name="social_voice_call_accept">接受</string>
     <string name="social_voice_call_decline">递减</string>
     <string name="social_voice_call_silence">静音</string>
     <string name="social_voice_channel_nearby_spatial">近空间</string>
+    <string name="social_voice_head_tracking_active">空间音频耳机已启用</string>
+    <string name="social_voice_head_tracking_disabled">已在声音设置中禁用</string>
+    <string name="social_voice_head_tracking_no_sensor">请连接支持头部追踪的耳机</string>
+    <string name="social_voice_head_tracking_paused_handheld">手机扬声器输出时已暂停</string>
+    <string name="social_voice_head_tracking_recenter">重新居中</string>
+    <string name="social_voice_head_tracking_requires_android_13">需要 Android 13 或更高版本</string>
+    <string name="social_voice_head_tracking_title">头部追踪</string>
     <string name="social_voice_incoming_call_from">从 %1$s</string>
     <string name="social_voice_incoming_call_title">来电了</string>
     <string name="social_voice_incoming_group_call_title">即将到来的群体语音呼叫</string>
@@ -444,6 +461,11 @@
     <string name="social_voice_ptt_tap_to_mute">将 ^ 磁带切入静音</string>
     <string name="social_voice_ptt_tap_to_talk">敲打到说话</string>
     <string name="social_voice_ptt_transmitting">传送…</string>
+    <string name="social_voice_route_bluetooth">蓝牙耳机</string>
+    <string name="social_voice_route_earpiece">听筒</string>
+    <string name="social_voice_route_speaker">扬声器</string>
+    <string name="social_voice_route_usb_headset">USB耳机</string>
+    <string name="social_voice_route_wired_headset">有线耳机</string>
     <string name="social_voice_speaker_audio_level_cd">%1$s 音频级别</string>
     <string name="social_voice_speaker_mute_cd">静音 %1$s</string>
     <string name="social_voice_speaker_unmute_cd">解密 %1$s</string>

@@ -59,7 +59,7 @@ data class InventoryWardrobeCandidate(
     val effectiveAssetType: Int,
     val isAlreadyWorn: Boolean,
 ) {
-    val isAttachableObject: Boolean get() = wearableType == null && (effectiveAssetType == 6 || effectiveAssetType == 49)
+    val isAttachableObject: Boolean get() = wearableType == null && InventoryState.isAttachableAssetType(effectiveAssetType)
     val typeBadgeLabel: String
         get() = wearableType?.label ?: when (effectiveAssetType) {
             49 -> "Mesh"
@@ -309,9 +309,7 @@ object BomLayerManagerLogic {
         val out = ArrayList<WornAttachmentSummary>()
         val matchedSceneKeys = HashSet<String>()
         for (item in cofItems) {
-            if (item.assetType == 25) continue
-            val effectiveType = inv.effectiveAssetType(item)
-            if (effectiveType == 5 || effectiveType == 13) continue
+            if (!inv.isAttachableItem(item)) continue
             val targetId = inv.linkTargetId(item)
             if (item.id in wornWearableItemIds || targetId in wornWearableItemIds) continue
             val resolved = inv.resolveItem(item)
@@ -371,17 +369,19 @@ object BomLayerManagerLogic {
         category: LayerManagerCategory = LayerManagerCategory.ALL,
         query: String = "",
     ): List<InventoryWardrobeCandidate> {
-        val cofId = inv.folders.values.firstOrNull { it.typeDefault == 46 }?.id
+        val cofId = inv.folders.values.firstOrNull { it.typeDefault == 46 && !inv.isLibraryFolder(it.id) }?.id
         val normalizedQuery = query.trim()
         val seenTargets = HashSet<UUID>()
         val out = ArrayList<InventoryWardrobeCandidate>()
 
         for ((folderId, folderItems) in inv.items) {
             if (cofId != null && folderId == cofId) continue
+            if (inv.isLibraryFolder(folderId)) continue
             val breadcrumb = inv.folderBreadcrumb(folderId)
             for (item in folderItems) {
                 if (item.assetType == 25 || item.assetType == 8) continue
                 if (inv.isItemInTrash(item)) continue
+                if (inv.isLibraryItem(item)) continue
                 val eff = inv.effectiveAssetType(item)
                 val slot = resolveCandidateWearableSlot(item, inv, eff)
                 if (slot == null && eff != 6 && eff != 49) continue
@@ -389,6 +389,7 @@ object BomLayerManagerLogic {
                 if (filterSlot == null && !matchesCandidateCategory(slot, eff, category)) continue
 
                 val resolved = inv.resolveItem(item)
+                if (inv.isLibraryItem(resolved)) continue
                 val resolvedName = resolved.name.ifBlank { item.name }.ifBlank { "Unnamed item" }
                 if (normalizedQuery.isNotEmpty() &&
                     !resolvedName.contains(normalizedQuery, ignoreCase = true) &&
@@ -428,13 +429,15 @@ object BomLayerManagerLogic {
         val targets = listOf(5, 13, 48, 6, 46, 50)
         val ids = LinkedHashSet<UUID>()
         for (td in targets) {
-            inv.folders.values.filter { it.typeDefault == td }.forEach { folder ->
+            inv.folders.values.filter { it.typeDefault == td && !inv.isLibraryFolder(it.id) }.forEach { folder ->
                 if (folder.id !in inv.loaded) {
                     val _ = ids.add(folder.id)
                 }
             }
         }
-        inv.folders.values.firstOrNull { it.name.equals("Received Items", ignoreCase = true) }?.let { rec ->
+        inv.folders.values.firstOrNull {
+            it.name.equals("Received Items", ignoreCase = true) && !inv.isLibraryFolder(it.id)
+        }?.let { rec ->
             if (rec.id !in inv.loaded) {
                 val _ = ids.add(rec.id)
             }

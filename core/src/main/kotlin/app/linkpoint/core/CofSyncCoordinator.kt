@@ -128,7 +128,9 @@ internal class CofSyncCoordinator(
 
         var allSucceeded = true
         val inv = inventoryFlow.value
-        val effectiveBaseOutfitFolder = baseOutfitFolder?.takeUnless { it.id == cofId || inv.isCurrentOutfitFolder(it.id) }
+        val effectiveBaseOutfitFolder = baseOutfitFolder?.takeUnless {
+            it.id == cofId || inv.isCurrentOutfitFolder(it.id) || inv.isLibraryFolder(it.id)
+        }
         val existingCof = inv.items[cofId].orEmpty()
         val staleLinks = buildList {
             if (replacedItemIds.isNotEmpty()) {
@@ -185,6 +187,7 @@ internal class CofSyncCoordinator(
         val pendingLinks = mutableListOf<PendingCofLink>()
         for (rawItem in itemsToLink) {
             val resolved = inv.resolveItem(rawItem)
+            if (inv.isLibraryItem(resolved)) continue
             val targetId = inv.linkTargetId(rawItem)
             if (!existingTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(rawItem)
