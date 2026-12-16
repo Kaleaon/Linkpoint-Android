@@ -206,12 +206,12 @@ import java.time.format.DateTimeParseException
 import java.util.UUID
 import kotlin.math.roundToInt
 
-private enum class MoreSection(
+internal enum class MoreSection(
     @param:StringRes val titleRes: Int,
 ) {
-    AVATAR_CREATION(R.string.more_section_avatar_creation),
-    WORLD_SOCIAL(R.string.more_section_world_social),
-    VIEWER_SYSTEM(R.string.more_section_viewer_system),
+    WORLD_AND_ASSETS(R.string.more_section_world_and_assets),
+    SOCIAL_AND_GRID(R.string.more_section_social_and_grid),
+    SYSTEM_AND_ACCOUNT(R.string.more_section_system_and_account),
 }
 
 /** Pure back-stack logic for More sub-screens (multi-hop, cross-tab return). */
@@ -237,7 +237,7 @@ object MoreRouteStack {
     fun <T : Enum<T>> decode(names: List<String>, entries: List<T>): List<T> = names.mapNotNull { name -> entries.firstOrNull { it.name == name } }
 }
 
-private enum class MoreScreen(
+internal enum class MoreScreen(
     @param:StringRes val labelRes: Int,
     @param:StringRes val shortTitleRes: Int = labelRes,
     @param:StringRes val subtitleRes: Int = R.string.more_empty_subtitle,
@@ -271,19 +271,19 @@ private enum class MoreScreen(
         labelRes = R.string.more_gestures_label,
         subtitleRes = R.string.more_gestures_subtitle,
         icon = Icons.Filled.RecordVoiceOver,
-        section = MoreSection.AVATAR_CREATION,
+        section = MoreSection.WORLD_AND_ASSETS,
     ),
     ASSET_UPLOAD(
         labelRes = R.string.more_asset_upload_label,
         subtitleRes = R.string.more_asset_upload_subtitle,
         icon = Icons.Filled.CloudUpload,
-        section = MoreSection.AVATAR_CREATION,
+        section = MoreSection.WORLD_AND_ASSETS,
     ),
     CONTROLS(
         labelRes = R.string.more_controls_label,
         subtitleRes = R.string.more_controls_subtitle,
         icon = Icons.Filled.Gamepad,
-        section = MoreSection.AVATAR_CREATION,
+        section = MoreSection.WORLD_AND_ASSETS,
     ),
     PROFILE(
         labelRes = R.string.more_profile_label,
@@ -295,31 +295,31 @@ private enum class MoreScreen(
         labelRes = R.string.more_area_search_label,
         subtitleRes = R.string.more_area_search_subtitle,
         icon = Icons.Filled.Radar,
-        section = MoreSection.WORLD_SOCIAL,
+        section = MoreSection.WORLD_AND_ASSETS,
     ),
     GROUPS(
         labelRes = R.string.more_groups_label,
         subtitleRes = R.string.more_groups_subtitle,
         icon = Icons.Filled.Groups,
-        section = MoreSection.WORLD_SOCIAL,
+        section = MoreSection.SOCIAL_AND_GRID,
     ),
     NOTICES(
         labelRes = R.string.more_notices_label,
         subtitleRes = R.string.more_notices_subtitle,
         icon = Icons.Filled.Notifications,
-        section = MoreSection.WORLD_SOCIAL,
+        section = MoreSection.SOCIAL_AND_GRID,
     ),
     PARCEL(
         labelRes = R.string.more_parcel_label,
         subtitleRes = R.string.more_parcel_subtitle,
         icon = Icons.Filled.Landscape,
-        section = MoreSection.WORLD_SOCIAL,
+        section = MoreSection.WORLD_AND_ASSETS,
     ),
     TRANSACTIONS(
         labelRes = R.string.more_transactions_label,
         subtitleRes = R.string.more_transactions_subtitle,
         icon = Icons.Filled.AccountBalanceWallet,
-        section = MoreSection.WORLD_SOCIAL,
+        section = MoreSection.SOCIAL_AND_GRID,
     ),
     PLACES(
         labelRes = R.string.more_places_label,
@@ -332,43 +332,43 @@ private enum class MoreScreen(
         labelRes = R.string.more_teleport_label,
         subtitleRes = R.string.more_teleport_subtitle,
         icon = Icons.Filled.Explore,
-        section = null,
+        section = MoreSection.WORLD_AND_ASSETS,
     ),
     DESTINATIONS(
         labelRes = R.string.more_destinations_label,
         subtitleRes = R.string.more_destinations_subtitle,
         icon = Icons.Filled.Public,
-        section = null,
+        section = MoreSection.WORLD_AND_ASSETS,
     ),
     SOUND(
         labelRes = R.string.more_sound_label,
         subtitleRes = R.string.more_sound_subtitle,
         icon = Icons.AutoMirrored.Filled.VolumeUp,
-        section = MoreSection.WORLD_SOCIAL,
+        section = MoreSection.WORLD_AND_ASSETS,
     ),
     BLOCKED(
         labelRes = R.string.more_blocked_label,
         subtitleRes = R.string.more_blocked_subtitle,
         icon = Icons.Filled.Block,
-        section = MoreSection.WORLD_SOCIAL,
+        section = MoreSection.SOCIAL_AND_GRID,
     ),
     ASSET_BLACKLIST(
         labelRes = R.string.more_asset_blacklist_label,
         subtitleRes = R.string.more_asset_blacklist_subtitle,
         icon = Icons.Filled.VisibilityOff,
-        section = MoreSection.WORLD_SOCIAL,
+        section = MoreSection.WORLD_AND_ASSETS,
     ),
     CALENDAR(
         labelRes = R.string.more_calendar_label,
         subtitleRes = R.string.more_calendar_subtitle,
         icon = Icons.Filled.Event,
-        section = MoreSection.WORLD_SOCIAL,
+        section = MoreSection.SOCIAL_AND_GRID,
     ),
     MCP_AGENT(
         labelRes = R.string.more_mcp_agent_label,
         subtitleRes = R.string.more_mcp_agent_subtitle,
         icon = Icons.Filled.SmartToy,
-        section = null,
+        section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     SETTINGS(
         labelRes = R.string.more_settings_label,
@@ -382,42 +382,42 @@ private enum class MoreScreen(
         labelRes = R.string.more_cache_label,
         subtitleRes = R.string.more_cache_subtitle,
         icon = Icons.Filled.Storage,
-        section = null,
+        section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     DIAGNOSTICS(
         labelRes = R.string.more_diagnostics_label,
         subtitleRes = R.string.more_diagnostics_subtitle,
         icon = Icons.Filled.BugReport,
-        section = null,
+        section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     HELP_GRID_STATUS(
         labelRes = R.string.more_help_grid_status_label,
         subtitleRes = R.string.more_help_grid_status_subtitle,
         icon = Icons.AutoMirrored.Filled.HelpOutline,
-        section = MoreSection.VIEWER_SYSTEM,
+        section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     REPORT_ABUSE(
         labelRes = R.string.more_report_abuse_label,
         subtitleRes = R.string.more_report_abuse_subtitle,
         icon = Icons.Filled.Flag,
-        section = MoreSection.VIEWER_SYSTEM,
+        section = MoreSection.SOCIAL_AND_GRID,
     ),
     OFFLINE_GRID(
         labelRes = R.string.more_offline_grid_label,
         subtitleRes = R.string.more_offline_grid_subtitle,
         icon = Icons.Filled.Dns,
-        section = null,
+        section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     GRID_CONSOLE(
         labelRes = R.string.more_grid_console_label,
         subtitleRes = R.string.more_grid_console_subtitle,
         icon = Icons.Filled.Terminal,
-        section = null,
+        section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     DEVELOPER_SETTINGS(
         labelRes = R.string.more_developer_settings_label,
         icon = Icons.Filled.Build,
-        section = null,
+        section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
 }
 

@@ -186,9 +186,9 @@
     <string name="more_places_subtitle">Preferiti, segnaposto, cronologia, SLurl e destinazioni</string>
     <string name="more_report_abuse_label">Segnala abuso</string>
     <string name="more_report_abuse_subtitle">Segnala molestie, griefing e violazioni dei TdS</string>
-    <string name="more_section_avatar_creation">Avatar e creazione</string>
-    <string name="more_section_viewer_system">Viewer e sistema</string>
-    <string name="more_section_world_social">Mondo e social</string>
+    <string name="more_section_social_and_grid">Social e Grid</string>
+    <string name="more_section_system_and_account">Sistema e account</string>
+    <string name="more_section_world_and_assets">Mondo e risorse</string>
     <string name="more_settings_label">Impostazioni e aspetto</string>
     <string name="more_settings_subtitle">Temi, pacchetti layout e grafica</string>
     <string name="more_sound_label">Audio, voce e media</string>

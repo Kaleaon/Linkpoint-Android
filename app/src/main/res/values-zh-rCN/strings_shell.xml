@@ -176,9 +176,9 @@
     <string name="more_places_subtitle">收藏、地标、历史记录、SLurl 与目的地</string>
     <string name="more_report_abuse_label">举报虐待</string>
     <string name="more_report_abuse_subtitle">举报骚扰、悲伤和TOS违规事件</string>
-    <string name="more_section_avatar_creation">神通创建( C)</string>
-    <string name="more_section_viewer_system">查看器系统( S)</string>
-    <string name="more_section_world_social">世界社会协会</string>
+    <string name="more_section_social_and_grid">社交与网格</string>
+    <string name="more_section_system_and_account">系统与账号</string>
+    <string name="more_section_world_and_assets">世界与资产</string>
     <string name="more_settings_label">设置外观( E)</string>
     <string name="more_settings_subtitle">主题、布局包和图形</string>
     <string name="more_sound_label">声音、声音和媒体</string>
