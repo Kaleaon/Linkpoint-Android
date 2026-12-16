@@ -2057,7 +2057,8 @@ object GlesShaderCatalog {
                     vec2 normSampleUv = vec2(normUv.x, mix(normUv.y, 1.0 - normUv.y, uPbrMapFlipY.x));
                     vec4 normalSample = ${d.texFn}(uNormalMap, normSampleUv);
                     normalAlpha = normalSample.a;
-                    vec3 mapN = normalSample.xyz * 2.0 - 1.0;
+                    vec2 mapXY = normalSample.xy * 2.0 - 1.0;
+                    vec3 mapN = vec3(mapXY, sqrt(max(0.0, 1.0 - dot(mapXY, mapXY))));
                     mat3 tbn = cotangentFrame(geomN, vWorldPos, normUv);
                     n = normalize(tbn * mapN);
                 }
