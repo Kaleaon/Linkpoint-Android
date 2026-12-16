@@ -599,7 +599,7 @@ internal fun InventorySharePickerSheetContent(
         ThemedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text(stringResource(R.string.inventory_share_picker_search_hint)) },
+            label = { Text(stringResource(R.string.inventory_share_picker_search_hint)) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
             modifier = Modifier
