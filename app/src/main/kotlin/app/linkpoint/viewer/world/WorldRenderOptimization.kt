@@ -746,7 +746,10 @@ object WorldRenderOptimization {
      *   pacing.
      * - Enables SSR only when [dynamicSkyIbl] is also active so reflection rays have an IBL fallback.
      * - Enables TAA upscaling ([DEFAULT_TAA_UPSCALING_FACTOR]) when both TAA and
-     *   [dynamicResolutionActive] are active.
+     *   [dynamicResolutionActive] are active and [fsrUpscalingActive] is `false`. When FSR 1.0
+     *   `ULTRA` dynamic-resolution upscaling is already active, TAA stays at
+     *   [DISABLED_TAA_UPSCALING_FACTOR] (`1.0f`) anti-aliasing only so spatial and temporal
+     *   upscaling passes never stack on the same Filament `View`.
      * - Enables the screen-space guard band whenever Bloom, SSAO, or SSR is active (and not
      *   throttled) to prevent dark SSAO edge halos, clipped SSR reflections, and bloom edge falloff.
      * - Sets [QualityPostOptionsProfile.requiresPostProcessing] whenever TAA or SSR is enabled so
@@ -764,6 +767,7 @@ object WorldRenderOptimization {
         batterySaverEnabled: Boolean = false,
         thermalThrottling: Boolean = false,
         dynamicResolutionActive: Boolean = false,
+        fsrUpscalingActive: Boolean = false,
         bloomEnabled: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): QualityPostOptionsProfile {
@@ -776,7 +780,7 @@ object WorldRenderOptimization {
         val requiresPost = wantTaa || effectiveSsr
 
         val taaEnabled = wantTaa && postProcessingActive
-        val taaUpscalingEnabled = taaEnabled && dynamicResolutionActive
+        val taaUpscalingEnabled = taaEnabled && dynamicResolutionActive && !fsrUpscalingActive
         val taaUpscalingFactor = if (taaUpscalingEnabled) {
             DEFAULT_TAA_UPSCALING_FACTOR
         } else {
