@@ -164,20 +164,29 @@ object ExperienceProtocol {
     ): ExperienceSummary? {
         val rootMap = raw.asLlsdMap() ?: return null
         val keysList = rootMap["experience_keys"].asLlsdList()
-        val entry = if (!keysList.isNullOrEmpty()) {
+        val entry = if (keysList != null) {
             keysList.mapNotNull { it.asLlsdMap() }.firstOrNull { m ->
-                parseUuid(m["public_id"] ?: m["experience_id"] ?: m["id"]) == requestedExperienceId
-            } ?: keysList.firstOrNull().asLlsdMap()
+                parseUuid(
+                    m["public_id"]
+                        ?: m["experience_id"]
+                        ?: m["ExperienceID"]
+                        ?: m["id"],
+                ) == requestedExperienceId
+            }
         } else {
             rootMap
         } ?: return null
 
-        val experienceId = parseUuid(
+        val parsedEntryId = parseUuid(
             entry["public_id"]
                 ?: entry["experience_id"]
                 ?: entry["ExperienceID"]
                 ?: entry["id"],
-        ) ?: requestedExperienceId
+        )
+        if (parsedEntryId != null && parsedEntryId != requestedExperienceId) {
+            return null
+        }
+        val experienceId = parsedEntryId ?: requestedExperienceId
 
         val name = firstNonBlankString(
             entry["name"],

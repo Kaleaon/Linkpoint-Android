@@ -17,6 +17,7 @@ material {
     shadingModel : lit,
     blending : opaque,
     postLightingBlending : transparent,
+    variantFilter : [ skinning, vsm, stereo ],
     parameters : [
         { type : sampler2d, name : uComposition, precision : high },
         { type : sampler2d, name : uDetail0 },

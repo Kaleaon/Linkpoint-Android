@@ -791,6 +791,7 @@
     <string name="world_shared_media_chip_label">Medios</string>
     <string name="world_shared_media_details_heading">Detalles de objeto y medios</string>
     <string name="world_shared_media_face_chip">Cara %1$d</string>
+    <string name="world_shared_media_hud_subtitle">Propietario: %1$s · HUD · Cara %2$d</string>
     <string name="world_shared_media_live">VIVE</string>
     <string name="world_shared_media_no_url">No hay URL multimedia configurada en Face %1$d</string>
     <string name="world_shared_media_probing">Comprobando medios…</string>

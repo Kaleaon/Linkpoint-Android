@@ -108,6 +108,7 @@ import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarPoseState
@@ -176,6 +177,7 @@ import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
 import app.linkpoint.viewer.chat.TranslationModelGovernance
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
+import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
@@ -207,6 +209,8 @@ import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
+import app.linkpoint.viewer.media.MediaPlayerFactory
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.CellularDataSaverMode
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
@@ -225,6 +229,7 @@ import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceDraftController
+import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -254,6 +259,7 @@ import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
+import app.linkpoint.viewer.world.ViewportVideoRecorder
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -914,6 +920,15 @@ class ViewerHost(
     )
         private set
 
+    internal val activeExoPlayerRegistry = ActiveExoPlayerRegistry()
+
+    /** Centralized tier-aware Media3 ExoPlayer factory with bounded buffers and trim hooks. */
+    val mediaPlayerFactory: MediaPlayerFactory = MediaPlayerFactory(
+        deviceTierProvider = { deviceTier },
+        memoryBudgetProvider = { memoryBudgetProfile },
+        registry = activeExoPlayerRegistry,
+    )
+
     /** Serializes per-grid cache switches, clears, reconfigurations, custom-grid deletions, and world-entry cache transitions. */
     private val gridCacheMutex = Mutex()
 
@@ -1115,6 +1130,8 @@ class ViewerHost(
     }
     val textureMemoryTier: TextureMemoryTier
         get() = TextureMemoryTier.fromDeviceTier(deviceTier)
+    val assetStreamingTier: AssetStreamingTier
+        get() = AssetStreamingTier.fromDeviceTier(deviceTier)
     val textures = TextureFetcher.forMemoryTier(
         tier = textureMemoryTier,
         http = http,
@@ -1133,14 +1150,16 @@ class ViewerHost(
         generateCpuMipChain = false,
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
     )
-    val sculpts = SculptFetcher(
+    val sculpts = SculptFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
         diskCache = caches.meshesAssets,
         maxCachedBytes = memoryBudgetProfile.sculptCacheBytes,
     )
-    val meshes = MeshFetcher(
+    val meshes = MeshFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } },
@@ -1151,7 +1170,8 @@ class ViewerHost(
     )
 
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
-    val materials = MaterialFetcher(
+    val materials = MaterialFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
@@ -1160,7 +1180,8 @@ class ViewerHost(
     )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
-    val legacyMaterials = LegacyMaterialFetcher(
+    val legacyMaterials = LegacyMaterialFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["RenderMaterials"] },
@@ -1168,7 +1189,8 @@ class ViewerHost(
     )
 
     /** Avatar & Animesh `.anim` keyframe animations fetched via ViewerAsset. */
-    val animations = AnimFetcher(
+    val animations = AnimFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
@@ -1177,7 +1199,8 @@ class ViewerHost(
     )
 
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
-    val sounds = SoundFetcher(
+    val sounds = SoundFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
@@ -1256,6 +1279,7 @@ class ViewerHost(
         cacheController = streamingCache,
         audioFocusCoordinator = audioFocusCoordinator,
         dataSaverActive = cellularDataSaverActive,
+        mediaPlayerFactory = mediaPlayerFactory,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -1357,6 +1381,7 @@ class ViewerHost(
         mcpPendingApprovals = mcpPolicy.pendingApprovals,
         isMcpApprovalsEnabled = { notifyMcpApprovals.value },
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
+        experiencePermissions = session.experiencePermissions,
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -2688,6 +2713,7 @@ class ViewerHost(
                 keepFilePath = activeStagedPath,
                 keepDirPath = activeBatchDir,
             )
+            val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
         }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
@@ -3446,6 +3472,41 @@ class ViewerHost(
                 prefs.saveCachedFavoriteLandmarks(gridKey, residentName, cached)
                 cachedFavoritesRevision.value += 1L
             }
+        }
+        scope.launch {
+            session.inventory
+                .map { inv ->
+                    val myOutfitsId = session.myOutfitsFolderId() ?: return@map null
+                    if (myOutfitsId !in inv.loaded) return@map null
+                    inv.children(myOutfitsId).map { folder ->
+                        val itemCount = if (folder.id in inv.loaded) {
+                            inv.items[folder.id]
+                                .orEmpty()
+                                .count { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
+                        } else {
+                            null
+                        }
+                        CachedOutfitMetadata(
+                            folderId = folder.id,
+                            name = folder.name,
+                            itemCount = itemCount,
+                        )
+                    }
+                }
+                .distinctUntilChanged()
+                .collect { entries ->
+                    if (entries == null) return@collect
+                    val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
+                    val residentName = activeSessionResidentName.trim()
+                        .ifEmpty { session.selfName?.trim().orEmpty() }
+                        .ifEmpty { prefs.rememberedName.trim() }
+                    if (gridKey.isEmpty() || residentName.isEmpty()) return@collect
+                    val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
+                    withContext(Dispatchers.IO) {
+                        outfitLookbookStore.saveOutfitMetadata(accountScope, entries)
+                    }
+                    outfitThumbnailRevision.value += 1L
+                }
         }
         scope.launch {
             session.scriptTeleportRequests.collect { request ->
@@ -6208,6 +6269,11 @@ class ViewerHost(
         )
         materials.updateCacheLimits(profile.materialCacheBytes)
         sculpts.updateCacheLimits(profile.sculptCacheBytes)
+        textures.updateCacheLimits(
+            maxDecodedCacheBytes = profile.textureDecodedCacheBytes,
+            maxMipCacheBytes = profile.textureMipCacheBytes,
+            maxStagedRawBytes = profile.textureStagedRawBytes,
+        )
     }
 
     fun setVramBudgetMb(mb: Int) {
@@ -7170,9 +7236,21 @@ class ViewerHost(
             vramBudgetMb.value = resolvedVramMb
             applyRenderMemoryBudget(resolvedVramMb)
         }
+        val prevTextureMaxDim = textures.maxDimension
+        textures.updateTierLimits(TextureMemoryTier.fromDeviceTier(newTier))
         if (!prefs.hasPersistedKey("max_texture_dimension")) {
-            applyMaxTextureDimension(prefs.maxTextureDimension)
+            textures.updateMaxDimension(prefs.maxTextureDimension)
         }
+        val currentTextureMaxDim = textures.maxDimension
+        maxTextureDimension.value = currentTextureMaxDim
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prevTextureMaxDim, currentTextureMaxDim)
+        if (currentTextureMaxDim < prevTextureMaxDim) {
+            val _ = activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+                flushTextures = true,
+                flushGeometry = false,
+            )
+        }
+        val _ = activeRenderEngineRegistry.dispatchUpdateDeviceTier(newTier)
         if (!prefs.hasPersistedKey("mesh_lod_factor")) {
             lodFactor.value = prefs.lodFactor
         }
@@ -7844,6 +7922,7 @@ class ViewerHost(
         soundController.trimMemory(aggressive)
         backgroundCache.trimMemory(aggressive)
         activeRenderEngineRegistry.dispatchTrimMemory(tier)
+        activeExoPlayerRegistry.dispatchTrimMemory(tier)
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)

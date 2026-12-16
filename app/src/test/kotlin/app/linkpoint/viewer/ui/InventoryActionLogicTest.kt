@@ -3166,6 +3166,41 @@ class InventoryActionLogicTest {
         assertFalse(unsupported.canWearReplace)
         assertFalse(unsupported.canTakeOffOrDetach)
         assertTrue(unsupported.canRemoveFromOutfit)
+        assertTrue(unsupported.hasOverflowActions)
+
+        // 10. Non-link original wearable placed directly inside an outfit folder -> wearable actions allowed,
+        // but canRemoveFromOutfit MUST be false so the original asset cannot be permanently deleted.
+        val originalJacketInOutfit = jacketTarget.copy(parentId = outfitId)
+        val originalWearableActions = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = originalJacketInOutfit,
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+        )
+        assertTrue(originalWearableActions.isWearable)
+        assertEquals(SavedOutfitItemPrimaryAction.ADD, originalWearableActions.primaryAction)
+        assertTrue(originalWearableActions.canAdd)
+        assertTrue(originalWearableActions.canWearReplace)
+        assertFalse(originalWearableActions.canRemoveFromOutfit)
+        assertTrue(originalWearableActions.hasOverflowActions)
+
+        // 11. Non-link original non-wearable (e.g. Notecard) placed inside an outfit folder ->
+        // no primary action, canRemoveFromOutfit is false, and hasOverflowActions is false.
+        val originalNotecardInOutfit = notecardItem.copy(parentId = outfitId)
+        val originalNonWearableActions = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = originalNotecardInOutfit,
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+        )
+        assertFalse(originalNonWearableActions.isWearable)
+        assertFalse(originalNonWearableActions.isAttachment)
+        assertEquals(SavedOutfitItemPrimaryAction.NONE, originalNonWearableActions.primaryAction)
+        assertFalse(originalNonWearableActions.canAdd)
+        assertFalse(originalNonWearableActions.canWearReplace)
+        assertFalse(originalNonWearableActions.canTakeOffOrDetach)
+        assertFalse(originalNonWearableActions.canRemoveFromOutfit)
+        assertFalse(originalNonWearableActions.hasOverflowActions)
     }
 
     @Test

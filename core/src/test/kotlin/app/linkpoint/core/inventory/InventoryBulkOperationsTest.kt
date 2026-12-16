@@ -1472,9 +1472,10 @@ class InventoryBulkOperationsTest {
 
                 assertTrue("Expected CancellationException to propagate", cancelledObserved.get())
                 assertEquals(ViewerSession.AIS_BULK_CONCURRENCY, peakInFlight.get())
-                assertTrue(
-                    "Expected remaining queued tasks not to start after cancellation, started=${startedCount.get()}",
-                    startedCount.get() < itemCount,
+                assertEquals(
+                    "Expected no queued tasks to start after cancellation",
+                    ViewerSession.AIS_BULK_CONCURRENCY,
+                    startedCount.get(),
                 )
             } finally {
                 scope.cancel()

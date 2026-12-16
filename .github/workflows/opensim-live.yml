@@ -274,9 +274,7 @@ jobs:
 
       - name: Install libgdiplus for OpenSim
         if: steps.decision.outputs.run_opensim == 'true'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libgdiplus
+        run: ./tools/opensim/install_libgdiplus.sh
 
       - name: Set up Gradle
         if: steps.decision.outputs.run_opensim == 'true'

@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -391,7 +389,7 @@ fun AlertToastHost(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .safeTopBarPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .widthIn(max = 460.dp)
             .testTag("alert_toast_host"),
@@ -864,7 +862,7 @@ fun NotificationCenterDrawer(
                 tonalElevation = 8.dp,
                 modifier = Modifier
                     .fillMaxSize()
-                    .systemBarsPadding()
+                    .safeAreaChromePadding()
                     .accessibleOverlayPane(drawerTitle)
                     .testTag("notification_center_drawer"),
             ) {
@@ -1508,6 +1506,21 @@ private fun NotificationCard(
                                     }
                                 }
                             }
+                            val allowDescription = stringResource(
+                                R.string.system_dialog_experience_allow_cd,
+                                liveExperiencePermission.displayTitle,
+                                liveExperiencePermission.displayOwner,
+                            )
+                            val ignoreDescription = stringResource(
+                                R.string.system_dialog_experience_ignore_cd,
+                                liveExperiencePermission.displayTitle,
+                                liveExperiencePermission.displayOwner,
+                            )
+                            val blockDescription = stringResource(
+                                R.string.system_dialog_experience_block_cd,
+                                liveExperiencePermission.displayTitle,
+                                liveExperiencePermission.displayOwner,
+                            )
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1519,7 +1532,7 @@ private fun NotificationCard(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .semantics {
-                                            contentDescription = "Allow Experience ${liveExperiencePermission.displayTitle}"
+                                            contentDescription = allowDescription
                                         }
                                         .testTag("notif_experience_allow_${item.id}"),
                                 ) {
@@ -1532,7 +1545,7 @@ private fun NotificationCard(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .semantics {
-                                            contentDescription = "Ignore Experience ${liveExperiencePermission.displayTitle}"
+                                            contentDescription = ignoreDescription
                                         }
                                         .testTag("notif_experience_ignore_${item.id}"),
                                 ) {
@@ -1545,7 +1558,7 @@ private fun NotificationCard(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .semantics {
-                                            contentDescription = "Block Experience ${liveExperiencePermission.displayTitle}"
+                                            contentDescription = blockDescription
                                         }
                                         .testTag("notif_experience_block_${item.id}"),
                                 ) {

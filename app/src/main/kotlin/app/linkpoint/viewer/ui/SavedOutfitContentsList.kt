@@ -99,6 +99,12 @@ internal suspend fun executeOutfitItemRemoveFromOutfitAction(
     failureMessage: String,
     removeItem: suspend (UUID) -> Unit,
 ): OutfitStatusMessage {
+    if (linkItem.assetType != InventoryActionLogic.ASSET_LINK) {
+        return OutfitStatusMessage(
+            text = InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.Failed(failureMessage)) { "" },
+            isError = true,
+        )
+    }
     if (!isConnected) {
         return OutfitStatusMessage(
             text = InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.NotConnected) { "" },
@@ -308,199 +314,206 @@ private fun SavedOutfitContentItemRow(
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            when (actionState.primaryAction) {
-                SavedOutfitItemPrimaryAction.ADD -> {
-                    ThemedHudChip(
-                        label = addLabel,
-                        icon = Icons.Filled.Add,
-                        active = false,
-                        enabled = mutationsEnabled,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            addLabel,
-                            actionState.resolvedName,
-                        ),
-                        onClick = { onWearItem(item, false) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_item_primary_${item.id}"),
-                    )
-                }
-
-                SavedOutfitItemPrimaryAction.WEAR -> {
-                    ThemedHudChip(
-                        label = wearLabel,
-                        icon = Icons.Filled.Checkroom,
-                        active = true,
-                        enabled = mutationsEnabled,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            wearLabel,
-                            actionState.resolvedName,
-                        ),
-                        onClick = { onWearItem(item, true) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_item_primary_${item.id}"),
-                    )
-                }
-
-                SavedOutfitItemPrimaryAction.TAKE_OFF -> {
-                    val primaryEnabled = mutationsEnabled && actionState.canTakeOffOrDetach
-                    ThemedHudChip(
-                        label = takeOffLabel,
-                        icon = Icons.Filled.RemoveCircleOutline,
-                        active = actionState.canTakeOffOrDetach,
-                        enabled = primaryEnabled,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            takeOffLabel,
-                            actionState.resolvedName,
-                        ),
-                        stateDescription = if (actionState.isMandatoryBodyPart) requiredBodyPartState else null,
-                        onClick = { onTakeOffOrDetachItem(item) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_item_primary_${item.id}"),
-                    )
-                }
-
-                SavedOutfitItemPrimaryAction.DETACH -> {
-                    ThemedHudChip(
-                        label = detachLabel,
-                        icon = Icons.Filled.RemoveCircleOutline,
-                        active = true,
-                        enabled = mutationsEnabled && actionState.canTakeOffOrDetach,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            detachLabel,
-                            actionState.resolvedName,
-                        ),
-                        onClick = { onTakeOffOrDetachItem(item) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_item_primary_${item.id}"),
-                    )
-                }
-
-                SavedOutfitItemPrimaryAction.NONE -> {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
-
-            if (onFindOriginalItem != null) {
-                ThemedEntityIconButton(
-                    icon = Icons.Filled.MyLocation,
-                    actionLabel = findOriginalLabel,
-                    entityName = actionState.resolvedName,
-                    iconSize = 18.dp,
-                    onClick = { onFindOriginalItem(item) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("${testTagPrefix}_item_find_original_${item.id}"),
-                )
-            }
-
-            Box {
-                ThemedEntityIconButton(
-                    icon = Icons.Filled.MoreVert,
-                    actionLabel = moreActionsLabel,
-                    entityName = actionState.resolvedName,
-                    enabled = mutationsEnabled,
-                    tint = cs.onSurfaceVariant,
-                    iconSize = 18.dp,
-                    onClick = { menuExpanded = true },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("${testTagPrefix}_item_overflow_${item.id}"),
-                )
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    if (actionState.canAdd) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(addLabel) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Add,
-                                    contentDescription = null,
-                                )
-                            },
+        val hasRowActions = actionState.primaryAction != SavedOutfitItemPrimaryAction.NONE ||
+            onFindOriginalItem != null ||
+            actionState.hasOverflowActions
+        if (hasRowActions) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                when (actionState.primaryAction) {
+                    SavedOutfitItemPrimaryAction.ADD -> {
+                        ThemedHudChip(
+                            label = addLabel,
+                            icon = Icons.Filled.Add,
+                            active = false,
                             enabled = mutationsEnabled,
-                            onClick = {
-                                menuExpanded = false
-                                onWearItem(item, false)
-                            },
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                addLabel,
+                                actionState.resolvedName,
+                            ),
+                            onClick = { onWearItem(item, false) },
                             modifier = Modifier
+                                .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("${testTagPrefix}_item_menu_add_${item.id}"),
+                                .testTag("${testTagPrefix}_item_primary_${item.id}"),
                         )
                     }
-                    if (actionState.canWearReplace) {
-                        val replaceLabel = if (actionState.supportsLayering) wearReplaceLabel else wearLabel
-                        ThemedDropdownMenuItem(
-                            text = { Text(replaceLabel) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Checkroom,
-                                    contentDescription = null,
-                                )
-                            },
+
+                    SavedOutfitItemPrimaryAction.WEAR -> {
+                        ThemedHudChip(
+                            label = wearLabel,
+                            icon = Icons.Filled.Checkroom,
+                            active = true,
                             enabled = mutationsEnabled,
-                            onClick = {
-                                menuExpanded = false
-                                onWearItem(item, true)
-                            },
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                wearLabel,
+                                actionState.resolvedName,
+                            ),
+                            onClick = { onWearItem(item, true) },
                             modifier = Modifier
+                                .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("${testTagPrefix}_item_menu_wear_${item.id}"),
+                                .testTag("${testTagPrefix}_item_primary_${item.id}"),
                         )
                     }
-                    if (actionState.isWorn) {
-                        val unequipLabel = if (actionState.isAttachment) detachLabel else takeOffLabel
-                        ThemedDropdownMenuItem(
-                            text = { Text(unequipLabel) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.RemoveCircleOutline,
-                                    contentDescription = null,
-                                )
-                            },
+
+                    SavedOutfitItemPrimaryAction.TAKE_OFF -> {
+                        val primaryEnabled = mutationsEnabled && actionState.canTakeOffOrDetach
+                        ThemedHudChip(
+                            label = takeOffLabel,
+                            icon = Icons.Filled.RemoveCircleOutline,
+                            active = actionState.canTakeOffOrDetach,
+                            enabled = primaryEnabled,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                takeOffLabel,
+                                actionState.resolvedName,
+                            ),
+                            stateDescription = if (actionState.isMandatoryBodyPart) requiredBodyPartState else null,
+                            onClick = { onTakeOffOrDetachItem(item) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("${testTagPrefix}_item_primary_${item.id}"),
+                        )
+                    }
+
+                    SavedOutfitItemPrimaryAction.DETACH -> {
+                        ThemedHudChip(
+                            label = detachLabel,
+                            icon = Icons.Filled.RemoveCircleOutline,
+                            active = true,
                             enabled = mutationsEnabled && actionState.canTakeOffOrDetach,
-                            onClick = {
-                                menuExpanded = false
-                                onTakeOffOrDetachItem(item)
-                            },
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                detachLabel,
+                                actionState.resolvedName,
+                            ),
+                            onClick = { onTakeOffOrDetachItem(item) },
                             modifier = Modifier
+                                .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("${testTagPrefix}_item_menu_take_off_${item.id}"),
+                                .testTag("${testTagPrefix}_item_primary_${item.id}"),
                         )
                     }
-                    if (actionState.canRemoveFromOutfit) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(removeFromOutfitLabel, color = cs.error) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Delete,
-                                    contentDescription = null,
-                                    tint = cs.error,
-                                )
-                            },
+
+                    SavedOutfitItemPrimaryAction.NONE -> {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+
+                if (onFindOriginalItem != null) {
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.MyLocation,
+                        actionLabel = findOriginalLabel,
+                        entityName = actionState.resolvedName,
+                        iconSize = 18.dp,
+                        onClick = { onFindOriginalItem(item) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("${testTagPrefix}_item_find_original_${item.id}"),
+                    )
+                }
+
+                if (actionState.hasOverflowActions) {
+                    Box {
+                        ThemedEntityIconButton(
+                            icon = Icons.Filled.MoreVert,
+                            actionLabel = moreActionsLabel,
+                            entityName = actionState.resolvedName,
                             enabled = mutationsEnabled,
-                            onClick = {
-                                menuExpanded = false
-                                onRemoveItemFromOutfit(item)
-                            },
+                            tint = cs.onSurfaceVariant,
+                            iconSize = 18.dp,
+                            onClick = { menuExpanded = true },
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("${testTagPrefix}_item_menu_remove_${item.id}"),
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("${testTagPrefix}_item_overflow_${item.id}"),
                         )
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            if (actionState.canAdd) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text(addLabel) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Add,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    enabled = mutationsEnabled,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onWearItem(item, false)
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("${testTagPrefix}_item_menu_add_${item.id}"),
+                                )
+                            }
+                            if (actionState.canWearReplace) {
+                                val replaceLabel = if (actionState.supportsLayering) wearReplaceLabel else wearLabel
+                                ThemedDropdownMenuItem(
+                                    text = { Text(replaceLabel) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Checkroom,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    enabled = mutationsEnabled,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onWearItem(item, true)
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("${testTagPrefix}_item_menu_wear_${item.id}"),
+                                )
+                            }
+                            if (actionState.isWorn) {
+                                val unequipLabel = if (actionState.isAttachment) detachLabel else takeOffLabel
+                                ThemedDropdownMenuItem(
+                                    text = { Text(unequipLabel) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.RemoveCircleOutline,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    enabled = mutationsEnabled && actionState.canTakeOffOrDetach,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onTakeOffOrDetachItem(item)
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("${testTagPrefix}_item_menu_take_off_${item.id}"),
+                                )
+                            }
+                            if (actionState.canRemoveFromOutfit) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text(removeFromOutfitLabel, color = cs.error) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Delete,
+                                            contentDescription = null,
+                                            tint = cs.error,
+                                        )
+                                    },
+                                    enabled = mutationsEnabled,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onRemoveItemFromOutfit(item)
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("${testTagPrefix}_item_menu_remove_${item.id}"),
+                                )
+                            }
+                        }
                     }
                 }
             }

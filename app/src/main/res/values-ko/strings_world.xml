@@ -771,6 +771,7 @@
     <string name="world_shared_media_chip_label">(주)디지</string>
     <string name="world_shared_media_details_heading">Object &amp; Media 세부 정보</string>
     <string name="world_shared_media_face_chip">얼굴 %1$d</string>
+    <string name="world_shared_media_hud_subtitle">소유자: %1$s · HUD · 얼굴 %2$d</string>
     <string name="world_shared_media_live">실시간</string>
     <string name="world_shared_media_no_url">얼굴 %1$d에 구성 된 미디어 URL 없음</string>
     <string name="world_shared_media_probing">Probing 미디어 …</string>

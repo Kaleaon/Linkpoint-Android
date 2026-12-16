@@ -781,6 +781,7 @@
     <string name="world_shared_media_chip_label">Medien</string>
     <string name="world_shared_media_details_heading">Objekt &amp; Medien Details</string>
     <string name="world_shared_media_face_chip">Gesicht %1$d</string>
+    <string name="world_shared_media_hud_subtitle">Eigentümer: %1$s · HUD · Gesicht %2$d</string>
     <string name="world_shared_media_live">LEBEND</string>
     <string name="world_shared_media_no_url">Keine Medien-URL konfiguriert auf Face %1$d</string>
     <string name="world_shared_media_probing">Medien untersuchen…</string>

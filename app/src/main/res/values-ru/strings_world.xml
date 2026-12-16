@@ -801,6 +801,7 @@
     <string name="world_shared_media_chip_label">Медиа</string>
     <string name="world_shared_media_details_heading">Сведения об объекте и медиа</string>
     <string name="world_shared_media_face_chip">Грань %1$d</string>
+    <string name="world_shared_media_hud_subtitle">Владелец: %1$s · HUD · Грань %2$d</string>
     <string name="world_shared_media_live">ЭФИР</string>
     <string name="world_shared_media_no_url">На грани %1$d не задан URL медиа</string>
     <string name="world_shared_media_probing">Проверка медиа…</string>
