@@ -845,6 +845,8 @@
     <string name="sound_notif_channel_keyword_alerts_title">키워드 알림</string>
     <string name="sound_notif_channel_local_chat_desc">주변 채팅</string>
     <string name="sound_notif_channel_local_chat_title">로컬 채팅</string>
+    <string name="sound_notif_channel_mcp_approvals_desc">대기 중인 MCP 에이전트 승인 요청</string>
+    <string name="sound_notif_channel_mcp_approvals_title">MCP 승인</string>
     <string name="sound_notif_channel_private_im_desc">직접 IM 및 오브젝트 IM</string>
     <string name="sound_notif_channel_private_im_title">비공개 IM</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · 알림음: %2$s</string>

@@ -3111,4 +3111,5 @@ internal fun AlertBackgroundChannel.toNotificationChannel(): BackgroundNotificat
     AlertBackgroundChannel.WORLD_ALERTS -> BackgroundNotificationChannel.WORLD_ALERTS
     AlertBackgroundChannel.RADAR_ALERTS -> BackgroundNotificationChannel.RADAR_ALERTS
     AlertBackgroundChannel.KEYWORD_ALERTS -> BackgroundNotificationChannel.KEYWORD_ALERTS
+    AlertBackgroundChannel.MCP_APPROVALS -> BackgroundNotificationChannel.MCP_APPROVALS
 }

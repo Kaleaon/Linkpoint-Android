@@ -879,6 +879,8 @@
     <string name="sound_notif_channel_keyword_alerts_title">Alertas de palavras-chave</string>
     <string name="sound_notif_channel_local_chat_desc">Chat próximo</string>
     <string name="sound_notif_channel_local_chat_title">Chat local</string>
+    <string name="sound_notif_channel_mcp_approvals_desc">Solicitações pendentes de aprovação de agente MCP</string>
+    <string name="sound_notif_channel_mcp_approvals_title">Aprovações de MCP</string>
     <string name="sound_notif_channel_private_im_desc">MI diretas e de objetos</string>
     <string name="sound_notif_channel_private_im_title">MI privadas</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · Toque: %2$s</string>

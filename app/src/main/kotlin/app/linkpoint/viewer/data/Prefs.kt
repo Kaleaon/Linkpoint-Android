@@ -580,6 +580,7 @@ class Prefs(
         internal const val KEY_NOTIFY_INVENTORY_OFFERS = "notify_inventory_offers"
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
         internal const val KEY_NOTIFY_RADAR_ALERTS = "notify_radar_alerts"
+        internal const val KEY_NOTIFY_MCP_APPROVALS = "notify_mcp_approvals"
         internal const val KEY_NOTIFY_INCOMING_VOICE_CALLS = "notify_incoming_voice_calls"
         internal const val KEY_RADAR_ALERT_CHAT_RANGE = "radar_alert_chat_range"
         internal const val KEY_RADAR_ALERT_DRAW_DISTANCE = "radar_alert_draw_distance"
@@ -1478,6 +1479,11 @@ class Prefs(
     var notifyRadarAlerts: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_RADAR_ALERTS, false)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_RADAR_ALERTS, v) }
+
+    /** Play foreground chimes and post background/PiP notifications for pending MCP approvals. */
+    var notifyMcpApprovals: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_MCP_APPROVALS, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_MCP_APPROVALS, v) }
 
     /** Emit radar presence alerts when avatars enter or leave 20m Say chat range. */
     var radarAlertChatRange: Boolean

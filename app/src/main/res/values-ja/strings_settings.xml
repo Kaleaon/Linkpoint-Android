@@ -845,6 +845,8 @@
     <string name="sound_notif_channel_keyword_alerts_title">キーワード通知</string>
     <string name="sound_notif_channel_local_chat_desc">周辺のチャット</string>
     <string name="sound_notif_channel_local_chat_title">ローカルチャット</string>
+    <string name="sound_notif_channel_mcp_approvals_desc">保留中のMCPエージェント承認リクエスト</string>
+    <string name="sound_notif_channel_mcp_approvals_title">MCP承認</string>
     <string name="sound_notif_channel_private_im_desc">ダイレクトIMとオブジェクトIM</string>
     <string name="sound_notif_channel_private_im_title">プライベートIM</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · 通知音: %2$s</string>
