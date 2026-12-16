@@ -730,6 +730,44 @@ exit 2
         self.assertIn("python3 -m unittest discover -s tools/ci", push_guard_text)
         self.assertIn("if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}", push_guard_text)
 
+        # Verify concurrency cancellation and push path filtering via parsed YAML
+        parsed_workflows = json.loads(
+            subprocess.run(
+                [
+                    "ruby",
+                    "-ryaml",
+                    "-rjson",
+                    "-e",
+                    (
+                        'drift = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+                        'drift_on = drift.key?("on") ? drift["on"] : drift[true]; '
+                        'puts JSON.generate({'
+                        '  "drift_cancel" => drift.dig("concurrency", "cancel-in-progress"),'
+                        '  "drift_push_paths" => drift_on.dig("push", "paths")'
+                        '})'
+                    ),
+                    str(REPO_ROOT / ".github/workflows/ruleset-drift-check.yml"),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+        )
+        self.assertIs(
+            parsed_workflows["drift_cancel"],
+            True,
+            "ruleset-drift-check.yml must set concurrency.cancel-in-progress: true",
+        )
+        self.assertEqual(
+            parsed_workflows["drift_push_paths"],
+            [
+                ".github/rulesets/**",
+                "tools/ci/apply_main_ruleset.sh",
+                ".github/workflows/ruleset-drift-check.yml",
+            ],
+            "ruleset-drift-check.yml must path-filter push triggers to ruleset files",
+        )
+
     def test_drift_workflow_optional_admin_step_behavior(self) -> None:
         wf_path = REPO_ROOT / ".github/workflows/ruleset-drift-check.yml"
         ruby_extract = subprocess.run(
