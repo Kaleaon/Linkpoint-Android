@@ -73,7 +73,7 @@ class DeviceTierPrefsAndProbeTest {
         assertEquals(500, prefs.maxDrawnObjects)
         assertEquals(128, prefs.vramBudgetMb)
         assertEquals(0.75f, prefs.lodFactor, 0.001f)
-        assertEquals(50_000, prefs.maxAvatarComplexity)
+        assertEquals(35_000, prefs.maxAvatarComplexity)
         assertEquals(0.5f, prefs.shadowResolutionScale, 0.001f)
         assertEquals(FrameRateCap.FPS_30.key, prefs.frameRateCapKey)
         assertFalse(prefs.predictiveTexturePreloading)
@@ -92,7 +92,7 @@ class DeviceTierPrefsAndProbeTest {
         prefs.graphicsAutoTierApplied = true
         val host = ViewerHost(app, prefs)
         assertEquals(0.75f, host.lodFactor.value, 0.001f)
-        assertEquals(50_000, host.maxAvatarComplexity.value)
+        assertEquals(35_000, host.maxAvatarComplexity.value)
         assertEquals(0.5f, host.shadowResolutionScale.value, 0.001f)
         assertEquals(FrameRateCap.FPS_30, host.frameRateCap.value)
         assertFalse(sp.contains("mesh_lod_factor"))
@@ -354,5 +354,47 @@ class DeviceTierPrefsAndProbeTest {
         highEndHost.resetGraphicsToRecommended()
         assertEquals(GraphicsPreset.HIGH, highEndHost.recommendedGraphicsPreset)
         assertTrue(highEndHost.currentGraphicsSnapshot().approxEquals(GraphicsPreset.HIGH.toSnapshot()))
+    }
+
+    @Test
+    fun `DeviceCapabilityProbe probe avoids EGL probe by default on cold startup`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val shadowAm = shadowOf(am)
+        val shadowPm = shadowOf(context.packageManager)
+
+        shadowAm.setIsLowRamDevice(false)
+        shadowAm.setMemoryClass(512)
+        shadowAm.setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 12L * DeviceTierThresholds.BYTES_PER_GIB })
+        shadowAm.setDeviceConfigurationInfo(ConfigurationInfo().apply { reqGlEsVersion = 0x00030002 })
+        shadowPm.setSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, true)
+
+        val appPrefs = Prefs(context)
+        try {
+            // Cold cache: no persisted GPU renderer. Default probe(context) must keep allowEglProbe = false
+            // and never populate cachedGpuRenderer via EGL on startup.
+            appPrefs.cachedGpuRenderer = ""
+            appPrefs.cachedGpuRendererFingerprint = ""
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+
+            val coldProfile = DeviceCapabilityProbe.probe(context)
+            assertEquals(3, coldProfile.glesMajor)
+            assertEquals(2, coldProfile.glesMinor)
+            assertFalse(coldProfile.vulkanDriverDenylisted)
+            assertEquals("", appPrefs.cachedGpuRenderer)
+
+            // Warm cache: when a denylisted GPU renderer is already cached for this Build.FINGERPRINT,
+            // probe(context) still reads it without touching EGL.
+            appPrefs.cachedGpuRenderer = "PowerVR Rogue GE8320"
+            appPrefs.cachedGpuRendererFingerprint = Build.FINGERPRINT.orEmpty().trim()
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+
+            val warmProfile = DeviceCapabilityProbe.probe(context)
+            assertTrue(warmProfile.vulkanDriverDenylisted)
+        } finally {
+            appPrefs.cachedGpuRenderer = ""
+            appPrefs.cachedGpuRendererFingerprint = ""
+            RenderBackendProbe.resetGpuRendererCacheForTests()
+        }
     }
 }
