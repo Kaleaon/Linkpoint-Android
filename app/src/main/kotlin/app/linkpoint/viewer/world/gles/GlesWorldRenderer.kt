@@ -2956,6 +2956,10 @@ class GlesWorldRenderer(
         env.renderSunShadowMap(
             depthProgram = lib[GlesShaderProgramId.SHADOW_DEPTH],
             riggedDepthProgram = lib[GlesShaderProgramId.SHADOW_RIGGED],
+            maskedDepthProgram = lib[GlesShaderProgramId.SHADOW_DEPTH_MASKED],
+            maskedRiggedDepthProgram = lib[GlesShaderProgramId.SHADOW_RIGGED_MASKED],
+            whiteTextureId = tex.whiteTextureId,
+            elapsedSeconds = elapsedSeconds,
             uniformBuffers = uniformBuffers,
             uboReady = glContext.isEs3 && uniformBuffers.isReady,
             opaqueItems = buckets.opaque,

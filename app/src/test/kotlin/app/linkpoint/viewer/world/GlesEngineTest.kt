@@ -70,7 +70,7 @@ class GlesEngineTest {
 
     @Test
     fun shaderCatalogProvidesCompleteEs3AndEs2PairsForEveryProgram() {
-        assertEquals(13, GlesShaderProgramId.entries.size)
+        assertEquals(15, GlesShaderProgramId.entries.size)
         for (id in GlesShaderProgramId.entries) {
             val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
             val es2 = GlesShaderCatalog.shaderPair(id, useEs3 = false)
@@ -141,7 +141,11 @@ class GlesEngineTest {
         }
 
         // Rigged shaders must preserve ES3 (56) vs ES2 (24) bone budgets.
-        for (riggedId in listOf(GlesShaderProgramId.RIGGED_MESH, GlesShaderProgramId.SHADOW_RIGGED)) {
+        for (riggedId in listOf(
+            GlesShaderProgramId.RIGGED_MESH,
+            GlesShaderProgramId.SHADOW_RIGGED,
+            GlesShaderProgramId.SHADOW_RIGGED_MASKED,
+        )) {
             val es3Vs = GlesShaderCatalog.shaderPair(riggedId, useEs3 = true).vertexSource
             val es2Vs = GlesShaderCatalog.shaderPair(riggedId, useEs3 = false).vertexSource
             assertTrue("${riggedId.name} ES3 must size uBones to MAX_GPU_BONES_ES3", es3Vs.contains("uBones[${GlesShaderCatalog.MAX_GPU_BONES_ES3}]"))
@@ -273,7 +277,7 @@ class GlesEngineTest {
             }
         }
         assertEquals("Expected PRIM_LIT, PRIM_UNLIT, and RIGGED_MESH to share FrameUniforms across VS/FS", 3, sharedBlockChecks)
-        assertEquals("Expected RIGGED_MESH and SHADOW_RIGGED to declare BoneUniforms", 2, boneBlockChecks)
+        assertEquals("Expected RIGGED_MESH, SHADOW_RIGGED, and SHADOW_RIGGED_MASKED to declare BoneUniforms", 3, boneBlockChecks)
     }
 
     @Test
