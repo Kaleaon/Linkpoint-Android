@@ -847,7 +847,7 @@ fun PlacesDrawer(
                         slurlInput = it
                         statusMessage = null
                     },
-                    placeholder = { Text(stringResource(R.string.dest_teleport_slurl_label)) },
+                    label = { Text(stringResource(R.string.dest_teleport_slurl_label)) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -1139,7 +1139,7 @@ fun PlacesDrawer(
                                 .weight(1f)
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("places_landmarks_filter"),
-                            placeholder = { Text(stringResource(R.string.world_places_filter_landmarks)) },
+                            label = { Text(stringResource(R.string.world_places_filter_landmarks)) },
                             singleLine = true,
                         )
                         ThemedButton(

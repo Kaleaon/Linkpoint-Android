@@ -136,7 +136,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointBadge
@@ -182,24 +181,7 @@ fun LinkpointApp(host: ViewerHost) {
     val layoutKey by host.layout.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
-    val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
-    val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
-    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
-    val uiEffects = remember(
-        crtEffectsEnabled,
-        glassEffectsEnabled,
-        host.prefs.hardwareTier,
-        displayTelemetry.powerState,
-        reduceMotionEnabled,
-    ) {
-        UiEffectsPolicy.resolve(
-            crtPreference = crtEffectsEnabled,
-            glassPreference = glassEffectsEnabled,
-            hardwareTier = host.prefs.hardwareTier,
-            powerState = displayTelemetry.powerState,
-            reducedMotion = reduceMotionEnabled,
-        )
-    }
+    val uiEffects by host.uiEffectsState.collectAsState()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
     val customTheme by host.customTheme.collectAsState()
     val appLanguageTag by host.appLanguageTag.collectAsState()
@@ -508,9 +490,12 @@ private fun Main(
 
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsState()
+    val privacyShield by host.privacyShieldState.collectAsState()
     val hideLocation =
-        remember(rlvaEnabled, rlvaRestrictions) {
-            rlvaEnabled && !session.rlva.canShowLocation()
+        remember(rlvaEnabled, rlvaRestrictions, privacyShield.isActive) {
+            privacyShield.effectiveHideLocation(
+                rlvaHidesLocation = rlvaEnabled && !session.rlva.canShowLocation(),
+            )
         }
     val regionTitle =
         if (hideLocation) {
@@ -524,7 +509,11 @@ private fun Main(
         }
     val formattedTitle = if (layout.uppercaseHeaders) regionTitle.uppercase() else regionTitle
     val residentSubtitle = session.selfName.orEmpty()
-    val balanceText = balance?.let { "L$ $it" } ?: "L$ —"
+    val maskedBalanceLabel = stringResource(R.string.privacy_shield_masked_balance)
+    val balanceText =
+        remember(balance, privacyShield.isActive, maskedBalanceLabel) {
+            privacyShield.formatBalance(balance, maskedBalanceLabel)
+        }
 
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
     val appInForeground by host.appInForeground.collectAsState()
@@ -1187,6 +1176,13 @@ private fun Main(
                     host = host,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
+                if (privacyShield.screenshotNoticeVisible && !privacyShield.isActive) {
+                    PrivacyShieldScreenshotBanner(
+                        onEnablePrivacyShield = { host.setPrivacyShieldManualEnabled(true) },
+                        onDismiss = host::dismissPrivacyShieldScreenshotNotice,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                }
             }
         }
 
