@@ -72,6 +72,7 @@ class SoundController(
         backend = backend,
         assets = sounds,
         mutedIds = { session.mutedIds.value },
+        localAvatarId = { session.selfId },
     )
     private val _playing = MutableStateFlow(0)
 
