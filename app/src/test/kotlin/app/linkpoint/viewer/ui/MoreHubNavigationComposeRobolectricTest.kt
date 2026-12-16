@@ -45,7 +45,7 @@ class MoreHubNavigationComposeRobolectricTest {
         val quickTileTags = listOf(
             "more_item_outfits",
             "more_item_grid_search",
-            "more_item_teleport",
+            "more_item_places",
             "more_item_settings",
         )
         quickTileTags.forEach { tag ->
@@ -60,7 +60,6 @@ class MoreHubNavigationComposeRobolectricTest {
             "more_item_notices",
             "more_item_parcel",
             "more_item_transactions",
-            "more_item_destinations",
             "more_item_sound",
             "more_item_blocked",
             "more_item_asset_blacklist",
@@ -75,6 +74,8 @@ class MoreHubNavigationComposeRobolectricTest {
         val hiddenTags = listOf(
             "more_item_inventory",
             "more_item_profile",
+            "more_item_teleport",
+            "more_item_destinations",
             "more_item_cache",
             "more_item_mcp_agent",
             "more_item_diagnostics",

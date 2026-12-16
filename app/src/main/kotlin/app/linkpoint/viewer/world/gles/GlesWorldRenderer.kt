@@ -6,6 +6,7 @@ import android.opengl.Matrix
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceHolder
@@ -19,6 +20,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherEngine
@@ -106,6 +108,7 @@ import app.linkpoint.viewer.world.PendingGpuCacheFlushSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderPerformanceHintController
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
@@ -562,6 +565,17 @@ class GlesWorldRenderer(
 
     @Volatile override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
 
+    @Volatile override var selectedLocalIds: Set<Long> = emptySet()
+        set(value) {
+            if (field != value) {
+                field = if (value.isEmpty()) emptySet() else HashSet(value)
+                bgPrepWorker.invalidate()
+                forceSync = true
+            }
+        }
+
+    private val lastVisibleCandidateIds = HashSet<Long>()
+
     private val projectedLabels = SharedProjectedWorldLabelCoordinator()
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
 
@@ -621,6 +635,7 @@ class GlesWorldRenderer(
 
     // ---- Lifecycle & timing ----
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
+    private val performanceHintController = RenderPerformanceHintController.create(context)
     private val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
 
     @Volatile private var vsyncDirty: Boolean = true
@@ -727,7 +742,11 @@ class GlesWorldRenderer(
             stats = stats.copy(maxRenderScalePercent = percent)
         }
     }
-    private val bgPrepWorker = BackgroundFramePrepWorker("linkpoint-gles-frame-prep")
+    private val bgPrepWorker = BackgroundFramePrepWorker(
+        threadName = "linkpoint-gles-frame-prep",
+        tidProvider = { Process.myTid() },
+        onWorkerThreadStarted = { tid -> performanceHintController.registerWorkerThread(tid) },
+    )
     private val predictivePreloadCoordinator =
         SharedPredictivePreloadCoordinator(
             bgPrepWorker,
@@ -1143,6 +1162,7 @@ class GlesWorldRenderer(
                 sharedPool = sharedPool,
                 lodFactorProvider = { lodFactor },
                 geometrySignature = { objectSignature(it, null, 0L) },
+                materialFetcher = materialFetcher,
             ).also {
                 it.setViewport(viewportWidth, viewportHeight)
             }
@@ -1283,7 +1303,8 @@ class GlesWorldRenderer(
 
         updateSceneAndCamera(dt, frameTimeNanos)
         renderFrame(frameTimeNanos)
-        val workNanos = System.nanoTime() - workStartNs
+        val swapStartNs = System.nanoTime()
+        val workNanos = swapStartNs - workStartNs
         when (glContext.swapBuffersStatus()) {
             GlesEglStatus.OK -> Unit
 
@@ -1297,6 +1318,7 @@ class GlesWorldRenderer(
                 return
             }
         }
+        val swapWaitNanos = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
 
         val frameResult = framePacing.recordRenderedFrame(
             frameTimeNanos = frameTimeNanos,
@@ -1304,6 +1326,14 @@ class GlesWorldRenderer(
             batterySaverEnabled = batterySaverEnabled,
             thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
             capturingCubemap = capturingCubemap,
+            targetFps = decision.targetFps,
+            gpuWaitNanos = swapWaitNanos,
+        )
+        performanceHintController.reportActualWorkDuration(
+            totalDurationNanos = frameResult.adpfTotalDurationNanos,
+            cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+            gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+            workPeriodStartTimestampNanos = workStartNs,
             targetFps = decision.targetFps,
         )
         if (frameResult.vsyncDirty) {
@@ -1695,6 +1725,14 @@ class GlesWorldRenderer(
         val blVer = blacklistVersion.get()
         val derenderedIds = blacklist.objectAndAvatarIds
         val selfUuid = session.selfId
+        val minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
+            deviceTier = deviceTier,
+            thermalTier = framePacing.appliedThermalTier,
+            batterySaverEnabled = batterySaverEnabled,
+        )
+        val vpHeight = viewportHeight
+        val currentFov = fovDegrees
+        val exemptIds = selectedLocalIds
         val culling =
             bgPrepWorker.consumeIfFresh(
                 sceneVersion = sceneVersion,
@@ -1705,6 +1743,10 @@ class GlesWorldRenderer(
                 selfLocalId = selfLocalId,
                 blacklistVersion = blVer,
                 camForward = camForward,
+                minScreenSizePx = minScreenSizePx,
+                viewportHeightPx = vpHeight,
+                fovYDegrees = currentFov,
+                exemptLocalIds = exemptIds,
             ) ?: SharedSceneCuller.collectCandidates(
                 scene = session.scene,
                 camX = camPos[0],
@@ -1719,7 +1761,17 @@ class GlesWorldRenderer(
                 isJellyDolled = avatarTracker::isJellyDolled,
                 derenderedIds = derenderedIds,
                 selfAvatarId = selfUuid,
+                minScreenSizePx = minScreenSizePx,
+                viewportHeightPx = vpHeight,
+                fovYDegrees = currentFov,
+                exemptLocalIds = exemptIds,
+                priorVisibleLocalIds = lastVisibleCandidateIds,
             )
+        val candidates = culling.candidates
+        lastVisibleCandidateIds.clear()
+        for (c in candidates) {
+            lastVisibleCandidateIds += c.obj.localId
+        }
         val jellySnapshot = HashSet<Long>()
         for (av in session.scene.avatars()) {
             if (avatarTracker.isJellyDolled(av.localId)) jellySnapshot += av.localId
@@ -1738,8 +1790,12 @@ class GlesWorldRenderer(
             selfAvatarId = selfUuid,
             blacklistVersion = blVer,
             camForward = camForward,
+            minScreenSizePx = minScreenSizePx,
+            viewportHeightPx = vpHeight,
+            fovYDegrees = currentFov,
+            exemptLocalIds = exemptIds,
+            priorVisibleLocalIds = lastVisibleCandidateIds,
         )
-        val candidates = culling.candidates
         val avatarsCount = culling.avatarsCount
         val attachmentsCount = culling.attachmentsCount
         val culled = culling.culledCount
@@ -2076,7 +2132,7 @@ class GlesWorldRenderer(
                 val initialPose =
                     if (isAnimesh) {
                         avatarTracker.animeshPoseFor(animeshRootId!!)
-                            ?: AvatarRig.computePose(animeshRoot.scale.z.coerceIn(0.5f, 3f))
+                            ?: AvatarRig.computeAnimeshPose()
                     } else {
                         avatarTracker.poseFor(ownerAv!!.localId) ?: AvatarRig.computePose(ownerAv.scale.z)
                     }
@@ -3134,8 +3190,15 @@ class GlesWorldRenderer(
             val renderW = if (usingOffscreen) sceneW else viewportWidth
             val renderH = if (usingOffscreen) sceneH else viewportHeight
             val usePostComposite = usingOffscreen && wantOffscreenPost
+            val sceneColorSpace = GlesPostBloomPass.resolveSceneColorSpace(usePostComposite)
+            val activeClearRgb =
+                resolveGlesClearColor(
+                    lookSnap.studioBackdrop,
+                    lighting.sky,
+                    linearOutput = sceneColorSpace.linearOutput,
+                )
 
-            GLES20.glClearColor(clearRgb[0], clearRgb[1], clearRgb[2], 1f)
+            GLES20.glClearColor(activeClearRgb[0], activeClearRgb[1], activeClearRgb[2], 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             GLES20.glDepthFunc(GLES20.GL_LESS)
@@ -3246,6 +3309,7 @@ class GlesWorldRenderer(
             )
         }
 
+        val linearSceneOutput = !directToneMap
         val shaderTimeSeconds = wrapGlesShaderTime(elapsedSeconds)
 
         // 1. Sky dome + night sky aurora (rotation-only view matrix)
@@ -3274,7 +3338,14 @@ class GlesWorldRenderer(
 
         // 2. Terrain heightmap
         if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
-            env.drawTerrain(lib[GlesShaderProgramId.TERRAIN], viewProjMat, lighting, viewCamPos, aurora)
+            env.drawTerrain(
+                lib[GlesShaderProgramId.TERRAIN],
+                viewProjMat,
+                lighting,
+                viewCamPos,
+                aurora,
+                linearOutput = linearSceneOutput,
+            )
         }
 
         // 3. Opaque prims, meshes, sculpts, avatars, attachments
@@ -3294,6 +3365,7 @@ class GlesWorldRenderer(
                 lighting,
                 viewCamPos,
                 waterPrimRenderer.activePrims,
+                linearOutput = linearSceneOutput,
             )
             waterPrimRenderer.collectWallDrawItems(tex.whiteTextureId, viewCamPos, scratchWaterWallItems)
             if (scratchWaterWallItems.isNotEmpty()) {
@@ -3357,6 +3429,7 @@ class GlesWorldRenderer(
                 uy = uy,
                 uz = uz,
                 maxSpritesTotal = effectsBudget.maxParticles,
+                linearOutput = linearSceneOutput,
             )
         }
 
@@ -3381,6 +3454,7 @@ class GlesWorldRenderer(
                 cameraPos = viewCamPos,
                 timeSeconds = shaderTimeSeconds,
                 maxDropCount = effectsBudget.maxWeatherDrops,
+                linearOutput = linearSceneOutput,
             )
         }
 
@@ -3395,7 +3469,13 @@ class GlesWorldRenderer(
             ) &&
             aurora.godRaysStrength > 0.004f
         ) {
-            post?.drawGodRays(lib[GlesShaderProgramId.GOD_RAYS], aurora, shaderTimeSeconds, vpAspect)
+            post?.drawGodRays(
+                lib[GlesShaderProgramId.GOD_RAYS],
+                aurora,
+                shaderTimeSeconds,
+                vpAspect,
+                linearOutput = linearSceneOutput,
+            )
         }
     }
 
@@ -4339,6 +4419,7 @@ class GlesWorldRenderer(
         }
         if (syncResult.vsyncDirty) {
             applySurfaceFrameRate(attachedSurface?.holder?.surface, syncResult.decision)
+            performanceHintController.updateTargetFps(syncResult.decision.targetFps)
             stats = stats.copy(
                 batterySaverActive = batterySaverEnabled || telemetry.powerState.osPowerSaveMode,
                 vsyncStatus = syncResult.decision.statusBadge,
@@ -4549,6 +4630,7 @@ class GlesWorldRenderer(
         pickingSupport.clearSculptFaceCache()
         viewportPicker.shutdown()
         bgPrepWorker.shutdown()
+        performanceHintController.close()
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
 
@@ -4655,14 +4737,28 @@ internal fun resolveEffectiveGlesRenderFilter(
     baseFilter
 }
 
-/** Pure-Kotlin helper resolving `glClearColor` RGB for the active [StudioBackdropMode]. */
+/**
+ * Pure-Kotlin helper resolving `glClearColor` RGB for the active [StudioBackdropMode].
+ * When [linearOutput] is true (ES 3.0 linear HDR offscreen `sceneFbo`), decodes the sRGB clear
+ * color to linear so `POST_BLOOM` encodes it to display sRGB once during final composite.
+ */
 internal fun resolveGlesClearColor(
     backdrop: StudioBackdropMode,
     skyRgb: FloatArray,
-): FloatArray = if (backdrop.overridesWorldSky) {
-    floatArrayOf(backdrop.clearR, backdrop.clearG, backdrop.clearB)
-} else {
-    skyRgb
+    linearOutput: Boolean = false,
+): FloatArray {
+    val srgb =
+        if (backdrop.overridesWorldSky) {
+            floatArrayOf(backdrop.clearR, backdrop.clearG, backdrop.clearB)
+        } else {
+            skyRgb
+        }
+    if (!linearOutput) return srgb
+    return floatArrayOf(
+        DynamicSH.srgbToLinear(srgb[0].toDouble().coerceAtLeast(0.0)).toFloat(),
+        DynamicSH.srgbToLinear(srgb[1].toDouble().coerceAtLeast(0.0)).toFloat(),
+        DynamicSH.srgbToLinear(srgb[2].toDouble().coerceAtLeast(0.0)).toFloat(),
+    )
 }
 
 /** Pure-Kotlin helper brightening sun directional light during storm lightning flashes. */

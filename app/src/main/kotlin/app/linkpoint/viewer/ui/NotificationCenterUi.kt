@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -83,7 +82,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import app.linkpoint.core.model.ConnectionState
@@ -104,6 +102,7 @@ import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
@@ -111,6 +110,7 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -152,7 +152,6 @@ fun NotificationBellButton(
     val permissions by host.session.scriptPermissions.collectAsState()
     val hasCaution = permissions.any { it.requiresCaution }
     val cs = MaterialTheme.colorScheme
-    val performUiAudio = rememberUiAudioPerformer()
 
     val badgeLabel = when {
         unreadCount <= 0 -> null
@@ -179,7 +178,7 @@ fun NotificationBellButton(
             )
             if (badgeLabel != null) {
                 Surface(
-                    shape = CircleShape,
+                    shape = LocalLinkpointLook.current.badgeShape,
                     color = if (hasCaution) cs.error else cs.primaryContainer,
                     contentColor = if (hasCaution) cs.onError else cs.onPrimaryContainer,
                     modifier = Modifier
@@ -201,10 +200,7 @@ fun NotificationBellButton(
 
     if (tonalFloating) {
         ThemedFilledTonalIconButton(
-            onClick = {
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
-                onClick()
-            },
+            onClick = onClick,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = if (hasCaution) cs.errorContainer.copy(alpha = 0.9f) else cs.surface.copy(alpha = 0.78f),
                 contentColor = if (hasCaution) cs.onErrorContainer else cs.onSurface,
@@ -217,10 +213,7 @@ fun NotificationBellButton(
         )
     } else {
         ThemedIconButton(
-            onClick = {
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
-                onClick()
-            },
+            onClick = onClick,
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { contentDescription = accessibilityDesc }
@@ -256,107 +249,107 @@ fun ScriptCautionModal(
         "This script requests elevated permissions ($permsLabel). Deny unless you trust the owner."
     }
 
-    Dialog(onDismissRequest = onDeny) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = cs.errorContainer,
-            contentColor = cs.onErrorContainer,
-            border = BorderStroke(1.5.dp, cs.error),
-            tonalElevation = 8.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 440.dp)
-                .testTag("script_caution_modal"),
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+    val ownerSubtitle = stringResource(R.string.shell_notification_center_owner, objectLabel, ownerLabel)
+    val look = LocalLinkpointLook.current
+
+    ThemedDialog(
+        title = title,
+        subtitle = ownerSubtitle,
+        accentColor = cs.error,
+        onDismissRequest = onDeny,
+        equalWidthButtons = true,
+        maxWidth = 440.dp,
+        modifier = Modifier.testTag("script_caution_modal"),
+        dismissButton = {
+            ThemedButton(
+                onClick = onGrant,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = "Grant $permsLabel to $objectLabel (Owner: $ownerLabel)"
+                    }
+                    .testTag("script_caution_grant"),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+                Text(stringResource(R.string.shell_notification_center_grant))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onDeny,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cs.error,
+                    contentColor = cs.onError,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = "Deny $permsLabel for $objectLabel (Owner: $ownerLabel)"
+                    }
+                    .testTag("script_caution_deny"),
+            ) {
+                Text(stringResource(R.string.shell_notification_center_deny), fontWeight = FontWeight.Bold)
+            }
+        },
+    ) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Surface(
+                shape = look.badgeShape,
+                color = cs.errorContainer.copy(alpha = 0.25f),
+                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
+                modifier = Modifier.size(40.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Filled.GppMaybe,
                         contentDescription = null,
                         tint = cs.error,
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(22.dp),
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = cs.onErrorContainer,
-                            modifier = Modifier.linkpointHeading(),
-                        )
-                        Text(
-                            text = stringResource(R.string.shell_notification_center_owner, objectLabel, ownerLabel),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onErrorContainer.copy(alpha = 0.85f),
-                        )
-                    }
                 }
-
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (permsLabel.isNotBlank()) {
+                    Text(
+                        text = permsLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.error,
+                        modifier = Modifier.linkpointHeading(),
+                    )
+                }
                 Text(
                     text = warningBody,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onErrorContainer,
+                    color = cs.onSurface,
                     modifier = Modifier.linkpointAssertiveAlert(
                         announcement = "$title from $objectLabel, owner $ownerLabel. $warningBody",
                     ),
                 )
-
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surface.copy(alpha = 0.35f),
-                    contentColor = cs.onErrorContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.shell_notification_center_requested, permsLabel),
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    ThemedButton(
-                        onClick = onGrant,
-                        border = BorderStroke(1.dp, cs.onErrorContainer.copy(alpha = 0.55f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.onErrorContainer),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics {
-                                contentDescription = "Grant $permsLabel to $objectLabel (Owner: $ownerLabel)"
-                            }
-                            .testTag("script_caution_grant"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Text(stringResource(R.string.shell_notification_center_grant))
-                    }
-                    ThemedButton(
-                        onClick = onDeny,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = cs.error,
-                            contentColor = cs.onError,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics {
-                                contentDescription = "Deny $permsLabel for $objectLabel (Owner: $ownerLabel)"
-                            }
-                            .testTag("script_caution_deny"),
-                    ) {
-                        Text(stringResource(R.string.shell_notification_center_deny), fontWeight = FontWeight.Bold)
-                    }
-                }
             }
+        }
+
+        Surface(
+            shape = look.cardShape,
+            color = cs.surfaceContainerLowest,
+            contentColor = cs.onSurface,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = stringResource(R.string.shell_notification_center_requested, permsLabel),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.error,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            )
         }
     }
 }
@@ -542,89 +535,66 @@ fun SimulatorAlertModalDialog(
     val item = active ?: return
     val cs = MaterialTheme.colorScheme
 
-    Dialog(
+    val subtitleText = if (item.subtitle.isNotBlank()) {
+        stringResource(R.string.shell_notification_center_from, item.subtitle)
+    } else {
+        null
+    }
+
+    ThemedDialog(
+        title = item.title,
+        subtitle = subtitleText,
+        accentColor = cs.primary,
         onDismissRequest = {},
+        showCloseButton = false,
+        maxWidth = 440.dp,
         properties = DialogProperties(
             dismissOnBackPress = false,
             dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
         ),
-    ) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = cs.surfaceContainerHigh,
-            contentColor = cs.onSurface,
-            border = BorderStroke(1.dp, cs.outlineVariant),
-            tonalElevation = 8.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 440.dp)
-                .testTag("simulator_alert_modal_dialog"),
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.testTag("simulator_alert_modal_dialog"),
+        confirmButton = {
+            ThemedButton(
+                onClick = { host.acknowledgeModalAlert(item.id) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("simulator_alert_modal_ok"),
             ) {
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.primaryContainer.copy(alpha = 0.18f),
-                        border = BorderStroke(1.dp, cs.primaryContainer.copy(alpha = 0.35f)),
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Notifications,
-                                contentDescription = null,
-                                tint = cs.primary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = item.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
-                        )
-                        if (item.subtitle.isNotBlank()) {
-                            Text(
-                                text = stringResource(R.string.shell_notification_center_from, item.subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
-                if (item.body.isNotBlank()) {
-                    Text(
-                        text = item.body,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 280.dp)
-                            .verticalScroll(rememberScrollState())
-                            .testTag("simulator_alert_modal_body"),
+                Text(stringResource(R.string.shell_notification_center_ok))
+            }
+        },
+    ) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Surface(
+                shape = LocalLinkpointLook.current.badgeShape,
+                color = cs.primaryContainer.copy(alpha = 0.18f),
+                border = BorderStroke(1.dp, cs.primaryContainer.copy(alpha = 0.35f)),
+                modifier = Modifier.size(40.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Notifications,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
-
-                ThemedButton(
-                    onClick = { host.acknowledgeModalAlert(item.id) },
+            }
+            if (item.body.isNotBlank()) {
+                Text(
+                    text = item.body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("simulator_alert_modal_ok"),
-                ) {
-                    Text(stringResource(R.string.shell_notification_center_ok))
-                }
+                        .weight(1f)
+                        .testTag("simulator_alert_modal_body"),
+                )
             }
         }
     }
@@ -647,203 +617,163 @@ fun LoadUrlCautionModal(
     var launchError by remember(item.id, item.url) { mutableStateOf<String?>(null) }
     var linkCopied by remember(item.id, item.url) { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = { host.dismissWebLinkCaution(markRead = true) }) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = cs.surfaceContainerHigh,
-            contentColor = cs.onSurface,
-            border = BorderStroke(1.dp, cs.outlineVariant),
-            tonalElevation = 8.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 440.dp)
-                .testTag("load_url_caution_modal"),
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+    val fromSubtitle = if (item.subtitle.isNotBlank()) {
+        stringResource(R.string.shell_notification_center_from, item.subtitle)
+    } else {
+        null
+    }
+
+    ThemedDialog(
+        title = stringResource(R.string.shell_notification_center_open_external_web_link),
+        subtitle = fromSubtitle,
+        accentColor = cs.primary,
+        onDismissRequest = { host.dismissWebLinkCaution(markRead = true) },
+        equalWidthButtons = true,
+        maxWidth = 440.dp,
+        modifier = Modifier.testTag("load_url_caution_modal"),
+        dismissButton = {
+            ThemedButton(
+                onClick = { host.dismissWebLinkCaution(markRead = true) },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("load_url_cancel"),
+                variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Text(stringResource(R.string.shell_login_cancel))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                enabled = validation is LoadUrlValidationResult.Valid,
+                onClick = {
+                    val valid = validation as? LoadUrlValidationResult.Valid ?: return@ThemedButton
+                    launchError = null
+                    linkCopied = false
+                    runCatching {
+                        val intent = Intent(Intent.ACTION_VIEW, valid.url.toUri()).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
+                    }.onSuccess {
+                        host.session.markWebLinkOpened(item.id)
+                        host.dismissWebLinkCaution(markRead = false)
+                    }.onFailure { err ->
+                        launchError = when (err) {
+                            is ActivityNotFoundException -> "No browser app is available to open this link."
+
+                            else -> err.message?.takeIf { it.isNotBlank() }
+                                ?: "Could not open link in an external browser."
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("load_url_open"),
+            ) {
+                Text(stringResource(R.string.shell_notification_center_open_link))
+            }
+        },
+    ) {
+        if (item.body.isNotBlank()) {
+            Text(
+                text = item.body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+            )
+        }
+
+        when (validation) {
+            is LoadUrlValidationResult.Valid -> {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = cs.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.primaryContainer.copy(alpha = 0.18f),
-                        border = BorderStroke(1.dp, cs.primaryContainer.copy(alpha = 0.35f)),
-                        modifier = Modifier.size(40.dp),
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Link,
-                                contentDescription = null,
-                                tint = cs.primary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.shell_notification_center_open_external_web_link),
-                            style = MaterialTheme.typography.titleMedium,
+                            text = stringResource(R.string.shell_notification_center_destination_host, validation.host),
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
+                            color = cs.primary,
+                            modifier = Modifier.testTag("load_url_host"),
                         )
-                        if (item.subtitle.isNotBlank()) {
-                            Text(
-                                text = stringResource(R.string.shell_notification_center_from, item.subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
-                if (item.body.isNotBlank()) {
-                    Text(
-                        text = item.body,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-
-                when (validation) {
-                    is LoadUrlValidationResult.Valid -> {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = cs.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.shell_notification_center_destination_host, validation.host),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = cs.primary,
-                                    modifier = Modifier.testTag("load_url_host"),
-                                )
-                                Text(
-                                    text = validation.url,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                    modifier = Modifier.testTag("load_url_full"),
-                                )
-                            }
-                        }
                         Text(
-                            text = stringResource(R.string.shell_notification_center_this_link_will_open_in),
+                            text = validation.url,
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("load_url_full"),
                         )
                     }
-
-                    is LoadUrlValidationResult.Rejected -> {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = cs.errorContainer,
-                            contentColor = cs.onErrorContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.shell_notification_center_blocked_unsafe_link, validation.reason),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier
-                                    .padding(12.dp)
-                                    .testTag("load_url_rejected_reason"),
-                            )
-                        }
-                    }
                 }
+                Text(
+                    text = stringResource(R.string.shell_notification_center_this_link_will_open_in),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
 
-                launchError?.let { errMsg ->
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.errorContainer,
-                        contentColor = cs.onErrorContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .linkpointPoliteStatus()
-                            .testTag("load_url_launch_error"),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = errMsg,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            val validUrl = (validation as? LoadUrlValidationResult.Valid)?.url ?: item.url
-                            ThemedButton(
-                                onClick = {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    cm?.setPrimaryClip(ClipData.newPlainText("Web Link", validUrl))
-                                    linkCopied = true
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("load_url_copy_link"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ContentCopy,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (linkCopied) "Link Copied" else "Copy Link")
-                            }
-                        }
-                    }
-                }
-
-                Row(
+            is LoadUrlValidationResult.Rejected -> {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = cs.errorContainer,
+                    contentColor = cs.onErrorContainer,
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    ThemedButton(
-                        onClick = { host.dismissWebLinkCaution(markRead = true) },
+                    Text(
+                        text = stringResource(R.string.shell_notification_center_blocked_unsafe_link, validation.reason),
+                        style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("load_url_cancel"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Text(stringResource(R.string.shell_login_cancel))
-                    }
-                    ThemedButton(
-                        enabled = validation is LoadUrlValidationResult.Valid,
-                        onClick = {
-                            val valid = validation as? LoadUrlValidationResult.Valid ?: return@ThemedButton
-                            launchError = null
-                            linkCopied = false
-                            runCatching {
-                                val intent = Intent(Intent.ACTION_VIEW, valid.url.toUri()).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                context.startActivity(intent)
-                            }.onSuccess {
-                                host.session.markWebLinkOpened(item.id)
-                                host.dismissWebLinkCaution(markRead = false)
-                            }.onFailure { err ->
-                                launchError = when (err) {
-                                    is ActivityNotFoundException -> "No browser app is available to open this link."
+                            .padding(12.dp)
+                            .testTag("load_url_rejected_reason"),
+                    )
+                }
+            }
+        }
 
-                                    else -> err.message?.takeIf { it.isNotBlank() }
-                                        ?: "Could not open link in an external browser."
-                                }
-                            }
+        launchError?.let { errMsg ->
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = cs.errorContainer,
+                contentColor = cs.onErrorContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .linkpointPoliteStatus()
+                    .testTag("load_url_launch_error"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = errMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    val validUrl = (validation as? LoadUrlValidationResult.Valid)?.url ?: item.url
+                    ThemedButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("Web Link", validUrl))
+                            linkCopied = true
                         },
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("load_url_open"),
+                            .testTag("load_url_copy_link"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Text(stringResource(R.string.shell_notification_center_open_link))
+                        Icon(
+                            imageVector = Icons.Filled.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (linkCopied) "Link Copied" else "Copy Link")
                     }
                 }
             }
@@ -955,10 +885,7 @@ fun NotificationCenterDrawer(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (onOpenNotificationSettings != null) {
                                 ThemedIconButton(
-                                    onClick = {
-                                        performUiAudio(UiInteractionSound.BUTTON_TAP)
-                                        onOpenNotificationSettings()
-                                    },
+                                    onClick = onOpenNotificationSettings,
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("notification_drawer_settings"),
@@ -974,6 +901,7 @@ fun NotificationCenterDrawer(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("notification_drawer_close"),
+                                playInteractionSound = false,
                             ) {
                                 Icon(Icons.Filled.Close, contentDescription = "Close notifications")
                             }
@@ -989,7 +917,6 @@ fun NotificationCenterDrawer(
                         ThemedButton(
                             onClick = { host.session.markAllNotificationsRead() },
                             enabled = unreadCount > 0,
-                            shape = CircleShape,
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = cs.primaryContainer.copy(alpha = 0.18f),
                                 contentColor = cs.primary,
@@ -1078,6 +1005,7 @@ fun NotificationCenterDrawer(
                     Spacer(Modifier.height(10.dp))
 
                     // Horizontal filter chips
+                    val filterTabShape = LocalLinkpointLook.current.badgeShape
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1088,7 +1016,7 @@ fun NotificationCenterDrawer(
                         NotificationFilterTab.entries.forEach { tab ->
                             val active = tab == selectedFilter
                             Surface(
-                                shape = CircleShape,
+                                shape = filterTabShape,
                                 color = if (active) cs.primaryContainer.copy(alpha = 0.4f) else cs.surfaceContainerHigh,
                                 border = BorderStroke(
                                     1.dp,
@@ -1096,7 +1024,7 @@ fun NotificationCenterDrawer(
                                 ),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .clip(CircleShape)
+                                    .clip(filterTabShape)
                                     .clickable(role = Role.Tab) {
                                         if (selectedFilter != tab) {
                                             selectedFilter = tab
@@ -1398,7 +1326,6 @@ private fun NotificationCard(
                                             }
                                         },
                                         enabled = isConnected,
-                                        shape = CircleShape,
                                         modifier = Modifier
                                             .weight(1f)
                                             .defaultMinSize(minHeight = 48.dp)
@@ -1417,7 +1344,6 @@ private fun NotificationCard(
                                             }
                                         },
                                         enabled = isConnected,
-                                        shape = CircleShape,
                                         variant = ThemedButtonVariant.OUTLINED,
                                         modifier = Modifier
                                             .weight(1f)

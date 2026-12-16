@@ -153,6 +153,8 @@
     <string name="more_outfits_subtitle">Olha, anexos e forma.</string>
     <string name="more_parcel_label">Land &amp; pacote admin</string>
     <string name="more_parcel_subtitle">Informações, mídia e ferramentas de acesso.</string>
+    <string name="more_places_label">Lugares</string>
+    <string name="more_places_subtitle">Favoritos, marcos, histórico, SLurl e destinos</string>
     <string name="more_report_abuse_label">Relate Abuso</string>
     <string name="more_report_abuse_subtitle">Relatar assédio, luto e violações de TOS</string>
     <string name="more_section_avatar_creation">Avatar &amp; Criação</string>
@@ -166,6 +168,8 @@
     <string name="more_teleport_subtitle">Marcas, história recente e SLurl</string>
     <string name="more_transactions_label">Transações e L$</string>
     <string name="more_transactions_subtitle">Balanço e histórico de pagamentos de sessão</string>
+    <string name="notif_channel_app_updates_desc">Notificações quando uma atualização baixada do Linkpoint estiver pronta para instalar</string>
+    <string name="notif_channel_app_updates_name">Atualizações do app</string>
     <string name="notif_channel_mcp_approvals_desc">Alertas prioritários para aprovar, recusar ou estender solicitações pendentes de ferramentas de agente MCP em segundo plano ou em Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">Aprovações de MCP</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
@@ -256,6 +260,7 @@
     <string name="service_title_disconnecting">%1$s · Desconectando</string>
     <string name="service_title_reconnecting">%1$s · Reconectando</string>
     <string name="service_title_reconnecting_grid">%1$s · Reconectando (%2$s)</string>
+    <string name="shell_apply_action">Aplicar</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="one">Resolvendo o nome do objeto %1$d…</item>
         <item quantity="many">Resolvendo nomes de objetos %1$d…</item>
@@ -314,6 +319,7 @@
     <string name="shell_bug_report_total_scanned_healthy_flagged">Total Scaned: %1$s · Saudável: %2$s · Marcado: %3$s</string>
     <string name="shell_bug_report_viewer">Visualizador: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">O que você estava fazendo?</string>
+    <string name="shell_cancel_action">Cancelar</string>
     <string name="shell_classic_app_file_view_world_help">Arquivo View World Help</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">LINKPOINT // WINAMP</string>
@@ -542,6 +548,7 @@
     <string name="shell_notification_center_this_link_will_open_in">Este link será aberto no seu navegador de dispositivos fora do Linkpoint.</string>
     <string name="shell_reconnecting_action_unavailable">Por favor, aguarde até que se conecte.</string>
     <string name="shell_reconnecting_simulator_notice">Ações simuladoras pausam até se conectarem.</string>
+    <string name="shell_redo_action">Refazer</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menu da conta (%1$s)</string>
     <string name="shell_root_an_external_link_requested_an">Uma ligação externa pediu um teletransporte para esta região e coordenadas.</string>
@@ -593,6 +600,15 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Voz (%1$s)</string>
     <string name="shell_root_voice_status_cd">Controles de voz</string>
+    <string name="shell_slider_decrease_cd">Diminuir %1$s</string>
+    <string name="shell_slider_increase_cd">Aumentar %1$s</string>
+    <string name="shell_slider_numeric_dialog_label">Valor</string>
+    <string name="shell_slider_numeric_dialog_range">Intervalo válido: %1$s a %2$s</string>
+    <string name="shell_slider_numeric_dialog_title">Definir %1$s</string>
+    <string name="shell_slider_numeric_error_invalid">Digite um número válido</string>
+    <string name="shell_slider_numeric_error_range">O valor deve estar entre %1$s e %2$s</string>
+    <string name="shell_slider_reset_default_action">Redefinir %1$s para o padrão</string>
+    <string name="shell_slider_value_pill_cd">Editar valor de %1$s, atualmente %2$s</string>
     <string name="shell_slurl_webview_back_cd">Voltar para a página anterior</string>
     <string name="shell_slurl_webview_default_cd">Página da web incorporada da grade</string>
     <string name="shell_slurl_webview_loading">Carregando página…</string>
@@ -623,11 +639,14 @@
     <string name="shell_update_failed_title">A atualização falhou.</string>
     <string name="shell_update_install">Instalar</string>
     <string name="shell_update_later">Mais tarde.</string>
+    <string name="shell_update_notification_body">Linkpoint %1$s foi baixado. Toque para instalar.</string>
     <string name="shell_update_now">Atualize agora.</string>
     <string name="shell_update_open_settings">Abrir configurações</string>
     <string name="shell_update_permission_body">A atualização é baixada, mas o Android precisa do seu OK antes que o Linkpoint possa instalá-lo. Abra configurações, ligue \"Permitir a partir desta fonte\" para Linkpoint, então volte aqui e toque em Instalar.</string>
     <string name="shell_update_permission_title">Permita que Linkpoint instale atualizações.</string>
     <string name="shell_update_please_wait">Por favor, espere.</string>
+    <string name="shell_update_ready_body">A atualização foi baixada e verificada. Toque em Instalar para abrir o instalador do Android.</string>
+    <string name="shell_update_ready_title">Atualização pronta</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s está pronto para instalar.</string>
     <string name="shell_update_retry">Tentar novamente</string>
     <string name="shell_update_skip_version">Pule esta versão.</string>

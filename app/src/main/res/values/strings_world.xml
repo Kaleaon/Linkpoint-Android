@@ -199,16 +199,25 @@
     <string name="world_area_search_action_resident_profile">Resident profile</string>
     <string name="world_area_search_action_sit">Sit</string>
     <string name="world_area_search_action_stand">Stand</string>
+    <string name="world_area_search_action_teleport">Teleport</string>
     <string name="world_area_search_action_touch">Touch</string>
     <string name="world_area_search_avatars">Avatars</string>
     <string name="world_area_search_freeze_order">Freeze order</string>
     <string name="world_area_search_hover_text">Hover Text</string>
     <string name="world_area_search_lights">Lights</string>
+    <string name="world_area_search_matches_in_region" tools:ignore="PluralsCandidate">%1$d matches in region</string>
+    <string name="world_area_search_matches_within" tools:ignore="PluralsCandidate">%1$d matches within %2$d m</string>
     <string name="world_area_search_no_matching_objects_or_residents">No matching objects or residents nearby.</string>
     <string name="world_area_search_objects">Objects</string>
+    <string name="world_area_search_range_256m">256 m</string>
+    <string name="world_area_search_range_512m">512 m</string>
+    <string name="world_area_search_range_region">Region</string>
     <string name="world_area_search_scripted">Scripted</string>
     <string name="world_area_search_search_name_hover_text_owner">Search name, hover text, owner, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Search nearby objects &amp; avatars</string>
+    <string name="world_area_search_teleport_blocked_rlva">Teleport blocked by RLVa</string>
+    <string name="world_area_search_teleport_disconnected">Connect to a region before teleporting</string>
+    <string name="world_area_search_teleport_failed">Unable to teleport to this location</string>
     <plurals name="world_avatar_health_active_animations">
         <item quantity="one">Active animation</item>
         <item quantity="other">Active animations</item>
@@ -236,6 +245,10 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Stop animations, revoke script permissions, and release controls</string>
     <string name="world_avatar_health_stop_revoke_title">Stop Animations &amp; Revoke Permissions</string>
     <string name="world_avatar_health_title">Avatar Health</string>
+    <string name="world_build_axis_decrease_cd">Decrease %1$s by %2$s</string>
+    <string name="world_build_axis_increase_cd">Increase %1$s by %2$s</string>
+    <string name="world_build_axis_step_group_cd">Step size</string>
+    <string name="world_build_redo_applied">Redid object edit</string>
     <string name="world_build_studio_add_item">Add Item</string>
     <string name="world_build_studio_add_item_empty">No loaded inventory items match. Open folders in Inventory to load items.</string>
     <string name="world_build_studio_add_item_search">Filter loaded inventory items</string>
@@ -413,6 +426,7 @@
     <string name="world_build_studio_tab_texture">Texture</string>
     <string name="world_build_studio_texture_uuid">Texture UUID</string>
     <string name="world_build_studio_update_name_description">Update Name &amp; Description</string>
+    <string name="world_build_undo_applied">Undid last object edit</string>
     <string name="world_cam_pitch_down_cd">Pitch camera down</string>
     <string name="world_cam_pitch_up_cd">Pitch camera up</string>
     <string name="world_cam_reset_pill_cd">%1$s, return camera behind avatar</string>
@@ -679,8 +693,9 @@
     <string name="world_places_delete_landmark_message">Move \"%1$s\" to Trash?</string>
     <string name="world_places_delete_landmark_permanent_message">Permanently delete \"%1$s\"?</string>
     <string name="world_places_delete_landmark_title">Delete Landmark?</string>
+    <string name="world_places_destinations_collapse">Collapse</string>
+    <string name="world_places_destinations_expand">Expand</string>
     <string name="world_places_destinations_hint">Tap any SLurl link to teleport in-world</string>
-    <string name="world_places_destinations_open_fullscreen">Open Full Screen</string>
     <string name="world_places_destinations_reload">Reload</string>
     <string name="world_places_destinations_reload_cd">Reload destination guide</string>
     <string name="world_places_edit_landmark_title">Edit Landmark</string>
