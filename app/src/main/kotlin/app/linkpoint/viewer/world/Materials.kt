@@ -682,6 +682,42 @@ internal object MaterialRetirementLogic {
 }
 
 /**
+ * Pure-Kotlin anisotropic filtering update helper for [Materials.setAnisotropy].
+ * Clamps the requested anisotropy level to `[MIN_ANISOTROPY, MAX_ANISOTROPY]`, skips work when
+ * unchanged, and rebinds every alive `(texture, slot)` pair in `textureBindings`.
+ */
+internal object SamplerAnisotropyLogic {
+    const val MIN_ANISOTROPY = 0f
+    const val MAX_ANISOTROPY = 8f
+
+    fun clamp(level: Float): Float = if (level.isNaN()) MIN_ANISOTROPY else level.coerceIn(MIN_ANISOTROPY, MAX_ANISOTROPY)
+
+    inline fun <TEX, MI, SLOT> applyAnisotropy(
+        currentLevel: Float,
+        requestedLevel: Float,
+        textureBindings: Map<TEX, List<SLOT>>,
+        isTextureAlive: (TEX) -> Boolean,
+        instanceOf: (SLOT) -> MI,
+        isInstanceAlive: (MI) -> Boolean,
+        onAnisotropyChanged: (Float) -> Unit,
+        rebindSlot: (TEX, SLOT) -> Unit,
+    ): Float? {
+        val clamped = clamp(requestedLevel)
+        if (clamped == currentLevel) return null
+        onAnisotropyChanged(clamped)
+        for ((texture, slots) in textureBindings) {
+            if (!isTextureAlive(texture)) continue
+            for (i in 0 until slots.size) {
+                val slot = slots[i]
+                if (!isInstanceAlive(instanceOf(slot))) continue
+                rebindSlot(texture, slot)
+            }
+        }
+        return clamped
+    }
+}
+
+/**
  * Pure-Kotlin texture-rebind policy executed before `engine.destroyTexture(oldTexture)` so no live
  * or retired [MaterialInstance] ever retains a destroyed texture handle at `commit()` time.
  */
@@ -1138,6 +1174,45 @@ class Materials(
             }
         }
     val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
+
+    /** Current hardware anisotropic filtering level applied to [sampler] (`0f..8f`). */
+    var currentAnisotropy: Float = 0f
+        private set
+
+    /**
+     * Update hardware anisotropic filtering on the shared repeating [sampler] (clamped to `0f..8f`)
+     * and rebind active texture parameters across cached and retired [MaterialInstance]s when the
+     * effective level changes.
+     *
+     * Returns `true` when the anisotropy level changed and active samplers were rebound.
+     */
+    fun setAnisotropy(level: Float): Boolean {
+        if (destroyed) return false
+        val applied = SamplerAnisotropyLogic.applyAnisotropy(
+            currentLevel = currentAnisotropy,
+            requestedLevel = level,
+            textureBindings = textureBindings,
+            isTextureAlive = { safeTextureNativeObject(it) != 0L },
+            instanceOf = { it.instance },
+            isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+            onAnisotropyChanged = { clamped ->
+                currentAnisotropy = clamped
+                sampler.anisotropy = clamped
+            },
+            rebindSlot = { texture, slot ->
+                slot.instance.setParameter(slot.textureParam, texture, sampler)
+            },
+        ) ?: return false
+        val projTex = projectorState.currentProjectorTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        if (projTex != null) {
+            forEachLitAndMaskedInstance { mi ->
+                if (safeMaterialNativeObject(mi) != 0L) {
+                    mi.setParameter("uProjMap", projTex, sampler)
+                }
+            }
+        }
+        return applied == currentAnisotropy
+    }
 
     /**
      * Screen-space clamp sampler for single-level offscreen targets such as
