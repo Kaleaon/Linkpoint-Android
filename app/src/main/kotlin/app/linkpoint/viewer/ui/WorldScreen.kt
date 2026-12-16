@@ -5250,30 +5250,19 @@ fun WorldScreen(
                     }
                 }
 
-                // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets).
-                if (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) {
-                    WorldChatBar(
-                        host = host,
-                        focusRequester = worldChatFocusRequester,
-                        onOpenFullChat = onFocusChat,
-                        onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
-                        onDismissed = {
-                            if (shouldRestoreViewportFocusAfterChatDismissal(
-                                    isActive = isActive,
-                                    anyOverlayOpen = anyOverlayOpen,
-                                    textInputFocused = host.worldInput.textInputFocused,
-                                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
-                                    composeHudFocused = composeHudFocused,
-                                )
-                            ) {
-                                requestViewportFocus(clearComposeFocus = true)
-                            }
-                        },
-                        compactLayout = isCompactChatBar,
-                        feedExpanded = chatMiniFeedExpanded,
-                        onFeedExpandedChange = { expanded ->
-                            applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
-                        },
+                // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets),
+                // with the opt-in draggable 2-line live captions overlay stacked directly above it.
+                val liveCaptionState by host.voiceLiveCaptions.state.collectAsState()
+                val liveVoiceState by host.session.voice.state.collectAsState()
+                val showLiveCaptionsOverlay = liveCaptionState.supported &&
+                    liveCaptionState.enabled &&
+                    (liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED || liveCaptionState.hasTranscript)
+                val showBottomChatColumn = (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) ||
+                    showLiveCaptionsOverlay
+                if (showBottomChatColumn) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(
@@ -5282,19 +5271,52 @@ fun WorldScreen(
                                 top = 6.dp,
                                 bottom = 6.dp + extraHudPadBottom,
                             )
-                            .widthIn(max = 680.dp)
-                            .then(
-                                if (chatMiniFeedExpanded) {
-                                    Modifier.predictiveBackSheetPreview(
-                                        progress = worldBackPreviewState.progress,
-                                        reducedMotion = worldReducedMotion,
-                                    )
-                                } else {
-                                    Modifier
-                                },
+                            .widthIn(max = 680.dp),
+                    ) {
+                        if (showLiveCaptionsOverlay) {
+                            VoiceLiveCaptionOverlay(
+                                host = host,
+                                modifier = Modifier.alpha(if (hudEditLayoutMode) 0.45f else 1f),
                             )
-                            .alpha(if (hudEditLayoutMode) 0.45f else 1f),
-                    )
+                        }
+                        if (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) {
+                            WorldChatBar(
+                                host = host,
+                                focusRequester = worldChatFocusRequester,
+                                onOpenFullChat = onFocusChat,
+                                onMessageSent = { requestViewportFocus(clearComposeFocus = false) },
+                                onDismissed = {
+                                    if (shouldRestoreViewportFocusAfterChatDismissal(
+                                            isActive = isActive,
+                                            anyOverlayOpen = anyOverlayOpen,
+                                            textInputFocused = host.worldInput.textInputFocused,
+                                            isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                                            composeHudFocused = composeHudFocused,
+                                        )
+                                    ) {
+                                        requestViewportFocus(clearComposeFocus = true)
+                                    }
+                                },
+                                compactLayout = isCompactChatBar,
+                                feedExpanded = chatMiniFeedExpanded,
+                                onFeedExpandedChange = { expanded ->
+                                    applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
+                                },
+                                modifier = Modifier
+                                    .then(
+                                        if (chatMiniFeedExpanded) {
+                                            Modifier.predictiveBackSheetPreview(
+                                                progress = worldBackPreviewState.progress,
+                                                reducedMotion = worldReducedMotion,
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .alpha(if (hudEditLayoutMode) 0.45f else 1f),
+                            )
+                        }
+                    }
                 }
             }
 

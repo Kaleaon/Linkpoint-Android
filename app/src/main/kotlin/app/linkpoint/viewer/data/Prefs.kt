@@ -314,6 +314,9 @@ class Prefs(
     var voicePttToggleMode: Boolean
         get() = sp.getBoolean("voice_ptt_toggle_mode", false)
         set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
+    var voiceLiveCaptionsEnabled: Boolean
+        get() = sp.getBoolean("voice_live_captions_enabled", false)
+        set(v) = sp.edit { putBoolean("voice_live_captions_enabled", v) }
     var voiceHandheldSpeakerDefault: Boolean
         get() = sp.getBoolean(KEY_VOICE_HANDHELD_SPEAKER_DEFAULT, false)
         set(v) = sp.edit { putBoolean(KEY_VOICE_HANDHELD_SPEAKER_DEFAULT, v) }
