@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.SculptFetcher
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
@@ -146,8 +147,72 @@ class RenderMemoryBudgetTest {
             assertTrue(budget.maxGeometryScratchPoolBytes >= 8L * mib)
             assertTrue(budget.maxRawMeshCacheBytes >= MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
             assertTrue(budget.maxDecodedMeshEntries >= MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES)
+            assertTrue(budget.maxDecodedMeshCacheBytes >= MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
             assertTrue(budget.maxMaterialCacheBytes >= MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
             assertTrue(budget.maxSculptCacheBytes >= SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
+        }
+    }
+
+    @Test
+    fun `constrained heaps enforce 55 percent cumulative JVM cache ceiling across 2GB 3GB 4GB profiles`() {
+        val cases = listOf(
+            Triple(2L * gib, 128L * mib, 64),
+            Triple(3L * gib, 192L * mib, 76),
+            Triple(4L * gib, 256L * mib, 102),
+        )
+        for ((ramBytes, heapBytes, expectedEffVramMb) in cases) {
+            val deviceProfile = DeviceMemoryProfile(
+                totalPhysicalRamBytes = ramBytes,
+                isLowRamDevice = ramBytes <= 2L * gib,
+                maxJavaHeapBytes = heapBytes,
+            )
+            val maxAllowedJvmBytes = (heapBytes * 55L) / 100L
+            for (requestedMb in listOf(256, 512)) {
+                val budget = RenderMemoryBudget.forVramBudgetMb(requestedMb, deviceProfile)
+                val expectedProfile = MemoryBudgetProfile.forDevice(
+                    maxHeapBytes = heapBytes,
+                    totalDeviceRamBytes = ramBytes,
+                    vramBudgetMb = requestedMb,
+                    isLowRamDevice = deviceProfile.isLowRamDevice,
+                )
+
+                assertEquals(expectedEffVramMb, budget.effectiveVramBudgetMb)
+                assertEquals(expectedProfile.gpuTextureBudgetBytes, budget.gpuTextureBudgetBytes)
+                assertEquals(expectedProfile.sharedTexturePoolBytes, budget.maxCpuTexturePoolBytes)
+                assertEquals(expectedProfile.sharedGeometryPoolBytes, budget.maxCpuGeometryPoolBytes)
+                assertEquals(expectedProfile.sharedRiggedGeometryPoolBytes, budget.maxRiggedGeometryPoolBytes)
+                assertEquals(expectedProfile.meshRawCacheBytes, budget.maxRawMeshCacheBytes)
+                assertEquals(expectedProfile.meshDecodedCacheBytes, budget.maxDecodedMeshCacheBytes)
+                assertEquals(expectedProfile.materialCacheBytes, budget.maxMaterialCacheBytes)
+                assertEquals(expectedProfile.sculptCacheBytes, budget.maxSculptCacheBytes)
+                assertEquals(expectedProfile.textureStagingPoolBytes, budget.maxTextureStagingPoolBytes)
+                assertEquals(expectedProfile.geometryScratchPoolBytes, budget.maxGeometryScratchPoolBytes)
+                assertEquals(expectedProfile.gpuPrimCacheBytes, budget.maxPrimBytes)
+                assertEquals(expectedProfile.gpuMeshCacheBytes, budget.maxMeshBytes)
+                assertEquals(expectedProfile.gpuRiggedMeshCacheEntries, budget.maxRiggedMeshEntries)
+                assertEquals(expectedProfile.gpuRiggedMeshCacheBytes, budget.maxRiggedMeshBytes)
+                assertEquals(expectedProfile.gpuSculptCacheBytes, budget.maxSculptBytes)
+
+                // Sum all 12 independent byte-capped JVM heap caches using the runtime-updated
+                // RenderMemoryBudget caps combined with the startup-fixed caches from MemoryBudgetProfile.
+                val cumulativeJvmBytes = expectedProfile.textureDecodedCacheBytes +
+                    expectedProfile.textureMipCacheBytes +
+                    expectedProfile.textureStagedRawBytes +
+                    budget.maxRawMeshCacheBytes +
+                    budget.maxDecodedMeshCacheBytes +
+                    budget.maxMaterialCacheBytes +
+                    budget.maxSculptCacheBytes +
+                    expectedProfile.soundRawCacheBytes +
+                    expectedProfile.soundPcmCacheBytes +
+                    expectedProfile.coilMemoryCacheBytes +
+                    budget.maxCpuTexturePoolBytes +
+                    budget.maxCpuGeometryPoolBytes
+                assertTrue(
+                    "Cumulative 12 JVM heap caches (${cumulativeJvmBytes / mib} MiB) must stay <= 55% " +
+                        "(${maxAllowedJvmBytes / mib} MiB) on ${ramBytes / gib}GB / ${heapBytes / mib}MiB heap (requested $requestedMb MiB)",
+                    cumulativeJvmBytes <= maxAllowedJvmBytes,
+                )
+            }
         }
     }
 

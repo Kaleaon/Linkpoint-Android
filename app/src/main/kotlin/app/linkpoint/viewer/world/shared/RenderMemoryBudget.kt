@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.SculptFetcher
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.Materials
 import kotlin.math.roundToInt
@@ -30,8 +31,9 @@ data class DeviceMemoryProfile(
  * VRAM budget (`64..1024` MiB).
  *
  * Anchored at `512 MiB` (High preset) so High, High-Ultra, and Ultra tiers on 6+ GB devices
- * preserve or exceed all prior default capacities while low budgets (64..192 MiB) and 2-4 GB
- * Android devices scale every cache down proportionally without fixed >112 MiB overhead.
+ * preserve or exceed all prior default capacities while constrained heaps (`< 512 MiB`) delegate
+ * CPU pool, fetcher, native staging, and GPU geometry limits to [MemoryBudgetProfile.forDevice]
+ * so cumulative JVM heap caches stay at or below 55% of `maxJavaHeapBytes`.
  */
 data class RenderMemoryBudget(
     val requestedVramBudgetMb: Int,
@@ -58,6 +60,7 @@ data class RenderMemoryBudget(
     val maxGeometryScratchSlabBytes: Int,
     val maxRawMeshCacheBytes: Long,
     val maxDecodedMeshEntries: Int,
+    val maxDecodedMeshCacheBytes: Long,
     val maxMaterialCacheBytes: Long,
     val maxSculptCacheBytes: Long,
 ) {
@@ -81,6 +84,9 @@ data class RenderMemoryBudget(
         private const val RAM_CLASS_4GB_MAX_MB: Long = 4608L
         private const val RAM_CLASS_6GB_MAX_MB: Long = 6656L
 
+        /** Safe Java-heap-derived VRAM ceiling (40% of [maxJavaHeapBytes], floored at [MIN_VRAM_BUDGET_MB]). */
+        internal fun heapVramCeilingMb(maxJavaHeapBytes: Long): Int = (maxJavaHeapBytes / BYTES_PER_MIB * 2L / 5L).toInt().coerceAtLeast(MIN_VRAM_BUDGET_MB)
+
         /**
          * Safe effective VRAM budget ceiling (in MiB) derived from physical device RAM and
          * Android's low-RAM flag, immune to `android:largeHeap="true"` heap inflation.
@@ -102,23 +108,31 @@ data class RenderMemoryBudget(
         }
 
         /**
-         * Resolve the effective VRAM budget in MiB (`64..1024`), clamped to the device's
-         * physical RAM ceiling when [memoryProfile] provides [DeviceMemoryProfile.totalPhysicalRamBytes] > 0,
-         * or falling back to 40% of [DeviceMemoryProfile.maxJavaHeapBytes] when physical RAM is unavailable.
+         * Resolve the effective VRAM budget in MiB (`64..1024`), clamping constrained heaps
+         * (`< 512 MiB`) to the lower of 40% of [DeviceMemoryProfile.maxJavaHeapBytes] and the
+         * physical RAM ceiling, while preserving physical-RAM-governed High/Ultra tiers on
+         * high-end heaps (`>= 512 MiB`) and falling back to 40% of Java heap when physical RAM
+         * is unavailable.
          */
         fun effectiveVramBudgetMb(
             requestedMb: Int,
             memoryProfile: DeviceMemoryProfile? = null,
         ): Int {
             val clamped = requestedMb.coerceIn(MIN_VRAM_BUDGET_MB, MAX_VRAM_BUDGET_MB)
+            val rawHeapBytes = memoryProfile?.maxJavaHeapBytes ?: Runtime.getRuntime().maxMemory()
+            val safeHeapBytes = if (rawHeapBytes > 0L) rawHeapBytes else MemoryBudgetProfile.HIGH_END_HEAP_THRESHOLD_BYTES
+            val heapCapMb = heapVramCeilingMb(safeHeapBytes)
             val ceilingMb = if (memoryProfile != null && memoryProfile.totalPhysicalRamBytes > 0L) {
-                physicalRamCeilingMb(
+                val ramCapMb = physicalRamCeilingMb(
                     totalPhysicalRamBytes = memoryProfile.totalPhysicalRamBytes,
                     isLowRamDevice = memoryProfile.isLowRamDevice,
                 )
+                if (safeHeapBytes < MemoryBudgetProfile.HIGH_END_HEAP_THRESHOLD_BYTES) {
+                    minOf(heapCapMb, ramCapMb)
+                } else {
+                    ramCapMb
+                }
             } else {
-                val maxHeapBytes = memoryProfile?.maxJavaHeapBytes ?: Runtime.getRuntime().maxMemory()
-                val heapCapMb = (maxHeapBytes / BYTES_PER_MIB * 2L / 5L).toInt().coerceAtLeast(MIN_VRAM_BUDGET_MB)
                 if (memoryProfile?.isLowRamDevice == true) minOf(heapCapMb, 128) else heapCapMb
             }
             return clamped.coerceAtMost(ceilingMb.coerceAtLeast(MIN_VRAM_BUDGET_MB))
@@ -131,8 +145,82 @@ data class RenderMemoryBudget(
             requestedMb: Int,
             memoryProfile: DeviceMemoryProfile? = null,
         ): RenderMemoryBudget {
-            val effectiveMb = effectiveVramBudgetMb(requestedMb, memoryProfile)
+            val clampedRequestedMb = requestedMb.coerceIn(MIN_VRAM_BUDGET_MB, MAX_VRAM_BUDGET_MB)
+            val rawHeapBytes = memoryProfile?.maxJavaHeapBytes ?: Runtime.getRuntime().maxMemory()
+            val safeHeapBytes = if (rawHeapBytes > 0L) rawHeapBytes else MemoryBudgetProfile.HIGH_END_HEAP_THRESHOLD_BYTES
+            val effectiveMb = effectiveVramBudgetMb(clampedRequestedMb, memoryProfile)
             val scale = effectiveMb.toDouble() / REFERENCE_HIGH_VRAM_BUDGET_MB.toDouble()
+
+            if (safeHeapBytes < MemoryBudgetProfile.HIGH_END_HEAP_THRESHOLD_BYTES) {
+                val budgetProfile = MemoryBudgetProfile.forDevice(
+                    maxHeapBytes = safeHeapBytes,
+                    totalDeviceRamBytes = memoryProfile?.totalPhysicalRamBytes ?: 0L,
+                    vramBudgetMb = clampedRequestedMb,
+                    isLowRamDevice = memoryProfile?.isLowRamDevice ?: false,
+                )
+                val maxTextureStagingSlabBytes = minOf(
+                    DEFAULT_TEXTURE_STAGING_SLAB_BYTES.toLong(),
+                    budgetProfile.textureStagingPoolBytes,
+                ).toInt()
+                val maxGeometryScratchSlabBytes = minOf(
+                    DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES.toLong(),
+                    budgetProfile.geometryScratchPoolBytes,
+                ).toInt()
+                return RenderMemoryBudget(
+                    requestedVramBudgetMb = clampedRequestedMb,
+                    effectiveVramBudgetMb = effectiveMb,
+                    gpuTextureBudgetBytes = budgetProfile.gpuTextureBudgetBytes,
+                    maxPrimEntries = budgetProfile.gpuPrimCacheEntries,
+                    maxPrimBytes = budgetProfile.gpuPrimCacheBytes,
+                    maxMeshEntries = budgetProfile.gpuMeshCacheEntries,
+                    maxMeshBytes = budgetProfile.gpuMeshCacheBytes,
+                    maxRiggedMeshEntries = budgetProfile.gpuRiggedMeshCacheEntries,
+                    maxRiggedMeshBytes = budgetProfile.gpuRiggedMeshCacheBytes,
+                    maxSculptEntries = budgetProfile.gpuSculptCacheEntries,
+                    maxSculptBytes = budgetProfile.gpuSculptCacheBytes,
+                    maxUnlitMaterials = scaleInt(
+                        reference = Materials.DEFAULT_MAX_UNLIT_INSTANCES,
+                        scale = scale,
+                        minValue = 64,
+                        maxValue = 1024,
+                    ),
+                    maxLitMaterials = scaleInt(
+                        reference = Materials.DEFAULT_MAX_LIT_INSTANCES,
+                        scale = scale,
+                        minValue = 64,
+                        maxValue = 1024,
+                    ),
+                    maxLitMaskedMaterials = scaleInt(
+                        reference = Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES,
+                        scale = scale,
+                        minValue = 32,
+                        maxValue = 512,
+                    ),
+                    maxLitBlendMaterials = scaleInt(
+                        reference = Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES,
+                        scale = scale,
+                        minValue = 32,
+                        maxValue = 512,
+                    ),
+                    maxCpuTexturePoolBytes = budgetProfile.sharedTexturePoolBytes,
+                    maxCpuGeometryPoolBytes = budgetProfile.sharedGeometryPoolBytes,
+                    maxRiggedGeometryPoolBytes = budgetProfile.sharedRiggedGeometryPoolBytes,
+                    maxTextureStagingPoolBytes = budgetProfile.textureStagingPoolBytes,
+                    maxTextureStagingSlabBytes = maxTextureStagingSlabBytes,
+                    maxGeometryScratchPoolBytes = budgetProfile.geometryScratchPoolBytes,
+                    maxGeometryScratchSlabBytes = maxGeometryScratchSlabBytes,
+                    maxRawMeshCacheBytes = budgetProfile.meshRawCacheBytes,
+                    maxDecodedMeshEntries = scaleInt(
+                        reference = MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES,
+                        scale = scale,
+                        minValue = 24,
+                        maxValue = 384,
+                    ),
+                    maxDecodedMeshCacheBytes = budgetProfile.meshDecodedCacheBytes,
+                    maxMaterialCacheBytes = budgetProfile.materialCacheBytes,
+                    maxSculptCacheBytes = budgetProfile.sculptCacheBytes,
+                )
+            }
 
             val maxTextureStagingPoolBytes = scaleBytes(
                 reference = DEFAULT_TEXTURE_STAGING_BYTES,
@@ -157,7 +245,7 @@ data class RenderMemoryBudget(
             ).toInt()
 
             return RenderMemoryBudget(
-                requestedVramBudgetMb = requestedMb.coerceIn(MIN_VRAM_BUDGET_MB, MAX_VRAM_BUDGET_MB),
+                requestedVramBudgetMb = clampedRequestedMb,
                 effectiveVramBudgetMb = effectiveMb,
                 gpuTextureBudgetBytes = effectiveMb.toLong() * BYTES_PER_MIB,
                 maxPrimEntries = scaleInt(
@@ -265,6 +353,12 @@ data class RenderMemoryBudget(
                     scale = scale,
                     minValue = 24,
                     maxValue = 384,
+                ),
+                maxDecodedMeshCacheBytes = scaleBytes(
+                    reference = MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES,
+                    scale = scale,
+                    minBytes = 4L * BYTES_PER_MIB,
+                    maxBytes = 64L * BYTES_PER_MIB,
                 ),
                 maxMaterialCacheBytes = scaleBytes(
                     reference = MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES,

@@ -879,7 +879,7 @@ class WorldInputController(
     /** Called by MainActivity's Window.Callback.dispatchKeyEvent. Returns true when consumed. */
     fun onKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
-        val isGamepadKey = isGamepadSource(event.source) || isGamepadButtonCode(keyCode)
+        val isGamepadKey = isGamepadKeyEvent(keyCode, event.source, event.device?.sources ?: 0)
         return handleKeyEvent(
             keyCode = keyCode,
             action = event.action,
@@ -902,7 +902,7 @@ class WorldInputController(
         onTriggered: () -> Unit,
     ): Boolean {
         val keyCode = event.keyCode
-        if (isGamepadSource(event.source) || isGamepadButtonCode(keyCode)) return false
+        if (isGamepadKeyEvent(keyCode, event.source, event.device?.sources ?: 0)) return false
         return dispatchGlobalActionDirect(
             keyCode = keyCode,
             down = event.action == KeyEvent.ACTION_DOWN,
@@ -1503,8 +1503,20 @@ class WorldInputController(
         }
     }
 
+    internal fun isGamepadKeyEvent(keyCode: Int, eventSource: Int, deviceSources: Int): Boolean = isGamepadButtonCode(keyCode) ||
+        isGamepadSource(eventSource) ||
+        ((isDpadKeyCode(keyCode) || isDpadSource(eventSource)) && isGamepadSource(deviceSources))
+
     private fun isGamepadSource(source: Int): Boolean = (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
         (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+
+    private fun isDpadSource(source: Int): Boolean = (source and InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD
+
+    private fun isDpadKeyCode(code: Int): Boolean = code == KeyEvent.KEYCODE_DPAD_UP ||
+        code == KeyEvent.KEYCODE_DPAD_DOWN ||
+        code == KeyEvent.KEYCODE_DPAD_LEFT ||
+        code == KeyEvent.KEYCODE_DPAD_RIGHT ||
+        code == KeyEvent.KEYCODE_DPAD_CENTER
 
     private fun isGamepadButtonCode(code: Int): Boolean = code in KeyEvent.KEYCODE_BUTTON_A..KeyEvent.KEYCODE_BUTTON_MODE
 

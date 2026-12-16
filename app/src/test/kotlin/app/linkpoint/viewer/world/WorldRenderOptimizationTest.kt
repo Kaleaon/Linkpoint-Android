@@ -1138,6 +1138,135 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `GLES packRigged matches fillRiggedVertices on pooled slabs with joint clamping, weight fallback, and empty faces`() {
+        val face = app.linkpoint.core.scene.MeshFace(
+            faceIndex = 2,
+            positions = floatArrayOf(
+                -1f, 0f, 0.5f,
+                3f, 2f, -0.5f,
+                1f, -2f, 1.5f,
+            ),
+            normals = floatArrayOf(
+                0f, 0f, 1f,
+                1f, 0f, 0f,
+                0f, 1f, 0f,
+            ),
+            uvs = floatArrayOf(
+                0f,
+                0f,
+                1f,
+                0.5f,
+                0.5f,
+                1f,
+            ),
+            indices = intArrayOf(0, 1, 2),
+            skinJoints = intArrayOf(
+                -4, 2, 99, 5, // negative and oversized joints clamped to 0..5
+                0, 1, 2, 3,
+                4, 5, 6, -1,
+            ),
+            skinWeights = floatArrayOf(
+                -0.5f, 1.5f, 0.5f, 0f, // negative clamped to 0, remaining (1.5, 0.5) normalized to (0.75, 0.25)
+                0f, 0f, 0f, 0f, // sum <= 1e-5f falls back to (1, 0, 0, 0)
+                1e-6f, -2f, 0f, 0f, // sum <= 1e-5f falls back to (1, 0, 0, 0)
+            ),
+        )
+        val maxBoneIndex = 5
+        val expectedBytes = face.vertexCount * app.linkpoint.viewer.world.gles.GlesGeometryBuilder.RIGGED_STRIDE
+
+        val packed = app.linkpoint.viewer.world.gles.GlesGeometryBuilder.packRigged(face, maxBoneIndex)
+        assertTrue("packRigged should pack valid rigged face", packed != null)
+        packed!!
+        assertEquals(expectedBytes, packed.vertexBuffer.remaining())
+        assertTrue(packed.isRigged)
+
+        val pool = NativeBufferPool()
+        val slab = pool.acquire(expectedBytes)
+        // Advance position/limit before calling fillRiggedVertices to verify data.clear() + data.flip().
+        slab.position(16)
+        slab.limit(32)
+        val (slabCenter, slabHalf) = app.linkpoint.viewer.world.gles.GlesGeometryBuilder.fillRiggedVertices(
+            face,
+            maxBoneIndex,
+            slab,
+        )
+        assertEquals(0, slab.position())
+        assertEquals(expectedBytes, slab.remaining())
+        assertEquals(packed.boundsCenter, slabCenter)
+        assertEquals(packed.boundsHalfExtents, slabHalf)
+
+        // Verify byte-for-byte parity between packRigged and fillRiggedVertices.
+        val packedBytes = ByteArray(expectedBytes)
+        packed.vertexBuffer.duplicate().get(packedBytes)
+        val slabBytes = ByteArray(expectedBytes)
+        slab.duplicate().get(slabBytes)
+        assertTrue("packRigged and fillRiggedVertices must emit identical bytes", packedBytes.contentEquals(slabBytes))
+
+        // Verify joint clamping and weight normalization/fallback in packed floats.
+        val floats = slab.duplicate().order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
+        // Vertex 0: joints at floats [8..11], weights at floats [12..15]
+        assertEquals(0f, floats.get(8), 1e-6f)
+        assertEquals(2f, floats.get(9), 1e-6f)
+        assertEquals(5f, floats.get(10), 1e-6f)
+        assertEquals(5f, floats.get(11), 1e-6f)
+        assertEquals(0f, floats.get(12), 1e-6f)
+        assertEquals(0.75f, floats.get(13), 1e-6f)
+        assertEquals(0.25f, floats.get(14), 1e-6f)
+        assertEquals(0f, floats.get(15), 1e-6f)
+
+        // Vertex 1 (offset 16 floats): zero weights fall back to (1, 0, 0, 0)
+        assertEquals(1f, floats.get(16 + 12), 1e-6f)
+        assertEquals(0f, floats.get(16 + 13), 1e-6f)
+        assertEquals(0f, floats.get(16 + 14), 1e-6f)
+        assertEquals(0f, floats.get(16 + 15), 1e-6f)
+
+        // Vertex 2 (offset 32 floats): sub-threshold weights fall back to (1, 0, 0, 0) and joints clamped
+        assertEquals(4f, floats.get(32 + 8), 1e-6f)
+        assertEquals(5f, floats.get(32 + 9), 1e-6f)
+        assertEquals(5f, floats.get(32 + 10), 1e-6f)
+        assertEquals(0f, floats.get(32 + 11), 1e-6f)
+        assertEquals(1f, floats.get(32 + 12), 1e-6f)
+        assertEquals(0f, floats.get(32 + 13), 1e-6f)
+        assertEquals(0f, floats.get(32 + 14), 1e-6f)
+        assertEquals(0f, floats.get(32 + 15), 1e-6f)
+
+        // Verify negative maxBoneIndex clamps all joints to 0 and slab reuse works cleanly.
+        pool.release(slab)
+        val reusedSlab = pool.acquire(expectedBytes)
+        assertTrue("NativeBufferPool must reuse released rigged staging slab", slab === reusedSlab)
+        app.linkpoint.viewer.world.gles.GlesGeometryBuilder.fillRiggedVertices(face, maxBoneIndex = -3, data = reusedSlab)
+        assertEquals(expectedBytes, reusedSlab.remaining())
+        val negMaxFloats = reusedSlab.duplicate().order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
+        for (v in 0 until face.vertexCount) {
+            for (j in 0 until 4) {
+                assertEquals(0f, negMaxFloats.get(v * 16 + 8 + j), 1e-6f)
+            }
+        }
+        pool.release(reusedSlab)
+
+        // Verify empty faces return null from packRigged.
+        val emptyVerticesFace = app.linkpoint.core.scene.MeshFace(
+            faceIndex = 0,
+            positions = FloatArray(0),
+            normals = FloatArray(0),
+            uvs = FloatArray(0),
+            indices = intArrayOf(0, 1, 2),
+        )
+        assertNull(app.linkpoint.viewer.world.gles.GlesGeometryBuilder.packRigged(emptyVerticesFace, maxBoneIndex))
+
+        val emptyIndicesFace = app.linkpoint.core.scene.MeshFace(
+            faceIndex = face.faceIndex,
+            positions = face.positions,
+            normals = face.normals,
+            uvs = face.uvs,
+            indices = IntArray(0),
+            skinJoints = face.skinJoints,
+            skinWeights = face.skinWeights,
+        )
+        assertNull(app.linkpoint.viewer.world.gles.GlesGeometryBuilder.packRigged(emptyIndicesFace, maxBoneIndex))
+    }
+
+    @Test
     fun `graphics presets and codec preserve anti-aliasing, SSAO, and SSR fields`() {
         assertEquals(AntiAliasingMode.NONE, GraphicsPreset.LOW.antiAliasingMode)
         assertEquals(SsaoQuality.OFF, GraphicsPreset.LOW.ssaoQuality)
