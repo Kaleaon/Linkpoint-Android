@@ -148,6 +148,7 @@ data class CameraMovementStep(
     val shouldDispatch: Boolean,
     val avatarYaw: Float,
     val effectiveTurn: Int,
+    val headingChangedFromCamera: Boolean = false,
 )
 
 /** Saved camera preset bookmark for Phototools. */
@@ -1055,6 +1056,19 @@ class CameraRig {
      */
     fun avatarHeadingForMovement(currentAvatarYaw: Float): Float = if (mode.couplesAvatarHeading) wrapAngle(yaw - lockedYawOffset) else wrapAngle(currentAvatarYaw)
 
+    /**
+     * Synchronize camera yaw to an externally forced avatar heading (such as RLVa `@setrot`).
+     * In coupled modes ([CameraMode.ORBIT], [CameraMode.MOUSELOOK]), preserves [lockedYawOffset]
+     * so shoulder/offset camera presets stay aligned and subsequent [resolveMovementStep] ticks
+     * do not snap the avatar back to its prior heading. In decoupled modes ([CameraMode.FOCUS],
+     * [CameraMode.FREE_PAN]), leaves camera [yaw] untouched.
+     */
+    fun applyForcedAvatarYaw(avatarYaw: Float) {
+        if (mode.couplesAvatarHeading) {
+            yaw = wrapAngle(avatarYaw + lockedYawOffset)
+        }
+    }
+
     fun resetToDefault(avatarYaw: Float? = null) {
         mouselookZoomOutAccum = 0f
         scriptedCameraSuspended = false
@@ -1384,10 +1398,11 @@ class CameraRig {
          *
          * Guarantees:
          * 1. In coupled movement modes ([CameraMode.ORBIT], [CameraMode.MOUSELOOK]), turning the
-         *    camera rotates the avatar's [avatarYaw] and emits a turn flag (`+1` / `-1`) while
-         *    the heading is changing so Second Life / OpenSim simulators immediately rotate the
-         *    avatar body even when standing still.
-         * 2. In camera-only modes ([CameraMode.FOCUS], [CameraMode.FREE_PAN]), camera panning or
+         *    camera updates [avatarYaw] and sets [CameraMovementStep.headingChangedFromCamera]
+         *    without synthesizing explicit turn flags ([CameraMovementStep.effectiveTurn]), so
+         *    passive camera drags sync heading without steering vehicles or cancelling pending sits.
+         * 2. Explicit turn input ([explicitTurn] != 0) is preserved verbatim in [CameraMovementStep.effectiveTurn].
+         * 3. In camera-only modes ([CameraMode.FOCUS], [CameraMode.FREE_PAN]), camera panning or
          *    orbiting NEVER alters [avatarYaw] and NEVER dispatches movement/turn updates unless
          *    explicit locomotion controls ([hasMovementInput]) are pressed.
          */
@@ -1414,15 +1429,10 @@ class CameraRig {
             val yawThreshold = if (hasMovementInput) 0.02f else 0.03f
             val coupledYawChanged = coupled && abs(yawDelta) > yawThreshold
             val decoupledYawChanged = !coupled && hasMovementInput && abs(yawDelta) > yawThreshold
+            val headingChangedFromCamera = coupledYawChanged && autoPilotIdle && explicitTurn == 0
 
-            val effectiveTurn = when {
-                explicitTurn != 0 -> explicitTurn
-                coupledYawChanged && autoPilotIdle -> if (yawDelta > 0f) 1 else -1
-                else -> 0
-            }
-
-            // When a camera-driven turn pulse finishes, dispatch one clean turn=0 frame so the
-            // simulator stops spinning the avatar and locks onto the final bodyYaw.
+            // When a passive camera-heading drag finishes, dispatch one final settle update so the
+            // simulator locks onto the final bodyYaw.
             val turnSettled = !coupledYawChanged && !hasMovementInput && cameraTurnPulseActive
             val coupledDragStarted = coupledYawChanged && autoPilotIdle && !hasMovementInput && !cameraTurnPulseActive
             val continuousYawDue = ((coupledYawChanged && autoPilotIdle) || decoupledYawChanged) && moveRefreshDue
@@ -1435,7 +1445,8 @@ class CameraRig {
             return CameraMovementStep(
                 shouldDispatch = shouldDispatch,
                 avatarYaw = targetAvatarYaw,
-                effectiveTurn = effectiveTurn,
+                effectiveTurn = explicitTurn,
+                headingChangedFromCamera = headingChangedFromCamera,
             )
         }
     }

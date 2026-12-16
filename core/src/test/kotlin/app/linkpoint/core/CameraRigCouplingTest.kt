@@ -43,7 +43,7 @@ class CameraRigCouplingTest {
         assertEquals(avatarPos.x, poseBehind.center.x, 1e-4f)
         assertEquals(avatarPos.y, poseBehind.center.y, 1e-4f)
 
-        // Dragging camera horizontally turns camera yaw and produces a coupled avatar turn step.
+        // Dragging camera horizontally turns camera yaw and dispatches a passive heading update without synthetic turn flags.
         rig.handleTouchDrag(deltaXPx = -60f, deltaYPx = 0f)
         assertTrue(rig.yaw > 0.2f)
 
@@ -62,9 +62,10 @@ class CameraRigCouplingTest {
         )
         assertTrue(turnStep.shouldDispatch)
         assertEquals(rig.yaw, turnStep.avatarYaw, 1e-4f)
-        assertEquals(1, turnStep.effectiveTurn)
+        assertEquals(0, turnStep.effectiveTurn)
+        assertTrue(turnStep.headingChangedFromCamera)
 
-        // Once the drag ends, one clean turn=0 settle tick is dispatched so the simulator locks onto the new yaw.
+        // Once the drag ends, one clean settle tick is dispatched so the simulator locks onto the new yaw.
         val settleStep = CameraRig.resolveMovementStep(
             mode = rig.mode,
             cameraYaw = rig.yaw,
@@ -80,6 +81,7 @@ class CameraRigCouplingTest {
         )
         assertTrue(settleStep.shouldDispatch)
         assertEquals(0, settleStep.effectiveTurn)
+        assertFalse(settleStep.headingChangedFromCamera)
         assertEquals(rig.yaw, settleStep.avatarYaw, 1e-4f)
 
         // After settling, idle ticks do not spam updates.
@@ -98,6 +100,58 @@ class CameraRigCouplingTest {
         )
         assertFalse(idleStep.shouldDispatch)
         assertEquals(0, idleStep.effectiveTurn)
+        assertFalse(idleStep.headingChangedFromCamera)
+    }
+
+    @Test
+    fun followAndMouselookCameraDragsUpdateAvatarYawWithoutSynthesizingTurnFlags() {
+        for (mode in listOf(CameraMode.ORBIT, CameraMode.MOUSELOOK)) {
+            val rig = CameraRig()
+            if (mode == CameraMode.MOUSELOOK) {
+                rig.toggleMouselook(avatarYaw = 0f)
+            } else {
+                rig.enterMovementFollow(avatarYaw = 0f)
+            }
+            assertEquals(mode, rig.mode)
+            assertTrue(rig.mode.couplesAvatarHeading)
+
+            rig.handleTouchDrag(deltaXPx = -80f, deltaYPx = 0f)
+            val leftDrag = CameraRig.resolveMovementStep(
+                mode = rig.mode,
+                cameraYaw = rig.yaw,
+                lockedYawOffset = rig.lockedYawOffset,
+                currentAvatarYaw = 0f,
+                lastDispatchedAvatarYaw = 0f,
+                hasMovementInput = false,
+                explicitTurn = 0,
+                stateChanged = false,
+                moveRefreshDue = false,
+                autoPilotIdle = true,
+                cameraTurnPulseActive = false,
+            )
+            assertTrue("Passive drag in $mode must dispatch avatarYaw", leftDrag.shouldDispatch)
+            assertEquals(rig.yaw, leftDrag.avatarYaw, 1e-4f)
+            assertEquals("Passive drag in $mode must not synthesize effectiveTurn", 0, leftDrag.effectiveTurn)
+            assertTrue("Passive drag in $mode must flag headingChangedFromCamera", leftDrag.headingChangedFromCamera)
+
+            // Explicit turn input in the same mode must still pass through effectiveTurn.
+            val explicitStep = CameraRig.resolveMovementStep(
+                mode = rig.mode,
+                cameraYaw = rig.yaw,
+                lockedYawOffset = rig.lockedYawOffset,
+                currentAvatarYaw = leftDrag.avatarYaw,
+                lastDispatchedAvatarYaw = leftDrag.avatarYaw,
+                hasMovementInput = true,
+                explicitTurn = -1,
+                stateChanged = true,
+                moveRefreshDue = false,
+                autoPilotIdle = true,
+                cameraTurnPulseActive = false,
+            )
+            assertTrue(explicitStep.shouldDispatch)
+            assertEquals(-1, explicitStep.effectiveTurn)
+            assertFalse(explicitStep.headingChangedFromCamera)
+        }
     }
 
     @Test
@@ -802,7 +856,7 @@ class CameraRigCouplingTest {
         rig.handleTouchDrag(deltaXPx = -60f, deltaYPx = 0f)
         val firstYaw = rig.yaw
 
-        // Initial camera drag edge starts the turn pulse immediately.
+        // Initial camera drag edge starts the passive heading update immediately without synthetic turn flags.
         val startStep = CameraRig.resolveMovementStep(
             mode = rig.mode,
             cameraYaw = firstYaw,
@@ -817,7 +871,8 @@ class CameraRigCouplingTest {
             cameraTurnPulseActive = false,
         )
         assertTrue(startStep.shouldDispatch)
-        assertEquals(1, startStep.effectiveTurn)
+        assertEquals(0, startStep.effectiveTurn)
+        assertTrue(startStep.headingChangedFromCamera)
 
         // Subsequent 16ms frames during a continuous camera drag must wait for moveRefreshDue (96ms cadence).
         rig.handleTouchDrag(deltaXPx = -60f, deltaYPx = 0f)
@@ -836,7 +891,7 @@ class CameraRigCouplingTest {
         )
         assertFalse("Continuous coupled camera drag must not flood at 60 Hz", midDragThrottled.shouldDispatch)
 
-        // Once the 96ms refresh is due, dispatch occurs with the latest yaw.
+        // Once the 96ms refresh is due, dispatch occurs with the latest yaw and without synthetic turn flags.
         val midDragDue = CameraRig.resolveMovementStep(
             mode = rig.mode,
             cameraYaw = rig.yaw,
@@ -852,7 +907,8 @@ class CameraRigCouplingTest {
         )
         assertTrue(midDragDue.shouldDispatch)
         assertEquals(rig.yaw, midDragDue.avatarYaw, 1e-4f)
-        assertEquals(1, midDragDue.effectiveTurn)
+        assertEquals(0, midDragDue.effectiveTurn)
+        assertTrue(midDragDue.headingChangedFromCamera)
 
         // Held explicit turn in coupled mode (hasMovementInput=true, stateChanged=false) also respects moveRefreshDue.
         rig.orbit(deltaYaw = 0.2f, deltaPitch = 0f)
