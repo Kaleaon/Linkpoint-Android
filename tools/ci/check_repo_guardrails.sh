@@ -951,6 +951,18 @@ else
       errors << "reusable-verify.yml (job #{job_id}): must declare needs: [preflight] (got #{raw_needs.inspect})"
     end
   end
+
+  verify_gate_job = reusable_jobs["verify-gate"]
+  if !verify_gate_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a verify-gate job"
+  else
+    verify_gate_if = verify_gate_job["if"]
+    if !verify_gate_job.key?("if") || !verify_gate_if.is_a?(String) || verify_gate_if.strip.empty?
+      errors << "reusable-verify.yml (job verify-gate): must declare a job-level \"if\" condition using !cancelled() (got #{verify_gate_if.inspect})"
+    elsif verify_gate_if.match?(/\balways\s*\(\s*\)/) || !verify_gate_if.match?(/!\s*cancelled\s*\(\s*\)/)
+      errors << "reusable-verify.yml (job verify-gate): job-level \"if\" condition must use !cancelled() and must not use always() (got #{verify_gate_if.inspect})"
+    end
+  end
 end
 
 ci_run_scripts = reusable_jobs.values.flat_map do |job|
