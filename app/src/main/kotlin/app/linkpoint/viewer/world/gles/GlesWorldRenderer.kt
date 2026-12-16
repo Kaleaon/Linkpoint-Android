@@ -596,6 +596,8 @@ class GlesWorldRenderer(
 
     private val currentVSyncDecision: VSyncDecision get() = framePacing.currentVSyncDecision
     private val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
+    private val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
+    private val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
 
     @Volatile private var attachedSurface: WorldSurfaceView? = null
@@ -678,9 +680,9 @@ class GlesWorldRenderer(
         dynamicResolutionEnabled = dynamicResolutionEnabled,
         drawDistanceMeters = drawDistanceMeters,
         maxDrawnObjects = maxDrawnObjects,
-        batterySaverEnabled = batterySaverEnabled,
+        batterySaverEnabled = effectiveBatterySaver,
         pictureInPictureMode = pictureInPictureMode,
-        thermalTier = framePacing.appliedThermalTier,
+        thermalTier = appliedThermalTier,
         governorMaxScale = currentBudget.dynamicResMaxScale,
         governorMinScale = currentBudget.dynamicResMinScale,
         deviceTier = deviceTier,
@@ -932,7 +934,7 @@ class GlesWorldRenderer(
                 val effectivePost =
                     glowOn &&
                         isGlesOptionalPostAllowed(
-                            batterySaverEnabled = batterySaverEnabled,
+                            batterySaverEnabled = effectiveBatterySaver,
                             deviceTier = deviceTier,
                             allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                             gpuOverloaded = framePacing.isGpuOverloaded,
@@ -1068,8 +1070,9 @@ class GlesWorldRenderer(
         if (nativeSurfaceWidth <= 0 || nativeSurfaceHeight <= 0) return
         val scale = resolveGlesSurfaceScale(
             deviceTier = deviceTier,
-            batterySaverEnabled = batterySaverEnabled,
+            batterySaverEnabled = effectiveBatterySaver,
             pictureInPictureMode = pictureInPictureMode,
+            thermalTier = appliedThermalTier,
         )
         val (targetW, targetH) = resolveGlesScaledSurfaceSize(nativeSurfaceWidth, nativeSurfaceHeight, scale)
         if (targetW != appliedFixedSurfaceWidth || targetH != appliedFixedSurfaceHeight) {
@@ -1204,7 +1207,7 @@ class GlesWorldRenderer(
         if (!glInitialized) return
         if (!glContext.hasWindowSurface) {
             framePacing.resetPresentedTimestamp()
-            if (backgroundWarmupEnabled && !batterySaverEnabled) {
+            if (backgroundWarmupEnabled && !effectiveBatterySaver) {
                 if (lastBackgroundWarmupNanos == 0L ||
                     frameTimeNanos - lastBackgroundWarmupNanos >= BACKGROUND_WARMUP_INTERVAL_NS
                 ) {
@@ -1331,8 +1334,7 @@ class GlesWorldRenderer(
                     engineLabel = glContext.engineLabel,
                     predictivePreloadedMips = tex.previewMipCount,
                     predictiveUpgradedMips = tex.upgradedOnGpuCount,
-                    batterySaverActive =
-                    batterySaverEnabled || displayPowerMonitor.telemetry.value.powerState.osPowerSaveMode,
+                    batterySaverActive = effectiveBatterySaver,
                     maxRenderScalePercent = appliedRenderScalePercent(),
                     vsyncStatus = decision.statusBadge,
                     targetFps = decision.targetFps.roundToInt(),
@@ -1490,7 +1492,7 @@ class GlesWorldRenderer(
             triangleLookup = attachmentTriangleLookup,
             meshDecodeVersion = meshes.decodeCompletionVersion,
             frustumCuller = frustumCuller,
-            batterySaverEnabled = batterySaverEnabled,
+            batterySaverEnabled = effectiveBatterySaver,
             governorTier = currentBudget.tier,
         )
 
@@ -1623,7 +1625,7 @@ class GlesWorldRenderer(
         deviceTier = deviceTier,
         drawDistanceMeters = drawDistanceMeters,
         governorBudget = currentBudget,
-        batterySaverEnabled = batterySaverEnabled,
+        batterySaverEnabled = effectiveBatterySaver,
         thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
         baseWeatherShelterCheckIntervalNs = WEATHER_SHELTER_CHECK_INTERVAL_NS,
     )
@@ -3012,7 +3014,7 @@ class GlesWorldRenderer(
             viewportHeight = viewportHeight,
             shadowDetail = shadowDetail,
             shadowResolutionScale = shadowResolutionScale,
-            batterySaverEnabled = batterySaverEnabled,
+            batterySaverEnabled = effectiveBatterySaver,
             renderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null,
             sunCascadeReduction = currentBudget.sunCascadeReduction,
             gpuOverloaded = framePacing.isGpuOverloaded,
@@ -3119,7 +3121,7 @@ class GlesWorldRenderer(
                 )
             val isScaled = isEs3 && !fboBroken && targetScale < 0.999f
             val allowOptionalPost = isGlesOptionalPostAllowed(
-                batterySaverEnabled = batterySaverEnabled,
+                batterySaverEnabled = effectiveBatterySaver,
                 deviceTier = deviceTier,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
@@ -3156,8 +3158,9 @@ class GlesWorldRenderer(
 
                     fixedSurfaceScaled -> resolveGlesSurfaceScale(
                         deviceTier = deviceTier,
-                        batterySaverEnabled = batterySaverEnabled,
+                        batterySaverEnabled = effectiveBatterySaver,
                         pictureInPictureMode = pictureInPictureMode,
+                        thermalTier = appliedThermalTier,
                     )
 
                     else -> 1.0f
@@ -3307,7 +3310,7 @@ class GlesWorldRenderer(
                 directToneMap = directToneMap,
                 allowAurora =
                 isGlesOptionalPostAllowed(
-                    batterySaverEnabled = batterySaverEnabled,
+                    batterySaverEnabled = effectiveBatterySaver,
                     deviceTier = deviceTier,
                     allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                     gpuOverloaded = framePacing.isGpuOverloaded,
@@ -3435,7 +3438,7 @@ class GlesWorldRenderer(
             effectsBudget.allowWeather &&
             weatherFrame.isPrecipitationVisible &&
             isGlesOptionalPostAllowed(
-                batterySaverEnabled = batterySaverEnabled,
+                batterySaverEnabled = effectiveBatterySaver,
                 deviceTier = deviceTier,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
@@ -3456,7 +3459,7 @@ class GlesWorldRenderer(
         if (effectiveFilter.showSky && !studioOverride && effectiveFilter.showGodRays &&
             effectiveFilter.isolatedLocalId == null &&
             isGlesOptionalPostAllowed(
-                batterySaverEnabled = batterySaverEnabled,
+                batterySaverEnabled = effectiveBatterySaver,
                 deviceTier = deviceTier,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
@@ -3989,7 +3992,7 @@ class GlesWorldRenderer(
         aspect,
         fovDegrees,
         effectiveDrawDistanceMeters(),
-        batterySaverEnabled,
+        effectiveBatterySaver,
         tex::isResidentFull,
     )
 
@@ -4006,7 +4009,7 @@ class GlesWorldRenderer(
                 aspect = aspect,
                 fovDegrees = fovDegrees,
                 drawDistanceMeters = effectiveDrawDistanceMeters(),
-                batterySaver = batterySaverEnabled,
+                batterySaver = effectiveBatterySaver,
                 isResidentFull = tex::isResidentFull,
                 warmReadyPrefetches = tex::warmReadyPrefetches,
                 warmPreviewMip = tex::warmPreviewMip,
@@ -4493,7 +4496,7 @@ class GlesWorldRenderer(
             applySurfaceFrameRate(attachedSurface?.holder?.surface, syncResult.decision)
             performanceHintController.updateTargetFps(syncResult.decision.targetFps)
             stats = stats.copy(
-                batterySaverActive = batterySaverEnabled || telemetry.powerState.osPowerSaveMode,
+                batterySaverActive = effectiveBatterySaver,
                 vsyncStatus = syncResult.decision.statusBadge,
                 targetFps = syncResult.decision.targetFps.roundToInt(),
             )

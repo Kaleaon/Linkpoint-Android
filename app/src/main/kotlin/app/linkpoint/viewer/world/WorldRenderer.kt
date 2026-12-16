@@ -1576,6 +1576,7 @@ class WorldRenderer(
 
     @Volatile private var vsyncDirty: Boolean = true
     private val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
+    private val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
     private var appliedPostFxCapped: Boolean = false
     private var sunShadowsDirty: Boolean = false
 
@@ -1612,7 +1613,7 @@ class WorldRenderer(
         deviceTier = deviceTier,
         drawDistanceMeters = drawDistanceMeters,
         governorBudget = currentBudget,
-        batterySaverEnabled = batterySaverEnabled,
+        batterySaverEnabled = effectiveBatterySaver,
         thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
         lightFarClipMeters = LIGHT_FAR_CLIP,
     )
@@ -1622,7 +1623,7 @@ class WorldRenderer(
         val thermalThrottling = powerState.thermalThrottling ||
             appliedThermalTier != ThermalHeadroomTier.NORMAL
         return currentBudget.toFilamentPowerLoadPolicy(
-            batterySaverEnabled = batterySaverEnabled,
+            batterySaverEnabled = effectiveBatterySaver,
             thermalThrottling = thermalThrottling,
             gpuOverloaded = framePacing.isGpuOverloaded,
         )
@@ -1735,7 +1736,7 @@ class WorldRenderer(
             ),
             drawDistanceMeters = drawDistanceMeters,
             maxDrawnObjects = maxDrawnObjects,
-            batterySaverEnabled = batterySaverEnabled,
+            batterySaverEnabled = effectiveBatterySaver,
             pictureInPictureMode = pictureInPictureMode,
             thermalTier = appliedThermalTier,
             governorMaxScale = currentBudget.dynamicResMaxScale,
@@ -1762,7 +1763,7 @@ class WorldRenderer(
             qualityPostDirty = true
         }
         stats = stats.copy(
-            batterySaverActive = batterySaverEnabled,
+            batterySaverActive = effectiveBatterySaver,
             maxRenderScalePercent = (profile.maxScale * 100f).roundToInt(),
         )
     }
@@ -2036,7 +2037,7 @@ class WorldRenderer(
         val sc = swapChainCoordinator.windowSwapChain
         if (sc == null) {
             framePacing.resetPresentedTimestamp()
-            if (backgroundWarmupEnabled && !batterySaverEnabled) {
+            if (backgroundWarmupEnabled && !effectiveBatterySaver) {
                 val hsc = swapChainCoordinator.ensureHeadlessSwapChain {
                     runCatching { engine.createSwapChain(1, 1, 0L) }.getOrNull()
                 } ?: return
@@ -2184,7 +2185,7 @@ class WorldRenderer(
                         regionWaterHeight = environmentRenderer.currentRegionWaterHeight,
                         cameraForwardZ = stereoForward.z,
                         shadowDetail = shadowDetail,
-                        batterySaver = batterySaverEnabled,
+                        batterySaver = effectiveBatterySaver,
                         gpuOverloaded = lowBudgetOrOverloaded,
                         deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
@@ -2312,7 +2313,7 @@ class WorldRenderer(
                         regionWaterHeight = environmentRenderer.currentRegionWaterHeight,
                         cameraForwardZ = camForward.z,
                         shadowDetail = shadowDetail,
-                        batterySaver = batterySaverEnabled,
+                        batterySaver = effectiveBatterySaver,
                         gpuOverloaded = lowBudgetOrOverloaded,
                         deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
@@ -2781,7 +2782,7 @@ class WorldRenderer(
             sceneVersionChanged = structuralChanged,
             forceSync = forceSync || materialChanged || (anyPendingStreams && now - lastSync > syncIntervalNs),
             gpuOverloaded = framePacing.isGpuOverloaded || currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
-            batterySaver = batterySaverEnabled,
+            batterySaver = effectiveBatterySaver,
         )
         var posesUpdatedThisFrame = false
         if (shouldSyncNow) {
@@ -3123,7 +3124,7 @@ class WorldRenderer(
             triangleLookup = attachmentTriangleLookup,
             meshDecodeVersion = meshes.decodeCompletionVersion,
             frustumCuller = frustumCuller,
-            batterySaverEnabled = batterySaverEnabled,
+            batterySaverEnabled = effectiveBatterySaver,
             governorTier = budget.tier,
         )
         val keep = HashSet<Long>()
@@ -3701,7 +3702,7 @@ class WorldRenderer(
         aspect = aspect.toFloat(),
         fovDegrees = fovDegrees,
         drawDistanceMeters = drawDistanceMeters,
-        batterySaver = batterySaverEnabled,
+        batterySaver = effectiveBatterySaver,
         isResidentFullForColorSpace = { id, cs -> gpuTextures.isResidentFull(id, cs) },
     )
 
@@ -3714,7 +3715,7 @@ class WorldRenderer(
             aspect = aspect.toFloat(),
             fovDegrees = fovDegrees,
             drawDistanceMeters = drawDistanceMeters,
-            batterySaver = batterySaverEnabled,
+            batterySaver = effectiveBatterySaver,
             warmReadyPrefetches = { maxItems -> gpuTextures.warmReadyPrefetches(maxItems) },
             isResidentFullForColorSpace = { id, cs -> gpuTextures.isResidentFull(id, cs) },
             isResidentForColorSpace = { id, cs -> gpuTextures.peekResident(id, cs) != null },
@@ -4032,7 +4033,7 @@ class WorldRenderer(
                 triangleLookup = attachmentTriangleLookup,
                 meshDecodeVersion = meshes.decodeCompletionVersion,
                 frustumCuller = frustumCuller,
-                batterySaverEnabled = batterySaverEnabled,
+                batterySaverEnabled = effectiveBatterySaver,
                 governorTier = currentBudget.tier,
             )
         }
@@ -4642,7 +4643,7 @@ class WorldRenderer(
         // spots by projected pixel area, gated on shadowDetail ≥ 2. The
         // camera forward axis is the lookAt direction (target − camPos).
         val camAt = (Vec3(targetX, targetY, targetZ + 1f) - cam).normalized()
-        val effectiveSpotShadowDetail = if (!currentBudget.allowSpotShadows || framePacing.isGpuOverloaded || batterySaverEnabled) {
+        val effectiveSpotShadowDetail = if (!currentBudget.allowSpotShadows || framePacing.isGpuOverloaded || effectiveBatterySaver) {
             0
         } else {
             shadowDetail
@@ -4711,7 +4712,7 @@ class WorldRenderer(
         projectorShadowEnabledThisFrame = ProjectorShadowPass.shouldRenderShadowMap(
             hasBoundProjector = activeProjector != null,
             effectiveSpotShadowDetail = effectiveSpotShadowDetail,
-            batterySaverEnabled = batterySaverEnabled,
+            batterySaverEnabled = effectiveBatterySaver,
             gpuOverloaded = framePacing.isGpuOverloaded,
         )
         materials.reproject(projector, projectorTexture)
@@ -4895,7 +4896,7 @@ class WorldRenderer(
      * Battery Saver / Low-tier override: fall back to unlit `prim_blend` when fragment overdraw
      * budget is constrained (Battery Saver enabled or adaptive governor in `CONSERVE` tier).
      */
-    private fun isLitBlendAllowed(): Boolean = !batterySaverEnabled && currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.CONSERVE
+    private fun isLitBlendAllowed(): Boolean = !effectiveBatterySaver && currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.CONSERVE
 
     private fun isBlendShaderPath(path: String): Boolean = path == "prim_blend" || path == "prim_lit_blend"
 
@@ -6853,7 +6854,7 @@ class WorldRenderer(
         val cascades = FilamentRenderPolicy.resolveSunCascadeCount(
             shadowDetail = shadowDetail,
             gpuOverloaded = framePacing.isGpuOverloaded,
-            batterySaver = batterySaverEnabled,
+            batterySaver = effectiveBatterySaver,
             cascadeReduction = budget.sunCascadeReduction,
             deviceTier = deviceTier,
         )
@@ -6875,12 +6876,12 @@ class WorldRenderer(
         val maxMapSize = FilamentRenderPolicy.resolveShadowMapMaxSize(
             shadowDetail = shadowDetail,
             gpuOverloaded = gpuOverloaded,
-            batterySaver = batterySaverEnabled,
+            batterySaver = effectiveBatterySaver,
             deviceTier = deviceTier,
         )
         val contactShadows = shadowDetail >= 2 &&
             !gpuOverloaded &&
-            !batterySaverEnabled &&
+            !effectiveBatterySaver &&
             deviceTier != DeviceTier.CONSTRAINED
         val applied = appliedSunShadowOptions
         val needsOptions = enabled && (
