@@ -36,6 +36,8 @@ class IndirectLightManager {
     private var indirectLight: IndirectLight? = null
     private var lastShFingerprint: Long? = null
     private var lastReflections: Texture? = null
+    private val lastSh = FloatArray(27)
+    private var hasSh = false
     private val lastAmbient = FloatArray(3)
     private var hasAmbient = false
     private var lastSkyProbeScale: Double = Amblit.PROBE_AMBIANCE_AUTO_ADJUST
@@ -47,6 +49,9 @@ class IndirectLightManager {
 
     /** Last local reflection probe ambiance multiplier applied (`1.0` outdoors). */
     val localProbeAmbiance: Float get() = lastLocalProbeAmbiance
+
+    /** Currently bound reflections cubemap texture (local probe or outdoor sky), or null. */
+    val boundReflections: Texture? get() = lastReflections
 
     /** Rebuilds since creation (surfaced as WorldStats.iblRebuilds). */
     var rebuilds: Int = 0
@@ -67,6 +72,10 @@ class IndirectLightManager {
         localProbeAmbiance: Float = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
     ): Boolean {
         val intensity = resolveEffectiveIblIntensity(ambient, probeScale, localProbeAmbiance)
+        if (sh.size >= lastSh.size) {
+            System.arraycopy(sh, 0, lastSh, 0, lastSh.size)
+            hasSh = true
+        }
         lastAmbient[0] = ambient[0]
         lastAmbient[1] = ambient[1]
         lastAmbient[2] = ambient[2]
@@ -100,6 +109,29 @@ class IndirectLightManager {
     }
 
     /**
+     * Swaps the live [IndirectLight]'s reflections cubemap (e.g. entering a ready local probe
+     * cubemap or reverting to the outdoor sky cubemap from [ReflectionsManager]) without waiting
+     * for the next 1 Hz environment sync. Returns true when [IndirectLight] was rebuilt.
+     */
+    fun updateReflections(
+        engine: Engine,
+        scene: Scene,
+        reflections: Texture?,
+    ): Boolean {
+        if (!hasSh || !hasAmbient) return false
+        if (indirectLight != null && reflections === lastReflections) return false
+        return update(
+            engine = engine,
+            scene = scene,
+            sh = lastSh,
+            ambient = lastAmbient,
+            reflections = reflections,
+            probeScale = lastSkyProbeScale,
+            localProbeAmbiance = lastLocalProbeAmbiance,
+        )
+    }
+
+    /**
      * Smoothly updates the live [IndirectLight] intensity for a changed camera-enclosing
      * reflection probe ambiance without rebuilding the IndirectLight or cubemap.
      * Returns true when Filament's intensity was updated.
@@ -121,6 +153,7 @@ class IndirectLightManager {
         indirectLight = null
         lastShFingerprint = null
         lastReflections = null
+        hasSh = false
         hasAmbient = false
         lastAppliedIntensity = -1f
     }

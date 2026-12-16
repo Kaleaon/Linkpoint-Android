@@ -147,15 +147,15 @@ internal data class BodyShapeEditorState(
         )
     }
 
-    fun onResetNeutral(): BodyShapeEditorState {
+    fun onResetNeutral(itemId: UUID? = null): BodyShapeEditorState {
         val neutralAll = VisualParams.defaultParams()
         val otherDirty = dirtySlots.filterNot { it.first == WearableType.SHAPE }.toSet()
-        val nextParams = if (otherDirty.isEmpty()) {
-            neutralAll
-        } else {
-            copySlotParamBytes(from = neutralAll, into = padVisualParams(params), slot = WearableType.SHAPE)
-        }
-        val shapeKey = activeKeyFor(WearableType.SHAPE)
+        val nextParams = copySlotParamBytes(
+            from = neutralAll,
+            into = padVisualParams(params),
+            slot = WearableType.SHAPE,
+        )
+        val shapeKey = activeKeyFor(WearableType.SHAPE, itemId)
         val shapeDiffersFromBaseline = baselineParams != null && !slotBytesEqual(nextParams, baselineParams, WearableType.SHAPE)
         val nextDirtySlots = if (shapeDiffersFromBaseline) otherDirty + shapeKey else otherDirty
         val nextDraftWearables = activeWearableFor(WearableType.SHAPE, shapeKey.second)?.let { baseWearable ->
@@ -350,10 +350,15 @@ internal data class BodyShapeEditorState(
         wasSlotDirty: Boolean,
         itemId: UUID? = null,
     ): BodyShapeEditorState {
-        val key = slot to itemId
+        val key = activeKeyFor(slot, itemId)
         val nextDirtySlots = if (wasSlotDirty) dirtySlots + key else dirtySlots - key
+        val nextParams = copySlotParamBytes(
+            from = padVisualParams(previousParams),
+            into = padVisualParams(params),
+            slot = slot,
+        )
         return copy(
-            params = previousParams.copyOf(),
+            params = nextParams,
             dirty = nextDirtySlots.isNotEmpty(),
             dirtySlots = nextDirtySlots,
             draftWearables = if (previousWearable != null) {
