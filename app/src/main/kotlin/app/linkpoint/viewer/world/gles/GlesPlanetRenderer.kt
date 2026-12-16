@@ -3,21 +3,29 @@ package app.linkpoint.viewer.world.gles
 import android.content.Context
 import android.opengl.GLES20
 import android.opengl.Matrix
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
 import android.view.SurfaceHolder
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.PlanetMesh
 import app.linkpoint.core.worlds.WorldSession
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.GeneratedPlanetMeshes
+import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.PlanetMeshLoader
+import app.linkpoint.viewer.world.PlanetRenderProfile
 import app.linkpoint.viewer.world.PlanetRenderSettings
 import app.linkpoint.viewer.world.PlanetRenderSurface
 import app.linkpoint.viewer.world.PlanetRendererConfig
+import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
+import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.VSyncDecision
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.writeAvatarTransform
@@ -28,6 +36,76 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+
+internal enum class GlesSurfaceScaleAction {
+    NO_OP,
+    SET_FIXED_SIZE,
+    RESTORE_NATIVE,
+}
+
+/**
+ * Pure-Kotlin state machine tracking native surface dimensions and active `SurfaceHolder.setFixedSize`
+ * scaling for [GlesPlanetRenderer] so scaled-buffer `surfaceChanged` echoes do not overwrite native size.
+ */
+internal class GlesSurfaceScaleState {
+    var nativeWidth: Int = 0
+        private set
+    var nativeHeight: Int = 0
+        private set
+    var appliedFixedWidth: Int = 0
+        private set
+    var appliedFixedHeight: Int = 0
+        private set
+    var fixedSizeApplied: Boolean = false
+        private set
+
+    fun onSurfaceChanged(width: Int, height: Int) {
+        val clampedW = width.coerceAtLeast(1)
+        val clampedH = height.coerceAtLeast(1)
+        if (!fixedSizeApplied || clampedW != appliedFixedWidth || clampedH != appliedFixedHeight) {
+            nativeWidth = clampedW
+            nativeHeight = clampedH
+        }
+    }
+
+    fun resolveAction(
+        deviceTier: DeviceTier,
+        batterySaverEnabled: Boolean,
+        pictureInPictureMode: Boolean,
+        thermalTier: ThermalHeadroomTier,
+    ): GlesSurfaceScaleAction {
+        if (nativeWidth <= 0 || nativeHeight <= 0) return GlesSurfaceScaleAction.NO_OP
+        val scale = resolveGlesSurfaceScale(
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
+            pictureInPictureMode = pictureInPictureMode,
+            thermalTier = thermalTier,
+        )
+        if (scale >= 0.999f) {
+            if (!fixedSizeApplied) return GlesSurfaceScaleAction.NO_OP
+            fixedSizeApplied = false
+            appliedFixedWidth = 0
+            appliedFixedHeight = 0
+            return GlesSurfaceScaleAction.RESTORE_NATIVE
+        }
+        val (targetW, targetH) = resolveGlesScaledSurfaceSize(nativeWidth, nativeHeight, scale)
+        if (fixedSizeApplied && targetW == appliedFixedWidth && targetH == appliedFixedHeight) {
+            return GlesSurfaceScaleAction.NO_OP
+        }
+        fixedSizeApplied = true
+        appliedFixedWidth = targetW
+        appliedFixedHeight = targetH
+        return GlesSurfaceScaleAction.SET_FIXED_SIZE
+    }
+
+    fun reset() {
+        nativeWidth = 0
+        nativeHeight = 0
+        appliedFixedWidth = 0
+        appliedFixedHeight = 0
+        fixedSizeApplied = false
+    }
+}
 
 /**
  * Lightweight OpenGL ES 2.0/3.0 fallback planet renderer backed by [GlesContextManager].
@@ -40,6 +118,7 @@ class GlesPlanetRenderer(
     context: Context,
     private val session: WorldSession,
     settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
+    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
     /** Current control intent, read each frame; pads write, renderer consumes. */
     val input: () -> MoveInput,
 ) : PlanetRenderSurface,
@@ -51,10 +130,13 @@ class GlesPlanetRenderer(
         val indexCount: Int,
     )
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val pendingTrim = PendingTrimSignal()
     private val glContext = GlesContextManager()
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val vsyncController = AdaptiveVSyncController()
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
+    private val surfaceScaleState = GlesSurfaceScaleState()
 
     private var attachedHolder: SurfaceHolder? = null
     private var width = 1
@@ -69,13 +151,39 @@ class GlesPlanetRenderer(
     private var vsyncDirty = true
 
     @Volatile
+    private var surfaceScaleDirty = true
+
+    @Volatile
+    private var started = false
+
+    @Volatile
     private var destroyed = false
 
+    @Volatile
+    var pictureInPictureMode: Boolean = false
+        private set
+
+    private val trimDispatcher = RenderThreadTrimDispatcher(
+        pendingTrim = pendingTrim,
+        mainHandler = mainHandler,
+        isStarted = { started },
+        isDestroyed = { destroyed },
+        onDrainStopped = { drainPendingTrimWhenStopped() },
+    )
+
     private var appliedDisplayTelemetry: DisplayPowerTelemetry? = null
+    private var activeProfile: PlanetRenderProfile = PlanetRendererConfig.resolveRenderProfile(
+        deviceTier = deviceTier,
+        batterySaverEnabled = settings.batterySaverEnabled,
+    )
     private var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
         mode = settings.vsyncMode,
         displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
         power = DevicePowerState(appBatterySaver = settings.batterySaverEnabled),
+        userFrameRateCap = PlanetRendererConfig.resolveEffectiveFrameRateCap(
+            userFrameRateCap = settings.frameRateCap,
+            capTo30Fps = activeProfile.capTo30Fps,
+        ),
     )
 
     private var program = 0
@@ -110,6 +218,7 @@ class GlesPlanetRenderer(
         val meshResolution = PlanetRendererConfig.resolveMeshResolution(
             settings = settings,
             powerConstrained = initialTelemetry.powerState.isPowerConstrained,
+            deviceTier = deviceTier,
         )
         meshLoadJob = PlanetMeshLoader.launchLoad(
             scope = meshScope,
@@ -131,27 +240,79 @@ class GlesPlanetRenderer(
     override fun updateSettings(settings: PlanetRenderSettings) {
         if (destroyed || settings == currentSettings) return
         val vsyncChanged = settings.vsyncMode != currentSettings.vsyncMode ||
-            settings.batterySaverEnabled != currentSettings.batterySaverEnabled
+            settings.batterySaverEnabled != currentSettings.batterySaverEnabled ||
+            settings.frameRateCap != currentSettings.frameRateCap
+        val scaleChanged = settings.batterySaverEnabled != currentSettings.batterySaverEnabled
         currentSettings = settings
         displayPowerMonitor.updateAppBatterySaver(settings.batterySaverEnabled)
         if (vsyncChanged) {
             vsyncController.resetLoadState()
             vsyncDirty = true
         }
+        if (scaleChanged) {
+            surfaceScaleDirty = true
+        }
+    }
+
+    override fun updatePictureInPictureMode(inPip: Boolean) {
+        if (destroyed || pictureInPictureMode == inPip) return
+        pictureInPictureMode = inPip
+        displayPowerMonitor.updatePictureInPictureMode(inPip)
+        vsyncDirty = true
+        surfaceScaleDirty = true
+        applySurfaceScaleIfNeeded(attachedHolder)
+    }
+
+    override fun trimMemory(tier: MemoryTrimTier) {
+        trimDispatcher.requestTrim(tier)
+    }
+
+    private fun drainPendingTrimWhenStopped() {
+        if (destroyed || !pendingTrim.isPending) return
+        if (!glContext.isInitialized) {
+            val _ = pendingTrim.consumeTier()
+            return
+        }
+        when (glContext.makeCurrentOffscreenStatus()) {
+            GlesEglStatus.OK -> {
+                drainPendingTrim(fromStoppedHandler = true)
+                GLES20.glFlush()
+            }
+
+            GlesEglStatus.CONTEXT_LOST -> {
+                val _ = pendingTrim.consumeTier()
+                resetGlHandles()
+            }
+
+            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
+        }
+    }
+
+    private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
+        if (destroyed) return
+        val tier = pendingTrim.consumeTier() ?: return
+        if (tier.isAggressive && (fromStoppedHandler || !started)) {
+            deleteMeshBuffers(avatarBuffers)
+            avatarBuffers = null
+        }
+        GLES20.glFlush()
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (destroyed || !holder.surface.isValid) return
-        attachedHolder = holder
         val status = glContext.attachWindowSurfaceStatus(holder.surface)
         if (status != GlesEglStatus.OK) {
             Log.w(TAG, "GLES planet surface attach failed ($status): ${glContext.lastError}")
             return
         }
+        attachedHolder = holder
+        started = true
+        displayPowerMonitor.start()
         ensureGlResourcesLocked()
         uploadPendingMeshesLocked()
         surfaceFrameRateApplier.reset()
         vsyncDirty = true
+        surfaceScaleDirty = true
         syncVSyncAndDisplayInfo()
         Choreographer.getInstance().removeFrameCallback(this)
         Choreographer.getInstance().postFrameCallback(this)
@@ -159,6 +320,8 @@ class GlesPlanetRenderer(
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         if (destroyed) return
+        surfaceScaleState.onSurfaceChanged(width, height)
+        applySurfaceScaleIfNeeded(holder)
         this.width = width.coerceAtLeast(1)
         this.height = height.coerceAtLeast(1)
         Matrix.perspectiveM(
@@ -176,9 +339,14 @@ class GlesPlanetRenderer(
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (destroyed) return
+        started = false
+        displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
+        surfaceScaleState.reset()
         surfaceFrameRateApplier.reset()
+        attachedHolder = null
         glContext.detachWindowSurface()
+        trimDispatcher.onStopped()
     }
 
     override fun doFrame(frameTimeNs: Long) {
@@ -203,6 +371,9 @@ class GlesPlanetRenderer(
             }
 
             GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> return
+        }
+        if (pendingTrim.isPending) {
+            drainPendingTrim(fromStoppedHandler = false)
         }
 
         lastRenderedFrameNanos = frameTimeNs
@@ -309,9 +480,12 @@ class GlesPlanetRenderer(
     override fun destroy() {
         if (destroyed) return
         destroyed = true
+        started = false
+        trimDispatcher.cancel()
         meshLoadJob.cancel()
         meshScope.cancel()
         displayPowerMonitor.stop()
+        surfaceScaleState.reset()
         surfaceFrameRateApplier.reset()
         Choreographer.getInstance().removeFrameCallback(this)
         attachedHolder?.removeCallback(this)
@@ -329,17 +503,62 @@ class GlesPlanetRenderer(
         glContext.destroy()
     }
 
+    private fun applySurfaceScaleIfNeeded(
+        holder: SurfaceHolder?,
+        telemetry: DisplayPowerTelemetry = displayPowerMonitor.telemetry.value,
+    ) {
+        if (holder == null) return
+        val powerState = telemetry.powerState
+        val effectiveBatterySaver = currentSettings.batterySaverEnabled || powerState.osPowerSaveMode
+        when (
+            surfaceScaleState.resolveAction(
+                deviceTier = deviceTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                pictureInPictureMode = pictureInPictureMode,
+                thermalTier = powerState.thermalTier,
+            )
+        ) {
+            GlesSurfaceScaleAction.NO_OP -> Unit
+
+            GlesSurfaceScaleAction.SET_FIXED_SIZE -> holder.setFixedSize(
+                surfaceScaleState.appliedFixedWidth,
+                surfaceScaleState.appliedFixedHeight,
+            )
+
+            GlesSurfaceScaleAction.RESTORE_NATIVE -> holder.setSizeFromLayout()
+        }
+    }
+
     private fun syncVSyncAndDisplayInfo() {
         val telemetry = displayPowerMonitor.telemetry.value
         val telemetryChanged = telemetry != appliedDisplayTelemetry
-        if (!telemetryChanged && !vsyncDirty) return
+        if (!telemetryChanged && !vsyncDirty && !surfaceScaleDirty) return
         if (telemetryChanged) {
             appliedDisplayTelemetry = telemetry
         }
+        val powerState = telemetry.powerState
+        val effectiveBatterySaver = currentSettings.batterySaverEnabled || powerState.osPowerSaveMode
+        val profile = PlanetRendererConfig.resolveRenderProfile(
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalTier = powerState.thermalTier,
+            pictureInPictureMode = pictureInPictureMode,
+        )
+        activeProfile = profile
+        if (telemetryChanged || surfaceScaleDirty) {
+            surfaceScaleDirty = false
+            applySurfaceScaleIfNeeded(attachedHolder, telemetry)
+        }
+        if (!telemetryChanged && !vsyncDirty) return
+        val effectiveFrameRateCap = PlanetRendererConfig.resolveEffectiveFrameRateCap(
+            userFrameRateCap = currentSettings.frameRateCap,
+            capTo30Fps = profile.capTo30Fps,
+        )
         val decision = vsyncController.resolve(
             mode = currentSettings.vsyncMode,
             displayRefreshHz = telemetry.refreshRateHz,
-            power = telemetry.powerState,
+            power = powerState,
+            userFrameRateCap = effectiveFrameRateCap,
         )
         val decisionChanged = decision != currentVSyncDecision || vsyncDirty
         vsyncDirty = false

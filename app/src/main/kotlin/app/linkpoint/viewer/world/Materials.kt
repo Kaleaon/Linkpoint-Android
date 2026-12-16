@@ -263,147 +263,6 @@ internal class ProjectorUniformState<T : Any> {
     }
 }
 
-/**
- * Pure-Kotlin state cache for the active spot-light projector and its bound shadow map.
- *
- * When [updateReproject] is invoked with `preserveExistingShadow = true` (the 2-argument
- * `Materials.reproject(projector, texture)` call from `WorldRenderer.syncLights`), any currently
- * bound shadow texture and light-space matrix are preserved as long as the projector remains
- * active, so stationary frames return early with zero `MaterialInstance.setParameter` calls.
- * Shadow bindings are cleared when the projector or its texture becomes null, or when a caller
- * explicitly supplies shadow arguments.
- */
-internal class ProjectorReprojectStateCache<T : Any> {
-    var hasApplied: Boolean = false
-        private set
-    var projector: SpotProjector? = null
-        private set
-    var texture: T? = null
-        private set
-    var shadowTexture: T? = null
-        private set
-    var hasShadowMatrix: Boolean = false
-        private set
-    val lightSpaceMatrix: FloatArray = FloatArray(16)
-
-    val activeLightSpaceMatrix: FloatArray?
-        get() = if (hasShadowMatrix) lightSpaceMatrix else null
-
-    val hasBoundShadow: Boolean
-        get() = shadowTexture != null && hasShadowMatrix
-
-    fun updateReproject(
-        projector: SpotProjector?,
-        validTexture: T?,
-        validShadowTexture: T?,
-        lightSpaceMatrix: FloatArray?,
-        preserveExistingShadow: Boolean,
-        isTextureValid: (T) -> Boolean = { true },
-    ): Boolean {
-        val active = projector != null && validTexture != null
-        val effectiveProjector = if (active) projector else null
-        val effectiveTexture = if (active) validTexture else null
-        val effectiveShadow: T?
-        val effectiveMatrix: FloatArray?
-        if (!active) {
-            effectiveShadow = null
-            effectiveMatrix = null
-        } else if (preserveExistingShadow) {
-            val preservedShadow = shadowTexture?.takeIf(isTextureValid)
-            if (preservedShadow != null && hasShadowMatrix) {
-                effectiveShadow = preservedShadow
-                effectiveMatrix = this.lightSpaceMatrix
-            } else {
-                effectiveShadow = null
-                effectiveMatrix = null
-            }
-        } else if (validShadowTexture != null && lightSpaceMatrix != null && lightSpaceMatrix.size >= 16) {
-            effectiveShadow = validShadowTexture
-            effectiveMatrix = lightSpaceMatrix
-        } else {
-            effectiveShadow = null
-            effectiveMatrix = null
-        }
-
-        val shadowChanged = effectiveShadow !== shadowTexture ||
-            (effectiveMatrix != null) != hasShadowMatrix ||
-            (effectiveMatrix != null && effectiveMatrix !== this.lightSpaceMatrix && !matricesClose(this.lightSpaceMatrix, effectiveMatrix))
-
-        if (hasApplied &&
-            this.projector == effectiveProjector &&
-            this.texture === effectiveTexture &&
-            !shadowChanged
-        ) {
-            return false
-        }
-
-        hasApplied = true
-        this.projector = effectiveProjector
-        this.texture = effectiveTexture
-        this.shadowTexture = effectiveShadow
-        if (effectiveMatrix != null) {
-            if (effectiveMatrix !== this.lightSpaceMatrix) {
-                System.arraycopy(effectiveMatrix, 0, this.lightSpaceMatrix, 0, 16)
-            }
-            hasShadowMatrix = true
-        } else {
-            hasShadowMatrix = false
-        }
-        return true
-    }
-
-    fun updateShadowMap(
-        validShadowTexture: T?,
-        lightSpaceMatrix: FloatArray?,
-    ): Boolean {
-        val effectiveShadow = if (
-            projector != null &&
-            texture != null &&
-            lightSpaceMatrix != null &&
-            lightSpaceMatrix.size >= 16
-        ) {
-            validShadowTexture
-        } else {
-            null
-        }
-        val effectiveMatrix = if (effectiveShadow != null) lightSpaceMatrix else null
-        val unchanged = effectiveShadow === shadowTexture &&
-            (effectiveMatrix != null) == hasShadowMatrix &&
-            (effectiveMatrix == null || matricesClose(this.lightSpaceMatrix, effectiveMatrix))
-        if (unchanged) return false
-        shadowTexture = effectiveShadow
-        if (effectiveMatrix != null) {
-            System.arraycopy(effectiveMatrix, 0, this.lightSpaceMatrix, 0, 16)
-            hasShadowMatrix = true
-        } else {
-            hasShadowMatrix = false
-        }
-        return true
-    }
-
-    fun onProjectorTextureReplaced(replacement: T?) {
-        texture = replacement
-        if (replacement == null) {
-            projector = null
-            shadowTexture = null
-            hasShadowMatrix = false
-        }
-    }
-
-    fun clear() {
-        texture = null
-        shadowTexture = null
-        hasShadowMatrix = false
-    }
-
-    private fun matricesClose(a: FloatArray, b: FloatArray): Boolean {
-        for (i in 0 until 16) {
-            if (kotlin.math.abs(a[i] - b[i]) > 1e-5f) return false
-        }
-        return true
-    }
-}
-
 /** How the world is lit. Replaced by the region's environment when one is known. */
 class Lighting(
     /** Direction towards the light, world space (Z up). */
@@ -678,6 +537,42 @@ internal object MaterialRetirementLogic {
             }
         }
         return reclaimed
+    }
+}
+
+/**
+ * Pure-Kotlin anisotropic filtering update helper for [Materials.setAnisotropy].
+ * Clamps the requested anisotropy level to `[MIN_ANISOTROPY, MAX_ANISOTROPY]`, skips work when
+ * unchanged, and rebinds every alive `(texture, slot)` pair in `textureBindings`.
+ */
+internal object SamplerAnisotropyLogic {
+    const val MIN_ANISOTROPY = 0f
+    const val MAX_ANISOTROPY = 8f
+
+    fun clamp(level: Float): Float = if (level.isNaN()) MIN_ANISOTROPY else level.coerceIn(MIN_ANISOTROPY, MAX_ANISOTROPY)
+
+    inline fun <TEX, MI, SLOT> applyAnisotropy(
+        currentLevel: Float,
+        requestedLevel: Float,
+        textureBindings: Map<TEX, List<SLOT>>,
+        isTextureAlive: (TEX) -> Boolean,
+        instanceOf: (SLOT) -> MI,
+        isInstanceAlive: (MI) -> Boolean,
+        onAnisotropyChanged: (Float) -> Unit,
+        rebindSlot: (TEX, SLOT) -> Unit,
+    ): Float? {
+        val clamped = clamp(requestedLevel)
+        if (clamped == currentLevel) return null
+        onAnisotropyChanged(clamped)
+        for ((texture, slots) in textureBindings) {
+            if (!isTextureAlive(texture)) continue
+            for (i in 0 until slots.size) {
+                val slot = slots[i]
+                if (!isInstanceAlive(instanceOf(slot))) continue
+                rebindSlot(texture, slot)
+            }
+        }
+        return clamped
     }
 }
 
@@ -1138,6 +1033,45 @@ class Materials(
             }
         }
     val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT)
+
+    /** Current hardware anisotropic filtering level applied to [sampler] (`0f..8f`). */
+    var currentAnisotropy: Float = 0f
+        private set
+
+    /**
+     * Update hardware anisotropic filtering on the shared repeating [sampler] (clamped to `0f..8f`)
+     * and rebind active texture parameters across cached and retired [MaterialInstance]s when the
+     * effective level changes.
+     *
+     * Returns `true` when the anisotropy level changed and active samplers were rebound.
+     */
+    fun setAnisotropy(level: Float): Boolean {
+        if (destroyed) return false
+        val applied = SamplerAnisotropyLogic.applyAnisotropy(
+            currentLevel = currentAnisotropy,
+            requestedLevel = level,
+            textureBindings = textureBindings,
+            isTextureAlive = { safeTextureNativeObject(it) != 0L },
+            instanceOf = { it.instance },
+            isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
+            onAnisotropyChanged = { clamped ->
+                currentAnisotropy = clamped
+                sampler.anisotropy = clamped
+            },
+            rebindSlot = { texture, slot ->
+                slot.instance.setParameter(slot.textureParam, texture, sampler)
+            },
+        ) ?: return false
+        val projTex = projectorState.currentProjectorTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        if (projTex != null) {
+            forEachLitAndMaskedInstance { mi ->
+                if (safeMaterialNativeObject(mi) != 0L) {
+                    mi.setParameter("uProjMap", projTex, sampler)
+                }
+            }
+        }
+        return applied == currentAnisotropy
+    }
 
     /**
      * Screen-space clamp sampler for single-level offscreen targets such as
@@ -1766,7 +1700,17 @@ class Materials(
         mi.setParameter("uKhrNormalRotation", kn.rotation)
         mi.setParameter("uNormalMap", normalTexture ?: white, sampler)
         trackTextureBinding(normalTexture, mi, cacheKind, cacheKey, "uNormalMap", "uUseNormalMap")
+        val legacySpec = resolved.legacySpecular
         mi.setParameter("uUseMetallicRoughnessMap", if (mrTexture != null) 1f else 0f)
+        mi.setParameter("uLegacySpecularMode", if (legacySpec != null) 1f else 0f)
+        mi.setParameter(
+            "uSpecColor",
+            legacySpec?.specColorR ?: 1f,
+            legacySpec?.specColorG ?: 1f,
+            legacySpec?.specColorB ?: 1f,
+        )
+        mi.setParameter("uSpecExp", legacySpec?.normalizedSpecExp ?: 0f)
+        mi.setParameter("uEnvIntensity", legacySpec?.normalizedEnvIntensity ?: 0f)
         mi.setParameter("uKhrMrXform", km.offsetU, km.offsetV, km.scaleU, km.scaleV)
         mi.setParameter("uKhrMrRotation", km.rotation)
         mi.setParameter("uMetallicRoughnessMap", mrTexture ?: white, sampler)

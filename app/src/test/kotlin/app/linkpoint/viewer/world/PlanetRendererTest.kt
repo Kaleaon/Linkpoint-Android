@@ -1,11 +1,15 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.PlanetMesh
 import app.linkpoint.core.worlds.PlanetParams
 import app.linkpoint.core.worlds.Quatd
 import app.linkpoint.core.worlds.Vec3d
+import app.linkpoint.viewer.world.gles.GlesSurfaceScaleAction
+import app.linkpoint.viewer.world.gles.GlesSurfaceScaleState
+import app.linkpoint.viewer.world.gles.resolveGlesSurfaceScale
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -98,8 +102,8 @@ class PlanetRendererTest {
         assertFalse("CONSTRAINED disables FXAA", constrainedNormal.antiAliasingEnabled)
         assertFalse("CONSTRAINED disables temporal dithering", constrainedNormal.temporalDitheringEnabled)
         assertTrue("CONSTRAINED caps to 30 FPS", constrainedNormal.capTo30Fps)
-        assertEquals(0.60f, constrainedNormal.resolutionProfile.minScale, 1e-4f)
-        assertEquals(1.0f, constrainedNormal.resolutionProfile.maxScale, 1e-4f)
+        assertEquals(RenderTierPolicy.CONSTRAINED_DYNAMIC_RES_MIN_SCALE, constrainedNormal.resolutionProfile.minScale, 1e-4f)
+        assertEquals(RenderTierPolicy.CONSTRAINED_DYNAMIC_RES_MAX_SCALE, constrainedNormal.resolutionProfile.maxScale, 1e-4f)
 
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
             val normal = PlanetRendererConfig.resolveRenderProfile(
@@ -557,5 +561,249 @@ class PlanetRendererTest {
             buf,
             1e-6f,
         )
+    }
+
+    @Test
+    fun `PlanetRenderSettings carries frameRateCap default and propagates through fromPreset`() {
+        assertEquals(FrameRateCap.DEFAULT, PlanetRenderSettings.DEFAULT.frameRateCap)
+        assertEquals(FrameRateCap.AUTO, PlanetRenderSettings.fromPreset(GraphicsPreset.HIGH).frameRateCap)
+
+        for (cap in FrameRateCap.entries) {
+            val fromCtor = PlanetRenderSettings(frameRateCap = cap)
+            val fromPreset = PlanetRenderSettings.fromPreset(
+                preset = GraphicsPreset.ULTRA,
+                frameRateCap = cap,
+            )
+            assertEquals(cap, fromCtor.frameRateCap)
+            assertEquals(cap, fromPreset.frameRateCap)
+        }
+    }
+
+    @Test
+    fun `PlanetRendererConfig resolveRenderProfile applies RenderTierPolicy CONSTRAINED bounds and preserves STANDARD and HIGH_END`() {
+        val constrained = PlanetRendererConfig.resolveRenderProfile(DeviceTier.CONSTRAINED)
+        assertTrue(constrained.resolutionProfile.enabled)
+        assertTrue(
+            "Expected CONSTRAINED maxScale <= ${RenderTierPolicy.CONSTRAINED_DYNAMIC_RES_MAX_SCALE}, got ${constrained.resolutionProfile.maxScale}",
+            constrained.resolutionProfile.maxScale <= RenderTierPolicy.CONSTRAINED_DYNAMIC_RES_MAX_SCALE + 1e-4f,
+        )
+        assertTrue(
+            "Expected CONSTRAINED minScale <= ${RenderTierPolicy.CONSTRAINED_DYNAMIC_RES_MIN_SCALE}, got ${constrained.resolutionProfile.minScale}",
+            constrained.resolutionProfile.minScale <= RenderTierPolicy.CONSTRAINED_DYNAMIC_RES_MIN_SCALE + 1e-4f,
+        )
+        assertEquals(RenderTierPolicy.CONSTRAINED_DYNAMIC_RES_MAX_SCALE, constrained.resolutionProfile.maxScale, 1e-4f)
+        assertEquals(RenderTierPolicy.CONSTRAINED_DYNAMIC_RES_MIN_SCALE, constrained.resolutionProfile.minScale, 1e-4f)
+        assertFalse(constrained.resolutionProfile.highQualityUpscaling)
+        assertTrue(constrained.capTo30Fps)
+        assertEquals(PlanetRendererConfig.LOW_TERRAIN_RESOLUTION, constrained.terrainResolution)
+        assertEquals(PlanetRendererConfig.LOW_SEA_RESOLUTION, constrained.seaResolution)
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val profile = PlanetRendererConfig.resolveRenderProfile(tier)
+            assertEquals(1.0f, profile.resolutionProfile.maxScale, 1e-4f)
+            assertFalse(profile.capTo30Fps)
+            assertEquals(PlanetRendererConfig.FULL_TERRAIN_RESOLUTION, profile.terrainResolution)
+            assertEquals(PlanetRendererConfig.FULL_SEA_RESOLUTION, profile.seaResolution)
+        }
+    }
+
+    @Test
+    fun `PlanetRendererConfig resolveEffectiveFrameRateCap clamps to 30 FPS when capped and drives AdaptiveVSyncController`() {
+        // Uncapped: preserves every user cap verbatim.
+        for (cap in FrameRateCap.entries) {
+            assertEquals(
+                cap,
+                PlanetRendererConfig.resolveEffectiveFrameRateCap(userFrameRateCap = cap, capTo30Fps = false),
+            )
+        }
+
+        // Capped to 30 FPS: preserves 24 FPS, clamps AUTO/30/45/60 to FPS_30.
+        assertEquals(
+            FrameRateCap.FPS_24,
+            PlanetRendererConfig.resolveEffectiveFrameRateCap(FrameRateCap.FPS_24, capTo30Fps = true),
+        )
+        assertEquals(
+            FrameRateCap.FPS_30,
+            PlanetRendererConfig.resolveEffectiveFrameRateCap(FrameRateCap.AUTO, capTo30Fps = true),
+        )
+        assertEquals(
+            FrameRateCap.FPS_30,
+            PlanetRendererConfig.resolveEffectiveFrameRateCap(FrameRateCap.FPS_30, capTo30Fps = true),
+        )
+        assertEquals(
+            FrameRateCap.FPS_30,
+            PlanetRendererConfig.resolveEffectiveFrameRateCap(FrameRateCap.FPS_45, capTo30Fps = true),
+        )
+        assertEquals(
+            FrameRateCap.FPS_30,
+            PlanetRendererConfig.resolveEffectiveFrameRateCap(FrameRateCap.FPS_60, capTo30Fps = true),
+        )
+
+        // Integration with AdaptiveVSyncController on 60 Hz and 120 Hz plugged-in displays.
+        val controller = AdaptiveVSyncController()
+        val normalPower = DevicePowerState(isCharging = true, batteryPercent = 100)
+        val constrainedProfile = PlanetRendererConfig.resolveRenderProfile(DeviceTier.CONSTRAINED)
+
+        val constrainedCap60 = PlanetRendererConfig.resolveEffectiveFrameRateCap(
+            userFrameRateCap = FrameRateCap.AUTO,
+            capTo30Fps = constrainedProfile.capTo30Fps,
+        )
+        val decision60 = controller.resolve(VSyncMode.ADAPTIVE, 60f, normalPower, constrainedCap60)
+        assertEquals(30f, decision60.targetFps, 0.01f)
+        assertEquals(30f, decision60.surfaceFrameRateHint, 0.01f)
+        assertEquals(2, decision60.vsyncInterval)
+
+        val decision120 = controller.resolve(VSyncMode.STRICT, 120f, normalPower, constrainedCap60)
+        assertEquals(30f, decision120.targetFps, 0.01f)
+        assertEquals(30f, decision120.surfaceFrameRateHint, 0.01f)
+        assertEquals(4, decision120.vsyncInterval)
+
+        val user24Decision = controller.resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = 60f,
+            power = normalPower,
+            userFrameRateCap = PlanetRendererConfig.resolveEffectiveFrameRateCap(
+                userFrameRateCap = FrameRateCap.FPS_24,
+                capTo30Fps = constrainedProfile.capTo30Fps,
+            ),
+        )
+        assertEquals(24f, user24Decision.targetFps, 0.01f)
+        assertEquals(24f, user24Decision.surfaceFrameRateHint, 0.01f)
+        assertTrue(user24Decision.vsyncInterval >= 2)
+    }
+
+    @Test
+    fun `PlanetRendererConfig resolveMeshResolution uses 24 and 16 on CONSTRAINED even with ULTRA preset`() {
+        val ultra = PlanetRenderSettings.fromPreset(GraphicsPreset.ULTRA)
+        assertEquals(
+            PlanetMeshResolution(terrain = 24, sea = 16),
+            PlanetRendererConfig.resolveMeshResolution(settings = ultra, deviceTier = DeviceTier.CONSTRAINED),
+        )
+        assertEquals(
+            PlanetMeshResolution(terrain = 48, sea = 32),
+            PlanetRendererConfig.resolveMeshResolution(settings = ultra, deviceTier = DeviceTier.STANDARD),
+        )
+        assertEquals(
+            PlanetMeshResolution(terrain = 48, sea = 32),
+            PlanetRendererConfig.resolveMeshResolution(settings = ultra, deviceTier = DeviceTier.HIGH_END),
+        )
+    }
+
+    @Test
+    fun `GlesSurfaceScaleState scales on CONSTRAINED, Battery Saver, THROTTLED, and PiP and restores native size`() {
+        // STANDARD & HIGH_END under normal conditions remain at native 1.0f with NO_OP.
+        val standardState = GlesSurfaceScaleState()
+        standardState.onSurfaceChanged(1080, 2400)
+        assertEquals(
+            GlesSurfaceScaleAction.NO_OP,
+            standardState.resolveAction(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = false,
+                pictureInPictureMode = false,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+            ),
+        )
+        assertFalse(standardState.fixedSizeApplied)
+
+        // Enabling Battery Saver on STANDARD scales down to 0.72f.
+        assertEquals(
+            GlesSurfaceScaleAction.SET_FIXED_SIZE,
+            standardState.resolveAction(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = true,
+                pictureInPictureMode = false,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+            ),
+        )
+        assertEquals(778, standardState.appliedFixedWidth)
+        assertEquals(1728, standardState.appliedFixedHeight)
+
+        // Echoed surfaceChanged at the scaled dimensions must preserve native 1080x2400.
+        standardState.onSurfaceChanged(778, 1728)
+        assertEquals(1080, standardState.nativeWidth)
+        assertEquals(2400, standardState.nativeHeight)
+        assertEquals(
+            GlesSurfaceScaleAction.NO_OP,
+            standardState.resolveAction(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = true,
+                pictureInPictureMode = false,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+            ),
+        )
+
+        // Entering PiP tightens scale further to 0.65f.
+        assertEquals(
+            GlesSurfaceScaleAction.SET_FIXED_SIZE,
+            standardState.resolveAction(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = false,
+                pictureInPictureMode = true,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+            ),
+        )
+        assertEquals(702, standardState.appliedFixedWidth)
+        assertEquals(1560, standardState.appliedFixedHeight)
+
+        // Thermal throttling scales to 0.72f even when PiP and Battery Saver are off.
+        assertEquals(
+            WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE,
+            resolveGlesSurfaceScale(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalTier = ThermalHeadroomTier.THROTTLED,
+            ),
+            1e-4f,
+        )
+        assertEquals(
+            GlesSurfaceScaleAction.SET_FIXED_SIZE,
+            standardState.resolveAction(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = false,
+                pictureInPictureMode = false,
+                thermalTier = ThermalHeadroomTier.THROTTLED,
+            ),
+        )
+        assertEquals(778, standardState.appliedFixedWidth)
+        assertEquals(1728, standardState.appliedFixedHeight)
+
+        // Clearing all scaling conditions restores native dimensions once, then stays NO_OP.
+        assertEquals(
+            GlesSurfaceScaleAction.RESTORE_NATIVE,
+            standardState.resolveAction(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = false,
+                pictureInPictureMode = false,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+            ),
+        )
+        assertFalse(standardState.fixedSizeApplied)
+        assertEquals(
+            GlesSurfaceScaleAction.NO_OP,
+            standardState.resolveAction(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = false,
+                pictureInPictureMode = false,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+            ),
+        )
+
+        // CONSTRAINED scales to 0.80f immediately and reset() clears dimensions on surfaceDestroyed.
+        val constrainedState = GlesSurfaceScaleState()
+        constrainedState.onSurfaceChanged(1080, 2400)
+        assertEquals(
+            GlesSurfaceScaleAction.SET_FIXED_SIZE,
+            constrainedState.resolveAction(
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaverEnabled = false,
+                pictureInPictureMode = false,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+            ),
+        )
+        assertEquals(864, constrainedState.appliedFixedWidth)
+        assertEquals(1920, constrainedState.appliedFixedHeight)
+        constrainedState.reset()
+        assertFalse(constrainedState.fixedSizeApplied)
+        assertEquals(0, constrainedState.nativeWidth)
+        assertEquals(0, constrainedState.nativeHeight)
     }
 }

@@ -28,6 +28,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.PendingTrimSignal
@@ -257,6 +258,63 @@ class MemoryTrimPipelineTest {
         }
     }
 
+    @Test
+    fun maxTextureDimensionChangesDispatchGpuTextureInvalidationOnlyOnEffectiveChange() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val recorder = TierRecordingRenderEngine()
+        host.registerActiveRenderEngine(recorder)
+        try {
+            // Establish known 512px baseline.
+            host.setMaxTextureDimension(512)
+            recorder.gpuInvalidations.clear()
+
+            // No-op setMaxTextureDimension with same effective cap does not flush GPU textures.
+            host.setMaxTextureDimension(512)
+            assertTrue(
+                "Identical maxTextureDimension must not dispatch GPU cache invalidation",
+                recorder.gpuInvalidations.isEmpty(),
+            )
+
+            // Lowering effective cap dispatches texture-only GPU invalidation.
+            host.setMaxTextureDimension(256)
+            assertEquals(listOf(true to false), recorder.gpuInvalidations)
+            recorder.gpuInvalidations.clear()
+
+            // Raising effective cap dispatches texture-only GPU invalidation.
+            host.setMaxTextureDimension(512)
+            assertEquals(listOf(true to false), recorder.gpuInvalidations)
+            recorder.gpuInvalidations.clear()
+
+            // Switching between presets with identical texture caps (MID 512 -> MID_HIGH 512) does not flush.
+            host.applyGraphicsPreset(GraphicsPreset.MID)
+            host.applyGraphicsPreset(GraphicsPreset.MID_HIGH)
+            assertTrue(
+                "Preset switches with unchanged maxTextureDimension must not flush GPU textures",
+                recorder.gpuInvalidations.isEmpty(),
+            )
+
+            // Switching to a preset with a lower texture cap (MID_HIGH 512 -> LOW 256) flushes GPU textures only.
+            host.applyGraphicsPreset(GraphicsPreset.LOW)
+            assertEquals(listOf(true to false), recorder.gpuInvalidations)
+            recorder.gpuInvalidations.clear()
+
+            // Reloading preferences with unchanged cap does not flush GPU textures.
+            host.reloadPreferencesFromStore()
+            assertTrue(
+                "Reloading preferences with unchanged maxTextureDimension must not flush GPU textures",
+                recorder.gpuInvalidations.isEmpty(),
+            )
+
+            // Reloading preferences after backing store changes cap dispatches texture-only GPU invalidation.
+            host.prefs.maxTextureDimension = 512
+            host.reloadPreferencesFromStore()
+            assertEquals(listOf(true to false), recorder.gpuInvalidations)
+        } finally {
+            host.unregisterActiveRenderEngine(recorder)
+        }
+    }
+
     private fun readAppSource(relPath: String): String {
         val candidates = listOf(File(relPath), File("app", relPath))
         val file = candidates.firstOrNull { it.exists() }
@@ -284,6 +342,7 @@ class MemoryTrimPipelineTest {
 
     private class TierRecordingRenderEngine : WorldRenderEngine {
         val tiers = CopyOnWriteArrayList<MemoryTrimTier>()
+        val gpuInvalidations = CopyOnWriteArrayList<Pair<Boolean, Boolean>>()
 
         override val backend: RenderEngineBackend = RenderEngineBackend.FILAMENT
         override val cameraRig = CameraRig()
@@ -386,7 +445,9 @@ class MemoryTrimPipelineTest {
         override fun trimMemory(tier: MemoryTrimTier) {
             tiers += tier
         }
-        override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) = Unit
+        override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
+            gpuInvalidations += flushTextures to flushGeometry
+        }
         override fun destroy() = Unit
     }
 }
