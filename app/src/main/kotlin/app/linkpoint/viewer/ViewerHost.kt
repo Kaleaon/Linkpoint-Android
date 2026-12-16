@@ -2493,7 +2493,7 @@ class ViewerHost(
             )
         },
         doNotDisturbProvider = { session.doNotDisturb.value },
-        activeGamepadIdProvider = { worldInput.activeGamepadDeviceId.value },
+        activeGamepadIdProvider = { worldInput.activeGamepadIdForHaptics() },
         isAppInForeground = { appInForeground.value },
     )
 
