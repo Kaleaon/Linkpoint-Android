@@ -57,12 +57,14 @@ import app.linkpoint.viewer.ui.AppearanceBottomSheet
 import app.linkpoint.viewer.ui.HeaderActionIcons
 import app.linkpoint.viewer.ui.KeywordAlertsSettingsPanel
 import app.linkpoint.viewer.ui.NotificationAlertsAndTonesPanel
+import app.linkpoint.viewer.ui.NotificationBellButton
 import app.linkpoint.viewer.ui.NotificationCenterDrawer
 import app.linkpoint.viewer.ui.PlacesDrawer
 import app.linkpoint.viewer.ui.QuickPrefsDrawer
 import app.linkpoint.viewer.ui.ScriptCautionModal
 import app.linkpoint.viewer.ui.SoundScreen
 import app.linkpoint.viewer.ui.SplitCockpitPane
+import app.linkpoint.viewer.ui.WorldZenToggleButton
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -1463,5 +1465,312 @@ class ControlAudioCuesComposeTest {
                 app.host.setNotificationTone(channel, null)
             }
         }
+    }
+
+    @Test
+    fun sharedWrappersEmitButtonTapByDefaultAndRespectOptOutAndDisabled() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var iconDefaultClicks = 0
+        var iconSilentClicks = 0
+        var iconDisabledClicks = 0
+        var tonalDefaultClicks = 0
+        var tonalSilentClicks = 0
+        var tonalDisabledClicks = 0
+        var menuDefaultClicks = 0
+        var menuSilentClicks = 0
+        var menuDisabledClicks = 0
+        var surfaceDefaultClicks = 0
+        var surfaceSilentClicks = 0
+        var surfaceDisabledClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        ThemedIconButton(
+                            onClick = { iconDefaultClicks++ },
+                            modifier = Modifier.testTag("wrapper_icon_default"),
+                        ) { Text("Icon") }
+                        ThemedIconButton(
+                            onClick = { iconSilentClicks++ },
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("wrapper_icon_silent"),
+                        ) { Text("IconSilent") }
+                        ThemedIconButton(
+                            onClick = { iconDisabledClicks++ },
+                            enabled = false,
+                            modifier = Modifier.testTag("wrapper_icon_disabled"),
+                        ) { Text("IconDisabled") }
+
+                        ThemedFilledTonalIconButton(
+                            onClick = { tonalDefaultClicks++ },
+                            modifier = Modifier.testTag("wrapper_tonal_default"),
+                        ) { Text("Tonal") }
+                        ThemedFilledTonalIconButton(
+                            onClick = { tonalSilentClicks++ },
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("wrapper_tonal_silent"),
+                        ) { Text("TonalSilent") }
+                        ThemedFilledTonalIconButton(
+                            onClick = { tonalDisabledClicks++ },
+                            enabled = false,
+                            modifier = Modifier.testTag("wrapper_tonal_disabled"),
+                        ) { Text("TonalDisabled") }
+
+                        ThemedDropdownMenuItem(
+                            text = { Text("MenuDefault") },
+                            onClick = { menuDefaultClicks++ },
+                            modifier = Modifier.testTag("wrapper_menu_default"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text("MenuSilent") },
+                            onClick = { menuSilentClicks++ },
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("wrapper_menu_silent"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text("MenuDisabled") },
+                            onClick = { menuDisabledClicks++ },
+                            enabled = false,
+                            modifier = Modifier.testTag("wrapper_menu_disabled"),
+                        )
+
+                        ThemedClickableSurface(
+                            onClick = { surfaceDefaultClicks++ },
+                            modifier = Modifier.testTag("wrapper_surface_default"),
+                        ) { Text("SurfaceDefault") }
+                        ThemedClickableSurface(
+                            onClick = { surfaceSilentClicks++ },
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("wrapper_surface_silent"),
+                        ) { Text("SurfaceSilent") }
+                        ThemedClickableSurface(
+                            onClick = { surfaceDisabledClicks++ },
+                            enabled = false,
+                            modifier = Modifier.testTag("wrapper_surface_disabled"),
+                        ) { Text("SurfaceDisabled") }
+                    }
+                }
+            }
+        }
+
+        // Default wrappers emit BUTTON_TAP once per tap.
+        for (tag in listOf(
+            "wrapper_icon_default",
+            "wrapper_tonal_default",
+            "wrapper_menu_default",
+            "wrapper_surface_default",
+        )) {
+            captured.clear()
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals("Expected single BUTTON_TAP for $tag", listOf(UiInteractionSound.BUTTON_TAP), captured)
+        }
+        assertEquals(1, iconDefaultClicks)
+        assertEquals(1, tonalDefaultClicks)
+        assertEquals(1, menuDefaultClicks)
+        assertEquals(1, surfaceDefaultClicks)
+
+        // Opt-out wrappers invoke onClick silently.
+        for (tag in listOf(
+            "wrapper_icon_silent",
+            "wrapper_tonal_silent",
+            "wrapper_menu_silent",
+            "wrapper_surface_silent",
+        )) {
+            captured.clear()
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals("Expected no audio for $tag", emptyList<UiInteractionSound>(), captured)
+        }
+        assertEquals(1, iconSilentClicks)
+        assertEquals(1, tonalSilentClicks)
+        assertEquals(1, menuSilentClicks)
+        assertEquals(1, surfaceSilentClicks)
+
+        // Disabled wrappers invoke neither audio nor onClick.
+        for (tag in listOf(
+            "wrapper_icon_disabled",
+            "wrapper_tonal_disabled",
+            "wrapper_menu_disabled",
+            "wrapper_surface_disabled",
+        )) {
+            captured.clear()
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsNotEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals("Expected no audio for disabled $tag", emptyList<UiInteractionSound>(), captured)
+        }
+        assertEquals(0, iconDisabledClicks)
+        assertEquals(0, tonalDisabledClicks)
+        assertEquals(0, menuDisabledClicks)
+        assertEquals(0, surfaceDisabledClicks)
+    }
+
+    @Test
+    fun collapsiblePanelChromeHeaderEmitsDirectionalToggleCuesAndRespectsOptOut() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var expanded by mutableStateOf(true)
+        var playToggleSound by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    ThemedToolPanel(
+                        title = "Collapsible Settings",
+                        collapsible = true,
+                        expanded = expanded,
+                        onToggleExpanded = { expanded = !expanded },
+                        collapseToggleTestTag = "test_collapsible_panel_header",
+                        playToggleSound = playToggleSound,
+                    ) {
+                        Text("Panel content")
+                    }
+                }
+            }
+        }
+
+        // Collapsing emits TOGGLE_OFF with no extra BUTTON_TAP.
+        val _ = composeRule.onNodeWithTag("test_collapsible_panel_header").performClick()
+        composeRule.waitForIdle()
+        assertFalse(expanded)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
+
+        // Expanding emits TOGGLE_ON with no extra BUTTON_TAP.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("test_collapsible_panel_header").performClick()
+        composeRule.waitForIdle()
+        assertTrue(expanded)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
+
+        // playToggleSound = false suppresses toggle audio while keeping expand/collapse behavior.
+        captured.clear()
+        playToggleSound = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_collapsible_panel_header").performClick()
+        composeRule.waitForIdle()
+        assertFalse(expanded)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+    }
+
+    @Test
+    fun manualAudioAndCustomCueSitesEmitSingleCuePerTap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setAudio { AudioSettings(masterMuted = false, uiSoundsOn = true) }
+        val captured = mutableListOf<UiInteractionSound>()
+        var zenMode by mutableStateOf(false)
+        var bellClicks = 0
+        var tonalBellClicks = 0
+        var settingsClicks = 0
+        var showNotifications by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (showNotifications) {
+                        NotificationCenterDrawer(
+                            host = app.host,
+                            onDismiss = { showNotifications = false },
+                            onOpenNotificationSettings = { settingsClicks++ },
+                        )
+                    } else {
+                        Column {
+                            WorldZenToggleButton(
+                                zenMode = zenMode,
+                                onToggleZen = { zenMode = !zenMode },
+                                modifier = Modifier.testTag("test_zen_toggle"),
+                            )
+                            NotificationBellButton(
+                                host = app.host,
+                                onClick = { bellClicks++ },
+                                tonalFloating = false,
+                                testTagName = "test_bell_standard",
+                            )
+                            NotificationBellButton(
+                                host = app.host,
+                                onClick = { tonalBellClicks++ },
+                                tonalFloating = true,
+                                testTagName = "test_bell_tonal",
+                            )
+                            ThemedEntityIconButton(
+                                icon = Icons.Filled.Edit,
+                                actionLabel = "Edit",
+                                entityName = "Silent Object",
+                                onClick = {},
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("test_silent_entity_btn"),
+                            )
+                            ThemedOverflowActionMenu(
+                                actions = listOf(
+                                    OverflowMenuAction(
+                                        label = "Silent Inspect",
+                                        icon = Icons.Filled.Info,
+                                        testTag = "test_silent_overflow_item",
+                                        onClick = {},
+                                    ),
+                                ),
+                                triggerTestTag = "test_silent_overflow_trigger",
+                                playInteractionSound = false,
+                            )
+                            SoundScreen(host = app.host)
+                        }
+                    }
+                }
+            }
+        }
+
+        // WorldZenToggleButton emits TOGGLE_ON then TOGGLE_OFF with zero BUTTON_TAP.
+        val _ = composeRule.onNodeWithTag("test_zen_toggle").performClick()
+        composeRule.waitForIdle()
+        assertTrue(zenMode)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("test_zen_toggle").performClick()
+        composeRule.waitForIdle()
+        assertFalse(zenMode)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
+
+        // NotificationBellButton (both standard and tonalFloating) emits exactly one BUTTON_TAP.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("test_bell_standard").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, bellClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("test_bell_tonal").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, tonalBellClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+
+        // AccessibleControls opt-out forwarding suppresses audio on both trigger and menu item.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("test_silent_entity_btn").performClick()
+        val _ = composeRule.onNodeWithTag("test_silent_overflow_trigger").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_silent_overflow_item").performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        // SoundScreen master mute emits TOGGLE_OFF then TOGGLE_ON with zero BUTTON_TAP.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("sound_master_mute").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
+
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("sound_master_mute").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), captured)
+
+        // NotificationCenterDrawer settings button emits exactly one BUTTON_TAP.
+        captured.clear()
+        showNotifications = true
+        composeRule.waitForIdle()
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("notification_drawer_settings").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(1, settingsClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
     }
 }

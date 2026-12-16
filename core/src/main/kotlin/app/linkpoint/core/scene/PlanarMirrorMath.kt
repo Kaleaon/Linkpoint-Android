@@ -1,6 +1,9 @@
 package app.linkpoint.core.scene
 
 import kotlin.math.abs
+import kotlin.math.sign
+import kotlin.math.sqrt
+import kotlin.math.tan
 
 /**
  * Resolved world-space geometry and parameters of a visible Second Life planar mirror prim
@@ -34,6 +37,15 @@ data class ResolvedPlanarMirror(
 object PlanarMirrorMath {
     /** Maximum offscreen planar mirror render target dimension in pixels. */
     const val MAX_MIRROR_TARGET_SIZE: Int = 512
+
+    /** Minimum signed distance from reflected eye to mirror plane for oblique clipping. */
+    private const val MIN_OBLIQUE_PLANE_DISTANCE: Double = 1e-4
+
+    /** Minimum `-dot(viewForward, planeNormal)` magnitude before treating view as grazing. */
+    private const val MIN_OBLIQUE_NORMAL_Z: Double = 0.05
+
+    /** Minimum Lengyel `dot(C, q)` denominator to avoid numerical instability. */
+    private const val MIN_OBLIQUE_C_DOT_Q: Double = 1e-4
 
     /**
      * Compute the half-resolution offscreen planar mirror target dimensions, capped at
@@ -107,6 +119,137 @@ object PlanarMirrorMath {
             center = reflectedCenter,
             up = reflectedUp,
         )
+    }
+
+    /**
+     * Build a standard right-handed OpenGL column-major perspective projection matrix (`z_ndc in [-1, 1]`)
+     * matching Filament's `Camera.setProjection(fovYDegrees, aspect, near, far, Camera.Fov.VERTICAL)`.
+     */
+    fun buildPerspectiveProjectionMatrix(
+        fovYDegrees: Double,
+        aspect: Double,
+        near: Double,
+        far: Double,
+        out: DoubleArray = DoubleArray(16),
+    ): DoubleArray {
+        val clampedFov = fovYDegrees.coerceIn(10.0, 150.0)
+        val clampedAspect = aspect.coerceIn(0.2, 5.0)
+        val safeNear = near.coerceAtLeast(1e-4)
+        val safeFar = maxOf(far, safeNear + 1.0)
+        val f = 1.0 / tan(Math.toRadians(clampedFov * 0.5))
+        val nf = 1.0 / (safeNear - safeFar)
+        out.fill(0.0)
+        out[0] = f / clampedAspect
+        out[5] = f
+        out[10] = (safeFar + safeNear) * nf
+        out[11] = -1.0
+        out[14] = 2.0 * safeFar * safeNear * nf
+        return out
+    }
+
+    /**
+     * Build an oblique near-plane OpenGL perspective projection matrix (Eric Lengyel's method) that
+     * aligns the near clip plane with the mirror plane `([planePoint], [planeNormal])` in the
+     * reflected camera's view space.
+     *
+     * Modifies ONLY row 3 (indices `2, 6, 10, 14` in column-major order), leaving rows 1, 2, and 4
+     * bit-identical to [standardProjection] so `prim_mirror.mat` screen-space UV projection
+     * (`mirrorClip.xy / mirrorClip.w`) is preserved unchanged.
+     *
+     * Returns `null` when the mirror plane is behind the reflected eye, nearly parallel to the view
+     * direction (grazing angle), or numerically degenerate, signaling callers to fall back to
+     * standard perspective projection.
+     */
+    fun buildObliqueProjectionMatrix(
+        reflectedPose: CameraPose,
+        planePoint: Vec3,
+        planeNormal: Vec3,
+        standardProjection: DoubleArray,
+        out: DoubleArray = DoubleArray(16),
+    ): DoubleArray? {
+        if (standardProjection.size < 16 || out.size < 16) return null
+        val m0 = standardProjection[0]
+        val m5 = standardProjection[5]
+        val m10 = standardProjection[10]
+        val m14 = standardProjection[14]
+        if (!m0.isFinite() || !m5.isFinite() || !m10.isFinite() || !m14.isFinite() ||
+            abs(m0) < 1e-9 || abs(m5) < 1e-9 || abs(m14) < 1e-9
+        ) {
+            return null
+        }
+
+        // Right-handed lookAt view basis (s = +X, u = +Y, -f = +Z) matching Filament Camera.lookAt.
+        var fx = reflectedPose.center.x.toDouble() - reflectedPose.eye.x.toDouble()
+        var fy = reflectedPose.center.y.toDouble() - reflectedPose.eye.y.toDouble()
+        var fz = reflectedPose.center.z.toDouble() - reflectedPose.eye.z.toDouble()
+        val fLen = sqrt(fx * fx + fy * fy + fz * fz)
+        if (!fLen.isFinite() || fLen < 1e-6) return null
+        fx /= fLen
+        fy /= fLen
+        fz /= fLen
+
+        val upX = reflectedPose.up.x.toDouble()
+        val upY = reflectedPose.up.y.toDouble()
+        val upZ = reflectedPose.up.z.toDouble()
+        var sx = fy * upZ - fz * upY
+        var sy = fz * upX - fx * upZ
+        var sz = fx * upY - fy * upX
+        val sLen = sqrt(sx * sx + sy * sy + sz * sz)
+        if (!sLen.isFinite() || sLen < 1e-6) return null
+        sx /= sLen
+        sy /= sLen
+        sz /= sLen
+
+        val ux = sy * fz - sz * fy
+        val uy = sz * fx - sx * fz
+        val uz = sx * fy - sy * fx
+
+        var nx = planeNormal.x.toDouble()
+        var ny = planeNormal.y.toDouble()
+        var nz = planeNormal.z.toDouble()
+        val nLen = sqrt(nx * nx + ny * ny + nz * nz)
+        if (!nLen.isFinite() || nLen < 1e-6) return null
+        nx /= nLen
+        ny /= nLen
+        nz /= nLen
+
+        // Transform mirror plane into reflected camera view space: C = (cx, cy, cz, cw) with C . P_v >= 0 kept.
+        val cx = sx * nx + sy * ny + sz * nz
+        val cy = ux * nx + uy * ny + uz * nz
+        val cz = -(fx * nx + fy * ny + fz * nz)
+        val dx = planePoint.x.toDouble() - reflectedPose.eye.x.toDouble()
+        val dy = planePoint.y.toDouble() - reflectedPose.eye.y.toDouble()
+        val dz = planePoint.z.toDouble() - reflectedPose.eye.z.toDouble()
+        val cw = -(nx * dx + ny * dy + nz * dz)
+
+        // Fall back if the reflected eye is on/in front of the plane or the view ray is grazing/away.
+        if (!cw.isFinite() || cw >= -MIN_OBLIQUE_PLANE_DISTANCE) return null
+        if (!cz.isFinite() || cz >= -MIN_OBLIQUE_NORMAL_Z) return null
+
+        // Opposite far-plane frustum corner q in view space (Lengyel, JGT 2005).
+        val qx = sign(cx) / m0
+        val qy = sign(cy) / m5
+        val qz = -1.0
+        val qw = (1.0 + m10) / m14
+
+        val cDotQ = cx * qx + cy * qy + cz * qz + cw * qw
+        if (!cDotQ.isFinite() || cDotQ <= MIN_OBLIQUE_C_DOT_Q) return null
+
+        val scale = 2.0 / cDotQ
+        if (!scale.isFinite() || scale <= 0.0) return null
+
+        if (out !== standardProjection) {
+            standardProjection.copyInto(out, destinationOffset = 0, startIndex = 0, endIndex = 16)
+        }
+        // Replace ONLY row 3 (OpenGL clip-space Z): M'_3 = scale * C - M_4 where M_4 = (0, 0, -1, 0).
+        out[2] = scale * cx
+        out[6] = scale * cy
+        out[10] = scale * cz + 1.0
+        out[14] = scale * cw
+        if (!out[2].isFinite() || !out[6].isFinite() || !out[10].isFinite() || !out[14].isFinite()) {
+            return null
+        }
+        return out
     }
 
     /**
@@ -185,6 +328,102 @@ object PlanarMirrorMath {
             bestLocalId = obj.localId
         }
         return best
+    }
+}
+
+/**
+ * Pure-Kotlin state machine for scoping a single offscreen planar mirror texture and `proj * view`
+ * matrix to the single active mirror `localId`, while unbinding all secondary mirrors to the
+ * glossy IBL fallback (`uUseMirrorMap = 0f`) and supporting deferred retirement of despawned
+ * mirrors.
+ *
+ * Generic over [T] (Filament `Texture` in `:app`, lightweight token in `:core` unit tests) so
+ * multi-mirror transfer, newly created mirror scoping, unbind barriers, and retirement are
+ * verified directly by pure-JVM tests in `:core`.
+ */
+class PlanarMirrorBindingState<T : Any> {
+    var activeMirrorLocalId: Long? = null
+        private set
+    var currentTexture: T? = null
+        private set
+    val currentMatrix: FloatArray = FloatArray(16)
+    var hasCurrentMatrix: Boolean = false
+        private set
+    var currentStrength: Float = 1f
+        private set
+
+    /** True when a valid planar mirror texture, matrix, and active mirror ID are bound. */
+    val hasBoundMirror: Boolean
+        get() = currentTexture != null && hasCurrentMatrix && activeMirrorLocalId != null
+
+    /** True iff [mirrorLocalId] should currently sample the live planar mirror map. */
+    fun isActiveFor(mirrorLocalId: Long): Boolean = hasBoundMirror && activeMirrorLocalId == mirrorLocalId
+
+    /**
+     * Update the active planar mirror binding state.
+     *
+     * Returns `true` if the effective state changed and live mirror instances must be updated;
+     * returns `false` when the binding is unchanged (no-op fast path).
+     *
+     * Passing `texture = null`, `mirrorMatrix = null`, or `activeMirrorLocalId = null` clears the
+     * active mirror so every mirror instance reverts to glossy IBL (`uUseMirrorMap = 0f`).
+     */
+    fun update(
+        texture: T?,
+        mirrorMatrix: FloatArray?,
+        activeMirrorLocalId: Long?,
+        strength: Float = 1f,
+    ): Boolean {
+        val valid = texture != null && mirrorMatrix != null && mirrorMatrix.size >= 16 && activeMirrorLocalId != null
+        val effectiveActiveId = if (valid) activeMirrorLocalId else null
+        val effectiveTexture = if (valid) texture else null
+        val effectiveMatrix = if (valid) mirrorMatrix else null
+        val safeStrength = strength.coerceIn(0f, 2f)
+
+        val unchanged = effectiveTexture === currentTexture &&
+            effectiveActiveId == this.activeMirrorLocalId &&
+            (effectiveMatrix != null) == hasCurrentMatrix &&
+            abs(safeStrength - currentStrength) < 1e-4f &&
+            (effectiveMatrix == null || matricesClose(currentMatrix, effectiveMatrix))
+        if (unchanged) return false
+
+        this.activeMirrorLocalId = effectiveActiveId
+        this.currentTexture = effectiveTexture
+        this.currentStrength = safeStrength
+        if (effectiveMatrix != null) {
+            effectiveMatrix.copyInto(currentMatrix, destinationOffset = 0, startIndex = 0, endIndex = 16)
+            hasCurrentMatrix = true
+        } else {
+            hasCurrentMatrix = false
+        }
+        return true
+    }
+
+    /**
+     * Notify the state machine that [mirrorLocalId] has been retired (despawned or region cleared).
+     * Clears the active binding if [mirrorLocalId] was the currently bound mirror.
+     */
+    fun onMirrorRetired(mirrorLocalId: Long) {
+        if (activeMirrorLocalId == mirrorLocalId) {
+            activeMirrorLocalId = null
+            currentTexture = null
+            hasCurrentMatrix = false
+        }
+    }
+
+    /** Clear all cached binding state (for teardown). */
+    fun clear() {
+        activeMirrorLocalId = null
+        currentTexture = null
+        hasCurrentMatrix = false
+        currentStrength = 1f
+    }
+
+    private fun matricesClose(a: FloatArray, b: FloatArray): Boolean {
+        for (i in 0 until 16) {
+            if (abs(a[i] - b[i]) > 1e-5f) return false
+        }
+        return true
     }
 }
 

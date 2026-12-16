@@ -90,6 +90,9 @@ internal class AttachmentStateReconciler(
     /** Current region transition epoch counter (monotonically increasing per region switch). */
     fun currentTransitionEpoch(): Long = synchronized(transitionLock) { transitionEpoch }
 
+    /** Whether a region-transition attachment reconciliation window is currently active. */
+    fun hasActiveRegionTransition(): Boolean = synchronized(transitionLock) { activeTransition != null }
+
     /** Resolve the numeric attachment point (`1..55`) for [itemId] via live scene or fallback tracker. */
     fun resolvePointId(
         itemId: UUID,

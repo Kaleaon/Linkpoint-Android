@@ -147,6 +147,113 @@ class ChatAndPeopleHubTest {
     }
 
     @Test
+    fun buildImThreadSummariesFiltersDismissedThreadsAndReopensOnNewerMessageOrLureOrOpen() {
+        val selfId = UUID.randomUUID()
+        val peerA = UUID.randomUUID()
+        val peerB = UUID.randomUUID()
+        val peerC = UUID.randomUUID()
+
+        val initialIms = listOf(
+            ChatEntry(
+                id = 1L,
+                kind = ChatKind.IM,
+                fromId = peerA,
+                fromName = "Alice Resident",
+                text = "See you later",
+                sessionId = peerA,
+                outgoing = false,
+                timestampMs = 2_000L,
+            ),
+            ChatEntry(
+                id = 2L,
+                kind = ChatKind.IM,
+                fromId = peerB,
+                fromName = "Bob Resident",
+                text = "Still chatting",
+                sessionId = peerB,
+                outgoing = false,
+                timestampMs = 2_500L,
+            ),
+            ChatEntry(
+                id = 3L,
+                kind = ChatKind.IM,
+                fromId = peerC,
+                fromName = "Cara Resident",
+                text = "Old thread",
+                sessionId = peerC,
+                outgoing = false,
+                timestampMs = 1_500L,
+            ),
+        )
+
+        // Dismiss peerA at its latest timestamp and peerC after its latest timestamp.
+        val dismissed = mapOf(peerA to 2_000L, peerC to 1_800L)
+        val filtered = buildImThreadSummaries(
+            ims = initialIms,
+            offers = emptyList(),
+            openPeerId = null,
+            openPeerName = "",
+            selfId = selfId,
+            dismissedAtMs = dismissed,
+        )
+        assertEquals(listOf(peerB), filtered.map { it.peerId })
+
+        // Opening a dismissed peer shows it immediately with its existing preview intact.
+        val reopenedByOpen = buildImThreadSummaries(
+            ims = initialIms,
+            offers = emptyList(),
+            openPeerId = peerA,
+            openPeerName = "Alice Resident",
+            selfId = selfId,
+            dismissedAtMs = dismissed,
+        )
+        assertEquals(listOf(peerB, peerA), reopenedByOpen.map { it.peerId })
+        assertEquals("See you later", reopenedByOpen.first { it.peerId == peerA }.preview)
+
+        // A newer message from peerA reopens peerA automatically at the top.
+        val withNewerMessage = initialIms + ChatEntry(
+            id = 4L,
+            kind = ChatKind.IM,
+            fromId = peerA,
+            fromName = "Alice Resident",
+            text = "Back online!",
+            sessionId = peerA,
+            outgoing = false,
+            timestampMs = 3_000L,
+        )
+        val reopenedByMessage = buildImThreadSummaries(
+            ims = withNewerMessage,
+            offers = emptyList(),
+            openPeerId = null,
+            openPeerName = "",
+            selfId = selfId,
+            dismissedAtMs = dismissed,
+        )
+        assertEquals(listOf(peerA, peerB), reopenedByMessage.map { it.peerId })
+        assertEquals("Back online!", reopenedByMessage[0].preview)
+
+        // A pending teleport lure from dismissed peerC reopens peerC automatically.
+        val lureFromC = listOf(
+            PendingOffer.Lure(
+                id = UUID.randomUUID(),
+                fromName = "Cara Resident",
+                text = "TP here!",
+                fromAgentId = peerC,
+            ),
+        )
+        val reopenedByLure = buildImThreadSummaries(
+            ims = initialIms,
+            offers = lureFromC,
+            openPeerId = null,
+            openPeerName = "",
+            selfId = selfId,
+            dismissedAtMs = dismissed,
+        )
+        assertEquals(listOf(peerB, peerC), reopenedByLure.map { it.peerId })
+        assertTrue(reopenedByLure.first { it.peerId == peerC }.hasPendingLure)
+    }
+
+    @Test
     fun buildGroupRosterParticipantsDerivesAndSortsFromSessionState() {
         val selfId = UUID.randomUUID()
         val onlineFriendId = UUID.randomUUID()

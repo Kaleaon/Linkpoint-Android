@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -290,10 +292,18 @@ fun ThemedDialog(
     showCloseButton: Boolean = true,
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
+    headerActions: (@Composable () -> Unit)? = null,
     scrollableBody: Boolean = true,
     equalWidthButtons: Boolean = false,
+    maxWidth: Dp = 460.dp,
+    maxHeight: Dp = 680.dp,
+    widthFraction: Float = 0.92f,
+    fillMaxHeight: Boolean = false,
+    paneTitleText: String = title,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
     playTransitionSound: Boolean = true,
+    canDismiss: Boolean = true,
+    onDismissBlocked: (() -> Unit)? = null,
     headerFocusRequester: FocusRequester = remember { FocusRequester() },
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
@@ -306,6 +316,8 @@ fun ThemedDialog(
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
+    val currentCanDismiss by rememberUpdatedState(canDismiss)
+    val currentOnDismissBlocked by rememberUpdatedState(onDismissBlocked)
     val currentDismissOnBackPress by rememberUpdatedState(properties.dismissOnBackPress)
     val performUiAudio = rememberUiAudioPerformer()
     var openCueEmitted by rememberSaveable { mutableStateOf(false) }
@@ -317,11 +329,15 @@ fun ThemedDialog(
     }
     var closeCueEmitted by remember { mutableStateOf(false) }
     val handleDismiss: () -> Unit = {
-        if (playTransitionSound && !closeCueEmitted) {
-            closeCueEmitted = true
-            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+        if (currentCanDismiss) {
+            if (playTransitionSound && !closeCueEmitted) {
+                closeCueEmitted = true
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            }
+            currentOnDismiss()
+        } else {
+            currentOnDismissBlocked?.invoke()
         }
-        currentOnDismiss()
     }
     val tokens = modalChromeTokens(
         pack = pack,
@@ -338,114 +354,128 @@ fun ThemedDialog(
         onDismissRequest = handleDismiss,
         properties = properties,
     ) {
-        NonModalPanelFocusEffect(
-            panelFocusRequester = headerFocusRequester,
-            restoreFocusRequester = restoreFocusRequester,
-            focusKey = focusKey,
-        )
+        CompositionLocalProvider(LocalModalTransitionAudioActive provides playTransitionSound) {
+            NonModalPanelFocusEffect(
+                panelFocusRequester = headerFocusRequester,
+                restoreFocusRequester = restoreFocusRequester,
+                focusKey = focusKey,
+            )
 
-        val dialogMaxWidth = resolvedLook.measure?.coerceAtMost(460.dp) ?: 460.dp
-        val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
-        val baseModifier = modifier
-            .fillMaxWidth(0.92f)
-            .widthIn(max = dialogMaxWidth)
-            .heightIn(max = 680.dp)
-            .imePadding()
-            .accessibleOverlayPane(title)
-            .onPreviewKeyEvent { keyEvent ->
-                if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentDismissOnBackPress)) {
-                    handleDismiss()
-                    true
-                } else {
-                    false
-                }
+            val dialogMaxWidth = if (maxWidth != Dp.Unspecified) {
+                resolvedLook.measure?.coerceAtMost(maxWidth) ?: maxWidth
+            } else {
+                Dp.Unspecified
             }
-
-        val decoratedModifier = baseModifier.themedChromeSurfaceDecoration(
-            pack = pack,
-            accentColor = accentColor,
-            colorScheme = cs,
-            glassAlpha = 0.88f,
-        )
-
-        val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
-            Column(
-                modifier = colModifier.then(
-                    if (style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
-                ),
-            ) {
-                PanelChromeHeader(
-                    title = title,
-                    style = style,
-                    accentColor = accentColor,
-                    titleModifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
-                    subtitle = subtitle,
-                    onClose = if (showCloseButton) handleDismiss else null,
-                    closeTestTag = closeTestTag,
-                    closeContentDescription = resolvedCloseCd,
-                    playCloseSound = !playTransitionSound,
-                    showDividerAndBelowSubtitle = true,
+            val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
+            val baseModifier = modifier
+                .then(if (!properties.decorFitsSystemWindows) Modifier.systemBarsPadding() else Modifier)
+                .fillMaxWidth(widthFraction)
+                .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
+                .then(
+                    when {
+                        fillMaxHeight -> Modifier.fillMaxHeight()
+                        maxHeight != Dp.Unspecified -> Modifier.heightIn(max = maxHeight)
+                        else -> Modifier
+                    },
                 )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                        .padding(
-                            horizontal = dialogPad,
-                            vertical = if (pack.look.head == HeadStyle.SWEEP) {
-                                (dialogPad + 2.dp).coerceAtMost(18.dp)
-                            } else {
-                                dialogPad
-                            },
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
-                ) {
-                    CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
-                        content()
+                .imePadding()
+                .accessibleOverlayPane(paneTitleText)
+                .onPreviewKeyEvent { keyEvent ->
+                    if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentDismissOnBackPress)) {
+                        handleDismiss()
+                        true
+                    } else {
+                        false
                     }
                 }
 
-                if (dismissButton != null || confirmButton != null) {
-                    val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
-                    ThemedFlowActionRow(
+            val decoratedModifier = baseModifier.themedChromeSurfaceDecoration(
+                pack = pack,
+                accentColor = accentColor,
+                colorScheme = cs,
+                glassAlpha = 0.88f,
+            )
+
+            val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
+                Column(
+                    modifier = colModifier.then(
+                        if (style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
+                    ),
+                ) {
+                    PanelChromeHeader(
+                        title = title,
+                        style = style,
+                        accentColor = accentColor,
+                        titleModifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
+                        subtitle = subtitle,
+                        onClose = if (showCloseButton) handleDismiss else null,
+                        closeTestTag = closeTestTag,
+                        closeContentDescription = resolvedCloseCd,
+                        playCloseSound = !playTransitionSound,
+                        showDividerAndBelowSubtitle = true,
+                        headerActions = headerActions,
+                    )
+
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(cs.surfaceDim.copy(alpha = 0.22f))
+                            .weight(1f, fill = fillMaxHeight)
+                            .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                             .padding(
-                                PaddingValues(
-                                    start = dialogPad,
-                                    end = dialogPad,
-                                    top = (dialogPad * 0.5f).coerceAtLeast(6.dp),
-                                    bottom = dialogPad,
-                                ),
+                                horizontal = dialogPad,
+                                vertical = if (pack.look.head == HeadStyle.SWEEP) {
+                                    (dialogPad + 2.dp).coerceAtMost(18.dp)
+                                } else {
+                                    dialogPad
+                                },
                             ),
-                        horizontalSpacing = footerSpacing,
-                        verticalSpacing = 8.dp,
-                        horizontalArrangement = Arrangement.spacedBy(footerSpacing, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(style.bodySpacing),
                     ) {
-                        dismissButton?.invoke(this)
-                        confirmButton?.invoke(this)
+                        CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                            content()
+                        }
+                    }
+
+                    if (dismissButton != null || confirmButton != null) {
+                        val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
+                        ThemedFlowActionRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(cs.surfaceDim.copy(alpha = 0.22f))
+                                .padding(
+                                    PaddingValues(
+                                        start = dialogPad,
+                                        end = dialogPad,
+                                        top = (dialogPad * 0.5f).coerceAtLeast(6.dp),
+                                        bottom = dialogPad,
+                                    ),
+                                ),
+                            horizontalSpacing = footerSpacing,
+                            verticalSpacing = 8.dp,
+                            horizontalArrangement = Arrangement.spacedBy(footerSpacing, Alignment.End),
+                        ) {
+                            dismissButton?.invoke(this)
+                            confirmButton?.invoke(this)
+                        }
                     }
                 }
             }
-        }
 
-        Surface(
-            modifier = decoratedModifier,
-            shape = tokens.dialogShape,
-            color = tokens.surfaceColor,
-            contentColor = tokens.contentColor,
-            border = tokens.border,
-            tonalElevation = if (style.elevatedChrome) 6.dp else 0.dp,
-            shadowElevation = if (style.elevatedChrome) 12.dp else 4.dp,
-        ) {
-            PanelSpineContainer(
-                spine = style.spine,
-                accentColor = accentColor,
-                content = dialogColumn,
-            )
+            Surface(
+                modifier = decoratedModifier,
+                shape = tokens.dialogShape,
+                color = tokens.surfaceColor,
+                contentColor = tokens.contentColor,
+                border = tokens.border,
+                tonalElevation = if (style.elevatedChrome) 6.dp else 0.dp,
+                shadowElevation = if (style.elevatedChrome) 12.dp else 4.dp,
+            ) {
+                PanelSpineContainer(
+                    spine = style.spine,
+                    accentColor = accentColor,
+                    content = dialogColumn,
+                )
+            }
         }
     }
 }

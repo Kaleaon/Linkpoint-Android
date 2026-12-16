@@ -33,6 +33,18 @@
     <string name="chat_group_session_active_preview">Sessione attiva — tocca per inviare un messaggio</string>
     <string name="chat_group_session_starting">Avvio sessione di gruppo…</string>
     <string name="chat_group_tap_to_join_preview">Tocca per unirti alla chat di gruppo su richiesta</string>
+    <string name="chat_im_close_thread_cd">Chiudi conversazione con %1$s</string>
+    <string name="chat_im_compose_clear_search_cd">Cancella ricerca residenti</string>
+    <string name="chat_im_compose_empty">Nessun residente corrispondente trovato. Prova un altro nome o incolla un UUID residente.</string>
+    <string name="chat_im_compose_empty_initial">Ancora nessun amico o residente nelle vicinanze. Digita un nome per cercare nella directory o incolla un UUID residente.</string>
+    <string name="chat_im_compose_search_placeholder">Cerca amici, vicini, directory o UUID</string>
+    <string name="chat_im_compose_subtitle">Scegli un amico, un residente nelle vicinanze o cerca nella directory della grid</string>
+    <string name="chat_im_compose_title">Nuovo messaggio</string>
+    <string name="chat_im_compose_uuid_source">UUID diretto</string>
+    <string name="chat_im_empty_message">Nessun messaggio ancora. Avvia una nuova conversazione con un amico, un residente vicino o della directory.</string>
+    <string name="chat_im_inbox_heading">Conversazioni</string>
+    <string name="chat_im_new_message">Nuovo messaggio</string>
+    <string name="chat_im_new_message_cd">Avvia un nuovo messaggio istantaneo</string>
     <string name="chat_jump_to_bottom_cd">Vai ai messaggi più recenti</string>
     <plurals name="chat_jump_to_bottom_new_messages">
         <item quantity="one">%1$d nuovo messaggio</item>
@@ -71,6 +83,12 @@
     <string name="inventory_preview_status_playing_world_sound">Attivato nel mondo</string>
     <string name="inventory_preview_status_sound_muted">L\'audio è disattivato nelle impostazioni audio</string>
     <string name="inventory_preview_stop">Ferma</string>
+    <string name="mic_permission_recovery_cancel">Annulla</string>
+    <string name="mic_permission_recovery_dictation_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e dettare i messaggi di chat.</string>
+    <string name="mic_permission_recovery_dictation_title">Accesso al microfono per la dettatura</string>
+    <string name="mic_permission_recovery_open_settings">Apri impostazioni</string>
+    <string name="mic_permission_recovery_voice_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e parlare nella chat vocale e nelle chiamate.</string>
+    <string name="mic_permission_recovery_voice_title">Accesso al microfono per la voce</string>
     <string name="notif_action_reply">Rispondi</string>
     <string name="notif_channel_group_chat_desc">Messaggi di chat di gruppo e avvisi in arrivo quando Linkpoint è in background</string>
     <string name="notif_channel_group_chat_name">Chat di gruppo e avvisi</string>
@@ -317,7 +335,11 @@
     <string name="social_info_read_notecard">Leggi nota</string>
     <string name="social_info_remove_folder_chip">Rimuovi</string>
     <string name="social_info_remove_folder_failed_fallback">Impossibile rimuovere gli elementi da \"%1$s\".</string>
-    <string name="social_info_remove_folder_success_fallback">Rimossi %1$d elementi da \"%2$s\".</string>
+    <plurals name="social_info_remove_folder_success_fallback">
+        <item quantity="one">Rimosso %1$d elemento da \"%2$s\".</item>
+        <item quantity="many">Rimossi %1$d elementi da \"%2$s\".</item>
+        <item quantity="other">Rimossi %1$d elementi da \"%2$s\".</item>
+    </plurals>
     <string name="social_info_remove_from_current_outfit">Rimuovi dall\'outfit attuale</string>
     <string name="social_info_remove_from_current_outfit_desc">Toglie abiti, oggetti allegati e gesti indossati da questa cartella</string>
     <string name="social_info_remove_from_layer">Rimuovi da %1$s</string>
@@ -492,6 +514,10 @@
     <string name="social_voice_captions_copy_action">Copia trascrizione</string>
     <string name="social_voice_captions_copy_cd">Copia trascrizione vocale</string>
     <string name="social_voice_captions_drag_cd">Trascina sovrapposizione sottotitoli dal vivo</string>
+    <string name="social_voice_captions_error_audio_interrupted">Flusso audio dei sottotitoli vocali interrotto.</string>
+    <string name="social_voice_captions_error_language_unavailable">Pacchetto lingua vocale sul dispositivo non disponibile.</string>
+    <string name="social_voice_captions_error_recognizer_busy">Il riconoscimento vocale sul dispositivo è occupato.</string>
+    <string name="social_voice_captions_error_unavailable">Sottotitoli dal vivo temporaneamente non disponibili.</string>
     <string name="social_voice_captions_hide_cd">Nascondi sottotitoli dal vivo</string>
     <string name="social_voice_captions_listening">In ascolto della voce in arrivo…</string>
     <string name="social_voice_captions_reset_position">Ripristina posizione sottotitoli</string>

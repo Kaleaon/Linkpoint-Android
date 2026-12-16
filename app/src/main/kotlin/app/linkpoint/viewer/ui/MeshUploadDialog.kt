@@ -6,7 +6,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -90,6 +89,8 @@ import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
+import app.linkpoint.viewer.data.SafDocumentReadResult
+import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -358,33 +359,52 @@ fun AssetUploadScreen(
         statusNotice = null
         invalidateQuote()
         scope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                var resolvedName = overrideDisplayName?.takeIf { it.isNotBlank() } ?: "asset"
-                if (overrideDisplayName.isNullOrBlank()) {
-                    ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                        if (c.moveToFirst()) {
-                            val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                            if (idx >= 0) resolvedName = c.getString(idx) ?: resolvedName
-                        }
-                    }
-                }
-                val bytes = try {
-                    ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+            val readResult = withContext(Dispatchers.IO) {
+                try {
+                    SafDocumentReader.readDocument(
+                        context = ctx,
+                        uri = uri,
+                        overrideDisplayName = overrideDisplayName,
+                    )
                 } finally {
                     deleteFileAfterRead?.let { staged ->
                         val _ = runCatching { staged.delete() }
                     }
                 }
-                resolvedName to bytes
             }
-            val (pickedName, bytes) = loaded
-            if (bytes.isEmpty()) {
-                parseError = "Selected file is empty or unreadable."
-                rawBytes = null
-                inspection = null
-                imagePreviewBitmap = null
-                meshStage = MeshConversionStage.NO_FILE
-                return@launch
+            val (pickedName, bytes) = when (readResult) {
+                is SafDocumentReadResult.Success -> {
+                    if (readResult.bytes.isEmpty()) {
+                        parseError = "Selected file is empty or unreadable."
+                        rawBytes = null
+                        inspection = null
+                        imagePreviewBitmap = null
+                        meshStage = MeshConversionStage.NO_FILE
+                        return@launch
+                    }
+                    readResult.displayName to readResult.bytes
+                }
+
+                is SafDocumentReadResult.TooLarge -> {
+                    val limitLabel = AssetUploadLogic.formatByteSize(
+                        readResult.maxBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    )
+                    parseError = "Selected file exceeds the $limitLabel upload limit."
+                    rawBytes = null
+                    inspection = null
+                    imagePreviewBitmap = null
+                    meshStage = MeshConversionStage.NO_FILE
+                    return@launch
+                }
+
+                is SafDocumentReadResult.Unreadable -> {
+                    parseError = readResult.message.ifBlank { "Selected file is empty or unreadable." }
+                    rawBytes = null
+                    inspection = null
+                    imagePreviewBitmap = null
+                    meshStage = MeshConversionStage.NO_FILE
+                    return@launch
+                }
             }
 
             fileName = pickedName

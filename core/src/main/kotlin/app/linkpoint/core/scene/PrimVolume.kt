@@ -108,8 +108,7 @@ class PrimMesh(val faces: List<MeshFace>) {
  * linear paths emit path end, outer sides, path begin, inner side, and profile cuts; circular
  * paths emit outer sides, inner side, profile cuts, path end, and path begin.
  *
- * The circular-path hole-size mapping remains an approximation. Profile cuts on a half-circle
- * (sphere) profile still do not get their own end faces.
+ * The circular-path hole-size mapping remains an approximation.
  */
 object PrimVolume {
     private enum class FaceRole {
@@ -252,8 +251,28 @@ object PrimVolume {
                 BooleanArray(n) { it in 1 until n - 1 },
                 false,
             )
+            val cutBegin = b > 1e-4f
+            val cutEnd = e < 0.9999f
+            val loops = ArrayList<Loop>(4)
+            loops += outerLoop
             if (hollowAmt <= 0f) {
-                return Profile(listOf(outerLoop), false, true, true)
+                if (cutBegin) {
+                    loops += Loop(
+                        listOf(V2(0f, 0f), pts.first()),
+                        Array(2) { FaceRole.PROFILE_CUT_A },
+                        booleanArrayOf(false, false),
+                        false,
+                    )
+                }
+                if (cutEnd) {
+                    loops += Loop(
+                        listOf(pts.last(), V2(0f, 0f)),
+                        Array(2) { FaceRole.PROFILE_CUT_B },
+                        booleanArrayOf(false, false),
+                        false,
+                    )
+                }
+                return Profile(loops, false, true, true)
             }
             val innerPts = pts.asReversed().map { V2(it.x * hollowAmt, it.y * hollowAmt) }
             val innerLoop = Loop(
@@ -262,7 +281,24 @@ object PrimVolume {
                 BooleanArray(n) { it in 1 until n - 1 },
                 false,
             )
-            return Profile(listOf(outerLoop, innerLoop), true, true, true)
+            loops += innerLoop
+            if (cutBegin) {
+                loops += Loop(
+                    listOf(innerPts.last(), pts.first()),
+                    Array(2) { FaceRole.PROFILE_CUT_A },
+                    booleanArrayOf(false, false),
+                    false,
+                )
+            }
+            if (cutEnd) {
+                loops += Loop(
+                    listOf(pts.last(), innerPts.first()),
+                    Array(2) { FaceRole.PROFILE_CUT_B },
+                    booleanArrayOf(false, false),
+                    false,
+                )
+            }
+            return Profile(loops, true, true, true)
         }
 
         // Sample parameters along the perimeter: ends, corners of either shape, and arc samples for circles.

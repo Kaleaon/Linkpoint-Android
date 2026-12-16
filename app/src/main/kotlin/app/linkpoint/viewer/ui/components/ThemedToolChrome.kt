@@ -443,6 +443,7 @@ internal fun ToolPanelCloseButton(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .minimumInteractiveComponentSize()
                 .then(tagModifier),
+            playInteractionSound = false,
         ) {
             Icon(
                 imageVector = Icons.Default.Close,
@@ -786,6 +787,7 @@ fun ThemedToolPanel(
     scrollableBody: Boolean = false,
     embeddedInSheet: Boolean = false,
     playCloseSound: Boolean = !embeddedInSheet && !LocalModalTransitionAudioActive.current,
+    playToggleSound: Boolean = true,
     fillHeight: Boolean = false,
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
@@ -837,6 +839,7 @@ fun ThemedToolPanel(
                 closeTestTag = closeTestTag,
                 closeContentDescription = resolvedCloseContentDescription,
                 playCloseSound = playCloseSound,
+                playToggleSound = playToggleSound,
                 showDividerAndBelowSubtitle = effectiveShowBody,
                 collapsible = collapsible,
                 expanded = expanded,
@@ -945,6 +948,7 @@ internal fun PanelChromeHeader(
     closeTestTag: String? = null,
     closeContentDescription: String = "Close $title",
     playCloseSound: Boolean = true,
+    playToggleSound: Boolean = true,
     showDividerAndBelowSubtitle: Boolean = true,
     collapsible: Boolean = false,
     expanded: Boolean = true,
@@ -952,6 +956,7 @@ internal fun PanelChromeHeader(
     collapseToggleTestTag: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
 ) {
+    val performUiAudio = rememberUiAudioPerformer()
     val isCollapsible = collapsible && onToggleExpanded != null
     val toggleLabel = if (isCollapsible) {
         if (expanded) {
@@ -977,7 +982,12 @@ internal fun PanelChromeHeader(
             .clickable(
                 role = Role.Button,
                 onClickLabel = toggleLabel,
-                onClick = onToggleExpanded,
+                onClick = {
+                    if (playToggleSound) {
+                        LinkpointUiAudio.performToggle(performUiAudio, !expanded)
+                    }
+                    onToggleExpanded()
+                },
             )
             .semantics {
                 stateDescription = toggleStateDesc.orEmpty()
@@ -1080,12 +1090,20 @@ fun ThemedToolPanelCollapseButton(
     onToggle: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier,
+    playInteractionSound: Boolean = true,
 ) {
+    val performUiAudio = rememberUiAudioPerformer()
     ThemedIconButton(
-        onClick = onToggle,
+        onClick = {
+            if (playInteractionSound) {
+                LinkpointUiAudio.performToggle(performUiAudio, collapsed)
+            }
+            onToggle()
+        },
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .testTag(testTag),
+        playInteractionSound = false,
     ) {
         Icon(
             imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
