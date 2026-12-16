@@ -762,6 +762,7 @@ class GlesWorldRenderer(
                     maxTextureSize = glContext.maxTextureSize,
                     compressionProfile = glContext.compressionProfile,
                     blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
+                    deviceTier = deviceTier,
                 ),
                 textureFetcher = textureFetcher,
                 waterHiddenLocalIds = waterHiddenLocalIds,
@@ -915,6 +916,7 @@ class GlesWorldRenderer(
                 maxTextureSize = glContext.maxTextureSize,
                 compressionProfile = glContext.compressionProfile,
                 blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
+                deviceTier = deviceTier,
             ),
             textureFetcher = textureFetcher,
             waterHiddenLocalIds = waterHiddenLocalIds,
@@ -1092,6 +1094,7 @@ class GlesWorldRenderer(
                 maxTextureSize = glContext.maxTextureSize,
                 compressionProfile = glContext.compressionProfile,
                 blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
+                deviceTier = deviceTier,
             ).also {
                 it.budgetBytes = lastResolvedBudget.gpuTextureBudgetBytes
                 it.initFallbacks()
@@ -4590,6 +4593,7 @@ class GlesWorldRenderer(
         if (nextTier == deviceTier) return
         deviceTier = nextTier
         val tierResult = framePacing.updateDeviceTier(nextTier)
+        textures?.updateDeviceTier(nextTier)
         if (tierResult.renderScaleDirty) {
             renderScaleDirty = true
         }

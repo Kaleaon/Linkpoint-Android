@@ -612,6 +612,7 @@ class WorldRenderer(
         sharedPool = sharedPool,
         initialBudgetBytes = memoryBudgetProfile.gpuTextureBudgetBytes,
         textureDestroyer = textureDestroyer,
+        deviceTier = deviceTier,
     )
     private val textureFetcherRef = textureFetcher
     val lighting = Lighting()
@@ -7579,6 +7580,7 @@ class WorldRenderer(
         deviceTier = nextTier
         val tierResult = framePacing.updateDeviceTier(nextTier)
         materials.updateDeviceTier(nextTier)
+        gpuTextures.updateDeviceTier(nextTier)
         reclaimUnusedRetiredMaterials()
         if (tierResult.renderScaleDirty) {
             dynamicResDirty = true

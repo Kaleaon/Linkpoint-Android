@@ -116,6 +116,7 @@ object ObjectMediaPlayback {
         naturalWidth: Int,
         naturalHeight: Int,
         lowPriority: Boolean,
+        maxDimension: Int = MAX_TEXTURE_SIZE,
     ): Pair<Int, Int> {
         var w = if (entryWidth > 0) {
             entryWidth
@@ -137,7 +138,16 @@ object ObjectMediaPlayback {
                 h = (h / 2).coerceAtLeast(1)
             }
         }
-        return nextPowerOfTwo(w).coerceAtMost(MAX_TEXTURE_SIZE) to nextPowerOfTwo(h).coerceAtMost(MAX_TEXTURE_SIZE)
+        val effectiveCap = Integer.highestOneBit(maxDimension.coerceIn(1, MAX_TEXTURE_SIZE))
+        var texW = nextPowerOfTwo(w)
+        var texH = nextPowerOfTwo(h)
+        if (effectiveCap < MAX_TEXTURE_SIZE) {
+            while (maxOf(texW, texH) > effectiveCap) {
+                texW = (texW / 2).coerceAtLeast(1)
+                texH = (texH / 2).coerceAtLeast(1)
+            }
+        }
+        return texW.coerceAtMost(effectiveCap) to texH.coerceAtMost(effectiveCap)
     }
 
     /**
@@ -266,8 +276,14 @@ object ObjectMediaPlayback {
     )
 
     /** A fresh impl for a face gaining media (`newMediaImpl`, `:274`). */
-    fun newImpl(objectId: UUID, faceIndex: Int, mediaTextureId: UUID, entry: MediaEntry): MediaImplState {
-        val (w, h) = resolveTextureSize(entry.widthPx, entry.heightPx, 0, 0, lowPriority = false)
+    fun newImpl(
+        objectId: UUID,
+        faceIndex: Int,
+        mediaTextureId: UUID,
+        entry: MediaEntry,
+        maxDimension: Int = MAX_TEXTURE_SIZE,
+    ): MediaImplState {
+        val (w, h) = resolveTextureSize(entry.widthPx, entry.heightPx, 0, 0, lowPriority = false, maxDimension = maxDimension)
         return MediaImplState(
             objectId = objectId,
             faceIndex = faceIndex,
@@ -297,9 +313,10 @@ object ObjectMediaPlayback {
         updateFromSelf: Boolean,
         parcelMediaAutoPlayEnabled: Boolean,
         tentativeAutoPlay: Boolean,
+        maxDimension: Int = MAX_TEXTURE_SIZE,
     ): MediaImplState? {
         if (entry.currentUrl.isEmpty() && entry.homeUrl.isEmpty()) return null
-        val (w, h) = resolveTextureSize(entry.widthPx, entry.heightPx, 0, 0, lowPriority = false)
+        val (w, h) = resolveTextureSize(entry.widthPx, entry.heightPx, 0, 0, lowPriority = false, maxDimension = maxDimension)
         val navigate = shouldNavigateOnEntry(entry, state.currentUrl, wasLoaded, updateFromSelf, parcelMediaAutoPlayEnabled, tentativeAutoPlay)
         return state.copy(
             homeUrl = entry.homeUrl,

@@ -61,6 +61,7 @@ interface TextureCacheBackend<T : Any> {
         allowCompactRgb565: Boolean,
     ): T = upload(id, data, entry)
 
+    fun maxMediaDimension(): Int = ObjectMediaPlayback.MAX_TEXTURE_SIZE
     fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): T
     fun uploadMediaSubRect(texture: T, frame: MediaFrame)
     fun destroyPromotedPreview(id: UUID, oldTexture: T, replacement: T)
@@ -758,19 +759,24 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     fun updateMediaFrame(id: UUID, frameData: MediaFrame, backgroundColorArgb: Int, clearFirst: Boolean): Boolean {
         if (!frameData.isValid) return false
+        val maxDim = backend.maxMediaDimension().coerceIn(1, ObjectMediaPlayback.MAX_TEXTURE_SIZE)
+        val targetW = frameData.textureWidth.coerceIn(1, maxDim)
+        val targetH = frameData.textureHeight.coerceIn(1, maxDim)
         val size = mediaSizes[id]
         val existing = mediaTextures[id]
-        if (existing == null || size == null || size.first != frameData.textureWidth || size.second != frameData.textureHeight || clearFirst) {
-            val replacement = backend.createMediaTexture(frameData.textureWidth, frameData.textureHeight, backgroundColorArgb)
+        if (existing == null || size == null || size.first != targetW || size.second != targetH || clearFirst) {
+            val newBytes = targetW.toLong() * targetH.toLong() * 4L
+            val existingBytes = mediaBytes[id] ?: 0L
+            evictFor((newBytes - existingBytes).coerceAtLeast(0L), protectedMediaId = id)
+            val replacement = backend.createMediaTexture(targetW, targetH, backgroundColorArgb)
             if (!backend.isValid(replacement)) return false
             existing?.let { backend.destroyReplacedMedia(id, it, replacement) }
-            mediaBytesUsed -= mediaBytes.remove(id) ?: 0L
+            mediaBytesUsed = (mediaBytesUsed - (mediaBytes.remove(id) ?: 0L)).coerceAtLeast(0L)
             mediaTextures[id] = replacement
             val _ = residentFullIds.add(id)
-            mediaSizes[id] = frameData.textureWidth to frameData.textureHeight
-            val mem = frameData.textureWidth.toLong() * frameData.textureHeight * 4L
-            mediaBytes[id] = mem
-            mediaBytesUsed += mem
+            mediaSizes[id] = targetW to targetH
+            mediaBytes[id] = newBytes
+            mediaBytesUsed += newBytes
         }
         val tex = mediaTextures[id] ?: return false
         backend.uploadMediaSubRect(tex, frameData)
@@ -778,23 +784,35 @@ class SharedTextureCacheCoordinator<T : Any>(
         return true
     }
 
+    private fun removeMediaTexture(id: UUID) {
+        mediaTextures.remove(id)?.let { backend.destroyPrunedMedia(id, it) }
+        if (!hasAnyFullNonMediaResident(id)) {
+            val _ = residentFullIds.remove(id)
+        }
+        mediaBytesUsed = (mediaBytesUsed - (mediaBytes.remove(id) ?: 0L)).coerceAtLeast(0L)
+        val _ = mediaSizes.remove(id)
+        val _ = mediaLastUsed.remove(id)
+    }
+
     fun pruneMediaTextures(
         nowMs: Long,
         forceAll: Boolean = false,
+        protectedIds: Set<UUID>? = null,
     ) {
         val stale = if (forceAll) {
-            mediaTextures.keys.toList()
+            if (protectedIds.isNullOrEmpty()) {
+                mediaTextures.keys.toList()
+            } else {
+                mediaTextures.keys.filter { it !in protectedIds }
+            }
         } else {
-            mediaLastUsed.filter { nowMs - it.value > ObjectMediaPlayback.MAX_INACTIVE_MS }.keys
+            mediaLastUsed.filter { (id, lastUsed) ->
+                (protectedIds == null || id !in protectedIds) &&
+                    nowMs - lastUsed > ObjectMediaPlayback.MAX_INACTIVE_MS
+            }.keys.toList()
         }
         for (id in stale) {
-            mediaTextures.remove(id)?.let { backend.destroyPrunedMedia(id, it) }
-            if (!hasAnyFullNonMediaResident(id)) {
-                val _ = residentFullIds.remove(id)
-            }
-            mediaBytesUsed -= mediaBytes.remove(id) ?: 0L
-            val _ = mediaSizes.remove(id)
-            val _ = mediaLastUsed.remove(id)
+            removeMediaTexture(id)
         }
     }
 
@@ -802,11 +820,13 @@ class SharedTextureCacheCoordinator<T : Any>(
      * Reclaim GPU texture memory according to [tier]:
      * - [MemoryTrimTier.MODERATE]: evict down to 75% of [budgetBytes]
      * - [MemoryTrimTier.NORMAL]: evict down to 50% of [budgetBytes]
-     * - [MemoryTrimTier.AGGRESSIVE]: evict down to 0 bytes (preserving active-frame entries only
-     *   when [protectActiveFrame] is true)
+     * - [MemoryTrimTier.AGGRESSIVE]: evict down to 0 bytes (preserving active-frame entries and
+     *   currently bound media textures in [collectActiveTextureIds] only when [protectActiveFrame]
+     *   is true; all unbound media textures are pruned immediately regardless of
+     *   [ObjectMediaPlayback.MAX_INACTIVE_MS])
      *
-     * Always invokes [TextureCacheBackend.destroyEvictedTexture] for every evicted texture and
-     * prunes stale media textures.
+     * Always invokes [TextureCacheBackend.destroyEvictedTexture] for every evicted asset texture
+     * and [TextureCacheBackend.destroyPrunedMedia] for every pruned/evicted media texture.
      */
     fun trimMemory(
         tier: MemoryTrimTier,
@@ -819,16 +839,36 @@ class SharedTextureCacheCoordinator<T : Any>(
             MemoryTrimTier.AGGRESSIVE -> 0L
         }
         val allowEvictUsedThisFrame = tier == MemoryTrimTier.AGGRESSIVE && !protectActiveFrame
-        if (lru.bytesUsed > targetBytes) {
-            val activeIds = if (protectActiveFrame && !allowEvictUsedThisFrame) {
-                collectActiveTextureIds?.invoke()
-            } else {
-                null
+        var activeIds: Set<UUID>? = null
+        var activeIdsCollected = false
+        fun resolveActiveIds(): Set<UUID>? {
+            if (!activeIdsCollected) {
+                activeIdsCollected = true
+                if (protectActiveFrame && !allowEvictUsedThisFrame) {
+                    activeIds = collectActiveTextureIds?.invoke()
+                }
             }
+            return activeIds
+        }
+        val nowMs = clockMs()
+        if (tier == MemoryTrimTier.AGGRESSIVE) {
+            if (mediaTextures.isNotEmpty()) {
+                pruneMediaTextures(
+                    nowMs = nowMs,
+                    forceAll = true,
+                    protectedIds = if (protectActiveFrame) resolveActiveIds() else null,
+                )
+            }
+        } else {
+            pruneMediaTextures(nowMs = nowMs, forceAll = false)
+        }
+        if (lru.bytesUsed + mediaBytesUsed > targetBytes) {
+            val resolvedActiveIds = resolveActiveIds()
             val isProtected: ((TextureCacheKey) -> Boolean)? =
-                activeIds?.takeIf { it.isNotEmpty() }?.let { ids -> { key -> key.id in ids } }
+                resolvedActiveIds?.takeIf { it.isNotEmpty() }?.let { ids -> { key -> key.id in ids } }
+            val assetTargetBytes = (targetBytes - mediaBytesUsed).coerceAtLeast(0L)
             lru.evictToBudget(
-                targetBytes = targetBytes,
+                targetBytes = assetTargetBytes,
                 allowEvictUsedThisFrame = allowEvictUsedThisFrame,
                 isProtected = isProtected,
             ) { victim ->
@@ -841,11 +881,14 @@ class SharedTextureCacheCoordinator<T : Any>(
                     val _ = queuedHints.remove(victim.id)
                 }
             }
+            if (tier != MemoryTrimTier.AGGRESSIVE) {
+                evictMediaToBudget(
+                    targetTotalBytes = targetBytes,
+                    incomingBytes = 0L,
+                    activeIds = resolvedActiveIds,
+                )
+            }
         }
-        pruneMediaTextures(
-            nowMs = clockMs(),
-            forceAll = tier == MemoryTrimTier.AGGRESSIVE && !protectActiveFrame,
-        )
     }
 
     private fun hasAnyFullNonMediaResident(id: UUID): Boolean = residentFullKeys.contains(TextureCacheKey(id, TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR)) ||
@@ -882,12 +925,12 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
     }
 
-    private fun evictFor(incomingBytes: Long) {
-        if (lru.bytesUsed + incomingBytes <= budgetBytes) return
+    private fun evictFor(incomingBytes: Long, protectedMediaId: UUID? = null) {
+        if (lru.bytesUsed + mediaBytesUsed + incomingBytes <= budgetBytes) return
         val activeIds = collectActiveTextureIds?.invoke()
         val isProtected: ((TextureCacheKey) -> Boolean)? =
             activeIds?.takeIf { it.isNotEmpty() }?.let { ids -> { key -> key.id in ids } }
-        lru.evictFor(incomingBytes, budgetBytes, isProtected = isProtected) { victim ->
+        lru.evictFor(mediaBytesUsed + incomingBytes, budgetBytes, isProtected = isProtected) { victim ->
             textures.remove(victim)?.let { backend.destroyEvictedTexture(victim.id, it) }
             val _ = residentFullKeys.remove(victim)
             if (!mediaTextures.containsKey(victim.id) && !hasAnyFullNonMediaResident(victim.id)) {
@@ -896,6 +939,31 @@ class SharedTextureCacheCoordinator<T : Any>(
             if (!hasAnyNonMediaResident(victim.id)) {
                 val _ = queuedHints.remove(victim.id)
             }
+        }
+        evictMediaToBudget(
+            targetTotalBytes = budgetBytes,
+            incomingBytes = incomingBytes,
+            activeIds = activeIds,
+            protectedMediaId = protectedMediaId,
+        )
+    }
+
+    private fun evictMediaToBudget(
+        targetTotalBytes: Long,
+        incomingBytes: Long,
+        activeIds: Set<UUID>?,
+        protectedMediaId: UUID? = null,
+    ) {
+        if (lru.bytesUsed + mediaBytesUsed + incomingBytes <= targetTotalBytes) return
+        if (mediaTextures.isEmpty()) return
+        val candidates = mediaTextures.keys
+            .asSequence()
+            .filter { id -> id != protectedMediaId && (activeIds == null || id !in activeIds) }
+            .sortedBy { id -> mediaLastUsed[id] ?: Long.MIN_VALUE }
+            .toList()
+        for (id in candidates) {
+            if (lru.bytesUsed + mediaBytesUsed + incomingBytes <= targetTotalBytes) break
+            removeMediaTexture(id)
         }
     }
 
@@ -936,5 +1004,24 @@ class SharedTextureCacheCoordinator<T : Any>(
     companion object {
         const val DEFAULT_MAX_PRELOAD_UPLOADS_PER_FRAME = 4
         const val DEFAULT_MAX_UPLOAD_BYTES_PER_FRAME = 4L * 1024L * 1024L
+
+        /**
+         * Validate that [frame]'s dirty rectangle fits inside a GPU media texture of dimensions
+         * [textureWidth] x [textureHeight] (which may be clamped to hardware or tier limits) and
+         * that [frame.rgba] contains at least `dirtyWidth * dirtyHeight * 4` bytes.
+         */
+        internal fun mediaSubRectFitsTexture(
+            textureWidth: Int,
+            textureHeight: Int,
+            frame: MediaFrame,
+        ): Boolean = textureWidth > 0 &&
+            textureHeight > 0 &&
+            frame.dirtyX >= 0 &&
+            frame.dirtyY >= 0 &&
+            frame.dirtyWidth > 0 &&
+            frame.dirtyHeight > 0 &&
+            frame.dirtyX.toLong() + frame.dirtyWidth.toLong() <= textureWidth.toLong() &&
+            frame.dirtyY.toLong() + frame.dirtyHeight.toLong() <= textureHeight.toLong() &&
+            frame.rgba.size.toLong() >= frame.dirtyWidth.toLong() * frame.dirtyHeight.toLong() * 4L
     }
 }

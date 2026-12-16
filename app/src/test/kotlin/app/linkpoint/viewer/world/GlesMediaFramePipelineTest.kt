@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -16,6 +18,7 @@ import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.drainAndUploadGlesMediaFrames
+import app.linkpoint.viewer.world.gles.fillMediaClearBuffer
 import app.linkpoint.viewer.world.gles.mediaSubRectFitsTexture
 import app.linkpoint.viewer.world.gles.resolveGlesFaceBaseTexture
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
@@ -29,6 +32,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -526,5 +530,89 @@ class GlesMediaFramePipelineTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun constrainedTierCapsMediaTextureDimensionsEvenWhenHardwareMaxIsLargerAndPreservesHighEnd() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val fetcher = TextureFetcher(
+                http = recordingHttp(CopyOnWriteArrayList()),
+                capability = { null },
+                scope = scope,
+            )
+            val createdSizes = ArrayList<Pair<Int, Int>>()
+            val uploadedRects = ArrayList<Pair<GlesTexture, MediaFrame>>()
+            val constrainedCache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                maxTextureSize = 4096,
+                deviceTier = DeviceTier.CONSTRAINED,
+                createMediaTextureIdOverride = { w, h, _ ->
+                    createdSizes += w to h
+                    1001
+                },
+                uploadMediaSubRectOverride = { tex, frame -> uploadedRects += tex to frame },
+            )
+            assertEquals(DeviceTierDefaults.CONSTRAINED.maxTextureDimension, constrainedCache.effectiveMediaMaxDimension())
+
+            val mediaId = UUID.randomUUID()
+            val oversized = mediaFrame(textureWidth = 1024, textureHeight = 512)
+            assertTrue(constrainedCache.updateMediaFrame(mediaId, oversized, 0xFF224466.toInt(), clearFirst = true))
+            assertEquals(listOf(256 to 256), createdSizes)
+            val allocated = constrainedCache.peekResident(mediaId)
+            assertNotNull(allocated)
+            assertEquals(256, allocated!!.width)
+            assertEquals(256, allocated.height)
+            assertEquals(256L * 256L * 4L, constrainedCache.mediaTextureBytesUsed)
+            assertTrue("Out-of-bounds dirty rect after CONSTRAINED clamping must be rejected", uploadedRects.isEmpty())
+
+            // In-bounds dirty rect within the clamped 256x256 surface succeeds.
+            val inBounds = mediaFrame(textureWidth = 256, textureHeight = 256, dirtyX = 0, dirtyY = 0, dirtyWidth = 128, dirtyHeight = 128)
+            assertTrue(constrainedCache.updateMediaFrame(mediaId, inBounds, 0xFF224466.toInt(), clearFirst = false))
+            assertEquals(1, uploadedRects.size)
+
+            // HIGH_END tier preserves up to ObjectMediaPlayback.MAX_TEXTURE_SIZE (2048 px).
+            val highEndCreatedSizes = ArrayList<Pair<Int, Int>>()
+            val highEndCache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                maxTextureSize = 4096,
+                deviceTier = DeviceTier.HIGH_END,
+                createMediaTextureIdOverride = { w, h, _ ->
+                    highEndCreatedSizes += w to h
+                    1002
+                },
+                uploadMediaSubRectOverride = { _, _ -> },
+            )
+            assertEquals(ObjectMediaPlayback.MAX_TEXTURE_SIZE, highEndCache.effectiveMediaMaxDimension())
+            val highEndMediaId = UUID.randomUUID()
+            assertTrue(highEndCache.updateMediaFrame(highEndMediaId, mediaFrame(2048, 1024, dirtyX = 0, dirtyY = 0, dirtyWidth = 64, dirtyHeight = 64), 0xFF000000.toInt(), clearFirst = true))
+            assertEquals(listOf(2048 to 1024), highEndCreatedSizes)
+
+            // Dynamic tier downgrade to CONSTRAINED immediately tightens effectiveMediaMaxDimension.
+            highEndCache.updateDeviceTier(DeviceTier.CONSTRAINED)
+            assertEquals(256, highEndCache.effectiveMediaMaxDimension())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun fillMediaClearBufferPopulatesDirectByteBufferDirectlyWithRgbaBytes() {
+        val direct = ByteBuffer.allocateDirect(4 * 2 * 4)
+        val argb = 0x80112233.toInt() // A=0x80, R=0x11, G=0x22, B=0x33
+        fillMediaClearBuffer(direct, width = 4, height = 2, backgroundColorArgb = argb)
+
+        assertTrue("Buffer must remain direct", direct.isDirect)
+        assertEquals(0, direct.position())
+        assertEquals(4 * 2 * 4, direct.limit())
+        for (pixel in 0 until 8) {
+            assertEquals(0x11.toByte(), direct.get())
+            assertEquals(0x22.toByte(), direct.get())
+            assertEquals(0x33.toByte(), direct.get())
+            assertEquals(0x80.toByte(), direct.get())
+        }
+        assertFalse(direct.hasRemaining())
     }
 }
