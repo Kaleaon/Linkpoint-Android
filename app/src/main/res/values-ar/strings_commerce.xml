@@ -156,7 +156,7 @@
     <string name="commerce_upload_balance_pill">الرصيد: %1$s</string>
     <string name="commerce_upload_land_impact_breakdown">التأثير الأرضي: %1$s ; Download %2$s ; Physics %3$s ; Server %4$s</string>
     <string name="commerce_upload_multi_lod_physics_hull">متعدد مستويات التفاصيل وهيكل الفيزياء</string>
-    <string name="commerce_upload_quoted_fee_remaining">الرسوم المقدّرة: %1$s  →  المتبقي: %2$s</string>
+    <string name="commerce_upload_quoted_fee_remaining">الرسوم المقدّرة: %1$s  ←  المتبقي: %2$s</string>
     <string name="commerce_upload_refresh_balance">الرصيد الحر</string>
     <string name="commerce_upload_server_fee_quote">تقدير رسوم الخادم</string>
     <string name="transactions_7d_outflow">مصروفات 7 أيام</string>
@@ -193,7 +193,7 @@
     <string name="upload_folder_default">التخلف (%1$s)</string>
     <string name="upload_grid_no_cap">تحميل الأصول المحظورة في هذه المنطقة</string>
     <string name="upload_grid_offline">غير متصل بشبكة — لا يزال بإمكانك تحويل .dae إلى glTF 2.0 وحفظ .glb محلياً.</string>
-    <string name="upload_grid_ready">الهدف: %1$s</string>
+    <string name="upload_grid_ready">الشبكة جاهزة · الرفع نشط · الهدف: %1$s</string>
     <string name="upload_panel_subtitle">المجسمات (.dae إلى glTF 2.0)، الصور، الحركات، الأصوات، المواد والسكربتات</string>
     <string name="upload_panel_title">مجموعة الأصول المحلية</string>
     <string name="upload_perm_copy">نسخ</string>

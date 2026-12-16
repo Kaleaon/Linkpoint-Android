@@ -32,6 +32,10 @@ class DeviceTierRenderCapsTest {
             deviceTier = DeviceTier.CONSTRAINED,
         )
         assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+        assertTrue(
+            "CONSTRAINED must enable RGB565 compaction from frame zero in BALANCED",
+            gov.currentSnapshot.preferCompactOpaqueRgb565,
+        )
 
         // Sustained healthy frames never promote CONSTRAINED to FULL.
         repeat(30) {
@@ -43,6 +47,7 @@ class DeviceTierRenderCapsTest {
                 gpuOverloaded = false,
             )
             assertEquals(BudgetTier.BALANCED, snap.tier)
+            assertTrue(snap.preferCompactOpaqueRgb565)
         }
 
         // Frame-time overload steps BALANCED -> CONSERVE.
@@ -54,6 +59,7 @@ class DeviceTierRenderCapsTest {
             )
         }
         assertEquals(BudgetTier.CONSERVE, gov.currentSnapshot.tier)
+        assertTrue(gov.currentSnapshot.preferCompactOpaqueRgb565)
 
         // Healthy frames recover CONSERVE -> BALANCED and stop at BALANCED.
         repeat(30) {
@@ -64,6 +70,7 @@ class DeviceTierRenderCapsTest {
             )
         }
         assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+        assertTrue(gov.currentSnapshot.preferCompactOpaqueRgb565)
 
         // Battery Saver and ThermalPressure.THROTTLING force immediate CONSERVE.
         val saverSnap = gov.recordFrameTimeNanos(
@@ -107,6 +114,7 @@ class DeviceTierRenderCapsTest {
                 deviceTier = tier,
             )
             assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+            assertFalse(gov.currentSnapshot.preferCompactOpaqueRgb565)
 
             repeat(3) {
                 val _ = gov.recordFrameTimeNanos(
@@ -117,6 +125,10 @@ class DeviceTierRenderCapsTest {
                 )
             }
             assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+            assertFalse(
+                "$tier must keep preferCompactOpaqueRgb565 disabled in BALANCED",
+                gov.currentSnapshot.preferCompactOpaqueRgb565,
+            )
 
             repeat(10) {
                 val _ = gov.recordFrameTimeNanos(
@@ -127,9 +139,11 @@ class DeviceTierRenderCapsTest {
                 )
             }
             assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+            assertFalse(gov.currentSnapshot.preferCompactOpaqueRgb565)
 
             gov.reset()
             assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+            assertFalse(gov.currentSnapshot.preferCompactOpaqueRgb565)
         }
     }
 

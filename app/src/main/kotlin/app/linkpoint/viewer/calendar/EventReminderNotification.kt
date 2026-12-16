@@ -14,10 +14,9 @@ import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.notifications.EventReminderReceiver
-import java.time.Instant
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import java.util.Locale
 
 /**
  * Builds and posts local event teleport reminder notifications on
@@ -134,9 +133,13 @@ object EventReminderNotification {
     ): Notification {
         val channelId = ensureChannel(context)
         val localized = LocalizedContextProvider.wrap(context)
-        val startTimeFormatted = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-            .withZone(zoneId)
-            .format(Instant.ofEpochMilli(reminder.startTimeUtcMs))
+        val locales = localized.resources.configuration.locales
+        val locale = if (!locales.isEmpty) locales[0] else Locale.getDefault()
+        val startTimeFormatted = LocaleFormatters.formatLocalizedShortTime(
+            timestampMs = reminder.startTimeUtcMs,
+            zoneId = zoneId,
+            locale = locale,
+        )
         val regionLabel = reminder.regionName.ifBlank {
             localized.getString(R.string.event_reminder_unknown_region)
         }

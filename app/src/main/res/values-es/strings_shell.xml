@@ -62,7 +62,7 @@
     <string name="dest_offline_grid_cache_location">Almacenamiento de caché: %1$s</string>
     <string name="dest_offline_grid_cache_subtitle">Ubicación de almacenamiento y configuración de caché</string>
     <string name="dest_offline_grid_cache_title">Caché local de red</string>
-    <string name="dest_offline_grid_oar_body">Esta caja de arena alberga el diseño integrado de la región local Linkpoint. La importación completa de archivos OAR se gestiona externamente; utilice la pestaña Estado para iniciar, detener o compartir la región.</string>
+    <string name="dest_offline_grid_oar_body">Importa o exporta instantáneas de archivos OpenSim (.oar) para la región sandbox local.</string>
     <string name="dest_offline_grid_oar_runtime_status">Estado del simulador: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">Diseño de caja de arena de una sola banda</string>
     <string name="dest_offline_grid_oar_title">Estado del mundo OAR</string>
@@ -164,7 +164,7 @@
     <string name="more_diagnostics_label">Diagnósticos e informes de errores</string>
     <string name="more_diagnostics_subtitle">Estado de conexión, registros e informes</string>
     <string name="more_gestures_label">Gestos</string>
-    <string name="more_gestures_subtitle">Animaciones de desencadenante, sonidos &amp;gt; texto</string>
+    <string name="more_gestures_subtitle">Activar animaciones, sonidos y texto</string>
     <string name="more_grid_console_label">Consola de rejilla</string>
     <string name="more_grid_console_subtitle">Registro de eventos de telemetría en vivo</string>
     <string name="more_grid_search_label">Búsqueda en cuadrícula</string>
@@ -402,7 +402,7 @@
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // BLOQUEADO</string>
     <string name="shell_design_pack_link">ENLACE</string>
-    <string name="shell_design_pack_pip_os">[ PIP-OS]</string>
+    <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_error_recovery_connection_recovery">Recuperación de conexión</string>
     <string name="shell_error_recovery_issue">Edición: %1$s (%2$s)</string>
@@ -587,7 +587,7 @@
     <string name="shell_more_mute_flag_sounds">Sonidos</string>
     <string name="shell_more_mute_flag_text">Texto</string>
     <string name="shell_more_mute_flag_voice">Voz</string>
-    <string name="shell_more_my_profile_bio_picks_classifieds">Mi perfil · Bio, selecciones, clasificaciones &amp;gt; notas</string>
+    <string name="shell_more_my_profile_bio_picks_classifieds">Mi perfil · Biografía, destacados, clasificados y notas</string>
     <string name="shell_more_note">Nota</string>
     <string name="shell_more_remove">Retirar</string>
     <string name="shell_more_return_to_tab">Volver a %1$s</string>

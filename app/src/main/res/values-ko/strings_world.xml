@@ -597,7 +597,7 @@
     <string name="world_lsl_script_editor_loading">로딩 스크립트 소스 …</string>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_missing_asset_error">시뮬레이터에서 스크립트 에셋 ID를 가져올 수 없습니다</string>
-    <string name="world_lsl_script_editor_mono">모노모노</string>
+    <string name="world_lsl_script_editor_mono">Mono</string>
     <string name="world_lsl_script_editor_read_only_badge">읽기 전용</string>
     <string name="world_lsl_script_editor_read_only_body">이 스크립트에는 수정 권한이 없습니다. 소스 코드를 편집하거나 덮어쓸 수 없지만 내용을 확인하거나 실행 상태를 전환할 수 있습니다.</string>
     <string name="world_lsl_script_editor_read_only_title">스크립트가 읽기 전용입니다(수정 불가)</string>
@@ -972,7 +972,7 @@
     <string name="world_world_adjusting">%1$s 조정</string>
     <string name="world_world_ao_add_animation">%1$s 애니메이션 추가</string>
     <string name="world_world_ao_add_to">%1$s에 추가</string>
-    <string name="world_world_ao_add_to_client_side_ao">Client-Side AO에 추가하기</string>
+    <string name="world_world_ao_add_to_client_side_ao">클라이언트 AO에 추가</string>
     <plurals name="world_world_ao_animation_count">
         <item quantity="other">%1$d 애니메이션</item>
     </plurals>
@@ -990,7 +990,7 @@
     <string name="world_world_ao_import_notecard">수입 Notecard</string>
     <string name="world_world_ao_import_result_title">AO Notecard 수입</string>
     <string name="world_world_ao_import_summary">%2$s에서 %1$s 항목을 \"%3$s\"(으)로 가져왔습니다.</string>
-    <string name="world_world_ao_import_zhao_title">ZHAO-II Notecard를 가져 오기</string>
+    <string name="world_world_ao_import_zhao_title">ZHAO-II 노트카드 가져오기</string>
     <string name="world_world_ao_importing_notecard">ZHAO-II 메모장 가져 오기 …</string>
     <string name="world_world_ao_load_animations_folder">Load Animations 폴더</string>
     <string name="world_world_ao_load_notecards_folder">로드 Notecards 폴더</string>
