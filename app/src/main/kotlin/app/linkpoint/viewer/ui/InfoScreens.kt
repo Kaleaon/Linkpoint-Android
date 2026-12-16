@@ -163,6 +163,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -6417,6 +6418,10 @@ internal fun GroupNoticeCard(
     showGroupName: Boolean = true,
 ) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val hostSnack = LocalSnackbarHostState.current
+    var isExportingIcs by remember(notice.id) { mutableStateOf(false) }
+    var exportError by remember(notice.id) { mutableStateOf<String?>(null) }
     val formattedTime = remember(notice.timestampMs) {
         Instant.ofEpochMilli(notice.timestampMs)
             .atZone(ZoneId.systemDefault())
@@ -6548,14 +6553,32 @@ internal fun GroupNoticeCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                val onExportIcs = {
-                    val event = Ics.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
-                    val icsContent = Ics.build(event)
-                    shareCalendarIcs(ctx, Ics.fileName(event.summary), icsContent)
+                val onExportIcs: () -> Unit = {
+                    if (!isExportingIcs) {
+                        isExportingIcs = true
+                        exportError = null
+                        val event = Ics.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
+                        val icsContent = Ics.build(event)
+                        val fileName = Ics.fileName(event.summary)
+                        scope.launch {
+                            try {
+                                val result = shareCalendarIcs(ctx, fileName, icsContent)
+                                val _ =
+                                    result.onFailure {
+                                        val msg = "Unable to share calendar event on this device."
+                                        exportError = msg
+                                        hostSnack?.showSnackbar(msg)
+                                    }
+                            } finally {
+                                isExportingIcs = false
+                            }
+                        }
+                    }
                 }
                 if (isEventLike) {
                     ThemedButton(
                         onClick = onExportIcs,
+                        enabled = !isExportingIcs,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
@@ -6568,6 +6591,7 @@ internal fun GroupNoticeCard(
                 } else {
                     ThemedButton(
                         onClick = onExportIcs,
+                        enabled = !isExportingIcs,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
@@ -6578,6 +6602,14 @@ internal fun GroupNoticeCard(
                         Text(stringResource(R.string.social_info_export_ics))
                     }
                 }
+            }
+            exportError?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.linkpointAssertiveAlert().testTag("notice_export_ics_error_${notice.id}"),
+                )
             }
         }
     }

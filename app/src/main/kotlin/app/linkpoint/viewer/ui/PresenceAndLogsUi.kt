@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Activity
+import android.content.ClipData
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -105,6 +109,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -533,17 +538,17 @@ fun ChatLogHistorySheet(
                                 }
                             shareResult.fold(
                                 onSuccess = { (uri, _) ->
-                                    val shareIntent =
-                                        Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_SUBJECT, "Linkpoint Chat Log — ${host.activeAccountLabel()}")
-                                            putExtra(Intent.EXTRA_STREAM, uri)
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        }
+                                    val chooser =
+                                        buildChatLogShareIntent(
+                                            context = context,
+                                            uri = uri,
+                                            subject = "Linkpoint Chat Log — ${host.activeAccountLabel()}",
+                                        )
                                     val _ =
                                         runCatching {
-                                            context.startActivity(Intent.createChooser(shareIntent, "Share chat logs"))
-                                        }.onFailure {
+                                            context.startActivity(chooser)
+                                        }.onFailure { error ->
+                                            if (error is CancellationException) throw error
                                             statusMessage = "Share unavailable on this device."
                                         }
                                 },
@@ -1132,6 +1137,29 @@ private fun SavedAccountRow(
                     tint = cs.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+internal fun buildChatLogShareIntent(
+    context: Context,
+    uri: Uri,
+    subject: String,
+    chooserTitle: CharSequence = "Share chat logs",
+    addNewTaskFlag: Boolean = context !is Activity,
+): Intent {
+    val shareIntent =
+        Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newUri(context.contentResolver, chooserTitle, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    return Intent.createChooser(shareIntent, chooserTitle).apply {
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (addNewTaskFlag) {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
 }
