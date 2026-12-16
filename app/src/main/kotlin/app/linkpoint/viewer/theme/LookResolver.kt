@@ -216,21 +216,23 @@ object LookResolver {
     fun listSpacingFor(layout: LayoutPack): Dp = layout.look.gap.coerceAtLeast(0.dp)
 
     /**
-     * Resolves the navigation indicator shape from [LayoutPack.navr] (linkpoint-design `s.navr`).
+     * Resolves the navigation indicator shape directly from [LayoutPack.navIndicatorRadius]
+     * (linkpoint-design schema v4 `navIndicatorRadiusDp`).
      * LCARS uses asymmetric outer-end-cap pill rounding (`0 999dp 999dp 0`), Material 3 uses a
      * symmetric `999.dp` pill, and sharp 0dp packs collapse to [RectangleShape].
      */
-    fun navIndicatorShapeFor(layout: LayoutPack): Shape = when {
-        layout.look.card == CardStyle.CAP -> RoundedCornerShape(
-            topStart = 0.dp,
-            topEnd = layout.navr,
-            bottomEnd = layout.navr,
-            bottomStart = 0.dp,
-        )
-
-        layout.navr == 0.dp -> RectangleShape
-
-        else -> RoundedCornerShape(layout.navr)
+    fun navIndicatorShapeFor(layout: LayoutPack): Shape {
+        val radius = layout.navIndicatorRadius
+        return if (radius.isZero) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = radius.topStart,
+                topEnd = radius.topEnd,
+                bottomEnd = radius.bottomEnd,
+                bottomStart = radius.bottomStart,
+            )
+        }
     }
 
     /** Resolves card shape for the given [LayoutPack] and [LayoutLook]. */
