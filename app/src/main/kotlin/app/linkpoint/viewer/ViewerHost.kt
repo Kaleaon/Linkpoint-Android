@@ -158,6 +158,7 @@ import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.HeadTrackingHub
 import app.linkpoint.viewer.audio.HeadTrackingStatus
+import app.linkpoint.viewer.audio.InventorySoundPreviewController
 import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
@@ -1771,6 +1772,18 @@ class ViewerHost(
     /** Stops any active notification tone preview and releases its transient focus lease. */
     fun stopNotificationTonePreview() = notificationTonePreview.stop()
 
+    /** Host-owned local inventory sound preview controller enforcing OS policy, voice/ringing suppression, and audio focus. */
+    val inventorySoundPreview = InventorySoundPreviewController(
+        sounds = sounds,
+        stagedDirProvider = { soundController.currentCacheDirectory() },
+        scope = scope,
+        settings = audioSettings,
+        policyGate = systemAudioPolicyGate,
+        audioFocusCoordinator = audioFocusCoordinator,
+        isAppInForeground = { appInForeground.value },
+        isVoiceOrRingingActive = ::isVoiceOrRingingActive,
+    )
+
     private val silencedIncomingCallId = MutableStateFlow<String?>(null)
 
     val notificationToneUris = MutableStateFlow(
@@ -1953,6 +1966,7 @@ class ViewerHost(
             uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
             notificationTonePreview.stop()
+            inventorySoundPreview.stop()
             scheduleBackgroundWorldTeardown()
         }
         if (inForeground) {
@@ -2507,6 +2521,20 @@ class ViewerHost(
             systemAudioPolicyGate.stopObserving()
             uiSounds.release()
             notificationTonePreview.release()
+            inventorySoundPreview.release()
+        }
+        val _ = scope.launch {
+            session.region
+                .map { it?.handle }
+                .distinctUntilChanged()
+                .collect { inventorySoundPreview.stop() }
+        }
+        val _ = scope.launch {
+            session.state.collect { state ->
+                if (state != ConnectionState.CONNECTED) {
+                    inventorySoundPreview.stop()
+                }
+            }
         }
         systemAudioPolicyGate.startObserving()
         systemAudioPolicyGate.warmUpAsync()
@@ -3403,6 +3431,7 @@ class ViewerHost(
                 )
                 if (snap.voiceState == VoiceSessionState.CONNECTING || snap.voiceState == VoiceSessionState.CONNECTED) {
                     notificationTonePreview.stop()
+                    inventorySoundPreview.stop()
                 }
                 val state = session.state.value
                 if (state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING) {
@@ -3480,6 +3509,7 @@ class ViewerHost(
                             VoiceCallNotifications.dismissIncomingCall(app)
                             if (incoming != null) {
                                 notificationTonePreview.stop()
+                                inventorySoundPreview.stop()
                                 incomingCallRingtone.start(incoming.callId)
                             }
                         }
@@ -4147,6 +4177,7 @@ class ViewerHost(
             caches.switchGrid(targetKey)
             backgroundCache.resetPendingWrites()
             val newGridRoot = caches.rootDirectory()
+            inventorySoundPreview.stop()
             soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
             streamingCache.reconfigure(
                 newRootDir = newGridRoot,
@@ -4174,6 +4205,7 @@ class ViewerHost(
         activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true)
         streamingCache.clearMemoryCache()
         if (clearStagedSoundFiles) {
+            inventorySoundPreview.stop()
             soundController.clearStagedSounds()
         }
     }
@@ -4206,6 +4238,7 @@ class ViewerHost(
                     caches.configureLocation(newRoot, isExternal = effectiveExternal, clearOldLocation = true)
                     prefs.cacheLocationExternal = effectiveExternal
                     val activeGridRoot = caches.rootDirectory()
+                    inventorySoundPreview.stop()
                     soundController.switchCacheDirectory(File(activeGridRoot, "sound_stage"))
                     streamingCache.reconfigure(
                         newRootDir = activeGridRoot,
@@ -4269,6 +4302,7 @@ class ViewerHost(
                     backgroundCache.resetPendingWrites()
                     when (bucket) {
                         CacheBucket.SOUNDS -> {
+                            inventorySoundPreview.stop()
                             sounds.clear()
                             soundController.clearStagedSounds()
                         }

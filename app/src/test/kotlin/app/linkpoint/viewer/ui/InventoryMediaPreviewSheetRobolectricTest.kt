@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,6 +19,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -196,5 +199,94 @@ class InventoryMediaPreviewSheetRobolectricTest {
         composeRule.waitForIdle()
         assertTrue(aoAdded)
         assertNull(app.host.session.scene.localPreviewAnimation(selfAvatarId))
+    }
+
+    @Test
+    fun soundPreviewSuppressesButtonTapOnPlayAndActiveStopWhileSecondaryRowEmitsTap() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var playbackNotice by mutableStateOf(PreviewPlaybackNotice.LOCAL_SOUND)
+
+        composeRule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    InventoryMediaPreviewSheetContent(
+                        title = "Ocean Surf Loop",
+                        subtitle = "Sound · 0:08",
+                        kind = InventoryMediaPreviewKind.SOUND,
+                        soundLoadState = SoundAssetLoadState.Ready(8_000L),
+                        playbackNotice = playbackNotice,
+                        canPlayLocally = true,
+                        canPlayInWorld = true,
+                        onPlayLocally = {},
+                        onPlayInWorld = {},
+                        onStop = {},
+                        onRetryLoad = {},
+                        onAddToAo = null,
+                        onMoreActions = {},
+                    )
+                }
+            }
+        }
+
+        // Play locally, Play in world, and Stop while local sound preview is active emit zero BUTTON_TAP.
+        val _ = composeRule.onNodeWithTag("inventory_preview_play_local").performClick()
+        val _ = composeRule.onNodeWithTag("inventory_preview_play_world").performClick()
+        val _ = composeRule.onNodeWithTag("inventory_preview_stop").performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        // Secondary action row emits BUTTON_TAP.
+        val _ = composeRule.onNodeWithTag("inventory_preview_more_actions").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+
+        // Once local sound preview is idle, Stop emits BUTTON_TAP normally.
+        captured.clear()
+        composeRule.runOnUiThread {
+            playbackNotice = PreviewPlaybackNotice.NONE
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_preview_stop").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+    }
+
+    @Test
+    fun animationPreviewKeepsButtonTapOnPlayStopAddToAoAndMoreActions() {
+        val captured = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    InventoryMediaPreviewSheetContent(
+                        title = "Salute",
+                        subtitle = "Animation",
+                        kind = InventoryMediaPreviewKind.ANIMATION,
+                        soundLoadState = SoundAssetLoadState.Ready(0L),
+                        playbackNotice = PreviewPlaybackNotice.LOCAL_ANIMATION,
+                        canPlayLocally = true,
+                        canPlayInWorld = true,
+                        onPlayLocally = {},
+                        onPlayInWorld = {},
+                        onStop = {},
+                        onRetryLoad = {},
+                        onAddToAo = {},
+                        onMoreActions = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("inventory_preview_play_local").performClick()
+        val _ = composeRule.onNodeWithTag("inventory_preview_play_world").performClick()
+        val _ = composeRule.onNodeWithTag("inventory_preview_stop").performClick()
+        val _ = composeRule.onNodeWithTag("inventory_preview_add_to_ao").performClick()
+        val _ = composeRule.onNodeWithTag("inventory_preview_more_actions").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            List(5) { UiInteractionSound.BUTTON_TAP },
+            captured,
+        )
     }
 }
