@@ -88,7 +88,14 @@ class BackgroundAssetCacheEngine(
     private val sweepMutex: Mutex? = null,
 ) {
     /** Maximum cumulative in-flight write-behind payload bytes retained in JVM memory. */
-    val maxPendingWriteBytes: Long = maxPendingWriteBytes.coerceAtLeast(0L)
+    @Volatile
+    var maxPendingWriteBytes: Long = maxPendingWriteBytes.coerceAtLeast(0L)
+        private set
+
+    /** Update the in-flight write-behind pending payload byte cap in place. */
+    fun updateCacheLimits(maxPendingWriteBytes: Long) {
+        this.maxPendingWriteBytes = maxPendingWriteBytes.coerceAtLeast(0L)
+    }
     private data class PendingKey(val generation: Long, val bucket: CacheBucket, val key: String)
 
     private data class WriteRequest(
