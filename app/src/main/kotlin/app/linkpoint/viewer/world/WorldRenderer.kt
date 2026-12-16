@@ -35,6 +35,7 @@ import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
+import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
+import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
@@ -612,6 +614,8 @@ class WorldRenderer(
     private val scratchTx = FloatArray(16)
     private val animatedDrawnIds = HashSet<Long>()
     private val flexDrawnIds = HashSet<Long>()
+    private val flexiScratch = FlexiScratchBuffers()
+    private var flexiFrameCounter = 0L
     private val texAnimDrawnIds = HashSet<Long>()
     private val cpuSkinRequiredIds = HashSet<Long>()
     private var hasPendingStreams = false
@@ -3825,39 +3829,34 @@ class WorldRenderer(
     private fun stepDynamicEffects() {
         hudRenderer.stepTextureAnims(elapsedSeconds, rm)
         if (flexDrawnIds.isEmpty() && texAnimDrawnIds.isEmpty()) return
-        for (localId in flexDrawnIds) {
-            val d = drawn[localId] ?: continue
-            val o = session.scene.get(localId) ?: continue
-            val flex = o.flexible ?: continue
-            val baseFlex = d.baseFlexMesh ?: continue
-            if (baseFlex.size == d.faces.size) {
-                var minX = Float.MAX_VALUE
-                var minY = Float.MAX_VALUE
-                var minZ = Float.MAX_VALUE
-                var maxX = -Float.MAX_VALUE
-                var maxY = -Float.MAX_VALUE
-                var maxZ = -Float.MAX_VALUE
-                var any = false
-                for (i in baseFlex.indices) {
-                    val deformed = flex.deformFace(baseFlex[i], elapsedSeconds)
-                    val box = Geometry.updateVertices(engine, d.faces[i], deformed) ?: continue
-                    val ctr = box.center
-                    val h = box.halfExtent
-                    minX = minOf(minX, ctr[0] - h[0])
-                    minY = minOf(minY, ctr[1] - h[1])
-                    minZ = minOf(minZ, ctr[2] - h[2])
-                    maxX = maxOf(maxX, ctr[0] + h[0])
-                    maxY = maxOf(maxY, ctr[1] + h[1])
-                    maxZ = maxOf(maxZ, ctr[2] + h[2])
-                    any = true
-                }
-                if (any) {
+        if (flexDrawnIds.isNotEmpty()) {
+            val effectsBudget = resolveEffectsBudget()
+            val _ = FilamentFlexiStepper.step(
+                flexDrawnIds = flexDrawnIds,
+                drawn = drawn,
+                scene = session.scene,
+                elapsedSeconds = elapsedSeconds,
+                camPos = camPos,
+                frustumCuller = frustumCuller,
+                frameIndex = flexiFrameCounter++,
+                stepDivisor = effectsBudget.flexiStepDivisor,
+                scratch = flexiScratch,
+                maxDistanceMeters = effectsBudget.maxFlexiDistanceMeters,
+                baseFlexMeshOf = { it.baseFlexMesh },
+                facesOf = { it.faces },
+                worldCenterPosOf = { it.worldCenterPos },
+                worldHalfExtentsOf = { it.worldHalfExtents },
+                scaleOf = { it.appliedScale },
+                updateFaceVertices = { gpuFace, vertexCount, positions, normals, uvs, boundsMinMax ->
+                    Geometry.updateVertices(engine, gpuFace, vertexCount, positions, normals, uvs, boundsMinMax)
+                },
+                onObjectBoundsUpdated = { d, minX, minY, minZ, maxX, maxY, maxZ ->
                     val ri = rm.getInstance(d.entity)
                     if (ri != 0) {
                         rm.setAxisAlignedBoundingBox(ri, buildClampedFlexiAabb(minX, minY, minZ, maxX, maxY, maxZ))
                     }
-                }
-            }
+                },
+            )
         }
         for (localId in texAnimDrawnIds) {
             val d = drawn[localId] ?: continue
@@ -7379,6 +7378,92 @@ internal fun resolveWorldMeshLod(
 internal fun materialIsolationKeyForFace(o: SimObject, faceIndex: Int, hud: Boolean): Long = if (o.textureAnim?.appliesToFace(faceIndex) == true) o.localId else 0L
 
 internal fun textureAnimSignaturePart(anim: TextureAnimParams?): Int = if (anim?.isEnabled == true) anim.face + 2 else 0
+
+internal object FilamentFlexiStepper {
+    inline fun <D, F> step(
+        flexDrawnIds: Set<Long>,
+        drawn: Map<Long, D>,
+        scene: SceneStore,
+        elapsedSeconds: Float,
+        camPos: FloatArray,
+        frustumCuller: FrustumCuller?,
+        frameIndex: Long,
+        stepDivisor: Int,
+        scratch: FlexiScratchBuffers,
+        maxDistanceMeters: Float = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
+        baseFlexMeshOf: (D) -> List<MeshFace>?,
+        facesOf: (D) -> List<F>,
+        worldCenterPosOf: (D) -> Vec3,
+        worldHalfExtentsOf: (D) -> Vec3,
+        scaleOf: (D) -> Vec3,
+        updateFaceVertices: (F, Int, FloatArray, FloatArray, FloatArray, FloatArray) -> Boolean,
+        onObjectBoundsUpdated: (D, Float, Float, Float, Float, Float, Float) -> Unit,
+    ): Int {
+        if (flexDrawnIds.isEmpty()) return 0
+        val hasCam = camPos.size >= 3
+        val camX = if (hasCam) camPos[0] else 0f
+        val camY = if (hasCam) camPos[1] else 0f
+        val camZ = if (hasCam) camPos[2] else 0f
+        val bounds = scratch.boundsMinMax
+        var updatedObjects = 0
+        for (localId in flexDrawnIds) {
+            val d = drawn[localId] ?: continue
+            val o = scene.get(localId) ?: continue
+            val flex = o.flexible ?: continue
+            val baseFlex = baseFlexMeshOf(d) ?: continue
+            val faces = facesOf(d)
+            if (baseFlex.size != faces.size) continue
+            val shouldUpdate = if (hasCam) {
+                SharedFlexiblePrimPolicy.shouldUpdateFlexiPrim(
+                    localId = localId,
+                    worldCenterPos = worldCenterPosOf(d),
+                    worldHalfExtents = worldHalfExtentsOf(d),
+                    scale = scaleOf(d),
+                    flex = flex,
+                    camX = camX,
+                    camY = camY,
+                    camZ = camZ,
+                    frustumCuller = frustumCuller,
+                    frameIndex = frameIndex,
+                    stepDivisor = stepDivisor,
+                    maxDistanceMeters = maxDistanceMeters,
+                )
+            } else {
+                SharedFlexiblePrimPolicy.shouldStepOnFrame(localId, frameIndex, stepDivisor)
+            }
+            if (!shouldUpdate) continue
+            var minX = Float.MAX_VALUE
+            var minY = Float.MAX_VALUE
+            var minZ = Float.MAX_VALUE
+            var maxX = -Float.MAX_VALUE
+            var maxY = -Float.MAX_VALUE
+            var maxZ = -Float.MAX_VALUE
+            var any = false
+            for (i in baseFlex.indices) {
+                val baseFace = baseFlex[i]
+                val n = baseFace.vertexCount
+                if (n <= 0) continue
+                scratch.ensureCapacity(n)
+                val written = flex.deformFaceInto(baseFace, elapsedSeconds, scratch.positions, scratch.normals)
+                if (!updateFaceVertices(faces[i], written, scratch.positions, scratch.normals, baseFace.uvs, bounds)) {
+                    continue
+                }
+                minX = minOf(minX, bounds[0])
+                minY = minOf(minY, bounds[1])
+                minZ = minOf(minZ, bounds[2])
+                maxX = maxOf(maxX, bounds[3])
+                maxY = maxOf(maxY, bounds[4])
+                maxZ = maxOf(maxZ, bounds[5])
+                any = true
+            }
+            if (any) {
+                onObjectBoundsUpdated(d, minX, minY, minZ, maxX, maxY, maxZ)
+                updatedObjects++
+            }
+        }
+        return updatedObjects
+    }
+}
 
 internal fun buildClampedFlexiAabb(
     minX: Float,

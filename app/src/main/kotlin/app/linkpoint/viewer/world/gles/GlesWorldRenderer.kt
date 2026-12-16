@@ -118,6 +118,7 @@ import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
+import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
@@ -125,6 +126,7 @@ import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
+import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
@@ -219,6 +221,19 @@ class GlesWorldRenderer(
     private val dynamicDrawnIndex = GlesDynamicDrawnIndex()
     private val animatedDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.animatedDrawnIds
     private val flexDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.flexDrawnIds
+    private val flexiScratch = FlexiScratchBuffers()
+    private var flexiFrameCounter = 0L
+    private val glesFlexiVertexUploader = GlesDynamicGeometryStepper.FlexiVertexUploader { buf, vertexCount, positions, normals, uvs, boundsMinMax ->
+        val _ = GlesGeometryBuilder.updateStaticVertices(
+            buffer = buf,
+            vertexCount = vertexCount,
+            positions = positions,
+            normals = normals,
+            uvs = uvs,
+            outBoundsMinMax = boundsMinMax,
+            scratchPool = sharedPool.geometryScratchPool,
+        )
+    }
     private var readyAttachmentsVersion: Long = 0L
     private val primCache = BoundedGpuGeometryCache<PrimCacheKey, GlesMeshBuffer>(
         maxEntries = memoryBudgetProfile.gpuPrimCacheEntries,
@@ -2268,6 +2283,7 @@ class GlesWorldRenderer(
     }
 
     private fun stepDynamicGeometry(dt: Float, nowNanos: Long) {
+        val effectsBudget = resolveEffectsBudget()
         val drawCacheInvalidated =
             GlesDynamicGeometryStepper.step(
                 drawn = drawn,
@@ -2281,13 +2297,19 @@ class GlesWorldRenderer(
                 updateObjectTransform = ::updateObjectTransform,
                 updateRiggedPose = ::updateRiggedPose,
                 updateStaticVertices = { buf, face ->
-                    GlesGeometryBuilder.updateStaticVertices(
+                    val _ = GlesGeometryBuilder.updateStaticVertices(
                         buf,
                         face,
                         scratchPool = sharedPool.geometryScratchPool,
                     )
                 },
                 camPos = camPos,
+                frustumCuller = frustumCuller,
+                frameIndex = flexiFrameCounter++,
+                flexiStepDivisor = effectsBudget.flexiStepDivisor,
+                maxFlexiDistance = effectsBudget.maxFlexiDistanceMeters,
+                flexiScratch = flexiScratch,
+                updateStaticVerticesRaw = glesFlexiVertexUploader,
             )
         if (drawCacheInvalidated) retainedDrawCache.invalidate()
     }
@@ -2299,6 +2321,17 @@ class GlesWorldRenderer(
      * transition or newly allocated/resized bone scratch arrays).
      */
     internal object GlesDynamicGeometryStepper {
+        fun interface FlexiVertexUploader {
+            fun upload(
+                buffer: GlesMeshBuffer,
+                vertexCount: Int,
+                positions: FloatArray,
+                normals: FloatArray,
+                uvs: FloatArray,
+                boundsMinMax: FloatArray,
+            )
+        }
+
         /** Match Filament `WorldRenderer.AVATAR_SKIN_DISTANCE` / `AVATAR_GPU_SKIN_DISTANCE`. */
         const val AVATAR_SKIN_DISTANCE = 48f
         const val AVATAR_GPU_SKIN_DISTANCE = 96f
@@ -2318,6 +2351,12 @@ class GlesWorldRenderer(
             camPos: FloatArray? = null,
             maxSkinDistance: Float = AVATAR_SKIN_DISTANCE,
             maxGpuSkinDistance: Float = AVATAR_GPU_SKIN_DISTANCE,
+            frustumCuller: FrustumCuller? = null,
+            frameIndex: Long = 0L,
+            flexiStepDivisor: Int = SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR,
+            maxFlexiDistance: Float = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
+            flexiScratch: FlexiScratchBuffers? = null,
+            updateStaticVerticesRaw: FlexiVertexUploader? = null,
         ): Boolean {
             var drawCacheInvalidated = false
             val maxSkinD2 = maxSkinDistance * maxSkinDistance
@@ -2410,15 +2449,60 @@ class GlesWorldRenderer(
             }
 
             if (dt > 0f && flexDrawnIds.isNotEmpty()) {
+                val hasCam = camPos != null && camPos.size >= 3
+                val camX = if (hasCam) camPos[0] else 0f
+                val camY = if (hasCam) camPos[1] else 0f
+                val camZ = if (hasCam) camPos[2] else 0f
                 for (localId in flexDrawnIds) {
                     val d = drawn[localId] ?: continue
                     val baseFlex = d.baseFlexMesh ?: continue
                     val o = scene.get(localId) ?: continue
                     val flex = o.flexible ?: continue
+                    val shouldUpdate = if (hasCam) {
+                        SharedFlexiblePrimPolicy.shouldUpdateFlexiPrim(
+                            localId = localId,
+                            worldCenterPos = d.worldCenterPos,
+                            worldHalfExtents = d.worldHalfExtents,
+                            scale = d.appliedScale,
+                            flex = flex,
+                            camX = camX,
+                            camY = camY,
+                            camZ = camZ,
+                            frustumCuller = frustumCuller,
+                            frameIndex = frameIndex,
+                            stepDivisor = flexiStepDivisor,
+                            maxDistanceMeters = maxFlexiDistance,
+                        )
+                    } else {
+                        SharedFlexiblePrimPolicy.shouldStepOnFrame(localId, frameIndex, flexiStepDivisor)
+                    }
+                    if (!shouldUpdate) continue
                     for (i in d.faces.indices) {
                         if (i < baseFlex.size) {
-                            val deformed = flex.deformFace(baseFlex[i], elapsedSeconds)
-                            updateStaticVertices(d.faces[i], deformed)
+                            val baseFace = baseFlex[i]
+                            if (flexiScratch != null && updateStaticVerticesRaw != null) {
+                                val n = baseFace.vertexCount
+                                if (n > 0) {
+                                    flexiScratch.ensureCapacity(n)
+                                    val written = flex.deformFaceInto(
+                                        baseFace,
+                                        elapsedSeconds,
+                                        flexiScratch.positions,
+                                        flexiScratch.normals,
+                                    )
+                                    updateStaticVerticesRaw.upload(
+                                        d.faces[i],
+                                        written,
+                                        flexiScratch.positions,
+                                        flexiScratch.normals,
+                                        baseFace.uvs,
+                                        flexiScratch.boundsMinMax,
+                                    )
+                                }
+                            } else {
+                                val deformed = flex.deformFace(baseFlex[i], elapsedSeconds)
+                                updateStaticVertices(d.faces[i], deformed)
+                            }
                         }
                     }
                 }

@@ -146,29 +146,12 @@ data class FlexibleParams(
      * anchored at `-0.5` base, free at `+0.5` tip) using wind oscillation, gravity, and
      * constant force scaled by [softness] and [tension].
      */
-    fun deformFace(face: MeshFace, timeSeconds: Float, windDir: Vec3 = Vec3(0.6f, 0.3f, 0f)): MeshFace {
+    fun deformFace(face: MeshFace, timeSeconds: Float, windDir: Vec3 = DEFAULT_WIND_DIR): MeshFace {
         val n = face.vertexCount
         if (n == 0) return face
-        val outPos = face.positions.copyOf()
-        val flexScale = ((softness.coerceIn(0, 3) + 1) * 0.08f) / tension.coerceAtLeast(0.25f)
-        val swayFreq = (1.6f + wind.coerceIn(0f, 5f) * 0.7f) / (1f + drag.coerceIn(0f, 10f) * 0.15f)
-        val gust = sin(timeSeconds * swayFreq) * 0.65f + sin(timeSeconds * swayFreq * 2.13f + 1.1f) * 0.35f
-
-        val bendX = (windDir.x * wind * gust + force.x) * flexScale
-        val bendY = (windDir.y * wind * gust + force.y) * flexScale
-        val bendZ = (-gravity * 0.45f + force.z) * flexScale
-
-        for (v in 0 until n) {
-            val i = v * 3
-            val z = outPos[i + 2]
-            // Normalize local Z from base (-0.5) to tip (+0.5); quadratic bend leaves anchor fixed.
-            val t = (z + 0.5f).coerceIn(0f, 1f)
-            val bend = t * t
-            outPos[i] += bendX * bend
-            outPos[i + 1] += bendY * bend
-            outPos[i + 2] += bendZ * bend * 0.5f
-        }
-        val outNormals = computeSmoothNormals(outPos, face.indices, fallbackNormals = face.normals)
+        val outPos = FloatArray(face.positions.size)
+        val outNormals = FloatArray(face.positions.size)
+        val _ = deformFaceInto(face, timeSeconds, outPos, outNormals, windDir)
         return MeshFace(
             faceIndex = face.faceIndex,
             positions = outPos,
@@ -180,8 +163,61 @@ data class FlexibleParams(
         )
     }
 
+    /**
+     * Allocation-free variant of [deformFace] that writes deformed positions into [outPositions]
+     * and recomputed smooth normals into [outNormals].
+     *
+     * Both [outPositions] and [outNormals] must have length `>= face.vertexCount * 3`.
+     * Returns the number of vertices written (`face.vertexCount`).
+     */
+    fun deformFaceInto(
+        face: MeshFace,
+        timeSeconds: Float,
+        outPositions: FloatArray,
+        outNormals: FloatArray,
+        windDir: Vec3 = DEFAULT_WIND_DIR,
+    ): Int {
+        val n = face.vertexCount
+        if (n == 0) return 0
+        val floatCount = n * 3
+        require(outPositions.size >= floatCount) {
+            "outPositions too small: ${outPositions.size} < $floatCount"
+        }
+        require(outNormals.size >= floatCount) {
+            "outNormals too small: ${outNormals.size} < $floatCount"
+        }
+        val srcPos = face.positions
+        val flexScale = ((softness.coerceIn(0, 3) + 1) * 0.08f) / tension.coerceAtLeast(0.25f)
+        val swayFreq = (1.6f + wind.coerceIn(0f, 5f) * 0.7f) / (1f + drag.coerceIn(0f, 10f) * 0.15f)
+        val gust = sin(timeSeconds * swayFreq) * 0.65f + sin(timeSeconds * swayFreq * 2.13f + 1.1f) * 0.35f
+
+        val bendX = (windDir.x * wind * gust + force.x) * flexScale
+        val bendY = (windDir.y * wind * gust + force.y) * flexScale
+        val bendZ = (-gravity * 0.45f + force.z) * flexScale
+
+        for (v in 0 until n) {
+            val i = v * 3
+            val z = srcPos[i + 2]
+            // Normalize local Z from base (-0.5) to tip (+0.5); quadratic bend leaves anchor fixed.
+            val t = (z + 0.5f).coerceIn(0f, 1f)
+            val bend = t * t
+            outPositions[i] = srcPos[i] + bendX * bend
+            outPositions[i + 1] = srcPos[i + 1] + bendY * bend
+            outPositions[i + 2] = z + bendZ * bend * 0.5f
+        }
+        computeSmoothNormalsInto(
+            positions = outPositions,
+            indices = face.indices,
+            outNormals = outNormals,
+            vertexCount = n,
+            fallbackNormals = face.normals,
+        )
+        return n
+    }
+
     companion object {
         const val EXTRA_PARAM_FLEXIBLE = 0x10
+        val DEFAULT_WIND_DIR = Vec3(0.6f, 0.3f, 0f)
 
         fun parse(bytes: ByteArray): FlexibleParams? {
             if (bytes.size < 16) return null
