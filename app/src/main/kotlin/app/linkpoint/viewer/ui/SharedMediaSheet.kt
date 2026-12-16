@@ -15,7 +15,6 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -103,6 +101,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.StreamUrlResolver
+import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
@@ -188,6 +187,31 @@ object SharedMediaLogic {
             }
         }
         return null
+    }
+
+    /**
+     * Builds a synthetic [PickHit] at the center of [faceIndex] on [mediaObj] for HUD menu
+     * Shared Media activation, transforming center surface coordinates `st = (0.5, 0.5)` through
+     * the face's [TextureEntry] appearance via [HudLayout.stCoords].
+     */
+    fun buildHudMenuMediaPickHit(mediaObj: SimObject, faceIndex: Int): PickHit {
+        val centerSt = Vec3(0.5f, 0.5f, 0f)
+        val centerUv = HudLayout.stCoords(
+            u = centerSt.x,
+            v = centerSt.y,
+            app = mediaObj.textures?.face(faceIndex),
+        )
+        return PickHit(
+            obj = mediaObj,
+            distance = 0f,
+            worldPoint = Vec3.ZERO,
+            localPoint = Vec3.ZERO,
+            faceIndex = faceIndex,
+            uv = centerUv,
+            isAvatar = false,
+            fullId = mediaObj.fullId,
+            st = centerSt,
+        )
     }
 
     /**
@@ -885,13 +909,10 @@ fun SharedMediaSheet(
             ) {
                 // Multi-face selector when prim has media on more than one face
                 if (mediaFaces.size > 1) {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .selectableGroup()
                             .testTag("shared_media_face_row"),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         for ((faceIdx, _) in mediaFaces) {
                             ThemedChip(
@@ -1374,12 +1395,8 @@ fun SharedMediaSheet(
                 }
 
                 // Bottom Action Strip (all >= 48 dp touch targets, matching Stitch mockup)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .testTag("shared_media_action_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ThemedFlowActionRow(
+                    modifier = Modifier.testTag("shared_media_action_strip"),
                 ) {
                     val maxTouchDist = remember(rlvaEnabled, rlvaRestrictions) {
                         if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null
