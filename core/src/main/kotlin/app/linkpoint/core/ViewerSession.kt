@@ -29309,8 +29309,9 @@ class ViewerSession(
                 horizDist
             }
             val yaw = if (horizDist > 0.05f) kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat() else bodyYaw
-            val canFly = rlva.canFly()
-            val wasFlying = canFly && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L)
+            val rlvaCanFly = rlva.canFly()
+            val wasFlying = rlvaCanFly && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L)
+            val canFly = rlvaCanFly && (_parcelAllowsFly.value || wasFlying)
             val verticalArrived = !canFly || !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
 
             when (ap) {
