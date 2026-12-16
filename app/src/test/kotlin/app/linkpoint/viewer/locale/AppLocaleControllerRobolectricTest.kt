@@ -195,7 +195,8 @@ class AppLocaleControllerRobolectricTest {
         val expectedJaChannelName = jaContext.getString(R.string.service_channel)
         assertEquals(expectedJaChannelName, serviceChannel.name.toString())
 
-        val updatesChannel = nm.getNotificationChannel(UpdateNotifications.CHANNEL_ID)
+        val expectedUpdatesChannelId = UpdateNotifications.channelId(prefs.appUpdatesChannelRevision)
+        val updatesChannel = nm.getNotificationChannel(expectedUpdatesChannelId)
         assertNotNull(updatesChannel)
         assertEquals(
             jaContext.getString(R.string.notif_channel_app_updates_name),
@@ -209,6 +210,7 @@ class AppLocaleControllerRobolectricTest {
         // Verify active ReadyToInstall notification was re-posted in Japanese with FLAG_ONLY_ALERT_ONCE
         val refreshedUpdateNotification = shadowOf(nm).getNotification(UpdateNotifications.NOTIFICATION_ID)
         assertNotNull(refreshedUpdateNotification)
+        assertEquals(expectedUpdatesChannelId, refreshedUpdateNotification.channelId)
         assertEquals(
             jaContext.getString(R.string.shell_update_ready_title),
             refreshedUpdateNotification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),

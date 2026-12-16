@@ -8,12 +8,18 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.Prefs
 
 /**
  * Abstraction for posting and cancelling update-ready notifications so [UpdateController]
@@ -30,6 +36,10 @@ interface UpdateNotificationPoster {
  */
 object UpdateNotifications {
     const val CHANNEL_ID = "app_updates"
+    const val DEFAULT_CHANNEL_REVISION = Prefs.DEFAULT_APP_UPDATES_CHANNEL_REVISION
+
+    /** Returns the versioned app updates channel ID (`app_updates_v<revision>`). */
+    fun channelId(revision: Int = DEFAULT_CHANNEL_REVISION): String = "${CHANNEL_ID}_v${revision.coerceAtLeast(DEFAULT_CHANNEL_REVISION)}"
 
     /** Dedicated ID well outside ViewerService (1), chat/alerts (2000..3023), and voice (4101..5200). */
     const val NOTIFICATION_ID = 5301
@@ -54,6 +64,14 @@ object UpdateNotifications {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    fun buildChannelSettingsIntent(
+        packageName: String,
+        revision: Int = DEFAULT_CHANNEL_REVISION,
+    ): Intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        putExtra(Settings.EXTRA_CHANNEL_ID, channelId(revision))
+    }
+
     fun isInstallReadyIntent(intent: Intent?): Boolean = intent != null && (
         intent.action == ACTION_INSTALL_READY_UPDATE ||
             intent.getBooleanExtra(EXTRA_INSTALL_READY_UPDATE, false)
@@ -75,26 +93,146 @@ object UpdateNotifications {
         true
     }
 
-    fun ensureChannel(context: Context) {
+    fun ensureChannel(
+        context: Context,
+        revision: Int? = null,
+        toneUri: String? = null,
+    ) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val localized = LocalizedContextProvider.wrap(context)
-        val channel = NotificationChannel(
-            CHANNEL_ID,
+        val resolvedRevision = (
+            revision ?: runCatching { Prefs(context).appUpdatesChannelRevision }
+                .getOrDefault(DEFAULT_CHANNEL_REVISION)
+            ).coerceAtLeast(DEFAULT_CHANNEL_REVISION)
+        val resolvedToneUri = if (revision != null) {
+            toneUri
+        } else {
+            toneUri ?: runCatching { Prefs(context).appUpdatesToneUri }.getOrNull()
+        }
+        val _ = runCatching { nm.deleteNotificationChannel(CHANNEL_ID) }
+        val channel = createUpdateChannel(
+            localized = localized,
+            channelId = channelId(resolvedRevision),
+            toneUri = resolvedToneUri,
+            priorChannel = null,
+        )
+        nm.createNotificationChannel(channel)
+    }
+
+    /**
+     * Rotates the app updates Android `NotificationChannel` from [previousRevision] to
+     * [newRevision] with [toneUri] and `USAGE_NOTIFICATION`, preserving user OS customizations
+     * and deleting the superseded channel ID.
+     */
+    fun rotateChannel(
+        context: Context,
+        previousRevision: Int,
+        newRevision: Int,
+        toneUri: String?,
+    ): String {
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java)
+            ?: return channelId(newRevision)
+        val priorId = channelId(previousRevision)
+        val nextId = channelId(newRevision)
+        val priorChannel = runCatching {
+            nm.getNotificationChannel(priorId) ?: nm.getNotificationChannel(CHANNEL_ID)
+        }.getOrNull()
+        nm.createNotificationChannel(
+            createUpdateChannel(
+                localized = localized,
+                channelId = nextId,
+                toneUri = toneUri,
+                priorChannel = priorChannel,
+            ),
+        )
+        if (priorId != nextId) {
+            val _ = runCatching { nm.deleteNotificationChannel(priorId) }
+        }
+        val _ = runCatching { nm.deleteNotificationChannel(CHANNEL_ID) }
+        return nextId
+    }
+
+    /**
+     * Returns `true` when the active app updates `NotificationChannel` at [revision]
+     * already matches the expected notification sound for [expectedToneUri] (or when OS channel
+     * inspection is unavailable).
+     */
+    fun currentChannelSoundMatches(
+        context: Context,
+        revision: Int,
+        expectedToneUri: String?,
+    ): Boolean {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return true
+        val existing = runCatching { nm.getNotificationChannel(channelId(revision)) }.getOrNull() ?: return true
+        val expectedSound = resolveNotificationSoundUri(context, expectedToneUri)
+        return existing.sound == expectedSound
+    }
+
+    private fun createUpdateChannel(
+        localized: Context,
+        channelId: String,
+        toneUri: String?,
+        priorChannel: NotificationChannel?,
+    ): NotificationChannel {
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val importance = priorChannel?.importance ?: NotificationManager.IMPORTANCE_HIGH
+        return NotificationChannel(
+            channelId,
             localized.getString(R.string.notif_channel_app_updates_name),
-            NotificationManager.IMPORTANCE_HIGH,
+            importance,
         ).apply {
             description = localized.getString(R.string.notif_channel_app_updates_desc)
+            if (priorChannel != null) {
+                val shouldVibrate = priorChannel.shouldVibrate()
+                enableVibration(shouldVibrate)
+                val pattern = priorChannel.vibrationPattern
+                if (shouldVibrate && pattern != null && pattern.isNotEmpty()) {
+                    vibrationPattern = pattern.copyOf()
+                }
+                lightColor = priorChannel.lightColor
+                enableLights(priorChannel.shouldShowLights())
+                lockscreenVisibility = priorChannel.lockscreenVisibility
+                setShowBadge(priorChannel.canShowBadge())
+                setBypassDnd(priorChannel.canBypassDnd())
+            }
+            if (Prefs.isSilentNotificationTone(toneUri)) {
+                setSound(null, null)
+            } else {
+                setSound(resolveNotificationSoundUri(localized, toneUri), audioAttributes)
+            }
         }
-        nm.createNotificationChannel(channel)
+    }
+
+    internal fun resolveNotificationSoundUri(
+        context: Context,
+        toneUri: String?,
+    ): Uri? {
+        if (Prefs.isSilentNotificationTone(toneUri)) return null
+        val defaultUri = runCatching {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
+        val normalized = Prefs.normalizeNotificationToneUri(toneUri) ?: return defaultUri
+        val parsed = runCatching { normalized.toUri() }.getOrNull() ?: return defaultUri
+        val playable = runCatching { RingtoneManager.getRingtone(context, parsed) != null }.getOrDefault(false)
+        return if (playable) parsed else defaultUri
     }
 
     internal fun buildNotification(
         context: Context,
         release: ReleaseInfo,
+        channelRevision: Int? = null,
         onlyAlertOnce: Boolean = false,
     ): Notification {
         val localized = LocalizedContextProvider.wrap(context)
-        return NotificationCompat.Builder(localized, CHANNEL_ID)
+        val activeChannelId = channelId(
+            channelRevision ?: runCatching { Prefs(context).appUpdatesChannelRevision }
+                .getOrDefault(DEFAULT_CHANNEL_REVISION),
+        )
+        return NotificationCompat.Builder(localized, activeChannelId)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(localized.getString(R.string.shell_update_ready_title))
             .setContentText(localized.getString(R.string.shell_update_notification_body, release.tag))
@@ -120,10 +258,19 @@ object UpdateNotifications {
             activeRelease = null
             return
         }
-        ensureChannel(context)
+        val resolvedRevision = runCatching { Prefs(context).appUpdatesChannelRevision }
+            .getOrDefault(DEFAULT_CHANNEL_REVISION)
+            .coerceAtLeast(DEFAULT_CHANNEL_REVISION)
+        val resolvedToneUri = runCatching { Prefs(context).appUpdatesToneUri }.getOrNull()
+        ensureChannel(
+            context = context,
+            revision = resolvedRevision,
+            toneUri = resolvedToneUri,
+        )
         val notification = buildNotification(
             context = context,
             release = release,
+            channelRevision = resolvedRevision,
             onlyAlertOnce = true,
         )
         try {
@@ -144,9 +291,17 @@ class AndroidUpdateNotificationPoster(
 
     override fun postReadyToInstall(release: ReleaseInfo) {
         if (!UpdateNotifications.canPostNotifications(context)) return
-        UpdateNotifications.ensureChannel(context)
+        val resolvedRevision = runCatching { Prefs(context).appUpdatesChannelRevision }
+            .getOrDefault(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
+            .coerceAtLeast(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
+        val resolvedToneUri = runCatching { Prefs(context).appUpdatesToneUri }.getOrNull()
+        UpdateNotifications.ensureChannel(
+            context = context,
+            revision = resolvedRevision,
+            toneUri = resolvedToneUri,
+        )
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        val notification = buildNotification(release)
+        val notification = buildNotification(release, channelRevision = resolvedRevision)
         try {
             nm.notify(UpdateNotifications.NOTIFICATION_ID, notification)
             UpdateNotifications.activeRelease = release
@@ -161,8 +316,12 @@ class AndroidUpdateNotificationPoster(
         val _ = runCatching { nm.cancel(UpdateNotifications.NOTIFICATION_ID) }
     }
 
-    internal fun buildNotification(release: ReleaseInfo): Notification = UpdateNotifications.buildNotification(
+    internal fun buildNotification(
+        release: ReleaseInfo,
+        channelRevision: Int? = null,
+    ): Notification = UpdateNotifications.buildNotification(
         context = context,
         release = release,
+        channelRevision = channelRevision,
     )
 }

@@ -461,14 +461,19 @@ fun ThemedDialog(
                 }
             }
 
+            val elevation = chromeElevationFor(
+                shadowPolicy = style.shadowPolicy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+            )
             Surface(
                 modifier = decoratedModifier,
                 shape = tokens.dialogShape,
                 color = tokens.surfaceColor,
                 contentColor = tokens.contentColor,
                 border = tokens.border,
-                tonalElevation = if (style.elevatedChrome) 6.dp else 0.dp,
-                shadowElevation = if (style.elevatedChrome) 12.dp else 4.dp,
+                tonalElevation = elevation.tonal,
+                shadowElevation = elevation.shadow,
             ) {
                 PanelSpineContainer(
                     spine = style.spine,
