@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
@@ -11,6 +12,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.terrain.TerrainComposition
@@ -697,5 +699,166 @@ class TerrainDetailLifecycleTest {
             resolveMaterialBaseColor = { id -> if (id == mat0Id) pbrBase0 else null },
         )
         assertEquals(listOf(pbrBase0, uuidB, uuidC, uuidD), resolved)
+    }
+
+    @Test
+    fun renderTierPolicyDefinesPbrTerrainLimitsForAllTiers() {
+        val constrained = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val standard = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        val highEnd = RenderTierPolicy.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(256, constrained.terrainPbrArrayDimension)
+        assertEquals(4, constrained.maxTerrainPbrSliceCacheEntries)
+
+        assertEquals(512, standard.terrainPbrArrayDimension)
+        assertEquals(8, standard.maxTerrainPbrSliceCacheEntries)
+
+        assertEquals(512, highEnd.terrainPbrArrayDimension)
+        assertEquals(8, highEnd.maxTerrainPbrSliceCacheEntries)
+    }
+
+    @Test
+    fun terrainPbrSliceCacheEvictPreservesCoroutineScopeAvoids256pxUpscalingAndCapsEntries() {
+        val policy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val cache = TerrainPbrSliceCache(
+            dim = policy.terrainPbrArrayDimension,
+            maxEntries = policy.maxTerrainPbrSliceCacheEntries,
+        )
+        try {
+            val src256 = ByteArray(256 * 256 * 4) { (it and 0xFF).toByte() }
+            val fastPath = resampleRgba8Slice(src256, 256, 256, dstDim = policy.terrainPbrArrayDimension)
+            assertSame("256px texture on CONSTRAINED must not copy or upscale 4x", src256, fastPath)
+            assertEquals(256 * 256 * 4, fastPath.size)
+
+            fun tex256(): TextureData = TextureData(
+                width = 256,
+                height = 256,
+                hasAlpha = true,
+                levels = listOf(src256),
+                isFullyTransparent = false,
+                isPreviewMip = false,
+            )
+
+            fun awaitSlice(id: UUID): ByteArray {
+                val deadline = System.nanoTime() + 5_000_000_000L
+                while (System.nanoTime() < deadline) {
+                    val result = cache.requestOrGet(id) { tex256() }
+                    if (result != null) return result
+                    Thread.sleep(5L)
+                }
+                throw AssertionError("Timed out waiting for TerrainPbrSliceCache slice $id")
+            }
+
+            // Fill beyond the CONSTRAINED maxEntries = 4 cap and verify cache remains bounded.
+            val ids = listOf(uuidA, uuidB, uuidC, uuidD, uuidE)
+            for (id in ids) {
+                val slice = awaitSlice(id)
+                assertEquals("CONSTRAINED slice must stay 256x256 RGBA8 (256 KiB)", 256 * 256 * 4, slice.size)
+            }
+            assertTrue(
+                "CONSTRAINED slice cache must stay at or below ${policy.maxTerrainPbrSliceCacheEntries} entries (was ${cache.cachedCount})",
+                cache.cachedCount <= policy.maxTerrainPbrSliceCacheEntries,
+            )
+
+            // evict() drops cached slices without cancelling the coroutine scope.
+            cache.evict()
+            assertEquals(0, cache.cachedCount)
+
+            val refetched = awaitSlice(uuidA)
+            assertEquals(256 * 256 * 4, refetched.size)
+            assertEquals(1, cache.cachedCount)
+
+            // trimToMaxEntries shrinks cache when tier cap is reduced.
+            val _ = awaitSlice(uuidB)
+            val _ = awaitSlice(uuidC)
+            cache.trimToMaxEntries(1)
+            assertEquals(1, cache.cachedCount)
+        } finally {
+            cache.clear()
+        }
+    }
+
+    @Test
+    fun releaseTerrainPbrArrayResourcesRebindsDefaultsAndClearsStateBeforeDeferredDestroy() {
+        val state = TerrainPbrLayerState(arrayOfNulls<FakeTex>(4))
+        state.normalApplied[0] = true
+        state.normalIds[0] = uuidA
+        state.mrApplied[0] = true
+        state.mrIds[0] = uuidB
+
+        val defaultNormal = FakeTex("default_normal")
+        val defaultMr = FakeTex("default_mr")
+        val normalArray = FakeTex("normal_array_512")
+        val mrArray = FakeTex("mr_array_512")
+
+        val events = mutableListOf<String>()
+        val unbound = mutableListOf<UUID>()
+        val destroyed = mutableListOf<FakeTex>()
+        val destroyQueue = DeferredTextureDestroyQueue<FakeTex>(
+            frameDelay = 3,
+            isAlive = { true },
+            destroy = { destroyed += it },
+        )
+
+        releaseTerrainPbrArrayResources(
+            state = state,
+            normalArrayTex = normalArray,
+            mrArrayTex = mrArray,
+            defaultNormalArray = defaultNormal,
+            defaultMrArray = defaultMr,
+            bindNormalArray = { tex -> events += "bindNormal:${tex.label}" },
+            bindMrArray = { tex -> events += "bindMr:${tex.label}" },
+            clearNormalUse = { events += "clearNormalUse" },
+            clearMrUse = { events += "clearMrUse" },
+            destroyArrayTexture = { tex ->
+                events += "enqueue:${tex.label}"
+                val _ = destroyQueue.enqueue(tex)
+            },
+            onUnbindTexture = { unbound += it },
+        )
+
+        assertEquals(
+            listOf(
+                "bindNormal:default_normal",
+                "bindMr:default_mr",
+                "clearNormalUse",
+                "clearMrUse",
+                "enqueue:normal_array_512",
+                "enqueue:mr_array_512",
+            ),
+            events,
+        )
+        assertFalse(state.normalApplied[0])
+        assertNull(state.normalIds[0])
+        assertFalse(state.mrApplied[0])
+        assertNull(state.mrIds[0])
+        assertEquals(listOf(uuidA, uuidB), unbound)
+        assertEquals(2, destroyQueue.pendingCount)
+        assertTrue(destroyQueue.isPendingDestroy(normalArray))
+        assertTrue(destroyQueue.isPendingDestroy(mrArray))
+        assertTrue("Deferred destroy must not destroy immediately while frames are in-flight", destroyed.isEmpty())
+
+        repeat(3) {
+            val _ = destroyQueue.onFrameCompleted()
+        }
+        assertEquals(listOf(normalArray, mrArray), destroyed)
+    }
+
+    @Test
+    fun terrainRendererExposesDeviceTierAndMemoryTrimHooks() {
+        val trimMethod = TerrainRenderer::class.java.getDeclaredMethod("trimMemory", Boolean::class.javaPrimitiveType)
+        assertNotNull("TerrainRenderer must expose trimMemory(Boolean)", trimMethod)
+
+        val tierMethod = TerrainRenderer::class.java.getDeclaredMethod("updateDeviceTier", DeviceTier::class.java)
+        assertNotNull("TerrainRenderer must expose updateDeviceTier(DeviceTier)", tierMethod)
+
+        val hasTierAndDestroyerCtor = TerrainRenderer::class.java.constructors.any { ctor ->
+            val types = ctor.parameterTypes.toList()
+            DeviceTier::class.java in types && FilamentTextureDestroyer::class.java in types
+        }
+        assertTrue(
+            "TerrainRenderer constructor must accept DeviceTier and FilamentTextureDestroyer",
+            hasTierAndDestroyerCtor,
+        )
     }
 }

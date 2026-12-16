@@ -1,12 +1,15 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.terrain.Heightmap
@@ -21,15 +24,18 @@ import com.google.android.filament.RenderableManager
 import com.google.android.filament.Scene
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.log2
@@ -290,9 +296,16 @@ class TerrainRenderer(
     private val textures: GpuTextures,
     private val materialFetcher: MaterialFetcher? = null,
     private val textureFetcher: TextureFetcher? = null,
+    initialDeviceTier: DeviceTier = DeviceTier.STANDARD,
+    private val textureDestroyer: FilamentTextureDestroyer? = null,
 ) {
+    private var deviceTier: DeviceTier = initialDeviceTier
+    private var pbrArrayDimension: Int = RenderTierPolicy.forTier(initialDeviceTier).terrainPbrArrayDimension
     private val pbrState = TerrainPbrLayerState(arrayOfNulls<Texture>(4))
-    private val sliceCache = TerrainPbrSliceCache()
+    private var sliceCache = TerrainPbrSliceCache(
+        dim = pbrArrayDimension,
+        maxEntries = RenderTierPolicy.forTier(initialDeviceTier).maxTerrainPbrSliceCacheEntries,
+    )
     private val chunkEntities = IntArray(TerrainChunkGrid.CHUNK_COUNT)
     private val chunkFaces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
     private val chunkInScene = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
@@ -406,7 +419,7 @@ class TerrainRenderer(
         paramName: String,
     ): Texture {
         if (existing != null) return existing
-        val dim = TERRAIN_PBR_ARRAY_DIMENSION
+        val dim = pbrArrayDimension
         val levels = (floor(log2(dim.toDouble())).toInt() + 1).coerceAtLeast(1)
         val created = Texture.Builder()
             .width(dim)
@@ -459,10 +472,12 @@ class TerrainRenderer(
     }
 
     private fun uploadNormalArraySlice(slot: Int, rgba: ByteArray) {
+        val dim = pbrArrayDimension
+        val expectedBytes = dim * dim * 4
+        if (rgba.size != expectedBytes) return
         val tex = ensureArrayTexture(normalArrayTex, 128, 128, 255, 255, "uNormalArray")
         normalArrayTex = tex
-        val dim = TERRAIN_PBR_ARRAY_DIMENSION
-        val buf = ensureSliceUploadBuffer(rgba.size)
+        val buf = ensureSliceUploadBuffer(expectedBytes)
         buf.clear()
         buf.put(rgba)
         buf.flip()
@@ -483,10 +498,12 @@ class TerrainRenderer(
     }
 
     private fun uploadMrArraySlice(slot: Int, rgba: ByteArray) {
+        val dim = pbrArrayDimension
+        val expectedBytes = dim * dim * 4
+        if (rgba.size != expectedBytes) return
         val tex = ensureArrayTexture(mrArrayTex, 255, 255, 255, 255, "uMrArray")
         mrArrayTex = tex
-        val dim = TERRAIN_PBR_ARRAY_DIMENSION
-        val buf = ensureSliceUploadBuffer(rgba.size)
+        val buf = ensureSliceUploadBuffer(expectedBytes)
         buf.clear()
         buf.put(rgba)
         buf.flip()
@@ -504,6 +521,85 @@ class TerrainRenderer(
             Texture.Type.UBYTE,
         )
         tex.generateMipmaps(engine)
+    }
+
+    private fun releasePbrArrayTextures() {
+        val instanceAlive = safeMaterialNativeObject(instance) != 0L
+        releaseTerrainPbrArrayResources(
+            state = pbrState,
+            normalArrayTex = normalArrayTex,
+            mrArrayTex = mrArrayTex,
+            defaultNormalArray = defaultNormalArray,
+            defaultMrArray = defaultMrArray,
+            bindNormalArray = { tex ->
+                if (instanceAlive && safeTextureNativeObject(tex) != 0L) {
+                    instance.setParameter("uNormalArray", tex, materials.sampler)
+                }
+            },
+            bindMrArray = { tex ->
+                if (instanceAlive && safeTextureNativeObject(tex) != 0L) {
+                    instance.setParameter("uMrArray", tex, materials.sampler)
+                }
+            },
+            clearNormalUse = {
+                if (instanceAlive) {
+                    instance.setParameter("uNormalUse", 0f, 0f, 0f, 0f)
+                }
+            },
+            clearMrUse = {
+                if (instanceAlive) {
+                    instance.setParameter("uMrUse", 0f, 0f, 0f, 0f)
+                }
+            },
+            destroyArrayTexture = { tex ->
+                if (textureDestroyer != null) {
+                    textureDestroyer.enqueue(tex)
+                } else {
+                    engine.destroyTexture(tex)
+                }
+            },
+            onUnbindTexture = { textures.touch(it) },
+        )
+        normalArrayTex = null
+        mrArrayTex = null
+        sliceUploadBuffer = null
+    }
+
+    /**
+     * Release transient PBR terrain caches under memory pressure or region changes.
+     *
+     * Always evicts cached CPU slice `ByteArray`s (keeping the decode coroutine scope alive) and
+     * drops the direct upload scratch buffer. When [aggressive] is true, also rebinds default 1x1
+     * array textures, zeroes `uNormalUse`/`uMrUse`, clears applied PBR slice state, and enqueues
+     * the normal/MR `SAMPLER_2D_ARRAY` GPU textures for deferred destruction.
+     */
+    fun trimMemory(aggressive: Boolean) {
+        sliceCache.evict()
+        sliceUploadBuffer = null
+        if (aggressive) {
+            releasePbrArrayTextures()
+        }
+    }
+
+    /**
+     * Update the active [DeviceTier] and enforce [RenderTierPolicy] PBR terrain array dimension
+     * and slice cache ceilings. Cancels in-flight slice decode jobs and releases existing array
+     * textures when the target array dimension changes.
+     */
+    fun updateDeviceTier(tier: DeviceTier) {
+        if (tier == deviceTier) return
+        deviceTier = tier
+        val policy = RenderTierPolicy.forTier(tier)
+        val nextDim = policy.terrainPbrArrayDimension
+        val nextMaxEntries = policy.maxTerrainPbrSliceCacheEntries
+        if (nextDim != pbrArrayDimension) {
+            pbrArrayDimension = nextDim
+            sliceCache.clear()
+            sliceCache = TerrainPbrSliceCache(dim = nextDim, maxEntries = nextMaxEntries)
+            releasePbrArrayTextures()
+        } else {
+            sliceCache.trimToMaxEntries(nextMaxEntries)
+        }
     }
 
     /** Record all texture UUIDs currently bound to terrain detail and PBR material channels. */
@@ -580,11 +676,15 @@ class TerrainRenderer(
             isTextureAlive = { safeTextureNativeObject(it) != 0L },
             bindSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
         )
-        val activeNormal = normalArrayTex?.takeIf { safeTextureNativeObject(it) != 0L } ?: defaultNormalArray
+        val activeNormal = normalArrayTex?.takeIf {
+            safeTextureNativeObject(it) != 0L && textureDestroyer?.isPendingDestroy(it) != true
+        } ?: defaultNormalArray
         if (safeTextureNativeObject(activeNormal) != 0L) {
             instance.setParameter("uNormalArray", activeNormal, materials.sampler)
         }
-        val activeMr = mrArrayTex?.takeIf { safeTextureNativeObject(it) != 0L } ?: defaultMrArray
+        val activeMr = mrArrayTex?.takeIf {
+            safeTextureNativeObject(it) != 0L && textureDestroyer?.isPendingDestroy(it) != true
+        } ?: defaultMrArray
         if (safeTextureNativeObject(activeMr) != 0L) {
             instance.setParameter("uMrArray", activeMr, materials.sampler)
         }
@@ -802,9 +902,13 @@ class TerrainRenderer(
         engine.destroyMaterialInstance(instance)
         composition?.let { engine.destroyTexture(it) }
         composition = null
-        normalArrayTex?.let { engine.destroyTexture(it) }
+        normalArrayTex?.let {
+            if (textureDestroyer != null) textureDestroyer.destroyImmediately(it) else engine.destroyTexture(it)
+        }
         normalArrayTex = null
-        mrArrayTex?.let { engine.destroyTexture(it) }
+        mrArrayTex?.let {
+            if (textureDestroyer != null) textureDestroyer.destroyImmediately(it) else engine.destroyTexture(it)
+        }
         mrArrayTex = null
         engine.destroyTexture(defaultNormalArray)
         engine.destroyTexture(defaultMrArray)
@@ -820,7 +924,7 @@ internal val TERRAIN_DETAIL_COLOR_SPACE: TextureColorSpace = TextureColorSpace.S
 internal val TERRAIN_PBR_DATA_COLOR_SPACE: TextureColorSpace = TextureColorSpace.LINEAR
 internal const val TERRAIN_LEGACY_ROUGHNESS: Float = 0.9f
 internal const val TERRAIN_LEGACY_METALLIC: Float = 0.0f
-internal const val TERRAIN_PBR_ARRAY_DIMENSION: Int = 512
+internal const val TERRAIN_PBR_ARRAY_DIMENSION: Int = RenderTierPolicy.STANDARD_TERRAIN_PBR_ARRAY_DIMENSION
 private val TERRAIN_IDENTITY_TRANSFORM = TextureTransform()
 private val TERRAIN_LINEAR_FALLBACK_COLORS: Array<FloatArray> = Array(4) {
     linearizeTerrainFallbackColor(TerrainComposition.FALLBACK_COLORS[it])
@@ -876,49 +980,128 @@ internal fun resampleRgba8Slice(
 }
 
 internal class TerrainPbrSliceCache(
-    private val dim: Int = TERRAIN_PBR_ARRAY_DIMENSION,
-    private val maxEntries: Int = 8,
+    private val dim: Int = RenderTierPolicy.STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
+    private var maxEntries: Int = RenderTierPolicy.STANDARD_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val generation = AtomicLong(0L)
     private val ready = ConcurrentHashMap<UUID, ByteArray>()
-    private val inFlight = ConcurrentHashMap.newKeySet<UUID>()
+    private val inFlight = ConcurrentHashMap<UUID, Long>()
     private val failed = ConcurrentHashMap.newKeySet<UUID>()
 
-    fun requestOrGet(id: UUID, fetcher: TextureFetcher?): ByteArray? {
+    internal val targetDimension: Int get() = dim
+    internal val maxCacheEntries: Int get() = maxEntries
+    internal val cachedCount: Int get() = ready.size
+
+    fun requestOrGet(id: UUID, fetcher: TextureFetcher?): ByteArray? = requestOrGet(
+        id = id,
+        fetchTexture = fetcher?.let { f -> { texId -> f.awaitTexture(texId) } },
+    )
+
+    internal fun requestOrGet(
+        id: UUID,
+        fetchTexture: (suspend (UUID) -> TextureData?)?,
+    ): ByteArray? {
         ready[id]?.let { return it }
-        if (fetcher == null || failed.contains(id)) return null
-        if (!inFlight.add(id)) return null
+        if (fetchTexture == null || failed.contains(id)) return null
+        val launchGen = generation.get()
+        if (inFlight.putIfAbsent(id, launchGen) != null) return null
         val _ = scope.launch {
             try {
-                val data = fetcher.awaitTexture(id)
+                val data = fetchTexture(id)
                 val level0 = data?.levels?.firstOrNull()
+                if (generation.get() != launchGen) return@launch
                 if (data != null && level0 != null && !data.pixelFormat.isCompressed) {
                     val resampled = resampleRgba8Slice(level0, data.width, data.height, dim)
-                    if (ready.size >= maxEntries) {
-                        val oldest = ready.keys.firstOrNull()
-                        if (oldest != null) {
-                            val _ = ready.remove(oldest)
-                        }
+                    if (generation.get() != launchGen) return@launch
+                    val cap = maxEntries.coerceAtLeast(1)
+                    while (ready.size >= cap) {
+                        val oldest = ready.keys.firstOrNull { it != id } ?: break
+                        val _ = ready.remove(oldest)
                     }
                     ready[id] = resampled
                 } else {
                     val _ = failed.add(id)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Throwable) {
-                val _ = failed.add(id)
+                if (generation.get() == launchGen) {
+                    val _ = failed.add(id)
+                }
             } finally {
-                val _ = inFlight.remove(id)
+                val _ = inFlight.remove(id, launchGen)
             }
         }
         return null
     }
 
+    /** Trim cached entries if [limit] is smaller than the current cache size. */
+    fun trimToMaxEntries(limit: Int) {
+        val cap = limit.coerceAtLeast(1)
+        maxEntries = cap
+        while (ready.size > cap) {
+            val oldest = ready.keys.firstOrNull() ?: break
+            val _ = ready.remove(oldest)
+        }
+    }
+
+    /**
+     * Drop all cached `ByteArray` slices and cancel any in-flight decode children without
+     * cancelling the parent coroutine scope, so subsequent [requestOrGet] calls continue working.
+     */
+    fun evict() {
+        val _ = generation.incrementAndGet()
+        scope.coroutineContext.cancelChildren()
+        ready.clear()
+        inFlight.clear()
+        failed.clear()
+    }
+
+    /** Permanently cancel the coroutine scope and drop all cached and in-flight state. */
     fun clear() {
+        val _ = generation.incrementAndGet()
         scope.cancel()
         ready.clear()
         inFlight.clear()
         failed.clear()
     }
+}
+
+internal inline fun <T : Any> releaseTerrainPbrArrayResources(
+    state: TerrainPbrLayerState<T>,
+    normalArrayTex: T?,
+    mrArrayTex: T?,
+    defaultNormalArray: T,
+    defaultMrArray: T,
+    bindNormalArray: (T) -> Unit,
+    bindMrArray: (T) -> Unit,
+    clearNormalUse: () -> Unit,
+    clearMrUse: () -> Unit,
+    destroyArrayTexture: (T) -> Unit,
+    onUnbindTexture: (UUID) -> Unit = {},
+) {
+    val hasNormalState = normalArrayTex != null || state.normalApplied.any { it } || state.normalIds.any { it != null }
+    val hasMrState = mrArrayTex != null || state.mrApplied.any { it } || state.mrIds.any { it != null }
+    if (!hasNormalState && !hasMrState) return
+
+    bindNormalArray(defaultNormalArray)
+    bindMrArray(defaultMrArray)
+
+    for (i in 0..3) {
+        if (state.normalApplied[i]) state.normalIds[i]?.let(onUnbindTexture)
+        state.normalApplied[i] = false
+        state.normalIds[i] = null
+        if (state.mrApplied[i]) state.mrIds[i]?.let(onUnbindTexture)
+        state.mrApplied[i] = false
+        state.mrIds[i] = null
+    }
+
+    clearNormalUse()
+    clearMrUse()
+
+    normalArrayTex?.let(destroyArrayTexture)
+    mrArrayTex?.let(destroyArrayTexture)
 }
 
 internal class TerrainPbrLayerState<T : Any>(

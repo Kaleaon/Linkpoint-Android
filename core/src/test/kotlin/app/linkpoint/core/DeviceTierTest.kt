@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -432,5 +433,36 @@ class DeviceTierTest {
         }
         assertTrue(highEnd.videoMaxDurationMs >= standard.videoMaxDurationMs)
         assertTrue(highEnd.videoMaxTempFileBytes >= standard.videoMaxTempFileBytes)
+    }
+
+    @Test
+    fun `RenderTierPolicy caps PBR terrain arrays and slice cache on CONSTRAINED and preserves STANDARD and HIGH_END`() {
+        val constrained = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val standard = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        val highEnd = RenderTierPolicy.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(256, constrained.terrainPbrArrayDimension)
+        assertEquals(4, constrained.maxTerrainPbrSliceCacheEntries)
+        assertEquals(
+            RenderTierPolicy.CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
+            constrained.terrainPbrArrayDimension,
+        )
+        assertEquals(
+            RenderTierPolicy.CONSTRAINED_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
+            constrained.maxTerrainPbrSliceCacheEntries,
+        )
+
+        for (policy in listOf(standard, highEnd)) {
+            assertEquals(512, policy.terrainPbrArrayDimension)
+            assertEquals(8, policy.maxTerrainPbrSliceCacheEntries)
+            assertEquals(
+                RenderTierPolicy.STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
+                policy.terrainPbrArrayDimension,
+            )
+            assertEquals(
+                RenderTierPolicy.STANDARD_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
+                policy.maxTerrainPbrSliceCacheEntries,
+            )
+        }
     }
 }
