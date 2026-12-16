@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.AvatarGroupEntry
@@ -172,8 +175,10 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("profile_2nd_life_error").assertIsDisplayed()
 
         composeRule.mainClock.autoAdvance = false
-        val _ = composeRule.onNodeWithTag("profile_2nd_life_retry").performClick()
+        val _ = composeRule.onNodeWithTag("profile_2nd_life_retry")
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 5_000) {
+            Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
             ShadowLooper.idleMainLooper()
             attempts == 2
@@ -227,8 +232,9 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         val _ = retryNode.assertWidthIsAtLeast(48.dp)
 
         composeRule.mainClock.autoAdvance = false
-        val _ = retryNode.performClick()
+        val _ = retryNode.performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 5_000) {
+            Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
             ShadowLooper.idleMainLooper()
             pickAttempts == 2
@@ -266,7 +272,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         val _ = composeRule.onNodeWithText(app.getString(R.string.profile_load_failed)).assertIsDisplayed()
         composeRule.onNodeWithText("Born: —").assertDoesNotExist()
 
-        val _ = composeRule.onNodeWithTag("profile_tab_picks").performClick()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "picks")
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("profile_picks_error").assertIsDisplayed()
@@ -367,8 +373,10 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
 
         // Second retry suspends in Loading -> then completes with loaded GroupProfile
         composeRule.mainClock.autoAdvance = false
-        val _ = composeRule.onNodeWithTag("profile_group_inspector_retry").performClick()
+        val _ = composeRule.onNodeWithTag("profile_group_inspector_retry")
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 5_000) {
+            Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
             ShadowLooper.idleMainLooper()
             attempts == 3

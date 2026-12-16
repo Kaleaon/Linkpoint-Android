@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.QueuedChatStatus
+import app.linkpoint.core.TestSignal
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
@@ -24,9 +26,7 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -55,6 +55,7 @@ class GroupChatQueueSettlementTest {
 
     private class LocalUdpSim(
         val agent: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555"),
+        private val activitySignal: TestSignal = TestSignal(),
     ) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 100 }
         val imsReceived = CopyOnWriteArrayList<Incoming.InstantMessage>()
@@ -116,6 +117,7 @@ class GroupChatQueueSettlementTest {
                         val parsed = Messages.parse(Msg.ImprovedInstantMessage, pkt.body)
                         if (parsed is Incoming.InstantMessage) {
                             imsReceived += parsed
+                            activitySignal.signal()
                         }
                     }
 
@@ -125,6 +127,7 @@ class GroupChatQueueSettlementTest {
                         val _ = r.uuid() // SessionID
                         val message = r.str2()
                         localChatsReceived += message
+                        activitySignal.signal()
                     }
 
                     Msg.LogoutRequest -> {
@@ -160,6 +163,7 @@ class GroupChatQueueSettlementTest {
         private val seedUrl: String,
         private val chatSessionUrl: String?,
         private val seedGate: CompletableDeferred<Unit>? = null,
+        private val activitySignal: TestSignal = TestSignal(),
     ) : Http {
         val chatSessionRequests = CopyOnWriteArrayList<Pair<String, UUID>>()
 
@@ -191,6 +195,7 @@ class GroupChatQueueSettlementTest {
                 val method = parsed["method"]?.toString().orEmpty()
                 val sid = parsed["session-id"] as? UUID ?: UUID(0, 0)
                 chatSessionRequests += (method to sid)
+                activitySignal.signal()
                 return HttpResponse(200, Llsd.toXml(mapOf("ok" to true)).toByteArray())
             }
             return HttpResponse(404, ByteArray(0))
@@ -216,14 +221,6 @@ class GroupChatQueueSettlementTest {
         raw = emptyMap(),
     )
 
-    private suspend fun awaitUntil(timeoutMs: Long = 5_000L, predicate: () -> Boolean) {
-        withTimeout(timeoutMs) {
-            while (!predicate()) {
-                delay(15)
-            }
-        }
-    }
-
     @Test
     fun viewerHostHoldsGroupChatUntilCapabilitiesSettleWhileFlushingLocalAndPrivateImImmediately() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -233,14 +230,20 @@ class GroupChatQueueSettlementTest {
         val seedUrl = "https://198.51.100.10/caps/seed"
         val chatCapUrl = "https://198.51.100.10/caps/chat-session"
         val seedGate = CompletableDeferred<Unit>()
-        val http = GatedCapsHttp(seedUrl = seedUrl, chatSessionUrl = chatCapUrl, seedGate = seedGate)
+        val activitySignal = TestSignal()
+        val http = GatedCapsHttp(
+            seedUrl = seedUrl,
+            chatSessionUrl = chatCapUrl,
+            seedGate = seedGate,
+            activitySignal = activitySignal,
+        )
         val host = ViewerHost(
             app = app,
             prefs = prefs,
             httpOverride = http,
             initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
-        val sim = LocalUdpSim()
+        val sim = LocalUdpSim(activitySignal = activitySignal)
         try {
             val groupId = UUID.randomUUID()
             val peerId = UUID.randomUUID()
@@ -273,11 +276,14 @@ class GroupChatQueueSettlementTest {
             assertFalse(host.session.capabilitiesSettled.value)
 
             // LocalChat and PrivateIm flush immediately on CONNECTED while GroupChat stays PENDING.
-            awaitUntil {
+            activitySignal.awaitCondition(timeoutMs = 5_000L, what = "local chat and private IM flush") {
                 sim.localChatsReceived.contains("Queued local hello") &&
                     sim.imsReceived.any { it.dialog == ImDialog.MESSAGE_FROM_AGENT && it.message == "Queued IM hello" }
             }
-            val remainingBeforeCaps = host.outboundChatQueue.pendingMessages.value
+            val remainingBeforeCaps = host.outboundChatQueue.pendingMessages.awaitState(
+                timeoutMs = 5_000L,
+                what = "local chat and private IM removed from pending queue",
+            ) { it.size == 1 }
             assertEquals(listOf(queuedGroup!!.clientId), remainingBeforeCaps.map { it.clientId })
             assertEquals(QueuedChatStatus.PENDING, remainingBeforeCaps.single().status)
             assertFalse(
@@ -291,11 +297,11 @@ class GroupChatQueueSettlementTest {
 
             // Unblock capability fetch -> capabilities settle and ViewerHost flushes GroupChat via ChatSessionRequest.
             host.networkMonitor.setOnlineStatus(true)
-            seedGate.complete(Unit)
-            awaitUntil {
-                host.session.capabilitiesSettled.value &&
-                    host.outboundChatQueue.pendingMessages.value.isEmpty() &&
-                    http.chatSessionRequests.any { it.first == "start session" && it.second == groupId } &&
+            val _ = seedGate.complete(Unit)
+            val _ = host.session.capabilitiesSettled.awaitState(timeoutMs = 5_000L, what = "capabilities settled") { it }
+            val _ = host.outboundChatQueue.pendingMessages.awaitState(timeoutMs = 5_000L, what = "outbound queue drained") { it.isEmpty() }
+            activitySignal.awaitCondition(timeoutMs = 5_000L, what = "group chat capability and SESSION_SEND") {
+                http.chatSessionRequests.any { it.first == "start session" && it.second == groupId } &&
                     sim.imsReceived.any {
                         it.dialog == ImDialog.SESSION_SEND &&
                             it.sessionId == groupId &&
@@ -318,14 +324,19 @@ class GroupChatQueueSettlementTest {
         val sp = app.getSharedPreferences("group_chat_queue_settlement_blank_seed", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
         val prefs = Prefs(sp)
-        val http = GatedCapsHttp(seedUrl = "https://198.51.100.11/caps/seed", chatSessionUrl = null)
+        val activitySignal = TestSignal()
+        val http = GatedCapsHttp(
+            seedUrl = "https://198.51.100.11/caps/seed",
+            chatSessionUrl = null,
+            activitySignal = activitySignal,
+        )
         val host = ViewerHost(
             app = app,
             prefs = prefs,
             httpOverride = http,
             initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
-        val sim = LocalUdpSim()
+        val sim = LocalUdpSim(activitySignal = activitySignal)
         try {
             val groupId = UUID.randomUUID()
             val queuedGroup = host.outboundChatQueue.enqueue(
@@ -338,10 +349,10 @@ class GroupChatQueueSettlementTest {
 
             host.session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = ""), grid = Grid.AGNI)
 
-            awaitUntil {
-                host.session.capabilitiesSettled.value &&
-                    host.outboundChatQueue.pendingMessages.value.isEmpty() &&
-                    sim.imsReceived.any { it.dialog == ImDialog.SESSION_GROUP_START && it.sessionId == groupId } &&
+            val _ = host.session.capabilitiesSettled.awaitState(timeoutMs = 5_000L, what = "blank-seed capabilities settled") { it }
+            val _ = host.outboundChatQueue.pendingMessages.awaitState(timeoutMs = 5_000L, what = "blank-seed queue drained") { it.isEmpty() }
+            activitySignal.awaitCondition(timeoutMs = 5_000L, what = "blank-seed UDP group chat flush") {
+                sim.imsReceived.any { it.dialog == ImDialog.SESSION_GROUP_START && it.sessionId == groupId } &&
                     sim.imsReceived.any {
                         it.dialog == ImDialog.SESSION_SEND &&
                             it.sessionId == groupId &&

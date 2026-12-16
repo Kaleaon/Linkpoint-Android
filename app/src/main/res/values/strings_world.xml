@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="automation_add_step_button">Add step to routine</string>
     <string name="automation_add_step_section_title">Add step</string>
     <string name="automation_back_cd">Back</string>
@@ -41,7 +41,7 @@
     <string name="automation_rules_subtitle">Run routines automatically on region, parcel, battery, thermal, or background changes.</string>
     <string name="automation_run_button">Run</string>
     <string name="automation_save_button">Save</string>
-    <string name="automation_seconds_short">%1$d sec</string>
+    <string name="automation_seconds_short" tools:ignore="PluralsCandidate">%1$d sec</string>
     <string name="automation_step_ao_set">AO Set</string>
     <string name="automation_step_camera">Camera</string>
     <string name="automation_step_eep">EEP Sky</string>
@@ -64,7 +64,7 @@
     <string name="automation_trigger_battery_thermal">Battery / Thermal</string>
     <string name="automation_trigger_desc_any_parcel">Trigger: When entering any parcel</string>
     <string name="automation_trigger_desc_any_region">Trigger: When entering any region</string>
-    <string name="automation_trigger_desc_background">Trigger: When app moves to background (%1$d sec delay)</string>
+    <string name="automation_trigger_desc_background" tools:ignore="PluralsCandidate">Trigger: When app moves to background (%1$d sec delay)</string>
     <string name="automation_trigger_desc_battery">Trigger: When Battery Saver activates</string>
     <string name="automation_trigger_desc_battery_or_thermal">Trigger: When Battery Saver or Thermal Throttle activates</string>
     <string name="automation_trigger_desc_parcel">Trigger: When entering Parcel: %1$s</string>
@@ -724,7 +724,7 @@
     <string name="world_quick_prefs_reset_0_00m">Reset 0.00m</string>
     <string name="world_quick_prefs_subtitle">Routines · Presence · Lighting · Graphics</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick Placement</string>
-    <string name="world_radial_pie_cancel">CANCEL</string>
+    <string name="world_radial_pie_cancel">Cancel</string>
     <string name="world_radial_pie_cancel_cd">Cancel actions for %1$s</string>
     <string name="world_radial_pie_dismiss_scrim_cd">Dismiss radial menu</string>
     <string name="world_radial_pie_menu_cd">Object actions for %1$s</string>
