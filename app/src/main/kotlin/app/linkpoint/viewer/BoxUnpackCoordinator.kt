@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.model.InventoryDeliveryEvent
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
@@ -48,6 +49,7 @@ internal interface BoxUnpackGateway {
     fun taskInventories(): Map<UUID, List<TaskInventoryItem>>
     val inventoryDeliveries: SharedFlow<InventoryDeliveryEvent>
     fun folderItemIds(folderId: UUID): Set<UUID>
+    fun isWritableUnpackParent(item: InventoryItem): Boolean = true
     fun receivedItemsOrObjectsFolderId(): UUID
     fun rezInventoryItem(item: InventoryItem): Vec3
     fun inspectObject(localId: Long)
@@ -294,7 +296,11 @@ internal class BoxUnpackCoordinator(
             boxName,
             "Creating folder & copying $expectedCount item${if (expectedCount == 1) "" else "s"}…",
         )
-        val parentId = item.parentId
+        val parentId = if (gateway.isWritableUnpackParent(item)) {
+            item.parentId
+        } else {
+            gateway.receivedItemsOrObjectsFolderId()
+        }
         val destFolderId = try {
             gateway.createInventoryFolderAsync(parentId, boxName)
         } catch (err: CancellationException) {
@@ -578,4 +584,46 @@ internal class BoxUnpackCoordinator(
         val expectedCount: Int,
         val fetchFailed: Boolean,
     )
+}
+
+private val ZERO_UUID: UUID = UUID(0L, 0L)
+
+/**
+ * True when [item]'s parent folder can host a newly created unpack destination folder.
+ *
+ * Rejects the zero UUID, read-only Library folders/items, Current Outfit Folder (COF) and its
+ * descendants, and Trash and its descendants so unpacking boxes from those locations routes to
+ * a writable personal folder instead of failing after the box has rezzed.
+ */
+internal fun isWritableUnpackParentFolder(
+    inventory: InventoryState,
+    item: InventoryItem,
+): Boolean {
+    val parentId = item.parentId
+    if (parentId == ZERO_UUID) return false
+    if (inventory.isLibraryItem(item)) return false
+    if (inventory.isCurrentOutfitFolder(parentId)) return false
+    if (inventory.isItemInTrash(item)) return false
+    return true
+}
+
+/**
+ * Resolves a writable personal inventory folder for unpacked box destinations, preferring
+ * [preferredFallbackId] (typically `receivedItemsOrObjectsFolderId()`) when it is writable and
+ * falling back to personal Received Items, personal Objects, or personal inventory root.
+ */
+internal fun resolvePersonalUnpackFallbackFolderId(
+    inventory: InventoryState,
+    preferredFallbackId: UUID,
+): UUID {
+    val trashId = inventory.trashFolderId()
+    val preferredWritable = preferredFallbackId != ZERO_UUID &&
+        !inventory.isLibraryFolder(preferredFallbackId) &&
+        !inventory.isCurrentOutfitFolder(preferredFallbackId) &&
+        (trashId == null || !inventory.isInSubtree(preferredFallbackId, trashId))
+    if (preferredWritable) return preferredFallbackId
+    return inventory.receivedItemsFolderId()
+        ?: inventory.folders.values.firstOrNull { it.typeDefault == 6 && !inventory.isLibraryFolder(it.id) }?.id
+        ?: inventory.rootId
+        ?: preferredFallbackId
 }

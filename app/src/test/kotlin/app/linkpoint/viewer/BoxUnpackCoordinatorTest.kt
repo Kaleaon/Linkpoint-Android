@@ -1,7 +1,9 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.model.InventoryDeliveryEvent
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
@@ -88,12 +90,14 @@ class BoxUnpackCoordinatorTest {
         )
 
         val rezCalls = mutableListOf<InventoryItem>()
+        val createFolderCalls = mutableListOf<Pair<UUID, String>>()
         val copyCalls = mutableListOf<Triple<Long, UUID, UUID>>()
         val takeCalls = mutableListOf<Long>()
         val wearCalls = mutableListOf<UUID>()
         val fetchHistory = mutableListOf<Pair<UUID, Boolean>>()
         var fetchCalls: Int = 0
 
+        var onIsWritableUnpackParent: (InventoryItem) -> Boolean = { true }
         var onRez: (InventoryItem) -> Vec3 = { Vec3(128f, 128f, 30f) }
         var onCreateFolder: suspend (UUID, String) -> UUID = { _, _ ->
             UUID.fromString("44444444-4444-4444-8444-444444444444")
@@ -109,6 +113,7 @@ class BoxUnpackCoordinatorTest {
         override fun taskInventories(): Map<UUID, List<TaskInventoryItem>> = taskInvs.toMap()
         override val inventoryDeliveries: SharedFlow<InventoryDeliveryEvent> = deliveriesFlow
         override fun folderItemIds(folderId: UUID): Set<UUID> = folderItems[folderId]?.toSet().orEmpty()
+        override fun isWritableUnpackParent(item: InventoryItem): Boolean = onIsWritableUnpackParent(item)
         override fun receivedItemsOrObjectsFolderId(): UUID = receivedFolder
 
         override fun rezInventoryItem(item: InventoryItem): Vec3 {
@@ -120,7 +125,10 @@ class BoxUnpackCoordinatorTest {
 
         override fun requestTaskInventory(localId: Long) = Unit
 
-        override suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID = onCreateFolder(parentId, name)
+        override suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID {
+            createFolderCalls += parentId to name
+            return onCreateFolder(parentId, name)
+        }
 
         override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
             copyCalls += Triple(localId, folderId, itemId)
@@ -581,5 +589,151 @@ class BoxUnpackCoordinatorTest {
         val state = coordinator.unpackProgress.value
         assertTrue("Expected Error state, got $state", state is UnpackProgressState.Error)
         assertTrue((state as UnpackProgressState.Error).reason.contains("Box did not rez here"))
+    }
+
+    @Test
+    fun isWritableUnpackParentFolderRejectsLibraryCofTrashAndZeroUuid() {
+        val personalRootId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        val personalObjectsId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa06")
+        val personalReceivedId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa50")
+        val cofId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa46")
+        val cofSubfolderId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa47")
+        val trashId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa14")
+        val trashSubfolderId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa15")
+        val libraryRootId = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
+        val librarySubfolderId = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01")
+        val libraryOwnerId = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb99")
+
+        val inventory = InventoryState(
+            rootId = personalRootId,
+            libraryRootId = libraryRootId,
+            libraryOwnerId = libraryOwnerId,
+            folders = mapOf(
+                personalRootId to InventoryFolder(personalRootId, null, "My Inventory", 8, 0),
+                personalObjectsId to InventoryFolder(personalObjectsId, personalRootId, "Objects", 6, 0),
+                personalReceivedId to InventoryFolder(personalReceivedId, personalRootId, "Received Items", 50, 0),
+                cofId to InventoryFolder(cofId, personalRootId, "Current Outfit", 46, 0),
+                cofSubfolderId to InventoryFolder(cofSubfolderId, cofId, "Nested COF", -1, 0),
+                trashId to InventoryFolder(trashId, personalRootId, "Trash", 14, 0),
+                trashSubfolderId to InventoryFolder(trashSubfolderId, trashId, "Nested Trash", -1, 0),
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", -1, 0),
+                librarySubfolderId to InventoryFolder(librarySubfolderId, libraryRootId, "Clothing", 6, 0),
+            ),
+        )
+
+        fun boxIn(folderId: UUID, ownerId: UUID = selfId): InventoryItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = folderId,
+            name = "Starter Box",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerId = ownerId,
+        )
+
+        assertTrue(isWritableUnpackParentFolder(inventory, boxIn(personalRootId)))
+        assertTrue(isWritableUnpackParentFolder(inventory, boxIn(personalObjectsId)))
+        assertTrue(isWritableUnpackParentFolder(inventory, boxIn(personalReceivedId)))
+
+        assertFalse(isWritableUnpackParentFolder(inventory, boxIn(libraryRootId)))
+        assertFalse(isWritableUnpackParentFolder(inventory, boxIn(librarySubfolderId)))
+        assertFalse(
+            "Library-owned item with unindexed parent must not be treated as writable",
+            isWritableUnpackParentFolder(inventory, boxIn(UUID.randomUUID(), ownerId = libraryOwnerId)),
+        )
+        assertFalse(isWritableUnpackParentFolder(inventory, boxIn(cofId)))
+        assertFalse(isWritableUnpackParentFolder(inventory, boxIn(cofSubfolderId)))
+        assertFalse(isWritableUnpackParentFolder(inventory, boxIn(trashId)))
+        assertFalse(isWritableUnpackParentFolder(inventory, boxIn(trashSubfolderId)))
+        assertFalse(isWritableUnpackParentFolder(inventory, boxIn(UUID(0L, 0L))))
+
+        // Fallback safety: if preferred fallback accidentally points to a Library folder, resolve personal Received Items.
+        assertEquals(
+            personalReceivedId,
+            resolvePersonalUnpackFallbackFolderId(inventory, librarySubfolderId),
+        )
+        assertEquals(
+            personalObjectsId,
+            resolvePersonalUnpackFallbackFolderId(inventory, personalObjectsId),
+        )
+    }
+
+    @Test
+    fun unpackBoxItemRoutesLibraryAndCofBoxesToPersonalFallbackFolder() = runTest {
+        val personalRootId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        val personalReceivedId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa50")
+        val cofId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa46")
+        val libraryRootId = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
+        val libraryObjectsId = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb06")
+
+        val inventory = InventoryState(
+            rootId = personalRootId,
+            libraryRootId = libraryRootId,
+            folders = mapOf(
+                personalRootId to InventoryFolder(personalRootId, null, "My Inventory", 8, 0),
+                personalReceivedId to InventoryFolder(personalReceivedId, personalRootId, "Received Items", 50, 0),
+                cofId to InventoryFolder(cofId, personalRootId, "Current Outfit", 46, 0),
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", -1, 0),
+                libraryObjectsId to InventoryFolder(libraryObjectsId, libraryRootId, "Objects", 6, 0),
+            ),
+        )
+
+        for ((label, boxParentId, expectedCreateParentId) in listOf(
+            Triple("Library Box", libraryObjectsId, personalReceivedId),
+            Triple("COF Box", cofId, personalReceivedId),
+            Triple("Personal Box", personalRootId, personalRootId),
+        )) {
+            val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = personalReceivedId)
+            gateway.onIsWritableUnpackParent = { candidate -> isWritableUnpackParentFolder(inventory, candidate) }
+            val rezzedFullId = UUID.randomUUID()
+            val rezzedObj = SimObject(
+                localId = 800L,
+                fullId = rezzedFullId,
+                ownerId = selfId,
+                position = Vec3(128f, 128f, 30f),
+            )
+            gateway.onRez = {
+                gateway.sceneObjects += rezzedObj
+                gateway.props[rezzedFullId] = ObjectPropertiesInfo(
+                    objectId = rezzedFullId,
+                    name = label,
+                    ownerId = selfId,
+                )
+                gateway.taskStates[rezzedFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 2))
+                Vec3(128f, 128f, 30f)
+            }
+            gateway.onCreateFolder = { parentId, _ ->
+                if (inventory.isLibraryFolder(parentId) || inventory.isCurrentOutfitFolder(parentId)) {
+                    throw IllegalArgumentException("Cannot create folder in read-only parent")
+                }
+                destFolderId
+            }
+            gateway.onFetchFolder = { folderId, _ ->
+                val _ = gateway.addFolderItem(folderId)
+                val _ = gateway.addFolderItem(folderId)
+            }
+
+            val coordinator = BoxUnpackCoordinator(
+                scope = this,
+                gateway = gateway,
+                timing = testTiming(),
+            )
+
+            val boxItem = sampleBoxItem(label).copy(parentId = boxParentId)
+            coordinator.unpackBoxItem(boxItem)
+            advanceUntilIdle()
+
+            assertEquals(
+                "Expected destination parent for $label",
+                listOf(expectedCreateParentId to label),
+                gateway.createFolderCalls,
+            )
+            assertEquals("Expected box returned via takeObject for $label", listOf(800L), gateway.takeCalls)
+            assertTrue(
+                "Expected Done state for $label, got ${coordinator.unpackProgress.value}",
+                coordinator.unpackProgress.value is UnpackProgressState.Done,
+            )
+        }
     }
 }

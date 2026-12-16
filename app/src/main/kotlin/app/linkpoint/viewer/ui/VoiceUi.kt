@@ -1,12 +1,17 @@
 package app.linkpoint.viewer.ui
 
 import android.Manifest
+import android.content.ClipData
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,17 +28,27 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.BluetoothAudio
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Headset
+import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,15 +65,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -68,6 +95,7 @@ import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -95,8 +123,15 @@ import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.voice.VoiceAudioRoute
+import app.linkpoint.viewer.voice.VoiceAudioRouteKind
+import app.linkpoint.viewer.voice.VoiceAudioRoutingState
+import app.linkpoint.viewer.voice.VoiceCaptionState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 internal fun shouldUseDirectHoldToTalkPill(
     voiceState: VoiceSessionState,
@@ -562,7 +597,39 @@ fun VoiceControlsSheet(
     val parcel by host.session.parcel.collectAsState()
     val region by host.session.region.collectAsState()
     val groups by host.session.groups.collectAsState()
+    val captionState by host.voiceLiveCaptions.state.collectAsState()
+    val audioRouting by host.voiceAudioRoutingState.collectAsState()
+    val headTrackingStatus by host.headTrackingStatus.collectAsState()
+    val audioSettings by host.audioSettings.collectAsState()
+    val clipboard = LocalClipboard.current
     val cs = MaterialTheme.colorScheme
+
+    LaunchedEffect(host) {
+        host.refreshVoiceAudioRoutes()
+    }
+
+    var captionFeedback by remember { mutableStateOf<String?>(null) }
+    val copiedNotice = stringResource(R.string.social_voice_captions_copied)
+    val savedNotice = stringResource(R.string.social_voice_captions_saved)
+    val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
+    val saveTranscriptLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri != null) {
+            val content = captionState.formatTranscript()
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(content.toByteArray(Charsets.UTF_8))
+                            out.flush()
+                        } != null
+                    }.getOrDefault(false)
+                }
+                captionFeedback = if (saved) savedNotice else saveFailedNotice
+            }
+        }
+    }
 
     var moderatorSelfMutedNotice by remember { mutableStateOf<Boolean?>(null) }
 
@@ -917,6 +984,19 @@ fun VoiceControlsSheet(
             }
         }
 
+        // Audio Output Route Picker & Shared Head-Tracking Status Card
+        VoiceAudioOutputAndHeadTrackingSection(
+            routingState = audioRouting,
+            headTrackingStatus = headTrackingStatus,
+            headTrackedSpatialAudioEnabled = audioSettings.headTrackedSpatialAudio,
+            onSelectRoute = { deviceType ->
+                val _ = host.selectVoiceAudioRoute(deviceType)
+            },
+            onRecenterHeadTracking = { host.recenterHeadTracking() },
+        )
+
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
         // Push-to-Talk switch & Hold/Toggle mode selector
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -954,6 +1034,34 @@ fun VoiceControlsSheet(
                 )
             }
         }
+
+        // Opt-in on-device live captions (API 33+ with on-device SpeechRecognizer; hidden when unsupported)
+        VoiceLiveCaptionsMixerSection(
+            state = captionState,
+            feedbackMessage = captionFeedback,
+            onToggleEnabled = {
+                captionFeedback = null
+                host.setVoiceLiveCaptionsEnabled(it)
+            },
+            onCopyTranscript = {
+                val transcript = captionState.formatTranscript()
+                scope.launch {
+                    val _ = runCatching {
+                        clipboard.setClipEntry(
+                            ClipEntry(ClipData.newPlainText("voice_transcript", transcript)),
+                        )
+                    }
+                    captionFeedback = copiedNotice
+                }
+            },
+            onSaveTranscript = {
+                saveTranscriptLauncher.launch("linkpoint-voice-transcript.txt")
+            },
+            onClearTranscript = {
+                captionFeedback = null
+                host.voiceLiveCaptions.clearTranscript()
+            },
+        )
 
         val selfModNotice = moderatorSelfMutedNotice
         if (selfModNotice != null) {
@@ -1312,6 +1420,493 @@ private fun ParticipantMixerRow(
                 unit = SliderValueUnit.PERCENT,
                 showHeader = false,
             )
+        }
+    }
+}
+
+@Composable
+internal fun VoiceLiveCaptionsMixerSection(
+    state: VoiceCaptionState,
+    feedbackMessage: String?,
+    onToggleEnabled: (Boolean) -> Unit,
+    onCopyTranscript: () -> Unit,
+    onSaveTranscript: () -> Unit,
+    onClearTranscript: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!state.supported) return
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ThemedSwitchRow(
+            title = stringResource(R.string.social_voice_captions_title),
+            summary = stringResource(R.string.social_voice_captions_subtitle),
+            checked = state.enabled,
+            onCheckedChange = onToggleEnabled,
+            modifier = Modifier.testTag("voice_live_captions_switch"),
+        )
+        if (state.hasTranscript) {
+            ThemedFlowActionRow(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                ThemedHudChip(
+                    label = stringResource(R.string.social_voice_captions_copy_action),
+                    icon = Icons.Filled.ContentCopy,
+                    onClick = onCopyTranscript,
+                    modifier = Modifier.testTag("voice_mixer_captions_copy_button"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.social_voice_captions_save_action),
+                    icon = Icons.Filled.Save,
+                    onClick = onSaveTranscript,
+                    modifier = Modifier.testTag("voice_mixer_captions_save_button"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.social_voice_captions_clear_action),
+                    icon = Icons.Filled.DeleteSweep,
+                    onClick = onClearTranscript,
+                    modifier = Modifier.testTag("voice_mixer_captions_clear_button"),
+                )
+            }
+        }
+        if (!feedbackMessage.isNullOrBlank()) {
+            Text(
+                text = feedbackMessage,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("voice_mixer_captions_feedback"),
+            )
+        }
+    }
+}
+
+/**
+ * Compact, draggable 2-line live captions overlay anchored above `WorldChatBar`.
+ * Displays speaker-attributed finalized and partial captions with quick copy, save, and hide actions.
+ */
+@Composable
+fun VoiceLiveCaptionOverlay(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
+    val captionState by host.voiceLiveCaptions.state.collectAsState()
+    var feedbackMessage by remember { mutableStateOf<String?>(null) }
+    val copiedNotice = stringResource(R.string.social_voice_captions_copied)
+    val savedNotice = stringResource(R.string.social_voice_captions_saved)
+    val saveFailedNotice = stringResource(R.string.social_voice_captions_save_failed)
+
+    val saveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri != null) {
+            val content = captionState.formatTranscript()
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(content.toByteArray(Charsets.UTF_8))
+                            out.flush()
+                        } != null
+                    }.getOrDefault(false)
+                }
+                feedbackMessage = if (saved) savedNotice else saveFailedNotice
+            }
+        }
+    }
+
+    VoiceLiveCaptionOverlayContent(
+        state = captionState,
+        onCopyTranscript = {
+            val transcript = captionState.formatTranscript()
+            if (transcript.isNotBlank()) {
+                scope.launch {
+                    val _ = runCatching {
+                        clipboard.setClipEntry(
+                            ClipEntry(ClipData.newPlainText("voice_transcript", transcript)),
+                        )
+                    }
+                    feedbackMessage = copiedNotice
+                }
+            }
+        },
+        onSaveTranscript = {
+            if (captionState.hasTranscript) {
+                saveLauncher.launch("linkpoint-voice-transcript.txt")
+            }
+        },
+        onHideCaptions = {
+            feedbackMessage = null
+            host.setVoiceLiveCaptionsEnabled(false)
+        },
+        feedbackMessage = feedbackMessage,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun VoiceLiveCaptionOverlayContent(
+    state: VoiceCaptionState,
+    onCopyTranscript: () -> Unit,
+    onSaveTranscript: () -> Unit,
+    onHideCaptions: () -> Unit,
+    modifier: Modifier = Modifier,
+    feedbackMessage: String? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val maxDragUpPx = with(density) { 260.dp.toPx() }
+    val maxDragDownPx = with(density) { 24.dp.toPx() }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val dragState = rememberDraggableState { delta ->
+        dragOffsetY = (dragOffsetY + delta).coerceIn(-maxDragUpPx, maxDragDownPx)
+    }
+
+    val dragCd = stringResource(R.string.social_voice_captions_drag_cd)
+    val resetPosLabel = stringResource(R.string.social_voice_captions_reset_position)
+    val copyCd = stringResource(R.string.social_voice_captions_copy_cd)
+    val saveCd = stringResource(R.string.social_voice_captions_save_cd)
+    val hideCd = stringResource(R.string.social_voice_captions_hide_cd)
+    val lines = remember(state.segments, state.partialSegment) { state.visibleLines(maxLines = 2) }
+
+    Surface(
+        color = cs.surfaceContainerHigh.copy(alpha = 0.92f),
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+        shadowElevation = 4.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .offset { IntOffset(0, dragOffsetY.roundToInt()) }
+            .draggable(
+                orientation = Orientation.Vertical,
+                state = dragState,
+            )
+            .semantics {
+                contentDescription = dragCd
+                customActions = listOf(
+                    CustomAccessibilityAction(resetPosLabel) {
+                        dragOffsetY = 0f
+                        true
+                    },
+                )
+            }
+            .testTag("voice_live_caption_overlay"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DragHandle,
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+                Icon(
+                    imageVector = Icons.Filled.ClosedCaption,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = feedbackMessage?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.social_voice_captions_title),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (!feedbackMessage.isNullOrBlank()) cs.primary else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = onCopyTranscript,
+                    enabled = state.hasTranscript,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("voice_captions_copy_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ContentCopy,
+                        contentDescription = copyCd,
+                        tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onSaveTranscript,
+                    enabled = state.hasTranscript,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("voice_captions_save_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Save,
+                        contentDescription = saveCd,
+                        tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onHideCaptions,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("voice_captions_hide_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = hideCd,
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .linkpointPoliteStatus()
+                    .testTag("voice_captions_lines"),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                val error = state.errorMessage
+                when {
+                    !error.isNullOrBlank() -> {
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.error,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    lines.isEmpty() -> {
+                        Text(
+                            text = stringResource(R.string.social_voice_captions_listening),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontStyle = FontStyle.Italic,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    else -> {
+                        for (line in lines) {
+                            val formattedLine = buildAnnotatedString {
+                                withStyle(
+                                    SpanStyle(
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = cs.primary,
+                                    ),
+                                ) {
+                                    append("${line.speakerName}: ")
+                                }
+                                withStyle(
+                                    SpanStyle(
+                                        fontStyle = if (line.isFinal) FontStyle.Normal else FontStyle.Italic,
+                                        color = if (line.isFinal) cs.onSurface else cs.onSurfaceVariant,
+                                    ),
+                                ) {
+                                    append(line.text)
+                                }
+                            }
+                            Text(
+                                text = formattedLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("voice_caption_line_${line.id}"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun VoiceAudioOutputAndHeadTrackingSection(
+    routingState: VoiceAudioRoutingState,
+    headTrackingStatus: HeadTrackingStatus,
+    headTrackedSpatialAudioEnabled: Boolean,
+    onSelectRoute: (Int) -> Unit,
+    onRecenterHeadTracking: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val routes = routingState.availableRoutes.ifEmpty {
+        listOf(
+            VoiceAudioRoute(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, VoiceAudioRouteKind.SPEAKER),
+            VoiceAudioRoute(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, VoiceAudioRouteKind.EARPIECE),
+        )
+    }
+    val activeDeviceType = routingState.activeRoute?.deviceType
+        ?: if (routingState.defaultHandheldSpeaker) {
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        } else {
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+        }
+    val isVoiceHeadTrackingActive = headTrackingStatus.supportedByOs &&
+        headTrackedSpatialAudioEnabled &&
+        routingState.isHeadsetActive &&
+        headTrackingStatus.active
+
+    val headTrackingStatusText = when {
+        !headTrackingStatus.supportedByOs ->
+            stringResource(R.string.social_voice_head_tracking_requires_android_13)
+
+        !headTrackedSpatialAudioEnabled ->
+            stringResource(R.string.social_voice_head_tracking_disabled)
+
+        !routingState.isHeadsetActive ->
+            stringResource(R.string.social_voice_head_tracking_paused_handheld)
+
+        headTrackingStatus.active ->
+            stringResource(R.string.social_voice_head_tracking_active)
+
+        else ->
+            stringResource(R.string.social_voice_head_tracking_no_sensor)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("voice_audio_output_section"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.social_voice_audio_output_title),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+            fontWeight = FontWeight.SemiBold,
+        )
+
+        ThemedFlowActionRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup()
+                .testTag("voice_audio_output_row"),
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp,
+        ) {
+            routes.forEach { route ->
+                val label = when (route.kind) {
+                    VoiceAudioRouteKind.SPEAKER ->
+                        stringResource(R.string.social_voice_route_speaker)
+
+                    VoiceAudioRouteKind.EARPIECE ->
+                        stringResource(R.string.social_voice_route_earpiece)
+
+                    VoiceAudioRouteKind.BLUETOOTH ->
+                        route.productName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.social_voice_route_bluetooth)
+
+                    VoiceAudioRouteKind.WIRED_HEADSET ->
+                        route.productName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.social_voice_route_wired_headset)
+
+                    VoiceAudioRouteKind.USB_HEADSET ->
+                        route.productName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.social_voice_route_usb_headset)
+                }
+                val icon = when (route.kind) {
+                    VoiceAudioRouteKind.SPEAKER -> Icons.AutoMirrored.Filled.VolumeUp
+
+                    VoiceAudioRouteKind.EARPIECE -> Icons.Filled.Call
+
+                    VoiceAudioRouteKind.BLUETOOTH -> Icons.Filled.BluetoothAudio
+
+                    VoiceAudioRouteKind.WIRED_HEADSET,
+                    VoiceAudioRouteKind.USB_HEADSET,
+                    -> Icons.Filled.Headset
+                }
+                ThemedHudChip(
+                    label = label,
+                    icon = icon,
+                    selected = route.deviceType == activeDeviceType,
+                    role = Role.RadioButton,
+                    onClick = { onSelectRoute(route.deviceType) },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("voice_audio_route_chip_${route.kind.name.lowercase()}"),
+                )
+            }
+        }
+
+        Surface(
+            shape = LocalLinkpointLook.current.cardShape,
+            color = cs.surfaceContainer,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("voice_head_tracking_card"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Hearing,
+                    contentDescription = null,
+                    tint = if (isVoiceHeadTrackingActive) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.social_voice_head_tracking_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = headTrackingStatusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isVoiceHeadTrackingActive) cs.primary else cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("voice_head_tracking_status"),
+                    )
+                }
+                ThemedButton(
+                    onClick = onRecenterHeadTracking,
+                    enabled = isVoiceHeadTrackingActive,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("voice_head_tracking_recenter_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.social_voice_head_tracking_recenter),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }

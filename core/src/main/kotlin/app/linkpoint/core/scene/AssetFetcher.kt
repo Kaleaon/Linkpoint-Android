@@ -33,10 +33,14 @@ class MeshFetcher(
     diskCache: DiskByteCache? = null,
     maxRawCacheBytes: Long = DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
     maxDecodedEntries: Int = DEFAULT_MAX_DECODED_MESH_ENTRIES,
-    private val maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_MESH_CACHE_BYTES,
+    maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_MESH_CACHE_BYTES,
 ) {
     @Volatile
     var maxDecodedEntries: Int = maxDecodedEntries.coerceAtLeast(1)
+        private set
+
+    @Volatile
+    var maxDecodedCacheBytes: Long = maxDecodedCacheBytes.coerceAtLeast(0L)
         private set
 
     val maxRawCacheBytes: Long
@@ -199,19 +203,28 @@ class MeshFetcher(
         return result
     }
 
-    /** Update raw byte and decoded entry ceilings and immediately evict excess completed meshes. */
+    /** Update raw byte, decoded entry, and decoded byte ceilings and immediately evict excess completed meshes. */
     fun updateCacheLimits(
         maxRawCacheBytes: Long,
         maxDecodedEntries: Int,
+        maxDecodedCacheBytes: Long = this.maxDecodedCacheBytes,
     ) {
         downloads.updateMaxCachedBytes(maxRawCacheBytes)
         val clampedDecoded = maxDecodedEntries.coerceAtLeast(1)
+        val clampedDecodedBytes = maxDecodedCacheBytes.coerceAtLeast(0L)
         this.maxDecodedEntries = clampedDecoded
+        this.maxDecodedCacheBytes = clampedDecodedBytes
         val evicted = ArrayList<Pair<UUID, String?>>()
         synchronized(decodedLruLock) {
-            if (decodedLru.size > clampedDecoded) {
+            val overEntries = decodedLru.size > clampedDecoded
+            val overBytes = clampedDecodedBytes > 0L && decodedLru.size > 1 && decodedLruBytes > clampedDecodedBytes
+            if (overEntries || overBytes) {
                 val it = decodedLru.entries.iterator()
-                while (decodedLru.size > clampedDecoded && it.hasNext()) {
+                while (it.hasNext() && (
+                        decodedLru.size > clampedDecoded ||
+                            (clampedDecodedBytes > 0L && decodedLru.size > 1 && decodedLruBytes > clampedDecodedBytes)
+                        )
+                ) {
                     val entry = it.next()
                     decodedLruBytes = (decodedLruBytes - entry.value).coerceAtLeast(0L)
                     evicted += entry.key
@@ -221,7 +234,9 @@ class MeshFetcher(
         }
         for (victim in evicted) {
             val d = decoded[victim]
-            if (d != null && d.completedValueOrNull() != null) decoded.remove(victim, d)
+            if (d != null && d.completedValueOrNull() != null) {
+                val _ = decoded.remove(victim, d)
+            }
         }
     }
 
