@@ -143,6 +143,8 @@
     <string name="more_outfits_subtitle">外观、附件形状( F)</string>
     <string name="more_parcel_label">地块管理员( P)</string>
     <string name="more_parcel_subtitle">Parcel 信息、媒体和访问工具</string>
+    <string name="more_places_label">地点</string>
+    <string name="more_places_subtitle">收藏、地标、历史记录、SLurl 与目的地</string>
     <string name="more_report_abuse_label">举报虐待</string>
     <string name="more_report_abuse_subtitle">举报骚扰、悲伤和TOS违规事件</string>
     <string name="more_section_avatar_creation">神通创建( C)</string>
@@ -156,6 +158,8 @@
     <string name="more_teleport_subtitle">地标,近代历史 &amp; SLurl</string>
     <string name="more_transactions_label">交易 &amp; L$</string>
     <string name="more_transactions_subtitle">余额和会话支付历史</string>
+    <string name="notif_channel_app_updates_desc">已下载的 Linkpoint 更新准备好安装时的通知</string>
+    <string name="notif_channel_app_updates_name">应用更新</string>
     <string name="notif_channel_mcp_approvals_desc">当 Linkpoint 处于后台或画中画模式时，用于批准、拒绝或延长待处理 MCP 代理工具请求的高优先级通知</string>
     <string name="notif_channel_mcp_approvals_name">MCP 审批</string>
     <string name="parcel_area_sqm_label">%1$s平方米</string>
@@ -221,6 +225,11 @@
     <string name="report_abuse_title">举报虐待</string>
     <string name="service_action_mute_audio">静音世界音频</string>
     <string name="service_action_unmute_audio">取消静音世界音频</string>
+    <string name="service_live_update_chip_teleport">传送中…</string>
+    <string name="service_live_update_chip_voice">语音</string>
+    <string name="service_live_update_chip_voice_connecting">语音…</string>
+    <string name="service_live_update_chip_voice_listen_only">仅收听</string>
+    <string name="service_live_update_chip_voice_muted">已静音</string>
     <string name="service_status_audio_muted">世界音频已静音</string>
     <string name="service_status_connected">已连接</string>
     <string name="service_status_connecting_grid">正在连接到网格…</string>
@@ -241,6 +250,7 @@
     <string name="service_title_disconnecting">%1$s · 正在断开</string>
     <string name="service_title_reconnecting">%1$s · 正在重连</string>
     <string name="service_title_reconnecting_grid">%1$s · 正在重连 (%2$s)</string>
+    <string name="shell_apply_action">应用</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">正在解析 %1$d 对象名称…</item>
     </plurals>
@@ -295,6 +305,7 @@
     <string name="shell_bug_report_total_scanned_healthy_flagged">扫描总数:%1$s 健康:%2$s 标记:%3$s</string>
     <string name="shell_bug_report_viewer">查看器：%1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">你刚才在干嘛?</string>
+    <string name="shell_cancel_action">取消</string>
     <string name="shell_classic_app_file_view_world_help">文件视图世界帮助</string>
     <string name="shell_classic_app_linkpoint">Linkpoint — %1$s</string>
     <string name="shell_classic_app_linkpoint_winamp">链接/妇女网络</string>
@@ -521,6 +532,7 @@
     <string name="shell_notification_center_this_link_will_open_in">此链接将在 Linkpoint 外的设备浏览器中打开。 在继续前验证主机 。</string>
     <string name="shell_reconnecting_action_unavailable">正在重新连接到模拟器。 请等待到连接 。</string>
     <string name="shell_reconnecting_simulator_notice">重新连接到模拟器。 模拟器动作暂停直到连接 。</string>
+    <string name="shell_redo_action">重做</string>
     <string name="shell_root_47_ok">47 - </string>
     <string name="shell_root_account_menu">账户菜单( %1$s)</string>
     <string name="shell_root_an_external_link_requested_an">外部链接请求向这个区域发送一个本地的电讯信号和坐标。 请确认是否立即发送 。</string>
@@ -570,6 +582,15 @@
     <string name="shell_root_uid">用户编号: %1$s</string>
     <string name="shell_root_voice_menu_item">语音 (%1$s)</string>
     <string name="shell_root_voice_status_cd">语音控制</string>
+    <string name="shell_slider_decrease_cd">减少 %1$s</string>
+    <string name="shell_slider_increase_cd">增加 %1$s</string>
+    <string name="shell_slider_numeric_dialog_label">数值</string>
+    <string name="shell_slider_numeric_dialog_range">有效范围：%1$s 至 %2$s</string>
+    <string name="shell_slider_numeric_dialog_title">设置 %1$s</string>
+    <string name="shell_slider_numeric_error_invalid">请输入有效数字</string>
+    <string name="shell_slider_numeric_error_range">数值必须介于 %1$s 和 %2$s 之间</string>
+    <string name="shell_slider_reset_default_action">将 %1$s 重置为默认值</string>
+    <string name="shell_slider_value_pill_cd">编辑 %1$s 数值，当前为 %2$s</string>
     <string name="shell_slurl_webview_back_cd">返回上一页</string>
     <string name="shell_slurl_webview_default_cd">嵌入式网格网页</string>
     <string name="shell_slurl_webview_loading">正在加载页面…</string>
@@ -598,15 +619,24 @@
     <string name="shell_update_failed_title">更新失败</string>
     <string name="shell_update_install">安装</string>
     <string name="shell_update_later">回头见</string>
+    <string name="shell_update_notification_body">Linkpoint %1$s 已下载完成，点按即可安装。</string>
     <string name="shell_update_now">现在更新</string>
     <string name="shell_update_open_settings">打开设置</string>
     <string name="shell_update_permission_body">更新被下载, 但Android在Linkpoint安装之前需要您确定。 打开设置, 打开 Linkpoint 的“ Allow from this source ” , 然后回到这里并启动安装 。</string>
     <string name="shell_update_permission_title">允许 Linkpoint 安装更新</string>
     <string name="shell_update_please_wait">请等一下</string>
+    <string name="shell_update_ready_body">更新已下载完成并通过验证。点按“安装”以打开 Android 安装程序。</string>
+    <string name="shell_update_ready_title">更新已就绪</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s准备安装.</string>
     <string name="shell_update_retry">重试</string>
     <string name="shell_update_skip_version">跳过此版本</string>
     <string name="shell_update_up_to_date">最新版本是V%1$s,请检查url=值 (帮助).</string>
+    <string name="system_dialog_experience_allow">允许</string>
+    <string name="system_dialog_experience_block">屏蔽</string>
+    <string name="system_dialog_experience_id_label">体验 ID：%1$s</string>
+    <string name="system_dialog_experience_ignore">忽略</string>
+    <string name="system_dialog_experience_object_label">对象：%1$s</string>
+    <string name="system_dialog_experience_permission_explanation">允许此体验后，其脚本可在不再询问的情况下为您的化身播放动画、附加临时对象、控制镜头以及传送您。</string>
     <string name="tab_chat">聊天</string>
     <string name="tab_friends">好友</string>
     <string name="tab_inventory">物品栏</string>

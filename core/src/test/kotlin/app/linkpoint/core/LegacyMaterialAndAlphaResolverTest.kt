@@ -643,6 +643,78 @@ class LegacyMaterialAndAlphaResolverTest {
         assertTrue(hiddenPrim.isHidden)
     }
 
+    @Test
+    fun `AlphaResolver honors PBR alpha modes on HUD faces while preserving invisible click-catchers`() {
+        // Explicit PBR OPAQUE stays OPAQUE even with alpha texture or low faceAlpha.
+        val hudOpaque = AlphaResolver.resolve(
+            hud = true,
+            isInvisibleTexture = false,
+            faceAlpha = 0.4f,
+            textureHasAlpha = true,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+            pbrAlphaCutoff = 0.5f,
+        )
+        assertEquals(ResolvedAlphaKind.OPAQUE, hudOpaque.kind)
+        assertEquals(0f, hudOpaque.alphaCutoff, 1e-6f)
+
+        // Explicit PBR MASK preserves cutoff (clamped to [0, 1]).
+        val hudMask = AlphaResolver.resolve(
+            hud = true,
+            isInvisibleTexture = false,
+            faceAlpha = 1f,
+            textureHasAlpha = true,
+            pbrAlphaMode = AlphaMode.MASK,
+            pbrAlphaCutoff = 0.37f,
+        )
+        assertEquals(ResolvedAlphaKind.MASK, hudMask.kind)
+        assertEquals(0.37f, hudMask.alphaCutoff, 1e-6f)
+
+        val hudMaskClamped = AlphaResolver.resolve(
+            hud = true,
+            isInvisibleTexture = false,
+            faceAlpha = 1f,
+            textureHasAlpha = true,
+            pbrAlphaMode = AlphaMode.MASK,
+            pbrAlphaCutoff = 1.75f,
+        )
+        assertEquals(ResolvedAlphaKind.MASK, hudMaskClamped.kind)
+        assertEquals(1f, hudMaskClamped.alphaCutoff, 1e-6f)
+
+        // Explicit PBR BLEND routes to BLEND even with opaque face color and non-alpha texture.
+        val hudBlend = AlphaResolver.resolve(
+            hud = true,
+            isInvisibleTexture = false,
+            faceAlpha = 1f,
+            textureHasAlpha = false,
+            pbrAlphaMode = AlphaMode.BLEND,
+        )
+        assertEquals(ResolvedAlphaKind.BLEND, hudBlend.kind)
+
+        // Invisible sentinel texture always stays BLEND on HUDs (preserving click-catchers) even with PBR OPAQUE.
+        val hudInvisible = AlphaResolver.resolve(
+            hud = true,
+            isInvisibleTexture = true,
+            faceAlpha = 1f,
+            textureHasAlpha = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+        )
+        assertEquals(ResolvedAlphaKind.BLEND, hudInvisible.kind)
+
+        // Legacy non-PBR HUD behavior remains unchanged.
+        assertEquals(
+            ResolvedAlphaKind.OPAQUE,
+            AlphaResolver.resolve(hud = true, faceAlpha = 1f, textureHasAlpha = false, pbrAlphaMode = null).kind,
+        )
+        assertEquals(
+            ResolvedAlphaKind.BLEND,
+            AlphaResolver.resolve(hud = true, faceAlpha = 0.5f, textureHasAlpha = false, pbrAlphaMode = null).kind,
+        )
+        assertEquals(
+            ResolvedAlphaKind.BLEND,
+            AlphaResolver.resolve(hud = true, faceAlpha = 1f, textureHasAlpha = true, pbrAlphaMode = null).kind,
+        )
+    }
+
     // ---- LegacyMaterial Blinn-Phong channel decoding, fingerprint, and dielectric PBR conversion ----
 
     @Test

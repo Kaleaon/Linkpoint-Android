@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.world.gles.GlesVersionPolicy
 import app.linkpoint.viewer.world.gles.SHADER_TIME_WRAP_SECONDS
 import app.linkpoint.viewer.world.gles.computeGlesObjectSignature
 import app.linkpoint.viewer.world.gles.resolveGlesNormalTextureId
+import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMapSize
 import app.linkpoint.viewer.world.gles.wrapGlesShaderTime
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
@@ -70,7 +72,7 @@ class GlesEngineTest {
 
     @Test
     fun shaderCatalogProvidesCompleteEs3AndEs2PairsForEveryProgram() {
-        assertEquals(13, GlesShaderProgramId.entries.size)
+        assertEquals(15, GlesShaderProgramId.entries.size)
         for (id in GlesShaderProgramId.entries) {
             val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
             val es2 = GlesShaderCatalog.shaderPair(id, useEs3 = false)
@@ -141,7 +143,11 @@ class GlesEngineTest {
         }
 
         // Rigged shaders must preserve ES3 (56) vs ES2 (24) bone budgets.
-        for (riggedId in listOf(GlesShaderProgramId.RIGGED_MESH, GlesShaderProgramId.SHADOW_RIGGED)) {
+        for (riggedId in listOf(
+            GlesShaderProgramId.RIGGED_MESH,
+            GlesShaderProgramId.SHADOW_RIGGED,
+            GlesShaderProgramId.SHADOW_RIGGED_MASKED,
+        )) {
             val es3Vs = GlesShaderCatalog.shaderPair(riggedId, useEs3 = true).vertexSource
             val es2Vs = GlesShaderCatalog.shaderPair(riggedId, useEs3 = false).vertexSource
             assertTrue("${riggedId.name} ES3 must size uBones to MAX_GPU_BONES_ES3", es3Vs.contains("uBones[${GlesShaderCatalog.MAX_GPU_BONES_ES3}]"))
@@ -273,7 +279,7 @@ class GlesEngineTest {
             }
         }
         assertEquals("Expected PRIM_LIT, PRIM_UNLIT, and RIGGED_MESH to share FrameUniforms across VS/FS", 3, sharedBlockChecks)
-        assertEquals("Expected RIGGED_MESH and SHADOW_RIGGED to declare BoneUniforms", 2, boneBlockChecks)
+        assertEquals("Expected RIGGED_MESH, SHADOW_RIGGED, and SHADOW_RIGGED_MASKED to declare BoneUniforms", 3, boneBlockChecks)
     }
 
     @Test
@@ -764,11 +770,15 @@ class GlesEngineTest {
             )
             assertTrue(
                 "${program.name} ES3 PBR branch must compose pbrLin, fullbright albedoLin, emissive, and glow in linear space",
-                "vec3 litLin = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));" in es3Fs,
+                "lit = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));" in es3Fs,
+            )
+            assertFalse(
+                "${program.name} ES3 PBR branch must not apply linearToSrgb before fog/tone-map",
+                "lit = linearToSrgb(litLin);" in es3Fs,
             )
             assertTrue(
-                "${program.name} ES3 PBR branch must apply linearToSrgb once to litLin",
-                "lit = linearToSrgb(litLin);" in es3Fs,
+                "${program.name} ES3 must apply acesFilm in linear space before linearToSrgb on direct path",
+                "if (uToneMapEnabled > 0.5) outCol = linearToSrgb(acesFilm(outCol));" in es3Fs,
             )
             assertFalse(
                 "${program.name} ES3 PBR branch must not use legacy pow(1.0 / 2.2) before emissive",
@@ -780,12 +790,13 @@ class GlesEngineTest {
             assertFalse("${program.name} ES2 must not add linearToSrgb", "linearToSrgb" in es2Fs)
         }
 
-        // primUnlitShader stays in display space on both ES 3.0 and ES 2.0.
-        for (useEs3 in listOf(true, false)) {
-            val unlitFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_UNLIT, useEs3 = useEs3).fragmentSource
-            assertFalse("PRIM_UNLIT (useEs3=$useEs3) must not add srgbToLinear", "srgbToLinear" in unlitFs)
-            assertFalse("PRIM_UNLIT (useEs3=$useEs3) must not add linearToSrgb", "linearToSrgb" in unlitFs)
-        }
+        // primUnlitShader operates in linear HDR on ES 3.0 and stays in display space on ES 2.0.
+        val unlitEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_UNLIT, useEs3 = true).fragmentSource
+        assertTrue("PRIM_UNLIT ES3 must decode sRGB inputs via srgbToLinear", "srgbToLinear" in unlitEs3)
+        assertTrue("PRIM_UNLIT ES3 must encode direct output via linearToSrgb", "linearToSrgb(acesFilm(col))" in unlitEs3)
+        val unlitEs2 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_UNLIT, useEs3 = false).fragmentSource
+        assertFalse("PRIM_UNLIT ES2 must not add srgbToLinear", "srgbToLinear" in unlitEs2)
+        assertFalse("PRIM_UNLIT ES2 must not add linearToSrgb", "linearToSrgb" in unlitEs2)
     }
 
     @Test
@@ -811,6 +822,10 @@ class GlesEngineTest {
         assertTrue(
             "GlesWorldRenderer must render directional sun shadow map before scene pass",
             glesRenderer.contains("env.renderSunShadowMap("),
+        )
+        assertTrue(
+            "GlesWorldRenderer must pass deviceTier to env.renderSunShadowMap",
+            Regex("""env\.renderSunShadowMap\([^)]*deviceTier\s*=\s*deviceTier""").find(glesRenderer) != null,
         )
         assertTrue(
             "GlesWorldRenderer must toggle face culling for doubleSided materials",
@@ -1167,7 +1182,8 @@ class GlesEngineTest {
         assertTrue(
             "GlesWorldRenderer must pass bounded shaderTimeSeconds to sky, water, weather, and god rays",
             rendererSrc.contains("timeSeconds = shaderTimeSeconds") &&
-                rendererSrc.contains("post?.drawGodRays(lib[GlesShaderProgramId.GOD_RAYS], aurora, shaderTimeSeconds, vpAspect)"),
+                rendererSrc.contains("post?.drawGodRays(") &&
+                "shaderTimeSeconds,\n                vpAspect," in rendererSrc,
         )
     }
 
@@ -1318,5 +1334,29 @@ class GlesEngineTest {
                 ownerAvatarTextures = ownerBakedTextures,
             ),
         )
+    }
+
+    @Test
+    fun glesSunShadowMapSizeRespectsDeviceTierAndDetailCeilings() {
+        // CONSTRAINED is always capped at 1024px even on 1080p with detail 3 and scale 1.5x.
+        for (detail in 1..3) {
+            for (scale in listOf(0.5f, 1.0f, 1.5f)) {
+                val size = resolveGlesSunShadowMapSize(
+                    viewportWidth = 1920,
+                    viewportHeight = 1080,
+                    shadowDetail = detail,
+                    shadowResolutionScale = scale,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                )
+                assertTrue("Expected CONSTRAINED shadow size in 256..1024, got $size", size in 256..1024)
+            }
+        }
+        assertEquals(1024, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, deviceTier = DeviceTier.CONSTRAINED))
+
+        // STANDARD and HIGH_END follow Filament's detail-scaled ceilings.
+        assertEquals(1024, resolveGlesSunShadowMapSize(1920, 1080, 1, 1.0f, deviceTier = DeviceTier.STANDARD))
+        assertEquals(1536, resolveGlesSunShadowMapSize(1920, 1080, 2, 1.0f, deviceTier = DeviceTier.STANDARD))
+        assertEquals(1936, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.0f, deviceTier = DeviceTier.STANDARD))
+        assertEquals(2048, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, deviceTier = DeviceTier.HIGH_END))
     }
 }

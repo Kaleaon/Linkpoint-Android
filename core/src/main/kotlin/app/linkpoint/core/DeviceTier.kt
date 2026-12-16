@@ -206,7 +206,7 @@ data class DeviceTierDefaults(
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.STANDARD,
-            shadowDetail = SHADOW_DETAIL_DEFAULT,
+            shadowDetail = 1,
             ssaoQualityKey = SSAO_MEDIUM_KEY,
             glowOn = GLOW_DEFAULT,
             dynamicSkyIbl = true,
@@ -216,7 +216,7 @@ data class DeviceTierDefaults(
             maxTextureDimension = DEFAULT_MAX_TEXTURE_DIMENSION,
             lodFactor = DEFAULT_LOD_FACTOR,
             maxAvatarComplexity = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
-            shadowResolutionScale = DEFAULT_SHADOW_RESOLUTION_SCALE,
+            shadowResolutionScale = 0.75f,
             frameRateCapKey = FRAME_RATE_CAP_AUTO_KEY,
             predictiveTexturePreloading = true,
             keepWorldSceneInBackground = true,

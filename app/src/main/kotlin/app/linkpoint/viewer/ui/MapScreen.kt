@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -119,7 +118,7 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointFieldError
@@ -2648,28 +2647,12 @@ fun MapScreen(host: ViewerHost) {
                     .worldTextInputFocus(host.worldInput)
                     .testTag("map_bookmark_name_input"),
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .toggleable(
-                        value = bookmarkPinToFavorites,
-                        role = Role.Switch,
-                        onValueChange = { bookmarkPinToFavorites = it },
-                    )
-                    .testTag("map_bookmark_pin_switch"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.world_map_bookmark_pin_to_favorites),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                ThemedSwitch(
-                    checked = bookmarkPinToFavorites,
-                    onCheckedChange = null,
-                )
-            }
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_map_bookmark_pin_to_favorites),
+                checked = bookmarkPinToFavorites,
+                onCheckedChange = { bookmarkPinToFavorites = it },
+                modifier = Modifier.testTag("map_bookmark_pin_switch"),
+            )
         }
     }
 

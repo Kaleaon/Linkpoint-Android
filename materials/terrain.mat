@@ -348,8 +348,9 @@ fragment {
         // Above water, alpha 0.0 yields `lit + postAdd`; underwater, alpha
         // `clamp(1.0 - D, 0.0, 1.0)` yields `(lit + postAdd) * D + fogAdd`.
         vec3 fragPos = getWorldPosition();
+        float exposure = getExposure();
         if (fragPos.z > materialParams.uWaterHeight) {
-            material.postLightingColor = vec4(postAdd, 0.0);
+            material.postLightingColor = vec4(postAdd * exposure, 0.0);
         } else {
             vec3 eyePos = getWorldCameraPosition();
             vec3 view = normalize(fragPos - eyePos);
@@ -367,7 +368,7 @@ fragment {
             float L = pow(clamp(t1 / t2 * t3, 0.0, 1.0), 1.0 / 1.7);
             float D = pow(0.98, l * kd);
             material.postLightingColor = vec4(
-                postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L,
+                (postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure,
                 clamp(1.0 - D, 0.0, 1.0)
             );
         }
