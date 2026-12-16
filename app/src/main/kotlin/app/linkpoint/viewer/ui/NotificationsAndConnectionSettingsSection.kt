@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Notifications
@@ -71,6 +72,9 @@ import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.net.CellularDataSaverMode
+import app.linkpoint.viewer.net.CellularDataSaverPolicy
+import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.PaletteFamily
@@ -85,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import java.util.Locale
 
 internal const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_panel"
 internal const val SETTINGS_NOTIFICATIONS_PANEL_KEY = "settings_notifications_panel"
@@ -809,6 +814,7 @@ internal fun NotificationsSettingsPanel(
  * Top-level Connection & Background settings panel exposing auto-reconnect, Wi-Fi keep-awake,
  * and Android battery optimization status with ON_RESUME refresh.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ConnectionSettingsPanel(
     host: ViewerHost,
@@ -825,6 +831,12 @@ internal fun ConnectionSettingsPanel(
 
     val autoReconnect by host.autoReconnect.collectAsState()
     val keepWifiOn by host.keepWifiOn.collectAsState()
+    val dataSaverMode by host.cellularDataSaverMode.collectAsState()
+    val dataSaverPreset by host.cellularDataSaverPreset.collectAsState()
+    val dataBudgetMb by host.cellularDataBudgetMb.collectAsState()
+    val dataSaverActive by host.cellularDataSaverActive.collectAsState()
+    val meteredSessionBytes by host.meteredSessionBytes.collectAsState()
+    val budgetWarningActive by host.cellularBudgetWarningActive.collectAsState()
     val powerManager = remember(ctx) { ctx.getSystemService(PowerManager::class.java) }
     var ignoringBatteryOptimizations by remember(ctx, powerManager) {
         mutableStateOf(
@@ -833,9 +845,11 @@ internal fun ConnectionSettingsPanel(
         )
     }
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, ctx, powerManager) {
+    DisposableEffect(lifecycleOwner, ctx, powerManager, host) {
+        host.refreshMeteredTrafficSample()
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                host.refreshMeteredTrafficSample()
                 ignoringBatteryOptimizations = runCatching {
                     powerManager?.isIgnoringBatteryOptimizations(ctx.packageName) == true
                 }.getOrDefault(false)
@@ -946,6 +960,174 @@ internal fun ConnectionSettingsPanel(
                     color = if (ignoringBatteryOptimizations) cs.onPrimaryContainer else cs.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
+            }
+        }
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_cellular_data_saver_section"),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_cellular_data_saver_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    color = if (dataSaverActive) cs.primaryContainer else cs.surfaceVariant,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.testTag("settings_cellular_data_saver_status_badge"),
+                ) {
+                    Text(
+                        text = if (dataSaverActive) {
+                            stringResource(R.string.settings_cellular_data_saver_badge_active)
+                        } else {
+                            stringResource(R.string.settings_cellular_data_saver_badge_standby)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (dataSaverActive) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.settings_cellular_data_saver_summary),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (mode in CellularDataSaverMode.entries) {
+                    val modeLabel = when (mode) {
+                        CellularDataSaverMode.OFF -> stringResource(R.string.settings_cellular_data_saver_mode_off)
+                        CellularDataSaverMode.AUTO_ON_METERED -> stringResource(R.string.settings_cellular_data_saver_mode_auto)
+                        CellularDataSaverMode.ALWAYS_ON -> stringResource(R.string.settings_cellular_data_saver_mode_always)
+                    }
+                    ThemedHudChip(
+                        label = modeLabel,
+                        selected = dataSaverMode == mode,
+                        accent = panelAccent,
+                        role = Role.RadioButton,
+                        onClick = { host.setCellularDataSaverMode(mode) },
+                        modifier = Modifier.testTag("settings_cellular_mode_${mode.key}"),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.settings_cellular_data_saver_preset_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface,
+            )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (preset in CellularDataSaverPreset.entries) {
+                    val presetLabel = when (preset) {
+                        CellularDataSaverPreset.BALANCED -> stringResource(R.string.settings_cellular_data_saver_preset_balanced)
+                        CellularDataSaverPreset.STRICT -> stringResource(R.string.settings_cellular_data_saver_preset_strict)
+                    }
+                    ThemedHudChip(
+                        label = presetLabel,
+                        selected = dataSaverPreset == preset,
+                        accent = panelAccent,
+                        role = Role.RadioButton,
+                        onClick = { host.setCellularDataSaverPreset(preset) },
+                        modifier = Modifier.testTag("settings_cellular_preset_${preset.key}"),
+                    )
+                }
+            }
+            val sessionMbText = remember(meteredSessionBytes) {
+                String.format(
+                    Locale.ROOT,
+                    "%.1f",
+                    CellularDataSaverPolicy.bytesToMegabytes(meteredSessionBytes),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_cellular_data_saver_usage_label, sessionMbText),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurface,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("settings_cellular_session_usage"),
+                )
+                ThemedButton(
+                    onClick = { host.resetMeteredSessionTraffic() },
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier.testTag("settings_cellular_usage_reset"),
+                ) {
+                    Text(stringResource(R.string.settings_cellular_data_saver_usage_reset))
+                }
+            }
+            Text(
+                text = stringResource(R.string.settings_cellular_data_saver_budget_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface,
+            )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (optionMb in CellularDataSaverPolicy.BUDGET_OPTIONS_MB) {
+                    val budgetLabel = if (optionMb == 0) {
+                        stringResource(R.string.settings_cellular_data_saver_budget_off)
+                    } else {
+                        stringResource(R.string.settings_cellular_data_saver_budget_mb, optionMb)
+                    }
+                    ThemedHudChip(
+                        label = budgetLabel,
+                        selected = dataBudgetMb == optionMb,
+                        accent = panelAccent,
+                        role = Role.RadioButton,
+                        onClick = { host.setCellularDataBudgetMb(optionMb) },
+                        modifier = Modifier.testTag("settings_cellular_budget_$optionMb"),
+                    )
+                }
+            }
+            if (budgetWarningActive && dataBudgetMb > 0) {
+                Surface(
+                    color = cs.errorContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_cellular_budget_warning"),
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.settings_cellular_data_saver_budget_warning,
+                            sessionMbText,
+                            dataBudgetMb,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
             }
         }
     }

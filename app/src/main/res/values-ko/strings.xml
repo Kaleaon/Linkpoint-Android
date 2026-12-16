@@ -601,6 +601,9 @@
     <string name="outfits_detach_all_fallback_success">부착물을 분리했습니다</string>
     <string name="outfits_empty_contents">이 의상에 웨어러블이나 부착물이 없습니다.</string>
     <string name="outfits_expand_contents_cd">의상 구성 보기</string>
+    <string name="outfits_item_remove_from_outfit">의상에서 제거</string>
+    <string name="outfits_item_remove_from_outfit_failed">의상에서 %1$s을(를) 제거할 수 없습니다</string>
+    <string name="outfits_item_removed_from_outfit">의상에서 %1$s을(를) 제거했습니다</string>
     <string name="outfits_load_contents_failed">의상 구성을 불러오지 못했습니다.</string>
     <string name="outfits_loading_contents">의상 구성 불러오는 중…</string>
     <string name="outfits_no_matching_saved">검색과 일치하는 저장된 의상이 없습니다.</string>
@@ -661,6 +664,9 @@
     <string name="phototools_video_status_recording">%1$s 클립 녹화 중 (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$s 파일을 Movies/Linkpoint에 저장했습니다</string>
     <string name="phototools_video_status_stopped_background">앱이 백그라운드로 전환되어 녹화가 중지되었습니다</string>
+    <string name="phototools_video_status_stopped_duration">클립 최대 녹화 시간에 도달해 녹화가 중지되었습니다</string>
+    <string name="phototools_video_status_stopped_policy">전력, 발열 또는 성능 제한으로 녹화가 중지되었습니다</string>
+    <string name="phototools_video_status_stopped_storage">여유 저장 공간이 부족해 녹화가 중지되었습니다</string>
     <string name="phototools_video_status_stopped_thermal">기기 발열 보호를 위해 녹화가 중지되었습니다</string>
     <string name="phototools_video_stop">녹화 중지</string>
     <string name="phototools_video_stopping">클립 저장 중…</string>

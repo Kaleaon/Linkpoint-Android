@@ -621,6 +621,9 @@
     <string name="outfits_detach_all_fallback_success">Anhänge abgenommen</string>
     <string name="outfits_empty_contents">Keine Kleidung oder Anhänge in diesem Outfit.</string>
     <string name="outfits_expand_contents_cd">Outfit-Inhalt anzeigen</string>
+    <string name="outfits_item_remove_from_outfit">Aus Outfit entfernen</string>
+    <string name="outfits_item_remove_from_outfit_failed">%1$s konnte nicht aus dem Outfit entfernt werden</string>
+    <string name="outfits_item_removed_from_outfit">%1$s aus Outfit entfernt</string>
     <string name="outfits_load_contents_failed">Outfit-Inhalt konnte nicht geladen werden.</string>
     <string name="outfits_loading_contents">Outfit-Inhalt wird geladen…</string>
     <string name="outfits_no_matching_saved">Keine gespeicherten Outfits entsprechen deiner Suche.</string>
@@ -681,6 +684,9 @@
     <string name="phototools_video_status_recording">%1$s-Clip wird aufgenommen (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$s in Movies/Linkpoint gespeichert</string>
     <string name="phototools_video_status_stopped_background">Aufnahme im Hintergrund automatisch gestoppt</string>
+    <string name="phototools_video_status_stopped_duration">Aufnahme nach Erreichen der maximalen Clipdauer gestoppt</string>
+    <string name="phototools_video_status_stopped_policy">Aufnahme wegen Energie-, Wärme- oder Leistungsrichtlinie gestoppt</string>
+    <string name="phototools_video_status_stopped_storage">Aufnahme wegen geringem freiem Speicherplatz gestoppt</string>
     <string name="phototools_video_status_stopped_thermal">Aufnahme wegen starker Wärmeentwicklung gestoppt</string>
     <string name="phototools_video_stop">Aufnahme stoppen</string>
     <string name="phototools_video_stopping">Clip wird gespeichert…</string>

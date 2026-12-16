@@ -5,6 +5,7 @@ import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kException
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.viewer.voice.LinkpointAudioProcessingFactory
 import app.linkpoint.viewer.voice.NativeVoiceApmBridge
@@ -113,6 +114,7 @@ class NativeJniSmokeInstrumentationTest {
                 width = width,
                 height = height,
                 format = format,
+                usage = TextureUsage.LINEAR_DATA,
             )
             assertNotNull("Expected non-null mip chain for $format", levels)
             // 16x16 -> 8x8 -> 4x4 -> 2x2 -> 1x1 = 5 mip levels.

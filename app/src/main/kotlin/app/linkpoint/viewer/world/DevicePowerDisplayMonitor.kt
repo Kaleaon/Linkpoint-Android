@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import android.app.GameManager
+import android.app.GameState
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -67,10 +69,52 @@ class ThermalHeadroomPoller(
 }
 
 /**
+ * API-guarded bridge for Android's [GameManager] (`getGameMode()` on API 31+, `setGameState()`
+ * on API 33+) with injectable providers for pure JVM unit testing.
+ */
+class GameModeBridge(
+    private val sdkInt: Int,
+    private val platformModeProvider: () -> Int?,
+    private val platformStateReporter: (isLoading: Boolean, interactive: Boolean) -> Unit,
+) {
+    private val stateLock = Any()
+    private var lastReportedLoading: Boolean? = null
+    private var lastReportedInteractive: Boolean? = null
+
+    fun queryGameMode(): AndroidGameMode {
+        if (sdkInt < Build.VERSION_CODES.S) return AndroidGameMode.UNSUPPORTED
+        val raw = runCatching { platformModeProvider() }.getOrNull() ?: return AndroidGameMode.UNSUPPORTED
+        return AndroidGameMode.fromPlatformMode(raw)
+    }
+
+    /**
+     * Reports loading/interactive gameplay state to Android's OS performance governor on API 33+.
+     * Deduplicates unchanged state transitions to avoid unnecessary Binder IPC calls.
+     * Returns `true` if a new state was dispatched to the platform.
+     */
+    fun reportGameState(
+        isLoading: Boolean,
+        interactive: Boolean,
+    ): Boolean {
+        if (sdkInt < Build.VERSION_CODES.TIRAMISU) return false
+        synchronized(stateLock) {
+            if (lastReportedLoading == isLoading && lastReportedInteractive == interactive) {
+                return false
+            }
+            lastReportedLoading = isLoading
+            lastReportedInteractive = interactive
+        }
+        val _ = runCatching { platformStateReporter(isLoading, interactive) }
+        return true
+    }
+}
+
+/**
  * Observes real Android display refresh rate (`DisplayManager`), charging/battery state
  * (`BatteryManager`), OS Battery Saver (`PowerManager.isPowerSaveMode`), thermal status
- * (`PowerManager.currentThermalStatus`, API 29+), and proactive thermal headroom forecasting
- * (`PowerManager.getThermalHeadroom(10)`, API 30+) without requiring any extra permissions.
+ * (`PowerManager.currentThermalStatus`, API 29+), proactive thermal headroom forecasting
+ * (`PowerManager.getThermalHeadroom(10)`, API 30+), and Android Game Mode (`GameManager`,
+ * API 31+ / `GameState`, API 33+) without requiring any extra permissions.
  */
 class DevicePowerDisplayMonitor(
     context: Context,
@@ -79,7 +123,32 @@ class DevicePowerDisplayMonitor(
     private val displayManager = appContext.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
     private val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
     private val batteryManager = appContext.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+    private val gameManager: GameManager? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        runCatching { appContext.getSystemService(GameManager::class.java) }.getOrNull()
+    } else {
+        null
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val gameModeBridge = GameModeBridge(
+        sdkInt = Build.VERSION.SDK_INT,
+        platformModeProvider = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                gameManager?.gameMode
+            } else {
+                null
+            }
+        },
+        platformStateReporter = { isLoading, interactive ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val stateMode = when {
+                    isLoading -> GameState.MODE_CONTENT
+                    interactive -> GameState.MODE_GAMEPLAY_INTERRUPTIBLE
+                    else -> GameState.MODE_NONE
+                }
+                gameManager?.setGameState(GameState(isLoading, stateMode))
+            }
+        },
+    )
     private val thermalHeadroomPoller = ThermalHeadroomPoller(
         sdkInt = Build.VERSION.SDK_INT,
         headroomProvider = { forecastSeconds ->
@@ -207,6 +276,17 @@ class DevicePowerDisplayMonitor(
         )
     }
 
+    /**
+     * Reports loading/interactive state to Android's [GameManager.setGameState] on API 33+ so
+     * the OS CPU/GPU governor can boost scene readiness during login, region handover, and teleports.
+     */
+    fun reportGameState(
+        isLoading: Boolean,
+        interactive: Boolean,
+    ) {
+        val _ = gameModeBridge.reportGameState(isLoading = isLoading, interactive = interactive)
+    }
+
     private fun readCurrentSnapshot(
         displayOverride: Display?,
         appBatterySaver: Boolean,
@@ -252,6 +332,7 @@ class DevicePowerDisplayMonitor(
         val thermalThrottling = osThermalThrottling ||
             (thermalHeadroom != null && thermalHeadroom >= DevicePowerState.THERMAL_HEADROOM_CRITICAL_THRESHOLD)
         val isWideColorGamut = runCatching { display?.isWideColorGamut == true }.getOrDefault(false)
+        val gameMode = gameModeBridge.queryGameMode()
 
         return DisplayPowerTelemetry(
             refreshRateHz = refreshHz,
@@ -266,6 +347,7 @@ class DevicePowerDisplayMonitor(
                 appBatterySaver = appBatterySaver,
                 inPictureInPicture = pictureInPictureFlag,
                 thermalHeadroom = thermalHeadroom,
+                gameMode = gameMode,
             ),
             isWideColorGamut = isWideColorGamut,
         )
