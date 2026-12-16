@@ -327,4 +327,24 @@ class OutboundChatQueueTest {
         assertEquals(listOf("reconnect-1:IM 1", "reconnect-2:Group 2", "reconnect-3:Local 3"), sent)
         assertTrue(queue.pendingMessages.value.isEmpty())
     }
+
+    @Test
+    fun drainAllReturnsEntriesInFifoOrderAndClearsQueue() {
+        var seq = 0
+        val queue = OutboundChatQueue(
+            clock = { 2_000L },
+            idGenerator = { "drain-${++seq}" },
+        )
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        val first = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "One")!!
+        val second = queue.enqueue(OutboundChatTarget.GroupChat(groupId, "Builders"), "Two")!!
+        assertEquals(2, queue.pendingMessages.value.size)
+
+        val drained = queue.drainAll()
+        assertEquals(listOf(first, second), drained)
+        assertTrue(queue.pendingMessages.value.isEmpty())
+        assertTrue(queue.drainAll().isEmpty())
+    }
 }
