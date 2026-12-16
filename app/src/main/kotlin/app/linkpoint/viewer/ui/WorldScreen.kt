@@ -2113,6 +2113,15 @@ fun WorldScreen(
         var lastAvatarYaw = host.session.bodyYawRadians
         var cameraTurnPulseActive = false
         decoupledYawState.reset(lastAvatarYaw)
+        launch {
+            host.session.forcedYawEvents.collect { forcedYaw ->
+                val wrappedYaw = CameraRig.wrapAngle(forcedYaw)
+                renderer.cameraRig.applyForcedAvatarYaw(wrappedYaw)
+                decoupledYawState.reset(wrappedYaw)
+                lastAvatarYaw = wrappedYaw
+                cameraTurnPulseActive = false
+            }
+        }
         while (true) {
             val stepMs = if (host.batterySaverEnabled.value || renderer.stats.targetFps <= 35) 33L else 16L
             val dt = stepMs / 1000f
