@@ -1916,7 +1916,17 @@ fun BuildStudioSheet(
                                                             minHeight = 48.dp,
                                                         ).testTag("contents_edit_script"),
                                                     variant = ThemedButtonVariant.OUTLINED,
-                                                ) { Text(stringResource(R.string.world_build_studio_edit)) }
+                                                ) {
+                                                    Text(
+                                                        stringResource(
+                                                            if (item.canModify) {
+                                                                R.string.world_build_studio_edit
+                                                            } else {
+                                                                R.string.world_build_studio_inspect
+                                                            },
+                                                        ),
+                                                    )
+                                                }
                                             } else if (item.isNotecard && item.assetId != null) {
                                                 ThemedButton(
                                                     onClick = {
@@ -2096,6 +2106,7 @@ fun BuildStudioSheet(
             host = host,
             objectId = objId,
             scriptItem = openScript,
+            canModify = openScript.canModify,
             onDismiss = { editingScript = null },
         )
     }

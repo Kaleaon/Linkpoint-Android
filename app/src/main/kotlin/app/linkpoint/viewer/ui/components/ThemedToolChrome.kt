@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +87,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 /**
  * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of an active [accent] fill
@@ -568,8 +571,6 @@ internal fun Modifier.themedChromeSurfaceDecoration(
 internal fun PanelLeadingDecoration(
     badge: PanelLeadingBadge,
     accentColor: Color,
-    onClose: (() -> Unit)?,
-    playCloseSound: Boolean = true,
 ) {
     when (badge) {
         PanelLeadingBadge.NONE -> Unit
@@ -595,10 +596,7 @@ internal fun PanelLeadingDecoration(
                 .background(accentColor.copy(alpha = 0.7f)),
         )
 
-        PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS -> MacAquaTrafficLights(
-            onClose = onClose,
-            playCloseSound = playCloseSound,
-        )
+        PanelLeadingBadge.MAC_AQUA_TRAFFIC_LIGHTS -> MacAquaTrafficLights()
 
         PanelLeadingBadge.M3_PILL -> {
             Box(
@@ -925,8 +923,6 @@ internal fun PanelChromeHeader(
         PanelLeadingDecoration(
             badge = style.leadingBadge,
             accentColor = accentColor,
-            onClose = onClose,
-            playCloseSound = playCloseSound,
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(

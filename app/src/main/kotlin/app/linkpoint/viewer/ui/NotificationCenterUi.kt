@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
@@ -116,6 +117,7 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import java.util.UUID
+import androidx.compose.material.icons.outlined.Person as OutlinedPerson
 
 /** Filter tabs for [NotificationCenterDrawer], matching the approved Stitch layout. */
 enum class NotificationFilterTab(val label: String) {
@@ -387,10 +389,26 @@ fun AlertToastHost(
     ) {
         toasts.forEach { item ->
             val isGroupNotice = item.kind == NotificationKind.GROUP_NOTICE
-            val toastClickLabel = if (isGroupNotice) {
-                stringResource(R.string.shell_notification_center_notifications)
+            val isFriendPresence = item.kind == NotificationKind.FRIEND_PRESENCE
+            val isFriendOnline = isFriendPresence && item.referenceId != NotificationRecord.FRIEND_PRESENCE_OFFLINE
+            val friendUuid = if (isFriendPresence) {
+                item.senderId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             } else {
-                stringResource(R.string.shell_notification_center_dismiss)
+                null
+            }
+            val toastClickLabel = when {
+                isGroupNotice -> stringResource(R.string.shell_notification_center_notifications)
+                isFriendPresence && friendUuid != null -> stringResource(R.string.friend_presence_open_profile)
+                else -> stringResource(R.string.shell_notification_center_dismiss)
+            }
+            val toastIcon = when {
+                isGroupNotice -> Icons.Filled.Campaign
+                isFriendPresence -> if (isFriendOnline) Icons.Filled.Person else Icons.Outlined.OutlinedPerson
+                else -> Icons.Filled.Notifications
+            }
+            val toastIconTint = when {
+                isFriendPresence && !isFriendOnline -> cs.onSurfaceVariant
+                else -> cs.primary
             }
             Surface(
                 shape = MaterialTheme.shapes.medium,
@@ -406,11 +424,23 @@ fun AlertToastHost(
                             role = Role.Button,
                             onClickLabel = toastClickLabel,
                             onClick = {
-                                if (isGroupNotice) {
-                                    host.dismissAlertToast(item.id, markRead = false)
-                                    host.openNotificationDrawer()
-                                } else {
-                                    host.dismissAlertToast(item.id)
+                                when {
+                                    isGroupNotice -> {
+                                        host.dismissAlertToast(item.id, markRead = false)
+                                        host.openNotificationDrawer()
+                                    }
+
+                                    isFriendPresence -> {
+                                        host.dismissAlertToast(item.id, markRead = false)
+                                        if (friendUuid != null) {
+                                            host.openProfile(
+                                                friendUuid,
+                                                item.senderName?.takeIf { it.isNotBlank() } ?: item.title,
+                                            )
+                                        }
+                                    }
+
+                                    else -> host.dismissAlertToast(item.id)
                                 }
                             },
                         )
@@ -425,9 +455,9 @@ fun AlertToastHost(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(
-                        imageVector = if (isGroupNotice) Icons.Filled.Campaign else Icons.Filled.Notifications,
+                        imageVector = toastIcon,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = toastIconTint,
                         modifier = Modifier
                             .padding(top = 2.dp)
                             .size(20.dp),
@@ -1181,6 +1211,7 @@ private fun NotificationCard(
                 NotificationKind.SIMULATOR_ALERT -> Icons.Filled.Warning
                 NotificationKind.MISSED_VOICE_CALL -> Icons.AutoMirrored.Filled.PhoneMissed
                 NotificationKind.GROUP_NOTICE -> Icons.Filled.Campaign
+                NotificationKind.FRIEND_PRESENCE -> Icons.Filled.Person
             }
             val iconTint = when {
                 isCautionCard -> cs.error
@@ -1679,6 +1710,10 @@ private fun NotificationCard(
                             if (!showGroupAttachmentActions) {
                                 DismissActionRow { host.session.dismissNotification(item.id) }
                             }
+                        }
+
+                        NotificationKind.FRIEND_PRESENCE -> {
+                            DismissActionRow { host.session.dismissNotification(item.id) }
                         }
                     }
                 }

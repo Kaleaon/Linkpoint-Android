@@ -445,6 +445,11 @@
     <string name="world_map_teleport_home">テレポート ホーム</string>
     <string name="world_map_teleport_to">%1$sへの通信</string>
     <string name="world_map_teleport_to_region_or_slurl">地域またはSLurlへの通信</string>
+    <string name="world_minimap_altitude_above">上 (+%1$dm)</string>
+    <string name="world_minimap_altitude_below">下 (-%1$dm)</string>
+    <string name="world_minimap_altitude_level">同じ高さ</string>
+    <string name="world_minimap_callout_dismiss_cd">住人カードを閉じる</string>
+    <string name="world_minimap_callout_walk">歩く</string>
     <string name="world_movement_hide_cd">動きのパッドを隠す</string>
     <string name="world_movement_reveal_cd">動きのパッドを表示する</string>
     <string name="world_phototools_atmosphere_aurora">大気とオーロラ</string>

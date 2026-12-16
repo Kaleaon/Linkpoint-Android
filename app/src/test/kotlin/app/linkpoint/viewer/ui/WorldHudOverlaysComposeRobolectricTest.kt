@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsEqualTo
@@ -19,6 +20,7 @@ import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.Vec3
@@ -27,6 +29,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.WorldStats
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -134,6 +137,61 @@ class WorldHudOverlaysComposeRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("minimap_close_button").assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag("minimap_canvas").assertDoesNotExist()
+    }
+
+    @Test
+    fun minimapOverlaySkipsTerrainSubscriptionWhenCollapsedToPillOrBackedByHttpMapServer() {
+        val terrainFlow = MutableStateFlow<ImageBitmap?>(null)
+        val regionHandle = ((1000L * 256L) shl 32) or (1000L * 256L)
+        val region = RegionInfo(name = "Sandbox", access = 13, handle = regionHandle, waterHeight = 20f)
+        var collapsed by mutableStateOf(true)
+        var mapServerUrl by mutableStateOf<String?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldMinimapOverlay(
+                    state = MiniMapState(visible = true),
+                    selfPos = Vec3(128f, 128f, 25f),
+                    selfId = null,
+                    cameraYawRad = 0f,
+                    nearbyAvatars = emptyList(),
+                    rlvaCanShowMinimap = true,
+                    rlvaCanShowLocation = true,
+                    onTapWalk = { _, _ -> },
+                    onLongPressTeleport = { _, _ -> },
+                    onCycleZoom = {},
+                    onToggleRotate = {},
+                    onClose = {},
+                    collapsedToPill = collapsed,
+                    region = region,
+                    mapServerUrl = mapServerUrl,
+                    terrainTileBitmapFlow = terrainFlow,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(
+            "Collapsed minimap pill must not subscribe to terrainTileBitmapFlow",
+            0,
+            terrainFlow.subscriptionCount.value,
+        )
+
+        composeRule.runOnUiThread { collapsed = false }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Expanded minimap without HTTP map server must subscribe to terrainTileBitmapFlow",
+            1,
+            terrainFlow.subscriptionCount.value,
+        )
+
+        composeRule.runOnUiThread { mapServerUrl = "https://map.example.com" }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Expanded minimap with HTTP map server must not subscribe to terrainTileBitmapFlow",
+            0,
+            terrainFlow.subscriptionCount.value,
+        )
     }
 
     @Test

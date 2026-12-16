@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class NotecardParserTest {
 
@@ -145,5 +146,299 @@ class NotecardParserTest {
         assertEquals("Plain OpenSim text asset — привет!", parsed.bodyText)
         assertNull(parsed.embeddedItemsBlock)
         assertEquals(0, parsed.embeddedItemCount)
+        assertTrue(parsed.embeddedItems.isEmpty())
+    }
+
+    @Test
+    fun parsesSingleAndMultipleEmbeddedItemsWithNestedBracesAndMultiByteUtf8Names() {
+        val landmarkId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val demoId = UUID.fromString("66666666-7777-8888-9999-aaaaaaaaaaaa")
+        val posterId = UUID.fromString("bbbbbbbb-cccc-dddd-eeee-ffffffffffff")
+        val embeddedBlock = """
+            LLEmbeddedItems version 1
+            {
+            count 3
+            {
+            ext char index 0
+            inv_item	0
+            	{
+            	item_id	$landmarkId
+            	parent_id	00000000-0000-0000-0000-000000000000
+            	permissions 0
+            		{
+            		base_mask	7fffffff
+            		owner_mask	7fffffff
+            		group_mask	00000000
+            		everyone_mask	00000000
+            		next_owner_mask	00082000
+            		}
+            	asset_id	12345678-1234-1234-1234-1234567890ab
+            	type	landmark
+            	inv_type	landmark
+            	flags	00000000
+            	sale_info	0
+            		{
+            		sale_type	not
+            		sale_price	0
+            		}
+            	name	Café 東京 Landmark {VIP}|
+            	desc	Visit our main hall — 日本!|
+            	}
+            }
+            {
+            ext char index 1
+            inv_item	0
+            	{
+            	item_id	$demoId
+            	type	object
+            	inv_type	object
+            	name	Velvet Jacket Demo ✨|
+            	desc	Try before you buy|
+            	}
+            }
+            {
+            ext char index 2
+            inv_item	0
+            	{
+            	item_id	$posterId
+            	type	texture
+            	inv_type	snapshot
+            	name	Event Poster Texture|
+            	desc	|
+            	}
+            }
+            }
+        """.trimIndent()
+        val body = "Grab \uDBC0\uDC00, try \uDBC0\uDC01, and view \uDBC0\uDC02!"
+        val bodyBytes = body.toByteArray(Charsets.UTF_8)
+        val wire = "Linden text version 2\n{\n$embeddedBlock\nText length ${bodyBytes.size}\n"
+            .toByteArray(Charsets.UTF_8) + bodyBytes + "\n}\n".toByteArray(Charsets.UTF_8)
+
+        val parsed = NotecardParser.parse(wire)
+        assertEquals(3, parsed.embeddedItemCount)
+        assertEquals(3, parsed.embeddedItems.size)
+        assertArrayEquals(embeddedBlock.toByteArray(Charsets.UTF_8), parsed.embeddedItemsBlock)
+
+        assertEquals(
+            NotecardEmbeddedItem(
+                extCharIndex = 0,
+                itemId = landmarkId,
+                name = "Café 東京 Landmark {VIP}",
+                description = "Visit our main hall — 日本!",
+                assetType = 3,
+                invType = 3,
+            ),
+            parsed.embeddedItems[0],
+        )
+        assertEquals(
+            NotecardEmbeddedItem(
+                extCharIndex = 1,
+                itemId = demoId,
+                name = "Velvet Jacket Demo ✨",
+                description = "Try before you buy",
+                assetType = 6,
+                invType = 6,
+            ),
+            parsed.embeddedItems[1],
+        )
+        assertEquals(
+            NotecardEmbeddedItem(
+                extCharIndex = 2,
+                itemId = posterId,
+                name = "Event Poster Texture",
+                description = "",
+                assetType = 0,
+                invType = 15,
+            ),
+            parsed.embeddedItems[2],
+        )
+
+        val displayBody = NotecardParser.formatBodyForDisplay(parsed.bodyText, parsed.embeddedItems)
+        assertEquals(
+            "Grab [Café 東京 Landmark {VIP}], try [Velvet Jacket Demo ✨], and view [Event Poster Texture]!",
+            displayBody,
+        )
+
+        // Lossless re-encoding preserves raw LLEmbeddedItems bytes verbatim.
+        val reencoded = NotecardParser.encodeLindenNotecard("Updated text", parsed.embeddedItemsBlock)
+        val reparsed = NotecardParser.parse(reencoded)
+        assertEquals("Updated text", reparsed.bodyText)
+        assertEquals(3, reparsed.embeddedItems.size)
+        assertArrayEquals(embeddedBlock.toByteArray(Charsets.UTF_8), reparsed.embeddedItemsBlock)
+    }
+
+    @Test
+    fun formatBodyForDisplayUsesFallbackForUnmatchedPrivateUseMarkers() {
+        val text = "See \uDBC0\uDC05 for details"
+        assertEquals(
+            "See [Attachment] for details",
+            NotecardParser.formatBodyForDisplay(text, emptyList()),
+        )
+    }
+
+    @Test
+    fun preservesEmbeddedItemsWithBalancedBracesInNameAndDesc() {
+        val embeddedBlock = """
+            LLEmbeddedItems version 1
+            {
+            count 1
+            {
+            ext char index 0
+            inv_item	0
+            	{
+            	item_id	11111111-2222-3333-4444-555555555555
+            	name	{Gift} Box {VIP}|
+            	desc	{Store} Landmark {2026}|
+            	}
+            }
+            }
+        """.trimIndent()
+        val body = "Welcome to the {Gift} event!"
+        val bodyBytes = body.toByteArray(Charsets.UTF_8)
+        val wire = "Linden text version 2\n{\n$embeddedBlock\nText length ${bodyBytes.size}\n"
+            .toByteArray(Charsets.UTF_8) + bodyBytes + "\n}\n".toByteArray(Charsets.UTF_8)
+
+        val parsed = NotecardParser.parse(wire)
+        assertEquals(body, parsed.bodyText)
+        assertEquals(1, parsed.embeddedItemCount)
+        assertArrayEquals(embeddedBlock.toByteArray(Charsets.UTF_8), parsed.embeddedItemsBlock)
+
+        val updatedBody = "Updated {Gift} event notes"
+        val reparsed = NotecardParser.parse(NotecardParser.encodeLindenNotecard(updatedBody, parsed.embeddedItemsBlock))
+        assertEquals(updatedBody, reparsed.bodyText)
+        assertEquals(1, reparsed.embeddedItemCount)
+        assertArrayEquals(embeddedBlock.toByteArray(Charsets.UTF_8), reparsed.embeddedItemsBlock)
+    }
+
+    @Test
+    fun preservesEmbeddedItemsWithUnbalancedOpeningBracesInNameAndDesc() {
+        val embeddedBlock = """
+            LLEmbeddedItems version 1
+            {
+            count 2
+            {
+            ext char index 0
+            inv_item	0
+            	{
+            	item_id	11111111-2222-3333-4444-555555555555
+            	name	{{{ Opening Gift Box|
+            	desc	Contains { extra opening braces {{|
+            	}
+            }
+            {
+            ext char index 1
+            inv_item	0
+            	{
+            	item_id	22222222-3333-4444-5555-666666666666
+            	name	Second Item {|
+            	desc	Another { description|
+            	}
+            }
+            }
+        """.trimIndent()
+        val body = "Body text must not leak raw headers."
+        val bodyBytes = body.toByteArray(Charsets.UTF_8)
+        val wire = "Linden text version 2\n{\n$embeddedBlock\nText length ${bodyBytes.size}\n"
+            .toByteArray(Charsets.UTF_8) + bodyBytes + "\n}\n".toByteArray(Charsets.UTF_8)
+
+        val parsed = NotecardParser.parse(wire)
+        assertEquals(body, parsed.bodyText)
+        assertEquals(2, parsed.embeddedItemCount)
+        assertArrayEquals(embeddedBlock.toByteArray(Charsets.UTF_8), parsed.embeddedItemsBlock)
+
+        val updatedBody = "Edited body preserving unbalanced { attachments"
+        val reparsed = NotecardParser.parse(NotecardParser.encodeLindenNotecard(updatedBody, parsed.embeddedItemsBlock))
+        assertEquals(updatedBody, reparsed.bodyText)
+        assertEquals(2, reparsed.embeddedItemCount)
+        assertArrayEquals(embeddedBlock.toByteArray(Charsets.UTF_8), reparsed.embeddedItemsBlock)
+    }
+
+    @Test
+    fun preservesEmbeddedItemsWithUnbalancedClosingBracesInNameAndDesc() {
+        val embeddedBlock = """
+            LLEmbeddedItems version 1
+            {
+            count 2
+            {
+            ext char index 0
+            inv_item	0
+            	{
+            	item_id	11111111-2222-3333-4444-555555555555
+            	name	Info }}}} Closing|
+            	desc	Trailing closing braces }}}|
+            	}
+            }
+            {
+            ext char index 1
+            inv_item	0
+            	{
+            	item_id	22222222-3333-4444-5555-666666666666
+            	name	Preserved Second Landmark|
+            	desc	Must not be truncated by first item's }|
+            	}
+            }
+            }
+        """.trimIndent()
+        val body = "Both attachments remain intact."
+        val bodyBytes = body.toByteArray(Charsets.UTF_8)
+        val wire = "Linden text version 2\n{\n$embeddedBlock\nText length ${bodyBytes.size}\n"
+            .toByteArray(Charsets.UTF_8) + bodyBytes + "\n}\n".toByteArray(Charsets.UTF_8)
+
+        val parsed = NotecardParser.parse(wire)
+        assertEquals(body, parsed.bodyText)
+        assertEquals(2, parsed.embeddedItemCount)
+        assertArrayEquals(embeddedBlock.toByteArray(Charsets.UTF_8), parsed.embeddedItemsBlock)
+
+        val updatedBody = "Edited body preserving all items after }"
+        val reparsed = NotecardParser.parse(NotecardParser.encodeLindenNotecard(updatedBody, parsed.embeddedItemsBlock))
+        assertEquals(updatedBody, reparsed.bodyText)
+        assertEquals(2, reparsed.embeddedItemCount)
+        assertArrayEquals(embeddedBlock.toByteArray(Charsets.UTF_8), reparsed.embeddedItemsBlock)
+    }
+
+    @Test
+    fun ignoresTextLengthStringsAndBracesInsideEmbeddedNameAndDescWithUtf8Bom() {
+        val embeddedBlock = """
+            LLEmbeddedItems version 1
+            {
+            count 2
+            {
+            ext char index 0
+            inv_item	0
+            	{
+            	item_id	11111111-2222-3333-4444-555555555555
+            	name	Text length 0 }}}|
+            	desc	Text length 0 and {{{ braces|
+            	}
+            }
+            {
+            ext char index 1
+            inv_item	0
+            	{
+            	item_id	22222222-3333-4444-5555-666666666666
+            	name	Text length 42 {Gift}|
+            	desc	Text length 0|
+            	}
+            }
+            }
+        """.trimIndent()
+        val body = "Real notecard body after BOM and tricky embedded metadata."
+        val bodyBytes = body.toByteArray(Charsets.UTF_8)
+        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        val wire = bom +
+            "Linden text version 2\n{\n$embeddedBlock\nText length ${bodyBytes.size}\n".toByteArray(Charsets.UTF_8) +
+            bodyBytes +
+            "\n}\n".toByteArray(Charsets.UTF_8)
+
+        val parsed = NotecardParser.parse(wire)
+        assertEquals(body, parsed.bodyText)
+        assertEquals(2, parsed.embeddedItemCount)
+        assertArrayEquals(embeddedBlock.toByteArray(Charsets.UTF_8), parsed.embeddedItemsBlock)
+
+        val updatedBody = "Saved after edit"
+        val reparsed = NotecardParser.parse(NotecardParser.encodeLindenNotecard(updatedBody, parsed.embeddedItemsBlock))
+        assertEquals(updatedBody, reparsed.bodyText)
+        assertEquals(2, reparsed.embeddedItemCount)
+        assertArrayEquals(embeddedBlock.toByteArray(Charsets.UTF_8), reparsed.embeddedItemsBlock)
     }
 }

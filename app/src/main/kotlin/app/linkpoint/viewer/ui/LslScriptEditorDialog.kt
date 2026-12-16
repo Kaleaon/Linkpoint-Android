@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
@@ -96,11 +97,34 @@ internal enum class LslEditorDismissAction {
     BLOCK,
 }
 
+internal enum class LslScriptLoadMode {
+    /** Explicitly created brand-new script item; seed with DEFAULT_LSL_SOURCE. */
+    NEW_SCRIPT_TEMPLATE,
+
+    /** Non-modifiable task script; do not fetch source or inject boilerplate. */
+    TASK_RESTRICTED_READ_ONLY,
+
+    /** Existing script with a concrete non-zero asset UUID; fetch via ViewerAsset. */
+    VIEWER_ASSET,
+
+    /** Existing modifiable task script with a masked asset UUID; fetch via UDP SIM_INV_ITEM transfer. */
+    TASK_TRANSFER,
+
+    /** Existing non-task script whose asset UUID is missing/masked; fail closed without boilerplate. */
+    MISSING_ASSET_ERROR,
+}
+
 internal object LslScriptEditorLogic {
     const val DEFAULT_LSL_SOURCE =
         "// New LSL Script\ndefault\n{\n    state_entry()\n    {\n        llSay(0, \"Hello, Avatar!\");\n    }\n}\n"
 
-    fun canSave(saving: Boolean, loading: Boolean, loadError: String?): Boolean = !saving && !loading && loadError == null
+    fun canSave(
+        saving: Boolean,
+        loading: Boolean,
+        loadError: String?,
+        hasLoadedSource: Boolean = true,
+        readOnly: Boolean = false,
+    ): Boolean = !readOnly && hasLoadedSource && !saving && !loading && loadError == null
 
     fun isDirty(
         hasLoadedSource: Boolean,
@@ -117,7 +141,20 @@ internal object LslScriptEditorLogic {
 
     fun shouldFetchSource(hasLoadedSource: Boolean, loadAttempt: Int): Boolean = !hasLoadedSource || loadAttempt > 0
 
-    fun isNewScriptAsset(assetId: UUID?): Boolean = assetId == null || (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L)
+    fun isMaskedOrMissingAssetId(assetId: UUID?): Boolean = assetId == null || (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L)
+
+    fun resolveLoadMode(
+        isTaskScript: Boolean,
+        assetId: UUID?,
+        isNewScript: Boolean = false,
+        readOnly: Boolean = false,
+    ): LslScriptLoadMode = when {
+        isNewScript && !readOnly -> LslScriptLoadMode.NEW_SCRIPT_TEMPLATE
+        isTaskScript && readOnly -> LslScriptLoadMode.TASK_RESTRICTED_READ_ONLY
+        !isMaskedOrMissingAssetId(assetId) -> LslScriptLoadMode.VIEWER_ASSET
+        isTaskScript -> LslScriptLoadMode.TASK_TRANSFER
+        else -> LslScriptLoadMode.MISSING_ASSET_ERROR
+    }
 }
 
 /**
@@ -130,14 +167,19 @@ fun LslScriptEditorDialog(
     objectId: UUID,
     scriptItem: TaskInventoryItem,
     onDismiss: () -> Unit,
+    canModify: Boolean = scriptItem.canModify,
+    isNewScript: Boolean = false,
 ) {
     LslScriptEditorDialogContent(
         host = host,
         objectId = objectId,
         itemId = scriptItem.itemId,
         assetId = scriptItem.assetId,
+        ownerId = scriptItem.ownerId,
         scriptName = scriptItem.name,
         onDismiss = onDismiss,
+        readOnly = !canModify,
+        isNewScript = isNewScript,
     )
 }
 
@@ -151,15 +193,18 @@ fun LslScriptEditorDialog(
     inventoryItem: InventoryItem,
     onDismiss: () -> Unit,
     readOnly: Boolean = false,
+    isNewScript: Boolean = false,
 ) {
     LslScriptEditorDialogContent(
         host = host,
         objectId = null,
         itemId = inventoryItem.id,
         assetId = inventoryItem.assetId,
+        ownerId = null,
         scriptName = inventoryItem.name,
         onDismiss = onDismiss,
         readOnly = readOnly,
+        isNewScript = isNewScript,
     )
 }
 
@@ -169,11 +214,20 @@ private fun LslScriptEditorDialogContent(
     objectId: UUID?,
     itemId: UUID,
     assetId: UUID?,
+    ownerId: UUID?,
     scriptName: String,
     onDismiss: () -> Unit,
     readOnly: Boolean = false,
+    isNewScript: Boolean = false,
 ) {
     val isTaskScript = objectId != null
+    val loadMode = LslScriptEditorLogic.resolveLoadMode(
+        isTaskScript = isTaskScript,
+        assetId = assetId,
+        isNewScript = isNewScript,
+        readOnly = readOnly,
+    )
+    val isRestrictedTaskReadOnly = loadMode == LslScriptLoadMode.TASK_RESTRICTED_READ_ONLY
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val context = LocalContext.current
@@ -190,7 +244,7 @@ private fun LslScriptEditorDialogContent(
     var isMono by rememberSaveable(itemId) { mutableStateOf(runState?.mono ?: true) }
     var running by rememberSaveable(itemId) { mutableStateOf(runState?.running ?: true) }
 
-    var loading by remember(itemId) { mutableStateOf(!hasLoadedSource) }
+    var loading by remember(itemId) { mutableStateOf(!hasLoadedSource && !isRestrictedTaskReadOnly) }
     var saving by remember(itemId) { mutableStateOf(false) }
     var loadError by remember(itemId) { mutableStateOf<String?>(null) }
     var loadAttempt by remember(itemId) { mutableIntStateOf(0) }
@@ -205,10 +259,12 @@ private fun LslScriptEditorDialogContent(
         source = source,
         initialSource = initialSource,
     )
-    val canSave = !readOnly && LslScriptEditorLogic.canSave(
+    val canSave = LslScriptEditorLogic.canSave(
         saving = saving,
         loading = loading,
         loadError = loadError,
+        hasLoadedSource = hasLoadedSource,
+        readOnly = readOnly,
     )
     val requestDismiss = {
         when (LslScriptEditorLogic.dismissAction(saving = saving, isDirty = isDirty)) {
@@ -225,47 +281,84 @@ private fun LslScriptEditorDialogContent(
         }
     }
 
-    LaunchedEffect(itemId, assetId, objectId, loadAttempt) {
+    LaunchedEffect(itemId, assetId, objectId, loadMode, loadAttempt) {
         if (objectId != null) {
             val _ = runConnectedSessionAction(host.session) {
                 host.session.queryScriptRunning(objectId, itemId)
             }
         }
+        if (loadMode == LslScriptLoadMode.TASK_RESTRICTED_READ_ONLY) {
+            hasLoadedSource = false
+            loadError = null
+            statusText = null
+            statusIsError = false
+            loading = false
+            return@LaunchedEffect
+        }
         if (!LslScriptEditorLogic.shouldFetchSource(hasLoadedSource = hasLoadedSource, loadAttempt = loadAttempt)) {
             loading = false
             return@LaunchedEffect
         }
-        if (LslScriptEditorLogic.isNewScriptAsset(assetId)) {
-            source = LslScriptEditorLogic.DEFAULT_LSL_SOURCE
-            initialSource = LslScriptEditorLogic.DEFAULT_LSL_SOURCE
-            hasLoadedSource = true
-            loadError = null
-            statusText = null
-            statusIsError = false
-            loading = false
-            return@LaunchedEffect
-        }
-        val aid = requireNotNull(assetId)
-        loading = true
-        loadError = null
-        try {
-            val text = host.session.fetchAssetText(aid, assetType = 10)
-            source = text
-            initialSource = text
-            hasLoadedSource = true
-            loadError = null
-            statusText = null
-            statusIsError = false
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (err: Exception) {
-            val detail = err.message?.takeIf { it.isNotBlank() }
-                ?: context.getString(R.string.world_lsl_script_editor_load_error_fallback)
-            loadError = detail
-            statusText = context.getString(R.string.world_lsl_script_editor_download_failed, detail)
-            statusIsError = true
-        } finally {
-            loading = false
+        when (loadMode) {
+            LslScriptLoadMode.NEW_SCRIPT_TEMPLATE -> {
+                source = LslScriptEditorLogic.DEFAULT_LSL_SOURCE
+                initialSource = LslScriptEditorLogic.DEFAULT_LSL_SOURCE
+                hasLoadedSource = true
+                loadError = null
+                statusText = null
+                statusIsError = false
+                loading = false
+            }
+
+            LslScriptLoadMode.MISSING_ASSET_ERROR -> {
+                val detail = context.getString(R.string.world_lsl_script_editor_missing_asset_error)
+                hasLoadedSource = false
+                loadError = detail
+                statusText = context.getString(R.string.world_lsl_script_editor_download_failed, detail)
+                statusIsError = true
+                loading = false
+            }
+
+            LslScriptLoadMode.VIEWER_ASSET,
+            LslScriptLoadMode.TASK_TRANSFER,
+            -> {
+                loading = true
+                loadError = null
+                try {
+                    val text = if (loadMode == LslScriptLoadMode.TASK_TRANSFER) {
+                        host.session.fetchTaskAssetText(
+                            taskId = requireNotNull(objectId),
+                            itemId = itemId,
+                            assetType = 10,
+                            ownerId = ownerId,
+                            assetId = assetId,
+                        )
+                    } else {
+                        host.session.fetchAssetText(requireNotNull(assetId), assetType = 10)
+                    }
+                    source = text
+                    initialSource = text
+                    hasLoadedSource = true
+                    loadError = null
+                    statusText = null
+                    statusIsError = false
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (err: Exception) {
+                    val detail = err.message?.takeIf { it.isNotBlank() }
+                        ?: context.getString(R.string.world_lsl_script_editor_load_error_fallback)
+                    hasLoadedSource = false
+                    loadError = detail
+                    statusText = context.getString(R.string.world_lsl_script_editor_download_failed, detail)
+                    statusIsError = true
+                } finally {
+                    loading = false
+                }
+            }
+
+            LslScriptLoadMode.TASK_RESTRICTED_READ_ONLY -> {
+                loading = false
+            }
         }
     }
 
@@ -343,6 +436,16 @@ private fun LslScriptEditorDialogContent(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                if (readOnly) {
+                                    Text(
+                                        text = stringResource(R.string.world_lsl_script_editor_read_only_badge),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        modifier = Modifier.testTag("lsl_read_only_badge"),
+                                    )
+                                }
                                 if (isDirty) {
                                     Text(
                                         text = stringResource(R.string.world_lsl_script_editor_unsaved_changes),
@@ -452,6 +555,45 @@ private fun LslScriptEditorDialogContent(
                     ) {
                         val currentLoadError = loadError
                         when {
+                            isRestrictedTaskReadOnly -> {
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .widthIn(max = 340.dp)
+                                        .padding(horizontal = 24.dp, vertical = 16.dp)
+                                        .testTag("lsl_read_only_state"),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(cs.surfaceContainerHigh),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Lock,
+                                            contentDescription = null,
+                                            tint = cs.onSurfaceVariant,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(16.dp))
+                                    Text(
+                                        text = stringResource(R.string.world_lsl_script_editor_read_only_title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = cs.onSurface,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.world_lsl_script_editor_read_only_body),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+
                             loading -> {
                                 LinkpointLoadingState(
                                     label = stringResource(R.string.world_lsl_script_editor_loading),

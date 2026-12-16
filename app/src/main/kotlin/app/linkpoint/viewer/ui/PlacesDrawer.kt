@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Map
@@ -686,6 +687,7 @@ fun PlacesDrawer(
                             }
 
                             PlacesTab.DESTINATIONS -> {
+                                val destinationsWebController = rememberSlurlWebViewController()
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
@@ -715,6 +717,24 @@ fun PlacesDrawer(
                                             modifier = Modifier.weight(1f),
                                         )
                                         ThemedIconButton(
+                                            onClick = { destinationsWebController.goBack() },
+                                            enabled = destinationsWebController.canGoBack,
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("places_destinations_back_icon"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                                contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
+                                                tint = if (destinationsWebController.canGoBack) {
+                                                    cs.onSurfaceVariant
+                                                } else {
+                                                    cs.onSurfaceVariant.copy(alpha = 0.38f)
+                                                },
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                        ThemedIconButton(
                                             onClick = { destinationsReloadNonce++ },
                                             modifier = Modifier
                                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -734,6 +754,11 @@ fun PlacesDrawer(
                                         reloadKey = "places-destinations-${activeGrid.key}-$destinationsReloadNonce",
                                         gridCacheKey = GridCacheKey.fromGrid(activeGrid),
                                         webViewStorage = host.webViewStorage,
+                                        controller = destinationsWebController,
+                                        contentDescription = stringResource(
+                                            R.string.shell_grid_destinations_webview_cd,
+                                            activeGrid.label,
+                                        ),
                                         onSlurlSelected = { dest ->
                                             host.pendingTeleportPrompt.value = dest
                                             onDismiss()

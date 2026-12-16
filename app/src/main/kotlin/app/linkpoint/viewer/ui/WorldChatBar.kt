@@ -113,12 +113,15 @@ import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
+import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -1764,11 +1767,14 @@ private fun WorldChatMiniFeed(
 ) {
     val cs = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
-    LaunchedEffect(lines.size) {
-        if (lines.isNotEmpty()) {
-            listState.scrollToItem(lines.lastIndex)
-        }
+    val scrollItems = remember(lines) {
+        lines.map { TranscriptScrollItem(id = it.id, isOutgoing = it.outgoing) }
     }
+    val autoScroll = rememberTranscriptAutoScrollState(
+        listState = listState,
+        items = scrollItems,
+        animateScroll = false,
+    )
     Surface(
         shape = shape,
         color = containerColor,
@@ -1818,68 +1824,80 @@ private fun WorldChatMiniFeed(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 )
             } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 144.dp)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(lines, key = { it.id }) { entry ->
-                        val sender = AccessibleControlsDefaults.formatChatSenderHeader(entry)
-                        val body = AccessibleControlsDefaults.formatChatBodyText(entry)
-                        val translationState = translationStates[entry.id]
-                        val translatedActive = translationState is MessageTranslationState.Translated &&
-                            !translationState.showingOriginal
-                        val displayBody = if (translatedActive) {
-                            translationState.translatedText
-                        } else {
-                            body
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics(mergeDescendants = true) {},
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = "$sender:",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (entry.outgoing) cs.primary else cs.tertiary,
-                                maxLines = 1,
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                Box(Modifier.fillMaxWidth()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 144.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        items(lines, key = { it.id }) { entry ->
+                            val sender = AccessibleControlsDefaults.formatChatSenderHeader(entry)
+                            val body = AccessibleControlsDefaults.formatChatBodyText(entry)
+                            val translationState = translationStates[entry.id]
+                            val translatedActive = translationState is MessageTranslationState.Translated &&
+                                !translationState.showingOriginal
+                            val displayBody = if (translatedActive) {
+                                translationState.translatedText
+                            } else {
+                                body
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics(mergeDescendants = true) {},
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                LinkifiedMessageText(
-                                    messageId = entry.id,
-                                    rawText = displayBody,
-                                    onLinkClick = { uri -> onLinkClick(uri, sender) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                                Text(
+                                    text = "$sender:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (entry.outgoing) cs.primary else cs.tertiary,
+                                    maxLines = 1,
                                 )
-                                if (translatedActive) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.social_chat_translated_from,
-                                            SupportedTranslationLanguages.displayNameFor(translationState.sourceLanguage),
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1,
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    LinkifiedMessageText(
+                                        messageId = entry.id,
+                                        rawText = displayBody,
+                                        onLinkClick = { uri -> onLinkClick(uri, sender) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurface,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.testTag("world_chat_feed_translated_${entry.id}"),
                                     )
+                                    if (translatedActive) {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.social_chat_translated_from,
+                                                SupportedTranslationLanguages.displayNameFor(translationState.sourceLanguage),
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.testTag("world_chat_feed_translated_${entry.id}"),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
+                    TranscriptJumpToBottomPill(
+                        visible = autoScroll.showJumpPill,
+                        unreadBelowCount = autoScroll.unreadBelowCount,
+                        onClick = autoScroll.jumpToBottom,
+                        compact = true,
+                        testTag = "world_chat_jump_to_bottom_pill",
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 8.dp, bottom = 8.dp),
+                    )
                 }
             }
         }

@@ -1129,6 +1129,7 @@ internal fun DestinationsGuideScreen(
         return
     }
 
+    val webController = rememberSlurlWebViewController()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1170,6 +1171,23 @@ internal fun DestinationsGuideScreen(
                 )
             }
             ThemedIconButton(
+                onClick = { webController.goBack() },
+                enabled = webController.canGoBack,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("more_destinations_back"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
+                    tint = if (webController.canGoBack) {
+                        cs.onSurfaceVariant
+                    } else {
+                        cs.onSurfaceVariant.copy(alpha = 0.38f)
+                    },
+                )
+            }
+            ThemedIconButton(
                 onClick = { reloadNonce++ },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1188,6 +1206,11 @@ internal fun DestinationsGuideScreen(
             reloadKey = "more-destinations-${activeGrid.key}-$reloadNonce",
             gridCacheKey = GridCacheKey.fromGrid(activeGrid),
             webViewStorage = host.webViewStorage,
+            controller = webController,
+            contentDescription = stringResource(
+                R.string.shell_grid_destinations_webview_cd,
+                activeGrid.label,
+            ),
             onSlurlSelected = { dest ->
                 host.pendingTeleportPrompt.value = dest
             },
