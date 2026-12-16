@@ -16,37 +16,22 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Effective VRAM budget: the user's setting, clamped to 64..1024 MB, to at
- * most 40% of the Java heap, and to a physical-RAM ceiling on 2–6 GB or
- * low-RAM Android devices (the shared pools are heap-resident and
- * `android:largeHeap="true"` can otherwise inflate caches on 2–4 GB phones;
- * issues #44/#50/#37).
+ * Effective VRAM budget delegated to [RenderMemoryBudget.effectiveVramBudgetMb] so all callers
+ * resolve identical physical-RAM and heap-aware ceilings from a single canonical table.
  */
 internal fun effectiveVramBudgetMb(
     requestedMb: Int,
     maxHeapBytes: Long,
     totalMemBytes: Long = 0L,
     isLowRamDevice: Boolean = false,
-): Int {
-    val heapCapMb = RenderMemoryBudget.heapVramCeilingMb(maxHeapBytes)
-    val physicalRamCapMb = when {
-        isLowRamDevice -> 64
-
-        totalMemBytes <= 0L -> 1024
-
-        else -> {
-            val totalRamMb = totalMemBytes / (1024L * 1024L)
-            when {
-                totalRamMb <= 2560L -> 64
-                totalRamMb <= 3584L -> 96
-                totalRamMb <= 4608L -> 128
-                totalRamMb <= 6656L -> 256
-                else -> 1024
-            }
-        }
-    }
-    return requestedMb.coerceIn(64, 1024).coerceAtMost(minOf(heapCapMb, physicalRamCapMb))
-}
+): Int = RenderMemoryBudget.effectiveVramBudgetMb(
+    requestedMb = requestedMb,
+    memoryProfile = DeviceMemoryProfile(
+        totalPhysicalRamBytes = totalMemBytes,
+        isLowRamDevice = isLowRamDevice,
+        maxJavaHeapBytes = maxHeapBytes,
+    ),
+)
 
 /**
  * Physical-RAM-aware effective VRAM budget: uses [DeviceMemoryProfile.totalPhysicalRamBytes]

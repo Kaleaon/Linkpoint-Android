@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import java.util.UUID
 
 /** Standalone scrollable wrapper for testing or embedding the Group Land & L$ tab. */
@@ -225,7 +226,10 @@ private fun GroupLandTierContributionCard(
                 singleLine = true,
                 isError = validationError != null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.weight(1f).testTag("group_land_contribution_input"),
+                modifier = Modifier
+                    .weight(1f)
+                    .linkpointFieldError(validationError)
+                    .testTag("group_land_contribution_input"),
             )
             ThemedButton(
                 onClick = {

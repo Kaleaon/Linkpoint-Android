@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -229,8 +231,14 @@ fun ThemedDialog(
     showCloseButton: Boolean = true,
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
+    headerActions: (@Composable () -> Unit)? = null,
     scrollableBody: Boolean = true,
     equalWidthButtons: Boolean = false,
+    maxWidth: Dp = 460.dp,
+    maxHeight: Dp = 680.dp,
+    widthFraction: Float = 0.92f,
+    fillMaxHeight: Boolean = false,
+    paneTitleText: String = title,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
     playTransitionSound: Boolean = true,
     headerFocusRequester: FocusRequester = remember { FocusRequester() },
@@ -283,14 +291,25 @@ fun ThemedDialog(
             focusKey = focusKey,
         )
 
-        val dialogMaxWidth = resolvedLook.measure?.coerceAtMost(460.dp) ?: 460.dp
+        val dialogMaxWidth = if (maxWidth != Dp.Unspecified) {
+            resolvedLook.measure?.coerceAtMost(maxWidth) ?: maxWidth
+        } else {
+            Dp.Unspecified
+        }
         val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
         val baseModifier = modifier
-            .fillMaxWidth(0.92f)
-            .widthIn(max = dialogMaxWidth)
-            .heightIn(max = 680.dp)
+            .then(if (!properties.decorFitsSystemWindows) Modifier.systemBarsPadding() else Modifier)
+            .fillMaxWidth(widthFraction)
+            .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
+            .then(
+                when {
+                    fillMaxHeight -> Modifier.fillMaxHeight()
+                    maxHeight != Dp.Unspecified -> Modifier.heightIn(max = maxHeight)
+                    else -> Modifier
+                },
+            )
             .imePadding()
-            .accessibleOverlayPane(title)
+            .accessibleOverlayPane(paneTitleText)
             .onPreviewKeyEvent { keyEvent ->
                 if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentDismissOnBackPress)) {
                     handleDismiss()
@@ -324,12 +343,13 @@ fun ThemedDialog(
                     closeContentDescription = resolvedCloseCd,
                     playCloseSound = !playTransitionSound,
                     showDividerAndBelowSubtitle = true,
+                    headerActions = headerActions,
                 )
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
+                        .weight(1f, fill = fillMaxHeight)
                         .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                         .padding(
                             horizontal = dialogPad,

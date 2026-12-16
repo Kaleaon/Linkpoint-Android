@@ -433,4 +433,69 @@ class TextureCompressionTest {
         assertEquals(TextureUsage.SRGB_COLOR, srgb.usage)
         assertEquals(TexturePixelFormat.RG8, fetcher.peek(opaqueId, TextureUsage.TANGENT_NORMAL)?.pixelFormat)
     }
+
+    @Test
+    fun requestAvatarProgressiveAndRedundantUpgradesCoalesceCompressionPasses() = runBlocking {
+        val id = UUID.randomUUID()
+        val j2kBytes = J2kEncoder.encodeCodestream(
+            pixels = ByteArray(64 * 64 * 4) { i -> if (i % 4 == 3) 255.toByte() else (i and 0xFF).toByte() },
+            width = 64,
+            height = 64,
+            components = 4,
+        )
+        val compressCalls = AtomicInteger(0)
+        val countingCompressor = TextureBlockCompressor { rgba, w, h, fmt, usage ->
+            compressCalls.incrementAndGet()
+            fakeCompressor.compressMipChain(rgba, w, h, fmt, usage)
+        }
+        val http = FakeHttp { _, _ -> HttpResponse(200, j2kBytes) }
+        val profile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ETC2_RGB8,
+            alphaFormat = TexturePixelFormat.ETC2_EAC_RGBA8,
+        )
+        val fetcher = TextureFetcher(
+            http = http,
+            scope = this,
+            capability = { "https://sim.test/GetTexture" },
+            maxDimension = 512,
+            diskCache = null,
+            generateCpuMipChain = false,
+            blockCompressor = countingCompressor,
+            initialCompressionProfile = profile,
+        )
+
+        // Coalesced requestAvatarProgressive must perform only one decode/compress pass.
+        val ready = CompletableDeferred<TextureData>()
+        assertTrue(fetcher.requestAvatarProgressive(id, targetMaxDimension = 128))
+        assertTrue(
+            fetcher.observeFullAsync(
+                id = id,
+                targetMaxDimension = 128,
+                highPriority = true,
+                onReady = { val _ = ready.complete(it) },
+                onFailed = { val _ = ready.completeExceptionally(it) },
+            ),
+        )
+        val first = ready.await()
+        assertEquals(64, first.width)
+        assertEquals(64, first.height)
+        assertFalse(first.isPreviewMip)
+        assertEquals(1, compressCalls.get())
+
+        // Subsequent distance upgrade to 512 on an already full-resolution 64x64 texture must not re-compress.
+        val upgraded = CompletableDeferred<TextureData>()
+        assertTrue(
+            fetcher.observeFullAsync(
+                id = id,
+                targetMaxDimension = 512,
+                highPriority = true,
+                onReady = { val _ = upgraded.complete(it) },
+                onFailed = { val _ = upgraded.completeExceptionally(it) },
+            ),
+        )
+        val second = upgraded.await()
+        assertEquals(64, second.width)
+        assertEquals(64, second.height)
+        assertEquals("Full-res texture must not re-run compressMipChain on higher targetDim", 1, compressCalls.get())
+    }
 }

@@ -18,12 +18,13 @@ internal object StagedMaterialPreloader {
      * Guard a staged renderer initialization attempt with a crash-recovery marker.
      *
      * When [shouldTrack] is true, [beginAttempt] is invoked synchronously before [block] runs.
-     * Callers invoke the supplied `markAttemptComplete` callback as soon as an engine is ready
-     * (or has fallen back). If the coroutine is cancelled via [CancellationException] before
+     * Callers invoke the supplied `markAttemptComplete` callback only after optional material
+     * staging and the first rendered frame complete, or immediately when falling back to a
+     * non-Filament engine. If the coroutine is cancelled via [CancellationException] before
      * completion (for example, navigating away from `WorldScreen` or switching backends during
-     * preload), [completeAttempt] is invoked so normal cancellation never leaves a stale crash
-     * marker behind, whereas an uncaught native crash / process death still leaves the marker
-     * intact for next-launch recovery.
+     * preload, staging, or while waiting for the first frame), [completeAttempt] is invoked so
+     * normal cancellation never leaves a stale crash marker behind, whereas an uncaught native
+     * crash / process death still leaves the marker intact for next-launch recovery.
      */
     suspend fun <T> withRenderAttemptGuard(
         shouldTrack: Boolean,

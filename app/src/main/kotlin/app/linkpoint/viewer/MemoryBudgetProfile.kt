@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.app.ActivityManager
 import android.content.Context
+import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.image.TextureFetcher
@@ -14,6 +15,7 @@ import app.linkpoint.viewer.audio.AndroidSoundBackend
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.Materials
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 
@@ -22,13 +24,15 @@ import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
  * (`Runtime.getRuntime().maxMemory()`), total device RAM, and `prefs.vramBudgetMb`.
  *
  * Design invariants:
- * - On high-end heaps (`>= 512 MiB`), all fetchers, audio caches, Coil UI image cache, native
- *   staging pools, Filament material pools, and GPU geometry caches preserve their exact legacy
- *   default ceilings.
- * - On constrained heaps (`< 512 MiB`, e.g. 192 MiB and 256 MiB Android heaps), cumulative
- *   byte-capped JVM heap caches (all 15 caches including `AnimFetcher`, `LegacyMaterialFetcher`,
- *   and `BackgroundAssetCacheEngine`) are bounded to `<= 55%` of `maxHeapBytes` (targeting 52%)
- *   and off-heap native/GPU pools scale down proportionally to keep unified RAM within LMK headroom.
+ * - On high-end devices (`maxHeapBytes >= 512 MiB`, non-low-RAM, and `totalDeviceRamBytes == 0L`
+ *   or `> 4 GiB`), all fetchers, audio caches, Coil UI image cache, native staging pools, Filament
+ *   material pools, and GPU geometry caches preserve their exact legacy default ceilings.
+ * - On constrained heaps (`< 512 MiB`) or constrained physical RAM (`isLowRamDevice == true` or
+ *   `totalDeviceRamBytes <= 4 GiB`, even when `android:largeHeap="true"` grants a 512 MiB heap),
+ *   cumulative byte-capped JVM heap caches (all 15 caches including `AnimFetcher`,
+ *   `LegacyMaterialFetcher`, and `BackgroundAssetCacheEngine`) are bounded to `<= 55%` of the
+ *   effective heap ceiling (targeting 52%) and off-heap native/GPU pools scale down proportionally
+ *   to keep unified RAM within LMK headroom.
  */
 data class MemoryBudgetProfile(
     val maxHeapBytes: Long,
@@ -121,6 +125,28 @@ data class MemoryBudgetProfile(
         const val ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES: Long = 512L
         private const val MIN_SUBSYSTEM_CACHE_BYTES: Long = 512L * 1024L
 
+        /**
+         * Physical-RAM-derived effective heap ceiling used in the constrained branch so
+         * `android:largeHeap="true"` cannot inflate JVM caches, entry counts, native staging
+         * pools, GPU geometry caches, or Filament material pools on 2-4 GiB and low-RAM devices.
+         */
+        internal fun physicalRamHeapCeilingBytes(
+            totalDeviceRamBytes: Long,
+            isLowRamDevice: Boolean = false,
+        ): Long {
+            val ramMb = (totalDeviceRamBytes / MIB).coerceAtLeast(0L)
+            if (ramMb <= 0L) {
+                return if (isLowRamDevice) 192L * MIB else HIGH_END_HEAP_THRESHOLD_BYTES
+            }
+            val tierCap = when {
+                ramMb <= RenderMemoryBudget.RAM_CLASS_2GB_MAX_MB -> if (isLowRamDevice) 128L * MIB else 192L * MIB
+                ramMb <= RenderMemoryBudget.RAM_CLASS_3GB_MAX_MB -> 256L * MIB
+                ramMb <= RenderMemoryBudget.RAM_CLASS_4GB_MAX_MB -> 384L * MIB
+                else -> HIGH_END_HEAP_THRESHOLD_BYTES
+            }
+            return if (isLowRamDevice) minOf(tierCap, 192L * MIB) else tierCap
+        }
+
         fun forAndroidContext(
             context: Context,
             vramBudgetMb: Int = DEFAULT_VRAM_BUDGET_MB,
@@ -142,24 +168,28 @@ data class MemoryBudgetProfile(
             isLowRamDevice: Boolean = false,
         ): MemoryBudgetProfile {
             val safeHeapBytes = if (maxHeapBytes > 0L) maxHeapBytes else HIGH_END_HEAP_THRESHOLD_BYTES
+            val safeTotalRamBytes = totalDeviceRamBytes.coerceAtLeast(0L)
             val clampedVramMb = vramBudgetMb.coerceIn(64, 1024)
             val effVramMb = effectiveVramBudgetMb(
                 requestedMb = clampedVramMb,
                 maxHeapBytes = safeHeapBytes,
-                totalMemBytes = totalDeviceRamBytes,
+                totalMemBytes = safeTotalRamBytes,
                 isLowRamDevice = isLowRamDevice,
             ).toLong()
 
-            if (safeHeapBytes >= HIGH_END_HEAP_THRESHOLD_BYTES) {
+            val isConstrainedPhysicalRam =
+                isLowRamDevice || (safeTotalRamBytes in 1L..DeviceTierThresholds.CONSTRAINED_MAX_RAM_BYTES)
+
+            if (safeHeapBytes >= HIGH_END_HEAP_THRESHOLD_BYTES && !isConstrainedPhysicalRam) {
                 val sharedTexBytes = (effVramMb / 2L).coerceIn(32L, 256L) * MIB
                 val sharedGeomBytes = (effVramMb / 3L).coerceIn(32L, 192L) * MIB
                 val sharedRiggedBytes = minOf(
                     sharedGeomBytes,
-                    ((clampedVramMb.toLong() * 24L) / 256L).coerceIn(6L, 48L) * MIB,
+                    ((effVramMb * 24L) / 256L).coerceIn(6L, 48L) * MIB,
                 )
                 return MemoryBudgetProfile(
                     maxHeapBytes = safeHeapBytes,
-                    totalDeviceRamBytes = totalDeviceRamBytes.coerceAtLeast(0L),
+                    totalDeviceRamBytes = safeTotalRamBytes,
                     vramBudgetMb = clampedVramMb,
                     isLowRamDevice = isLowRamDevice,
                     textureDecodedCacheBytes = TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES,
@@ -199,17 +229,31 @@ data class MemoryBudgetProfile(
                 )
             }
 
-            // Constrained JVM heap (< 512 MiB): allocate 52% of maxHeapBytes across all 15
-            // JVM-heap caches so cumulative ceilings stay comfortably <= 55% of maxMemory().
-            val targetHeapBytes = (safeHeapBytes * CONSTRAINED_HEAP_TARGET_PERCENT) / 100L
+            // Constrained JVM heap (< 512 MiB) or constrained physical RAM (<= 4 GiB / low-RAM):
+            // cap effective heap by physical RAM class so largeHeap cannot inflate caches, and
+            // allocate 52% of effectiveHeapBytes across all 15 JVM-heap caches so cumulative
+            // ceilings stay comfortably <= 55% of effective heap.
+            val effectiveHeapBytes = minOf(
+                safeHeapBytes,
+                physicalRamHeapCeilingBytes(
+                    totalDeviceRamBytes = safeTotalRamBytes,
+                    isLowRamDevice = isLowRamDevice,
+                ),
+            )
+            val targetHeapBytes = (effectiveHeapBytes * CONSTRAINED_HEAP_TARGET_PERCENT) / 100L
             fun heapShare(weightPercent: Long, legacyDefault: Long): Long = minOf((targetHeapBytes * weightPercent) / 100L, legacyDefault)
                 .coerceAtLeast(MIN_SUBSYSTEM_CACHE_BYTES)
 
-            val heapRatio = (safeHeapBytes.toDouble() / HIGH_END_HEAP_THRESHOLD_BYTES.toDouble()).coerceIn(0.25, 1.0)
-            val deviceRamRatio = if (totalDeviceRamBytes > 0L) {
-                (totalDeviceRamBytes.toDouble() / (4.0 * GIB)).coerceIn(0.25, 1.0)
+            val heapRatio = (effectiveHeapBytes.toDouble() / HIGH_END_HEAP_THRESHOLD_BYTES.toDouble()).coerceIn(0.25, 1.0)
+            val baseDeviceRamRatio = if (safeTotalRamBytes > 0L) {
+                (safeTotalRamBytes.toDouble() / (4.0 * GIB)).coerceIn(0.25, 1.0)
             } else {
                 1.0
+            }
+            val deviceRamRatio = if (isLowRamDevice) {
+                minOf(baseDeviceRamRatio, 0.5)
+            } else {
+                baseDeviceRamRatio
             }
             val unifiedScale = minOf(heapRatio, deviceRamRatio)
 
@@ -237,8 +281,8 @@ data class MemoryBudgetProfile(
             val soundPcm = heapShare(7L, AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES)
             val coilMem = heapShare(7L, DEFAULT_COIL_MEMORY_CACHE_BYTES)
 
-            val vramScale = (clampedVramMb.toDouble() / DEFAULT_VRAM_BUDGET_MB.toDouble()).coerceIn(0.25, 1.0)
-            val minSharedFloorBytes = if (safeHeapBytes < 256L * MIB) 8L * MIB else 16L * MIB
+            val vramScale = (effVramMb.toDouble() / DEFAULT_VRAM_BUDGET_MB.toDouble()).coerceIn(0.25, 1.0)
+            val minSharedFloorBytes = if (effectiveHeapBytes < 256L * MIB) 8L * MIB else 16L * MIB
             val maxSharedTex = heapShare(19L, SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES)
             val maxSharedGeom = heapShare(15L, SharedRenderResourcePool.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
             val sharedTexBytes = minOf(
@@ -315,7 +359,7 @@ data class MemoryBudgetProfile(
 
             return MemoryBudgetProfile(
                 maxHeapBytes = safeHeapBytes,
-                totalDeviceRamBytes = totalDeviceRamBytes.coerceAtLeast(0L),
+                totalDeviceRamBytes = safeTotalRamBytes,
                 vramBudgetMb = clampedVramMb,
                 isLowRamDevice = isLowRamDevice,
                 textureDecodedCacheBytes = textureDecoded,
