@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.core.util.LocaleCollation
 import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.time.Instant
@@ -253,6 +254,48 @@ object LocaleFormatters {
         input: String,
         locale: Locale = Locale.getDefault(),
     ): Float? = parseDecimal(input, locale)?.toFloat()?.takeIf { it.isFinite() }
+
+    /**
+     * Compare two non-null strings using [locale] collation at [java.text.Collator.SECONDARY]
+     * strength (case-insensitive, accent-aware). Resolves [Locale.getDefault] at call time.
+     */
+    fun compareStrings(
+        a: String,
+        b: String,
+        locale: Locale = Locale.getDefault(),
+        descending: Boolean = false,
+    ): Int = LocaleCollation.compare(a, b, locale = locale, descending = descending)
+
+    /**
+     * Compare two nullable strings using [locale] collation at [java.text.Collator.SECONDARY]
+     * strength, trimming whitespace and always placing `null` or blank values last (regardless of
+     * [descending]). Resolves [Locale.getDefault] at call time.
+     */
+    fun compareNullableStringsBlankLast(
+        a: String?,
+        b: String?,
+        locale: Locale = Locale.getDefault(),
+        descending: Boolean = false,
+    ): Int = LocaleCollation.compareNullableBlankLast(a, b, locale = locale, descending = descending)
+
+    /**
+     * Return a single-sort-pass [Comparator] for non-null strings using [locale] collation at
+     * [java.text.Collator.SECONDARY] strength. Resolves [Locale.getDefault] at call time.
+     */
+    fun stringComparator(
+        locale: Locale = Locale.getDefault(),
+        descending: Boolean = false,
+    ): Comparator<String> = LocaleCollation.stringComparator(locale = locale, descending = descending)
+
+    /**
+     * Return a single-sort-pass [Comparator] for nullable strings using [locale] collation at
+     * [java.text.Collator.SECONDARY] strength, trimming whitespace and always placing `null` or
+     * blank values last (regardless of [descending]). Resolves [Locale.getDefault] at call time.
+     */
+    fun nullableBlankLastComparator(
+        locale: Locale = Locale.getDefault(),
+        descending: Boolean = false,
+    ): Comparator<String?> = LocaleCollation.nullableBlankLastComparator(locale = locale, descending = descending)
 
     private fun normalizeDecimalString(
         raw: String,

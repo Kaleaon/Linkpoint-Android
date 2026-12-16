@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -2378,6 +2379,8 @@ private fun GroupsChat(
     var groupSearchQuery by remember { mutableStateOf("") }
     var groupSortMode by remember { mutableStateOf(GroupListSortMode.RECENT_ACTIVITY) }
 
+    val groupsLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val groupsDefaultLocale = Locale.getDefault()
     val displayedGroups = remember(
         allGroups,
         groupSearchQuery,
@@ -2387,6 +2390,8 @@ private fun GroupsChat(
         groupNotices,
         unreadGroups,
         unreadGroupNotices,
+        groupsLocaleTags,
+        groupsDefaultLocale,
     ) {
         GroupListSortFilter.filterAndSort(
             groups = allGroups,
@@ -2397,6 +2402,7 @@ private fun GroupsChat(
             groupNotices = groupNotices,
             unreadChatCounts = unreadGroups,
             unreadNoticeCounts = unreadGroupNotices,
+            locale = groupsDefaultLocale,
         )
     }
 

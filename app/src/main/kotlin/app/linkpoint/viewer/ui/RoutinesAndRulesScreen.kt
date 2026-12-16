@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -71,6 +72,7 @@ import app.linkpoint.viewer.AutomationBannerState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -84,6 +86,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import java.util.Locale
 import java.util.UUID
 
 /** Saved outfit option shown as a quick-pick chip in [RoutineBuilderSheet]. */
@@ -91,6 +94,32 @@ data class RoutineOutfitOption(
     val name: String,
     val folderUuid: String? = null,
 )
+
+internal fun buildRoutineOutfitOptions(
+    inventory: InventoryState,
+    myOutfitsId: UUID?,
+    locale: Locale = Locale.getDefault(),
+): List<RoutineOutfitOption> {
+    val nameComparator = LocaleFormatters.stringComparator(locale = locale)
+    return myOutfitsId
+        ?.let { inventory.children(it) }
+        .orEmpty()
+        .filter { it.name.isNotBlank() }
+        .sortedWith { a, b ->
+            val nameA = a.name.trim()
+            val nameB = b.name.trim()
+            val nameCmp = nameComparator.compare(nameA, nameB)
+            if (nameCmp != 0) return@sortedWith nameCmp
+            val exactCmp = nameA.compareTo(nameB)
+            if (exactCmp != 0) exactCmp else a.id.toString().compareTo(b.id.toString())
+        }
+        .map { folder ->
+            RoutineOutfitOption(
+                name = folder.name.trim(),
+                folderUuid = folder.id.toString(),
+            )
+        }
+}
 
 /** Landmark or recent teleport destination shown as a quick-pick chip in [RoutineBuilderSheet]. */
 data class RoutineLandmarkOption(
@@ -180,18 +209,14 @@ fun RoutinesAndRulesDialog(
         }
     }
 
-    val availableOutfits = remember(inv, myOutfitsId) {
-        myOutfitsId
-            ?.let { inv.children(it) }
-            .orEmpty()
-            .filter { it.name.isNotBlank() }
-            .sortedBy { it.name.lowercase() }
-            .map { folder ->
-                RoutineOutfitOption(
-                    name = folder.name.trim(),
-                    folderUuid = folder.id.toString(),
-                )
-            }
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val defaultLocale = Locale.getDefault()
+    val availableOutfits = remember(inv, myOutfitsId, activeLocaleTags, defaultLocale) {
+        buildRoutineOutfitOptions(
+            inventory = inv,
+            myOutfitsId = myOutfitsId,
+            locale = defaultLocale,
+        )
     }
     val availableLandmarks = remember(
         favoriteLandmarks,

@@ -247,4 +247,45 @@ class LocaleFormattersTest {
         // Overflow from Double to Float should also be rejected as non-finite
         assertNull(LocaleFormatters.parseDecimalFloat("1e50", Locale.US))
     }
+
+    @Test
+    fun collationHelpersSortAccentedAndNonLatinNamesAndRespectDynamicLocale() {
+        val de = Locale.forLanguageTag("de")
+        val ru = Locale.forLanguageTag("ru")
+        val zhCn = Locale.forLanguageTag("zh-CN")
+
+        assertTrue(LocaleFormatters.compareStrings("Äpfel", "Zebra", locale = de) < 0)
+        assertTrue(LocaleFormatters.compareStrings("Äpfel", "Zebra", locale = de, descending = true) > 0)
+        assertEquals(0, LocaleFormatters.compareStrings("alice", "Alice", locale = Locale.US))
+
+        assertEquals(
+            listOf("Alpha", "Äpfel", "Zebra"),
+            listOf("Zebra", "Äpfel", "Alpha").sortedWith(LocaleFormatters.stringComparator(locale = de)),
+        )
+        assertEquals(
+            listOf("Ёжик", "Елена", "Яна"),
+            listOf("Яна", "Елена", "Ёжик").sortedWith(LocaleFormatters.stringComparator(locale = ru)),
+        )
+        assertEquals(
+            listOf("北京", "上海", "深圳"),
+            listOf("深圳", "上海", "北京").sortedWith(LocaleFormatters.stringComparator(locale = zhCn)),
+        )
+
+        val nullableInput = listOf(null, "Zebra", "  ", "Äpfel", "Alpha")
+        val sortedDesc = nullableInput.sortedWith(LocaleFormatters.nullableBlankLastComparator(locale = de, descending = true))
+        assertEquals(listOf("Zebra", "Äpfel", "Alpha"), sortedDesc.take(3))
+        assertTrue(sortedDesc.drop(3).all { it.isNullOrBlank() })
+        assertTrue(LocaleFormatters.compareNullableStringsBlankLast("   ", "Äpfel", locale = de, descending = true) > 0)
+
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(ru)
+            assertTrue(LocaleFormatters.compareStrings("Ёжик", "Яна") < 0)
+
+            Locale.setDefault(de)
+            assertTrue(LocaleFormatters.compareStrings("Äpfel", "Zebra") < 0)
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
 }

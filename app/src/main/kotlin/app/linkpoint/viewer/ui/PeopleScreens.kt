@@ -75,6 +75,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -129,6 +130,7 @@ import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -185,6 +187,7 @@ internal fun filterAndSortFriends(
     sortOrder: FriendSortOrder,
     activeSet: ContactSet? = null,
     contactSetState: ContactSetState = ContactSetState.EMPTY,
+    locale: Locale = Locale.getDefault(),
 ): List<Friend> {
     val statusFiltered = when (activePeopleSubView) {
         "online" -> friends.filter { it.online == true }
@@ -208,28 +211,29 @@ internal fun filterAndSortFriends(
                 friend.id.toString().contains(normalizedQuery, ignoreCase = true)
         }
     }
-    fun sortKey(friend: Friend): String {
+    fun sortName(friend: Friend): String {
         val alias = ContactSets.aliasFor(contactSetState, friend.id)?.trim()?.takeIf { it.isNotEmpty() }
-        return (alias ?: friend.name?.trim().orEmpty()).lowercase(Locale.ROOT)
+        return alias ?: friend.name?.trim().orEmpty()
     }
     val effectiveSortOrder = if (sortOrder == FriendSortOrder.STATUS && activeSet != null && !activeSet.sortByOnline) {
         FriendSortOrder.NAME_ASC
     } else {
         sortOrder
     }
+    val nameComparator = LocaleFormatters.nullableBlankLastComparator(
+        locale = locale,
+        descending = effectiveSortOrder == FriendSortOrder.NAME_DESC,
+    )
     val comparator = when (effectiveSortOrder) {
         FriendSortOrder.STATUS -> compareByDescending<Friend> { it.online == true }
-            .thenBy { sortKey(it).isEmpty() }
-            .thenBy { sortKey(it) }
+            .thenComparator { a, b -> nameComparator.compare(sortName(a), sortName(b)) }
             .thenBy { it.id.toString() }
 
-        FriendSortOrder.NAME_ASC -> compareBy<Friend> { sortKey(it).isEmpty() }
-            .thenBy { sortKey(it) }
-            .thenBy { it.id.toString() }
-
-        FriendSortOrder.NAME_DESC -> compareBy<Friend> { sortKey(it).isEmpty() }
-            .thenByDescending { sortKey(it) }
-            .thenBy { it.id.toString() }
+        FriendSortOrder.NAME_ASC,
+        FriendSortOrder.NAME_DESC,
+        -> Comparator<Friend> { a, b ->
+            nameComparator.compare(sortName(a), sortName(b))
+        }.thenBy { it.id.toString() }
     }
     return queryFiltered.sortedWith(comparator)
 }
@@ -1384,7 +1388,9 @@ fun FriendsScreen(host: ViewerHost) {
                         },
                     )
                 }
-                val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState) {
+                val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+                val defaultLocale = Locale.getDefault()
+                val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState, activeLocaleTags, defaultLocale) {
                     filterAndSortFriends(
                         friends = friends,
                         activePeopleSubView = activePeopleSubView,
@@ -1392,6 +1398,7 @@ fun FriendsScreen(host: ViewerHost) {
                         sortOrder = sortOrder,
                         activeSet = activeSet,
                         contactSetState = contactSetState,
+                        locale = defaultLocale,
                     )
                 }
                 if (visibleFriends.isEmpty()) {
@@ -1819,8 +1826,11 @@ fun RadarScreen(host: ViewerHost) {
             hideLocation,
             nearbyObjects,
             hasActiveObjectFilter,
+            LocalConfiguration.current.locales.toLanguageTags(),
+            Locale.getDefault(),
         ),
     ) {
+        val defaultLocale = Locale.getDefault()
         value = if (!isObjectMode) {
             emptyList()
         } else if (!hasActiveObjectFilter && effectiveObjectSort == RadarObjectSort.DISTANCE) {
@@ -1829,6 +1839,7 @@ fun RadarScreen(host: ViewerHost) {
                 sort = effectiveObjectSort,
                 selfZ = refPos.z,
                 hideLocation = hideLocation,
+                locale = defaultLocale,
             )
         } else {
             withContext(Dispatchers.Default) {
@@ -1843,11 +1854,14 @@ fun RadarScreen(host: ViewerHost) {
                     sort = effectiveObjectSort,
                     selfZ = refPos.z,
                     hideLocation = hideLocation,
+                    locale = defaultLocale,
                 )
             }
         }
     }
 
+    val radarLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+    val radarDefaultLocale = Locale.getDefault()
     val filteredSortedNearby = remember(
         nearby,
         searchQuery,
@@ -1857,6 +1871,8 @@ fun RadarScreen(host: ViewerHost) {
         refPos,
         hideNames,
         hideLocation,
+        radarLocaleTags,
+        radarDefaultLocale,
     ) {
         RadarFilterSortLogic.filterAndSortAvatars(
             avatars = nearby,
@@ -1869,6 +1885,7 @@ fun RadarScreen(host: ViewerHost) {
             selfZ = refPos.z,
             hideNames = hideNames,
             hideLocation = hideLocation,
+            locale = radarDefaultLocale,
         )
     }
 
