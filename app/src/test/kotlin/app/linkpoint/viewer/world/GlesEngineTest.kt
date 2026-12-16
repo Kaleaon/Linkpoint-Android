@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.world.gles.GlesVersionPolicy
 import app.linkpoint.viewer.world.gles.SHADER_TIME_WRAP_SECONDS
 import app.linkpoint.viewer.world.gles.computeGlesObjectSignature
 import app.linkpoint.viewer.world.gles.resolveGlesNormalTextureId
+import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMapSize
 import app.linkpoint.viewer.world.gles.wrapGlesShaderTime
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
@@ -70,7 +72,7 @@ class GlesEngineTest {
 
     @Test
     fun shaderCatalogProvidesCompleteEs3AndEs2PairsForEveryProgram() {
-        assertEquals(13, GlesShaderProgramId.entries.size)
+        assertEquals(15, GlesShaderProgramId.entries.size)
         for (id in GlesShaderProgramId.entries) {
             val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
             val es2 = GlesShaderCatalog.shaderPair(id, useEs3 = false)
@@ -141,7 +143,11 @@ class GlesEngineTest {
         }
 
         // Rigged shaders must preserve ES3 (56) vs ES2 (24) bone budgets.
-        for (riggedId in listOf(GlesShaderProgramId.RIGGED_MESH, GlesShaderProgramId.SHADOW_RIGGED)) {
+        for (riggedId in listOf(
+            GlesShaderProgramId.RIGGED_MESH,
+            GlesShaderProgramId.SHADOW_RIGGED,
+            GlesShaderProgramId.SHADOW_RIGGED_MASKED,
+        )) {
             val es3Vs = GlesShaderCatalog.shaderPair(riggedId, useEs3 = true).vertexSource
             val es2Vs = GlesShaderCatalog.shaderPair(riggedId, useEs3 = false).vertexSource
             assertTrue("${riggedId.name} ES3 must size uBones to MAX_GPU_BONES_ES3", es3Vs.contains("uBones[${GlesShaderCatalog.MAX_GPU_BONES_ES3}]"))
@@ -273,7 +279,7 @@ class GlesEngineTest {
             }
         }
         assertEquals("Expected PRIM_LIT, PRIM_UNLIT, and RIGGED_MESH to share FrameUniforms across VS/FS", 3, sharedBlockChecks)
-        assertEquals("Expected RIGGED_MESH and SHADOW_RIGGED to declare BoneUniforms", 2, boneBlockChecks)
+        assertEquals("Expected RIGGED_MESH, SHADOW_RIGGED, and SHADOW_RIGGED_MASKED to declare BoneUniforms", 3, boneBlockChecks)
     }
 
     @Test
@@ -813,6 +819,10 @@ class GlesEngineTest {
             glesRenderer.contains("env.renderSunShadowMap("),
         )
         assertTrue(
+            "GlesWorldRenderer must pass deviceTier to env.renderSunShadowMap",
+            Regex("""env\.renderSunShadowMap\([^)]*deviceTier\s*=\s*deviceTier""").find(glesRenderer) != null,
+        )
+        assertTrue(
             "GlesWorldRenderer must toggle face culling for doubleSided materials",
             glesRenderer.contains("!item.doubleSided"),
         )
@@ -1318,5 +1328,29 @@ class GlesEngineTest {
                 ownerAvatarTextures = ownerBakedTextures,
             ),
         )
+    }
+
+    @Test
+    fun glesSunShadowMapSizeRespectsDeviceTierAndDetailCeilings() {
+        // CONSTRAINED is always capped at 1024px even on 1080p with detail 3 and scale 1.5x.
+        for (detail in 1..3) {
+            for (scale in listOf(0.5f, 1.0f, 1.5f)) {
+                val size = resolveGlesSunShadowMapSize(
+                    viewportWidth = 1920,
+                    viewportHeight = 1080,
+                    shadowDetail = detail,
+                    shadowResolutionScale = scale,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                )
+                assertTrue("Expected CONSTRAINED shadow size in 256..1024, got $size", size in 256..1024)
+            }
+        }
+        assertEquals(1024, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, deviceTier = DeviceTier.CONSTRAINED))
+
+        // STANDARD and HIGH_END follow Filament's detail-scaled ceilings.
+        assertEquals(1024, resolveGlesSunShadowMapSize(1920, 1080, 1, 1.0f, deviceTier = DeviceTier.STANDARD))
+        assertEquals(1536, resolveGlesSunShadowMapSize(1920, 1080, 2, 1.0f, deviceTier = DeviceTier.STANDARD))
+        assertEquals(1936, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.0f, deviceTier = DeviceTier.STANDARD))
+        assertEquals(2048, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, deviceTier = DeviceTier.HIGH_END))
     }
 }

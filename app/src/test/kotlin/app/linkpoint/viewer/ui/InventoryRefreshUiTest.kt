@@ -236,7 +236,7 @@ class InventoryRefreshUiTest {
         )
         assertTrue(
             "Outfit chips must target tabContext.actionFolderId and actionFolder name",
-            infoSrc.contains("val folderName = tabContext.actionFolder?.name ?: \"folder\"") &&
+            infoSrc.contains("val folderName = tabContext.actionFolder?.name ?: folderFallbackName") &&
                 infoSrc.contains("wearOutfitFolderResult(outfitFolderId, replace = true)") &&
                 infoSrc.contains("wearOutfitFolderResult(outfitFolderId, replace = false)"),
         )

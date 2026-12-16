@@ -171,6 +171,36 @@ object GlesDrawListPlanner {
         else -> if (item.isPbr) "gles_prim_pbr" else GlesShaderProgramId.PRIM_LIT.programName
     }
 
+    /**
+     * Resolve the directional sun shadow-map shader program for an opaque/masked caster.
+     *
+     * Falls back cleanly to unmasked shadow shaders when deferred masked programs have not
+     * finished compiling during early frame warmup.
+     */
+    fun <T> resolveShadowProgramId(
+        item: GlesDrawItem<T>,
+        riggedAvailable: Boolean = true,
+        maskedStaticAvailable: Boolean = true,
+        maskedRiggedAvailable: Boolean = true,
+    ): GlesShaderProgramId {
+        val isRiggedCandidate = item.isRigged && item.boneMatrices != null && item.boneCount > 0
+        val isMasked = item.alphaCutoff > 0f
+        return when {
+            isRiggedCandidate && isMasked -> when {
+                maskedRiggedAvailable -> GlesShaderProgramId.SHADOW_RIGGED_MASKED
+                riggedAvailable -> GlesShaderProgramId.SHADOW_RIGGED
+                maskedStaticAvailable -> GlesShaderProgramId.SHADOW_DEPTH_MASKED
+                else -> GlesShaderProgramId.SHADOW_DEPTH
+            }
+
+            isRiggedCandidate -> if (riggedAvailable) GlesShaderProgramId.SHADOW_RIGGED else GlesShaderProgramId.SHADOW_DEPTH
+
+            isMasked -> if (maskedStaticAvailable) GlesShaderProgramId.SHADOW_DEPTH_MASKED else GlesShaderProgramId.SHADOW_DEPTH
+
+            else -> GlesShaderProgramId.SHADOW_DEPTH
+        }
+    }
+
     fun <T> planDrawLists(items: List<GlesDrawItem<T>>): GlesDrawListBuckets<T> {
         if (items.isEmpty()) return GlesDrawListBuckets(emptyList(), emptyList())
         val opaque = ArrayList<GlesDrawItem<T>>(items.size)
@@ -185,6 +215,7 @@ object GlesDrawListPlanner {
         opaque.sortWith(
             compareBy<GlesDrawItem<T>> { it.isRigged }
                 .thenBy { it.skeletonGroupKey }
+                .thenBy { it.alphaCutoff > 0f }
                 .thenBy { it.fullbright }
                 .thenBy { it.distSq }
                 .thenBy { it.textureGlId },
