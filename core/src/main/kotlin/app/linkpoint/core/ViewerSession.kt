@@ -10319,17 +10319,23 @@ class ViewerSession(
             )
         }
 
-        val semaphore = Semaphore(AIS_BULK_CONCURRENCY)
+        val outcomeErrors = arrayOfNulls<String>(targets.size)
+        val nextIndex = AtomicInteger(0)
         val progressMutex = kotlinx.coroutines.sync.Mutex()
         val udpThrottleMutex = kotlinx.coroutines.sync.Mutex()
         var udpFallbackCount = 0
         var done = 0
+        val workerCount = minOf(AIS_BULK_CONCURRENCY, targets.size)
 
-        val outcomeErrors = coroutineScope {
-            targets.map { (id, isFolder) ->
-                async {
-                    val error = semaphore.withPermit {
-                        try {
+        coroutineScope {
+            repeat(workerCount) {
+                launch {
+                    while (true) {
+                        ensureActive()
+                        val idx = nextIndex.getAndIncrement()
+                        if (idx >= targets.size) break
+                        val (id, isFolder) = targets[idx]
+                        val error = try {
                             if (shouldThrottleBulkUdp()) {
                                 udpThrottleMutex.withLock {
                                     if (udpFallbackCount > 0) {
@@ -10347,14 +10353,15 @@ class ViewerSession(
                         } catch (e: Exception) {
                             e.message ?: if (isFolder) folderErrorFallback else itemErrorFallback
                         }
+                        outcomeErrors[idx] = error
+                        progressMutex.withLock {
+                            done++
+                            onProgress(done, total)
+                        }
+                        yield()
                     }
-                    progressMutex.withLock {
-                        done++
-                        onProgress(done, total)
-                    }
-                    error
                 }
-            }.awaitAll()
+            }
         }
 
         var succeeded = 0
