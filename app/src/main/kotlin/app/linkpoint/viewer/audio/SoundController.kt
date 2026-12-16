@@ -109,6 +109,12 @@ class SoundController(
         headDeltaQw = qw
     }
 
+    internal val maxPcmCacheBytes: Long get() = backend.maxPcmCacheBytes
+
+    fun updateCacheLimits(maxPcmCacheBytes: Long) {
+        backend.updateCacheLimits(maxPcmCacheBytes)
+    }
+
     fun trimMemory(aggressive: Boolean) {
         backend.trimMemory(aggressive)
     }
