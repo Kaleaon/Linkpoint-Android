@@ -849,6 +849,7 @@ class WorldRenderOptimizationTest {
                                     val expectedNeedsMask = filamentShader == WorldRenderOptimization.FilamentFaceShader.HIDDEN ||
                                         filamentShader == WorldRenderOptimization.FilamentFaceShader.MASKED_LIT
                                     val expectedNeedsUnlit = filamentShader == WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ||
+                                        filamentShader == WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ||
                                         filamentShader == WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND
                                     val expectedNeedsBlendOrUnlit = filamentShader == WorldRenderOptimization.FilamentFaceShader.BLEND_LIT
 
@@ -1064,7 +1065,7 @@ class WorldRenderOptimizationTest {
             "uKhrEmissiveRotation",
         )
         val litCorePrimNames = setOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat")
-        val corePrimNames = listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat", "prim.mat", "prim_blend.mat")
+        val corePrimNames = listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat", "prim.mat", "prim_mask.mat", "prim_blend.mat")
         for (name in corePrimNames) {
             val expanded = readExpanded(name)
             val parsed = app.linkpoint.core.scene.MatFileParser.parse(expanded)
@@ -1095,6 +1096,11 @@ class WorldRenderOptimizationTest {
         assertEquals("lit", blendLitMat.shadingModel)
         assertEquals("transparent", blendLitMat.blending)
         assertEquals(false, blendLitMat.depthWrite)
+
+        val unlitMaskMat = app.linkpoint.core.scene.MatFileParser.parse(readExpanded("prim_mask.mat"))
+        assertEquals("unlit", unlitMaskMat.shadingModel)
+        assertEquals("masked", unlitMaskMat.blending)
+        assertTrue(unlitMaskMat.parameters.any { it.name == "uFullbright" })
 
         val unlitBlendMat = app.linkpoint.core.scene.MatFileParser.parse(readExpanded("prim_blend.mat"))
         assertEquals("unlit", unlitBlendMat.shadingModel)
