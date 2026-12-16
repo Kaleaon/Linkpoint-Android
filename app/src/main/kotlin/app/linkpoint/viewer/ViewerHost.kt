@@ -2899,7 +2899,6 @@ class ViewerHost(
                     peopleHubTab.value = null
                     notificationDrawerOpen.value = false
                     placesDrawerOpen.value = false
-                    assetBlacklistStore.clearTemporary()
                     pendingMapRegionQuery.value = null
                     if (!willAutoReconnect) {
                         if (wasUserInitiatedLogout) {
@@ -2917,12 +2916,7 @@ class ViewerHost(
                     subViews.reset()
                     boxUnpackCoordinator.reset()
                     miniMapState.update { it.copy(activeWaypoint = null) }
-                    aoController.reset()
-                    aoRuntime.value = AoRuntimeState(
-                        enabled = aoProfile.value.enabled,
-                        activeSetId = aoProfile.value.activeSet().id,
-                        activeSetName = aoProfile.value.activeSet().name,
-                    )
+                    clearAccountScopedState()
                     if (seenNonDisconnectedState) {
                         sharedRenderPool.clear()
                     }
@@ -3915,7 +3909,6 @@ class ViewerHost(
                 activeSessionGridKey = grid.key
                 activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
                 switchActiveGridCache(grid)
-                recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.connect(result, grid)
                 session.accountMaturity.value.current?.let { confirmed ->
                     prefs.lastSyncedMaturityRating = confirmed.code
@@ -4116,8 +4109,17 @@ class ViewerHost(
         val reloadedLovenseConfig = prefs.loadLovenseConfig(targetKey)
         lovenseConfig.value = reloadedLovenseConfig
         lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(targetKey)
+        recentTeleportLocations.value = prefs.loadRecentTeleportLocations(targetKey)
         session.setRlvaTrustedOwners(reloadedRlvaOwners)
         session.configureLovense(reloadedLovenseConfig)
+    }
+
+    private fun clearAccountScopedState() {
+        pinnedOutfitIds.value = emptySet()
+        aoProfile.value = AoProfile()
+        aoController.reset()
+        aoRuntime.value = AoRuntimeState()
+        assetBlacklistStore.clearAll()
     }
 
     private suspend fun switchActiveGridCacheLocked(
@@ -4131,12 +4133,18 @@ class ViewerHost(
         if (updateLindenSession) {
             session.setActiveGrid(grid)
         }
+        if (!updateLindenSession) {
+            clearAccountScopedState()
+        }
         if (targetKey == caches.activeGridKey()) {
             activeGridCacheKey.value = targetKey
             return
         }
         outboundChatQueue.clear()
         clearSessionNotifications()
+        if (updateLindenSession) {
+            clearAccountScopedState()
+        }
         withContext(Dispatchers.Main) {
             parcelAudio.releaseActivePlayersForCacheReset()
             webViewStorage.onGridSwitched(targetKey)
@@ -4779,7 +4787,7 @@ class ViewerHost(
         parcelInspectorState.value = null
         notificationDrawerOpen.value = false
         placesDrawerOpen.value = false
-        assetBlacklistStore.clearTemporary()
+        clearAccountScopedState()
         clearUntilRelogGroupSnoozes()
         pendingMapRegionQuery.value = null
         clearSessionNotifications()
