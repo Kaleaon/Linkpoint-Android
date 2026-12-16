@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
-import android.os.Build
 import android.service.quicksettings.Tile
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
@@ -23,7 +22,6 @@ import app.linkpoint.viewer.tiles.handleVoiceMuteTileClick
 import app.linkpoint.viewer.tiles.mapAwayTileState
 import app.linkpoint.viewer.tiles.mapVoiceMuteTileState
 import app.linkpoint.viewer.tiles.nextAwayToggleStatus
-import app.linkpoint.viewer.tiles.resolveTileLabelRes
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -580,9 +578,6 @@ class PresenceWidgetAndTilesTest {
         assertEquals("%1\$s unread IM", stringsByName["presence_widget_unread_im_cd_one"])
         assertEquals("%1\$s unread IMs", stringsByName["presence_widget_unread_im_cd_other"])
         assertEquals("%1\$s, %2\$s", stringsByName["presence_widget_quick_link_cd"])
-        assertEquals("Voice: Offline", stringsByName["qs_tile_voice_offline_legacy_label"])
-        assertEquals("Voice: Off", stringsByName["qs_tile_voice_off_legacy_label"])
-        assertEquals("Away: Offline", stringsByName["qs_tile_away_offline_legacy_label"])
         assertEquals("%1\$s, %2\$s", stringsByName["qs_tile_content_description"])
     }
 
@@ -914,8 +909,6 @@ class PresenceWidgetAndTilesTest {
         assertEquals(R.string.qs_tile_voice_mute_label, offline.labelRes)
         assertEquals(R.string.presence_status_offline, offline.subtitleRes)
         assertEquals(R.string.presence_status_offline, offline.stateDescriptionRes)
-        assertEquals(R.string.qs_tile_voice_offline_legacy_label, resolveTileLabelRes(offline, Build.VERSION_CODES.O))
-        assertEquals(R.string.qs_tile_voice_mute_label, resolveTileLabelRes(offline, Build.VERSION_CODES.Q))
         assertEquals(R.drawable.ic_qs_voice_mic_off, offline.iconRes)
 
         val voiceOff = mapVoiceMuteTileState(
@@ -925,8 +918,6 @@ class PresenceWidgetAndTilesTest {
         assertEquals(R.string.qs_tile_voice_mute_label, voiceOff.labelRes)
         assertEquals(R.string.qs_tile_voice_off, voiceOff.subtitleRes)
         assertEquals(R.string.qs_tile_voice_off, voiceOff.stateDescriptionRes)
-        assertEquals(R.string.qs_tile_voice_off_legacy_label, resolveTileLabelRes(voiceOff, Build.VERSION_CODES.O))
-        assertEquals(R.string.qs_tile_voice_mute_label, resolveTileLabelRes(voiceOff, Build.VERSION_CODES.Q))
 
         val liveUnmuted = mapVoiceMuteTileState(
             SessionPresenceSnapshot(connected = true, regionName = "Ahern", voiceActive = true, voiceMuted = false),
@@ -935,7 +926,6 @@ class PresenceWidgetAndTilesTest {
         assertEquals(R.string.qs_tile_voice_mute_label, liveUnmuted.labelRes)
         assertEquals(R.string.qs_tile_voice_mic_live, liveUnmuted.subtitleRes)
         assertEquals(R.string.qs_tile_voice_mic_live, liveUnmuted.stateDescriptionRes)
-        assertEquals(R.string.qs_tile_voice_mute_label, resolveTileLabelRes(liveUnmuted, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_voice_mic, liveUnmuted.iconRes)
 
         val liveMuted = mapVoiceMuteTileState(
@@ -945,7 +935,6 @@ class PresenceWidgetAndTilesTest {
         assertEquals(R.string.qs_tile_voice_mute_label, liveMuted.labelRes)
         assertEquals(R.string.voice_status_muted, liveMuted.subtitleRes)
         assertEquals(R.string.voice_status_muted, liveMuted.stateDescriptionRes)
-        assertEquals(R.string.qs_tile_voice_mute_label, resolveTileLabelRes(liveMuted, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_voice_mic_off, liveMuted.iconRes)
     }
 
@@ -956,8 +945,6 @@ class PresenceWidgetAndTilesTest {
         assertEquals(R.string.qs_tile_away_label, offline.labelRes)
         assertEquals(R.string.presence_status_offline, offline.subtitleRes)
         assertEquals(R.string.presence_status_offline, offline.stateDescriptionRes)
-        assertEquals(R.string.qs_tile_away_offline_legacy_label, resolveTileLabelRes(offline, Build.VERSION_CODES.O))
-        assertEquals(R.string.qs_tile_away_label, resolveTileLabelRes(offline, Build.VERSION_CODES.Q))
 
         val online = mapAwayTileState(
             SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.ONLINE),
@@ -966,7 +953,6 @@ class PresenceWidgetAndTilesTest {
         assertEquals(R.string.qs_tile_away_label, online.labelRes)
         assertEquals(R.string.presence_status_online, online.subtitleRes)
         assertEquals(R.string.presence_status_online, online.stateDescriptionRes)
-        assertEquals(R.string.qs_tile_away_label, resolveTileLabelRes(online, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_presence_online, online.iconRes)
 
         val away = mapAwayTileState(
@@ -976,7 +962,6 @@ class PresenceWidgetAndTilesTest {
         assertEquals(R.string.qs_tile_away_label, away.labelRes)
         assertEquals(R.string.presence_status_away, away.subtitleRes)
         assertEquals(R.string.presence_status_away, away.stateDescriptionRes)
-        assertEquals(R.string.qs_tile_away_label, resolveTileLabelRes(away, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_presence_away, away.iconRes)
 
         val busy = mapAwayTileState(
@@ -986,7 +971,6 @@ class PresenceWidgetAndTilesTest {
         assertEquals(R.string.qs_tile_busy_label, busy.labelRes)
         assertEquals(R.string.presence_status_busy, busy.subtitleRes)
         assertEquals(R.string.presence_status_busy, busy.stateDescriptionRes)
-        assertEquals(R.string.qs_tile_busy_label, resolveTileLabelRes(busy, Build.VERSION_CODES.O))
     }
 
     @Test

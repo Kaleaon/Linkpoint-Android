@@ -562,14 +562,11 @@
     <string name="profile_picks_empty">Nenhum destaque carregado para este residente ainda.</string>
     <string name="profile_picks_load_failed">Não foi possível carregar os destaques do grid.</string>
     <string name="qs_tile_away_label">Ausente no Linkpoint</string>
-    <string name="qs_tile_away_offline_legacy_label">Ausente: Offline</string>
     <string name="qs_tile_busy_label">Linkpoint Ocupado</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
     <string name="qs_tile_voice_mic_live">Mic ativo</string>
     <string name="qs_tile_voice_mute_label">Voz do Linkpoint</string>
     <string name="qs_tile_voice_off">Voz desativada</string>
-    <string name="qs_tile_voice_off_legacy_label">Voz: Desativada</string>
-    <string name="qs_tile_voice_offline_legacy_label">Voz: Offline</string>
     <string name="radar_alert_anonymous_resident">Alguém</string>
     <string name="radar_alert_background_desc">Desativado por padrão para reduzir ruído</string>
     <string name="radar_alert_background_title">Notificações em segundo plano</string>

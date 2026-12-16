@@ -549,14 +549,11 @@
     <string name="profile_picks_empty">No picks loaded for this resident yet.</string>
     <string name="profile_picks_load_failed">Could not load picks from the grid.</string>
     <string name="qs_tile_away_label">Linkpoint Away</string>
-    <string name="qs_tile_away_offline_legacy_label">Away: Offline</string>
     <string name="qs_tile_busy_label">Linkpoint Busy</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
     <string name="qs_tile_voice_mic_live">Mic live</string>
     <string name="qs_tile_voice_mute_label">Linkpoint Voice</string>
     <string name="qs_tile_voice_off">Voice off</string>
-    <string name="qs_tile_voice_off_legacy_label">Voice: Off</string>
-    <string name="qs_tile_voice_offline_legacy_label">Voice: Offline</string>
     <string name="radar_alert_anonymous_resident">Someone</string>
     <string name="radar_alert_background_desc">Off by default to reduce noise</string>
     <string name="radar_alert_background_title">Background notifications</string>
