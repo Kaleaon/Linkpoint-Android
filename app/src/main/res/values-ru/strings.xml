@@ -535,10 +535,16 @@
     <string name="inventory_share_picker_folder_confirm_action">Передать папку</string>
     <string name="inventory_share_picker_folder_confirm_body">Отправить папку «%1$s» и её содержимое резиденту %2$s?</string>
     <string name="inventory_share_picker_folder_confirm_title">Передать папку?</string>
+    <string name="inventory_share_picker_folder_load_failed">Не удалось загрузить содержимое папки. Повторите попытку.</string>
     <string name="inventory_share_picker_folder_share_cd">Передать папку %1$s</string>
     <string name="inventory_share_picker_invalid_recipient">Выберите другого резидента для отправки предметов инвентаря.</string>
+    <string name="inventory_share_picker_item_confirm_action">Передать предмет</string>
+    <string name="inventory_share_picker_item_confirm_body">Отправить «%1$s» резиденту %2$s?</string>
+    <string name="inventory_share_picker_item_confirm_title">Передать предмет?</string>
+    <string name="inventory_share_picker_item_share_cd">Передать предмет %1$s</string>
     <string name="inventory_share_picker_open_cd">Передать инвентарь резиденту %1$s</string>
     <string name="inventory_share_picker_search_hint">Поиск предметов или папок инвентаря…</string>
+    <string name="inventory_share_picker_sending">Отправка «%1$s» резиденту %2$s…</string>
     <string name="inventory_share_picker_title">Передать резиденту %1$s</string>
     <string name="inventory_share_search_placeholder">Фильтр друзей или рядом…</string>
     <string name="inventory_share_subtree_load_failed">Не удалось загрузить всё содержимое подпапок. Повторите попытку перед отправкой.</string>

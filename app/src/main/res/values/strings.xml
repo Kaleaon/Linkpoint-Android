@@ -507,10 +507,16 @@
     <string name="inventory_share_picker_folder_confirm_action">Share Folder</string>
     <string name="inventory_share_picker_folder_confirm_body">Send folder \"%1$s\" and its contents to %2$s?</string>
     <string name="inventory_share_picker_folder_confirm_title">Share folder?</string>
+    <string name="inventory_share_picker_folder_load_failed">Could not load folder contents. Try again.</string>
     <string name="inventory_share_picker_folder_share_cd">Share folder %1$s</string>
     <string name="inventory_share_picker_invalid_recipient">Choose another resident to receive inventory offers.</string>
+    <string name="inventory_share_picker_item_confirm_action">Share Item</string>
+    <string name="inventory_share_picker_item_confirm_body">Send \"%1$s\" to %2$s?</string>
+    <string name="inventory_share_picker_item_confirm_title">Share item?</string>
+    <string name="inventory_share_picker_item_share_cd">Share item %1$s</string>
     <string name="inventory_share_picker_open_cd">Share inventory with %1$s</string>
     <string name="inventory_share_picker_search_hint">Search inventory items or folders…</string>
+    <string name="inventory_share_picker_sending">Sending \"%1$s\" to %2$s…</string>
     <string name="inventory_share_picker_title">Share with %1$s</string>
     <string name="inventory_share_search_placeholder">Filter friends or nearby…</string>
     <string name="inventory_share_subtree_load_failed">Could not load all subfolder contents. Try again before sharing.</string>

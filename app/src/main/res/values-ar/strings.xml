@@ -567,10 +567,16 @@
     <string name="inventory_share_picker_folder_confirm_action">مشاركة المجلد</string>
     <string name="inventory_share_picker_folder_confirm_body">إرسال المجلد \"%1$s\" ومحتوياته إلى %2$s؟</string>
     <string name="inventory_share_picker_folder_confirm_title">مشاركة المجلد؟</string>
+    <string name="inventory_share_picker_folder_load_failed">تعذر تحميل محتويات المجلد. حاول مرة أخرى.</string>
     <string name="inventory_share_picker_folder_share_cd">مشاركة المجلد %1$s</string>
     <string name="inventory_share_picker_invalid_recipient">اختر مقيماً آخر لتلقي عروض المخزون.</string>
+    <string name="inventory_share_picker_item_confirm_action">مشاركة العنصر</string>
+    <string name="inventory_share_picker_item_confirm_body">إرسال \"%1$s\" إلى %2$s؟</string>
+    <string name="inventory_share_picker_item_confirm_title">مشاركة العنصر؟</string>
+    <string name="inventory_share_picker_item_share_cd">مشاركة العنصر %1$s</string>
     <string name="inventory_share_picker_open_cd">مشاركة المخزون مع %1$s</string>
     <string name="inventory_share_picker_search_hint">البحث في عناصر المخزون أو المجلدات…</string>
+    <string name="inventory_share_picker_sending">جارٍ إرسال \"%1$s\" إلى %2$s…</string>
     <string name="inventory_share_picker_title">مشاركة مع %1$s</string>
     <string name="inventory_share_search_placeholder">الأصدقاء القدامى أو قريبين…</string>
     <string name="inventory_share_subtree_load_failed">تعذّر تحميل جميع محتويات المجلدات الفرعية. حاول مرة أخرى قبل المشاركة.</string>

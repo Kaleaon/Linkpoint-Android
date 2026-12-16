@@ -519,10 +519,16 @@
     <string name="inventory_share_picker_folder_confirm_action">Compartilhar pasta</string>
     <string name="inventory_share_picker_folder_confirm_body">Enviar a pasta \"%1$s\" e seu conteúdo para %2$s?</string>
     <string name="inventory_share_picker_folder_confirm_title">Compartilhar pasta?</string>
+    <string name="inventory_share_picker_folder_load_failed">Não foi possível carregar o conteúdo da pasta. Tente novamente.</string>
     <string name="inventory_share_picker_folder_share_cd">Compartilhar pasta %1$s</string>
     <string name="inventory_share_picker_invalid_recipient">Escolha outro residente para receber ofertas de inventário.</string>
+    <string name="inventory_share_picker_item_confirm_action">Compartilhar item</string>
+    <string name="inventory_share_picker_item_confirm_body">Enviar \"%1$s\" para %2$s?</string>
+    <string name="inventory_share_picker_item_confirm_title">Compartilhar item?</string>
+    <string name="inventory_share_picker_item_share_cd">Compartilhar item %1$s</string>
     <string name="inventory_share_picker_open_cd">Compartilhar inventário com %1$s</string>
     <string name="inventory_share_picker_search_hint">Pesquisar itens ou pastas do inventário…</string>
+    <string name="inventory_share_picker_sending">Enviando \"%1$s\" para %2$s…</string>
     <string name="inventory_share_picker_title">Compartilhar com %1$s</string>
     <string name="inventory_share_search_placeholder">Filtrar amigos ou perto…</string>
     <string name="inventory_share_subtree_load_failed">Não foi possível carregar todo o conteúdo das subpastas. Tente novamente antes de compartilhar.</string>

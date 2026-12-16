@@ -4,14 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -111,6 +109,7 @@ import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -118,8 +117,10 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
@@ -581,6 +582,7 @@ private fun LocalChat(
     onOpenFullLog: () -> Unit,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
+    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
     val contactSetState by host.contactSetState.collectAsState()
     val localAuto by host.chatTranslationLocalAuto.collectAsState()
     val targetLang by host.chatTranslationTargetLanguage.collectAsState()
@@ -636,8 +638,11 @@ private fun LocalChat(
         }
     }
 
-    LaunchedEffect(text, inputFocused) {
-        val shouldType = inputFocused && text.isNotBlank() && !text.trimStart().startsWith("/")
+    LaunchedEffect(text, inputFocused, chatBarCommandLineEnabled) {
+        val shouldType = inputFocused &&
+            text.isNotBlank() &&
+            !text.trimStart().startsWith("/") &&
+            !isViewerChatBarCommandInput(text, chatBarCommandLineEnabled)
         if (shouldType) {
             host.session.setLocalChatTyping(true)
             delay(TYPING_IDLE_TIMEOUT_MS)
@@ -828,6 +833,7 @@ private fun LocalChat(
             val payload = if (
                 replyTranslateEnabled &&
                 outgoingText == text &&
+                !isViewerChatBarCommandInput(outgoingText, chatBarCommandLineEnabled) &&
                 !outgoingPreview.isExcluded &&
                 !outgoingPreview.translatedText.isNullOrBlank()
             ) {
@@ -836,7 +842,11 @@ private fun LocalChat(
                 outgoingText
             }
             if (host.canQueueOutboundChat()) {
-                val parsed = parseViewerSlashCommand(payload, range)
+                val parsed = parseViewerSlashCommand(
+                    raw = payload,
+                    range = range,
+                    commandLineEnabled = chatBarCommandLineEnabled,
+                )
                 if (parsed is SlashCommandAction.SendChat && parsed.channel == 0) {
                     val enqueued = host.enqueueLocalChat(
                         text = parsed.message,
@@ -856,7 +866,11 @@ private fun LocalChat(
             }
             when (val result = dispatchChatOrSlashCommand(host, payload, range, scope)) {
                 SlashCommandDispatchResult.Ignored -> {
-                    commandError = validateSlashCommandError(outgoingText, range)
+                    commandError = validateSlashCommandError(
+                        raw = outgoingText,
+                        range = range,
+                        commandLineEnabled = chatBarCommandLineEnabled,
+                    )
                 }
 
                 SlashCommandDispatchResult.ChatSent -> {
@@ -1037,57 +1051,90 @@ private fun Messages(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
+                val totalEntries = sortedConferences.size + threads.size
+                val partitioned = partitionImSwitcherIndices(
+                    totalCount = totalEntries,
+                    activeIndex = null,
+                )
+                ThemedFlowActionRow(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                         .testTag("im_thread_switcher_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    for (conf in sortedConferences) {
-                        ThemedHudChip(
-                            label = conf.title,
-                            icon = Icons.Filled.Groups,
-                            selected = false,
-                            role = Role.Tab,
-                            onClick = {
-                                openId = null
-                                openConferenceId = conf.sessionId
-                            },
-                            modifier = Modifier.testTag("conference_thread_chip_${conf.sessionId}"),
-                        )
+                    for (entryIndex in partitioned.inline) {
+                        if (entryIndex < sortedConferences.size) {
+                            val conf = sortedConferences[entryIndex]
+                            ThemedHudChip(
+                                label = conf.title,
+                                icon = Icons.Filled.Groups,
+                                selected = false,
+                                role = Role.Tab,
+                                onClick = {
+                                    openId = null
+                                    openConferenceId = conf.sessionId
+                                },
+                                modifier = Modifier.testTag("conference_thread_chip_${conf.sessionId}"),
+                            )
+                        } else {
+                            val thread = threads[entryIndex - sortedConferences.size]
+                            ThemedHudChip(
+                                label = if (thread.hasPendingLure) "${thread.peerName} · TP" else thread.peerName,
+                                selected = false,
+                                role = Role.Tab,
+                                accent = if (thread.hasPendingLure) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                                onClick = {
+                                    openImThread(thread.peerId, thread.peerName)
+                                },
+                                trailingContent = {
+                                    ThemedIconButton(
+                                        onClick = { closeImThread(thread.peerId) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("im_thread_close_chip_${thread.peerId}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = stringResource(R.string.chat_im_close_thread_cd, thread.peerName),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.testTag("im_thread_chip_${thread.peerId}"),
+                            )
+                        }
                     }
-                    for (thread in threads) {
-                        ThemedHudChip(
-                            label = if (thread.hasPendingLure) "${thread.peerName} · TP" else thread.peerName,
-                            selected = false,
-                            role = Role.Tab,
-                            accent = if (thread.hasPendingLure) {
-                                MaterialTheme.colorScheme.secondary
+                    if (partitioned.overflow.isNotEmpty()) {
+                        val overflowActions = partitioned.overflow.map { entryIndex ->
+                            if (entryIndex < sortedConferences.size) {
+                                val conf = sortedConferences[entryIndex]
+                                OverflowMenuAction(
+                                    label = conf.title,
+                                    icon = Icons.Filled.Groups,
+                                    testTag = "conference_thread_overflow_${conf.sessionId}",
+                                    onClick = {
+                                        openId = null
+                                        openConferenceId = conf.sessionId
+                                    },
+                                )
                             } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                            onClick = {
-                                openImThread(thread.peerId, thread.peerName)
-                            },
-                            trailingContent = {
-                                ThemedIconButton(
-                                    onClick = { closeImThread(thread.peerId) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("im_thread_close_chip_${thread.peerId}"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = stringResource(R.string.chat_im_close_thread_cd, thread.peerName),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            },
-                            modifier = Modifier.testTag("im_thread_chip_${thread.peerId}"),
+                                val thread = threads[entryIndex - sortedConferences.size]
+                                OverflowMenuAction(
+                                    label = if (thread.hasPendingLure) "${thread.peerName} · TP" else thread.peerName,
+                                    testTag = "im_thread_overflow_${thread.peerId}",
+                                    onClick = { openImThread(thread.peerId, thread.peerName) },
+                                )
+                            }
+                        }
+                        ThemedOverflowActionMenu(
+                            actions = overflowActions,
+                            contentDescription = "More conversations (${overflowActions.size})",
+                            triggerTestTag = "im_thread_switcher_overflow_button",
+                            menuTestTag = "im_thread_switcher_overflow_menu",
                         )
                     }
                 }
@@ -2412,14 +2459,10 @@ private fun GroupsChat(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                         .testTag("group_thread_switcher_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     for (g in displayedGroups) {
                         ThemedHudChip(
@@ -4314,4 +4357,37 @@ internal fun GroupMuteSnoozeHeaderChip(
             )
         }
     }
+}
+
+internal const val IM_THREAD_SWITCHER_MAX_INLINE = 6
+
+internal data class PartitionedSwitcherIndices(
+    val inline: List<Int>,
+    val overflow: List<Int>,
+)
+
+/**
+ * Splits dynamic conversation switcher indices into inline wrapping chips (capped at [maxInline]
+ * so the strip stays compact) and overflow entries for [ThemedOverflowActionMenu], always keeping
+ * [activeIndex] visible inline when present.
+ */
+internal fun partitionImSwitcherIndices(
+    totalCount: Int,
+    activeIndex: Int?,
+    maxInline: Int = IM_THREAD_SWITCHER_MAX_INLINE,
+): PartitionedSwitcherIndices {
+    if (totalCount <= 0) {
+        return PartitionedSwitcherIndices(inline = emptyList(), overflow = emptyList())
+    }
+    val allIndices = (0 until totalCount).toList()
+    if (maxInline <= 0 || totalCount <= maxInline) {
+        return PartitionedSwitcherIndices(inline = allIndices, overflow = emptyList())
+    }
+    val inline = allIndices.take(maxInline).toMutableList()
+    if (activeIndex != null && activeIndex in maxInline until totalCount) {
+        inline[maxInline - 1] = activeIndex
+    }
+    val inlineSet = inline.toSet()
+    val overflow = allIndices.filterNot { it in inlineSet }
+    return PartitionedSwitcherIndices(inline = inline, overflow = overflow)
 }
