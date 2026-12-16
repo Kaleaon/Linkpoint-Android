@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -49,11 +50,14 @@ import app.linkpoint.core.tools.ViewerUriAction
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
+import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import java.util.UUID
 
 internal data class CachedLinkifiedMessage(
     val annotatedString: AnnotatedString,
     val links: List<DetectedInlineLink>,
+    val hasKeywordMatches: Boolean,
 )
 
 /**
@@ -80,6 +84,7 @@ fun LinkifiedMessageText(
     keywordMatcher: KeywordAlertMatcher? = null,
     keywordScope: KeywordAlertScope? = null,
     keywordHighlightColor: Color = MaterialTheme.colorScheme.secondary,
+    keywordAlertStyle: ResolvedKeywordAlertStyle? = null,
     ignoreKeywordScope: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -95,10 +100,20 @@ fun LinkifiedMessageText(
     val profileSuffix = stringResource(R.string.uri_label_profile_suffix)
     val groupSuffix = stringResource(R.string.uri_label_group_suffix)
     val copyMenuA11yLabel = stringResource(R.string.chat_link_open_copy_menu_a11y)
+    val keywordAlertStateA11y = stringResource(R.string.chat_keyword_alert_state_a11y)
     val copyLinkLabel = stringResource(R.string.chat_link_copy_link)
     val copyMessageLabel = stringResource(R.string.chat_link_copy_message)
     val clipboardLabelMessage = stringResource(R.string.chat_link_clipboard_message_label)
     val clipboardLabelLink = stringResource(R.string.chat_link_clipboard_link_label)
+
+    val effectiveKeywordStyle =
+        remember(keywordAlertStyle, keywordHighlightColor, cs.surfaceContainer, cs.onSurface) {
+            keywordAlertStyle ?: KeywordAlertStyleResolver.resolveFromAccent(
+                rawAccent = keywordHighlightColor,
+                baseSurface = cs.surfaceContainer,
+                onSurface = cs.onSurface,
+            )
+        }
 
     val parsed =
         remember(
@@ -107,15 +122,17 @@ fun LinkifiedMessageText(
             linkColor,
             keywordMatcher,
             keywordScope,
-            keywordHighlightColor,
+            effectiveKeywordStyle,
             ignoreKeywordScope,
         ) {
             val detected = SlurlParser.extractInlineLinks(rawText)
             val keywordStyle = SpanStyle(
-                color = keywordHighlightColor,
-                fontWeight = FontWeight.SemiBold,
-                background = keywordHighlightColor.copy(alpha = 0.14f),
+                color = effectiveKeywordStyle.spanForeground,
+                fontWeight = FontWeight.Bold,
+                textDecoration = TextDecoration.Underline,
+                background = effectiveKeywordStyle.spanBackground,
             )
+            var hasKeywordMatches = false
             val annotated =
                 buildAnnotatedString {
                     fun appendSegmentWithKeywords(segment: String) {
@@ -125,6 +142,9 @@ fun LinkifiedMessageText(
                             ignoreKeywordScope -> keywordMatcher.findMatchesForPreview(segment)
                             keywordScope != null -> keywordMatcher.findMatches(segment, keywordScope)
                             else -> emptyList()
+                        }
+                        if (matches.isNotEmpty()) {
+                            hasKeywordMatches = true
                         }
                         val baseOffset = length
                         append(segment)
@@ -187,7 +207,11 @@ fun LinkifiedMessageText(
                         }
                     }
                 }
-            CachedLinkifiedMessage(annotatedString = annotated, links = detected)
+            CachedLinkifiedMessage(
+                annotatedString = annotated,
+                links = detected,
+                hasKeywordMatches = hasKeywordMatches,
+            )
         }
 
     Box(
@@ -198,6 +222,9 @@ fun LinkifiedMessageText(
                     onLongPress = { menuExpanded = true },
                 )
             }.semantics {
+                if (parsed.hasKeywordMatches) {
+                    stateDescription = keywordAlertStateA11y
+                }
                 customActions =
                     listOf(
                         CustomAccessibilityAction(label = copyMenuA11yLabel) {

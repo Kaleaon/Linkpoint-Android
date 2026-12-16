@@ -424,6 +424,13 @@ class MockGrid(
         )
     }
 
+    /** Optional test hook invoked on every decoded UDP packet received by this mock grid. */
+    @Volatile
+    var onUdpPacket: ((Packet) -> Unit)? = null
+
+    /** Send a raw UDP message from the mock simulator to the connected viewer. */
+    fun sendPacket(id: Int, body: ByteArray, reliable: Boolean = false) = send(Outgoing(id, body, reliable))
+
     private fun send(m: Outgoing) {
         val c = client ?: return
         val b = PacketCodec.encode(++seq, if (m.reliable) PacketFlags.RELIABLE else 0, m.id, m.body)
@@ -446,6 +453,7 @@ class MockGrid(
                 client = dp.socketAddress
                 val p = PacketCodec.decode(buf, dp.length)
                 packetsReceived += p.messageId
+                onUdpPacket?.invoke(p)
                 if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> if (scenario == null) {

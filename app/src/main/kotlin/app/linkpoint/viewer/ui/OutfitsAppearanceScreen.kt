@@ -104,6 +104,8 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.SliderNumericInputConfig
+import app.linkpoint.viewer.ui.components.SliderNumericInputMode
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -1796,7 +1798,7 @@ private fun SavedOutfitLookbookCard(
 }
 
 @Composable
-private fun AppearanceEditorTab(
+internal fun AppearanceEditorTab(
     host: ViewerHost,
     focusShapeSlotNonce: Int = 0,
 ) {
@@ -2099,7 +2101,9 @@ private fun AppearanceEditorTab(
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("appearance_editor_list"),
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -2697,6 +2701,35 @@ private fun AppearanceEditorTab(
                         }
                     }
                 }
+                item(key = "shape_history_bar_item") {
+                    BodyShapeHistoryBar(
+                        editorState = editorState,
+                        isSyncInProgress = savingWearable || isSyncActive,
+                        onUndo = {
+                            val nextState = host.appearanceDraft.onUndo()
+                            applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.previewParams)
+                            errorMessage = null
+                            statusMessage = ctx.getString(R.string.settings_outfits_appearance_undid_edit)
+                        },
+                        onRedo = {
+                            val nextState = host.appearanceDraft.onRedo()
+                            applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.previewParams)
+                            errorMessage = null
+                            statusMessage = ctx.getString(R.string.settings_outfits_appearance_redid_edit)
+                        },
+                        onToggleCompare = {
+                            val nextState = host.appearanceDraft.onToggleCompareBaseline()
+                            applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.previewParams)
+                            statusMessage = ctx.getString(
+                                if (nextState.comparingBaseline) {
+                                    R.string.settings_outfits_appearance_comparing_baseline
+                                } else {
+                                    R.string.settings_outfits_appearance_showing_current_edits
+                                },
+                            )
+                        },
+                    )
+                }
                 item(key = "shape_search_box") {
                     ThemedTextField(
                         value = shapeSearchQuery,
@@ -2852,6 +2885,7 @@ private fun AppearanceEditorTab(
                                         activeWearable?.readSliderNormalized(spec)
                                             ?: VisualParams.readSlider(params, spec)
                                     val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
+                                    val isModified = editorState.isSliderModifiedFromBaseline(spec)
                                     val baseLabel =
                                         if (isWearableHover) {
                                             stringResource(R.string.appearance_wearable_shape_hover_label)
@@ -2867,9 +2901,19 @@ private fun AppearanceEditorTab(
                                         },
                                         value = value,
                                         onValueChange = { nextVal ->
-                                            val updatedWearable = activeWearable?.withSliderNormalized(spec, nextVal)
-                                            val nextParams = VisualParams.writeSlider(params, spec, nextVal)
-                                            applyPreview(updatedWearable, nextParams, editedSpec = spec)
+                                            val nextState = host.appearanceDraft.onSliderChanged(spec, nextVal, wornItemId)
+                                            statusMessage = null
+                                            errorMessage = null
+                                            applyShapePreviewToScene(
+                                                host = host,
+                                                selfId = selfId,
+                                                nextParams = nextState.previewParams,
+                                                editedSpec = spec,
+                                                authoritative = false,
+                                            )
+                                        },
+                                        onValueChangeFinished = {
+                                            host.appearanceDraft.onSliderDragFinished()
                                         },
                                         valueRange = 0f..1f,
                                         unit = if (isWearableHover) SliderValueUnit.METERS else SliderValueUnit.PERCENT,
@@ -2889,6 +2933,48 @@ private fun AppearanceEditorTab(
                                             null
                                         },
                                         sliderModifier = Modifier.testTag("appearance_slider_${spec.id}"),
+                                        numericInputConfig = SliderNumericInputConfig(
+                                            mode = if (isWearableHover) {
+                                                SliderNumericInputMode.SIGNED_METERS_2M
+                                            } else {
+                                                SliderNumericInputMode.INTEGER_0_TO_100
+                                            },
+                                            worldInput = host.worldInput,
+                                            onNumericCommit = { committedVal ->
+                                                val nextState = host.appearanceDraft.onSliderCommitted(spec, committedVal, wornItemId)
+                                                statusMessage = null
+                                                errorMessage = null
+                                                applyShapePreviewToScene(
+                                                    host = host,
+                                                    selfId = selfId,
+                                                    nextParams = nextState.previewParams,
+                                                    editedSpec = spec,
+                                                    authoritative = false,
+                                                )
+                                            },
+                                        ),
+                                        onResetToBaseline = if (isModified) {
+                                            {
+                                                val nextState = host.appearanceDraft.onResetSliderToBaseline(spec, wornItemId)
+                                                errorMessage = null
+                                                statusMessage = ctx.getString(
+                                                    R.string.settings_outfits_appearance_reset_slider_status,
+                                                    baseLabel,
+                                                )
+                                                applyShapePreviewToScene(
+                                                    host = host,
+                                                    selfId = selfId,
+                                                    nextParams = nextState.previewParams,
+                                                    editedSpec = spec,
+                                                    authoritative = false,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        valueChipTestTag = "appearance_value_chip_${spec.id}",
+                                        numericFieldTestTag = "appearance_numeric_input_${spec.id}",
+                                        resetButtonTestTag = "appearance_slider_reset_${spec.id}",
                                     )
                                 }
                             }

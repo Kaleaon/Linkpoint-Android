@@ -199,8 +199,8 @@ internal class GlesEnvironmentPasses(
     private var moonDir = floatArrayOf(-0.4f, -0.3f, -0.85f)
     private var cloudTint = floatArrayOf(0.95f, 0.96f, 0.98f, 0.45f)
     private var starIntensity = 0f
-    private var waterNormalGlId = 0
     private var waterNormalId: UUID? = null
+    private var waterNormalGlId = 0
     private var waterNormalFlipY = false
     private var waterFresnel = floatArrayOf(0.4f, 0.25f)
     private var waterWaveDirs = floatArrayOf(1.0f, 0.3f, 0.4f, 0.75f)
@@ -313,9 +313,14 @@ internal class GlesEnvironmentPasses(
         waterWaveDirs[1] = w.wave1Direction[1].toFloat()
         waterWaveDirs[2] = w.wave2Direction[0].toFloat()
         waterWaveDirs[3] = w.wave2Direction[1].toFloat()
-        val waterNormalTex = textures.get(w.normalMap, allowCompactRgb565 = false)
+        val nextWaterNormalId = w.normalMap.takeUnless { it == FaceAppearance.NULL_ID }
+        val prevWaterNormalId = waterNormalId
+        if (prevWaterNormalId != null && prevWaterNormalId != nextWaterNormalId) {
+            textures.touch(prevWaterNormalId)
+        }
+        val waterNormalTex = nextWaterNormalId?.let { textures.get(it, allowCompactRgb565 = false) }
         waterNormalGlId = waterNormalTex?.glId ?: 0
-        waterNormalId = if (waterNormalGlId != 0) w.normalMap else null
+        waterNormalId = if (waterNormalGlId != 0) nextWaterNormalId else null
         waterNormalFlipY = waterNormalTex?.isTopDown == true
 
         lighting.lightDir =
@@ -353,6 +358,7 @@ internal class GlesEnvironmentPasses(
                 resolveTexture = { id -> textures.get(id)?.let { it.glId to it.isPreviewMip } },
                 detailFlipY = detailFlipY,
                 resolveTopDown = { id -> textures.peekResident(id)?.isTopDown == true },
+                onUnbindTexture = { textures.touch(it) },
             )
         }
         if (h.patchCount == 0) return
@@ -565,7 +571,8 @@ internal class GlesEnvironmentPasses(
 
     /**
      * Renders a single-map directional Sun/Moon depth shadow map on OpenGL ES 3.0 when
-     * [sunShadowsEnabled] is active and battery saver is off.
+     * [sunShadowsEnabled] is active, battery saver is off, and the adaptive governor / GPU load
+     * state has not shed sun shadows.
      */
     fun renderSunShadowMap(
         depthProgram: GlesProgram?,
@@ -581,9 +588,20 @@ internal class GlesEnvironmentPasses(
         shadowResolutionScale: Float,
         batterySaverEnabled: Boolean,
         renderTerrain: Boolean,
+        sunCascadeReduction: Int = 0,
+        gpuOverloaded: Boolean = false,
     ) {
         shadowActiveThisFrame = false
-        if (!isEs3 || !sunShadowsEnabled(shadowDetail) || batterySaverEnabled) return
+        if (!shouldRenderGlesSunShadowMap(
+                isEs3 = isEs3,
+                shadowDetail = shadowDetail,
+                batterySaverEnabled = batterySaverEnabled,
+                sunCascadeReduction = sunCascadeReduction,
+                gpuOverloaded = gpuOverloaded,
+            )
+        ) {
+            return
+        }
         if (depthProgram == null) return
 
         val lx = lighting.lightDir[0]
@@ -1424,9 +1442,25 @@ internal class GlesEnvironmentPasses(
         if (oldGlId != 0 && waterNormalGlId == oldGlId) {
             val validReplacement = replacementGlId?.takeIf { it != 0 }
             waterNormalGlId = validReplacement ?: 0
-            if (validReplacement == null) waterNormalId = null
             waterNormalFlipY = if (validReplacement != null) replacementFlipY else false
+            if (validReplacement == null) {
+                waterNormalId = null
+            }
         }
+    }
+
+    /** Drop stale texture UUID and GL handle state after `EGL_CONTEXT_LOST` without issuing GL delete calls. */
+    fun handleContextLost() {
+        for (i in 0..3) {
+            detailGlIds[i] = 0
+            detailApplied[i] = false
+            detailIds[i] = null
+            detailIsPreview[i] = false
+            detailFlipY[i] = false
+        }
+        waterNormalId = null
+        waterNormalGlId = 0
+        waterNormalFlipY = false
     }
 
     fun destroy() {
@@ -1449,14 +1483,16 @@ internal class GlesEnvironmentPasses(
         terrainScratchCols = 0
         terrainThrottle.reset()
         for (i in 0..3) {
+            detailIds[i]?.let { textures.touch(it) }
             detailGlIds[i] = 0
             detailApplied[i] = false
             detailIds[i] = null
             detailIsPreview[i] = false
             detailFlipY[i] = false
         }
-        waterNormalGlId = 0
+        waterNormalId?.let { textures.touch(it) }
         waterNormalId = null
+        waterNormalGlId = 0
         waterNormalFlipY = false
         val bufs =
             intArrayOf(skyVbo, skyIbo, waterVbo, waterIbo, particleVbo, particleIbo, weatherVbo, weatherIbo)
@@ -1639,6 +1675,7 @@ internal class GlesHudPass(
     private val sharedPool: SharedRenderResourcePool? = null,
     lodFactorProvider: () -> Float = { 2f },
     geometrySignature: (SimObject) -> Int = { it.params.hashCode() },
+    private val uploadFacesOverride: ((SimObject, Int) -> List<GlesMeshBuffer>?)? = null,
 ) {
     private data class HudMember(
         val obj: SimObject,
@@ -1953,7 +1990,16 @@ internal class GlesHudPass(
     }
 
     private fun destroySlotMembers(slot: GlesHudSlot) {
-        for (m in slot.members) for (f in m.faces) f.destroy()
+        for (m in slot.members) {
+            val liveObj = session.scene.get(m.obj.localId) ?: m.obj
+            for (i in m.faces.indices) {
+                val buf = m.faces[i]
+                val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
+                val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                GlesHudDrawPlanner.preloadTextureId(app, mediaId)?.let { textures.touch(it) }
+            }
+            for (f in m.faces) f.destroy()
+        }
         slot.members.clear()
         slot.placements = emptyList()
         slot.extents = null
@@ -1961,6 +2007,7 @@ internal class GlesHudPass(
     }
 
     private fun uploadHudFaces(o: SimObject, mask: Int): List<GlesMeshBuffer>? {
+        uploadFacesOverride?.let { return it(o, mask) }
         val s = o.sculpt
         val sharedKey: SharedGeometryKey? =
             when {
@@ -2227,10 +2274,12 @@ internal fun reconcileGlesTerrainDetailSlots(
     resolveTexture: (UUID) -> Pair<Int, Boolean>?,
     detailFlipY: BooleanArray? = null,
     resolveTopDown: ((UUID) -> Boolean)? = null,
+    onUnbindTexture: (UUID) -> Unit = {},
 ) {
     for (i in 0..3) {
         val id = detailTextureIds.getOrNull(i) ?: FaceAppearance.NULL_ID
         if (id == FaceAppearance.NULL_ID) {
+            detailIds[i]?.let(onUnbindTexture)
             detailGlIds[i] = 0
             detailApplied[i] = false
             detailIds[i] = null
@@ -2239,6 +2288,7 @@ internal fun reconcileGlesTerrainDetailSlots(
             continue
         }
         if (detailIds[i] != id) {
+            detailIds[i]?.let(onUnbindTexture)
             detailGlIds[i] = 0
             detailApplied[i] = false
             detailIds[i] = id
@@ -2294,3 +2344,19 @@ internal fun handleGlesTerrainDetailTextureDestroy(
 }
 
 internal fun resolveActiveWeatherDropCount(maxDropCount: Int, capacity: Int): Int = maxDropCount.coerceIn(0, capacity.coerceAtLeast(0))
+
+/**
+ * Pure-Kotlin gate deciding whether OpenGL ES directional sun shadow depth rendering should
+ * execute for the current ES version, shadow detail, power mode, governor budget, and GPU load.
+ */
+internal fun shouldRenderGlesSunShadowMap(
+    isEs3: Boolean,
+    shadowDetail: Int,
+    batterySaverEnabled: Boolean,
+    sunCascadeReduction: Int = 0,
+    gpuOverloaded: Boolean = false,
+): Boolean = isEs3 &&
+    sunShadowsEnabled(shadowDetail) &&
+    !batterySaverEnabled &&
+    sunCascadeReduction < 2 &&
+    !gpuOverloaded

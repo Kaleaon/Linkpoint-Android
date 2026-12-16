@@ -47,7 +47,7 @@ class UndoSnackbarTimeoutTest {
     }
 
     @Test
-    fun api29PlusQueriesComposeAccessibilityManagerWithTextAndControls() {
+    fun queriesComposeAccessibilityManagerWithTextAndControls() {
         val fakeA11y = FakeComposeAccessibilityManager(recommendedMs = 30_000L)
 
         val effective =
@@ -64,7 +64,7 @@ class UndoSnackbarTimeoutTest {
     }
 
     @Test
-    fun api29PlusNeverShrinksBelowBaseTimeout() {
+    fun neverShrinksBelowBaseTimeout() {
         val fakeA11y = FakeComposeAccessibilityManager(recommendedMs = 1_000L)
 
         val effective =
@@ -74,6 +74,24 @@ class UndoSnackbarTimeoutTest {
             )
 
         assertEquals(UNDO_SNACKBAR_TIMEOUT_MS, effective)
+    }
+
+    @Test
+    fun fallsBackToSafeBaseTimeoutWhenAccessibilityManagerIsNull() {
+        assertEquals(
+            UNDO_SNACKBAR_TIMEOUT_MS,
+            resolveUndoSnackbarTimeoutMs(
+                baseTimeoutMs = UNDO_SNACKBAR_TIMEOUT_MS,
+                composeAccessibilityManager = null,
+            ),
+        )
+        assertEquals(
+            0L,
+            resolveUndoSnackbarTimeoutMs(
+                baseTimeoutMs = -100L,
+                composeAccessibilityManager = null,
+            ),
+        )
     }
 
     @Test

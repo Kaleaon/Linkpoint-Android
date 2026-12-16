@@ -11,6 +11,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -39,6 +44,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,14 +56,18 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -75,6 +85,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.MeshUploadEncoder
+import app.linkpoint.viewer.InboundShareStager
 import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -239,6 +250,12 @@ fun AssetUploadScreen(
     var sharedBannerKind by remember { mutableStateOf<UploadAssetKind?>(null) }
     var sharedSourceLabel by remember { mutableStateOf<String?>(null) }
 
+    // Multi-image inbound batch queue state
+    var batchDirPath by remember { mutableStateOf<String?>(null) }
+    var imageQueue by remember { mutableStateOf<List<QueuedUploadImage>>(emptyList()) }
+    var activeQueueIndex by remember { mutableIntStateOf(0) }
+    var queueThumbnails by remember { mutableStateOf<Map<Int, Bitmap>>(emptyMap()) }
+
     // Next-owner permission toggles & target folder option
     var permModify by remember { mutableStateOf(true) }
     var permCopy by remember { mutableStateOf(true) }
@@ -250,6 +267,26 @@ fun AssetUploadScreen(
     var uploading by remember { mutableStateOf(false) }
     var uploadError by remember { mutableStateOf<String?>(null) }
     var receipts by remember { mutableStateOf<List<UploadedAssetReceipt>>(emptyList()) }
+
+    fun clearImageQueue() {
+        val dirToClean = batchDirPath
+        batchDirPath = null
+        imageQueue = emptyList()
+        activeQueueIndex = 0
+        queueThumbnails = emptyMap()
+        if (!dirToClean.isNullOrBlank()) {
+            val _ = InboundShareStager.deleteBatchDirectory(dirToClean)
+        }
+    }
+
+    DisposableEffect(batchDirPath) {
+        val currentBatchDir = batchDirPath
+        onDispose {
+            if (!currentBatchDir.isNullOrBlank()) {
+                val _ = InboundShareStager.deleteBatchDirectory(currentBatchDir)
+            }
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose { host.worldInput.textInputFocused = false }
@@ -457,6 +494,7 @@ fun AssetUploadScreen(
     // Zero-permission Android Document Picker (SAF)
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            clearImageQueue()
             sharedBannerKind = null
             sharedSourceLabel = null
             ingestPickedUri(uri, preferredKind = null)
@@ -466,10 +504,87 @@ fun AssetUploadScreen(
     // Zero-permission Android Photo Picker (strictly Google Play policy compliant for images)
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
+            clearImageQueue()
             sharedBannerKind = null
             sharedSourceLabel = null
             ingestPickedUri(uri, preferredKind = UploadAssetKind.IMAGE)
         }
+    }
+
+    fun selectQueuedImage(
+        index: Int,
+        queue: List<QueuedUploadImage> = imageQueue,
+    ) {
+        val item = queue.getOrNull(index) ?: return
+        activeQueueIndex = index
+        val stagedFile = java.io.File(item.filePath)
+        if (!stagedFile.exists()) {
+            parseError = ctx.getString(R.string.inbound_share_error_unreadable)
+            rawBytes = null
+            inspection = null
+            imagePreviewBitmap = null
+            invalidateQuote()
+            return
+        }
+        ingestPickedUri(
+            uri = Uri.fromFile(stagedFile),
+            preferredKind = UploadAssetKind.IMAGE,
+            overrideDisplayName = item.displayName,
+            deleteFileAfterRead = null,
+        )
+    }
+
+    fun advanceQueueAfterItemHandled(
+        handledIndex: Int,
+        newStatus: QueuedUploadStatus,
+    ) {
+        val currentQueue = imageQueue
+        val handledItem = currentQueue.getOrNull(handledIndex) ?: return
+        val _ = runCatching { java.io.File(handledItem.filePath).delete() }
+        val updatedQueue = currentQueue.mapIndexed { idx, entry ->
+            if (idx == handledIndex) entry.copy(status = newStatus) else entry
+        }
+        imageQueue = updatedQueue
+        val nextPendingIndex =
+            ((handledIndex + 1) until updatedQueue.size).firstOrNull { updatedQueue[it].status == QueuedUploadStatus.PENDING }
+                ?: (0 until handledIndex).firstOrNull { updatedQueue[it].status == QueuedUploadStatus.PENDING }
+        if (nextPendingIndex != null) {
+            selectQueuedImage(nextPendingIndex, updatedQueue)
+        } else {
+            val dirToClean = batchDirPath
+            batchDirPath = null
+            if (!dirToClean.isNullOrBlank()) {
+                val _ = InboundShareStager.deleteBatchDirectory(dirToClean)
+            }
+            rawBytes = null
+            inspection = null
+            imagePreviewBitmap = null
+            invalidateQuote()
+            statusNotice = ctx.getString(
+                R.string.inbound_share_queue_complete,
+                updatedQueue.count { it.status == QueuedUploadStatus.UPLOADED },
+                updatedQueue.size,
+            )
+        }
+    }
+
+    LaunchedEffect(batchDirPath) {
+        val currentQueue = imageQueue
+        if (batchDirPath == null || currentQueue.isEmpty()) {
+            queueThumbnails = emptyMap()
+            return@LaunchedEffect
+        }
+        val decoded = withContext(Dispatchers.IO) {
+            val thumbs = LinkedHashMap<Int, Bitmap>(currentQueue.size)
+            for (item in currentQueue) {
+                val thumb = decodeSmallThumbnail(item.filePath, maxDimPx = 96)
+                if (thumb != null) {
+                    thumbs[item.id] = thumb
+                }
+            }
+            thumbs
+        }
+        queueThumbnails = decoded
     }
 
     LaunchedEffect(pendingInboundUpload) {
@@ -477,6 +592,7 @@ fun AssetUploadScreen(
         val pending = host.consumePendingInboundUpload() ?: return@LaunchedEffect
         when (pending) {
             is PendingInboundUpload.StagedImage -> {
+                clearImageQueue()
                 sharedBannerKind = UploadAssetKind.IMAGE
                 sharedSourceLabel = pending.sourceAppLabel
                 val stagedFile = java.io.File(pending.filePath)
@@ -488,13 +604,35 @@ fun AssetUploadScreen(
                 )
             }
 
+            is PendingInboundUpload.StagedImageBatch -> {
+                clearImageQueue()
+                val queuedItems = pending.items.mapIndexed { idx, item ->
+                    QueuedUploadImage(
+                        id = idx,
+                        filePath = item.filePath,
+                        displayName = item.displayName,
+                        status = QueuedUploadStatus.PENDING,
+                    )
+                }
+                batchDirPath = pending.batchDirPath
+                imageQueue = queuedItems
+                activeQueueIndex = 0
+                sharedBannerKind = UploadAssetKind.IMAGE
+                sharedSourceLabel = pending.sourceAppLabel
+                if (queuedItems.isNotEmpty()) {
+                    selectQueuedImage(0, queuedItems)
+                }
+            }
+
             PendingInboundUpload.OpenTextureMode -> {
+                clearImageQueue()
                 kind = UploadAssetKind.IMAGE
                 sharedBannerKind = null
                 sharedSourceLabel = null
             }
 
             is PendingInboundUpload.SharedText -> {
+                clearImageQueue()
                 kind = UploadAssetKind.TEXT
                 sharedBannerKind = UploadAssetKind.TEXT
                 sharedSourceLabel = null
@@ -678,6 +816,14 @@ fun AssetUploadScreen(
                 quoteState = UploadQuoteState.Idle
                 val resolvedFolderLabel = inventory.folders[result.folderId]?.name ?: targetFolderName
                 statusNotice = "Uploaded \"${quote.name}\" to $resolvedFolderLabel (inventory & L$ balance refreshed)."
+                if (imageQueue.isNotEmpty() && activeQueueIndex in imageQueue.indices &&
+                    imageQueue[activeQueueIndex].status == QueuedUploadStatus.PENDING
+                ) {
+                    advanceQueueAfterItemHandled(
+                        handledIndex = activeQueueIndex,
+                        newStatus = QueuedUploadStatus.UPLOADED,
+                    )
+                }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -766,6 +912,7 @@ fun AssetUploadScreen(
                         role = Role.Tab,
                         onClick = {
                             if (kind != assetKind) {
+                                clearImageQueue()
                                 kind = assetKind
                                 fileName = ""
                                 rawBytes = null
@@ -1198,6 +1345,29 @@ fun AssetUploadScreen(
                             }
                         }
                     }
+                    if (imageQueue.isNotEmpty()) {
+                        SharedImageBatchQueueStrip(
+                            queue = imageQueue,
+                            activeIndex = activeQueueIndex,
+                            thumbnails = queueThumbnails,
+                            busy = uploading || transcodingBusy,
+                            onSelectIndex = { idx ->
+                                if (imageQueue.getOrNull(idx)?.status == QueuedUploadStatus.PENDING) {
+                                    selectQueuedImage(idx)
+                                }
+                            },
+                            onSkipCurrent = {
+                                if (activeQueueIndex in imageQueue.indices &&
+                                    imageQueue[activeQueueIndex].status == QueuedUploadStatus.PENDING
+                                ) {
+                                    advanceQueueAfterItemHandled(
+                                        handledIndex = activeQueueIndex,
+                                        newStatus = QueuedUploadStatus.SKIPPED,
+                                    )
+                                }
+                            },
+                        )
+                    }
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         if (isWide) {
                             Row(
@@ -1267,4 +1437,176 @@ private fun mimeFilterForKind(kind: UploadAssetKind): Array<String> = when (kind
     UploadAssetKind.SOUND -> arrayOf("audio/*", "*/*")
     UploadAssetKind.MATERIAL -> arrayOf("model/gltf+json", "application/json", "*/*")
     UploadAssetKind.TEXT -> arrayOf("text/plain", "text/*", "*/*")
+}
+
+internal enum class QueuedUploadStatus {
+    PENDING,
+    UPLOADED,
+    SKIPPED,
+}
+
+internal data class QueuedUploadImage(
+    val id: Int,
+    val filePath: String,
+    val displayName: String,
+    val status: QueuedUploadStatus = QueuedUploadStatus.PENDING,
+)
+
+private fun decodeSmallThumbnail(filePath: String, maxDimPx: Int): Bitmap? = runCatching {
+    val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(filePath, boundsOpts)
+    val srcW = boundsOpts.outWidth
+    val srcH = boundsOpts.outHeight
+    if (srcW <= 0 || srcH <= 0) return@runCatching null
+    var sampleSize = 1
+    while (srcW / (sampleSize * 2) >= maxDimPx && srcH / (sampleSize * 2) >= maxDimPx) {
+        sampleSize *= 2
+    }
+    val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    BitmapFactory.decodeFile(filePath, decodeOpts)
+}.getOrNull()
+
+@Composable
+internal fun SharedImageBatchQueueStrip(
+    queue: List<QueuedUploadImage>,
+    activeIndex: Int,
+    thumbnails: Map<Int, Bitmap>,
+    busy: Boolean,
+    onSelectIndex: (Int) -> Unit,
+    onSkipCurrent: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val processedCount = queue.count { it.status != QueuedUploadStatus.PENDING }
+    val currentPending = queue.getOrNull(activeIndex)?.status == QueuedUploadStatus.PENDING
+
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("upload_batch_queue_strip"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.inbound_share_queue_progress,
+                        (activeIndex + 1).coerceAtMost(queue.size),
+                        queue.size,
+                        processedCount,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    modifier = Modifier.weight(1f).testTag("upload_queue_progress_label"),
+                )
+                if (currentPending) {
+                    ThemedButton(
+                        onClick = onSkipCurrent,
+                        enabled = !busy,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("upload_queue_skip_btn"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SkipNext,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.inbound_share_queue_skip))
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                queue.forEachIndexed { idx, item ->
+                    val isSelected = idx == activeIndex && item.status == QueuedUploadStatus.PENDING
+                    val borderColor = when {
+                        isSelected -> cs.primary
+                        item.status == QueuedUploadStatus.UPLOADED -> lp.ok
+                        else -> cs.outlineVariant
+                    }
+                    val bgColor = when {
+                        isSelected -> cs.primaryContainer.copy(alpha = 0.22f)
+                        item.status == QueuedUploadStatus.SKIPPED -> cs.surfaceContainerHighest.copy(alpha = 0.5f)
+                        else -> cs.surfaceContainer
+                    }
+                    Row(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(bgColor)
+                            .border(if (isSelected) 2.dp else 1.dp, borderColor, MaterialTheme.shapes.small)
+                            .clickable(
+                                enabled = !busy && item.status == QueuedUploadStatus.PENDING,
+                                role = Role.Button,
+                            ) { onSelectIndex(idx) }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .testTag("upload_queue_item_$idx"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val thumb = thumbnails[item.id]
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(MaterialTheme.shapes.extraSmall)
+                                .background(cs.surfaceContainerHighest),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (thumb != null) {
+                                Image(
+                                    bitmap = thumb.asImageBitmap(),
+                                    contentDescription = item.displayName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.Image,
+                                    contentDescription = null,
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            if (item.status == QueuedUploadStatus.UPLOADED) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = stringResource(R.string.inbound_share_queue_uploaded_cd),
+                                    tint = lp.ok,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                        Text(
+                            text = item.displayName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (item.status == QueuedUploadStatus.SKIPPED) cs.onSurfaceVariant else cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 96.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

@@ -1215,6 +1215,7 @@ private fun Main(
         }
         SimulatorAlertModalDialog(host)
         LoadUrlCautionModal(host)
+        InboundShareDestinationSheet(host)
     }
 }
 
@@ -4324,6 +4325,8 @@ internal fun SubViewBarHost(
 
                 ScreenSubViewRegistry.SCREEN_SEARCH -> "grid_search_tab_${entry.id}"
 
+                ScreenSubViewRegistry.SCREEN_PROFILE -> "profile_tab_${entry.id}"
+
                 ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
                     "outfits" -> "outfits_tab_outfits"
                     else -> "outfits_tab_appearance"
@@ -4358,11 +4361,9 @@ internal fun resolveSubViewKey(
 
     NavDestination.MAP -> ScreenSubViewRegistry.SCREEN_MAP
 
-    NavDestination.WORLD -> if (activeWorldToolName == "BUILD_STUDIO") {
-        ScreenSubViewRegistry.SCREEN_BUILD
-    } else {
-        ScreenSubViewRegistry.SCREEN_WORLD
-    }
+    // Self-managed 3D overlays (SCREEN_WORLD, SCREEN_BUILD) own their in-viewport chrome
+    // and are explicitly excluded from persistent shell and spine sub-view bars.
+    NavDestination.WORLD -> null
 
     NavDestination.INVENTORY -> ScreenSubViewRegistry.SCREEN_INVENTORY
 
@@ -4381,6 +4382,7 @@ internal fun resolveSubViewKey(
         "OUTFITS" -> ScreenSubViewRegistry.SCREEN_OUTFITS
         "GRID_SEARCH" -> ScreenSubViewRegistry.SCREEN_SEARCH
         "AREA_SEARCH" -> ScreenSubViewRegistry.SCREEN_OBJECTS
+        "GROUPS" -> ScreenSubViewRegistry.SCREEN_GROUPS
         "PARCEL" -> ScreenSubViewRegistry.SCREEN_PARCEL
         "TRANSACTIONS" -> ScreenSubViewRegistry.SCREEN_TRANSACTIONS
         "TELEPORT" -> ScreenSubViewRegistry.SCREEN_TELEPORT

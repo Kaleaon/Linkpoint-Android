@@ -43,6 +43,8 @@ enum class InventoryPrimaryTapDecision {
     OPEN_TEXTURE_PREVIEW,
     OPEN_LINKED_FOLDER,
     OPEN_SCRIPT_EDITOR,
+    OPEN_SOUND_PREVIEW,
+    OPEN_ANIMATION_PREVIEW,
     OPEN_ACTION_SHEET,
 }
 
@@ -641,6 +643,15 @@ object InventoryActionLogic {
     }
 
     /**
+     * Counts known Library folders (the Library root and its descendants present in [InventoryState.folders])
+     * whose contents have not yet been loaded. Returns `0` when the grid provides no Library tree.
+     */
+    fun unloadedLibraryFolderCount(state: InventoryState): Int {
+        if (state.libraryRootId == null) return 0
+        return state.folders.keys.count { state.isLibraryFolder(it) && it !in state.loaded }
+    }
+
+    /**
      * Projects loaded inventory items matching [assetType], deduplicated by [InventoryItem.id]
      * and sorted case-insensitively by name without flattening [items] or allocating lowercase
      * sort keys.
@@ -807,7 +818,7 @@ object InventoryActionLogic {
         val unloadedRefreshFolderId: UUID? = when {
             tab == InventoryTab.LIBRARY -> when {
                 actionFolderId != null && actionFolderId !in state.loaded -> actionFolderId
-                else -> firstUnloadedLibraryFolderId ?: actionFolderId
+                else -> firstUnloadedLibraryFolderId ?: actionFolderId ?: state.libraryRootId
             }
 
             tab != InventoryTab.RECENT && actionFolderId != null && actionFolderId !in state.loaded -> actionFolderId
@@ -1170,33 +1181,36 @@ object InventoryActionLogic {
                         isRecentView = false,
                         unloadedFolderCount = 0,
                     )
-                } else if (trimmed.isEmpty() && !hasAnyItemFilter) {
-                    InventoryVisibleEntries(
-                        isGlobalSearch = false,
-                        folders = state.children(currentFolderId),
-                        items = state.items[currentFolderId].orEmpty().sortedByOrder(InventorySortOrder.NAME_ASC),
-                        isRecentView = false,
-                        unloadedFolderCount = 0,
-                    )
                 } else {
-                    val matchedFolders =
-                        if (trimmed.isNotEmpty() && !hasAnyItemFilter) {
-                            state.searchLibraryFolders(trimmed)
-                        } else {
-                            emptyList()
-                        }
-                    val matchedItems =
-                        state
-                            .allLoadedLibraryItems()
-                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
-                            .sortedByOrder(InventorySortOrder.NAME_ASC)
-                    InventoryVisibleEntries(
-                        isGlobalSearch = true,
-                        folders = matchedFolders,
-                        items = matchedItems,
-                        isRecentView = false,
-                        unloadedFolderCount = 0,
-                    )
+                    val libraryUnloadedCount = unloadedLibraryFolderCount(state)
+                    if (trimmed.isEmpty() && !hasAnyItemFilter) {
+                        InventoryVisibleEntries(
+                            isGlobalSearch = false,
+                            folders = state.children(currentFolderId),
+                            items = state.items[currentFolderId].orEmpty().sortedByOrder(InventorySortOrder.NAME_ASC),
+                            isRecentView = false,
+                            unloadedFolderCount = libraryUnloadedCount,
+                        )
+                    } else {
+                        val matchedFolders =
+                            if (trimmed.isNotEmpty() && !hasAnyItemFilter) {
+                                state.searchLibraryFolders(trimmed)
+                            } else {
+                                emptyList()
+                            }
+                        val matchedItems =
+                            state
+                                .allLoadedLibraryItems()
+                                .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
+                                .sortedByOrder(InventorySortOrder.NAME_ASC)
+                        InventoryVisibleEntries(
+                            isGlobalSearch = true,
+                            folders = matchedFolders,
+                            items = matchedItems,
+                            isRecentView = false,
+                            unloadedFolderCount = libraryUnloadedCount,
+                        )
+                    }
                 }
             }
         }
@@ -1221,7 +1235,18 @@ object InventoryActionLogic {
         ASSET_NOTECARD -> InventoryPrimaryTapDecision.OPEN_NOTECARD_READER
         ASSET_TEXTURE -> InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW
         ASSET_SCRIPT -> InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR
+        ASSET_SOUND -> InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW
+        ASSET_ANIMATION -> InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW
         else -> InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
+    }
+
+    /** Formats an audio duration in milliseconds as `m:ss`, or `"—"` if unknown or non-positive. */
+    fun formatAudioDuration(durationMs: Long): String {
+        if (durationMs <= 0L) return "—"
+        val totalSeconds = ((durationMs + 500L) / 1000L).coerceAtLeast(1L)
+        val minutes = totalSeconds / 60L
+        val seconds = totalSeconds % 60L
+        return "$minutes:${seconds.toString().padStart(2, '0')}"
     }
 
     /**

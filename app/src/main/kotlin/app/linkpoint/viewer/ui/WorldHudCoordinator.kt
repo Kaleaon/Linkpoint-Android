@@ -377,6 +377,7 @@ enum class TopCenterBannerKind {
     RENDER_FALLBACK,
     AUTOPILOT,
     CAPTURE_STATUS,
+    CAMERA_RESET,
 }
 
 /** Pure, JVM-testable priority resolver for the World HUD top-center banner slot. */
@@ -389,6 +390,7 @@ object WorldHudBannerQueue {
         renderFallbackVisible: Boolean = false,
         autopilotActive: Boolean = false,
         captureStatusVisible: Boolean = false,
+        cameraDecoupled: Boolean = false,
     ): TopCenterBannerKind? = when {
         hudAdjustActive -> TopCenterBannerKind.HUD_ADJUST
         diagnosticPickActive -> TopCenterBannerKind.DIAGNOSTIC_PICK
@@ -397,6 +399,7 @@ object WorldHudBannerQueue {
         renderFallbackVisible -> TopCenterBannerKind.RENDER_FALLBACK
         autopilotActive -> TopCenterBannerKind.AUTOPILOT
         captureStatusVisible -> TopCenterBannerKind.CAPTURE_STATUS
+        cameraDecoupled -> TopCenterBannerKind.CAMERA_RESET
         else -> null
     }
 }

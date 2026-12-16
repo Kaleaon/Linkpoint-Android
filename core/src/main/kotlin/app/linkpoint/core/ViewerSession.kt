@@ -42,6 +42,8 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.FollowCamParams
+import app.linkpoint.core.scene.FollowCamSourceStack
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.LightImageParams
@@ -1184,6 +1186,8 @@ class ViewerSession(
             rebakeAvatarTextures = ::rebakeAvatarTextures,
             syncWornAttachments = attachmentStateReconciler::syncWornAttachmentIds,
             logSystem = ::system,
+            followCamObjectIdsProvider = ::activeFollowCamObjectIds,
+            clearFollowCam = ::clearFollowCamState,
         )
     }
     private val _meanCollisions = MutableStateFlow<List<MeanCollisionEvent>>(emptyList())
@@ -1302,6 +1306,12 @@ class ViewerSession(
 
     /** Active sit camera offsets and mouselook flag from the latest approved `AvatarSitResponse`, or null when standing. */
     val sitCamera: StateFlow<SitCameraConfig?> = _sitCamera
+    private val followCamLock = Any()
+    private val followCamStack = FollowCamSourceStack()
+    private val _followCam = MutableStateFlow<FollowCamParams?>(null)
+
+    /** Active scripted follow-camera parameter snapshot from `SetFollowCamProperties`, or null when inactive. */
+    val followCam: StateFlow<FollowCamParams?> = _followCam
     private val _isFlying = MutableStateFlow(false)
 
     /** Authoritative avatar flight state reconciled with simulator `AvatarAnimation` packets. */
@@ -1520,6 +1530,12 @@ class ViewerSession(
     val scriptRunningStates: StateFlow<Map<Pair<UUID, UUID>, ScriptRunStatus>> = _scriptRunningStates
     private val _estateCovenant = MutableStateFlow<EstateCovenantInfo?>(null)
     val estateCovenant: StateFlow<EstateCovenantInfo?> = _estateCovenant
+    private val landStatLock = Any()
+    private val landStatEntriesByKey = LinkedHashMap<String, LandStatEntry>()
+    private val _landStatReport = MutableStateFlow(LandStatReportState())
+
+    /** Accumulated estate Top Scripts / Top Colliders report from `LandStatReply` (`Low 422`). */
+    val landStatReport: StateFlow<LandStatReportState> = _landStatReport.asStateFlow()
     private val _mapServerUrl = MutableStateFlow<String?>(null)
 
     /** Grid-advertised HTTP map tile server base URL from login (`map-server-url`), or null when none. */
@@ -1878,6 +1894,8 @@ class ViewerSession(
         _region.value = null
         _balance.value = null
         _parcel.value = null
+        _estateCovenant.value = null
+        clearLandStatState()
         _offers.value = emptyList()
         _dialogs.value = emptyList()
         scene.clear()
@@ -2970,7 +2988,17 @@ class ViewerSession(
         val destFolderId: UUID?,
         val destFolderType: Int,
     )
+    private data class PendingNoCopyRez(
+        val itemId: UUID,
+        val parentId: UUID,
+        val reconcileJob: Job,
+    ) {
+        @Volatile var inReconcileFetch: Boolean = false
+    }
     private val pendingDeRezFolders = java.util.concurrent.ConcurrentHashMap<UUID, PendingDeRez>()
+    private val pendingNoCopyRezzes = java.util.concurrent.ConcurrentHashMap<UUID, PendingNoCopyRez>()
+
+    @Volatile internal var noCopyRezReconcileDelayMs: Long = 2_500L
     private val inFlightFolderFetches = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Unit>>()
 
     private fun nextInventoryCallbackId(): Long {
@@ -3039,6 +3067,58 @@ class ViewerSession(
         updateInventoryState { st, _ ->
             if (toInvalidate.none { it in st.loaded }) st else st.copy(loaded = st.loaded - toInvalidate)
         }
+    }
+
+    private fun clearPendingNoCopyRezzes() {
+        val entries = pendingNoCopyRezzes.values.toList()
+        pendingNoCopyRezzes.clear()
+        for (entry in entries) {
+            entry.reconcileJob.cancel()
+        }
+    }
+
+    private fun clearPendingNoCopyRezzesForFolders(folderIds: Collection<UUID>, callerJob: Job? = null) {
+        if (folderIds.isEmpty() || pendingNoCopyRezzes.isEmpty()) return
+        val refreshed = folderIds.toSet()
+        for ((itemId, entry) in pendingNoCopyRezzes.entries) {
+            if (entry.parentId in refreshed && pendingNoCopyRezzes.remove(itemId, entry)) {
+                if (!entry.inReconcileFetch && entry.reconcileJob !== callerJob) {
+                    entry.reconcileJob.cancel()
+                }
+            }
+        }
+    }
+
+    private fun scheduleNoCopyRezReconcile(resolved: InventoryItem) {
+        val itemId = resolved.id
+        val parentId = resolved.parentId
+        markInventoryFolderStale(parentId)
+        lateinit var entry: PendingNoCopyRez
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val delayMs = noCopyRezReconcileDelayMs
+                if (delayMs > 0L) {
+                    delay(delayMs)
+                }
+                if (state.value == ConnectionState.CONNECTED && parentId != Messages.NULL_UUID) {
+                    entry.inReconcileFetch = true
+                    fetchInventoryFolder(parentId, force = true)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Best-effort reconciliation; parent folder remains marked stale for UI/manual retry.
+            } finally {
+                val _ = pendingNoCopyRezzes.remove(itemId, entry)
+            }
+        }
+        entry = PendingNoCopyRez(
+            itemId = itemId,
+            parentId = parentId,
+            reconcileJob = job,
+        )
+        pendingNoCopyRezzes.put(itemId, entry)?.reconcileJob?.cancel()
+        val _ = job.start()
     }
 
     @Volatile private var arrivedAt = 0L
@@ -3489,9 +3569,12 @@ class ViewerSession(
         waterPrimTracker.clear()
         _parcel.value = null
         _parcelMedia.value = null
+        _estateCovenant.value = null
+        clearLandStatState()
         _parcelAllowsFly.value = true
         _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
         clearScriptControlState()
+        clearFollowCamState()
         mediaImpls.clear()
         mediaFrameQueue.clear()
         startedGroupSessions.clear()
@@ -6056,6 +6139,36 @@ class ViewerSession(
                 if (m.info.estateOwnerId != UUID(0, 0)) requestNames(listOf(m.info.estateOwnerId))
             }
 
+            is Incoming.LandStatReply -> {
+                synchronized(landStatLock) {
+                    val current = _landStatReport.value
+                    if (m.reportType != current.reportType) {
+                        if (current.isLoading) {
+                            return
+                        }
+                        landStatEntriesByKey.clear()
+                    }
+                    for (entry in m.entries) {
+                        val key = if (entry.taskId != Messages.NULL_UUID) {
+                            "u:${entry.taskId}"
+                        } else {
+                            "l:${entry.taskLocalId}:${entry.taskName}"
+                        }
+                        landStatEntriesByKey[key] = entry
+                    }
+                    val accumulated = landStatEntriesByKey.values.toList()
+                    val done = m.totalObjectCount == 0 || m.entries.isEmpty() || accumulated.size >= m.totalObjectCount
+                    _landStatReport.value = LandStatReportState(
+                        reportType = m.reportType,
+                        requestFlags = m.requestFlags,
+                        entries = accumulated,
+                        totalObjectCount = maxOf(m.totalObjectCount, accumulated.size),
+                        isLoading = !done,
+                        hasReceivedReply = true,
+                    )
+                }
+            }
+
             is Incoming.GroupProfileReply -> {
                 _groupProfiles.update { it + (m.profile.groupId to m.profile) }
                 if (m.profile.groupId != UUID(0, 0) && m.profile.name.isNotBlank()) {
@@ -6228,6 +6341,30 @@ class ViewerSession(
                 }
             }
 
+            is Incoming.RemoveInventoryItem -> {
+                if (m.agentId == agentId && m.itemIds.isNotEmpty()) {
+                    val removedSet = m.itemIds.toSet()
+                    for (itemId in removedSet) {
+                        pendingNoCopyRezzes.remove(itemId)?.reconcileJob?.cancel()
+                    }
+                    updateInventoryState { st, index ->
+                        var changed = false
+                        for (itemId in removedSet) {
+                            if (index.remove(itemId) != null) changed = true
+                        }
+                        val updatedItems = st.items.mapValues { (_, list) ->
+                            if (list.any { it.id in removedSet }) {
+                                changed = true
+                                list.filterNot { it.id in removedSet }
+                            } else {
+                                list
+                            }
+                        }
+                        if (changed) st.copy(items = updatedItems) else st
+                    }
+                }
+            }
+
             is Incoming.AssetUploadComplete -> {
                 udpAssetUploader.onAssetUploadComplete(m)
             }
@@ -6262,6 +6399,18 @@ class ViewerSession(
             }
 
             is Incoming.InventoryDescendents -> onInventoryDescendents(m)
+
+            is Incoming.SetFollowCamProperties -> {
+                synchronized(followCamLock) {
+                    _followCam.value = followCamStack.applyProperties(m.objectId, m.properties)
+                }
+            }
+
+            is Incoming.ClearFollowCamProperties -> {
+                synchronized(followCamLock) {
+                    _followCam.value = followCamStack.clearObject(m.objectId)
+                }
+            }
 
             is Incoming.Unhandled -> Unit
         }
@@ -12081,6 +12230,55 @@ class ViewerSession(
         )
     }
 
+    /**
+     * Launch a tracked legacy UDP bake serialized by [legacyBakeMutex] and registered in
+     * [appearanceBakeJob] before starting so concurrent bake requests, region transitions, and
+     * disconnects always cancel in-flight bakes safely.
+     */
+    private fun launchTrackedLegacyBake(
+        forcedRebakeIndices: Set<Int>,
+        visualParamsOverride: ByteArray? = null,
+        parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
+        bakingMessage: String = "Requesting grid bake…",
+        successMessage: String = "Appearance synced to grid",
+    ): Job {
+        val job = scope.launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
+            val selfJob = coroutineContext[Job]
+            var terminalStateEmitted = false
+            try {
+                legacyBakeMutex.withLock {
+                    currentCoroutineContext().ensureActive()
+                    _appearanceSyncState.value = AppearanceSyncState.Baking(bakingMessage)
+                    try {
+                        performLegacyBake(
+                            forcedRebakeIndices = forcedRebakeIndices,
+                            visualParamsOverride = visualParamsOverride,
+                            parsedWearablesSeed = parsedWearablesSeed,
+                        )
+                        terminalStateEmitted = true
+                        _appearanceSyncState.value = AppearanceSyncState.Succeeded(successMessage)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        terminalStateEmitted = true
+                        _appearanceSyncState.value = AppearanceSyncState.Failed(
+                            message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
+                            retryable = true,
+                        )
+                    }
+                }
+            } finally {
+                val clearedSelf = appearanceBakeJob.compareAndSet(selfJob, null)
+                if (!terminalStateEmitted && (clearedSelf || appearanceBakeJob.get() == null)) {
+                    _appearanceSyncState.value = AppearanceSyncState.Idle
+                }
+            }
+        }
+        appearanceBakeJob.getAndSet(job)?.cancel()
+        val _ = job.start()
+        return job
+    }
+
     /** Schedule the off-UI-thread legacy UDP baking pipeline, cancelling any superseded in-flight bake job. */
     private fun scheduleLegacyBake(isRebake: Boolean, forcedRebakeIndices: Set<Int>) {
         if (_state.value != ConnectionState.CONNECTED) return
@@ -12095,34 +12293,7 @@ class ViewerSession(
             sendAgentSetAppearance()
             return
         }
-        val nextJob = scope.launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
-            val selfJob = coroutineContext[Job]
-            legacyBakeMutex.withLock {
-                kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
-                var terminalStateEmitted = false
-                try {
-                    performLegacyBake(forcedRebakeIndices)
-                    terminalStateEmitted = true
-                    _appearanceSyncState.value = AppearanceSyncState.Succeeded("Appearance synced to grid")
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    terminalStateEmitted = true
-                    _appearanceSyncState.value = AppearanceSyncState.Failed(
-                        message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
-                        retryable = true,
-                    )
-                } finally {
-                    val clearedSelf = appearanceBakeJob.compareAndSet(selfJob, null)
-                    if (!terminalStateEmitted && (clearedSelf || appearanceBakeJob.get() == null)) {
-                        _appearanceSyncState.value = AppearanceSyncState.Idle
-                    }
-                }
-            }
-        }
-        appearanceBakeJob.getAndSet(nextJob)?.cancel()
-        val _ = nextJob.start()
+        val _ = launchTrackedLegacyBake(forcedRebakeIndices = forcedRebakeIndices)
     }
 
     private data class PendingLegacyBakeLayer(
@@ -15280,25 +15451,13 @@ class ViewerSession(
             } else {
                 emptySet()
             }
-            appearanceBakeJob.getAndSet(null)?.cancel()
-            _appearanceSyncState.value = AppearanceSyncState.Baking("Baking appearance…")
-            try {
-                withContext(Dispatchers.Default) {
-                    performLegacyBake(
-                        forcedRebakeIndices = forcedIndices,
-                        visualParamsOverride = visualParams,
-                        parsedWearablesSeed = parsedWearablesSeed,
-                    )
-                }
-                _appearanceSyncState.value = AppearanceSyncState.Succeeded(successMessage)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _appearanceSyncState.value = AppearanceSyncState.Failed(
-                    message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
-                    retryable = true,
-                )
-            }
+            launchTrackedLegacyBake(
+                forcedRebakeIndices = forcedIndices,
+                visualParamsOverride = visualParams,
+                parsedWearablesSeed = parsedWearablesSeed,
+                bakingMessage = "Baking appearance…",
+                successMessage = successMessage,
+            ).join()
         }
     }
 
@@ -17150,17 +17309,7 @@ class ViewerSession(
             ),
         )
         if (!resolved.canOwnerCopy) {
-            updateInventoryState { st, index ->
-                index.remove(resolved.id)
-                val updatedItems = st.items.mapValues { (_, list) ->
-                    if (list.any { it.id == resolved.id }) {
-                        list.filterNot { it.id == resolved.id }
-                    } else {
-                        list
-                    }
-                }
-                st.copy(items = updatedItems)
-            }
+            scheduleNoCopyRezReconcile(resolved)
         }
         system("Rezzing ${resolved.name}…")
         return rayEnd
@@ -17202,6 +17351,14 @@ class ViewerSession(
             return RezItemValidation.Invalid(
                 result = OutfitActionResult.Failed(msg),
                 errorMessage = msg,
+            )
+        }
+        if (!resolved.canOwnerCopy && pendingNoCopyRezzes.containsKey(resolved.id)) {
+            val msg = "\"${resolved.name}\" is already being rezzed. Please wait a moment."
+            return RezItemValidation.Invalid(
+                result = OutfitActionResult.Failed(msg),
+                errorMessage = msg,
+                emitNoticeInResult = true,
             )
         }
         return RezItemValidation.Valid(resolved)
@@ -17490,6 +17647,20 @@ class ViewerSession(
         circuit?.send(Messages.agentAnimations(agentId, sessionId, updates))
     }
 
+    /**
+     * Broadcast a 3D sound trigger (`SoundTrigger`, High 29) at the resident's current position
+     * and region handle, matching [executeGestureSteps]. Returns `true` if the packet was sent.
+     */
+    fun playSoundInWorld(soundId: UUID, gain: Float = 1.0f): Boolean {
+        if (soundId == Messages.NULL_UUID || _state.value != ConnectionState.CONNECTED) return false
+        val c = circuit ?: return false
+        val here = _agentPosition.value ?: Vec3(128f, 128f, 30f)
+        val regionHandle = _region.value?.handle ?: 0L
+        val clampedGain = if (gain.isFinite()) gain.coerceIn(0f, 1f) else 1.0f
+        c.send(Messages.soundTrigger(soundId, agentId, agentId, Messages.NULL_UUID, regionHandle, here, clampedGain))
+        return true
+    }
+
     /** Update resident presence (`ONLINE`, `AWAY`, `BUSY`) and sync `AgentControl.AWAY` + SL built-in animations. */
     fun setPresence(status: PresenceStatus) {
         val prev = _presenceConfig.value.status
@@ -17586,6 +17757,17 @@ class ViewerSession(
         primaryFireHeld = false
         primaryFireMouselook = false
         pendingFireUpFlags = 0L
+    }
+
+    private fun clearFollowCamState() {
+        synchronized(followCamLock) {
+            followCamStack.clearAll()
+            _followCam.value = null
+        }
+    }
+
+    private fun activeFollowCamObjectIds(): Set<UUID> = synchronized(followCamLock) {
+        followCamStack.objectIds()
     }
 
     // ---- Avatar Health Recovery ----------------------------------------------------------------
@@ -21111,6 +21293,90 @@ class ViewerSession(
         circuit!!.send(Messages.estateCovenantRequest(agentId, sessionId))
     }
 
+    /** Request an estate Top Scripts or Top Colliders report (`LandStatRequest`, Low 421). */
+    fun requestLandStat(
+        reportType: LandStatReportType,
+        requestFlags: Long = LandStatRequestFlags.NONE,
+        filter: String = "",
+        parcelLocalId: Int = 0,
+    ) {
+        requireConnected()
+        synchronized(landStatLock) {
+            landStatEntriesByKey.clear()
+            _landStatReport.value = LandStatReportState(
+                reportType = reportType,
+                requestFlags = requestFlags,
+                entries = emptyList(),
+                totalObjectCount = 0,
+                isLoading = true,
+                hasReceivedReply = false,
+            )
+        }
+        circuit!!.send(
+            Messages.landStatRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                reportType = reportType,
+                requestFlags = requestFlags,
+                filter = filter,
+                parcelLocalId = parcelLocalId,
+            ),
+        )
+    }
+
+    /**
+     * Return a selected object from `LandStatReply` by task UUID (`ParcelReturnObjects` `TaskIDs`)
+     * or by local ID (`DeRezObject` `DEST_RETURN_TO_OWNER`) without requiring the object to be in
+     * the avatar's local [SceneStore].
+     */
+    fun returnLandStatTask(
+        taskId: UUID,
+        taskLocalId: Long = 0L,
+        parcelLocalId: Int = _parcel.value?.localId ?: 0,
+    ): Boolean {
+        val activeCircuit = circuit
+        if (_state.value != ConnectionState.CONNECTED || activeCircuit == null) return false
+        return when {
+            taskId != Messages.NULL_UUID -> {
+                activeCircuit.send(
+                    Messages.parcelReturnObjects(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        localId = parcelLocalId.coerceAtLeast(0),
+                        returnType = 16L,
+                        taskIds = listOf(taskId),
+                    ),
+                )
+                system("Requested return of estate object $taskId")
+                true
+            }
+
+            taskLocalId > 0L -> {
+                activeCircuit.send(
+                    Messages.deRezObject(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        localIds = listOf(taskLocalId),
+                        destination = Messages.DEST_RETURN_TO_OWNER,
+                        destFolderId = Messages.NULL_UUID,
+                        groupId = _activeGroupId.value ?: Messages.NULL_UUID,
+                    ),
+                )
+                system("Requested return of estate object #$taskLocalId")
+                true
+            }
+
+            else -> false
+        }
+    }
+
+    private fun clearLandStatState() {
+        synchronized(landStatLock) {
+            landStatEntriesByKey.clear()
+            _landStatReport.value = LandStatReportState()
+        }
+    }
+
     fun sendEstateOwnerMessage(method: String, params: List<String> = emptyList()) {
         requireConnected()
         circuit!!.send(Messages.estateOwnerMessage(agentId, sessionId, method, params))
@@ -22557,6 +22823,7 @@ class ViewerSession(
             }
             try {
                 fetchInventoryFolders(listOf(folderId))
+                clearPendingNoCopyRezzesForFolders(listOf(folderId), currentCoroutineContext()[Job])
                 deferred.complete(Unit)
             } catch (t: Throwable) {
                 deferred.completeExceptionally(t)
@@ -23449,6 +23716,9 @@ class ViewerSession(
                 removedFolderIds = removedFolders,
                 updatedFolders = combinedNewItems,
             )
+            // Clear pending no-copy rez guards before publishing the refreshed folder state
+            // so observers reacting to the reloaded folder can retry immediately without racing.
+            clearPendingNoCopyRezzesForFolders(allRefreshedParents)
             if (index.size > inventoryMaxLoadedItems || nextLoaded.size > inventoryMaxLoadedFolders) {
                 val (evictedState, evicted) = evictColdFoldersLocked(
                     st = updatedState,
@@ -25884,6 +26154,7 @@ class ViewerSession(
         _dialogs.value = emptyList()
         _scriptPermissions.value = emptyList()
         clearScriptControlState()
+        clearFollowCamState()
         avatarHealthCoordinator.clearSessionState()
         _activeGestures.value = emptyList()
         gestureFetchInFlight.clear()
@@ -25906,11 +26177,13 @@ class ViewerSession(
         _taskInventoryStates.value = emptyMap()
         _scriptRunningStates.value = emptyMap()
         _estateCovenant.value = null
+        clearLandStatState()
         resetAppearanceEditingDirty()
         mapBlocksBacking.clear()
         _mapBlocks.value = emptyMap()
         favoriteResolutionJob?.cancel()
         favoriteResolutionJob = null
+        clearPendingNoCopyRezzes()
         cancelMapLandmarkResolutionJobs()
         cancelInFlightLandmarkFetches()
         cancelGestureFetchJobs()
