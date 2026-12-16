@@ -103,6 +103,7 @@ import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraBookmark
+import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.LegacyMaterialFetcher
@@ -2186,7 +2187,7 @@ class ViewerHost(
     val cameraBookmarks = MutableStateFlow<List<CameraBookmark>>(prefs.loadCameraBookmarks())
 
     /** One-shot camera focus target requested by Area Search or WorldActionSheet. */
-    val focusCameraTarget = MutableStateFlow<Vec3?>(null)
+    val focusCameraTarget = MutableStateFlow<CameraFocusTarget?>(null)
 
     /** Quick-touch mode toggle: short 3D taps send ObjectGrab/ObjectDeGrab directly instead of opening the sheet. */
     val quickTouchEnabled = MutableStateFlow(prefs.quickTouchEnabled)
