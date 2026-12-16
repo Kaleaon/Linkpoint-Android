@@ -980,6 +980,9 @@ class ViewerSession(
         var expectedSize: Int? = null
         var finalPacketIndex: Int? = null
         var bufferedBytes: Int = 0
+
+        @Volatile
+        var failureStatus: Int? = null
         val packets: MutableMap<Int, ByteArray> = HashMap()
     }
 
@@ -12061,6 +12064,9 @@ class ViewerSession(
             if (pending.completion.isCompleted) return
             val isOk = m.status == Messages.TRANSFER_STATUS_OK || m.status == Messages.TRANSFER_STATUS_DONE
             if (!isOk || m.size < 0 || m.size > MAX_UDP_ASSET_BYTES) {
+                if (!isOk) {
+                    pending.failureStatus = m.status
+                }
                 abortTransfer = m.size > MAX_UDP_ASSET_BYTES
                 activeUdpTransfers.remove(m.transferId, pending)
                 pending.completion.complete(null)
@@ -12084,6 +12090,9 @@ class ViewerSession(
             if (pending.completion.isCompleted) return
             val isOk = m.status == Messages.TRANSFER_STATUS_OK || m.status == Messages.TRANSFER_STATUS_DONE
             if (!isOk || m.packet < 0 || m.packet >= MAX_UDP_ASSET_PACKETS) {
+                if (!isOk) {
+                    pending.failureStatus = m.status
+                }
                 abortTransfer = m.packet >= MAX_UDP_ASSET_PACKETS
                 activeUdpTransfers.remove(m.transferId, pending)
                 pending.completion.complete(null)
@@ -12126,6 +12135,7 @@ class ViewerSession(
     private fun onTransferAbort(m: Incoming.TransferAbort) {
         val pending = activeUdpTransfers.remove(m.transferId) ?: return
         synchronized(pending) {
+            pending.failureStatus = Messages.TRANSFER_STATUS_ABORT
             pending.completion.complete(null)
         }
     }
@@ -18244,6 +18254,76 @@ class ViewerSession(
     }
 
     /**
+     * Fetch the UTF-8 text of a task-inventory asset (such as a modifiable LSL script whose asset
+     * UUID is masked to `UUID(0, 0)` by the simulator) via UDP `TransferRequest`
+     * (`LLTST_SIM_INV_ITEM = 3`).
+     *
+     * Throws [java.io.IOException] if the simulator denies access, reports an error, or times out.
+     */
+    suspend fun fetchTaskAssetText(
+        taskId: UUID,
+        itemId: UUID,
+        assetType: Int = 10,
+        ownerId: UUID? = null,
+        assetId: UUID? = null,
+    ): String {
+        requireConnected()
+        val c = circuit ?: throw java.io.IOException("Not connected to simulator")
+        val transferId = UUID.randomUUID()
+        val pending = PendingUdpTransfer(transferId)
+        activeUdpTransfers[transferId] = pending
+        var completed = false
+        try {
+            val effectiveOwner =
+                ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L } ?: agentId
+            val effectiveAsset = assetId ?: UUID(0L, 0L)
+            c.send(
+                Messages.transferSimInvItemRequest(
+                    transferId = transferId,
+                    agentId = agentId,
+                    sessionId = sessionId,
+                    ownerId = effectiveOwner,
+                    taskId = taskId,
+                    itemId = itemId,
+                    assetId = effectiveAsset,
+                    assetType = assetType,
+                ),
+            )
+            val bytes = withTimeoutOrNull(udpTransferTimeoutMs) { pending.completion.await() }
+            completed = pending.completion.isCompleted
+            if (bytes != null) {
+                return String(bytes, Charsets.UTF_8)
+            }
+            val status = pending.failureStatus
+            val message = when (status) {
+                Messages.TRANSFER_STATUS_INSUFFICIENT_PERMISSIONS ->
+                    "Simulator denied access to this script (insufficient permissions)"
+
+                Messages.TRANSFER_STATUS_UNKNOWN_SOURCE ->
+                    "Script source was not found on the simulator"
+
+                Messages.TRANSFER_STATUS_ABORT ->
+                    "Simulator aborted the script transfer"
+
+                Messages.TRANSFER_STATUS_ERROR ->
+                    "Simulator reported an error while transferring the script"
+
+                null ->
+                    "Timed out waiting for script transfer from simulator"
+
+                else ->
+                    "Script transfer failed (status $status)"
+            }
+            throw java.io.IOException(message)
+        } finally {
+            val _ = activeUdpTransfers.remove(transferId, pending)
+            if (!completed) {
+                circuit?.send(Messages.transferAbort(transferId))
+            }
+        }
+    }
+
+    /**
      * Fetch raw Landmark asset bytes using the canonical disk cache key (`landmark_id_<uuid>`)
      * with read-only fallback to legacy `landmark_<uuid>` entries, bounded HTTP concurrency,
      * and in-flight request deduplication across Favorites and World Map resolution.
@@ -18351,7 +18431,9 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = m2["new_asset"] as? UUID
+        val newAssetId = (m2["new_asset"] as? UUID)?.takeIf {
+            it.mostSignificantBits != 0L || it.leastSignificantBits != 0L
+        }
         val finalControlledRunning = compiled && running
         _scriptRunningStates.update { map ->
             map + ((taskId to itemId) to ScriptRunStatus(taskId, itemId, running = finalControlledRunning, mono = isMono))
