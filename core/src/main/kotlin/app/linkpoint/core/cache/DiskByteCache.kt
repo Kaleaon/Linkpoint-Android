@@ -730,8 +730,9 @@ class AssetCacheManager(
         val downloads: Long,
     )
 
-    // Lock ordering: `mutationLock` and `purgeLock` never nest inside each other; both acquire
-    // `lock` only for O(1) in-memory state reads/updates.
+    // Lock ordering: `purgeLock` -> `mutationLock` -> `lock`.
+    // `mutationLock` must never acquire `purgeLock`, and `lock` is strictly scoped to O(1)
+    // in-memory state reads/updates so metadata readers never block on disk I/O.
     private val lock = Any()
     private val purgeLock = Any()
     private val mutationLock = Any()
@@ -1252,7 +1253,7 @@ class AssetCacheManager(
             if (cutoff > 0L) {
                 reclaimed += purgeStaleInactiveGrids(cutoff)
                 for ((_, cache) in allDiskCaches()) {
-                    reclaimed += cache.purgeOlderThan(cutoff)
+                    reclaimed += synchronized(mutationLock) { cache.purgeOlderThan(cutoff) }
                 }
                 if (reclaimed.filesRemoved > 0) {
                     reason = PurgeReason.STALE_AGE
@@ -1406,7 +1407,9 @@ class AssetCacheManager(
         var total = PurgeResult()
         for (bucket in CacheBucket.entries.sortedBy { it.purgePriority }) {
             if (remaining <= 0L) break
-            val res = runCatching { externalReclaimer(bucket, remaining) }.getOrDefault(PurgeResult())
+            val res = synchronized(mutationLock) {
+                runCatching { externalReclaimer(bucket, remaining) }.getOrDefault(PurgeResult())
+            }
             if (res.filesRemoved > 0 || res.bytesFreed > 0L) {
                 total += res
                 remaining = (remaining - res.bytesFreed).coerceAtLeast(0L)
@@ -1553,19 +1556,21 @@ class AssetCacheManager(
     ): PurgeResult {
         if (unit.gridKey in skippedGrids) return PurgeResult()
         beforeInactiveGridDeleteHook?.invoke(unit.gridKey, unit.target)
-        if (!isGridStillInactive(unit.gridKey, gridsRoot)) {
-            skippedGrids.add(unit.gridKey)
-            return PurgeResult()
-        }
-        val deleted = if (unit.isAtomicDir) {
-            runCatching { unit.target.deleteRecursively() }.getOrDefault(false) || !unit.target.exists()
-        } else {
-            runCatching { unit.target.delete() }.getOrDefault(false)
-        }
-        return if (deleted) {
-            PurgeResult(filesRemoved = unit.fileCount, bytesFreed = unit.sizeBytes)
-        } else {
-            PurgeResult()
+        return synchronized(mutationLock) {
+            if (!isGridStillInactive(unit.gridKey, gridsRoot)) {
+                skippedGrids.add(unit.gridKey)
+                return@synchronized PurgeResult()
+            }
+            val deleted = if (unit.isAtomicDir) {
+                runCatching { unit.target.deleteRecursively() }.getOrDefault(false) || !unit.target.exists()
+            } else {
+                runCatching { unit.target.delete() }.getOrDefault(false)
+            }
+            if (deleted) {
+                PurgeResult(filesRemoved = unit.fileCount, bytesFreed = unit.sizeBytes)
+            } else {
+                PurgeResult()
+            }
         }
     }
 
@@ -1575,13 +1580,15 @@ class AssetCacheManager(
         skippedGrids: Set<String>,
     ) {
         for ((gridKey, gridDir) in touchedGrids) {
-            if (gridKey in skippedGrids || !gridDir.exists()) continue
-            if (!isGridStillInactive(gridKey, gridsRoot)) continue
-            gridDir.walkBottomUp().forEach { dir ->
-                if (!dir.isDirectory) return@forEach
-                val entries = dir.listFiles()
-                if (entries != null && entries.isEmpty() && isGridStillInactive(gridKey, gridsRoot)) {
-                    val _ = runCatching { dir.delete() }
+            if (gridKey in skippedGrids) continue
+            synchronized(mutationLock) {
+                if (!gridDir.exists() || !isGridStillInactive(gridKey, gridsRoot)) return@synchronized
+                gridDir.walkBottomUp().forEach { dir ->
+                    if (!dir.isDirectory) return@forEach
+                    val entries = dir.listFiles()
+                    if (entries != null && entries.isEmpty() && isGridStillInactive(gridKey, gridsRoot)) {
+                        val _ = runCatching { dir.delete() }
+                    }
                 }
             }
         }
@@ -1595,10 +1602,12 @@ class AssetCacheManager(
         val ordered = allDiskCaches().sortedBy { it.first.purgePriority }
         for ((_, cache) in ordered) {
             if (remaining <= 0L) break
-            val used = cache.bytesUsed()
-            if (used <= 0L) continue
-            val take = minOf(used, remaining)
-            val res = cache.evictOldest(take)
+            val res = synchronized(mutationLock) {
+                val used = cache.bytesUsed()
+                if (used <= 0L) return@synchronized PurgeResult()
+                val take = minOf(used, remaining)
+                cache.evictOldest(take)
+            }
             total += res
             remaining = (remaining - res.bytesFreed).coerceAtLeast(0L)
         }
