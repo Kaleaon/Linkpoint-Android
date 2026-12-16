@@ -124,6 +124,70 @@ class InventoryActionLogicTest {
             InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR,
             InventoryActionLogic.primaryTapDecision(scriptItem),
         )
+        val soundItem = trashedItem.copy(name = "Wind Chimes", assetType = InventoryActionLogic.ASSET_SOUND, invType = 1)
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW,
+            InventoryActionLogic.primaryTapDecision(soundItem),
+        )
+        val animItem = trashedItem.copy(name = "Victory Dance", assetType = InventoryActionLogic.ASSET_ANIMATION, invType = 19)
+        assertEquals(
+            InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW,
+            InventoryActionLogic.primaryTapDecision(animItem),
+        )
+    }
+
+    @Test
+    fun primaryTapRoutesNonTrashSoundsAndAnimationsToPreviewAndKeepsTrashInActionSheet() {
+        val base = sampleState()
+        val soundItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = rootId,
+            name = "Wind Chimes Ambient",
+            description = "",
+            assetId = UUID.randomUUID(),
+            assetType = InventoryActionLogic.ASSET_SOUND,
+            invType = 1,
+            flags = 0,
+        )
+        val animItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = rootId,
+            name = "Victory Dance",
+            description = "",
+            assetId = UUID.randomUUID(),
+            assetType = InventoryActionLogic.ASSET_ANIMATION,
+            invType = 19,
+            flags = 0,
+        )
+        val trashedSound = soundItem.copy(id = UUID.randomUUID(), parentId = trashId, name = "Old Sound")
+        val trashedAnim = animItem.copy(id = UUID.randomUUID(), parentId = trashId, name = "Old Dance")
+        val linkToSound = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = rootId,
+            name = "Wind Chimes Link",
+            description = "",
+            assetId = soundItem.id,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 1,
+            flags = 0,
+        )
+        val state = base.copy(
+            items = base.items +
+                (rootId to (base.items[rootId].orEmpty() + listOf(soundItem, animItem, linkToSound))) +
+                (trashId to (base.items[trashId].orEmpty() + listOf(trashedSound, trashedAnim))),
+        )
+
+        assertEquals(InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW, InventoryActionLogic.primaryTapDecision(state, soundItem))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW, InventoryActionLogic.primaryTapDecision(state, animItem))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW, InventoryActionLogic.primaryTapDecision(state, linkToSound))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, trashedSound))
+        assertEquals(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET, InventoryActionLogic.primaryTapDecision(state, trashedAnim))
+
+        assertEquals("—", InventoryActionLogic.formatAudioDuration(0L))
+        assertEquals("—", InventoryActionLogic.formatAudioDuration(-500L))
+        assertEquals("0:01", InventoryActionLogic.formatAudioDuration(400L))
+        assertEquals("0:06", InventoryActionLogic.formatAudioDuration(6_000L))
+        assertEquals("1:05", InventoryActionLogic.formatAudioDuration(65_000L))
     }
 
     @Test
@@ -2711,5 +2775,79 @@ class InventoryActionLogicTest {
         val recentAllLoadedCtx = InventoryActionLogic.resolveTabFolderContext(allLoadedState, InventoryTab.RECENT, customFolderId, recentVisible)
         assertEquals(rootId, recentAllLoadedCtx.manualRefreshFolderId)
         assertEquals(rootId, recentAllLoadedCtx.unloadedRefreshFolderId)
+    }
+
+    @Test
+    fun libraryTabCountsUnloadedLibraryFoldersAndResolvesRefreshTarget() {
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
+        val libClothingId = UUID.fromString("00000000-0000-4000-8000-000000000101")
+        val libObjectsId = UUID.fromString("00000000-0000-4000-8000-000000000102")
+        val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+        val libItem = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000101"),
+            parentId = libClothingId,
+            name = "Starter Jacket",
+            assetType = 5,
+            invType = 5,
+            description = "",
+            assetId = null,
+            ownerId = libOwnerId,
+        )
+
+        val base = sampleState()
+        val withUnloadedLib = base.copy(
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = base.folders + mapOf(
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libClothingId to InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1),
+                libObjectsId to InventoryFolder(libObjectsId, libRootId, "Objects", 6, 1),
+            ),
+            items = base.items + (libClothingId to listOf(libItem)),
+            loaded = base.loaded + libRootId,
+        )
+        val libFilter = InventoryFilterState(tab = InventoryTab.LIBRARY)
+
+        // Two Library subfolders are unloaded; personal unloaded folders in sampleState() are excluded.
+        assertEquals(2, InventoryActionLogic.unloadedLibraryFolderCount(withUnloadedLib))
+        val browseVisible = InventoryActionLogic.resolveVisibleEntries(withUnloadedLib, libRootId, "", libFilter)
+        assertEquals(2, browseVisible.unloadedFolderCount)
+        val searchVisible = InventoryActionLogic.resolveVisibleEntries(withUnloadedLib, libRootId, "Starter", libFilter)
+        assertTrue(searchVisible.isGlobalSearch)
+        assertEquals(2, searchVisible.unloadedFolderCount)
+
+        // Personal ALL tab continues to count only personal unloaded folders.
+        val allVisible = InventoryActionLogic.resolveVisibleEntries(withUnloadedLib, rootId, "", InventoryFilterState(tab = InventoryTab.ALL))
+        assertEquals(base.unloadedFolderCount, allVisible.unloadedFolderCount)
+
+        // When active Library folder is loaded, unloadedRefreshFolderId targets the first unloaded Library subfolder.
+        val loadedRootCtx = InventoryActionLogic.resolveTabFolderContext(withUnloadedLib, InventoryTab.LIBRARY, libRootId, searchVisible)
+        assertEquals(libClothingId, loadedRootCtx.unloadedRefreshFolderId)
+
+        // When active Library subfolder is itself unloaded, unloadedRefreshFolderId targets that active subfolder.
+        val unloadedSubCtx = InventoryActionLogic.resolveTabFolderContext(withUnloadedLib, InventoryTab.LIBRARY, libObjectsId, searchVisible)
+        assertEquals(libObjectsId, unloadedSubCtx.unloadedRefreshFolderId)
+
+        // When Library root itself is unloaded and active, unloadedRefreshFolderId targets Library root and count includes it.
+        val rootUnloadedState = withUnloadedLib.copy(loaded = base.loaded)
+        assertEquals(3, InventoryActionLogic.unloadedLibraryFolderCount(rootUnloadedState))
+        val unloadedRootCtx = InventoryActionLogic.resolveTabFolderContext(rootUnloadedState, InventoryTab.LIBRARY, libRootId, searchVisible)
+        assertEquals(libRootId, unloadedRootCtx.unloadedRefreshFolderId)
+
+        // Once all Library folders are loaded, count drops to 0 and refresh falls back to active Library folder or libraryRootId.
+        val allLibLoaded = withUnloadedLib.copy(loaded = withUnloadedLib.loaded + setOf(libClothingId, libObjectsId))
+        assertEquals(0, InventoryActionLogic.unloadedLibraryFolderCount(allLibLoaded))
+        assertEquals(0, InventoryActionLogic.resolveVisibleEntries(allLibLoaded, libRootId, "Starter", libFilter).unloadedFolderCount)
+        val allLoadedSubCtx = InventoryActionLogic.resolveTabFolderContext(allLibLoaded, InventoryTab.LIBRARY, libClothingId, searchVisible)
+        assertEquals(libClothingId, allLoadedSubCtx.unloadedRefreshFolderId)
+        val allLoadedFallbackCtx = InventoryActionLogic.resolveTabFolderContext(allLibLoaded, InventoryTab.LIBRARY, rootId, searchVisible)
+        assertEquals(libRootId, allLoadedFallbackCtx.unloadedRefreshFolderId)
+
+        // When libraryRootId is null (e.g. OpenSim grid without Library), count is 0 and refresh target is null.
+        assertEquals(0, InventoryActionLogic.unloadedLibraryFolderCount(base))
+        val noLibVisible = InventoryActionLogic.resolveVisibleEntries(base, rootId, "Starter", libFilter)
+        assertEquals(0, noLibVisible.unloadedFolderCount)
+        val noLibCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.LIBRARY, rootId, noLibVisible)
+        assertNull(noLibCtx.unloadedRefreshFolderId)
     }
 }

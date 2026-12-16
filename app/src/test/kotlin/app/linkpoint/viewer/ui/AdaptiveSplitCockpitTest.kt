@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,8 +37,19 @@ class AdaptiveSplitCockpitTest {
             SplitCockpitPane.entries,
         )
         assertEquals(
-            listOf("Chat", "People", "Inventory", "Map", "Search", "Outfits", "Voice", "Objects", "Parcel", "Sound"),
-            SplitCockpitPane.entries.map { it.label },
+            listOf(
+                R.string.tab_chat,
+                R.string.tab_people,
+                R.string.tab_inventory,
+                R.string.tab_map,
+                R.string.shell_split_cockpit_pane_search,
+                R.string.tab_outfits,
+                R.string.shell_split_cockpit_pane_voice,
+                R.string.tab_objects,
+                R.string.tab_parcel,
+                R.string.shell_split_cockpit_pane_sound,
+            ),
+            SplitCockpitPane.entries.map { it.labelRes },
         )
         assertEquals(
             listOf(
@@ -75,24 +87,25 @@ class AdaptiveSplitCockpitTest {
 
     @Test
     fun splitCockpitPaneSubViewMappingCoversAllEightSubViewBackedPanes() {
-        assertEquals(ScreenSubViewRegistry.SCREEN_CHAT, SplitCockpitPane.CHAT.toSubViewScreenKey())
-        assertEquals(ScreenSubViewRegistry.SCREEN_PEOPLE, SplitCockpitPane.PEOPLE.toSubViewScreenKey())
+        assertEquals(ScreenSubViewRegistry.SCREEN_CHAT, resolveSplitCockpitSubViewKey(SplitCockpitPane.CHAT))
+        assertEquals(ScreenSubViewRegistry.SCREEN_PEOPLE, resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE))
         assertEquals(
             ScreenSubViewRegistry.SCREEN_RADAR,
-            SplitCockpitPane.PEOPLE.toSubViewScreenKey(PeopleHubTab.NEARBY.name),
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.NEARBY.name),
         )
         assertEquals(
             ScreenSubViewRegistry.SCREEN_GROUPS,
-            SplitCockpitPane.PEOPLE.toSubViewScreenKey(PeopleHubTab.GROUPS.name),
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.GROUPS.name),
         )
-        assertEquals(ScreenSubViewRegistry.SCREEN_INVENTORY, SplitCockpitPane.INVENTORY.toSubViewScreenKey())
-        assertEquals(ScreenSubViewRegistry.SCREEN_MAP, SplitCockpitPane.MAP.toSubViewScreenKey())
-        assertEquals(ScreenSubViewRegistry.SCREEN_SEARCH, SplitCockpitPane.SEARCH.toSubViewScreenKey())
-        assertEquals(ScreenSubViewRegistry.SCREEN_OUTFITS, SplitCockpitPane.OUTFITS.toSubViewScreenKey())
-        assertEquals(ScreenSubViewRegistry.SCREEN_OBJECTS, SplitCockpitPane.OBJECTS.toSubViewScreenKey())
-        assertEquals(ScreenSubViewRegistry.SCREEN_PARCEL, SplitCockpitPane.PARCEL.toSubViewScreenKey())
-        assertNull(SplitCockpitPane.VOICE.toSubViewScreenKey())
-        assertNull(SplitCockpitPane.SOUND.toSubViewScreenKey())
+        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.CONTACTS.name))
+        assertEquals(ScreenSubViewRegistry.SCREEN_INVENTORY, resolveSplitCockpitSubViewKey(SplitCockpitPane.INVENTORY))
+        assertEquals(ScreenSubViewRegistry.SCREEN_MAP, resolveSplitCockpitSubViewKey(SplitCockpitPane.MAP))
+        assertEquals(ScreenSubViewRegistry.SCREEN_SEARCH, resolveSplitCockpitSubViewKey(SplitCockpitPane.SEARCH))
+        assertEquals(ScreenSubViewRegistry.SCREEN_OUTFITS, resolveSplitCockpitSubViewKey(SplitCockpitPane.OUTFITS))
+        assertEquals(ScreenSubViewRegistry.SCREEN_OBJECTS, resolveSplitCockpitSubViewKey(SplitCockpitPane.OBJECTS))
+        assertEquals(ScreenSubViewRegistry.SCREEN_PARCEL, resolveSplitCockpitSubViewKey(SplitCockpitPane.PARCEL))
+        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.VOICE))
+        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.SOUND))
     }
 
     @Test

@@ -23,4 +23,9 @@
             android:targetPackage="app.linkpoint.viewer"
             android:targetClass="app.linkpoint.viewer.MainActivity" />
     </shortcut>
+
+    <share-target android:targetClass="app.linkpoint.viewer.MainActivity">
+        <data android:mimeType="text/plain" />
+        <category android:name="android.shortcut.conversation" />
+    </share-target>
 </shortcuts>

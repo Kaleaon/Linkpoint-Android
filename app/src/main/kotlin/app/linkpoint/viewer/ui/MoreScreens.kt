@@ -297,6 +297,12 @@ private enum class MoreScreen(
         icon = Icons.Filled.Radar,
         section = MoreSection.WORLD_SOCIAL,
     ),
+    GROUPS(
+        labelRes = R.string.more_groups_label,
+        subtitleRes = R.string.more_groups_subtitle,
+        icon = Icons.Filled.Groups,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
     NOTICES(
         labelRes = R.string.more_notices_label,
         subtitleRes = R.string.more_notices_subtitle,
@@ -497,6 +503,7 @@ fun MoreScreen(
         val navChrome = layout.navChrome
         val presence by host.session.presenceConfig.collectAsState()
         val unreadNotifications by host.session.unreadNotificationCount.collectAsState()
+        val unreadGroupNotices by host.session.unreadNoticeCount.collectAsState()
         val quickTiles = remember { MoreScreen.entries.filter { it.isQuickTile } }
         val openItem: (MoreScreen) -> Unit = { target ->
             when (target) {
@@ -926,6 +933,24 @@ fun MoreScreen(
                                                 )
                                             }
                                         }
+                                        if (m == MoreScreen.GROUPS && unreadGroupNotices > 0) {
+                                            val badgeLabel =
+                                                if (unreadGroupNotices > 99) "99+" else unreadGroupNotices.toString()
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = cs.primaryContainer,
+                                                contentColor = cs.onPrimaryContainer,
+                                                modifier = Modifier.testTag("more_item_groups_badge"),
+                                            ) {
+                                                Text(
+                                                    text = badgeLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                             contentDescription = null,
@@ -992,6 +1017,8 @@ fun MoreScreen(
                 MoreScreen.GESTURES -> GesturesScreen(host)
 
                 MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+
+                MoreScreen.GROUPS -> GroupsScreen(host)
 
                 MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
 
@@ -1284,6 +1311,8 @@ fun CacheScreen(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CACHE] ?: "prefs"
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -1291,6 +1320,19 @@ fun CacheScreen(
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        item(key = "cache_subview_marker") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("cache_subview_$activeSubView"),
+            ) {
+                if (activeSubView == "prefs") {
+                    ThemedSectionTitle(stringResource(R.string.more_cache_subtitle))
+                } else {
+                    ThemedSectionTitle(stringResource(R.string.more_cache_label))
+                }
+            }
+        }
         storageAndCacheSettingsItems(host)
     }
 }

@@ -3,9 +3,12 @@ package app.linkpoint.viewer.world.gles
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.LitMaterial
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** One dynamic point/spot light packed for OpenGL ES shader uniforms. */
 data class GlesLightUniform(
@@ -72,7 +75,61 @@ data class GlesDrawItem<T>(
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
     val emissiveKhr: TextureTransform? = null,
+    val textureAnim: TextureAnimParams? = null,
+    val faceIndex: Int = -1,
+    val baseRotation: Float = 0f,
 )
+
+internal const val DRAW_UV_REPEAT_U = 0
+internal const val DRAW_UV_REPEAT_V = 1
+internal const val DRAW_UV_OFFSET_U = 2
+internal const val DRAW_UV_OFFSET_V = 3
+internal const val DRAW_UV_COS_ROT = 4
+internal const val DRAW_UV_SIN_ROT = 5
+internal const val DRAW_UV_SCRATCH_SIZE = 6
+
+/** Returns [anim] only when it actively applies to [faceIndex], otherwise `null`. */
+internal fun resolveFaceTextureAnim(
+    anim: TextureAnimParams?,
+    faceIndex: Int,
+): TextureAnimParams? = anim?.takeIf { it.appliesToFace(faceIndex) }
+
+/**
+ * Evaluates draw-time UV uniforms `[repeatU, repeatV, offsetU, offsetV, cosRot, sinRot]` for
+ * [item] at [elapsedSeconds] into [outUv] (length >= [DRAW_UV_SCRATCH_SIZE]) without allocating.
+ */
+internal fun <T> evaluateDrawItemUv(
+    item: GlesDrawItem<T>,
+    elapsedSeconds: Float,
+    outUv: FloatArray,
+) {
+    require(outUv.size >= DRAW_UV_SCRATCH_SIZE) {
+        "outUv array must have length >= $DRAW_UV_SCRATCH_SIZE, got ${outUv.size}"
+    }
+    val anim = item.textureAnim
+    if (anim != null) {
+        anim.evaluateUv(
+            baseRepeatU = item.repeatU,
+            baseRepeatV = item.repeatV,
+            baseOffsetU = item.offsetU,
+            baseOffsetV = item.offsetV,
+            baseRotation = item.baseRotation,
+            faceIndex = item.faceIndex,
+            timeSeconds = elapsedSeconds,
+            out = outUv,
+        )
+        val rot = outUv[TextureAnimParams.UV_ROTATION]
+        outUv[DRAW_UV_COS_ROT] = cos(rot)
+        outUv[DRAW_UV_SIN_ROT] = sin(rot)
+    } else {
+        outUv[DRAW_UV_REPEAT_U] = item.repeatU
+        outUv[DRAW_UV_REPEAT_V] = item.repeatV
+        outUv[DRAW_UV_OFFSET_U] = item.offsetU
+        outUv[DRAW_UV_OFFSET_V] = item.offsetV
+        outUv[DRAW_UV_COS_ROT] = item.cosRot
+        outUv[DRAW_UV_SIN_ROT] = item.sinRot
+    }
+}
 
 /** Partitioned and sorted draw queues for one frame, following Lumiya's opaque -> alpha passes. */
 data class GlesDrawListBuckets<T>(

@@ -153,6 +153,8 @@
     <string name="more_grid_search_label">البحث عن غريد</string>
     <string name="more_grid_search_short">Grid search</string>
     <string name="more_grid_search_subtitle">أماكن، أحداث شعبية</string>
+    <string name="more_groups_label">المجموعات</string>
+    <string name="more_groups_subtitle">عضويات المجموعات والأدوار والإشعارات</string>
     <string name="more_help_grid_status_label">المساعدة وحالة الشبكة</string>
     <string name="more_help_grid_status_subtitle">حالة الشبكة المباشرة وروابط الدعم ومعلومات النظام</string>
     <string name="more_inventory_label">المخزون</string>
@@ -619,6 +621,9 @@
     <string name="shell_slurl_webview_default_cd">صفحة ويب مضمّنة للشبكة</string>
     <string name="shell_slurl_webview_loading">جارٍ تحميل الصفحة…</string>
     <string name="shell_slurl_webview_loading_progress">جارٍ تحميل الصفحة (%1$d%%)…</string>
+    <string name="shell_split_cockpit_pane_search">بحث</string>
+    <string name="shell_split_cockpit_pane_sound">الصوتيات</string>
+    <string name="shell_split_cockpit_pane_voice">الصوت</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="zero">لا توجد رسائل غير مقروءة (%1$d)</item>
         <item quantity="one">رسالة واحدة غير مقروءة (%1$d)</item>

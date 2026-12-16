@@ -11,6 +11,7 @@ import app.linkpoint.viewer.data.WebViewProfileBackend
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -129,6 +130,14 @@ class ViewerHostCacheSerializationRobolectricTest {
             done.complete(Unit)
         }
         runBlocking { withTimeout(10_000L) { done.await() } }
+    }
+
+    private fun awaitCacheOperationNotRunning(host: ViewerHost) {
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.cacheOperationState.first { it !is CacheOperationState.Running }
+            }
+        }
     }
 
     private fun seedGridData(host: ViewerHost, grid: Grid, textureKey: String, payload: ByteArray) {
@@ -383,13 +392,20 @@ class ViewerHostCacheSerializationRobolectricTest {
             }
 
             // Interleave all cache configuration & clear operations concurrently with grid switches.
+            // Wait for each busy-guarded cache mutation to leave Running before starting the next
+            // so CacheOperationCoordinator's non-queueing guard accepts each step while grid
+            // switches continue running concurrently on Dispatchers.IO.
             host.setCacheLocationExternal(true)
             host.setCacheBucketEnabled(CacheBucket.TEXTURES, false)
             host.setCacheTotalLimitMb(512)
+            awaitCacheOperationNotRunning(host)
             host.clearCacheBucket(CacheBucket.DOWNLOADS)
+            awaitCacheOperationNotRunning(host)
             host.clearAllGridCaches()
             host.setCacheBucketEnabled(CacheBucket.TEXTURES, true)
+            awaitCacheOperationNotRunning(host)
             host.setCacheLocationExternal(false)
+            awaitCacheOperationNotRunning(host)
 
             runBlocking { withTimeout(15_000L) { switchesDone.await() } }
             backend.changed.awaitConditionBlocking(what = "clearAllGridCaches completed") {

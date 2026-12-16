@@ -9,11 +9,14 @@ import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.ActiveSoundInfo
 import app.linkpoint.core.audio.Listener
+import app.linkpoint.core.audio.SoundAssets
+import app.linkpoint.core.audio.SoundBackend
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.audio.SoundScene
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.voice.SlData
 import app.linkpoint.core.voice.VoiceSessionState
@@ -32,6 +35,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -66,10 +70,19 @@ class SoundController(
         assets = sounds,
         mutedIds = { session.mutedIds.value },
     )
+    private val localPreview = LocalSoundPreviewChannel(
+        backend = backend,
+        assets = sounds,
+        settings = settings,
+        channelId = LOCAL_PREVIEW_CHANNEL,
+    )
     private val _playing = MutableStateFlow(0)
 
     /** How many 3D sound channels are playing right now. */
     val playing: StateFlow<Int> = _playing.asStateFlow()
+
+    /** Currently auditioned local inventory sound UUID, or `null` when idle. */
+    val localPreviewSoundId: StateFlow<UUID?> = localPreview.playingSoundId
 
     private val _activeSources = MutableStateFlow<List<ActiveSoundInfo>>(emptyList())
 
@@ -124,14 +137,31 @@ class SoundController(
         pushVoiceSpatial(region, speakerPos)
     }
 
+    /**
+     * Play a downloaded sound asset locally on the device without emitting any simulator packet.
+     * Respects [AudioSettings.effectiveSoundOn] and [AudioSettings.effectiveSoundVolume].
+     * Returns `true` if local playback started, or `false` if muted, suspended, or not yet ready.
+     */
+    fun playLocalPreview(soundId: UUID): Boolean = localPreview.play(soundId)
+
+    /** Stop any active local sound preview immediately. */
+    fun stopLocalPreview() {
+        localPreview.stop()
+    }
+
     init {
-        backend.onFinished = scene::onChannelFinished
+        backend.onFinished = { channel ->
+            if (!localPreview.onChannelFinished(channel)) {
+                scene.onChannelFinished(channel)
+            }
+        }
         headTrackingHub?.addListener(headTrackingListener)
         scope.launch { session.soundEvents.collect { scene.onEvent(it) } }
         scope.launch {
             settings.collect { cfg ->
                 scene.enabled = cfg.effectiveSoundOn
                 scene.masterVolume = cfg.effectiveSoundVolume
+                localPreview.onSettingsChanged(cfg)
                 backend.setSpatialAudioEnabled(cfg.headTrackedSpatialAudio)
             }
         }
@@ -161,8 +191,17 @@ class SoundController(
         // New region, new sounds: nothing from the old one should keep playing or fire late.
         scope.launch {
             session.region.map { it?.handle }.distinctUntilChanged().collect {
+                localPreview.stop()
                 scene.stopAll()
                 _activeSources.value = emptyList()
+            }
+        }
+        // Disconnecting stops any active local sound preview cleanly.
+        scope.launch {
+            session.state.collect { state ->
+                if (state != ConnectionState.CONNECTED) {
+                    localPreview.stop()
+                }
             }
         }
         scope.launch {
@@ -171,6 +210,7 @@ class SoundController(
                 voiceState = session.voice.state,
                 isSpatialChannel = session.voice.isSpatialChannel,
                 onSuspend = {
+                    localPreview.onSuspend()
                     scene.pause()
                     backend.suspend()
                     _playing.value = 0
@@ -179,6 +219,7 @@ class SoundController(
                 onResume = {
                     backend.resume()
                     scene.resume()
+                    localPreview.onResume()
                 },
                 onFullTick = {
                     try {
@@ -311,6 +352,7 @@ class SoundController(
 
     /** Switch staged sound directory and flush in-memory SoundPool samples while preserving previous grid staged files. */
     fun switchCacheDirectory(newDir: File) {
+        localPreview.stop()
         scene.stopAll()
         _playing.value = 0
         _activeSources.value = emptyList()
@@ -319,6 +361,7 @@ class SoundController(
 
     /** Stop active 3D sounds, unload SoundPool samples, and delete staged Ogg files for the current grid. */
     fun clearStagedSounds() {
+        localPreview.stop()
         scene.stopAll()
         _playing.value = 0
         _activeSources.value = emptyList()
@@ -326,6 +369,7 @@ class SoundController(
     }
 
     fun release() {
+        localPreview.stop()
         headTrackingHub?.setConsumerActive(HeadTrackingHub.CONSUMER_SPATIAL_VOICE, false)
         headTrackingHub?.removeListener(headTrackingListener)
         scene.stopAll()
@@ -336,6 +380,7 @@ class SoundController(
         const val TAG = "SoundController"
         const val TICK_MS = 100L
         const val STEREO_TEST_SAMPLE_RATE = 44_100
+        const val LOCAL_PREVIEW_CHANNEL = -1
 
         internal fun shouldApplyVoiceHeadTracking(
             headTrackedSpatialAudioEnabled: Boolean,
@@ -480,5 +525,92 @@ class SoundController(
             }
             return out
         }
+    }
+}
+
+/**
+ * Cancellable local-only audio preview channel backed by [SoundBackend] on a dedicated negative
+ * channel id that never collides with [SoundScene]'s `1..` 3D channels.
+ * Emits zero simulator packets and respects [AudioSettings.effectiveSoundOn] and
+ * [AudioSettings.effectiveSoundVolume].
+ */
+internal class LocalSoundPreviewChannel(
+    private val backend: SoundBackend,
+    private val assets: SoundAssets,
+    private val settings: StateFlow<AudioSettings>,
+    private val channelId: Int = SoundController.LOCAL_PREVIEW_CHANNEL,
+) {
+    private val lock = Any()
+    private var suspended = false
+    private val _playingSoundId = MutableStateFlow<UUID?>(null)
+    val playingSoundId: StateFlow<UUID?> = _playingSoundId.asStateFlow()
+
+    fun play(soundId: UUID): Boolean {
+        if (soundId == Messages.NULL_UUID) return false
+        val cfg = settings.value
+        if (!cfg.effectiveSoundOn) return false
+        if (!assets.isReady(soundId)) return false
+        val vol = cfg.effectiveSoundVolume.coerceIn(0f, 1f)
+        val shouldStopPrevious: Boolean
+        synchronized(lock) {
+            if (suspended) return false
+            shouldStopPrevious = _playingSoundId.value != null
+            _playingSoundId.value = soundId
+        }
+        if (shouldStopPrevious) {
+            backend.stop(channelId)
+        }
+        backend.play(channelId, soundId, loop = false, left = vol, right = vol)
+        return true
+    }
+
+    fun stop() {
+        val wasPlaying: Boolean
+        synchronized(lock) {
+            wasPlaying = _playingSoundId.value != null
+            _playingSoundId.value = null
+        }
+        if (wasPlaying) {
+            backend.stop(channelId)
+        }
+    }
+
+    fun onSettingsChanged(cfg: AudioSettings) {
+        if (!cfg.effectiveSoundOn) {
+            stop()
+            return
+        }
+        val active = synchronized(lock) { !suspended && _playingSoundId.value != null }
+        if (active) {
+            val vol = cfg.effectiveSoundVolume.coerceIn(0f, 1f)
+            backend.setVolume(channelId, vol, vol)
+        }
+    }
+
+    fun onSuspend() {
+        val wasPlaying: Boolean
+        synchronized(lock) {
+            suspended = true
+            wasPlaying = _playingSoundId.value != null
+            _playingSoundId.value = null
+        }
+        if (wasPlaying) {
+            backend.stop(channelId)
+        }
+    }
+
+    fun onResume() {
+        synchronized(lock) {
+            suspended = false
+        }
+    }
+
+    /** Returns `true` if [channel] belonged to the local preview channel and was handled. */
+    fun onChannelFinished(channel: Int): Boolean {
+        if (channel != channelId) return false
+        synchronized(lock) {
+            _playingSoundId.value = null
+        }
+        return true
     }
 }

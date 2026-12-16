@@ -134,6 +134,8 @@
     <string name="more_grid_search_label">Grid search</string>
     <string name="more_grid_search_short">Grid Search</string>
     <string name="more_grid_search_subtitle">Places, people &amp; events</string>
+    <string name="more_groups_label">Groups</string>
+    <string name="more_groups_subtitle">Group memberships, roles &amp; notices</string>
     <string name="more_help_grid_status_label">Help &amp; grid status</string>
     <string name="more_help_grid_status_subtitle">Live grid status, support links &amp; system info</string>
     <string name="more_inventory_label">Inventory</string>
@@ -585,6 +587,9 @@
     <string name="shell_slurl_webview_default_cd">Embedded grid web page</string>
     <string name="shell_slurl_webview_loading">Loading page…</string>
     <string name="shell_slurl_webview_loading_progress">Loading page (%1$d%%)…</string>
+    <string name="shell_split_cockpit_pane_search">Search</string>
+    <string name="shell_split_cockpit_pane_sound">Sound</string>
+    <string name="shell_split_cockpit_pane_voice">Voice</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>

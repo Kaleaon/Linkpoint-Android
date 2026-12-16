@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +21,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SdStorage
@@ -61,6 +64,7 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.BucketStats
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheSummary
+import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -82,6 +86,10 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TrackSegment
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.Locale
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -134,10 +142,8 @@ internal object CacheLimitInputCodec {
         raw: String,
         inGb: Boolean,
     ): Int? {
-        val cleaned = raw.trim().replace(',', '.')
-        if (cleaned.isEmpty()) return null
-        val parsed = cleaned.toDoubleOrNull() ?: return null
-        if (!parsed.isFinite() || parsed <= 0.0) return null
+        val parsed = LocaleFormatters.parseDecimalDouble(raw) ?: return null
+        if (parsed <= 0.0) return null
         val mbDouble = if (inGb) parsed * 1024.0 else parsed
         val rounded = mbDouble.roundToInt()
         if (mbDouble < AssetCacheManager.MIN_TOTAL_CACHE_MB - 0.5 ||
@@ -216,10 +222,126 @@ private fun CacheStackedUsageChart(
     )
 }
 
+@Composable
+internal fun CacheOperationStatusBanner(
+    state: CacheOperationState,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    when (state) {
+        CacheOperationState.Idle -> Unit
+
+        is CacheOperationState.Running -> {
+            Surface(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .linkpointPoliteStatus(state.label, mergeDescendants = true)
+                    .testTag("settings_cache_operation_banner"),
+                shape = MaterialTheme.shapes.medium,
+                color = cs.surfaceContainerHigh,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CrystalLoader(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .testTag("settings_cache_operation_loader"),
+                        variant = CrystalLoaderVariant.Inline,
+                        contentDescription = null,
+                    )
+                    Text(
+                        text = state.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        is CacheOperationState.Succeeded -> {
+            Surface(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .linkpointPoliteStatus(state.message, mergeDescendants = true)
+                    .testTag("settings_cache_operation_banner"),
+                shape = MaterialTheme.shapes.medium,
+                color = cs.surfaceContainerHigh,
+                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = state.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.primary,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        is CacheOperationState.Failed -> {
+            Surface(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .linkpointAssertiveAlert(state.message, mergeDescendants = true)
+                    .testTag("settings_cache_operation_banner"),
+                shape = MaterialTheme.shapes.medium,
+                color = cs.surfaceContainerHigh,
+                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ErrorOutline,
+                        contentDescription = null,
+                        tint = cs.error,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = state.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.error,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
     item(key = "setting_storage_cache_panel") {
         val overview by host.cacheOverview.collectAsState()
+        val cacheOperationState by host.cacheOperationState.collectAsState()
+        val isCacheBusy = cacheOperationState is CacheOperationState.Running
         val activeGridLabel by host.activeGridDisplayLabel.collectAsState()
         val customGrids by host.customGrids.collectAsState()
         val limitMb by host.cacheTotalLimitMb.collectAsState()
@@ -300,6 +422,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     }
                 },
             ) {
+                CacheOperationStatusBanner(state = cacheOperationState)
                 CacheStackedUsageChart(
                     buckets = overview.buckets,
                     totalLimitBytes = totalLimitBytes,
@@ -475,7 +598,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         "Internal app cache directory"
                     },
                     checked = overview.externalLocation,
-                    enabled = host.hasExternalCacheDir,
+                    enabled = host.hasExternalCacheDir && !isCacheBusy,
                     onCheckedChange = { pendingExternalLocation = it },
                     leadingContent = {
                         Icon(
@@ -497,6 +620,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 ) {
                     ThemedButton(
                         onClick = { confirmClearCurrentGrid = true },
+                        enabled = !isCacheBusy,
                         modifier =
                         Modifier
                             .weight(
@@ -511,6 +635,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     }
                     ThemedButton(
                         onClick = { confirmClearAllGrids = true },
+                        enabled = !isCacheBusy,
                         modifier =
                         Modifier
                             .weight(
@@ -612,6 +737,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             }
                             ThemedButton(
                                 onClick = { pendingClearGrid = entry },
+                                enabled = !isCacheBusy,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("settings_cache_clear_grid_${entry.gridKey}"),
@@ -672,7 +798,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     if (overview.diskPressureActive) {
                         "Low disk headroom (${AssetCacheManager.formatBytes(
                             overview.freeDiskBytes,
-                        )} free) — purging older assets automatically."
+                        )} free) — new cache writes are paused until headroom recovers."
                     } else {
                         "Disk headroom healthy (${AssetCacheManager.formatBytes(overview.freeDiskBytes)} free)."
                     },
@@ -717,6 +843,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         LinkpointHaptics.perform(view, HapticEffect.CONFIRM, hapticsEnabled)
                         host.runBackgroundCacheMaintenanceNow()
                     },
+                    enabled = !isCacheBusy,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -772,6 +899,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             )
                             ThemedButton(
                                 onClick = { pendingClearBucket = bucket },
+                                enabled = !isCacheBusy,
                                 modifier =
                                 Modifier
                                     .defaultMinSize(

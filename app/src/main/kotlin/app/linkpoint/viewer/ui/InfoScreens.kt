@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Animation
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Restore
@@ -236,6 +238,7 @@ fun InventoryScreen(host: ViewerHost) {
     var editingNotecardError by remember { mutableStateOf<String?>(null) }
     var editingNotecardReloadNonce by remember { mutableIntStateOf(0) }
     var previewingTexture by remember { mutableStateOf<InventoryItem?>(null) }
+    var previewingMedia by remember { mutableStateOf<InventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<InventoryItem?>(null) }
     var notecardEditorMode by remember { mutableStateOf<NotecardEditMode?>(null) }
     var addToAoItem by remember { mutableStateOf<InventoryItem?>(null) }
@@ -634,6 +637,9 @@ fun InventoryScreen(host: ViewerHost) {
             dispatcher = Dispatchers.Default,
         )
     }
+    val libraryUnloadedFolderCount = remember(inv, isLibraryTab) {
+        if (isLibraryTab) InventoryActionLogic.unloadedLibraryFolderCount(inv) else 0
+    }
     val visible = if (isBrowseMode) {
         InventoryVisibleEntries(
             isGlobalSearch = false,
@@ -641,7 +647,7 @@ fun InventoryScreen(host: ViewerHost) {
             items = browseItems,
             isRecentView = false,
             unloadedFolderCount = if (isLibraryTab) {
-                0
+                libraryUnloadedFolderCount
             } else if (crawlProgress.totalFolders > 0) {
                 (crawlProgress.totalFolders - crawlProgress.loadedFolders).coerceAtLeast(0)
             } else {
@@ -655,7 +661,7 @@ fun InventoryScreen(host: ViewerHost) {
             items = emptyList(),
             isRecentView = filterState.tab == InventoryTab.RECENT,
             unloadedFolderCount = if (isLibraryTab) {
-                0
+                libraryUnloadedFolderCount
             } else if (crawlProgress.totalFolders > 0) {
                 (crawlProgress.totalFolders - crawlProgress.loadedFolders).coerceAtLeast(0)
             } else {
@@ -783,6 +789,10 @@ fun InventoryScreen(host: ViewerHost) {
             }
 
             InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> editingScript = resolved
+
+            InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW,
+            InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW,
+            -> previewingMedia = item
 
             InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> activeSheetTarget = InventoryTarget.Item(item)
         }
@@ -1681,6 +1691,10 @@ fun InventoryScreen(host: ViewerHost) {
                 activeSheetTarget = null
                 previewingTexture = item
             },
+            onPreviewMedia = { item ->
+                activeSheetTarget = null
+                previewingMedia = item
+            },
             onEditNotecard = { item ->
                 activeSheetTarget = null
                 editingNotecardReloadNonce = 0
@@ -2314,6 +2328,18 @@ fun InventoryScreen(host: ViewerHost) {
             host = host,
             item = texItem,
             onDismiss = { previewingTexture = null },
+        )
+    }
+
+    // Dedicated Sound & Animation Preview Bottom Sheet
+    previewingMedia?.let { mediaItem ->
+        InventoryMediaPreviewSheet(
+            item = mediaItem,
+            inv = inv,
+            host = host,
+            onDismiss = { previewingMedia = null },
+            onOpenMoreActions = { targetItem -> activeSheetTarget = InventoryTarget.Item(targetItem) },
+            onAddAnimationToAo = { animItem -> addToAoItem = animItem },
         )
     }
 
@@ -2954,6 +2980,8 @@ private fun ItemRow(
 
         InventoryActionLogic.ASSET_TEXTURE -> Icons.Filled.Image
 
+        InventoryActionLogic.ASSET_SOUND -> Icons.AutoMirrored.Filled.VolumeUp
+
         InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
 
         InventoryActionLogic.ASSET_CLOTHING,
@@ -3073,6 +3101,7 @@ private fun InventoryActionBottomSheet(
     onPrimaryLandmarkTeleport: (InventoryItem) -> Unit,
     onPrimaryReadNotecard: (InventoryItem) -> Unit,
     onPreviewTexture: (InventoryItem) -> Unit,
+    onPreviewMedia: (InventoryItem) -> Unit = {},
     onEditNotecard: (InventoryItem) -> Unit,
     onNewNotecard: (UUID) -> Unit,
     onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
@@ -3133,6 +3162,8 @@ private fun InventoryActionBottomSheet(
             InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
 
             InventoryActionLogic.ASSET_NOTECARD -> Icons.Filled.Description
+
+            InventoryActionLogic.ASSET_SOUND -> Icons.AutoMirrored.Filled.VolumeUp
 
             InventoryActionLogic.ASSET_ANIMATION,
             InventoryActionLogic.ASSET_GESTURE,
@@ -3618,8 +3649,31 @@ private fun InventoryActionBottomSheet(
                             }
                         }
 
+                        InventoryActionLogic.ASSET_SOUND -> {
+                            if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.inventory_preview_sound_action)) },
+                                    supportingContent = { Text(stringResource(R.string.inventory_preview_sound_action_desc)) },
+                                    leadingContent = { Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onPreviewMedia(item) }
+                                        .testTag("inventory_sheet_preview_sound"),
+                                )
+                            }
+                        }
+
                         InventoryActionLogic.ASSET_ANIMATION -> {
                             if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.inventory_preview_animation_action)) },
+                                    supportingContent = { Text(stringResource(R.string.inventory_preview_animation_action_desc)) },
+                                    leadingContent = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onPreviewMedia(item) }
+                                        .testTag("inventory_sheet_preview_animation"),
+                                )
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_add_to_client_side_ao)) },
                                     supportingContent = { Text(stringResource(R.string.social_info_assign_to_stand_walk_run)) },

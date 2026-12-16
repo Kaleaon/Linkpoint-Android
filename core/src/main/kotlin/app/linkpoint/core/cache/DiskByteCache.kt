@@ -2,6 +2,7 @@ package app.linkpoint.core.cache
 
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -199,6 +200,12 @@ class DiskByteCache(
 
     @Volatile var enabled: Boolean = initialEnabled
 
+    @Volatile
+    internal var deleteFileAction: (File) -> Boolean = { it.delete() }
+
+    @Volatile
+    internal var deleteTreeAction: (File) -> Boolean = { it.deleteRecursively() }
+
     /** Optional hook invoked after a new entry is persisted so background monitors can schedule threshold checks. */
     @Volatile var onBytesWritten: ((bytesWritten: Long) -> Unit)? = null
 
@@ -209,6 +216,9 @@ class DiskByteCache(
     @Volatile internal var backgroundWriter: (
         (key: String, data: ByteArray, timestampMs: Long, expectedDirGeneration: Long?) -> Boolean
     )? = null
+
+    /** Optional predicate returning true while disk writes must be paused due to low free disk space. */
+    @Volatile var isDiskPressureActive: () -> Boolean = { false }
 
     init {
         if (eagerScan) {
@@ -305,7 +315,12 @@ class DiskByteCache(
             previous
         }
         if (clearPreviousDir) {
-            deleteDirectoryContents(oldDir)
+            val failedCount = deleteDirectoryContentsChecked(oldDir, deleteFileAction, deleteTreeAction)
+            ensureIndexed()
+            if (failedCount > 0) {
+                throw IOException("Failed to delete $failedCount cached file(s) from ${oldDir.name}.")
+            }
+            return
         }
         ensureIndexed()
     }
@@ -389,7 +404,7 @@ class DiskByteCache(
         timestampMs: Long = System.currentTimeMillis(),
         expectedDirGeneration: Long? = null,
     ) {
-        if (!enabled || data.isEmpty()) return
+        if (!enabled || data.isEmpty() || isDiskPressureActive()) return
         if (expectedDirGeneration != null && dirGeneration() != expectedDirGeneration) return
         val writer = backgroundWriter
         if (writer != null && writer(key, data, timestampMs, expectedDirGeneration)) {
@@ -405,7 +420,7 @@ class DiskByteCache(
         timestampMs: Long = System.currentTimeMillis(),
         expectedDirGeneration: Long? = null,
     ): Boolean {
-        if (!enabled || data.isEmpty()) return false
+        if (!enabled || data.isEmpty() || isDiskPressureActive()) return false
         val size = data.size.toLong()
         val fileName = hashedFileName(key)
         val (targetDir, generation) = synchronized(lock) {
@@ -518,7 +533,10 @@ class DiskByteCache(
             indexed = true
             dir
         }
-        deleteDirectoryContents(targetDir)
+        val failedCount = deleteDirectoryContentsChecked(targetDir, deleteFileAction, deleteTreeAction)
+        if (failedCount > 0) {
+            throw IOException("Failed to delete $failedCount cached file(s) from ${targetDir.name}.")
+        }
     }
 
     private fun scanDirectoryOffLock(targetDir: File): List<Entry> {
@@ -607,14 +625,32 @@ class DiskByteCache(
         }
 
         fun deleteDirectoryContents(dir: File) {
-            if (!dir.exists()) return
-            dir.listFiles()?.forEach { child ->
-                if (child.isDirectory) {
-                    child.deleteRecursively()
-                } else {
-                    val _ = runCatching { child.delete() }
+            val _ = deleteDirectoryContentsChecked(dir)
+        }
+
+        internal fun deleteDirectoryContentsChecked(
+            dir: File,
+            deleteFile: (File) -> Boolean = { it.delete() },
+            deleteTree: (File) -> Boolean = { it.deleteRecursively() },
+        ): Int {
+            if (!dir.exists()) return 0
+            val children = dir.listFiles() ?: return 1
+            var failures = 0
+            for (child in children) {
+                val deleted = try {
+                    if (child.isDirectory) {
+                        deleteTree(child) || !child.exists()
+                    } else {
+                        deleteFile(child) || !child.exists()
+                    }
+                } catch (_: Exception) {
+                    false
+                }
+                if (!deleted) {
+                    failures++
                 }
             }
+            return failures
         }
     }
 }
@@ -720,10 +756,16 @@ class AssetCacheManager(
     private var cachedInactiveGridSummary: InactiveGridSummary? = null
 
     @Volatile
+    private var diskPressureState: Boolean = false
+
+    @Volatile
     internal var inactiveGridDirectorySizeProvider: (File) -> Long = ::directorySizeBytes
 
     @Volatile
     internal var beforeInactiveGridDeleteHook: ((gridKey: String, target: File) -> Unit)? = null
+
+    @Volatile
+    internal var deleteTreeAction: (File) -> Boolean = { it.deleteRecursively() }
 
     // Initialize each bucket with its real computed budget so cold launch never trims existing files to 1 byte.
     val sounds = DiskByteCache(
@@ -756,6 +798,18 @@ class AssetCacheManager(
         initialEnabled = bucketEnabled[CacheBucket.DOWNLOADS] != false,
         eagerScan = eagerScan,
     )
+
+    init {
+        val pressureCheck: () -> Boolean = { diskPressureState }
+        sounds.isDiskPressureActive = pressureCheck
+        textures.isDiskPressureActive = pressureCheck
+        meshesAssets.isDiskPressureActive = pressureCheck
+        gltfAssets.isDiskPressureActive = pressureCheck
+        downloads.isDiskPressureActive = pressureCheck
+    }
+
+    /** True while free disk headroom is in the low-space hysteresis band and new cache writes are paused. */
+    fun isDiskPressureActive(): Boolean = diskPressureState
 
     /** Ensures every managed disk cache bucket has completed directory indexing and limit enforcement. */
     fun ensureIndexed() {
@@ -853,6 +907,9 @@ class AssetCacheManager(
                 lowWaterRatio = newPolicy.lowWaterRatio.coerceIn(0.25f, newPolicy.highWaterRatio.coerceIn(0.50f, 0.99f)),
                 maxAssetAgeMs = newPolicy.maxAssetAgeMs.coerceAtLeast(0L),
             )
+            if (policy.minFreeDiskBytes <= 0L) {
+                diskPressureState = false
+            }
         }
     }
 
@@ -881,9 +938,15 @@ class AssetCacheManager(
 
     fun configureLocation(newRootDir: File, isExternal: Boolean, clearOldLocation: Boolean = true) {
         synchronized(mutationLock) {
-            val (oldBaseRoot, nextGridRoot) = synchronized(lock) {
+            val samePath = synchronized(lock) {
                 externalLocation = isExternal
-                if (baseRootDir.absolutePath == newRootDir.absolutePath) return
+                baseRootDir.absolutePath == newRootDir.absolutePath
+            }
+            if (samePath) return
+            if (!newRootDir.exists() && !newRootDir.mkdirs() && !newRootDir.isDirectory) {
+                throw IOException("Could not create cache directory: ${newRootDir.absolutePath}")
+            }
+            val (oldBaseRoot, nextGridRoot) = synchronized(lock) {
                 val previousBase = baseRootDir
                 baseRootDir = newRootDir
                 val nextRoot = gridDirectoryLocked(activeGridKey)
@@ -891,21 +954,28 @@ class AssetCacheManager(
                 invalidateInactiveGridSummaryLocked()
                 previousBase to nextRoot
             }
-            newRootDir.mkdirs()
             nextGridRoot.mkdirs()
-            sounds.switchDirectory(File(nextGridRoot, CacheBucket.SOUNDS.dirName), clearPreviousDir = clearOldLocation)
-            textures.switchDirectory(File(nextGridRoot, CacheBucket.TEXTURES.dirName), clearPreviousDir = clearOldLocation)
-            meshesAssets.switchDirectory(File(nextGridRoot, CacheBucket.MESHES_ASSETS.dirName), clearPreviousDir = clearOldLocation)
-            gltfAssets.switchDirectory(File(nextGridRoot, CacheBucket.GLTF_ASSETS.dirName), clearPreviousDir = clearOldLocation)
-            downloads.switchDirectory(File(nextGridRoot, CacheBucket.DOWNLOADS.dirName), clearPreviousDir = clearOldLocation)
-            if (clearOldLocation) {
-                val _ = runCatching { oldBaseRoot.deleteRecursively() }
+            val errors = mutableListOf<String>()
+            for ((bucket, cache) in allDiskCaches()) {
+                try {
+                    cache.switchDirectory(File(nextGridRoot, bucket.dirName), clearPreviousDir = clearOldLocation)
+                } catch (e: IOException) {
+                    errors += e.message ?: "Failed to relocate ${bucket.label}"
+                }
+            }
+            if (clearOldLocation && oldBaseRoot.exists()) {
+                if (!deleteTreeChecked(oldBaseRoot)) {
+                    errors += "Failed to remove previous cache directory (${oldBaseRoot.name})"
+                }
             }
             val limits = synchronized(lock) {
                 invalidateInactiveGridSummaryLocked()
                 computeBucketLimitsLocked()
             }
             applyBucketLimits(limits)
+            if (errors.isNotEmpty()) {
+                throw IOException("Cache relocation completed with ${errors.size} error(s): ${errors.first()}")
+            }
         }
     }
 
@@ -913,10 +983,22 @@ class AssetCacheManager(
 
     fun clearBucket(bucket: CacheBucket) {
         synchronized(mutationLock) {
-            diskCacheFor(bucket)?.clear()
-            externalClearer(bucket)
+            val errors = mutableListOf<String>()
+            try {
+                diskCacheFor(bucket)?.clear()
+            } catch (e: IOException) {
+                errors += e.message ?: "Failed to clear ${bucket.label} cache"
+            }
+            try {
+                externalClearer(bucket)
+            } catch (e: Exception) {
+                errors += e.message?.takeIf { it.isNotBlank() } ?: "Failed to clear external ${bucket.label} cache"
+            }
             val limits = synchronized(lock) { computeBucketLimitsLocked() }
             applyBucketLimits(limits)
+            if (errors.isNotEmpty()) {
+                throw IOException(errors.first())
+            }
         }
     }
 
@@ -934,13 +1016,20 @@ class AssetCacheManager(
             val inactiveTargetDir = synchronized(lock) {
                 if (targetKey == activeGridKey) null else gridDirectoryLocked(targetKey)
             }
-            if (inactiveTargetDir == null) {
-                clearActiveGridBucketsOffLock()
-            } else if (inactiveTargetDir.exists()) {
-                val _ = runCatching { inactiveTargetDir.deleteRecursively() }
+            var failureMessage: String? = null
+            try {
+                if (inactiveTargetDir == null) {
+                    clearActiveGridBucketsOffLock()
+                } else if (inactiveTargetDir.exists() && !deleteTreeChecked(inactiveTargetDir)) {
+                    failureMessage = "Failed to delete cached files for grid \"$targetKey\"."
+                }
+            } finally {
+                synchronized(lock) {
+                    invalidateInactiveGridSummaryLocked()
+                }
             }
-            synchronized(lock) {
-                invalidateInactiveGridSummaryLocked()
+            if (failureMessage != null) {
+                throw IOException(failureMessage)
             }
         }
     }
@@ -951,19 +1040,32 @@ class AssetCacheManager(
      */
     fun clearAllGrids() {
         synchronized(mutationLock) {
-            clearActiveGridBucketsOffLock()
+            val errors = mutableListOf<String>()
+            try {
+                clearActiveGridBucketsOffLock()
+            } catch (e: IOException) {
+                errors += e.message ?: "Failed to clear active grid cache"
+            }
             val (baseRoot, currentActiveKey) = synchronized(lock) {
                 baseRootDir to activeGridKey
             }
             val gridsRoot = File(baseRoot, GRIDS_DIR_NAME)
             gridsRoot.listFiles()?.forEach { child ->
                 if (child.isDirectory && child.name != currentActiveKey) {
-                    val _ = runCatching { child.deleteRecursively() }
+                    if (!deleteTreeChecked(child)) {
+                        errors += "Failed to delete cached grid \"${child.name}\""
+                    }
                 }
             }
-            cleanupLegacyUnnamespacedOffLock(baseRoot)
+            val legacyFailures = cleanupLegacyUnnamespacedOffLock(baseRoot)
+            if (legacyFailures > 0) {
+                errors += "Failed to delete $legacyFailures legacy cache directorie(s)"
+            }
             synchronized(lock) {
                 invalidateInactiveGridSummaryLocked()
+            }
+            if (errors.isNotEmpty()) {
+                throw IOException("Failed to clear all grid caches (${errors.size} error(s)): ${errors.first()}")
             }
         }
     }
@@ -972,7 +1074,7 @@ class AssetCacheManager(
     fun cleanupLegacyUnnamespacedCaches() {
         synchronized(mutationLock) {
             val baseRoot = synchronized(lock) { baseRootDir }
-            cleanupLegacyUnnamespacedOffLock(baseRoot)
+            val _ = cleanupLegacyUnnamespacedOffLock(baseRoot)
         }
     }
 
@@ -1018,7 +1120,7 @@ class AssetCacheManager(
             buckets = buckets,
             minFreeDiskBytes = policy.minFreeDiskBytes,
             autoPurgeEnabled = policy.autoPurgeEnabled,
-            diskPressureActive = false,
+            diskPressureActive = diskPressureState,
             totalAutoPurgedFiles = totalAutoPurgedFiles,
             totalAutoPurgedBytes = totalAutoPurgedBytes,
             lastAutoPurgeMs = lastAutoPurgeMs,
@@ -1098,7 +1200,7 @@ class AssetCacheManager(
             addAll(inactiveSummary.entries)
         }
         val freeDisk = queryFreeDiskBytes(snapshot.rootDir)
-        val diskPressure = snapshot.policy.minFreeDiskBytes > 0L && freeDisk < snapshot.policy.minFreeDiskBytes
+        val diskPressure = updateDiskPressureState(freeDisk, snapshot.policy.minFreeDiskBytes)
         return CacheOverview(
             totalBytesUsed = totalUsed,
             totalLimitBytes = snapshot.totalLimitBytes,
@@ -1136,7 +1238,7 @@ class AssetCacheManager(
     ): AutoPurgeSummary = synchronized(purgeLock) {
         val (currentPolicy, initialRootDir) = synchronized(lock) { policy to rootDir }
         val freeDisk = queryFreeDiskBytes(initialRootDir)
-        val diskPressure = currentPolicy.minFreeDiskBytes > 0L && freeDisk < currentPolicy.minFreeDiskBytes
+        val diskPressure = updateDiskPressureState(freeDisk, currentPolicy.minFreeDiskBytes)
         if (!currentPolicy.autoPurgeEnabled && !forceSweep) {
             return AutoPurgeSummary(diskPressureActive = diskPressure)
         }
@@ -1163,7 +1265,7 @@ class AssetCacheManager(
         val afterAgeFreeDisk = queryFreeDiskBytes(afterAgeRootDir)
         val liveFreeDisk = maxOf(afterAgeFreeDisk, freeDisk + reclaimed.bytesFreed)
         if (currentPolicy.minFreeDiskBytes > 0L && liveFreeDisk < currentPolicy.minFreeDiskBytes) {
-            val safetyHeadroom = (currentPolicy.minFreeDiskBytes / 6L).coerceAtMost(128L * BYTES_PER_MIB)
+            val safetyHeadroom = safetyHeadroomBytes(currentPolicy.minFreeDiskBytes)
             val bytesNeeded = (currentPolicy.minFreeDiskBytes + safetyHeadroom - liveFreeDisk).coerceAtLeast(0L)
             val freedForDisk = reclaimBytesTiered(bytesNeeded)
             reclaimed += freedForDisk
@@ -1202,13 +1304,28 @@ class AssetCacheManager(
         }
 
         val finalFree = maxOf(queryFreeDiskBytes(finalRootDir), freeDisk + reclaimed.bytesFreed)
+        val finalPressure = updateDiskPressureState(finalFree, currentPolicy.minFreeDiskBytes)
         AutoPurgeSummary(
             filesRemoved = reclaimed.filesRemoved,
             bytesFreed = reclaimed.bytesFreed,
             reason = reason,
             timestampMs = if (reclaimed.filesRemoved > 0) nowMs else 0L,
-            diskPressureActive = currentPolicy.minFreeDiskBytes > 0L && finalFree < currentPolicy.minFreeDiskBytes,
+            diskPressureActive = finalPressure,
         )
+    }
+
+    private fun safetyHeadroomBytes(minFreeDiskBytes: Long): Long = (minFreeDiskBytes / 6L).coerceAtMost(128L * BYTES_PER_MIB)
+
+    private fun updateDiskPressureState(freeDiskBytes: Long, minFreeDiskBytes: Long): Boolean = synchronized(lock) {
+        val next = if (minFreeDiskBytes <= 0L) {
+            false
+        } else if (diskPressureState) {
+            freeDiskBytes < minFreeDiskBytes + safetyHeadroomBytes(minFreeDiskBytes)
+        } else {
+            freeDiskBytes < minFreeDiskBytes
+        }
+        diskPressureState = next
+        next
     }
 
     /** Enforces each bucket's allocated share of [totalLimitBytes] and trims global multi-grid overflow. */
@@ -1549,26 +1666,44 @@ class AssetCacheManager(
         )
     }
 
+    private fun deleteTreeChecked(target: File): Boolean = try {
+        deleteTreeAction(target) || !target.exists()
+    } catch (_: Exception) {
+        false
+    }
+
     private fun clearActiveGridBucketsOffLock() {
-        sounds.clear()
-        textures.clear()
-        meshesAssets.clear()
-        gltfAssets.clear()
-        downloads.clear()
+        val errors = mutableListOf<String>()
+        for ((bucket, cache) in allDiskCaches()) {
+            try {
+                cache.clear()
+            } catch (e: IOException) {
+                errors += e.message ?: "Failed to clear ${bucket.label} cache"
+            }
+        }
         for (b in CacheBucket.entries) {
-            externalClearer(b)
+            try {
+                externalClearer(b)
+            } catch (e: Exception) {
+                errors += e.message?.takeIf { it.isNotBlank() } ?: "Failed to clear external ${b.label} cache"
+            }
         }
         val limits = synchronized(lock) { computeBucketLimitsLocked() }
         applyBucketLimits(limits)
+        if (errors.isNotEmpty()) {
+            throw IOException("Failed to clear ${errors.size} cache bucket(s): ${errors.first()}")
+        }
     }
 
-    private fun cleanupLegacyUnnamespacedOffLock(baseRoot: File) {
+    private fun cleanupLegacyUnnamespacedOffLock(baseRoot: File): Int {
+        var failures = 0
         for (name in LEGACY_UNNAMESPACED_DIRS) {
             val legacy = File(baseRoot, name)
-            if (legacy.exists()) {
-                val _ = runCatching { legacy.deleteRecursively() }
+            if (legacy.exists() && !deleteTreeChecked(legacy)) {
+                failures++
             }
         }
+        return failures
     }
 
     private fun directorySizeBytes(dir: File): Long {
