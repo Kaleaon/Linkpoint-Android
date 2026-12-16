@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,6 +33,13 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.mcp.AutomationRule
+import app.linkpoint.core.mcp.AutomationStepBuilders
+import app.linkpoint.core.mcp.AutomationTriggerType
+import app.linkpoint.core.mcp.BuiltInRoutines
+import app.linkpoint.core.mcp.QuickRoutine
+import app.linkpoint.core.mcp.QuickRoutineIcon
+import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -40,6 +48,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.net.CellularDataSaverMode
+import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
@@ -283,8 +292,8 @@ class InlineStatusBannerAccessibilityComposeRobolectricTest {
 
         // 1. Item confirmation branch: open no-copy dialog while connected, then disconnect to trigger blocked banner.
         val _ = composeRule.onNodeWithTag("inventory_share_picker_list")
-            .performScrollToNode(hasTestTag("inventory_share_picker_item_${noCopyItem.id}"))
-        val _ = composeRule.onNodeWithTag("inventory_share_picker_item_${noCopyItem.id}").performClick()
+            .performScrollToNode(hasTestTag("inventory_share_picker_share_item_${noCopyItem.id}"))
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_share_item_${noCopyItem.id}").performClick()
         composeRule.waitForIdle()
 
         composeRule.runOnUiThread { isConnected = false }
@@ -347,5 +356,180 @@ class InlineStatusBannerAccessibilityComposeRobolectricTest {
             .assertIsDisplayed()
             .assert(hasLiveRegion(LiveRegionMode.Assertive))
             .assertTextContains("Simulator rejected experience permission reply.")
+    }
+
+    @Test
+    fun routinesAndRulesWarningBannerAndValidationHintsExposeExpectedLiveRegions() {
+        val homeRoutine = QuickRoutine(
+            id = "custom_go_home",
+            name = "Return Home",
+            summary = "Teleport home",
+            icon = QuickRoutineIcon.PLACE,
+            steps = listOf(AutomationStepBuilders.teleportHomeStep()),
+            isBuiltIn = false,
+        )
+        val parcelRule = AutomationRule(
+            id = "rule_home_loop_a11y",
+            name = "Home Loop Check",
+            triggerType = AutomationTriggerType.PARCEL_ENTER,
+            matchValue = "Club*",
+            routineId = homeRoutine.id,
+            enabled = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 1f, fontScale = 2.0f),
+                ) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        RoutinesAndRulesContent(
+                            allRoutines = BuiltInRoutines.ALL + homeRoutine,
+                            customRoutines = listOf(homeRoutine),
+                            rules = listOf(parcelRule),
+                            availableAoSetNames = emptyList(),
+                            routineStatus = QuickRoutineStatus.Idle,
+                            killSwitchEngaged = false,
+                            bannerState = null,
+                            onBack = {},
+                            onRunRoutine = {},
+                            onStopRoutine = {},
+                            onSaveRoutine = {},
+                            onDeleteRoutine = {},
+                            onMoveCustomRoutine = { _, _ -> },
+                            onSaveRule = {},
+                            onToggleRule = { _, _ -> },
+                            onDeleteRule = {},
+                            onUndoBanner = {},
+                            onDismissBanner = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        // Open rule editor for the teleport-loop rule: warning banner is Assertive, save hint is Polite.
+        val _ = composeRule.onNodeWithTag("automation_rule_edit_${parcelRule.id}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("rule_teleport_loop_warning")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Assertive))
+
+        val _ = composeRule.onNodeWithTag("rule_editor_save_hint")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun routineBuilderValidationAndSaveHintsExposePoliteLiveRegion() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 1f, fontScale = 2.0f),
+                ) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        RoutinesAndRulesContent(
+                            allRoutines = BuiltInRoutines.ALL,
+                            customRoutines = emptyList(),
+                            rules = emptyList(),
+                            availableAoSetNames = emptyList(),
+                            routineStatus = QuickRoutineStatus.Idle,
+                            killSwitchEngaged = false,
+                            bannerState = null,
+                            initialTab = TAB_ROUTINES,
+                            onBack = {},
+                            onRunRoutine = {},
+                            onStopRoutine = {},
+                            onSaveRoutine = {},
+                            onDeleteRoutine = {},
+                            onMoveCustomRoutine = { _, _ -> },
+                            onSaveRule = {},
+                            onToggleRule = { _, _ -> },
+                            onDeleteRule = {},
+                            onUndoBanner = {},
+                            onDismissBanner = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("routines_rules_new_button").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("routine_step_validation_hint")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
+
+        val _ = composeRule.onNodeWithTag("routine_builder_save_hint")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun customThemeStudioBannersExposeExpectedLiveRegionsAnd48DpDismissTarget() {
+        val palette = Palettes.ALL.first()
+        val fallbackColors = CustomThemeCodec.fallbackColorsForPalette(palette)
+        val lowContrastColors = fallbackColors + ("ink2" to (fallbackColors["surf"] ?: "#101A1C"))
+        val draftTheme = CustomThemeCodec.themeFromPalette(palette).copy(colors = lowContrastColors)
+        val contrastWarnings = CustomThemeCodec.auditCustomThemeContrast(lowContrastColors, fallbackColors)
+        assertTrue("Expected low contrast warnings for identical ink2/surf colors", contrastWarnings.isNotEmpty())
+
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 1f, fontScale = 2.0f),
+                ) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            CustomThemeStudioTabContent(
+                                draftTheme = draftTheme,
+                                fallbackColors = fallbackColors,
+                                contrastWarnings = contrastWarnings,
+                                errorMessage = "Invalid theme JSON payload.",
+                                statusMessage = "Saved to device",
+                                onDismissError = { dismissed = true },
+                                onRenameTheme = {},
+                                onSelectToken = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("theme_studio_error_alert")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Assertive))
+            .assertTextContains("Invalid theme JSON payload.")
+
+        val _ = composeRule.onNodeWithTag("theme_studio_error_dismiss")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected onDismissError callback to fire", dismissed)
+
+        val _ = composeRule.onNodeWithTag("theme_studio_status_banner")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
+            .assertTextContains("Saved to device")
+
+        val _ = composeRule.onNodeWithTag("theme_studio_contrast_warning")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
     }
 }

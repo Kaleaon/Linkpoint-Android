@@ -17,7 +17,7 @@ class VoiceCallActionReceiver : BroadcastReceiver() {
             return
         }
         val app = context.applicationContext as? LinkpointApp
-        val host = app?.let { runCatching { it.host }.getOrNull() }
+        val host = app?.hostOrNull
         val dispatcher = VoiceCallActionDispatcher(
             onAccept = { id -> host?.acceptIncomingVoiceCall(id) },
             onReject = { id -> host?.rejectIncomingVoiceCall(id) },
