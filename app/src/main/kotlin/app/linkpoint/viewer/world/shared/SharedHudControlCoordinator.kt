@@ -42,8 +42,10 @@ class SharedHudControlCoordinator(
     private val updateTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Unit,
     private val endTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Unit,
     private val sceneObjectProvider: (Long) -> SimObject? = { null },
+    private val linksetRootProvider: (SimObject) -> SimObject? = { null },
     private val mediaImplProvider: (UUID, Int) -> MediaImplState? = { _, _ -> null },
     private val onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
+    private val onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
 ) {
     constructor(
         session: ViewerSession,
@@ -58,6 +60,7 @@ class SharedHudControlCoordinator(
         onTap: (x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> Boolean,
         activateVirtualPrim: (localId: Long, centerX: Float, centerY: Float, viewWidth: Int, viewHeight: Int) -> Boolean,
         onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
+        onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
     ) : this(
         multiHudState = multiHudState,
         wornHudTracker = SharedWornHudTracker(session.scene, session::knownName),
@@ -92,8 +95,10 @@ class SharedHudControlCoordinator(
             val _ = session.endTouchObject(localId, faceIndex, position, uv, st, normal, binormal)
         },
         sceneObjectProvider = { localId -> session.scene.get(localId) },
+        linksetRootProvider = session.scene::linksetRoot,
         mediaImplProvider = { fullId, faceIndex -> session.mediaImplFor(fullId, faceIndex) },
         onHudMediaPickProvider = onHudMediaPickProvider,
+        onHudClickActionProvider = onHudClickActionProvider,
     )
 
     @Volatile
@@ -333,31 +338,71 @@ class SharedHudControlCoordinator(
             val hit = pickAt(x, y, viewWidth, viewHeight)
             if (hit != null) {
                 val liveObj = sceneObjectProvider(hit.pick.localId)
-                val onMediaPick = onHudMediaPickProvider()
-                if (liveObj != null && onMediaPick != null) {
-                    val mediaImpl = liveObj.fullId?.let { mediaImplProvider(it, hit.pick.faceIndex) }
-                    val resolved = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
-                        obj = liveObj,
-                        pickedFaceIndex = hit.pick.faceIndex,
-                        mediaImpl = mediaImpl,
-                        settingAllows = true,
-                    )
-                    if (resolved != null) {
-                        cancelActiveHudGrab()
-                        performHaptic(view, HapticEffect.HUD_TAP)
-                        onMediaPick(
-                            buildHudMediaPickHit(
-                                obj = liveObj,
-                                faceIndex = resolved.faceIndex,
-                                position = hit.position,
-                                localPos = hit.pick.position,
-                                uv = hit.pick.uv,
-                                st = hit.pick.st,
-                                normal = hit.pick.normal,
-                                binormal = hit.pick.binormal,
-                            ),
+                if (liveObj != null) {
+                    val onMediaPick = onHudMediaPickProvider()
+                    if (onMediaPick != null) {
+                        val mediaImpl = liveObj.fullId?.let { mediaImplProvider(it, hit.pick.faceIndex) }
+                        val resolved = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
+                            obj = liveObj,
+                            pickedFaceIndex = hit.pick.faceIndex,
+                            mediaImpl = mediaImpl,
+                            settingAllows = true,
                         )
-                        return true
+                        if (resolved != null) {
+                            cancelActiveHudGrab()
+                            performHaptic(view, HapticEffect.HUD_TAP)
+                            onMediaPick(
+                                buildHudMediaPickHit(
+                                    obj = liveObj,
+                                    faceIndex = resolved.faceIndex,
+                                    position = hit.position,
+                                    localPos = hit.pick.position,
+                                    uv = hit.pick.uv,
+                                    st = hit.pick.st,
+                                    normal = hit.pick.normal,
+                                    binormal = hit.pick.binormal,
+                                ),
+                            )
+                            return true
+                        }
+                    }
+                    val fallbackRoot = if (hit.hudRootId != liveObj.localId) {
+                        sceneObjectProvider(hit.hudRootId)
+                    } else {
+                        null
+                    }
+                    val effectiveAction = resolveEffectiveHudClickAction(
+                        obj = liveObj,
+                        linksetRootProvider = linksetRootProvider,
+                        fallbackRoot = fallbackRoot,
+                    )
+                    when (classifyHudClickAction(effectiveAction)) {
+                        HudClickActionDisposition.SUPPRESS -> {
+                            cancelActiveHudGrab()
+                            return false
+                        }
+
+                        HudClickActionDisposition.ROUTE_CALLBACK -> {
+                            cancelActiveHudGrab()
+                            val onClickAction = onHudClickActionProvider() ?: return false
+                            performHaptic(view, HapticEffect.HUD_TAP)
+                            onClickAction(
+                                buildHudMediaPickHit(
+                                    obj = liveObj,
+                                    faceIndex = hit.pick.faceIndex,
+                                    position = hit.position,
+                                    localPos = hit.pick.position,
+                                    uv = hit.pick.uv,
+                                    st = hit.pick.st,
+                                    normal = hit.pick.normal,
+                                    binormal = hit.pick.binormal,
+                                ),
+                                effectiveAction,
+                            )
+                            return true
+                        }
+
+                        HudClickActionDisposition.TOUCH -> Unit
                     }
                 }
             }

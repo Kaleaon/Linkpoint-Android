@@ -850,7 +850,6 @@ fun WorldScreen(
     var capturingPhoto by remember { mutableStateOf(false) }
     var capturing360 by remember { mutableStateOf(false) }
     var captureStatus by remember { mutableStateOf<String?>(null) }
-    val deviceTier by host.deviceTierState.collectAsState()
     var selectedSnapshotFormat by rememberSaveable { mutableStateOf(SnapshotFormat.JPEG) }
     var selectedSnapshotResolution by rememberSaveable { mutableStateOf(SnapshotResolution.NATIVE) }
     var phototoolsCaptureMode by rememberSaveable { mutableStateOf(PhototoolsCaptureMode.PHOTO) }
@@ -1494,6 +1493,124 @@ fun WorldScreen(
                 isHud = true,
             )
         }
+        renderer.onHudClickAction = { hit, clickAction ->
+            val targetId = hit.fullId ?: hit.obj.fullId
+            val liveObj = host.session.scene.get(hit.obj.localId)
+                ?: targetId?.let { host.session.scene.findByFullId(it) }
+                ?: hit.obj
+            host.session.requestObjectProperties(liveObj.localId, targetId)
+            val props = host.session.objectPropertiesFor(liveObj.localId, targetId)
+            val label = props?.name?.takeIf { it.isNotBlank() }
+                ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                ?: "Object #${liveObj.localId}"
+            when (clickAction) {
+                ClickAction.PAY -> {
+                    if (targetId == null) {
+                        quickTouchBanner = hit to "Unable to pay $label"
+                    } else {
+                        quickTouchBanner = null
+                        selectedPick = null
+                        sharedMediaTarget = null
+                        quickBuyTarget = null
+                        hudMenuOpen = false
+                        hudEditLayoutMode = false
+                        val ownerId = props?.ownerId?.takeIf { it != UUID(0L, 0L) } ?: liveObj.ownerId
+                        host.openPaymentModal(
+                            PaymentTarget.InWorldObject(
+                                id = targetId,
+                                name = label,
+                                localId = liveObj.localId,
+                                ownerId = ownerId,
+                            ),
+                        )
+                    }
+                }
+
+                ClickAction.BUY -> {
+                    if (targetId == null) {
+                        quickTouchBanner = hit to "Unable to buy $label"
+                    } else {
+                        quickTouchBanner = null
+                        selectedPick = null
+                        sharedMediaTarget = null
+                        hudMenuOpen = false
+                        hudEditLayoutMode = false
+                        activeTool = ActiveWorldTool.NONE
+                        quickBuyTarget = hit
+                    }
+                }
+
+                ClickAction.OPEN -> {
+                    quickTouchBanner = null
+                    sharedMediaTarget = null
+                    quickBuyTarget = null
+                    hudMenuOpen = false
+                    hudEditLayoutMode = false
+                    buildEditLinkedMode = false
+                    val resolvedObj = host.session.scene.linksetRoot(liveObj) ?: liveObj
+                    val resolvedHit = if (resolvedObj.localId == liveObj.localId) {
+                        hit
+                    } else {
+                        hit.copy(obj = resolvedObj, fullId = resolvedObj.fullId, faceIndex = -1)
+                    }
+                    buildStudioTarget = resolvedHit to BuildStudioTab.CONTENTS
+                    buildMultiSelectedIds = listOf(resolvedObj.localId)
+                    if (resolvedObj.localId != liveObj.localId) {
+                        val _ = runConnectedSessionAction(host.session) {
+                            host.session.inspectObject(resolvedObj.localId)
+                        }
+                    }
+                    openTool(ActiveWorldTool.BUILD_STUDIO)
+                }
+
+                ClickAction.PLAY -> {
+                    val parcelMediaUrl = host.session.parcelMedia.value?.url?.takeIf { it.isNotBlank() }
+                    val message = if (parcelMediaUrl != null) {
+                        val wasPlaying = host.parcelAudio.state.value.isMediaPlaying
+                        host.parcelAudio.toggleMediaPlayback()
+                        if (wasPlaying) "Stopped parcel media" else "Playing parcel media"
+                    } else {
+                        "No parcel media available"
+                    }
+                    quickTouchBanner = hit to message
+                }
+
+                ClickAction.OPEN_MEDIA -> {
+                    val resolvedMedia = SharedMediaLogic.resolveMediaFace(liveObj, hit.faceIndex)
+                    if (resolvedMedia != null) {
+                        quickTouchBanner = null
+                        selectedPick = null
+                        quickBuyTarget = null
+                        hudMenuOpen = false
+                        hudEditLayoutMode = false
+                        activeTool = ActiveWorldTool.NONE
+                        sharedMediaTarget = SharedMediaTarget(
+                            hit = hit,
+                            faceIndex = resolvedMedia.faceIndex,
+                            isHud = true,
+                        )
+                    } else {
+                        val safeUrl = validatedExternalParcelMediaUrl(
+                            host.session.parcelMedia.value?.url.orEmpty(),
+                        )
+                        val message = if (safeUrl != null) {
+                            val opened = runCatching {
+                                ctx.startActivity(
+                                    Intent(Intent.ACTION_VIEW, safeUrl.toUri())
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }.isSuccess
+                            if (opened) "Opening parcel media" else "Unable to open parcel media"
+                        } else {
+                            "No media available on $label"
+                        }
+                        quickTouchBanner = hit to message
+                    }
+                }
+
+                else -> Unit
+            }
+        }
         renderer.onDiagnosticPick = { hits ->
             LinkpointHaptics.perform(
                 view = surfaceViewRef ?: hostWindowView,
@@ -1802,6 +1919,7 @@ fun WorldScreen(
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
             renderer.onHudMediaPick = null
+            renderer.onHudClickAction = null
             renderer.destroy()
             if (engineHolder[0] === renderer) {
                 engineHolder[0] = null

@@ -1941,6 +1941,7 @@ internal class GlesHudPass(
     geometrySignature: (SimObject) -> Int = { it.params.hashCode() },
     private val uploadFacesOverride: ((SimObject, Int) -> List<GlesMeshBuffer>?)? = null,
     onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
+    onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
     private val materialFetcher: MaterialFetcher? = null,
 ) {
     private data class HudMember(
@@ -1967,6 +1968,7 @@ internal class GlesHudPass(
         lodFactorProvider = lodFactorProvider,
         geometrySignature = geometrySignature,
         onHudMediaPickProvider = onHudMediaPickProvider,
+        onHudClickActionProvider = onHudClickActionProvider,
     )
     private val slots = LinkedHashMap<Long, GlesHudSlot>()
     private val orthoProj = FloatArray(16)
