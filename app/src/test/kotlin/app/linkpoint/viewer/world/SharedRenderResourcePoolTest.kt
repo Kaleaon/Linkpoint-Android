@@ -372,7 +372,7 @@ class SharedRenderResourcePoolTest {
 
             // Enqueue outer-frustum prefetch first, then near world, then self avatar.
             assertTrue(
-                pool.prefetchTextureMipAsync(fetcher, prefetchId, targetMaxDimension = 32, prepareTopDownSlab = true),
+                pool.prefetchTextureMipAsync(fetcher, prefetchId, targetMaxDimension = 32),
             )
             assertNull(
                 pool.requestTextureAsync(
@@ -382,7 +382,6 @@ class SharedRenderResourcePoolTest {
                     distanceSq = 25f,
                     targetMaxDimension = 64,
                     highPriority = false,
-                    prepareTopDownSlab = true,
                 ),
             )
             assertNull(
@@ -393,17 +392,16 @@ class SharedRenderResourcePoolTest {
                     distanceSq = 1f,
                     targetMaxDimension = 128,
                     highPriority = true,
-                    prepareTopDownSlab = true,
                 ),
             )
             assertTrue(pool.stats().streamingQueued >= 3)
 
             // Dispatch step 1: cap maxDispatches = 1 to verify strict priority ordering (self avatar wins).
-            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 1, prepareTopDownSlab = true))
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 1))
             assertEquals(TextureStreamState.STREAMING, pool.streamState(selfAvatarId))
 
             // Dispatch remaining streams (worldNear + prefetch).
-            val more = pool.pumpAsyncStreams(fetcher, maxDispatches = 8, prepareTopDownSlab = true)
+            val more = pool.pumpAsyncStreams(fetcher, maxDispatches = 8)
             assertTrue("Remaining queued textures should dispatch", more >= 2)
 
             // Wait up to 5s for async decode + off-thread top-down buffer prep to pool all 3.
@@ -498,7 +496,7 @@ class SharedRenderResourcePoolTest {
         // Filament backend async stream & pre-draw upload wiring
         assertTrue(
             "GpuTextures must pump async streams on beginFrame",
-            gpuTex.contains("pumpAsyncStreams(fetcher, prepareTopDownSlab = true)"),
+            gpuTex.contains("pumpAsyncStreams(fetcher)"),
         )
         assertTrue(
             "GpuTextures must route enqueuePriority to shared async streamer",
@@ -518,7 +516,7 @@ class SharedRenderResourcePoolTest {
         // GLES backend async stream & pre-draw upload ordering before glDrawElements
         assertTrue(
             "GlesTextureCache must pump async streams on beginFrame",
-            glesTex.contains("pumpAsyncStreams(fetcher, prepareTopDownSlab = false)"),
+            glesTex.contains("pumpAsyncStreams(fetcher)"),
         )
         assertTrue(
             "GlesTextureCache must route enqueuePriority to shared async streamer",

@@ -53,7 +53,6 @@ class SharedTextureStreamer internal constructor(
         @Volatile var distanceSq: Float,
         @Volatile var targetMaxDimension: Int,
         @Volatile var highPriority: Boolean,
-        @Volatile var prepareTopDownSlab: Boolean,
         @Volatile var isPrefetchOnly: Boolean,
         @Volatile var status: TextureStreamState,
         @Volatile var activeDispatchedDim: Int = 0,
@@ -98,7 +97,6 @@ class SharedTextureStreamer internal constructor(
         distanceSq: Float,
         targetMaxDimension: Int = fetcher.maxDimension,
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
-        prepareTopDownSlab: Boolean = false,
         enqueueGpuUploadIfPooled: Boolean = false,
     ): SharedTextureEntry? {
         val safeTarget = targetMaxDimension.coerceIn(TextureFetcher.MIN_PRELOAD_MIP_DIM.coerceAtMost(fetcher.maxDimension), fetcher.maxDimension.coerceAtLeast(1))
@@ -180,7 +178,6 @@ class SharedTextureStreamer internal constructor(
             existingTrack.distanceSq = minOf(existingTrack.distanceSq, safeDistSq)
             existingTrack.targetMaxDimension = maxOf(existingTrack.targetMaxDimension, safeTarget)
             existingTrack.highPriority = existingTrack.highPriority || highPriority
-            existingTrack.prepareTopDownSlab = existingTrack.prepareTopDownSlab || prepareTopDownSlab
             existingTrack.isPrefetchOnly = false
             if (!upgradedNeed && existingTrack.status == TextureStreamState.STREAMING && existingTrack.activeDispatchedDim >= safeTarget) {
                 return currentPooled
@@ -196,7 +193,6 @@ class SharedTextureStreamer internal constructor(
                 distanceSq = safeDistSq,
                 targetMaxDimension = safeTarget,
                 highPriority = highPriority,
-                prepareTopDownSlab = prepareTopDownSlab,
                 isPrefetchOnly = false,
                 status = if (currentPooled?.data?.isPreviewMip == true) TextureStreamState.POOLED_PREVIEW else TextureStreamState.QUEUED,
             )
@@ -214,7 +210,6 @@ class SharedTextureStreamer internal constructor(
         id: UUID,
         targetMaxDimension: Int = TextureFetcher.DEFAULT_PRELOAD_MIP_DIM,
         priorityScore: Float = 0f,
-        prepareTopDownSlab: Boolean = false,
         usageHint: PredictiveTextureUsageHint? = null,
     ): Boolean {
         if (pool.peekTexture(id) != null) return false
@@ -237,7 +232,6 @@ class SharedTextureStreamer internal constructor(
             distanceSq = safeScore,
             targetMaxDimension = safeTarget,
             highPriority = false,
-            prepareTopDownSlab = prepareTopDownSlab,
             isPrefetchOnly = true,
             status = TextureStreamState.QUEUED,
             usageHint = usageHint,
@@ -264,7 +258,6 @@ class SharedTextureStreamer internal constructor(
         fetcher: TextureFetcher,
         maxDispatches: Int = DEFAULT_MAX_DISPATCHES,
         maxConcurrentPrefetchActive: Int = DEFAULT_MAX_CONCURRENT_PREFETCH_ACTIVE,
-        prepareTopDownSlab: Boolean = false,
     ): Int {
         if (maxDispatches <= 0) return 0
         if (readyForGpuBytes >= maxReadyForGpuBytes) return 0
@@ -285,7 +278,6 @@ class SharedTextureStreamer internal constructor(
                 break
             }
             val track = tracks[req.id]
-            val wantTopDown = prepareTopDownSlab || (track?.prepareTopDownSlab == true)
             val pooled = pool.peekTexture(req.id)
             if (pooled != null && !pooled.data.isPreviewMip && pooled.data.targetMaxDimension >= req.targetMaxDimension) {
                 track?.status = TextureStreamState.POOLED_FULL
@@ -311,7 +303,6 @@ class SharedTextureStreamer internal constructor(
             if (track != null) {
                 track.status = TextureStreamState.STREAMING
                 track.activeDispatchedDim = req.targetMaxDimension
-                track.prepareTopDownSlab = wantTopDown
             }
             val _ = activeIds.add(req.id)
 
@@ -320,7 +311,7 @@ class SharedTextureStreamer internal constructor(
                 fetcher.observeMipAsync(
                     id = req.id,
                     targetMaxDimension = req.targetMaxDimension,
-                    onReady = { decoded -> onDecodedReady(fetcher, req, decoded, wantTopDown, isPrefetch = true, dispatchEpoch = dispatchEpoch) },
+                    onReady = { decoded -> onDecodedReady(fetcher, req, decoded, isPrefetch = true, dispatchEpoch = dispatchEpoch) },
                     onFailed = { onStreamFailed(req.id, dispatchEpoch) },
                 )
             } else {
@@ -328,7 +319,7 @@ class SharedTextureStreamer internal constructor(
                     val _ = fetcher.observeMipAsync(
                         id = req.id,
                         targetMaxDimension = TextureFetcher.AVATAR_PRELOAD_MIP_DIM.coerceAtMost(req.targetMaxDimension),
-                        onReady = { mipDecoded -> onDecodedReady(fetcher, req, mipDecoded, wantTopDown, isPrefetch = false, dispatchEpoch = dispatchEpoch) },
+                        onReady = { mipDecoded -> onDecodedReady(fetcher, req, mipDecoded, isPrefetch = false, dispatchEpoch = dispatchEpoch) },
                         onFailed = {},
                     )
                 }
@@ -336,7 +327,7 @@ class SharedTextureStreamer internal constructor(
                     id = req.id,
                     targetMaxDimension = req.targetMaxDimension,
                     highPriority = req.highPriority,
-                    onReady = { decoded -> onDecodedReady(fetcher, req, decoded, wantTopDown, isPrefetch = false, dispatchEpoch = dispatchEpoch) },
+                    onReady = { decoded -> onDecodedReady(fetcher, req, decoded, isPrefetch = false, dispatchEpoch = dispatchEpoch) },
                     onFailed = { onStreamFailed(req.id, dispatchEpoch) },
                 )
             }
@@ -480,7 +471,6 @@ class SharedTextureStreamer internal constructor(
         fetcher: TextureFetcher,
         req: PriorityTextureLoadQueue.Request,
         decoded: TextureData,
-        @Suppress("UNUSED_PARAMETER") wantTopDown: Boolean,
         isPrefetch: Boolean,
         dispatchEpoch: Long,
     ) {

@@ -65,6 +65,9 @@ object Msg {
     val AvatarSitResponse = high(21)
     val ParcelProperties = high(23)
     val SoundTrigger = high(29)
+
+    /** ObjectAnimation: High 30, Trusted, Unencoded (message_template.msg). Active animation UUIDs and sequence IDs for an Animesh object. */
+    val ObjectAnimation = high(30)
     val ObjectAdd = medium(1)
     val MultipleObjectUpdate = medium(2)
     val RequestMultipleObjects = medium(3)
