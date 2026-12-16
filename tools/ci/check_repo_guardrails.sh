@@ -17,7 +17,7 @@
 #      its artifact name with github.run_attempt (directly or via a step output)
 #      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
 #   7. Validates .githooks/pre-commit, AGENTS.md, docs/AUTO-PUBLISH.md, and README.md
-#      parity against .github/actions/setup-android-sdk/action.yml (SDK package and v2
+#      parity against .github/actions/setup-android-sdk/action.yml (SDK package and
 #      cache key), .github/workflows/reusable-verify.yml (key Gradle tasks, GMD
 #      instrumentation command, unconditional tools/ci/check_repo_guardrails.sh execution
 #      in preflight, and needs: [preflight] on every downstream verification job),
@@ -818,7 +818,7 @@ if File.exist?(detect_script_path)
   end
 end
 # 3. Validate every .github/workflows/*.yml triggers, Android SDK cache keys, and rerun-safe artifact uploads
-expected_sdk_cache_key = "android-sdk-linux-37.0-37.0.0-v2"
+expected_sdk_cache_key = "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-v1"
 workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
 errors << "workflows: no .github/workflows/*.yml files found" if workflow_paths.empty?
 
