@@ -288,7 +288,7 @@ open class ViewerService : Service() {
         super.onDestroy()
     }
 
-    private fun isSessionActive(): Boolean = lastConnectionState != ConnectionState.DISCONNECTED &&
+    internal fun isSessionActive(): Boolean = lastConnectionState != ConnectionState.DISCONNECTED &&
         lastConnectionState != ConnectionState.LOGGING_OUT
 
     private fun isAgentPaused(): Boolean = resolveHost()?.session?.isAgentPaused?.value == true
@@ -332,6 +332,8 @@ open class ViewerService : Service() {
     }
 
     private fun resolveHost(): ViewerHost? = (application as? LinkpointApp)?.takeIf { runCatching { it.host }.isSuccess }?.host
+
+    internal open fun resolveHostEffectiveConnectionState(): ConnectionState? = resolveHost()?.effectiveConnectionState()
 
     private fun resolveLockManager(): PowerAndWifiLockManager? {
         resolveHost()?.let { return it.powerAndWifiLocks }
@@ -776,8 +778,9 @@ open class ViewerService : Service() {
 
         if (intent?.action == ACTION_TOGGLE_MASTER_MUTE) {
             val host = resolveHost()
+            val hostEffectiveState = resolveHostEffectiveConnectionState()
             val sessionActive = isRunning || (
-                host?.session?.state?.value?.let {
+                hostEffectiveState?.let {
                     it != ConnectionState.DISCONNECTED && it != ConnectionState.LOGGING_OUT
                 } == true
                 )
@@ -787,7 +790,10 @@ open class ViewerService : Service() {
             }
             host?.toggleMasterMute()
             lastMasterMuted = host?.audioSettings?.value?.masterMuted ?: !lastMasterMuted
-            host?.session?.state?.value?.let { lastConnectionState = it }
+            lastConnectionState = resolveActionToggleMuteConnectionState(
+                hostEffectiveState = hostEffectiveState,
+                currentState = lastConnectionState,
+            )
             host?.session?.region?.value?.name?.takeIf { it.isNotBlank() }?.let { lastRegionName = it }
             val notification = buildNotification(
                 context = this,
@@ -827,9 +833,11 @@ open class ViewerService : Service() {
         val safeIntent = intent!!
         val host = resolveHost()
         val stateName = safeIntent.getStringExtra(EXTRA_STATE)
-        val connectionState = stateName?.let { raw ->
-            ConnectionState.entries.firstOrNull { it.name == raw }
-        } ?: host?.session?.state?.value ?: ConnectionState.CONNECTED
+        val connectionState = resolveServiceStartConnectionState(
+            explicitStateName = stateName,
+            hostEffectiveState = resolveHostEffectiveConnectionState(),
+            fallbackState = if (isRunning) lastConnectionState else ConnectionState.CONNECTED,
+        )
         val gridName = safeIntent.getStringExtra(EXTRA_GRID_NAME)?.takeIf { it.isNotBlank() }
         val regionName = safeIntent.getStringExtra(EXTRA_REGION_NAME)?.takeIf { it.isNotBlank() }
             ?: host?.session?.region?.value?.name?.takeIf { it.isNotBlank() }
@@ -1454,6 +1462,7 @@ open class ViewerService : Service() {
                 instance.lastMediaActive = resolvedMedia
                 instance.lastNowPlaying = resolvedNowPlaying
                 instance.lastMasterMuted = resolvedMasterMuted
+                instance.syncWifiLock()
                 if (instance.incomingCallRinging) {
                     instance.publishCurrentPresenceSnapshot()
                     return true
@@ -1629,7 +1638,10 @@ open class ViewerService : Service() {
             val connected = isRunning && connectionState == ConnectionState.CONNECTED
             val instance = activeInstance
             if (instance != null) {
-                instance.lastConnectionState = connectionState
+                instance.lastConnectionState = resolveActionToggleMuteConnectionState(
+                    hostEffectiveState = instance.resolveHostEffectiveConnectionState() ?: connectionState,
+                    currentState = instance.lastConnectionState,
+                )
                 instance.lastRegionName = regionName?.takeIf { it.isNotBlank() }
                 instance.lastOnlineFriendsCount = onlineFriendsCount.coerceAtLeast(0)
                 instance.lastUnreadImCount = unreadImCount.coerceAtLeast(0)
@@ -1653,4 +1665,38 @@ open class ViewerService : Service() {
             return SessionPresenceStore.publish(context, snapshot, forceImmediate = forceImmediate)
         }
     }
+}
+
+/**
+ * Resolves the [ConnectionState] to retain on [ViewerService] during `ACTION_TOGGLE_MASTER_MUTE`
+ * (and presence snapshot sync) so an active service never overwrites a resolved `RECONNECTING` or
+ * `CONNECTING` state with raw [ConnectionState.DISCONNECTED].
+ */
+internal fun resolveActionToggleMuteConnectionState(
+    hostEffectiveState: ConnectionState?,
+    currentState: ConnectionState,
+): ConnectionState = when (hostEffectiveState) {
+    null, ConnectionState.DISCONNECTED -> currentState
+    else -> hostEffectiveState
+}
+
+/**
+ * Resolves the [ConnectionState] for [ViewerService.onStartCommand] from `EXTRA_STATE`, falling
+ * back to [hostEffectiveState] (when active/non-disconnected) and finally [fallbackState] so
+ * intents without `EXTRA_STATE` preserve resolved `RECONNECTING`/`CONNECTING` states instead of
+ * falling back to raw [ConnectionState.DISCONNECTED].
+ */
+internal fun resolveServiceStartConnectionState(
+    explicitStateName: String?,
+    hostEffectiveState: ConnectionState?,
+    fallbackState: ConnectionState = ConnectionState.CONNECTED,
+): ConnectionState {
+    val explicit = explicitStateName?.let { raw ->
+        ConnectionState.entries.firstOrNull { it.name == raw }
+    }
+    if (explicit != null) return explicit
+    if (hostEffectiveState != null && hostEffectiveState != ConnectionState.DISCONNECTED) {
+        return hostEffectiveState
+    }
+    return fallbackState
 }
