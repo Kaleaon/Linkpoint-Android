@@ -60,6 +60,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
+import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
@@ -151,7 +152,7 @@ internal fun <T> rememberDebouncedValue(
 fun AreaSearchPanel(
     host: ViewerHost,
     modifier: Modifier = Modifier,
-    onFocusTarget: (Vec3) -> Unit = { host.focusCameraTarget.value = it },
+    onFocusTarget: (CameraFocusTarget) -> Unit = { host.focusCameraTarget.value = it },
     onClose: (() -> Unit)? = null,
 ) {
     val session = host.session
@@ -377,7 +378,16 @@ fun AreaSearchPanel(
                             Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch")
                         }
                         ThemedButton(
-                            onClick = { onFocusTarget(inspectHit.worldPoint) },
+                            onClick = {
+                                onFocusTarget(
+                                    CameraFocusTarget(
+                                        fallbackPosition = inspectHit.worldPoint,
+                                        localId = obj.localId,
+                                        fullId = inspectHit.fullId ?: obj.fullId,
+                                        displayName = resolveObjectDisplayName(obj, props, knownNames),
+                                    ),
+                                )
+                            },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
@@ -528,7 +538,16 @@ fun AreaSearchPanel(
                                     host.setActiveBeacon(WorldBeacon(item.name, item.worldPos, item.localId))
                                 }
                             },
-                            onFocus = { onFocusTarget(item.worldPos) },
+                            onFocus = {
+                                onFocusTarget(
+                                    CameraFocusTarget(
+                                        fallbackPosition = item.worldPos,
+                                        localId = item.localId,
+                                        fullId = item.fullId,
+                                        displayName = item.name,
+                                    ),
+                                )
+                            },
                             onTouch = {
                                 session.touchObject(item.localId, 0, item.worldPos, Vec3.ZERO, Vec3.ZERO)
                             },

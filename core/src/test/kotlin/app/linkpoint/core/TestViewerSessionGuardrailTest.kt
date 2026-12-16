@@ -379,7 +379,6 @@ class TestViewerSessionGuardrailTest {
                 "app/linkpoint/core/KillObjectSeatedAvatarTest.kt",
                 "app/linkpoint/core/LLWearableCodecAndUploadTest.kt",
                 "app/linkpoint/core/LandmarkResolutionTest.kt",
-                "app/linkpoint/core/LegacyBakingBenchmarkTest.kt",
                 "app/linkpoint/core/LibraryAutoCopyBeforeWearTest.kt",
                 "app/linkpoint/core/LindenPaymentTest.kt",
                 "app/linkpoint/core/LocalGridServerTest.kt",

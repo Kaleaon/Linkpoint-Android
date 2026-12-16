@@ -413,9 +413,9 @@ class WaterRefractionMaterialTest {
 
         val worldSrc = renderer("WorldRenderer.kt")
         val releaseFnStart = worldSrc.indexOf("private fun releaseRefractionTargets()")
-        val updateGovStart = worldSrc.indexOf("private fun updateFrameGovernor(")
-        assertTrue("WorldRenderer defines releaseRefractionTargets()", releaseFnStart in 0 until updateGovStart)
-        val releaseFnBody = worldSrc.substring(releaseFnStart, updateGovStart)
+        val releaseFnEnd = worldSrc.indexOf("private val currentVSyncDecision:", startIndex = releaseFnStart)
+        assertTrue("WorldRenderer defines releaseRefractionTargets()", releaseFnStart in 0 until releaseFnEnd)
+        val releaseFnBody = worldSrc.substring(releaseFnStart, releaseFnEnd)
         val unbindIdx = releaseFnBody.indexOf("bindWaterRefractionMap(null)")
         val releaseMonoIdx = releaseFnBody.indexOf("refractionPass.releaseTarget()")
         assertTrue(

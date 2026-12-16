@@ -90,75 +90,27 @@ object LocaleFormatters {
     /**
      * Parse a user-entered decimal string into a finite [Double] using [locale].
      *
-     * Accepts optional leading/trailing whitespace, an optional leading `+`, `-`, or locale minus
-     * sign, ASCII digits, and at most one unambiguous decimal separator matching either the active
-     * [locale]'s [DecimalFormatSymbols.decimalSeparator], ASCII `.`, or `,`. Returns `null` for
-     * blank strings, strings without digits, multiple or mixed separators, non-finite values
+     * Trims whitespace and Unicode directional marks, accepts an optional leading `+`, `-`,
+     * Unicode minus `−` (`U+2212`), or [locale] minus sign, converts Unicode decimal digits via
+     * [Character.digit], and normalizes at most one decimal separator matching `.`, `,`, `٫`
+     * (`U+066B`), or the active [locale]'s [DecimalFormatSymbols.decimalSeparator]. Returns `null`
+     * for blank strings, strings without digits, multiple or mixed separators, non-finite values
      * (`NaN`, `Infinity`, overflow), or trailing/non-numeric characters.
      */
     fun parseDecimalDouble(
         raw: String,
         locale: Locale = Locale.getDefault(),
-    ): Double? {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return null
-
-        val symbols = DecimalFormatSymbols.getInstance(locale)
-        val localeDecimal = symbols.decimalSeparator
-        val localeMinus = symbols.minusSign
-
-        val normalized = StringBuilder(trimmed.length)
-        var startIndex = 0
-        when (trimmed[0]) {
-            '+' -> {
-                normalized.append('+')
-                startIndex = 1
-            }
-
-            '-', localeMinus -> {
-                normalized.append('-')
-                startIndex = 1
-            }
-        }
-
-        var seenDecimalSeparator = false
-        var seenDigit = false
-        for (i in startIndex until trimmed.length) {
-            val ch = trimmed[i]
-            when {
-                ch in '0'..'9' -> {
-                    seenDigit = true
-                    normalized.append(ch)
-                }
-
-                ch == localeDecimal || ch == '.' || ch == ',' -> {
-                    if (seenDecimalSeparator) return null
-                    seenDecimalSeparator = true
-                    normalized.append('.')
-                }
-
-                else -> return null
-            }
-        }
-
-        if (!seenDigit) return null
-        val parsed = normalized.toString().toDoubleOrNull() ?: return null
-        return if (parsed.isFinite()) parsed else null
-    }
+    ): Double? = normalizeDecimalString(raw, locale)?.toDoubleOrNull()?.takeIf(Double::isFinite)
 
     /**
      * Parse a user-entered decimal string into a finite [Float] using [locale].
      *
-     * Delegates to [parseDecimalDouble] and rejects values that overflow [Float].
+     * See [parseDecimalDouble] for supported digits, separators, and rejection rules.
      */
     fun parseDecimalFloat(
         raw: String,
         locale: Locale = Locale.getDefault(),
-    ): Float? {
-        val parsed = parseDecimalDouble(raw, locale) ?: return null
-        val asFloat = parsed.toFloat()
-        return if (asFloat.isFinite()) asFloat else null
-    }
+    ): Float? = normalizeDecimalString(raw, locale)?.toFloatOrNull()?.takeIf(Float::isFinite)
 
     /** Format a Linden Dollar amount with locale-aware grouping separators (default `"L$ %s"`). */
     fun formatLinden(
@@ -301,6 +253,62 @@ object LocaleFormatters {
         input: String,
         locale: Locale = Locale.getDefault(),
     ): Float? = parseDecimal(input, locale)?.toFloat()?.takeIf { it.isFinite() }
+
+    private fun normalizeDecimalString(
+        raw: String,
+        locale: Locale,
+    ): String? {
+        val trimmed = raw.filterNot(::isDirectionalMark).trim()
+        if (trimmed.isEmpty()) return null
+        val symbols = DecimalFormatSymbols.getInstance(locale)
+        val localeDecimalSeparator = symbols.decimalSeparator
+        val localeMinusSign = symbols.minusSign
+        val normalized = StringBuilder(trimmed.length)
+        var startIndex = 0
+        when (trimmed[0]) {
+            '+' -> {
+                normalized.append('+')
+                startIndex = 1
+            }
+
+            '-', UNICODE_MINUS, localeMinusSign -> {
+                normalized.append('-')
+                startIndex = 1
+            }
+        }
+        var seenDecimalSeparator = false
+        var seenDigit = false
+        for (i in startIndex until trimmed.length) {
+            val ch = trimmed[i]
+            val digit = Character.digit(ch, 10)
+            when {
+                digit >= 0 -> {
+                    seenDigit = true
+                    normalized.append('0' + digit)
+                }
+
+                ch == '.' || ch == ',' || ch == ARABIC_DECIMAL_SEPARATOR || ch == localeDecimalSeparator -> {
+                    if (seenDecimalSeparator) return null
+                    seenDecimalSeparator = true
+                    normalized.append('.')
+                }
+
+                else -> return null
+            }
+        }
+        if (!seenDigit) return null
+        return normalized.toString()
+    }
+
+    private fun isDirectionalMark(ch: Char): Boolean = ch == '\u061C' ||
+        ch == '\u200E' ||
+        ch == '\u200F' ||
+        ch == '\uFEFF' ||
+        ch in '\u202A'..'\u202E' ||
+        ch in '\u2066'..'\u2069'
+
+    private const val ARABIC_DECIMAL_SEPARATOR: Char = '\u066B'
+    private const val UNICODE_MINUS: Char = '\u2212'
 
     private fun applyTemplate(
         formattedValue: String,

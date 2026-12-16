@@ -1,7 +1,14 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.LitMaterial
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** One dynamic point/spot light packed for OpenGL ES shader uniforms. */
 data class GlesLightUniform(
@@ -68,7 +75,61 @@ data class GlesDrawItem<T>(
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
     val emissiveKhr: TextureTransform? = null,
+    val textureAnim: TextureAnimParams? = null,
+    val faceIndex: Int = -1,
+    val baseRotation: Float = 0f,
 )
+
+internal const val DRAW_UV_REPEAT_U = 0
+internal const val DRAW_UV_REPEAT_V = 1
+internal const val DRAW_UV_OFFSET_U = 2
+internal const val DRAW_UV_OFFSET_V = 3
+internal const val DRAW_UV_COS_ROT = 4
+internal const val DRAW_UV_SIN_ROT = 5
+internal const val DRAW_UV_SCRATCH_SIZE = 6
+
+/** Returns [anim] only when it actively applies to [faceIndex], otherwise `null`. */
+internal fun resolveFaceTextureAnim(
+    anim: TextureAnimParams?,
+    faceIndex: Int,
+): TextureAnimParams? = anim?.takeIf { it.appliesToFace(faceIndex) }
+
+/**
+ * Evaluates draw-time UV uniforms `[repeatU, repeatV, offsetU, offsetV, cosRot, sinRot]` for
+ * [item] at [elapsedSeconds] into [outUv] (length >= [DRAW_UV_SCRATCH_SIZE]) without allocating.
+ */
+internal fun <T> evaluateDrawItemUv(
+    item: GlesDrawItem<T>,
+    elapsedSeconds: Float,
+    outUv: FloatArray,
+) {
+    require(outUv.size >= DRAW_UV_SCRATCH_SIZE) {
+        "outUv array must have length >= $DRAW_UV_SCRATCH_SIZE, got ${outUv.size}"
+    }
+    val anim = item.textureAnim
+    if (anim != null) {
+        anim.evaluateUv(
+            baseRepeatU = item.repeatU,
+            baseRepeatV = item.repeatV,
+            baseOffsetU = item.offsetU,
+            baseOffsetV = item.offsetV,
+            baseRotation = item.baseRotation,
+            faceIndex = item.faceIndex,
+            timeSeconds = elapsedSeconds,
+            out = outUv,
+        )
+        val rot = outUv[TextureAnimParams.UV_ROTATION]
+        outUv[DRAW_UV_COS_ROT] = cos(rot)
+        outUv[DRAW_UV_SIN_ROT] = sin(rot)
+    } else {
+        outUv[DRAW_UV_REPEAT_U] = item.repeatU
+        outUv[DRAW_UV_REPEAT_V] = item.repeatV
+        outUv[DRAW_UV_OFFSET_U] = item.offsetU
+        outUv[DRAW_UV_OFFSET_V] = item.offsetV
+        outUv[DRAW_UV_COS_ROT] = item.cosRot
+        outUv[DRAW_UV_SIN_ROT] = item.sinRot
+    }
+}
 
 /** Partitioned and sorted draw queues for one frame, following Lumiya's opaque -> alpha passes. */
 data class GlesDrawListBuckets<T>(
@@ -101,6 +162,13 @@ object GlesDrawListPlanner {
         item.isRigged && item.boneMatrices != null -> GlesShaderProgramId.RIGGED_MESH
         item.fullbright && !requiresLitFullbright(item) -> GlesShaderProgramId.PRIM_UNLIT
         else -> GlesShaderProgramId.PRIM_LIT
+    }
+
+    /** Resolve the diagnostic shader path label aligned with [resolveProgramId] and [requiresLitFullbright]. */
+    fun <T> resolveShaderPathLabel(item: GlesDrawItem<T>): String = when (resolveProgramId(item)) {
+        GlesShaderProgramId.RIGGED_MESH -> GlesShaderProgramId.RIGGED_MESH.programName
+        GlesShaderProgramId.PRIM_UNLIT -> GlesShaderProgramId.PRIM_UNLIT.programName
+        else -> if (item.isPbr) "gles_prim_pbr" else GlesShaderProgramId.PRIM_LIT.programName
     }
 
     fun <T> planDrawLists(items: List<GlesDrawItem<T>>): GlesDrawListBuckets<T> {
@@ -145,6 +213,81 @@ object GlesDrawListPlanner {
             .take(maxLights)
             .toList()
     }
+}
+
+/**
+ * Pure-Kotlin color-space bridge between CPU draw items and OpenGL ES 3.0 / ES 2.0 shaders.
+ *
+ * Keeps [GlesDrawItem] backend-agnostic so [RetainedGlesDrawCache] stays valid across frames:
+ * PBR faces store linear RGB (matching [LitMaterial.resolveLitColor]), non-PBR/jelly faces stay in
+ * display-sRGB, and alpha stays linear on all paths. Display-space ES 2.0 shaders receive
+ * CPU-encoded sRGB uniforms at upload time without adding fragment shader ALU transfer functions.
+ */
+object GlesPbrColorSpace {
+    private val JELLY_TINT_SRGB = floatArrayOf(0.55f, 0.62f, 0.72f, 1f)
+    private val DEFAULT_WHITE_RGBA = floatArrayOf(1f, 1f, 1f, 1f)
+
+    fun resolveDrawColor(
+        app: FaceAppearance?,
+        pbr: ResolvedPbr?,
+        isJelly: Boolean,
+    ): FloatArray {
+        if (isJelly) return JELLY_TINT_SRGB.copyOf()
+        if (pbr != null) {
+            if (app != null) {
+                return LitMaterial.resolveLitColor(app, pbr)
+            }
+            val linearWhite = DynamicSH.srgbToLinear(1.0).toFloat()
+            return floatArrayOf(
+                linearWhite * pbr.baseColor.getOrElse(0) { 1f },
+                linearWhite * pbr.baseColor.getOrElse(1) { 1f },
+                linearWhite * pbr.baseColor.getOrElse(2) { 1f },
+                pbr.baseColor.getOrElse(3) { 1f },
+            )
+        }
+        val rgba = app?.color ?: DEFAULT_WHITE_RGBA
+        return floatArrayOf(
+            rgba.getOrElse(0) { 1f },
+            rgba.getOrElse(1) { 1f },
+            rgba.getOrElse(2) { 1f },
+            rgba.getOrElse(3) { 1f },
+        )
+    }
+
+    fun <T> resolveColorUniform(
+        item: GlesDrawItem<T>,
+        isEs3Shader: Boolean,
+        outRgba: FloatArray,
+    ) {
+        if (!isEs3Shader && item.isPbr) {
+            outRgba[0] = linearChannelToSrgb(item.colorR)
+            outRgba[1] = linearChannelToSrgb(item.colorG)
+            outRgba[2] = linearChannelToSrgb(item.colorB)
+        } else {
+            outRgba[0] = item.colorR
+            outRgba[1] = item.colorG
+            outRgba[2] = item.colorB
+        }
+        outRgba[3] = item.colorA
+    }
+
+    fun <T> resolveEmissiveUniform(
+        item: GlesDrawItem<T>,
+        isEs3Shader: Boolean,
+        outRgb: FloatArray,
+    ) {
+        if (!isEs3Shader && (item.emissiveR > 0f || item.emissiveG > 0f || item.emissiveB > 0f)) {
+            outRgb[0] = linearChannelToSrgb(item.emissiveR)
+            outRgb[1] = linearChannelToSrgb(item.emissiveG)
+            outRgb[2] = linearChannelToSrgb(item.emissiveB)
+        } else {
+            outRgb[0] = item.emissiveR
+            outRgb[1] = item.emissiveG
+            outRgb[2] = item.emissiveB
+        }
+    }
+
+    private fun linearChannelToSrgb(channel: Float): Float = if (!(channel > 0f)) 0f else DynamicSH.linearToSrgb(channel.toDouble()).toFloat()
 }
 
 /**

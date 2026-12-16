@@ -319,6 +319,9 @@ class VoiceChannelSession(
         } catch (e: CancellationException) {
             scope.cancel()
             closePeer()
+            if (_state.value != VoiceSessionState.CLOSING) {
+                _state.value = VoiceSessionState.CLOSED
+            }
             throw e
         } catch (e: VoiceException) {
             fail(e.message ?: "Voice failed")

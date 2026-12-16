@@ -210,6 +210,9 @@ class DiskByteCache(
         (key: String, data: ByteArray, timestampMs: Long, expectedDirGeneration: Long?) -> Boolean
     )? = null
 
+    /** Optional predicate returning true while disk writes must be paused due to low free disk space. */
+    @Volatile var isDiskPressureActive: () -> Boolean = { false }
+
     init {
         if (eagerScan) {
             ensureIndexed()
@@ -389,7 +392,7 @@ class DiskByteCache(
         timestampMs: Long = System.currentTimeMillis(),
         expectedDirGeneration: Long? = null,
     ) {
-        if (!enabled || data.isEmpty()) return
+        if (!enabled || data.isEmpty() || isDiskPressureActive()) return
         if (expectedDirGeneration != null && dirGeneration() != expectedDirGeneration) return
         val writer = backgroundWriter
         if (writer != null && writer(key, data, timestampMs, expectedDirGeneration)) {
@@ -405,7 +408,7 @@ class DiskByteCache(
         timestampMs: Long = System.currentTimeMillis(),
         expectedDirGeneration: Long? = null,
     ): Boolean {
-        if (!enabled || data.isEmpty()) return false
+        if (!enabled || data.isEmpty() || isDiskPressureActive()) return false
         val size = data.size.toLong()
         val fileName = hashedFileName(key)
         val (targetDir, generation) = synchronized(lock) {
@@ -720,6 +723,9 @@ class AssetCacheManager(
     private var cachedInactiveGridSummary: InactiveGridSummary? = null
 
     @Volatile
+    private var diskPressureState: Boolean = false
+
+    @Volatile
     internal var inactiveGridDirectorySizeProvider: (File) -> Long = ::directorySizeBytes
 
     @Volatile
@@ -756,6 +762,18 @@ class AssetCacheManager(
         initialEnabled = bucketEnabled[CacheBucket.DOWNLOADS] != false,
         eagerScan = eagerScan,
     )
+
+    init {
+        val pressureCheck: () -> Boolean = { diskPressureState }
+        sounds.isDiskPressureActive = pressureCheck
+        textures.isDiskPressureActive = pressureCheck
+        meshesAssets.isDiskPressureActive = pressureCheck
+        gltfAssets.isDiskPressureActive = pressureCheck
+        downloads.isDiskPressureActive = pressureCheck
+    }
+
+    /** True while free disk headroom is in the low-space hysteresis band and new cache writes are paused. */
+    fun isDiskPressureActive(): Boolean = diskPressureState
 
     /** Ensures every managed disk cache bucket has completed directory indexing and limit enforcement. */
     fun ensureIndexed() {
@@ -853,6 +871,9 @@ class AssetCacheManager(
                 lowWaterRatio = newPolicy.lowWaterRatio.coerceIn(0.25f, newPolicy.highWaterRatio.coerceIn(0.50f, 0.99f)),
                 maxAssetAgeMs = newPolicy.maxAssetAgeMs.coerceAtLeast(0L),
             )
+            if (policy.minFreeDiskBytes <= 0L) {
+                diskPressureState = false
+            }
         }
     }
 
@@ -1018,7 +1039,7 @@ class AssetCacheManager(
             buckets = buckets,
             minFreeDiskBytes = policy.minFreeDiskBytes,
             autoPurgeEnabled = policy.autoPurgeEnabled,
-            diskPressureActive = false,
+            diskPressureActive = diskPressureState,
             totalAutoPurgedFiles = totalAutoPurgedFiles,
             totalAutoPurgedBytes = totalAutoPurgedBytes,
             lastAutoPurgeMs = lastAutoPurgeMs,
@@ -1098,7 +1119,7 @@ class AssetCacheManager(
             addAll(inactiveSummary.entries)
         }
         val freeDisk = queryFreeDiskBytes(snapshot.rootDir)
-        val diskPressure = snapshot.policy.minFreeDiskBytes > 0L && freeDisk < snapshot.policy.minFreeDiskBytes
+        val diskPressure = updateDiskPressureState(freeDisk, snapshot.policy.minFreeDiskBytes)
         return CacheOverview(
             totalBytesUsed = totalUsed,
             totalLimitBytes = snapshot.totalLimitBytes,
@@ -1136,7 +1157,7 @@ class AssetCacheManager(
     ): AutoPurgeSummary = synchronized(purgeLock) {
         val (currentPolicy, initialRootDir) = synchronized(lock) { policy to rootDir }
         val freeDisk = queryFreeDiskBytes(initialRootDir)
-        val diskPressure = currentPolicy.minFreeDiskBytes > 0L && freeDisk < currentPolicy.minFreeDiskBytes
+        val diskPressure = updateDiskPressureState(freeDisk, currentPolicy.minFreeDiskBytes)
         if (!currentPolicy.autoPurgeEnabled && !forceSweep) {
             return AutoPurgeSummary(diskPressureActive = diskPressure)
         }
@@ -1163,7 +1184,7 @@ class AssetCacheManager(
         val afterAgeFreeDisk = queryFreeDiskBytes(afterAgeRootDir)
         val liveFreeDisk = maxOf(afterAgeFreeDisk, freeDisk + reclaimed.bytesFreed)
         if (currentPolicy.minFreeDiskBytes > 0L && liveFreeDisk < currentPolicy.minFreeDiskBytes) {
-            val safetyHeadroom = (currentPolicy.minFreeDiskBytes / 6L).coerceAtMost(128L * BYTES_PER_MIB)
+            val safetyHeadroom = safetyHeadroomBytes(currentPolicy.minFreeDiskBytes)
             val bytesNeeded = (currentPolicy.minFreeDiskBytes + safetyHeadroom - liveFreeDisk).coerceAtLeast(0L)
             val freedForDisk = reclaimBytesTiered(bytesNeeded)
             reclaimed += freedForDisk
@@ -1202,13 +1223,28 @@ class AssetCacheManager(
         }
 
         val finalFree = maxOf(queryFreeDiskBytes(finalRootDir), freeDisk + reclaimed.bytesFreed)
+        val finalPressure = updateDiskPressureState(finalFree, currentPolicy.minFreeDiskBytes)
         AutoPurgeSummary(
             filesRemoved = reclaimed.filesRemoved,
             bytesFreed = reclaimed.bytesFreed,
             reason = reason,
             timestampMs = if (reclaimed.filesRemoved > 0) nowMs else 0L,
-            diskPressureActive = currentPolicy.minFreeDiskBytes > 0L && finalFree < currentPolicy.minFreeDiskBytes,
+            diskPressureActive = finalPressure,
         )
+    }
+
+    private fun safetyHeadroomBytes(minFreeDiskBytes: Long): Long = (minFreeDiskBytes / 6L).coerceAtMost(128L * BYTES_PER_MIB)
+
+    private fun updateDiskPressureState(freeDiskBytes: Long, minFreeDiskBytes: Long): Boolean = synchronized(lock) {
+        val next = if (minFreeDiskBytes <= 0L) {
+            false
+        } else if (diskPressureState) {
+            freeDiskBytes < minFreeDiskBytes + safetyHeadroomBytes(minFreeDiskBytes)
+        } else {
+            freeDiskBytes < minFreeDiskBytes
+        }
+        diskPressureState = next
+        next
     }
 
     /** Enforces each bucket's allocated share of [totalLimitBytes] and trims global multi-grid overflow. */

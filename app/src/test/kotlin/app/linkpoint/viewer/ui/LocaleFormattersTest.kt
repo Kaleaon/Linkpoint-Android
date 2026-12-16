@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -178,5 +179,72 @@ class LocaleFormattersTest {
         } finally {
             Locale.setDefault(previous)
         }
+    }
+
+    @Test
+    fun parseDecimalRoundTripsAcrossCommaAndArabicLocales() {
+        val locales = listOf(
+            Locale.forLanguageTag("en"),
+            Locale.forLanguageTag("de"),
+            Locale.forLanguageTag("fr"),
+            Locale.forLanguageTag("ru"),
+            Locale.forLanguageTag("ar"),
+            Locale.forLanguageTag("ar-EG"),
+        )
+        val floatSamples = listOf(0f, 1.5f, 128.25f, -45.5f, 0.01f, 64f)
+        val doubleSamples = listOf(0.0, 1.5, 128.125, -180.5, 102400.25)
+
+        for (locale in locales) {
+            for (sample in floatSamples) {
+                val formatted = LocaleFormatters.formatDecimal(sample, decimals = 3, locale = locale)
+                val parsed = LocaleFormatters.parseDecimalFloat(formatted, locale)
+                assertNotNull("Expected non-null float for '$formatted' in $locale", parsed)
+                assertEquals("Float round-trip mismatch in $locale for '$formatted'", sample, parsed!!, 0.001f)
+            }
+            for (sample in doubleSamples) {
+                val formatted = LocaleFormatters.formatDecimal(sample, decimals = 3, locale = locale)
+                val parsed = LocaleFormatters.parseDecimalDouble(formatted, locale)
+                assertNotNull("Expected non-null double for '$formatted' in $locale", parsed)
+                assertEquals("Double round-trip mismatch in $locale for '$formatted'", sample, parsed!!, 0.001)
+            }
+        }
+    }
+
+    @Test
+    fun parseDecimalHandlesArabicIndicUnicodeMinusAndDirectionalMarks() {
+        val arLocale = Locale.forLanguageTag("ar")
+
+        assertEquals(12.5f, LocaleFormatters.parseDecimalFloat("١٢٫٥٠", arLocale)!!, 0.001f)
+        assertEquals(12.5, LocaleFormatters.parseDecimalDouble("١٢٫٥٠", arLocale)!!, 0.001)
+        assertEquals(-45.5f, LocaleFormatters.parseDecimalFloat("\u200F−٤٥٫٥\u200E", arLocale)!!, 0.001f)
+        assertEquals(-45.5, LocaleFormatters.parseDecimalDouble("\u061C-٤٥٫٥", arLocale)!!, 0.001)
+        assertEquals(-12.75f, LocaleFormatters.parseDecimalFloat("  −12,75  ", Locale.GERMANY)!!, 0.001f)
+        assertEquals(3.25, LocaleFormatters.parseDecimalDouble("  3,25  ", Locale.FRANCE)!!, 0.001)
+        assertEquals(2.5f, LocaleFormatters.parseDecimalFloat("2.5", Locale.GERMANY)!!, 0.001f)
+    }
+
+    @Test
+    fun parseDecimalRejectsInvalidMultipleSeparatorsAndNonFiniteValues() {
+        val invalidInputs = listOf(
+            "",
+            "   ",
+            "\u200F\u200E",
+            "abc",
+            "1,2,3",
+            "1.2,3",
+            "1٫2,3",
+            "1..5",
+            "1 2",
+            "NaN",
+            "Infinity",
+            "-Infinity",
+            "1e500",
+        )
+        for (raw in invalidInputs) {
+            assertNull("Expected null double for '$raw'", LocaleFormatters.parseDecimalDouble(raw, Locale.GERMANY))
+            assertNull("Expected null float for '$raw'", LocaleFormatters.parseDecimalFloat(raw, Locale.GERMANY))
+        }
+        // Overflow from Double to Float should also be rejected as non-finite
+        assertNull(LocaleFormatters.parseDecimalFloat("1e50", Locale.US))
     }
 }

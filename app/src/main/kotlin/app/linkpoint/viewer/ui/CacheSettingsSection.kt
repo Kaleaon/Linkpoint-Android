@@ -671,7 +671,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                     if (overview.diskPressureActive) {
                         "Low disk headroom (${AssetCacheManager.formatBytes(
                             overview.freeDiskBytes,
-                        )} free) — purging older assets automatically."
+                        )} free) — new cache writes are paused until headroom recovers."
                     } else {
                         "Disk headroom healthy (${AssetCacheManager.formatBytes(overview.freeDiskBytes)} free)."
                     },

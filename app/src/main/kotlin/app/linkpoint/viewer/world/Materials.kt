@@ -640,6 +640,21 @@ object LitMaterial {
         srgbChannelToLinear(app.color[2]) * resolved.baseColor[2],
         app.color[3] * resolved.baseColor.getOrElse(3) { 1f },
     )
+
+    /**
+     * Computes the effective linear-space RGB `uEmissive` uniform by multiplying
+     * `resolved.emissive` by `resolved.emissiveStrength` (from
+     * `KHR_materials_emissive_strength`) on the CPU so HDR values > 1.0 trigger
+     * Filament bloom without adding a separate shader uniform.
+     */
+    fun resolveLitEmissive(resolved: ResolvedPbr): FloatArray {
+        val strength = resolved.emissiveStrength.coerceAtLeast(0f)
+        return floatArrayOf(
+            resolved.emissive.getOrElse(0) { 0f } * strength,
+            resolved.emissive.getOrElse(1) { 0f } * strength,
+            resolved.emissive.getOrElse(2) { 0f } * strength,
+        )
+    }
 }
 
 /**
@@ -1004,6 +1019,7 @@ class Materials(
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
     private val targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
     private val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    private val isTexturePendingDestroy: (Texture) -> Boolean = { false },
 ) {
     private var destroyed: Boolean = false
     private val warmupCoordinator = MaterialVariantWarmupCoordinator()
@@ -1414,7 +1430,7 @@ class Materials(
     }
 
     /**
-     * Resize all four Filament [MaterialInstance] caches to match a new [app.linkpoint.viewer.world.shared.RenderMemoryBudget]
+     * Resize all four Filament [MaterialInstance] caches to match a new [app.linkpoint.viewer.MemoryBudgetProfile]
      * and retire excess oldest instances for safe reclamation by [reclaimUnusedRetired].
      *
      * Must be invoked on the Filament render thread.
@@ -1507,6 +1523,10 @@ class Materials(
 
     private var loggedRetiredDestroyRefusal = false
 
+    private fun validBindableTexture(texture: Texture?): Texture? = texture?.takeIf {
+        safeTextureNativeObject(it) != 0L && !isTexturePendingDestroy(it)
+    }
+
     /**
      * Rebind every cached/retired [MaterialInstance] sampler that currently references [oldTexture]
      * to [replacement] (or [white] when evicted) BEFORE `engine.destroyTexture(oldTexture)` runs.
@@ -1515,7 +1535,7 @@ class Materials(
      * instances and aborts with `SIGABRT` if any sampler holds a destroyed texture handle.
      */
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
-        val validReplacement = replacement?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validReplacement = validBindableTexture(replacement)
         val target = validReplacement ?: white
         val slots = TextureBindingIndexLogic.removeTexture(
             textureBindings = textureBindings,
@@ -1560,6 +1580,9 @@ class Materials(
                 }
             }
             projectorState.onProjectorTextureReplaced(validReplacement)
+        }
+        if (projectorState.currentProjectorShadowTexture === oldTexture) {
+            bindProjectorShadowMap(null, null)
         }
     }
 
@@ -1617,7 +1640,7 @@ class Materials(
         pbr: ResolvedPbr? = null,
         khr: TextureTransform? = null,
     ): MaterialInstance {
-        val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validTex = validBindableTexture(texture)
         val k = khr ?: TextureTransform()
         val key = UnlitMaterialKey.of(
             app = app,
@@ -1717,10 +1740,10 @@ class Materials(
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
-        val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validTex = validBindableTexture(texture)
+        val validNormal = validBindableTexture(normalTexture)
+        val validMr = validBindableTexture(mrTexture)
+        val validEmissive = validBindableTexture(emissiveTexture)
         val k = khr ?: TextureTransform()
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
@@ -1744,7 +1767,7 @@ class Materials(
             primLit.createInstance().also { mi ->
                 applyLitParams(mi, CacheKind.LIT, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask, legacyNormalUv)
                 mi.setParameter("uGlow", app.glow)
-                applyCachedLitGlobals(mi, includeFog = false)
+                applyCachedLitGlobals(mi, includeFog = true)
             }
         }
     }
@@ -1777,10 +1800,10 @@ class Materials(
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
-        val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validTex = validBindableTexture(texture)
+        val validNormal = validBindableTexture(normalTexture)
+        val validMr = validBindableTexture(mrTexture)
+        val validEmissive = validBindableTexture(emissiveTexture)
         val k = khr ?: TextureTransform()
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
@@ -1833,10 +1856,10 @@ class Materials(
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
-        val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validTex = validBindableTexture(texture)
+        val validNormal = validBindableTexture(normalTexture)
+        val validMr = validBindableTexture(mrTexture)
+        val validEmissive = validBindableTexture(emissiveTexture)
         val k = khr ?: TextureTransform()
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
@@ -1895,10 +1918,11 @@ class Materials(
         legacyNormalUv: Boolean,
     ) {
         val uColor = LitMaterial.resolveLitColor(app, resolved)
+        val uEmissive = LitMaterial.resolveLitEmissive(resolved)
         mi.setParameter("uColor", uColor[0], uColor[1], uColor[2], uColor[3])
         mi.setParameter("uRoughness", resolved.roughness)
         mi.setParameter("uMetallic", resolved.metallic)
-        mi.setParameter("uEmissive", resolved.emissive[0], resolved.emissive[1], resolved.emissive[2])
+        mi.setParameter("uEmissive", uEmissive[0], uEmissive[1], uEmissive[2])
         mi.setParameter("uEmissiveMask", if (emissiveMask) 1f else 0f)
         mi.setParameter("uUseTexture", if (texture != null) 1f else 0f)
         mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
@@ -1908,6 +1932,7 @@ class Materials(
         mi.setParameter("uTexture", texture ?: white, sampler)
         trackTextureBinding(texture, mi, cacheKind, cacheKey, "uTexture", "uUseTexture")
         mi.setParameter("uUseNormalMap", if (normalTexture != null) 1f else 0f)
+        mi.setParameter("uNormalScale", resolved.normalScale)
         mi.setParameter("uLegacyNormalUv", if (legacyNormalUv) 1f else 0f)
         mi.setParameter("uKhrNormalXform", kn.offsetU, kn.offsetV, kn.scaleU, kn.scaleV)
         mi.setParameter("uKhrNormalRotation", kn.rotation)
@@ -1915,6 +1940,7 @@ class Materials(
         trackTextureBinding(normalTexture, mi, cacheKind, cacheKey, "uNormalMap", "uUseNormalMap")
         val legacySpec = resolved.legacySpecular
         mi.setParameter("uUseMetallicRoughnessMap", if (mrTexture != null) 1f else 0f)
+        mi.setParameter("uOcclusionStrength", resolved.occlusionStrength)
         mi.setParameter("uLegacySpecularMode", if (legacySpec != null) 1f else 0f)
         mi.setParameter(
             "uSpecColor",
@@ -1955,19 +1981,18 @@ class Materials(
 
     /**
      * The water-fog uniforms (design §6, underwater bullet; session 247,
-     * E-4): pushes the per-sync fog parameters into every cached blend (unlit
-     * transparent) and masked-lit instance — the two materials that carry the
-     * fog term (`prim_blend.mat`, `prim_lit_mask.mat`). Eye position is read
-     * directly in-shader via Filament's built-in `getWorldCameraPosition()`, so
-     * camera movement never triggers a uniform broadcast. `WorldRenderer.syncEnvironment`
-     * calls this beside [relight] when environment fog state updates; newly
-     * created instances inherit the cached values immediately via
-     * [fogStateCache]. The `instances` map mixes opaque (`prim`) and blend
-     * (`primBlend`) instances, so only blend instances take the fog uniforms —
-     * setting a parameter a material does not declare would spam Filament's
-     * log. The opaque lit instances take none: the viewer fogs no opaque
-     * object directly (`materialF` non-BLEND never calls
-     * `applySkyAndWaterFog`).
+     * E-4): pushes the per-sync fog parameters into every cached unlit-blend,
+     * lit (`prim_lit.mat`, `prim_lit_mask.mat`, `prim_lit_blend.mat`), and
+     * terrain (`terrain.mat`) instance — all materials that carry the
+     * per-material underwater fog term. Eye position is read directly in-shader
+     * via Filament's built-in `getWorldCameraPosition()`, so camera movement
+     * never triggers a uniform broadcast. `WorldRenderer.syncEnvironment` calls
+     * this beside [relight] when environment fog state updates; newly created
+     * instances inherit the cached values immediately via [fogStateCache]. The
+     * `instances` map mixes opaque (`prim`) and blend (`primBlend`) instances,
+     * so only non-HUD blend instances take the fog uniforms — setting a
+     * parameter a material does not declare would spam Filament's log, and
+     * opaque unlit/HUD `prim.mat` carries no water fog term.
      */
     private fun applyCachedLitGlobals(mi: MaterialInstance, includeFog: Boolean) {
         if (projectorState.hasAppliedProjector) {
@@ -2004,13 +2029,7 @@ class Materials(
             if (key.blend && !key.hud) applyFogParams(mi, l)
         }
         for (mi in retiredUnlitBlendInstances) applyFogParams(mi, l)
-        for (mi in litMaskedInstances.values) applyFogParams(mi, l)
-        for (mi in retiredLitMaskedInstances) applyFogParams(mi, l)
-        for (mi in litBlendInstances.values) applyFogParams(mi, l)
-        for (mi in retiredLitBlendInstances) applyFogParams(mi, l)
-        terrainInstance?.let { mi ->
-            if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
-        }
+        forEachLitAndMaskedInstance { mi -> applyFogParams(mi, l) }
     }
 
     private fun applyFogParams(mi: MaterialInstance, l: Lighting) {
@@ -2113,9 +2132,9 @@ class Materials(
         shadowTexture: Texture?,
         lightSpaceMatrix: FloatArray?,
     ) {
-        val validTexture = texture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validTexture = validBindableTexture(texture)
         val validShadow = if (updateShadow) {
-            shadowTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+            validBindableTexture(shadowTexture)
         } else {
             null
         }
@@ -2125,7 +2144,7 @@ class Materials(
             updateShadow = updateShadow,
             validShadowTexture = validShadow,
             lightSpaceMatrix = lightSpaceMatrix,
-            isTextureValid = { tex -> safeTextureNativeObject(tex) != 0L },
+            isTextureValid = { tex -> validBindableTexture(tex) != null },
         )
         when (action) {
             ProjectorUniformState.ReprojectAction.NONE -> return
@@ -2184,7 +2203,7 @@ class Materials(
      * rebinds `uProjShadowMap` back to [white] when shadows are disabled or Battery Saver is active.
      */
     fun bindProjectorShadowMap(shadowTexture: Texture?, lightSpaceMatrix: FloatArray?) {
-        val validShadow = shadowTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val validShadow = validBindableTexture(shadowTexture)
         val delta = projectorState.updateShadowMapDelta(validShadow, lightSpaceMatrix)
         if (!delta.hasChanges) return
         val boundShadow = projectorState.currentProjectorShadowTexture
