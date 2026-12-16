@@ -1,5 +1,15 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.content.pm.ProviderInfo
+import android.database.Cursor
+import android.net.Uri
+import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -12,15 +22,95 @@ import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.net.TelemetryEntry
 import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.diagnostics.BugReportExporter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = TestLinkpointApp::class)
 class SystemDialogAndCsubTest {
+
+    private class FakeDownloadsMediaStoreProvider : ContentProvider() {
+        val insertedUris = mutableListOf<Uri>()
+        val insertedValues = mutableListOf<ContentValues>()
+        val updatedValues = mutableListOf<Pair<Uri, ContentValues>>()
+        val deletedUris = mutableListOf<Uri>()
+        var nextId: Long = 1L
+        var insertReturnsNull: Boolean = false
+        var openFileBehavior: (Uri) -> ParcelFileDescriptor? = { null }
+        var updateBehavior: ((Uri, ContentValues?) -> Int)? = null
+
+        override fun onCreate(): Boolean = true
+
+        override fun insert(
+            uri: Uri,
+            values: ContentValues?,
+        ): Uri? {
+            insertedUris.add(uri)
+            values?.let { insertedValues.add(ContentValues(it)) }
+            if (insertReturnsNull) return null
+            return Uri.withAppendedPath(uri, (nextId++).toString())
+        }
+
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int {
+            updateBehavior?.let { return it(uri, values) }
+            values?.let { updatedValues.add(uri to ContentValues(it)) }
+            return 1
+        }
+
+        override fun delete(
+            uri: Uri,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int {
+            deletedUris.add(uri)
+            return 1
+        }
+
+        override fun openFile(
+            uri: Uri,
+            mode: String,
+        ): ParcelFileDescriptor? = openFileBehavior(uri)
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? = null
+
+        override fun getType(uri: Uri): String? = null
+    }
+
+    private fun setupFakeDownloadsMediaStore(): Pair<Context, FakeDownloadsMediaStoreProvider> {
+        val info = ProviderInfo().apply { authority = MediaStore.AUTHORITY }
+        val provider = Robolectric.buildContentProvider(FakeDownloadsMediaStoreProvider::class.java)
+            .create(info)
+            .get()
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        return appContext to provider
+    }
 
     private fun readAppSource(relativePath: String): String {
         val candidates = listOf(
@@ -403,6 +493,174 @@ class SystemDialogAndCsubTest {
         val exported = GridConsoleLogic.formatLogsForExport(listOf(info, error))
         assertTrue(exported.contains("[12:00:01] [INFO] [CONNECTED] Circuit established"))
         assertTrue(exported.contains("[12:00:03] [ERROR] [CAPS_FAIL] Seed capability failed"))
+    }
+
+    @Test
+    fun `grid console exportLogsToDownloads writes logs to MediaStore Downloads and publishes row`() {
+        val (context, provider) = setupFakeDownloadsMediaStore()
+        val tempFile = File.createTempFile("grid_console_export_ok_", ".log")
+        try {
+            provider.openFileBehavior = {
+                ParcelFileDescriptor.open(
+                    tempFile,
+                    ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE,
+                )
+            }
+            val payload = "[12:00:01] [INFO] [CONNECTED] Circuit established"
+
+            val relativePath = GridConsoleLogic.exportLogsToDownloads(
+                context = context,
+                content = payload,
+                fileName = "grid-console-1000.log",
+            )
+
+            val expectedDir = "${Environment.DIRECTORY_DOWNLOADS}/${BugReportExporter.DOWNLOADS_SUBFOLDER}"
+            assertEquals("$expectedDir/grid-console-1000.log", relativePath)
+            assertEquals(payload, tempFile.readBytes().toString(Charsets.UTF_8))
+            assertEquals(listOf(MediaStore.Downloads.EXTERNAL_CONTENT_URI), provider.insertedUris)
+            val inserted = provider.insertedValues.single()
+            assertEquals("grid-console-1000.log", inserted.getAsString(MediaStore.Downloads.DISPLAY_NAME))
+            assertEquals("text/plain", inserted.getAsString(MediaStore.Downloads.MIME_TYPE))
+            assertEquals(expectedDir, inserted.getAsString(MediaStore.Downloads.RELATIVE_PATH))
+            assertEquals(1, inserted.getAsInteger(MediaStore.Downloads.IS_PENDING))
+            assertEquals(1, provider.updatedValues.size)
+            assertEquals(0, provider.updatedValues.single().second.getAsInteger(MediaStore.Downloads.IS_PENDING))
+            assertTrue(provider.deletedUris.isEmpty())
+        } finally {
+            val _ = tempFile.delete()
+        }
+    }
+
+    @Test
+    fun `grid console exportLogsToDownloads deletes pending row when openOutputStream returns null`() {
+        val (context, provider) = setupFakeDownloadsMediaStore()
+        provider.openFileBehavior = { null }
+
+        try {
+            val _ = GridConsoleLogic.exportLogsToDownloads(
+                context = context,
+                content = "log line",
+                fileName = "grid-console-null-stream.log",
+            )
+            fail("Expected IOException when openOutputStream returns null")
+        } catch (e: IOException) {
+            assertEquals("Could not open Downloads output stream for grid-console-null-stream.log.", e.message)
+        }
+
+        assertEquals(1, provider.insertedValues.size)
+        assertEquals(1, provider.deletedUris.size)
+        assertTrue(provider.updatedValues.isEmpty())
+    }
+
+    @Test
+    fun `grid console exportLogsToDownloads deletes pending row when write throws IOException`() {
+        val (context, provider) = setupFakeDownloadsMediaStore()
+        val tempFile = File.createTempFile("grid_console_readonly_", ".log")
+        try {
+            provider.openFileBehavior = {
+                ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+
+            try {
+                val _ = GridConsoleLogic.exportLogsToDownloads(
+                    context = context,
+                    content = "log line",
+                    fileName = "grid-console-write-fail.log",
+                )
+                fail("Expected IOException when writing to read-only stream")
+            } catch (_: IOException) {
+                // expected
+            }
+
+            assertEquals(1, provider.insertedValues.size)
+            assertEquals(1, provider.deletedUris.size)
+            assertTrue(provider.updatedValues.isEmpty())
+        } finally {
+            val _ = tempFile.delete()
+        }
+    }
+
+    @Test
+    fun `grid console exportLogsToDownloads deletes pending row when publish update throws`() {
+        val (context, provider) = setupFakeDownloadsMediaStore()
+        val tempFile = File.createTempFile("grid_console_update_fail_", ".log")
+        try {
+            provider.openFileBehavior = {
+                ParcelFileDescriptor.open(
+                    tempFile,
+                    ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE,
+                )
+            }
+            provider.updateBehavior = { _, _ -> throw IllegalStateException("MediaStore publish failed") }
+
+            try {
+                val _ = GridConsoleLogic.exportLogsToDownloads(
+                    context = context,
+                    content = "log line",
+                    fileName = "grid-console-update-fail.log",
+                )
+                fail("Expected IllegalStateException when publish update fails")
+            } catch (_: IllegalStateException) {
+                // expected
+            }
+
+            assertEquals(1, provider.insertedValues.size)
+            assertEquals(1, provider.deletedUris.size)
+            assertTrue(provider.updatedValues.isEmpty())
+        } finally {
+            val _ = tempFile.delete()
+        }
+    }
+
+    @Test
+    fun `grid console exportLogsToDownloads throws IOException when insert returns null`() {
+        val (context, provider) = setupFakeDownloadsMediaStore()
+        provider.insertReturnsNull = true
+
+        try {
+            val _ = GridConsoleLogic.exportLogsToDownloads(
+                context = context,
+                content = "log line",
+                fileName = "grid-console-insert-null.log",
+            )
+            fail("Expected IOException when MediaStore insert returns null")
+        } catch (e: IOException) {
+            assertEquals("MediaStore declined creating grid-console-insert-null.log in Downloads.", e.message)
+        }
+
+        assertTrue(provider.deletedUris.isEmpty())
+        assertTrue(provider.updatedValues.isEmpty())
+    }
+
+    @Test
+    fun `grid console runDownloadExport formats notices and rethrows CancellationException`() = runBlocking {
+        val successNotice = GridConsoleLogic.runDownloadExport(
+            ioDispatcher = Dispatchers.Unconfined,
+            export = { "Download/Linkpoint/grid-console-1.log" },
+            formatSuccess = { path -> "Exported logs to $path" },
+            formatFailure = { reason -> "Failed to export logs: $reason" },
+        )
+        assertEquals("Exported logs to Download/Linkpoint/grid-console-1.log", successNotice)
+
+        val failureNotice = GridConsoleLogic.runDownloadExport(
+            ioDispatcher = Dispatchers.Unconfined,
+            export = { throw IOException("No space left on device") },
+            formatSuccess = { path -> "Exported logs to $path" },
+            formatFailure = { reason -> "Failed to export logs: $reason" },
+        )
+        assertEquals("Failed to export logs: No space left on device", failureNotice)
+
+        try {
+            val _ = GridConsoleLogic.runDownloadExport(
+                ioDispatcher = Dispatchers.Unconfined,
+                export = { throw CancellationException("screen left composition") },
+                formatSuccess = { path -> "Exported logs to $path" },
+                formatFailure = { reason -> "Failed to export logs: $reason" },
+            )
+            fail("Expected CancellationException to be rethrown")
+        } catch (_: CancellationException) {
+            // expected
+        }
     }
 
     @Test

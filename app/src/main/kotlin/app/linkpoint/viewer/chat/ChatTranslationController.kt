@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.chat
 
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.chat.ChatTranslationEngine
 import app.linkpoint.core.chat.LanguagePackDownloadState
 import app.linkpoint.core.chat.SupportedTranslationLanguages
@@ -7,12 +8,15 @@ import app.linkpoint.core.chat.TranslationExclusionPolicy
 import app.linkpoint.core.chat.TranslationResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * UI-observable inline translation state for an individual chat message row.
@@ -44,6 +48,7 @@ data class PendingModelDownloadPrompt(
     val wifiOnlyEnabled: Boolean,
     val messageId: Long?,
     val rawText: String?,
+    val isLowStorage: Boolean = false,
 )
 
 /**
@@ -56,6 +61,7 @@ class ChatTranslationController(
     private val targetLanguageProvider: () -> String,
     private val wifiOnlyProvider: () -> Boolean,
     private val isMeteredNetworkProvider: () -> Boolean,
+    private val governance: TranslationModelGovernance? = null,
 ) {
     private val _messageStates = MutableStateFlow<Map<Long, MessageTranslationState>>(emptyMap())
     val messageStates: StateFlow<Map<Long, MessageTranslationState>> = _messageStates.asStateFlow()
@@ -107,7 +113,8 @@ class ChatTranslationController(
                 try {
                     val wifiOnly = wifiOnlyProvider()
                     val metered = isMeteredNetworkProvider()
-                    val canAutoDownload = allowMeteredDownload || !wifiOnly || !metered
+                    val lowStorage = governance?.hasSufficientFreeDisk() == false
+                    val canAutoDownload = !lowStorage && (allowMeteredDownload || !wifiOnly || !metered)
                     val firstAttempt = engine.translate(
                         text = rawText,
                         targetLanguage = targetLang,
@@ -125,10 +132,14 @@ class ChatTranslationController(
                                     wifiOnlyEnabled = wifiOnly,
                                     messageId = messageId,
                                     rawText = rawText,
+                                    isLowStorage = lowStorage,
                                 )
                                 _messageStates.update { it - messageId }
                                 return@launch
                             }
+                            evictExcessModelsBeforeDownload(
+                                setOf(firstAttempt.sourceLanguage, firstAttempt.targetLanguage),
+                            )
                             engine.translate(
                                 text = rawText,
                                 targetLanguage = targetLang,
@@ -187,15 +198,37 @@ class ChatTranslationController(
                 try {
                     val wifiOnly = wifiOnlyProvider()
                     val metered = isMeteredNetworkProvider()
-                    val allowDownload = !wifiOnly || !metered
-                    val result = engine.translate(
+                    val lowStorage = governance?.hasSufficientFreeDisk() == false
+                    val canAutoDownload = !lowStorage && (!wifiOnly || !metered)
+                    val firstAttempt = engine.translate(
                         text = rawText,
                         targetLanguage = targetLang,
-                        allowDownload = allowDownload,
+                        allowDownload = false,
                         requireWifi = wifiOnly,
                     )
+                    val result = when (firstAttempt) {
+                        is TranslationResult.ModelDownloadRequired -> {
+                            if (!canAutoDownload) {
+                                firstAttempt
+                            } else {
+                                evictExcessModelsBeforeDownload(
+                                    setOf(firstAttempt.sourceLanguage, firstAttempt.targetLanguage),
+                                )
+                                engine.translate(
+                                    text = rawText,
+                                    targetLanguage = targetLang,
+                                    sourceLanguageHint = firstAttempt.sourceLanguage,
+                                    allowDownload = true,
+                                    requireWifi = wifiOnly,
+                                )
+                            }
+                        }
+
+                        else -> firstAttempt
+                    }
                     when (result) {
                         is TranslationResult.Translated -> {
+                            governance?.recordUsage(result.sourceLanguage, result.targetLanguage)
                             _messageStates.update {
                                 it + (
                                     messageId to MessageTranslationState.Translated(
@@ -221,6 +254,7 @@ class ChatTranslationController(
                                     wifiOnlyEnabled = wifiOnly,
                                     messageId = messageId,
                                     rawText = rawText,
+                                    isLowStorage = lowStorage,
                                 )
                             }
                         }
@@ -282,13 +316,37 @@ class ChatTranslationController(
         }
         val wifiOnly = wifiOnlyProvider()
         val metered = isMeteredNetworkProvider()
-        val allowDownload = !wifiOnly || !metered
-        val result = engine.translate(
+        val lowStorage = governance?.hasSufficientFreeDisk() == false
+        val canAutoDownload = !lowStorage && (!wifiOnly || !metered)
+        val firstAttempt = engine.translate(
             text = text,
             targetLanguage = replyTargetLanguage,
-            allowDownload = allowDownload,
+            allowDownload = false,
             requireWifi = wifiOnly,
         )
+        val result = when (firstAttempt) {
+            is TranslationResult.ModelDownloadRequired -> {
+                if (!canAutoDownload) {
+                    firstAttempt
+                } else {
+                    evictExcessModelsBeforeDownload(
+                        setOf(firstAttempt.sourceLanguage, firstAttempt.targetLanguage),
+                    )
+                    engine.translate(
+                        text = text,
+                        targetLanguage = replyTargetLanguage,
+                        sourceLanguageHint = firstAttempt.sourceLanguage,
+                        allowDownload = true,
+                        requireWifi = wifiOnly,
+                    )
+                }
+            }
+
+            else -> firstAttempt
+        }
+        if (result is TranslationResult.Translated) {
+            governance?.recordUsage(result.sourceLanguage, result.targetLanguage)
+        }
         if (result is TranslationResult.ModelDownloadRequired && _pendingDownloadPrompt.value == null) {
             _pendingDownloadPrompt.value = PendingModelDownloadPrompt(
                 sourceLanguage = result.sourceLanguage,
@@ -298,6 +356,7 @@ class ChatTranslationController(
                 wifiOnlyEnabled = wifiOnly,
                 messageId = null,
                 rawText = null,
+                isLowStorage = lowStorage,
             )
         }
         return result
@@ -307,6 +366,9 @@ class ChatTranslationController(
     fun confirmPendingModelDownload(allowMetered: Boolean = true) {
         val prompt = _pendingDownloadPrompt.value ?: return
         _pendingDownloadPrompt.value = null
+        if (prompt.isLowStorage) {
+            return
+        }
         val msgId = prompt.messageId
         val rawText = prompt.rawText
         if (msgId != null && rawText != null) {
@@ -329,19 +391,43 @@ class ChatTranslationController(
         refreshDownloadedModelsAsync()
     }
 
+    /** Returns the cached ML Kit language pack byte usage (zero-I/O). */
+    fun cachedStorageBytes(): Long = governance?.cachedStorageBytes() ?: 0L
+
+    /** Refreshes the cached ML Kit language pack byte usage snapshot off the UI thread. */
+    suspend fun refreshStorageSnapshot(): Long {
+        val downloaded = runCatching { engine.listDownloadedModels() }.getOrDefault(_downloadedModels.value)
+        _downloadedModels.value = downloaded
+        return governance?.refreshStorageSnapshot(downloadedModelCount = downloaded.size) ?: 0L
+    }
+
     fun downloadLanguagePack(
         languageCode: String,
         allowMeteredOverride: Boolean = false,
     ) {
         val normalized = SupportedTranslationLanguages.normalizeCode(languageCode) ?: return
+        if (governance?.hasSufficientFreeDisk() == false) {
+            _packDownloadStates.update {
+                it + (
+                    normalized to LanguagePackDownloadState.Failed(
+                        languageCode = normalized,
+                        message = "Insufficient storage space",
+                    )
+                    )
+            }
+            return
+        }
         val wifiOnly = wifiOnlyProvider() && !allowMeteredOverride
         _packDownloadStates.update { it + (normalized to LanguagePackDownloadState.Downloading(normalized)) }
         scope.launch {
+            evictExcessModelsBeforeDownload(setOf(normalized))
             val result = engine.downloadModel(normalized, requireWifi = wifiOnly)
             result.fold(
                 onSuccess = {
+                    governance?.recordUsage(normalized)
                     _packDownloadStates.update { it + (normalized to LanguagePackDownloadState.Downloaded(normalized)) }
                     _downloadedModels.update { it + normalized }
+                    val _ = governance?.refreshStorageSnapshot(downloadedModelCount = _downloadedModels.value.size)
                 },
                 onFailure = { err ->
                     _packDownloadStates.update {
@@ -363,8 +449,10 @@ class ChatTranslationController(
             val result = engine.deleteModel(normalized)
             result.fold(
                 onSuccess = {
+                    governance?.removeUsage(normalized)
                     _downloadedModels.update { it - normalized }
                     _packDownloadStates.update { it - normalized }
+                    val _ = governance?.refreshStorageSnapshot(downloadedModelCount = _downloadedModels.value.size)
                 },
                 onFailure = { err ->
                     _packDownloadStates.update {
@@ -378,6 +466,80 @@ class ChatTranslationController(
                 },
             )
         }
+    }
+
+    /**
+     * Evicts oldest unused non-target, non-pivot downloaded language packs until [bytesToFree] is
+     * satisfied or no evictable packs remain. Never deletes `"en"` or the configured target language.
+     */
+    suspend fun reclaimUnusedLanguagePacks(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val beforeBytes = governance?.cachedStorageBytes() ?: 0L
+        val downloaded = runCatching { engine.listDownloadedModels() }.getOrDefault(emptySet())
+        val candidates = governance?.selectLowDiskEvictionCandidates(downloaded)
+            ?: selectDefaultEvictionCandidates(downloaded)
+        if (candidates.isEmpty()) return PurgeResult()
+
+        var removedCount = 0
+        var estimatedFreed = 0L
+        val remainingDownloaded = LinkedHashSet(downloaded)
+        for (victim in candidates) {
+            if (estimatedFreed >= bytesToFree) break
+            val deleted = engine.deleteModel(victim)
+            if (deleted.isSuccess) {
+                governance?.removeUsage(victim)
+                val _ = remainingDownloaded.remove(victim)
+                _downloadedModels.update { it - victim }
+                _packDownloadStates.update { it - victim }
+                removedCount++
+                estimatedFreed += TranslationModelGovernance.ESTIMATED_BYTES_PER_PACK
+            }
+        }
+        if (removedCount == 0) return PurgeResult()
+        val afterBytes = governance?.refreshStorageSnapshot(downloadedModelCount = remainingDownloaded.size) ?: 0L
+        val measuredFreed = (beforeBytes - afterBytes).coerceAtLeast(0L)
+        val reportedFreed = if (measuredFreed > 0L) measuredFreed else estimatedFreed
+        return PurgeResult(filesRemoved = removedCount, bytesFreed = reportedFreed)
+    }
+
+    /**
+     * Synchronous bridge invoked by `AssetCacheManager.autoPurgeIfNeeded()` off `AssetCacheManager.lock`
+     * on background maintenance threads. Uses a bounded timeout so Play Services stalls cannot hang sweeps.
+     */
+    fun reclaimUnusedLanguagePacksBlocking(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return runCatching {
+            runBlocking(Dispatchers.IO) {
+                withTimeoutOrNull(RECLAIM_TIMEOUT_MS) {
+                    reclaimUnusedLanguagePacks(bytesToFree)
+                } ?: PurgeResult()
+            }
+        }.getOrDefault(PurgeResult())
+    }
+
+    /**
+     * Deletes all downloaded non-target, non-pivot ML Kit language packs (e.g., when clearing all
+     * cached app data). Always preserves `"en"` and the user's configured target language.
+     */
+    suspend fun clearNonTargetLanguagePacks(): Int {
+        val downloaded = runCatching { engine.listDownloadedModels() }.getOrDefault(emptySet())
+        val candidates = governance?.selectLowDiskEvictionCandidates(downloaded)
+            ?: selectDefaultEvictionCandidates(downloaded)
+        if (candidates.isEmpty()) return 0
+        var removedCount = 0
+        val remainingDownloaded = LinkedHashSet(downloaded)
+        for (victim in candidates) {
+            val deleted = engine.deleteModel(victim)
+            if (deleted.isSuccess) {
+                governance?.removeUsage(victim)
+                val _ = remainingDownloaded.remove(victim)
+                _downloadedModels.update { it - victim }
+                _packDownloadStates.update { it - victim }
+                removedCount++
+            }
+        }
+        val _ = governance?.refreshStorageSnapshot(downloadedModelCount = remainingDownloaded.size)
+        return removedCount
     }
 
     fun close() {
@@ -398,6 +560,7 @@ class ChatTranslationController(
     ) {
         when (result) {
             is TranslationResult.Translated -> {
+                governance?.recordUsage(result.sourceLanguage, result.targetLanguage)
                 _messageStates.update {
                     it + (
                         messageId to MessageTranslationState.Translated(
@@ -432,10 +595,36 @@ class ChatTranslationController(
         }
     }
 
+    private suspend fun evictExcessModelsBeforeDownload(incomingLanguages: Set<String>) {
+        val gov = governance ?: return
+        val downloaded = runCatching { engine.listDownloadedModels() }.getOrDefault(emptySet())
+        val victims = gov.selectEvictionCandidates(downloaded, incomingLanguages)
+        for (victim in victims) {
+            val deleted = engine.deleteModel(victim)
+            if (deleted.isSuccess) {
+                gov.removeUsage(victim)
+                _downloadedModels.update { it - victim }
+                _packDownloadStates.update { it - victim }
+            }
+        }
+    }
+
+    private fun selectDefaultEvictionCandidates(downloadedModels: Set<String>): List<String> {
+        val target = SupportedTranslationLanguages.normalizeCode(targetLanguageProvider())
+            ?: TranslationModelGovernance.ENGLISH_PIVOT_CODE
+        val protectedSet = setOf(TranslationModelGovernance.ENGLISH_PIVOT_CODE, target)
+        return downloadedModels
+            .mapNotNull { SupportedTranslationLanguages.normalizeCode(it) }
+            .filter { it !in protectedSet }
+            .sorted()
+    }
+
     private fun refreshDownloadedModelsAsync() {
         scope.launch {
             try {
-                _downloadedModels.value = engine.listDownloadedModels()
+                val downloaded = engine.listDownloadedModels()
+                _downloadedModels.value = downloaded
+                val _ = governance?.refreshStorageSnapshot(downloadedModelCount = downloaded.size)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -445,6 +634,7 @@ class ChatTranslationController(
 
     companion object {
         const val LOCAL_CONVERSATION_ID = "local"
+        private const val RECLAIM_TIMEOUT_MS = 5_000L
         fun imConversationId(peerId: String): String = "im:$peerId"
         fun groupConversationId(groupId: String): String = "group:$groupId"
     }

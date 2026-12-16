@@ -4,6 +4,7 @@ import android.content.ComponentCallbacks2
 import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
@@ -26,6 +27,7 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -75,6 +77,19 @@ class MemoryTrimPipelineTest {
         assertEquals(MemoryTrimTier.MODERATE, mapTrimMemoryLevel(5))
         assertEquals(MemoryTrimTier.NORMAL, mapTrimMemoryLevel(10))
         assertEquals(MemoryTrimTier.NORMAL, mapTrimMemoryLevel(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN))
+        assertEquals(
+            MemoryTrimTier.NORMAL,
+            mapTrimMemoryLevel(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, DeviceTier.STANDARD),
+        )
+        assertEquals(
+            MemoryTrimTier.NORMAL,
+            mapTrimMemoryLevel(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, DeviceTier.HIGH_END),
+        )
+        assertEquals(
+            MemoryTrimTier.AGGRESSIVE,
+            mapTrimMemoryLevel(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, DeviceTier.CONSTRAINED),
+        )
+        assertEquals(MemoryTrimTier.NORMAL, mapTrimMemoryLevel(10, DeviceTier.CONSTRAINED))
         assertEquals(MemoryTrimTier.AGGRESSIVE, mapTrimMemoryLevel(15))
         assertEquals(MemoryTrimTier.AGGRESSIVE, mapTrimMemoryLevel(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND))
         assertEquals(MemoryTrimTier.AGGRESSIVE, mapTrimMemoryLevel(80)) // TRIM_MEMORY_COMPLETE
@@ -162,6 +177,30 @@ class MemoryTrimPipelineTest {
             )
         } finally {
             host.unregisterActiveRenderEngine(recorder)
+        }
+    }
+
+    @Test
+    fun viewerHostInitDoesNotClearSharedRenderPoolOnInitialDisconnectedReplay() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val freshHost = ViewerHost(app, Prefs(app, app.deviceTierDefaults), app.bugReporter)
+        try {
+            val sample = TextureData(
+                width = 16,
+                height = 16,
+                hasAlpha = false,
+                levels = listOf(ByteArray(16 * 16 * 4) { 0x55 }),
+            )
+            freshHost.sharedRenderPool.putTexture(UUID.randomUUID(), sample)
+            // Wait briefly for ViewerHost.init's Dispatchers.Default session.state collector to run.
+            Thread.sleep(100L)
+            assertTrue(
+                "Initial DISCONNECTED replay in ViewerHost.init must not asynchronously clear sharedRenderPool",
+                freshHost.sharedRenderPool.textureCount >= 1,
+            )
+        } finally {
+            freshHost.scope.cancel()
+            freshHost.sharedRenderPool.shutdown()
         }
     }
 

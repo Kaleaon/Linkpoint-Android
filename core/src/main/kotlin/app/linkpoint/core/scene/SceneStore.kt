@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.math.abs
 import kotlin.math.exp
 
 /**
@@ -272,6 +273,43 @@ class SceneStore(
             val root = objects[rid] ?: continue
             if (AttachmentPoint.isHud(root.attachmentPoint)) continue
             collectLinksetSubtree(root, out)
+        }
+        return out
+    }
+
+    /**
+     * Collect ray-picking candidates along [ray] over `[minDistance, maxDistance]`:
+     * octree-indexed world objects whose bounding spheres intersect the ray, plus non-ignored
+     * avatars and their non-HUD body attachments.
+     */
+    fun queryPickCandidates(
+        ray: Ray3,
+        minDistance: Float,
+        maxDistance: Float,
+        ignoreLocalId: Long? = null,
+    ): List<SimObject> {
+        val hitIds = ArrayList<Long>(64)
+        worldSpatialIndex.queryRay(
+            originX = ray.origin.x,
+            originY = ray.origin.y,
+            originZ = ray.origin.z,
+            dirX = ray.dir.x,
+            dirY = ray.dir.y,
+            dirZ = ray.dir.z,
+            minDist = minDistance,
+            maxDist = maxDistance,
+            outIds = hitIds,
+        )
+        val out = ArrayList<SimObject>(hitIds.size + avatarIds.size * 2)
+        for (i in 0 until hitIds.size) {
+            val id = hitIds[i]
+            if (id == ignoreLocalId) continue
+            objects[id]?.let { out += it }
+        }
+        for (avatar in avatars()) {
+            if (avatar.localId == ignoreLocalId) continue
+            out += avatar
+            out.addAll(bodyAttachmentsOf(avatar.localId))
         }
         return out
     }
@@ -754,7 +792,7 @@ class SceneStore(
                     val prevAttachItemId = prev?.attachItemId
                     if (
                         prev != null &&
-                        prevAttachItemId != null &&
+                        (prevAttachItemId != null || prev.isTemporaryOnRez) &&
                         prev.parentId != 0L &&
                         prev.attachmentPoint > 0 &&
                         (
@@ -770,19 +808,21 @@ class SceneStore(
                                 parentId = prev.parentId,
                                 attachmentPoint = prev.attachmentPoint,
                                 attachItemId = prevAttachItemId,
+                                isTemporary = prev.isTemporaryOnRez,
                             ),
                         )
                     }
                     val incomingAttachItemId = incoming.attachItemId
                     if (
-                        incomingAttachItemId != null &&
+                        (incomingAttachItemId != null || incoming.isTemporaryOnRez) &&
                         incoming.parentId != 0L &&
                         incoming.attachmentPoint > 0 &&
                         (
                             prev == null ||
                                 prev.attachItemId != incomingAttachItemId ||
                                 prev.parentId != incoming.parentId ||
-                                prev.attachmentPoint != incoming.attachmentPoint
+                                prev.attachmentPoint != incoming.attachmentPoint ||
+                                prev.isTemporaryOnRez != incoming.isTemporaryOnRez
                             )
                     ) {
                         enqueueAttachmentLifecycleEvent(
@@ -792,6 +832,7 @@ class SceneStore(
                                 parentId = incoming.parentId,
                                 attachmentPoint = incoming.attachmentPoint,
                                 attachItemId = incomingAttachItemId,
+                                isTemporary = incoming.isTemporaryOnRez,
                             ),
                         )
                     }
@@ -1366,7 +1407,7 @@ class SceneStore(
         dirtyWaterLocalIds.remove(removed.localId)
         worldSpatialIndex.remove(removed.localId)
         val removedAttachItemId = removed.attachItemId
-        if (removedAttachItemId != null && removed.parentId != 0L && removed.attachmentPoint > 0) {
+        if ((removedAttachItemId != null || removed.isTemporaryOnRez) && removed.parentId != 0L && removed.attachmentPoint > 0) {
             enqueueAttachmentLifecycleEvent(
                 AttachmentLifecycleEvent.Detached(
                     localId = removed.localId,
@@ -1374,6 +1415,7 @@ class SceneStore(
                     parentId = removed.parentId,
                     attachmentPoint = removed.attachmentPoint,
                     attachItemId = removedAttachItemId,
+                    isTemporary = removed.isTemporaryOnRez,
                 ),
             )
         }
@@ -1436,12 +1478,26 @@ class SceneStore(
         }
     }
 
+    private fun spatialBoundingRadius(obj: SimObject): Float {
+        val pad = if (
+            abs(obj.params.shearX) > 1e-4f ||
+            abs(obj.params.shearY) > 1e-4f ||
+            abs(obj.params.radiusOffset) > 1e-4f
+        ) {
+            0.65f
+        } else {
+            0.5f
+        }
+        val minRadius = if (obj.isAnimesh) ANIMESH_MIN_SPATIAL_RADIUS else 1f
+        return (pad * obj.scale.length()).coerceAtLeast(minRadius)
+    }
+
     private fun updateSpatialSubtree(rootObj: SimObject, movedIdsOut: MutableList<Long>) {
         movedIdsOut += rootObj.localId
         if (!rootObj.isAvatar && attachmentRoot(rootObj) == null) {
             val wt = worldTransform(rootObj)
             if (wt != null) {
-                val radius = (0.5f * rootObj.scale.length()).coerceAtLeast(1f)
+                val radius = spatialBoundingRadius(rootObj)
                 worldSpatialIndex.upsert(rootObj.localId, wt.first.x, wt.first.y, wt.first.z, radius)
             }
         }
@@ -1456,7 +1512,7 @@ class SceneStore(
                 if (!child.isAvatar && attachmentRoot(child) == null) {
                     val wt = worldTransform(child)
                     if (wt != null) {
-                        val radius = (0.5f * child.scale.length()).coerceAtLeast(1f)
+                        val radius = spatialBoundingRadius(child)
                         worldSpatialIndex.upsert(child.localId, wt.first.x, wt.first.y, wt.first.z, radius)
                     }
                 }
@@ -1508,7 +1564,7 @@ class SceneStore(
         }
         val wt = worldTransform(obj)
         if (wt != null) {
-            val radius = (0.5f * obj.scale.length()).coerceAtLeast(1f)
+            val radius = spatialBoundingRadius(obj)
             worldSpatialIndex.upsert(obj.localId, wt.first.x, wt.first.y, wt.first.z, radius)
         } else {
             worldSpatialIndex.remove(obj.localId)
@@ -1521,14 +1577,16 @@ class SceneStore(
         val fullId: java.util.UUID?
         val parentId: Long
         val attachmentPoint: Int
-        val attachItemId: java.util.UUID
+        val attachItemId: java.util.UUID?
+        val isTemporary: Boolean
 
         data class Attached(
             override val localId: Long,
             override val fullId: java.util.UUID?,
             override val parentId: Long,
             override val attachmentPoint: Int,
-            override val attachItemId: java.util.UUID,
+            override val attachItemId: java.util.UUID?,
+            override val isTemporary: Boolean = false,
         ) : AttachmentLifecycleEvent
 
         data class Detached(
@@ -1536,7 +1594,8 @@ class SceneStore(
             override val fullId: java.util.UUID?,
             override val parentId: Long,
             override val attachmentPoint: Int,
-            override val attachItemId: java.util.UUID,
+            override val attachItemId: java.util.UUID?,
+            override val isTemporary: Boolean = false,
         ) : AttachmentLifecycleEvent
     }
 
@@ -1550,6 +1609,7 @@ class SceneStore(
         private const val POS_ERROR_EPS = 1e-4f
         private const val ROT_ERROR_EPS = 1e-6f
         private const val KINEMATICS_EPS_SQ = 1e-6f
+        private const val ANIMESH_MIN_SPATIAL_RADIUS = 2.8f
         private val EMPTY_LONG_ARRAY = LongArray(0)
     }
 }
