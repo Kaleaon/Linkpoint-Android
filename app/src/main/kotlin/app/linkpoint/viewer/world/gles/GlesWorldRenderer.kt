@@ -233,6 +233,8 @@ class GlesWorldRenderer(
         materialFetcher?.peek(matId)?.textures?.get(TextureSlot.BASE_COLOR)
     }
     private var hudPass: GlesHudPass? = null
+    private var hudStreamPollAllowed: Boolean = false
+    private var hudMediaFrameCreatedThisFrame: Boolean = false
     private var postBloomPass: GlesPostBloomPass? = null
     private val avatarTracker = SharedAvatarPoseCoordinator(animFetcher)
     private val lighting = Lighting()
@@ -1167,6 +1169,7 @@ class GlesWorldRenderer(
             textureDestroyEpoch++
             val replacementFlipY = replacementGlId?.takeIf { it != 0 }?.let { texCache.isTopDownGlId(it) } ?: false
             env.onBeforeDestroyTexture(oldGlId, replacementGlId)
+            hudPass?.markTexturesDirty()
             retainedDrawCache.onBeforeDestroyTexture(oldGlId, replacementGlId, texCache.whiteTextureId, replacementFlipY)
             if (isBuildingDrawItems &&
                 rebindOrClearDrawItemsTexture(
@@ -1231,7 +1234,10 @@ class GlesWorldRenderer(
         textures?.collectActiveTextureIds = null
         textures?.onBeforeDestroyTexture = null
         envPasses?.handleContextLost()
+        hudPass?.handleContextLost()
         hudPass = null
+        hudStreamPollAllowed = false
+        hudMediaFrameCreatedThisFrame = false
         postBloomPass = null
         envPasses = null
         textures = null
@@ -1423,7 +1429,10 @@ class GlesWorldRenderer(
         drainPendingBudget()
         drainPendingGpuCacheFlush()
         textures?.let {
-            val _ = drainAndUploadGlesMediaFrames(session, it, retainedDrawCache)
+            if (drainAndUploadGlesMediaFrames(session, it, retainedDrawCache)) {
+                hudMediaFrameCreatedThisFrame = true
+                hudPass?.markTexturesDirty()
+            }
         }
         val selfId = session.selfId
         val selfAv = selfId?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar } }
@@ -1560,13 +1569,16 @@ class GlesWorldRenderer(
 
         val structuralVer = session.scene.structuralVersion
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.GLES)
+        hudPass?.recordMotionDirty(motionBatch)
         if (motionBatch.overflowed) {
             forceSync = true
         }
         if (lastAppliedMaxBonesSupported >= 0 && shaders?.maxBonesForRiggedMesh() != lastAppliedMaxBonesSupported) {
             forceSync = true
         }
-        if (forceSync || structuralVer != lastStructuralVersion || nowNanos - lastSyncNanos > 200_000_000L) {
+        val shouldRunSceneSync = forceSync || structuralVer != lastStructuralVersion || nowNanos - lastSyncNanos > 200_000_000L
+        hudStreamPollAllowed = shouldRunSceneSync
+        if (shouldRunSceneSync) {
             lastStructuralVersion = structuralVer
             lastSyncNanos = nowNanos
             forceSync = false
@@ -3008,6 +3020,9 @@ class GlesWorldRenderer(
 
         sharedPool.pumpAsyncStreams(textureFetcher)
         val preUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
+        if (preUploaded.isNotEmpty()) {
+            hudPass?.markTexturesDirty()
+        }
         val matVersion = materialFetcher?.completionVersion ?: 0L
         val legacyMatVersion = legacyMaterialFetcher?.completionVersion ?: 0L
         if (shouldInvalidateDrawCacheForTextures(
@@ -3282,10 +3297,22 @@ class GlesWorldRenderer(
                 )
             }
             if (!pictureInPictureMode &&
-                hudPass?.syncAndDraw(lib[GlesShaderProgramId.HUD], visibleHudIds, ::hudTransformFor, elapsedSeconds) == true
+                hudPass?.syncAndDraw(
+                    program = lib[GlesShaderProgramId.HUD],
+                    visibleHudIds = visibleHudIds,
+                    transformFor = ::hudTransformFor,
+                    elapsedSeconds = elapsedSeconds,
+                    structuralVersion = session.scene.structuralVersion,
+                    hudStateRevision = multiHudState.stateRevision,
+                    materialCompletionVersion = matVersion,
+                    mediaFrameCreated = hudMediaFrameCreatedThisFrame,
+                    allowStreamPoll = hudStreamPollAllowed,
+                ) == true
             ) {
                 attachedSurface?.invalidateVirtualNodes()
             }
+            hudMediaFrameCreatedThisFrame = false
+            hudStreamPollAllowed = false
         }
         if (lib.hasPendingDeferredPrograms) {
             lib.warmUpNext(GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME)

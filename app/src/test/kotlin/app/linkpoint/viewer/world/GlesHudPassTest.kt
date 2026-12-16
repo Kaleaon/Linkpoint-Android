@@ -1,23 +1,55 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.MaterialFetcher
+import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptFetcher
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureAnimParams
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.GlesHudDrawCommand
 import app.linkpoint.viewer.world.gles.GlesHudDrawOps
 import app.linkpoint.viewer.world.gles.GlesHudDrawPlanner
+import app.linkpoint.viewer.world.gles.GlesHudDrawStateTracker
 import app.linkpoint.viewer.world.gles.GlesHudFaceCandidate
+import app.linkpoint.viewer.world.gles.GlesHudPass
+import app.linkpoint.viewer.world.gles.GlesHudUniformUploader
+import app.linkpoint.viewer.world.gles.GlesMeshBuffer
+import app.linkpoint.viewer.world.gles.GlesProgram
+import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTexture
+import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.cos
+import kotlin.math.sin
 
 class GlesHudPassTest {
     private val identityMatrix = floatArrayOf(
@@ -475,6 +507,724 @@ class GlesHudPassTest {
         assertEquals(
             WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
             WorldRenderOptimization.selectFilamentFaceShader(resolvedBlend, fullbright = false, hud = true),
+        )
+    }
+
+    private val stubHttp = object : Http {
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+    }
+
+    private fun sampleRgbaTexture(size: Int = 16): TextureData = TextureData(
+        width = size,
+        height = size,
+        hasAlpha = false,
+        levels = listOf(ByteArray(size * size * 4) { 0x7F }),
+        isFullyTransparent = false,
+        isPreviewMip = false,
+        targetMaxDimension = size,
+        pixelFormat = TexturePixelFormat.RGBA8,
+    )
+
+    private fun createResolvedHudProgram(): GlesProgram {
+        val program = GlesProgram(
+            id = GlesShaderProgramId.HUD,
+            handle = 1,
+            glslVersionLabel = "300 es",
+            maxBones = 0,
+        )
+        val locations = mapOf(
+            "uOrthoProj" to 1,
+            "uTex" to 2,
+            "uModel" to 3,
+            "uTexFlipY" to 4,
+            "uColor" to 5,
+            "uUvTransform" to 6,
+            "uUvRot" to 7,
+            "uAlphaCutoff" to 8,
+            "uKhrBaseXform" to 9,
+            "uKhrBaseRot" to 10,
+        )
+        program.resolveDrawLocations(
+            uniformLookup = { name -> locations[name] ?: -1 },
+            attribLookup = { -1 },
+        )
+        return program
+    }
+
+    private class RecordingHudDrawOps : GlesHudDrawOps {
+        var clearDepthCount = 0
+        override fun clearDepthBuffer() {
+            clearDepthCount++
+        }
+        override fun enableDepthTest() = Unit
+        override fun disableCullFace() = Unit
+        override fun depthMask(flag: Boolean) = Unit
+        override fun enableBlend() = Unit
+        override fun disableBlend() = Unit
+        override fun blendFuncSrcAlphaOneMinusSrcAlpha() = Unit
+        override fun bindTexture2d(glTextureId: Int) = Unit
+    }
+
+    private class RecordingUniformUploader : GlesHudUniformUploader {
+        var bindTextureCalls = 0
+        var modelMatrixCalls = 0
+        var texFlipYCalls = 0
+        var colorCalls = 0
+        var uvTransformCalls = 0
+        var uvRotCalls = 0
+        var alphaCutoffCalls = 0
+        var khrBaseXformCalls = 0
+        var khrBaseRotCalls = 0
+
+        var lastModelLoc = -1
+        var lastTexFlipYLoc = -1
+        var lastColorLoc = -1
+        var lastUvTransformLoc = -1
+        var lastUvRotLoc = -1
+        var lastAlphaCutoffLoc = -1
+        var lastKhrBaseXformLoc = -1
+        var lastKhrBaseRotLoc = -1
+
+        var lastOffsetU = Float.NaN
+        var lastOffsetV = Float.NaN
+        var lastUvCos = Float.NaN
+        var lastUvSin = Float.NaN
+
+        val totalUniformCalls: Int
+            get() = modelMatrixCalls + texFlipYCalls + colorCalls + uvTransformCalls +
+                uvRotCalls + alphaCutoffCalls + khrBaseXformCalls + khrBaseRotCalls
+
+        fun resetCounts() {
+            bindTextureCalls = 0
+            modelMatrixCalls = 0
+            texFlipYCalls = 0
+            colorCalls = 0
+            uvTransformCalls = 0
+            uvRotCalls = 0
+            alphaCutoffCalls = 0
+            khrBaseXformCalls = 0
+            khrBaseRotCalls = 0
+        }
+
+        override fun bindTexture2d(glTextureId: Int) {
+            bindTextureCalls++
+        }
+
+        override fun uniformModelMatrix(loc: Int, matrix: FloatArray) {
+            lastModelLoc = loc
+            modelMatrixCalls++
+        }
+
+        override fun uniformTexFlipY(loc: Int, value: Float) {
+            lastTexFlipYLoc = loc
+            texFlipYCalls++
+        }
+
+        override fun uniformColor(loc: Int, r: Float, g: Float, b: Float, a: Float) {
+            lastColorLoc = loc
+            colorCalls++
+        }
+
+        override fun uniformUvTransform(loc: Int, repeatU: Float, repeatV: Float, offsetU: Float, offsetV: Float) {
+            lastUvTransformLoc = loc
+            lastOffsetU = offsetU
+            lastOffsetV = offsetV
+            uvTransformCalls++
+        }
+
+        override fun uniformUvRot(loc: Int, cosVal: Float, sinVal: Float) {
+            lastUvRotLoc = loc
+            lastUvCos = cosVal
+            lastUvSin = sinVal
+            uvRotCalls++
+        }
+
+        override fun uniformAlphaCutoff(loc: Int, value: Float) {
+            lastAlphaCutoffLoc = loc
+            alphaCutoffCalls++
+        }
+
+        override fun uniformKhrBaseXform(loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float) {
+            lastKhrBaseXformLoc = loc
+            khrBaseXformCalls++
+        }
+
+        override fun uniformKhrBaseRot(loc: Int, cosVal: Float, sinVal: Float) {
+            lastKhrBaseRotLoc = loc
+            khrBaseRotCalls++
+        }
+    }
+
+    private class HudPassHarness(
+        val scope: CoroutineScope,
+        val pool: SharedRenderResourcePool,
+        val session: ViewerSession,
+        val textures: GlesTextureCache,
+        val materials: MaterialFetcher,
+        val ops: RecordingHudDrawOps,
+        val uploader: RecordingUniformUploader,
+        val drawnMeshes: MutableList<GlesMeshBuffer>,
+        val hudPass: GlesHudPass,
+        val program: GlesProgram,
+    ) {
+        fun close() {
+            hudPass.destroy()
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    private fun createHudPassHarness(facesPerPrim: Int = 2): HudPassHarness {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        val session = ViewerSession(stubHttp, scope)
+        val meshes = MeshFetcher(stubHttp, scope, { null })
+        val sculpts = SculptFetcher(stubHttp, scope, { null })
+        val materials = MaterialFetcher(stubHttp, scope, { null })
+        val texFetcher = TextureFetcher(stubHttp, scope, { null })
+        val nextGlId = AtomicInteger(100)
+        val textures = GlesTextureCache(
+            fetcher = texFetcher,
+            isEs3 = true,
+            sharedPool = pool,
+            uploadOverride = { _, data ->
+                GlesTexture(
+                    glId = nextGlId.getAndIncrement(),
+                    hasAlpha = data.hasAlpha,
+                    width = data.width,
+                    height = data.height,
+                    isFullyTransparent = data.isFullyTransparent,
+                    isPreviewMip = data.isPreviewMip,
+                    targetMaxDimension = data.targetMaxDimension,
+                )
+            },
+            deleteOverride = { _ -> },
+            clockNs = { 1_000_000L },
+        )
+        val ops = RecordingHudDrawOps()
+        val uploader = RecordingUniformUploader()
+        val drawnMeshes = ArrayList<GlesMeshBuffer>()
+        val hudPass = GlesHudPass(
+            session = session,
+            meshes = meshes,
+            sculpts = sculpts,
+            textures = textures,
+            isEs3 = true,
+            sharedPool = pool,
+            uploadFacesOverride = { _, _ ->
+                List(facesPerPrim) { faceIdx ->
+                    GlesMeshBuffer(
+                        vbo = 0,
+                        ibo = 0,
+                        indexCount = 6,
+                        indexType = 0,
+                        vertexCount = 4,
+                        faceIndex = faceIdx,
+                        isRigged = false,
+                        boundsCenter = Vec3.ZERO,
+                        boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+                    )
+                }
+            },
+            materialFetcher = materials,
+            drawOps = ops,
+            uniformUploader = uploader,
+            drawMeshOverride = { _, mesh -> val _ = drawnMeshes.add(mesh) },
+        )
+        hudPass.setViewport(1080, 1920)
+        val program = createResolvedHudProgram()
+        return HudPassHarness(scope, pool, session, textures, materials, ops, uploader, drawnMeshes, hudPass, program)
+    }
+
+    private fun putHudPrim(
+        harness: HudPassHarness,
+        localId: Long,
+        textureId: UUID,
+        attachmentPoint: Int = AttachmentPoint.HUD_TOP_LEFT,
+        textureAnim: TextureAnimParams? = null,
+        mediaTextureIds: List<UUID> = emptyList(),
+        materialIds: List<UUID> = emptyList(),
+    ) {
+        val obj = SimObject(
+            localId = localId,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.2f, 0.2f, 0.2f),
+            attachmentPoint = attachmentPoint,
+            textures = TextureEntry(default = faceApp(textureId), faces = emptyMap()),
+            textureAnim = textureAnim,
+            mediaTextureIds = mediaTextureIds,
+            materialIds = materialIds,
+        )
+        harness.session.scene.putForTest(obj)
+    }
+
+    @Test
+    fun steadyStateFramesReuseCachedPlanAndResolvePbrOncePerFace() {
+        val harness = createHudPassHarness(facesPerPrim = 2)
+        try {
+            val tex1 = UUID.randomUUID()
+            val tex2 = UUID.randomUUID()
+            harness.pool.putTexture(tex1, sampleRgbaTexture())
+            harness.pool.putTexture(tex2, sampleRgbaTexture())
+            // Pre-warm textures into GL cache so hasPendingHudAssets becomes false on frame 1.
+            val _ = harness.textures.get(tex1, highPriority = true)
+            val _ = harness.textures.get(tex2, highPriority = true)
+
+            putHudPrim(harness, 101L, tex1, AttachmentPoint.HUD_TOP_LEFT)
+            putHudPrim(harness, 102L, tex2, AttachmentPoint.HUD_BOTTOM_RIGHT)
+            val visibleIds = listOf(101L, 102L)
+            val sv = harness.session.scene.structuralVersion
+
+            // Frame 1: builds plan once and calls resolvePbr exactly once per face (4 faces total).
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = visibleIds,
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 0f,
+                structuralVersion = sv,
+                hudStateRevision = 1L,
+                materialCompletionVersion = 0L,
+            )
+            assertEquals(1, harness.hudPass.planBuildCount)
+            assertEquals(0, harness.hudPass.planReuseCount)
+            assertEquals(4, harness.hudPass.resolvePbrCallCount)
+            assertEquals(4, harness.drawnMeshes.size)
+            assertFalse(harness.hudPass.hasPendingHudAssets)
+
+            // Frames 2..10: static steady state reuses cached plan with zero rebuilds and zero resolvePbr calls.
+            for (frame in 2..10) {
+                val dirty = harness.hudPass.syncAndDraw(
+                    program = harness.program,
+                    visibleHudIds = visibleIds,
+                    transformFor = { HudLayoutTransform() },
+                    elapsedSeconds = frame * 0.016f,
+                    structuralVersion = sv,
+                    hudStateRevision = 1L,
+                    materialCompletionVersion = 0L,
+                )
+                assertFalse("Steady-state frame must not report snapshotsDirty", dirty)
+            }
+            assertEquals(1, harness.hudPass.planBuildCount)
+            assertEquals(9, harness.hudPass.planReuseCount)
+            assertEquals(4, harness.hudPass.resolvePbrCallCount)
+            assertEquals(40, harness.drawnMeshes.size)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun everyInvalidationTriggerRebuildsCachedPlan() {
+        val harness = createHudPassHarness(facesPerPrim = 1)
+        try {
+            val tex = UUID.randomUUID()
+            harness.pool.putTexture(tex, sampleRgbaTexture())
+            val _ = harness.textures.get(tex, highPriority = true)
+            putHudPrim(harness, 201L, tex)
+            val visibleIds = listOf(201L)
+            var sv = harness.session.scene.structuralVersion
+            var hudRev = 1L
+            var matVer = 0L
+
+            fun drawFrame(
+                motionBatch: SceneStore.MotionDirtyBatch = SceneStore.MotionDirtyBatch.EMPTY,
+                mediaFrameCreated: Boolean = false,
+                allowStreamPoll: Boolean = false,
+            ) {
+                val _ = harness.hudPass.syncAndDraw(
+                    program = harness.program,
+                    visibleHudIds = visibleIds,
+                    transformFor = { HudLayoutTransform() },
+                    elapsedSeconds = 0f,
+                    structuralVersion = sv,
+                    hudStateRevision = hudRev,
+                    materialCompletionVersion = matVer,
+                    motionBatch = motionBatch,
+                    mediaFrameCreated = mediaFrameCreated,
+                    allowStreamPoll = allowStreamPoll,
+                )
+            }
+
+            // Initial build.
+            drawFrame()
+            assertEquals(1, harness.hudPass.planBuildCount)
+
+            // 1. structuralVersion change.
+            sv += 1L
+            drawFrame()
+            assertEquals(2, harness.hudPass.planBuildCount)
+
+            // 2. hudStateRevision change.
+            hudRev += 1L
+            drawFrame()
+            assertEquals(3, harness.hudPass.planBuildCount)
+
+            // 3. materialCompletionVersion change.
+            matVer += 1L
+            drawFrame()
+            assertEquals(4, harness.hudPass.planBuildCount)
+
+            // 4. Unrelated motion ID does NOT rebuild.
+            drawFrame(motionBatch = SceneStore.MotionDirtyBatch(longArrayOf(9999L), overflowed = false))
+            assertEquals(4, harness.hudPass.planBuildCount)
+
+            // 5. Matching motion ID rebuilds.
+            drawFrame(motionBatch = SceneStore.MotionDirtyBatch(longArrayOf(201L), overflowed = false))
+            assertEquals(5, harness.hudPass.planBuildCount)
+
+            // 6. Motion overflow rebuilds.
+            drawFrame(motionBatch = SceneStore.MotionDirtyBatch.OVERFLOW)
+            assertEquals(6, harness.hudPass.planBuildCount)
+
+            // 7. markTexturesDirty rebuilds.
+            harness.hudPass.markTexturesDirty()
+            drawFrame()
+            assertEquals(7, harness.hudPass.planBuildCount)
+
+            // 8. mediaFrameCreated rebuilds.
+            drawFrame(mediaFrameCreated = true)
+            assertEquals(8, harness.hudPass.planBuildCount)
+
+            // 9. setViewport with same aspect does NOT rebuild; different aspect DOES rebuild.
+            harness.hudPass.setViewport(1080, 1920)
+            drawFrame()
+            assertEquals(8, harness.hudPass.planBuildCount)
+            harness.hudPass.setViewport(1920, 1080)
+            drawFrame()
+            assertEquals(9, harness.hudPass.planBuildCount)
+
+            // 10. clearMembers invalidates cached plan and forces rebuild.
+            harness.hudPass.clearMembers()
+            drawFrame()
+            assertEquals(10, harness.hudPass.planBuildCount)
+
+            // 11. handleContextLost invalidates cached plan without GL deletes and forces rebuild.
+            harness.hudPass.handleContextLost()
+            drawFrame()
+            assertEquals(11, harness.hudPass.planBuildCount)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun hasPendingHudAssetsStaysTrueForPendingTexturesMediaAndMaterials() {
+        val harness = createHudPassHarness(facesPerPrim = 1)
+        try {
+            val missingTex = UUID.randomUUID()
+            val missingMedia = UUID.randomUUID()
+            val missingMat = UUID.randomUUID()
+            val residentTex = UUID.randomUUID()
+            harness.pool.putTexture(residentTex, sampleRgbaTexture())
+            val _ = harness.textures.get(residentTex, highPriority = true)
+
+            // Case 1: missing regular texture.
+            putHudPrim(harness, 301L, missingTex)
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(301L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = 1L,
+                hudStateRevision = 1L,
+            )
+            assertTrue("Missing texture must keep hasPendingHudAssets=true", harness.hudPass.hasPendingHudAssets)
+
+            // allowStreamPoll=false reuses cached plan; allowStreamPoll=true re-polls.
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(301L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = 1L,
+                hudStateRevision = 1L,
+                allowStreamPoll = false,
+            )
+            assertEquals(1, harness.hudPass.planBuildCount)
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(301L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = 1L,
+                hudStateRevision = 1L,
+                allowStreamPoll = true,
+            )
+            assertEquals(2, harness.hudPass.planBuildCount)
+
+            // Case 2: pending media frame on resident-textured prim.
+            putHudPrim(harness, 302L, residentTex, mediaTextureIds = listOf(missingMedia))
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(302L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = 2L,
+                hudStateRevision = 2L,
+            )
+            assertTrue("Missing media texture must keep hasPendingHudAssets=true", harness.hudPass.hasPendingHudAssets)
+
+            // Case 3: pending PBR material on resident-textured prim.
+            putHudPrim(harness, 303L, residentTex, materialIds = listOf(missingMat))
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(303L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = 3L,
+                hudStateRevision = 3L,
+            )
+            assertTrue("Missing PBR material must keep hasPendingHudAssets=true", harness.hudPass.hasPendingHudAssets)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun activeTextureAnimRefreshesUvsEveryFrameWithoutRebuildingPlan() {
+        val harness = createHudPassHarness(facesPerPrim = 1)
+        try {
+            val tex = UUID.randomUUID()
+            harness.pool.putTexture(tex, sampleRgbaTexture())
+            val _ = harness.textures.get(tex, highPriority = true)
+            val rotateAnim = TextureAnimParams(
+                mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP or TextureAnimParams.SMOOTH or TextureAnimParams.ROTATE,
+                face = TextureAnimParams.ALL_SIDES,
+                sizeX = 1,
+                sizeY = 1,
+                start = 0f,
+                length = 1f,
+                rate = 1.0f,
+            )
+            putHudPrim(harness, 401L, tex, textureAnim = rotateAnim)
+            val sv = harness.session.scene.structuralVersion
+
+            // Frame 1 builds plan at t = 0.25s.
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(401L),
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 0.25f,
+                structuralVersion = sv,
+                hudStateRevision = 1L,
+            )
+            assertEquals(1, harness.hudPass.planBuildCount)
+            assertEquals(0, harness.hudPass.textureAnimRefreshCount)
+            val cosAtT1 = harness.uploader.lastUvCos
+            val sinAtT1 = harness.uploader.lastUvSin
+
+            // Frame 2 at t = 1.0s reuses cached plan but refreshes animated UVs in place.
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(401L),
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 1.0f,
+                structuralVersion = sv,
+                hudStateRevision = 1L,
+            )
+            assertEquals(1, harness.hudPass.planBuildCount)
+            assertEquals(1, harness.hudPass.planReuseCount)
+            assertEquals(1, harness.hudPass.textureAnimRefreshCount)
+            val expectedAnim = rotateAnim.applyTo(faceApp(tex), 0, 1.0f)
+            assertEquals(cos(expectedAnim.rotation), harness.uploader.lastUvCos, 1e-5f)
+            assertEquals(sin(expectedAnim.rotation), harness.uploader.lastUvSin, 1e-5f)
+            assertTrue(
+                "Animated UV rotation must update between frames",
+                cosAtT1 != harness.uploader.lastUvCos || sinAtT1 != harness.uploader.lastUvSin,
+            )
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun primitiveBlendedComparatorOrdersByOrderIndexThenViewZ() {
+        val alphaTex = UUID.randomUUID()
+        val plan = GlesHudDrawPlanner.plan(
+            candidates = listOf(
+                GlesHudFaceCandidate(2, -0.5f, identityMatrix, "order2-zNeg", faceApp(alphaTex, alpha = 0.5f)),
+                GlesHudFaceCandidate(0, 0.3f, identityMatrix, "order0-zPos", faceApp(alphaTex, alpha = 0.5f)),
+                GlesHudFaceCandidate(1, 0.1f, identityMatrix, "order1-zPos", faceApp(alphaTex, alpha = 0.5f)),
+                GlesHudFaceCandidate(0, -0.2f, identityMatrix, "order0-zNeg", faceApp(alphaTex, alpha = 0.5f)),
+                GlesHudFaceCandidate(0, 0.0f, identityMatrix, "order0-zZero", faceApp(alphaTex, alpha = 0.5f)),
+                GlesHudFaceCandidate(1, -0.4f, identityMatrix, "order1-zNeg", faceApp(alphaTex, alpha = 0.5f)),
+            ),
+            whiteTextureId = 1,
+            resolveTexture = { GlesTexture(glId = 50, hasAlpha = true, width = 32, height = 32) },
+        )
+        assertEquals(
+            listOf(
+                "order0-zNeg",
+                "order0-zZero",
+                "order0-zPos",
+                "order1-zNeg",
+                "order1-zPos",
+                "order2-zNeg",
+            ),
+            plan.blended.map { it.mesh },
+        )
+    }
+
+    @Test
+    fun drawStateTrackerUsesCachedProgramLocationsDeduplicatesUploadsAndResetsPerPass() {
+        val program = createResolvedHudProgram()
+        assertEquals(1, program.uOrthoProjLoc)
+        assertEquals(2, program.uTexLoc)
+        assertEquals(3, program.uModelLoc)
+        assertEquals(4, program.uTexFlipYLoc)
+        assertEquals(5, program.uColorLoc)
+        assertEquals(6, program.uUvTransformLoc)
+        assertEquals(7, program.uUvRotLoc)
+        assertEquals(8, program.uAlphaCutoffLoc)
+        assertEquals(9, program.uKhrBaseXformLoc)
+        assertEquals(10, program.uKhrBaseRotLoc)
+
+        val tracker = GlesHudDrawStateTracker()
+        val uploader = RecordingUniformUploader()
+        val sharedModel = identityMatrix.copyOf()
+        val secondModel = identityMatrix.copyOf()
+
+        val cmd1 = GlesHudDrawCommand(
+            orderIndex = 0,
+            viewZ = 0f,
+            modelMatrix = sharedModel,
+            mesh = "face-0",
+            glTextureId = 42,
+            r = 1f,
+            g = 1f,
+            b = 1f,
+            a = 1f,
+            repeatU = 1f,
+            repeatV = 1f,
+            offsetU = 0f,
+            offsetV = 0f,
+            rotation = 0f,
+            alphaCutoff = 0f,
+        )
+        val cmd2SameState = cmd1.copy(mesh = "face-1")
+        val cmd3NewModelAndColor = cmd1.copy(mesh = "face-2", modelMatrix = secondModel, r = 0.5f)
+
+        // First command uploads everything once using cached u*Loc fields.
+        tracker.reset()
+        tracker.applyCommand(program, cmd1, uploader)
+        assertEquals(1, uploader.bindTextureCalls)
+        assertEquals(8, uploader.totalUniformCalls)
+        assertEquals(3, uploader.lastModelLoc)
+        assertEquals(4, uploader.lastTexFlipYLoc)
+        assertEquals(5, uploader.lastColorLoc)
+        assertEquals(6, uploader.lastUvTransformLoc)
+        assertEquals(7, uploader.lastUvRotLoc)
+        assertEquals(8, uploader.lastAlphaCutoffLoc)
+        assertEquals(9, uploader.lastKhrBaseXformLoc)
+        assertEquals(10, uploader.lastKhrBaseRotLoc)
+
+        // Identical second command uploads nothing.
+        uploader.resetCounts()
+        tracker.applyCommand(program, cmd2SameState, uploader)
+        assertEquals(0, uploader.bindTextureCalls)
+        assertEquals(0, uploader.totalUniformCalls)
+
+        // Third command changes only modelMatrix and color -> exactly 2 uniform calls, 0 texture binds.
+        uploader.resetCounts()
+        tracker.applyCommand(program, cmd3NewModelAndColor, uploader)
+        assertEquals(0, uploader.bindTextureCalls)
+        assertEquals(1, uploader.modelMatrixCalls)
+        assertEquals(1, uploader.colorCalls)
+        assertEquals(2, uploader.totalUniformCalls)
+
+        // Resetting for a new pass forces full re-upload on the next command.
+        uploader.resetCounts()
+        tracker.reset()
+        tracker.applyCommand(program, cmd3NewModelAndColor, uploader)
+        assertEquals(1, uploader.bindTextureCalls)
+        assertEquals(8, uploader.totalUniformCalls)
+    }
+
+    @Test
+    fun cachedHudPlanExecutionOutperformsUncachedPerFramePlanningOn300Faces600Frames() {
+        val faceCount = 300
+        val frames = 600
+        val texIds = List(10) { UUID.randomUUID() }
+        val resolvedTextures = texIds.mapIndexed { idx, id ->
+            id to GlesTexture(glId = 200 + idx, hasAlpha = idx % 3 == 0, width = 64, height = 64)
+        }.toMap()
+        val sharedMatrices = List(50) { identityMatrix.copyOf() }
+        val candidates = List(faceCount) { idx ->
+            val primIdx = idx / 6
+            val texId = texIds[primIdx % texIds.size]
+            GlesHudFaceCandidate(
+                orderIndex = primIdx % 3,
+                viewZ = (primIdx % 10) * 0.01f,
+                modelMatrix = sharedMatrices[primIdx],
+                mesh = idx,
+                appearance = faceApp(texId, alpha = if (idx % 3 == 0) 0.75f else 1f),
+                faceIndex = idx % 6,
+            )
+        }
+
+        val program = createResolvedHudProgram()
+        val ops = RecordingHudDrawOps()
+        val uncachedUploader = RecordingUniformUploader()
+        val cachedUploader = RecordingUniformUploader()
+        val tracker = GlesHudDrawStateTracker()
+
+        // Warmup JIT.
+        repeat(20) {
+            val p = GlesHudDrawPlanner.plan(candidates, whiteTextureId = 1, resolveTexture = resolvedTextures::get)
+            GlesHudDrawPlanner.execute(p, ops, onPrepareProgram = { tracker.reset() }) { cmd ->
+                tracker.applyCommand(program, cmd, cachedUploader)
+            }
+        }
+        uncachedUploader.resetCounts()
+        cachedUploader.resetCounts()
+
+        // Baseline: rebuild plan every frame and upload all uniforms unconditionally.
+        val baselineStart = System.nanoTime()
+        repeat(frames) {
+            val plan = GlesHudDrawPlanner.plan(candidates, whiteTextureId = 1, resolveTexture = resolvedTextures::get)
+            GlesHudDrawPlanner.execute(plan, ops, onPrepareProgram = {}) { cmd ->
+                uncachedUploader.uniformModelMatrix(program.uModelLoc, cmd.modelMatrix)
+                uncachedUploader.bindTexture2d(cmd.glTextureId)
+                uncachedUploader.uniformTexFlipY(program.uTexFlipYLoc, if (cmd.textureFlipY) 1f else 0f)
+                uncachedUploader.uniformColor(program.uColorLoc, cmd.r, cmd.g, cmd.b, cmd.a)
+                uncachedUploader.uniformUvTransform(program.uUvTransformLoc, cmd.repeatU, cmd.repeatV, cmd.offsetU, cmd.offsetV)
+                uncachedUploader.uniformUvRot(program.uUvRotLoc, cos(cmd.rotation), sin(cmd.rotation))
+                uncachedUploader.uniformAlphaCutoff(program.uAlphaCutoffLoc, cmd.alphaCutoff)
+                uncachedUploader.uniformKhrBaseXform(program.uKhrBaseXformLoc, 0f, 0f, 1f, 1f)
+                uncachedUploader.uniformKhrBaseRot(program.uKhrBaseRotLoc, 1f, 0f)
+            }
+        }
+        val baselineNanos = System.nanoTime() - baselineStart
+
+        // Optimized: build plan once, reuse across 600 frames with per-pass uniform deduplication.
+        val cachedStart = System.nanoTime()
+        val cachedPlan = GlesHudDrawPlanner.plan(candidates, whiteTextureId = 1, resolveTexture = resolvedTextures::get)
+        repeat(frames) {
+            GlesHudDrawPlanner.execute(cachedPlan, ops, onPrepareProgram = { tracker.reset() }) { cmd ->
+                tracker.applyCommand(program, cmd, cachedUploader)
+            }
+        }
+        val cachedNanos = System.nanoTime() - cachedStart
+
+        assertTrue(
+            "Cached plan + uniform deduplication (${cachedNanos / 1_000_000.0} ms) must be at least 2x faster than uncached (${baselineNanos / 1_000_000.0} ms)",
+            cachedNanos * 2L < baselineNanos,
+        )
+        assertTrue(
+            "Deduplicated uniform uploads (${cachedUploader.totalUniformCalls}) must be strictly fewer than uncached (${uncachedUploader.totalUniformCalls})",
+            cachedUploader.totalUniformCalls < uncachedUploader.totalUniformCalls / 2,
         )
     }
 }

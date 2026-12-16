@@ -50,6 +50,8 @@ class GlesDrawShadowStateTest {
                 "uAlphaCutoff",
                 "uGlow",
                 "uFullbright",
+                "uOrthoProj",
+                "uTex",
             )
         val attribNames = listOf("aPosition", "aNormal", "aUv", "aJoints", "aWeights")
 
@@ -112,6 +114,8 @@ class GlesDrawShadowStateTest {
         assertEquals(25, prog.uAlphaCutoffLoc)
         assertEquals(26, prog.uGlowLoc)
         assertEquals(27, prog.uFullbrightLoc)
+        assertEquals(28, prog.uOrthoProjLoc)
+        assertEquals(29, prog.uTexLoc)
         assertEquals(100, prog.aPositionLoc)
         assertEquals(101, prog.aNormalLoc)
         assertEquals(102, prog.aUvLoc)
@@ -128,6 +132,8 @@ class GlesDrawShadowStateTest {
         assertEquals(-1, prog.uSpecColorLoc)
         assertEquals(-1, prog.uSpecExpLoc)
         assertEquals(-1, prog.uEnvIntensityLoc)
+        assertEquals(-1, prog.uOrthoProjLoc)
+        assertEquals(-1, prog.uTexLoc)
         assertEquals(-1, prog.aPositionLoc)
         assertEquals(-1, prog.aWeightsLoc)
     }

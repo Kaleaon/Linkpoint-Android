@@ -31,6 +31,7 @@ import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
@@ -46,6 +47,8 @@ import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import app.linkpoint.viewer.world.Geometry
+import app.linkpoint.viewer.world.HudSlotLayoutState
+import app.linkpoint.viewer.world.HudSyncGate
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.VirtualWorldNode
@@ -1942,22 +1945,29 @@ internal class GlesHudPass(
     private val uploadFacesOverride: ((SimObject, Int) -> List<GlesMeshBuffer>?)? = null,
     onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
     private val materialFetcher: MaterialFetcher? = null,
+    private val drawOps: GlesHudDrawOps = RealGlesHudDrawOps,
+    private val uniformUploader: GlesHudUniformUploader = RealGlesHudUniformUploader,
+    private val drawMeshOverride: ((GlesProgram, GlesMeshBuffer) -> Unit)? = null,
 ) {
-    private data class HudMember(
+    private class HudMember(
         val obj: SimObject,
         val placement: HudPrimPlacement,
         val faces: List<GlesMeshBuffer>,
         val apps: List<FaceAppearance?>,
         val localMatrix: FloatArray,
+        val modelMatrix: FloatArray = FloatArray(16),
     )
 
     private class GlesHudSlot(
         val hudId: Long,
         val members: ArrayList<HudMember> = ArrayList(),
+        val layoutState: HudSlotLayoutState = HudSlotLayoutState(),
         var placements: List<HudPrimPlacement> = emptyList(),
         var extents: HudExtents? = null,
         var fingerprint: Int = 0,
         var incomplete: Boolean = false,
+        var motionDirty: Boolean = false,
+        var hasPendingAssets: Boolean = false,
     )
 
     private val passCoordinator = SharedHudPassCoordinator(
@@ -1971,12 +1981,73 @@ internal class GlesHudPass(
     private val slots = LinkedHashMap<Long, GlesHudSlot>()
     private val orthoProj = FloatArray(16)
     private var aspect: Float = 1f
+    private val syncGate = HudSyncGate()
+    private val drawStateTracker = GlesHudDrawStateTracker()
+    private var cachedPlan: GlesHudDrawPlan<GlesMeshBuffer>? = null
+    private var lastMaterialCompletionVersion: Long = Long.MIN_VALUE
+    private var pendingMotionOverflow: Boolean = false
+    private var anyPendingMotionHit: Boolean = false
+
+    private val scratchVisibleSet = HashSet<Long>()
+    private val scratchDrawSlots = ArrayList<GlesHudSlot>()
+    private val scratchDrawRoots = ArrayList<SimObject>()
+    private val scratchDrawSlotRebuilt = ArrayList<Boolean>()
+    private val scratchCandidates = ArrayList<GlesHudFaceCandidate<GlesMeshBuffer>>()
+    private val scratchSyntheticMediaIds = HashSet<UUID>()
+
+    internal var planBuildCount: Int = 0
+        private set
+    internal var planReuseCount: Int = 0
+        private set
+    internal var textureAnimRefreshCount: Int = 0
+        private set
+    internal var resolvePbrCallCount: Int = 0
+        private set
+
+    val hasPendingHudAssets: Boolean
+        get() = syncGate.hasPendingHudAssets
+
+    fun markTexturesDirty() {
+        cachedPlan = null
+        syncGate.markTexturesDirty()
+    }
+
+    fun recordMotionDirty(motionBatch: SceneStore.MotionDirtyBatch) {
+        if (motionBatch.overflowed) {
+            pendingMotionOverflow = true
+            return
+        }
+        val dirtyIds = motionBatch.localIds
+        if (dirtyIds.isEmpty() || slots.isEmpty()) return
+        for (i in dirtyIds.indices) {
+            val dirtyId = dirtyIds[i]
+            for (slot in slots.values) {
+                if (slot.motionDirty) continue
+                if (slot.hudId == dirtyId) {
+                    slot.motionDirty = true
+                    anyPendingMotionHit = true
+                    continue
+                }
+                for (j in slot.members.indices) {
+                    if (slot.members[j].obj.localId == dirtyId) {
+                        slot.motionDirty = true
+                        anyPendingMotionHit = true
+                        break
+                    }
+                }
+            }
+        }
+    }
 
     fun setViewport(
         width: Int,
         height: Int,
     ) {
-        aspect = (width.toFloat() / height.coerceAtLeast(1)).coerceAtLeast(0.1f)
+        val nextAspect = (width.toFloat() / height.coerceAtLeast(1)).coerceAtLeast(0.1f)
+        if (nextAspect != aspect) {
+            aspect = nextAspect
+            cachedPlan = null
+        }
         Matrix.orthoM(orthoProj, 0, -aspect, aspect, -1f, 1f, -10f, 10f)
     }
 
@@ -1985,6 +2056,7 @@ internal class GlesHudPass(
         faceIndex: Int,
         requestFetch: Boolean,
     ): ResolvedPbr? {
+        resolvePbrCallCount++
         val matId = obj.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val matOverride = session.scene.overridesFor(obj.localId)?.get(faceIndex)
         if (matId == null && matOverride == null) return null
@@ -2018,42 +2090,114 @@ internal class GlesHudPass(
         visibleHudIds: List<Long>,
         transformFor: (Long) -> app.linkpoint.viewer.world.HudLayoutTransform,
         elapsedSeconds: Float = 0f,
+        structuralVersion: Long = session.scene.structuralVersion,
+        hudStateRevision: Long = 0L,
+        materialCompletionVersion: Long = materialFetcher?.completionVersion ?: 0L,
+        motionBatch: SceneStore.MotionDirtyBatch = SceneStore.MotionDirtyBatch.EMPTY,
+        mediaFrameCreated: Boolean = false,
+        allowStreamPoll: Boolean = false,
     ): Boolean {
         if (visibleHudIds.isEmpty()) {
-            if (slots.isNotEmpty()) {
+            val hadSlots = slots.isNotEmpty()
+            if (hadSlots) {
                 clearMembers()
-                return true
+            } else {
+                cachedPlan = null
+            }
+            pendingMotionOverflow = false
+            anyPendingMotionHit = false
+            lastMaterialCompletionVersion = materialCompletionVersion
+            syncGate.recordIdleEmpty(structuralVersion, hudStateRevision, aspect)
+            return hadSlots
+        }
+
+        recordMotionDirty(motionBatch)
+        if (materialCompletionVersion != lastMaterialCompletionVersion) {
+            lastMaterialCompletionVersion = materialCompletionVersion
+            cachedPlan = null
+            syncGate.markTexturesDirty()
+        }
+
+        val motionOverflow = pendingMotionOverflow
+        val anyMotionHit = anyPendingMotionHit
+        pendingMotionOverflow = false
+        anyPendingMotionHit = false
+
+        val shouldRun = syncGate.shouldRunSync(
+            structuralVersion = structuralVersion,
+            hudStateRevision = hudStateRevision,
+            aspect = aspect,
+            mediaFrameCreated = mediaFrameCreated,
+            allowStreamPoll = allowStreamPoll,
+            motionOverflow = motionOverflow,
+            anyMotionHit = anyMotionHit,
+        )
+        val existingPlan = cachedPlan
+        if (!shouldRun && existingPlan != null) {
+            if (program != null) {
+                if (existingPlan.hasTextureAnim) {
+                    GlesHudDrawPlanner.refreshAnimatedUvs(existingPlan, elapsedSeconds)
+                    textureAnimRefreshCount++
+                }
+                planReuseCount++
+                if (existingPlan.opaque.isNotEmpty() || existingPlan.blended.isNotEmpty()) {
+                    executeDrawPlan(program, existingPlan, drawOps)
+                }
             }
             return false
         }
 
-        val visibleSet = visibleHudIds.toHashSet()
-        var snapshotsDirty = false
-        val iter = slots.entries.iterator()
-        while (iter.hasNext()) {
-            val (id, slot) = iter.next()
-            if (id !in visibleSet || session.scene.get(id) == null) {
-                destroySlotMembers(slot)
-                iter.remove()
-                snapshotsDirty = true
+        var snapshotsDirty = syncGate.hudStateChanged && visibleHudIds != syncGate.lastVisibleIds
+        if (syncGate.hudStateChanged || syncGate.structuralChanged || existingPlan == null) {
+            scratchVisibleSet.clear()
+            for (i in visibleHudIds.indices) {
+                val _ = scratchVisibleSet.add(visibleHudIds[i])
             }
+            val iter = slots.entries.iterator()
+            while (iter.hasNext()) {
+                val (id, slot) = iter.next()
+                if (id !in scratchVisibleSet || session.scene.get(id) == null) {
+                    destroySlotMembers(slot)
+                    iter.remove()
+                    snapshotsDirty = true
+                }
+            }
+            scratchVisibleSet.clear()
         }
 
-        val drawSlots = ArrayList<Pair<GlesHudSlot, SimObject>>(visibleHudIds.size)
-        for (id in visibleHudIds) {
+        clearScratchLists()
+        for (i in visibleHudIds.indices) {
+            val id = visibleHudIds[i]
             val rootObj = session.scene.get(id) ?: continue
-            val slot = slots.getOrPut(id) {
+            val existing = slots[id]
+            val slotExisted = existing != null
+            val slot = existing ?: run {
                 snapshotsDirty = true
-                GlesHudSlot(id)
+                GlesHudSlot(id).also { slots[id] = it }
             }
-            val ms = session.scene.members(rootObj)
-            val fp = passCoordinator.fingerprint(rootObj, ms)
-            if (fp != slot.fingerprint || slot.incomplete || slot.extents == null) {
-                rebuildSlot(slot, rootObj, ms, fp)
-                snapshotsDirty = true
+            val slotMotionDirty = slot.motionDirty
+            slot.motionDirty = false
+
+            var slotRebuilt = false
+            if (syncGate.shouldInspectSlotStructure(
+                    slotExisted = slotExisted,
+                    slotIncomplete = slot.incomplete,
+                    slotHasExtents = slot.extents != null,
+                    slotMotionDirty = slotMotionDirty,
+                )
+            ) {
+                val ms = session.scene.members(rootObj)
+                val fp = passCoordinator.fingerprint(rootObj, ms)
+                if (fp != slot.fingerprint || slot.incomplete || slot.extents == null) {
+                    rebuildSlot(slot, rootObj, ms, fp)
+                    slotRebuilt = true
+                    snapshotsDirty = true
+                }
             }
             if (slot.extents != null && slot.members.isNotEmpty()) {
-                drawSlots += slot to rootObj
+                val _ = scratchDrawSlots.add(slot)
+                val _ = scratchDrawRoots.add(rootObj)
+                val _ = scratchDrawSlotRebuilt.add(slotRebuilt)
             }
         }
 
@@ -2062,20 +2206,86 @@ internal class GlesHudPass(
                 slots[id]?.let { it.placements to it.extents }
             }
         }
-        if (program == null || drawSlots.isEmpty()) return snapshotsDirty
+        if (program == null) {
+            cachedPlan = null
+            clearScratchLists()
+            return snapshotsDirty
+        }
+        if (scratchDrawSlots.isEmpty()) {
+            var anyPending = false
+            for (slot in slots.values) {
+                if (slot.incomplete) {
+                    anyPending = true
+                    break
+                }
+            }
+            cachedPlan = EMPTY_DRAW_PLAN
+            val visibleSnapshot = if (visibleHudIds == syncGate.lastVisibleIds) {
+                syncGate.lastVisibleIds
+            } else {
+                ArrayList(visibleHudIds)
+            }
+            syncGate.finishSync(
+                structuralVersion = structuralVersion,
+                hudStateRevision = hudStateRevision,
+                aspect = aspect,
+                visibleIds = visibleSnapshot,
+                anyPendingHudAssets = anyPending,
+            )
+            clearScratchLists()
+            return snapshotsDirty
+        }
 
-        // Pre-upload HUD textures into GL before clearing depth or drawing any HUD face.
+        // Pre-upload HUD textures into GL before clearing depth or drawing any HUD face:
+        // single merged pass updates slot layout/member matrices, resolves PBR once per face,
+        // enqueues missing HUD textures, and collects draw candidates.
         var queuedHudTextures = false
-        for ((slot, _) in drawSlots) {
-            for (m in slot.members) {
+        var anyPendingHudAssets = false
+        for (orderIndex in scratchDrawSlots.indices) {
+            val slot = scratchDrawSlots[orderIndex]
+            val rootObj = scratchDrawRoots[orderIndex]
+            val slotRebuilt = scratchDrawSlotRebuilt[orderIndex]
+            val ext = slot.extents ?: continue
+            val transform = transformFor(slot.hudId)
+            val updatedFit = slot.layoutState.updateIfNeeded(
+                extents = ext,
+                transform = transform,
+                attachmentPoint = rootObj.attachmentPoint,
+                aspect = aspect,
+                orderIndex = orderIndex,
+                maxDepth = SharedHudPassCoordinator.HUD_LAYER_MAX_DEPTH,
+            )
+            val fit = slot.layoutState.fitMatrixScratch
+            val needMatrixUpdate = updatedFit != null || slotRebuilt
+            var slotHasPending = slot.incomplete
+
+            for (mIdx in slot.members.indices) {
+                val m = slot.members[mIdx]
                 val liveObj = session.scene.get(m.obj.localId) ?: m.obj
-                for (i in m.faces.indices) {
-                    val buf = m.faces[i]
-                    val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
+                if (needMatrixUpdate) {
+                    Matrix.multiplyMM(m.modelMatrix, 0, fit, 0, m.localMatrix, 0)
+                }
+                val viewZ = m.modelMatrix[14]
+                for (fIdx in m.faces.indices) {
+                    val buf = m.faces[fIdx]
+                    val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(fIdx)
                     val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                    val matId = liveObj.materialIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
                     val pbr = resolvePbr(liveObj, buf.faceIndex, requestFetch = true)
-                    val texId = GlesHudDrawPlanner.preloadTextureId(app, mediaId, pbr) ?: continue
-                    if (GlesHudDrawPlanner.shouldEnqueuePreload(texId, mediaId) && !textures.isResidentFull(texId)) {
+                    if (matId != null && materialFetcher?.peek(matId) == null) {
+                        slotHasPending = true
+                    }
+                    if (mediaId != null) {
+                        val _ = scratchSyntheticMediaIds.add(mediaId)
+                        if (textures.getResidentMedia(mediaId) == null) {
+                            slotHasPending = true
+                        }
+                    }
+                    val texId = GlesHudDrawPlanner.preloadTextureId(app, mediaId, pbr)
+                    if (texId != null &&
+                        GlesHudDrawPlanner.shouldEnqueuePreload(texId, mediaId) &&
+                        !textures.isResidentFull(texId)
+                    ) {
                         textures.enqueuePriority(
                             id = texId,
                             priorityTier = PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
@@ -2083,68 +2293,45 @@ internal class GlesHudPass(
                             highPriority = true,
                         )
                         queuedHudTextures = true
+                        slotHasPending = true
                     }
+                    val _ = scratchCandidates.add(
+                        GlesHudFaceCandidate(
+                            orderIndex = orderIndex,
+                            viewZ = viewZ,
+                            modelMatrix = m.modelMatrix,
+                            mesh = buf,
+                            appearance = app,
+                            faceIndex = buf.faceIndex,
+                            textureAnim = liveObj.textureAnim,
+                            mediaTextureId = mediaId,
+                            pbr = pbr,
+                        ),
+                    )
+                }
+            }
+            slot.hasPendingAssets = slotHasPending
+            if (slotHasPending) {
+                anyPendingHudAssets = true
+            }
+        }
+        if (!anyPendingHudAssets) {
+            for (slot in slots.values) {
+                if (slot.incomplete) {
+                    anyPendingHudAssets = true
+                    break
                 }
             }
         }
         if (queuedHudTextures && textures.canAcceptForegroundUpload()) {
-            textures.drainPriorityQueueAndCollectUploaded(maxItems = 6)
-        }
-
-        val candidates = ArrayList<GlesHudFaceCandidate<GlesMeshBuffer>>()
-        val syntheticMediaIds = HashSet<UUID>()
-        for ((orderIndex, pair) in drawSlots.withIndex()) {
-            val (slot, rootObj) = pair
-            val ext = slot.extents ?: continue
-            val transform = transformFor(slot.hudId)
-            val point = AttachmentPoint.of(rootObj.attachmentPoint)
-            val fit = HudLayout.fitMatrix(
-                extents = ext,
-                userScale = transform.scaleFactor,
-                offsetH = transform.offsetX,
-                offsetV = transform.offsetY,
-                anchorY = point?.anchorY ?: 0f,
-                anchorZ = point?.anchorZ ?: 0f,
-                aspect = aspect,
-                zOffset = orderIndex * SharedHudPassCoordinator.HUD_LAYER_Z_STEP,
-                maxDepth = SharedHudPassCoordinator.HUD_LAYER_MAX_DEPTH,
-                paddingH = transform.paddingH,
-                paddingTop = transform.paddingTop,
-                paddingBottom = transform.paddingBottom,
-            )
-            for (m in slot.members) {
-                val liveObj = session.scene.get(m.obj.localId) ?: m.obj
-                val modelMatrix = FloatArray(16)
-                Matrix.multiplyMM(modelMatrix, 0, fit, 0, m.localMatrix, 0)
-                val viewZ = modelMatrix[14]
-                for (i in m.faces.indices) {
-                    val buf = m.faces[i]
-                    val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
-                    val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
-                    if (mediaId != null) {
-                        val _ = syntheticMediaIds.add(mediaId)
-                    }
-                    val pbr = resolvePbr(liveObj, buf.faceIndex, requestFetch = true)
-                    candidates += GlesHudFaceCandidate(
-                        orderIndex = orderIndex,
-                        viewZ = viewZ,
-                        modelMatrix = modelMatrix,
-                        mesh = buf,
-                        appearance = app,
-                        faceIndex = buf.faceIndex,
-                        textureAnim = liveObj.textureAnim,
-                        mediaTextureId = mediaId,
-                        pbr = pbr,
-                    )
-                }
-            }
+            val _ = textures.drainPriorityQueueAndCollectUploaded(maxItems = 6)
         }
 
         val plan = GlesHudDrawPlanner.plan(
-            candidates = candidates,
+            candidates = scratchCandidates,
             whiteTextureId = textures.whiteTextureId,
             resolveTexture = { texId ->
-                if (texId in syntheticMediaIds) {
+                if (texId in scratchSyntheticMediaIds) {
                     textures.getResidentMedia(texId)
                 } else {
                     textures.get(texId, highPriority = true)
@@ -2152,8 +2339,34 @@ internal class GlesHudPass(
             },
             elapsedSeconds = elapsedSeconds,
         )
-        executeDrawPlan(program, plan, RealGlesHudDrawOps)
+        cachedPlan = plan
+        planBuildCount++
+        clearScratchLists()
+
+        val visibleSnapshot = if (visibleHudIds == syncGate.lastVisibleIds) {
+            syncGate.lastVisibleIds
+        } else {
+            ArrayList(visibleHudIds)
+        }
+        syncGate.finishSync(
+            structuralVersion = structuralVersion,
+            hudStateRevision = hudStateRevision,
+            aspect = aspect,
+            visibleIds = visibleSnapshot,
+            anyPendingHudAssets = anyPendingHudAssets,
+        )
+        if (plan.opaque.isNotEmpty() || plan.blended.isNotEmpty()) {
+            executeDrawPlan(program, plan, drawOps)
+        }
         return snapshotsDirty
+    }
+
+    private fun clearScratchLists() {
+        scratchDrawSlots.clear()
+        scratchDrawRoots.clear()
+        scratchDrawSlotRebuilt.clear()
+        scratchCandidates.clear()
+        scratchSyntheticMediaIds.clear()
     }
 
     private fun executeDrawPlan(
@@ -2165,40 +2378,24 @@ internal class GlesHudPass(
             plan = plan,
             ops = ops,
             onPrepareProgram = {
+                drawStateTracker.reset()
                 program.use()
-                GLES20.glUniformMatrix4fv(program.uniform("uOrthoProj"), 1, false, orthoProj, 0)
+                if (program.uOrthoProjLoc >= 0) {
+                    GLES20.glUniformMatrix4fv(program.uOrthoProjLoc, 1, false, orthoProj, 0)
+                }
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                GLES20.glUniform1i(program.uniform("uTex"), 0)
+                if (program.uTexLoc >= 0) {
+                    GLES20.glUniform1i(program.uTexLoc, 0)
+                }
             },
             onDrawCommand = { cmd ->
-                GLES20.glUniformMatrix4fv(program.uniform("uModel"), 1, false, cmd.modelMatrix, 0)
-                ops.bindTexture2d(cmd.glTextureId)
-                GLES20.glUniform1f(program.uniform("uTexFlipY"), if (cmd.textureFlipY) 1f else 0f)
-                GLES20.glUniform4f(program.uniform("uColor"), cmd.r, cmd.g, cmd.b, cmd.a)
-                GLES20.glUniform4f(
-                    program.uniform("uUvTransform"),
-                    cmd.repeatU,
-                    cmd.repeatV,
-                    cmd.offsetU,
-                    cmd.offsetV,
-                )
-                GLES20.glUniform2f(program.uniform("uUvRot"), cos(cmd.rotation), sin(cmd.rotation))
-                GLES20.glUniform1f(program.uniform("uAlphaCutoff"), cmd.alphaCutoff)
-                val khr = cmd.khrBase
-                GLES20.glUniform4f(
-                    program.uniform("uKhrBaseXform"),
-                    khr?.offsetU ?: 0f,
-                    khr?.offsetV ?: 0f,
-                    khr?.scaleU ?: 1f,
-                    khr?.scaleV ?: 1f,
-                )
-                val khrRot = khr?.rotation ?: 0f
-                GLES20.glUniform2f(
-                    program.uniform("uKhrBaseRot"),
-                    if (khrRot != 0f) cos(khrRot) else 1f,
-                    if (khrRot != 0f) sin(khrRot) else 0f,
-                )
-                GlesGeometryBuilder.drawMesh(program, cmd.mesh)
+                drawStateTracker.applyCommand(program, cmd, uniformUploader)
+                val meshDrawer = drawMeshOverride
+                if (meshDrawer != null) {
+                    meshDrawer(program, cmd.mesh)
+                } else {
+                    GlesGeometryBuilder.drawMesh(program, cmd.mesh)
+                }
             },
         )
     }
@@ -2314,6 +2511,9 @@ internal class GlesHudPass(
         slot.placements = emptyList()
         slot.extents = null
         slot.incomplete = false
+        slot.motionDirty = false
+        slot.hasPendingAssets = false
+        slot.layoutState.invalidate()
     }
 
     private fun uploadHudFaces(o: SimObject, mask: Int): List<GlesMeshBuffer>? {
@@ -2398,10 +2598,45 @@ internal class GlesHudPass(
     fun clearMembers() {
         for (slot in slots.values) destroySlotMembers(slot)
         slots.clear()
+        cachedPlan = null
+        pendingMotionOverflow = false
+        anyPendingMotionHit = false
+        clearScratchLists()
         passCoordinator.clearSnapshots()
+        syncGate.markTexturesDirty()
+    }
+
+    /**
+     * Drop all cached GL handles and draw plans without issuing `glDelete*` calls after
+     * `EGL_CONTEXT_LOST`.
+     */
+    fun handleContextLost() {
+        for (slot in slots.values) {
+            slot.members.clear()
+            slot.placements = emptyList()
+            slot.extents = null
+            slot.incomplete = false
+            slot.motionDirty = false
+            slot.hasPendingAssets = false
+            slot.layoutState.invalidate()
+        }
+        slots.clear()
+        cachedPlan = null
+        pendingMotionOverflow = false
+        anyPendingMotionHit = false
+        clearScratchLists()
+        passCoordinator.clearSnapshots()
+        syncGate.markTexturesDirty()
     }
 
     fun destroy() = clearMembers()
+
+    companion object {
+        private val EMPTY_DRAW_PLAN = GlesHudDrawPlan<GlesMeshBuffer>(
+            opaque = emptyList(),
+            blended = emptyList(),
+        )
+    }
 }
 
 internal data class GlesHudFaceCandidate<T>(
@@ -2426,20 +2661,31 @@ internal data class GlesHudDrawCommand<T>(
     val g: Float,
     val b: Float,
     val a: Float,
-    val repeatU: Float,
-    val repeatV: Float,
-    val offsetU: Float,
-    val offsetV: Float,
-    val rotation: Float,
+    var repeatU: Float,
+    var repeatV: Float,
+    var offsetU: Float,
+    var offsetV: Float,
+    var rotation: Float,
     val alphaCutoff: Float,
     val textureFlipY: Boolean = false,
     val khrBase: TextureTransform? = null,
+    var uvCos: Float = if (rotation != 0f) cos(rotation) else 1f,
+    var uvSin: Float = if (rotation != 0f) sin(rotation) else 0f,
+    val khrCos: Float = khrBase?.rotation?.takeIf { it != 0f }?.let { cos(it) } ?: 1f,
+    val khrSin: Float = khrBase?.rotation?.takeIf { it != 0f }?.let { sin(it) } ?: 0f,
+    val baseAppearance: FaceAppearance? = null,
+    val faceIndex: Int = 0,
+    val textureAnim: TextureAnimParams? = null,
 )
 
 internal data class GlesHudDrawPlan<T>(
     val opaque: List<GlesHudDrawCommand<T>>,
     val blended: List<GlesHudDrawCommand<T>>,
-)
+    val animatedCommands: List<GlesHudDrawCommand<T>> = emptyList(),
+) {
+    val hasTextureAnim: Boolean
+        get() = animatedCommands.isNotEmpty()
+}
 
 internal interface GlesHudDrawOps {
     fun clearDepthBuffer()
@@ -2450,6 +2696,176 @@ internal interface GlesHudDrawOps {
     fun disableBlend()
     fun blendFuncSrcAlphaOneMinusSrcAlpha()
     fun bindTexture2d(glTextureId: Int)
+}
+
+internal interface GlesHudUniformUploader {
+    fun bindTexture2d(glTextureId: Int)
+    fun uniformModelMatrix(loc: Int, matrix: FloatArray)
+    fun uniformTexFlipY(loc: Int, value: Float)
+    fun uniformColor(loc: Int, r: Float, g: Float, b: Float, a: Float)
+    fun uniformUvTransform(loc: Int, repeatU: Float, repeatV: Float, offsetU: Float, offsetV: Float)
+    fun uniformUvRot(loc: Int, cosVal: Float, sinVal: Float)
+    fun uniformAlphaCutoff(loc: Int, value: Float)
+    fun uniformKhrBaseXform(loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float)
+    fun uniformKhrBaseRot(loc: Int, cosVal: Float, sinVal: Float)
+}
+
+private object RealGlesHudUniformUploader : GlesHudUniformUploader {
+    override fun bindTexture2d(glTextureId: Int) = GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTextureId)
+    override fun uniformModelMatrix(loc: Int, matrix: FloatArray) = GLES20.glUniformMatrix4fv(loc, 1, false, matrix, 0)
+    override fun uniformTexFlipY(loc: Int, value: Float) = GLES20.glUniform1f(loc, value)
+    override fun uniformColor(loc: Int, r: Float, g: Float, b: Float, a: Float) = GLES20.glUniform4f(loc, r, g, b, a)
+    override fun uniformUvTransform(loc: Int, repeatU: Float, repeatV: Float, offsetU: Float, offsetV: Float) = GLES20.glUniform4f(loc, repeatU, repeatV, offsetU, offsetV)
+    override fun uniformUvRot(loc: Int, cosVal: Float, sinVal: Float) = GLES20.glUniform2f(loc, cosVal, sinVal)
+    override fun uniformAlphaCutoff(loc: Int, value: Float) = GLES20.glUniform1f(loc, value)
+    override fun uniformKhrBaseXform(loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float) = GLES20.glUniform4f(loc, offsetU, offsetV, scaleU, scaleV)
+    override fun uniformKhrBaseRot(loc: Int, cosVal: Float, sinVal: Float) = GLES20.glUniform2f(loc, cosVal, sinVal)
+}
+
+/**
+ * Per-pass GL texture and uniform deduplicator for [GlesHudPass.executeDrawPlan].
+ * Reset in `onPrepareProgram` so every HUD pass starts from a clean state.
+ */
+internal class GlesHudDrawStateTracker {
+    private var lastModelMatrix: FloatArray? = null
+    private var lastGlTextureId: Int = Int.MIN_VALUE
+    private var lastTexFlipY: Float = Float.NaN
+    private var lastColorR: Float = Float.NaN
+    private var lastColorG: Float = Float.NaN
+    private var lastColorB: Float = Float.NaN
+    private var lastColorA: Float = Float.NaN
+    private var lastRepeatU: Float = Float.NaN
+    private var lastRepeatV: Float = Float.NaN
+    private var lastOffsetU: Float = Float.NaN
+    private var lastOffsetV: Float = Float.NaN
+    private var lastUvCos: Float = Float.NaN
+    private var lastUvSin: Float = Float.NaN
+    private var lastAlphaCutoff: Float = Float.NaN
+    private var lastKhrOffsetU: Float = Float.NaN
+    private var lastKhrOffsetV: Float = Float.NaN
+    private var lastKhrScaleU: Float = Float.NaN
+    private var lastKhrScaleV: Float = Float.NaN
+    private var lastKhrCos: Float = Float.NaN
+    private var lastKhrSin: Float = Float.NaN
+
+    fun reset() {
+        lastModelMatrix = null
+        lastGlTextureId = Int.MIN_VALUE
+        lastTexFlipY = Float.NaN
+        lastColorR = Float.NaN
+        lastColorG = Float.NaN
+        lastColorB = Float.NaN
+        lastColorA = Float.NaN
+        lastRepeatU = Float.NaN
+        lastRepeatV = Float.NaN
+        lastOffsetU = Float.NaN
+        lastOffsetV = Float.NaN
+        lastUvCos = Float.NaN
+        lastUvSin = Float.NaN
+        lastAlphaCutoff = Float.NaN
+        lastKhrOffsetU = Float.NaN
+        lastKhrOffsetV = Float.NaN
+        lastKhrScaleU = Float.NaN
+        lastKhrScaleV = Float.NaN
+        lastKhrCos = Float.NaN
+        lastKhrSin = Float.NaN
+    }
+
+    fun applyCommand(
+        program: GlesProgram,
+        cmd: GlesHudDrawCommand<*>,
+        uploader: GlesHudUniformUploader,
+    ) {
+        if (cmd.modelMatrix !== lastModelMatrix) {
+            lastModelMatrix = cmd.modelMatrix
+            if (program.uModelLoc >= 0) {
+                uploader.uniformModelMatrix(program.uModelLoc, cmd.modelMatrix)
+            }
+        }
+        if (cmd.glTextureId != lastGlTextureId) {
+            lastGlTextureId = cmd.glTextureId
+            uploader.bindTexture2d(cmd.glTextureId)
+        }
+        val flipY = if (cmd.textureFlipY) 1f else 0f
+        if (flipY != lastTexFlipY) {
+            lastTexFlipY = flipY
+            if (program.uTexFlipYLoc >= 0) {
+                uploader.uniformTexFlipY(program.uTexFlipYLoc, flipY)
+            }
+        }
+        if (cmd.r != lastColorR || cmd.g != lastColorG || cmd.b != lastColorB || cmd.a != lastColorA) {
+            lastColorR = cmd.r
+            lastColorG = cmd.g
+            lastColorB = cmd.b
+            lastColorA = cmd.a
+            if (program.uColorLoc >= 0) {
+                uploader.uniformColor(program.uColorLoc, cmd.r, cmd.g, cmd.b, cmd.a)
+            }
+        }
+        if (cmd.repeatU != lastRepeatU ||
+            cmd.repeatV != lastRepeatV ||
+            cmd.offsetU != lastOffsetU ||
+            cmd.offsetV != lastOffsetV
+        ) {
+            lastRepeatU = cmd.repeatU
+            lastRepeatV = cmd.repeatV
+            lastOffsetU = cmd.offsetU
+            lastOffsetV = cmd.offsetV
+            if (program.uUvTransformLoc >= 0) {
+                uploader.uniformUvTransform(
+                    program.uUvTransformLoc,
+                    cmd.repeatU,
+                    cmd.repeatV,
+                    cmd.offsetU,
+                    cmd.offsetV,
+                )
+            }
+        }
+        if (cmd.uvCos != lastUvCos || cmd.uvSin != lastUvSin) {
+            lastUvCos = cmd.uvCos
+            lastUvSin = cmd.uvSin
+            if (program.uUvRotLoc >= 0) {
+                uploader.uniformUvRot(program.uUvRotLoc, cmd.uvCos, cmd.uvSin)
+            }
+        }
+        if (cmd.alphaCutoff != lastAlphaCutoff) {
+            lastAlphaCutoff = cmd.alphaCutoff
+            if (program.uAlphaCutoffLoc >= 0) {
+                uploader.uniformAlphaCutoff(program.uAlphaCutoffLoc, cmd.alphaCutoff)
+            }
+        }
+        val khr = cmd.khrBase
+        val khrOffsetU = khr?.offsetU ?: 0f
+        val khrOffsetV = khr?.offsetV ?: 0f
+        val khrScaleU = khr?.scaleU ?: 1f
+        val khrScaleV = khr?.scaleV ?: 1f
+        if (khrOffsetU != lastKhrOffsetU ||
+            khrOffsetV != lastKhrOffsetV ||
+            khrScaleU != lastKhrScaleU ||
+            khrScaleV != lastKhrScaleV
+        ) {
+            lastKhrOffsetU = khrOffsetU
+            lastKhrOffsetV = khrOffsetV
+            lastKhrScaleU = khrScaleU
+            lastKhrScaleV = khrScaleV
+            if (program.uKhrBaseXformLoc >= 0) {
+                uploader.uniformKhrBaseXform(
+                    program.uKhrBaseXformLoc,
+                    khrOffsetU,
+                    khrOffsetV,
+                    khrScaleU,
+                    khrScaleV,
+                )
+            }
+        }
+        if (cmd.khrCos != lastKhrCos || cmd.khrSin != lastKhrSin) {
+            lastKhrCos = cmd.khrCos
+            lastKhrSin = cmd.khrSin
+            if (program.uKhrBaseRotLoc >= 0) {
+                uploader.uniformKhrBaseRot(program.uKhrBaseRotLoc, cmd.khrCos, cmd.khrSin)
+            }
+        }
+    }
 }
 
 private object RealGlesHudDrawOps : GlesHudDrawOps {
@@ -2466,6 +2882,10 @@ private object RealGlesHudDrawOps : GlesHudDrawOps {
 internal object GlesHudDrawPlanner {
     private val DEFAULT_WHITE = floatArrayOf(1f, 1f, 1f, 1f)
     private val DEFAULT_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, DEFAULT_WHITE, 1f, 1f, 0f)
+    private val BLENDED_COMMAND_COMPARATOR = Comparator<GlesHudDrawCommand<*>> { a, b ->
+        val orderCmp = a.orderIndex.compareTo(b.orderIndex)
+        if (orderCmp != 0) orderCmp else a.viewZ.compareTo(b.viewZ)
+    }
 
     /** Returns the texture UUID to pre-upload for [app] / [mediaTextureId] / [pbr], skipping unset and invisible sentinel textures. */
     fun preloadTextureId(
@@ -2503,10 +2923,13 @@ internal object GlesHudDrawPlanner {
     ): GlesHudDrawPlan<T> {
         val opaque = ArrayList<GlesHudDrawCommand<T>>(candidates.size)
         val blended = ArrayList<GlesHudDrawCommand<T>>()
-        for (candidate in candidates) {
+        var animated: ArrayList<GlesHudDrawCommand<T>>? = null
+        for (i in candidates.indices) {
+            val candidate = candidates[i]
             val baseApp = candidate.appearance
             val anim = candidate.textureAnim
-            val app = if (anim != null && anim.appliesToFace(candidate.faceIndex)) {
+            val isAnimated = anim != null && anim.appliesToFace(candidate.faceIndex)
+            val app = if (isAnimated) {
                 anim.applyTo(baseApp ?: DEFAULT_APPEARANCE, candidate.faceIndex, elapsedSeconds)
             } else {
                 baseApp
@@ -2541,6 +2964,12 @@ internal object GlesHudDrawPlanner {
                 ResolvedAlphaKind.MASK -> resolvedAlpha.alphaCutoff
                 ResolvedAlphaKind.OPAQUE, ResolvedAlphaKind.HIDDEN -> 0f
             }
+            val rot = app?.rotation ?: 0f
+            val uvCos = if (rot != 0f) cos(rot) else 1f
+            val uvSin = if (rot != 0f) sin(rot) else 0f
+            val khrRot = khrBase?.rotation ?: 0f
+            val khrCos = if (khrRot != 0f) cos(khrRot) else 1f
+            val khrSin = if (khrRot != 0f) sin(khrRot) else 0f
             val cmd = GlesHudDrawCommand(
                 orderIndex = candidate.orderIndex,
                 viewZ = candidate.viewZ,
@@ -2555,19 +2984,61 @@ internal object GlesHudDrawPlanner {
                 repeatV = app?.repeatV ?: 1f,
                 offsetU = app?.offsetU ?: 0f,
                 offsetV = app?.offsetV ?: 0f,
-                rotation = app?.rotation ?: 0f,
+                rotation = rot,
                 alphaCutoff = alphaCutoff,
                 textureFlipY = tex?.isTopDown == true,
                 khrBase = khrBase,
+                uvCos = uvCos,
+                uvSin = uvSin,
+                khrCos = khrCos,
+                khrSin = khrSin,
+                baseAppearance = if (isAnimated) baseApp else null,
+                faceIndex = candidate.faceIndex,
+                textureAnim = if (isAnimated) anim else null,
             )
+            if (isAnimated) {
+                val list = animated ?: ArrayList<GlesHudDrawCommand<T>>().also { animated = it }
+                val _ = list.add(cmd)
+            }
             if (resolvedAlpha.isBlended) {
-                blended += cmd
+                val _ = blended.add(cmd)
             } else {
-                opaque += cmd
+                val _ = opaque.add(cmd)
             }
         }
-        blended.sortWith(compareBy<GlesHudDrawCommand<T>>({ it.orderIndex }, { it.viewZ }))
-        return GlesHudDrawPlan(opaque = opaque, blended = blended)
+        if (blended.size > 1) {
+            blended.sortWith(BLENDED_COMMAND_COMPARATOR)
+        }
+        return GlesHudDrawPlan(
+            opaque = opaque,
+            blended = blended,
+            animatedCommands = animated ?: emptyList(),
+        )
+    }
+
+    /**
+     * Refresh UV repeat/offset/rotation (and precomputed cos/sin) in place for all faces with
+     * active `TEXTURE_ANIM` in [plan], allowing static HUD frames to skip full plan rebuilds.
+     */
+    fun <T> refreshAnimatedUvs(
+        plan: GlesHudDrawPlan<T>,
+        elapsedSeconds: Float,
+    ) {
+        val animated = plan.animatedCommands
+        for (i in animated.indices) {
+            val cmd = animated[i]
+            val anim = cmd.textureAnim ?: continue
+            val updated = anim.applyTo(cmd.baseAppearance ?: DEFAULT_APPEARANCE, cmd.faceIndex, elapsedSeconds)
+            cmd.repeatU = updated.repeatU
+            cmd.repeatV = updated.repeatV
+            cmd.offsetU = updated.offsetU
+            cmd.offsetV = updated.offsetV
+            if (updated.rotation != cmd.rotation) {
+                cmd.rotation = updated.rotation
+                cmd.uvCos = if (updated.rotation != 0f) cos(updated.rotation) else 1f
+                cmd.uvSin = if (updated.rotation != 0f) sin(updated.rotation) else 0f
+            }
+        }
     }
 
     /**
@@ -2589,16 +3060,16 @@ internal object GlesHudDrawPlanner {
             if (plan.opaque.isNotEmpty()) {
                 ops.disableBlend()
                 ops.depthMask(true)
-                for (cmd in plan.opaque) {
-                    onDrawCommand(cmd)
+                for (i in plan.opaque.indices) {
+                    onDrawCommand(plan.opaque[i])
                 }
             }
             if (plan.blended.isNotEmpty()) {
                 ops.enableBlend()
                 ops.blendFuncSrcAlphaOneMinusSrcAlpha()
                 ops.depthMask(false)
-                for (cmd in plan.blended) {
-                    onDrawCommand(cmd)
+                for (i in plan.blended.indices) {
+                    onDrawCommand(plan.blended[i])
                 }
             }
         } finally {
