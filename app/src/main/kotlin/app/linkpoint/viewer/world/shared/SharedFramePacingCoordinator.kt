@@ -39,6 +39,18 @@ class SharedFramePacingCoordinator(
     )
 
     /**
+     * Dirty flags and resolved budget returned by [updateDeviceTier].
+     */
+    data class DeviceTierUpdateResult(
+        val tierChanged: Boolean = false,
+        val renderScaleDirty: Boolean = false,
+        val shadowsDirty: Boolean = false,
+        val postProcessingDirty: Boolean = false,
+        val budgetTierChanged: Boolean = false,
+        val budget: AdaptiveFrameGovernor.BudgetSnapshot,
+    )
+
+    /**
      * Dirty flags and measured frame timing returned by [recordRenderedFrame] or [recordSkippedFrame].
      */
     data class FrameCompletionResult(
@@ -63,6 +75,9 @@ class SharedFramePacingCoordinator(
     )
         private set
 
+    @Volatile var currentDeviceTier: DeviceTier = deviceTier
+        private set
+
     @Volatile var currentBudget: AdaptiveFrameGovernor.BudgetSnapshot = frameGovernor.currentSnapshot
         private set
 
@@ -82,6 +97,30 @@ class SharedFramePacingCoordinator(
     /** True when [vsyncController] has stepped down due to sustained GPU or deadline-miss load. */
     val isGpuOverloaded: Boolean
         get() = vsyncController.isSteppedDownForLoad
+
+    /**
+     * Updates the active [DeviceTier] at runtime, clamping [frameGovernor] down to
+     * [AdaptiveFrameGovernor.BudgetTier.BALANCED] on [DeviceTier.CONSTRAINED] and returning dirty
+     * flags for render scale, shadows, and post-processing. Unchanged tiers are no-ops.
+     */
+    fun updateDeviceTier(tier: DeviceTier): DeviceTierUpdateResult {
+        if (tier == currentDeviceTier) {
+            return DeviceTierUpdateResult(budget = currentBudget)
+        }
+        currentDeviceTier = tier
+        val previousTier = currentBudget.tier
+        val nextBudget = frameGovernor.updateDeviceTier(tier)
+        currentBudget = nextBudget
+        val budgetTierChanged = nextBudget.tier != previousTier
+        return DeviceTierUpdateResult(
+            tierChanged = true,
+            renderScaleDirty = true,
+            shadowsDirty = true,
+            postProcessingDirty = true,
+            budgetTierChanged = budgetTierChanged,
+            budget = nextBudget,
+        )
+    }
 
     /**
      * Pure Choreographer frame gate delegating to [AdaptiveVSyncController.shouldRenderFrame].
@@ -123,7 +162,8 @@ class SharedFramePacingCoordinator(
                 batteryFlagChanged ||
                 telemetry.powerState.osPowerSaveMode != previousTelemetry.powerState.osPowerSaveMode ||
                 telemetry.powerState.appBatterySaver != previousTelemetry.powerState.appBatterySaver ||
-                telemetry.powerState.thermalThrottling != previousTelemetry.powerState.thermalThrottling
+                telemetry.powerState.thermalThrottling != previousTelemetry.powerState.thermalThrottling ||
+                telemetry.powerState.gameMode != previousTelemetry.powerState.gameMode
         val colorOrPowerChanged =
             powerConstraintChanged ||
                 telemetry.isWideColorGamut != previousTelemetry.isWideColorGamut
@@ -374,5 +414,6 @@ class SharedFramePacingCoordinator(
         telemetry: DisplayPowerTelemetry?,
     ): Boolean = batterySaverEnabled ||
         (telemetry?.powerState?.osPowerSaveMode == true) ||
-        (telemetry?.powerState?.appBatterySaver == true)
+        (telemetry?.powerState?.appBatterySaver == true) ||
+        (telemetry?.powerState?.isGameModeBattery == true)
 }

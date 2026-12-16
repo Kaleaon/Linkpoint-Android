@@ -41,6 +41,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.ui.NotificationBellButton
 import app.linkpoint.viewer.ui.NotificationCenterDrawer
 import app.linkpoint.viewer.ui.PlacesDrawer
 import app.linkpoint.viewer.ui.QuickPrefsDrawer
+import app.linkpoint.viewer.ui.ScriptCautionModal
 import app.linkpoint.viewer.ui.SoundScreen
 import app.linkpoint.viewer.ui.SplitCockpitPane
 import app.linkpoint.viewer.ui.WorldZenToggleButton
@@ -75,6 +77,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import java.nio.file.Files
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -308,6 +312,228 @@ class ControlAudioCuesComposeTest {
         showDialog = false
         composeRule.waitForIdle()
         assertEquals(emptyList<UiInteractionSound>(), captured)
+    }
+
+    @Test
+    fun themedModalDialogEmitsOpenAndCloseWithoutDuplicateCloseButtonTap() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var showDialog by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (showDialog) {
+                        ThemedModalDialog(
+                            onDismissRequest = { showDialog = false },
+                        ) { dismiss ->
+                            ThemedToolPanel(
+                                title = "Modal Panel",
+                                onClose = dismiss,
+                                closeTestTag = "modal_panel_close",
+                            ) {
+                                Text("Modal body")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Initial closed state emits nothing.
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        // Showing emits DRAWER_OPEN once.
+        showDialog = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // Closing via ToolPanelCloseButton emits only DRAWER_CLOSE (no BUTTON_TAP).
+        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        composeRule.waitForIdle()
+        assertFalse(showDialog)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+
+        // Re-showing and dismissing via Back press emits DRAWER_OPEN then DRAWER_CLOSE once.
+        captured.clear()
+        showDialog = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+        composeRule.runOnUiThread {
+            val dialog = requireNotNull(ShadowDialog.getLatestDialog()) { "Expected active Dialog" }
+            (dialog as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertFalse(showDialog)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+
+        // Programmatic removal does NOT emit DRAWER_CLOSE.
+        captured.clear()
+        showDialog = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+        showDialog = false
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+    }
+
+    @Test
+    fun themedModalDialogWithPlayTransitionSoundFalseEmitsNoTransitionAudio() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var showDialog by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (showDialog) {
+                        ThemedModalDialog(
+                            onDismissRequest = { showDialog = false },
+                            playTransitionSound = false,
+                        ) { _ ->
+                            Text("Silent modal body")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        composeRule.runOnUiThread {
+            val dialog = requireNotNull(ShadowDialog.getLatestDialog()) { "Expected active Dialog" }
+            (dialog as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertFalse(showDialog)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+    }
+
+    @Test
+    fun themedModalDialogRespectsCanDismissAndSingleFireCloseCue() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var showDialog by mutableStateOf(true)
+        var canDismiss by mutableStateOf(false)
+        var blockedCount = 0
+        var dismissCallbackCount = 0
+        var dismissHandle: (() -> Unit)? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (showDialog) {
+                        ThemedModalDialog(
+                            onDismissRequest = {
+                                dismissCallbackCount++
+                                showDialog = false
+                            },
+                            canDismiss = canDismiss,
+                            onDismissBlocked = { blockedCount++ },
+                        ) { dismiss ->
+                            dismissHandle = dismiss
+                            Text("Guarded modal")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // Blocked dismissal invokes onDismissBlocked without emitting DRAWER_CLOSE.
+        composeRule.runOnUiThread { dismissHandle?.invoke() }
+        composeRule.waitForIdle()
+        assertTrue(showDialog)
+        assertEquals(1, blockedCount)
+        assertEquals(0, dismissCallbackCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        // Allowing dismissal emits DRAWER_CLOSE once even if dismiss() is triggered twice.
+        canDismiss = true
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            dismissHandle?.invoke()
+            dismissHandle?.invoke()
+        }
+        composeRule.waitForIdle()
+        assertFalse(showDialog)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+    }
+
+    @Test
+    fun scriptCautionModalEmitsDrawerOpenAndCloseOnBackDismiss() {
+        val captured = mutableListOf<UiInteractionSound>()
+        var showCaution by mutableStateOf(true)
+        val prompt = ScriptPermissionPrompt(
+            taskId = UUID.randomUUID(),
+            itemId = UUID.randomUUID(),
+            objectName = "Vendor Box",
+            objectOwner = "Merchant Resident",
+            questions = ScriptPermissionPrompt.PERM_DEBIT,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    if (showCaution) {
+                        ScriptCautionModal(
+                            prompt = prompt,
+                            onDeny = { showCaution = false },
+                            onGrant = { showCaution = false },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+        composeRule.runOnUiThread {
+            val dialog = requireNotNull(ShadowDialog.getLatestDialog()) { "Expected active ScriptCautionModal Dialog" }
+            (dialog as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertFalse(showCaution)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), captured)
+    }
+
+    @Test
+    fun noRawComposeDialogRemainsOutsideSharedModalWrappers() {
+        val uiDir = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
+        ).firstOrNull { it.isDirectory }
+            ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
+
+        val allowedFiles = setOf(
+            "components/ThemedDialog.kt",
+            "components/AccessibleControls.kt",
+        )
+        val rawDialogImport = Regex("""^\s*import\s+androidx\.compose\.ui\.window\.Dialog\b""")
+        val rawDialogCall = Regex("""\bDialog\s*\(""")
+        val violations = mutableListOf<String>()
+
+        uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val relPath = uiDir.toPath().relativize(file.toPath()).toString().replace('\\', '/')
+                if (relPath in allowedFiles) return@forEach
+                Files.readAllLines(file.toPath()).forEachIndexed { idx, line ->
+                    val trimmed = line.trim()
+                    if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                    if (rawDialogImport.find(line) != null || rawDialogCall.find(line) != null) {
+                        violations += "$relPath:${idx + 1}: $trimmed"
+                    }
+                }
+            }
+
+        assertTrue(
+            "Raw androidx.compose.ui.window.Dialog calls must route through ThemedModalDialog:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
     }
 
     @Test

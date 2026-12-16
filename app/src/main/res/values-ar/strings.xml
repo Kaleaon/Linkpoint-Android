@@ -701,6 +701,9 @@
     <string name="outfits_detach_all_fallback_success">تم فصل الملحقات</string>
     <string name="outfits_empty_contents">لا توجد ملابس أو ملحقات في هذا الزي.</string>
     <string name="outfits_expand_contents_cd">إظهار محتويات الزي</string>
+    <string name="outfits_item_remove_from_outfit">إزالة من الزي</string>
+    <string name="outfits_item_remove_from_outfit_failed">تعذرت إزالة %1$s من الزي</string>
+    <string name="outfits_item_removed_from_outfit">تمت إزالة %1$s من الزي</string>
     <string name="outfits_load_contents_failed">تعذّر تحميل محتويات الزي.</string>
     <string name="outfits_loading_contents">جارٍ تحميل محتويات الزي…</string>
     <string name="outfits_no_matching_saved">لا توجد أزياء محفوظة تطابق بحثك.</string>
@@ -761,6 +764,9 @@
     <string name="phototools_video_status_recording">جارٍ تسجيل مقطع %1$s (%2$s)…</string>
     <string name="phototools_video_status_saved">تم حفظ %1$s في Movies/Linkpoint</string>
     <string name="phototools_video_status_stopped_background">توقف التسجيل أثناء انتقال التطبيق إلى الخلفية</string>
+    <string name="phototools_video_status_stopped_duration">توقف التسجيل بعد الوصول إلى الحد الأقصى لمدة المقطع</string>
+    <string name="phototools_video_status_stopped_policy">توقف التسجيل بسبب سياسة الطاقة أو الحرارة أو الأداء</string>
+    <string name="phototools_video_status_stopped_storage">توقف التسجيل بسبب انخفاض مساحة التخزين المتاحة</string>
     <string name="phototools_video_status_stopped_thermal">توقف التسجيل لتبريد الجهاز (حالة حرارة شديدة)</string>
     <string name="phototools_video_stop">إيقاف التسجيل</string>
     <string name="phototools_video_stopping">جارٍ حفظ المقطع…</string>

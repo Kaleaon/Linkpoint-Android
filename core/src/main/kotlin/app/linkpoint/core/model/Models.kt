@@ -1,6 +1,7 @@
 package app.linkpoint.core.model
 
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
 import java.util.UUID
@@ -202,7 +203,15 @@ class TerrainInfo(
     val detailTextureIds: List<UUID>,
     val startHeights: FloatArray,
     val heightRanges: FloatArray,
-)
+    /** Optional four glTF 2.0 PBR terrain material UUIDs (null where a layer uses legacy diffuse). */
+    val materialIds: List<UUID?> = List(4) { null },
+    /** Optional per-layer UV transforms for PBR terrain layers (identity when absent). */
+    val materialTransforms: List<TextureTransform> = List(4) { TextureTransform() },
+) {
+    /** True when at least one terrain layer specifies a non-null PBR material UUID. */
+    val hasPbrMaterials: Boolean
+        get() = materialIds.any { it != null && (it.mostSignificantBits != 0L || it.leastSignificantBits != 0L) }
+}
 
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING, LOGGING_OUT }
 
@@ -1781,6 +1790,9 @@ object GroupPowers {
     /** Set parcel sale price and authorized buyer for group-owned land (`GP_LAND_SET_SALE_INFO = 0x1 << 14`). */
     const val GP_LAND_SET_SALE_INFO: Long = 1L shl 14
 
+    /** Moderate group chat and voice sessions (`GP_SESSION_MODERATOR = 0x1 << 37`). */
+    const val SESSION_MODERATE: Long = 1L shl 37
+
     /** View group L$ accounting summary, details, and sales/transaction logs (`GP_ACCOUNTING_ACCOUNTABLE = 0x1 << 40`). */
     const val GP_ACCOUNTING_ACCOUNTABLE: Long = 1L shl 40
     const val NOTICES_SEND: Long = 1L shl 42
@@ -2383,6 +2395,37 @@ data class ConferenceSession(
     val startedAtMs: Long = 0L,
     val hostInitiated: Boolean = false,
 )
+
+/** Live participant state reported by `ChatterBoxSessionAgentListUpdates` for a group chat session. */
+data class GroupSessionParticipant(
+    val agentId: UUID,
+    val name: String = "—",
+    val isModerator: Boolean = false,
+    val isTextMuted: Boolean = false,
+    val isVoiceMuted: Boolean = false,
+)
+
+/** Result of a group chat moderation `ChatSessionRequest` (`"mute update"`). */
+data class GroupModerationResult(
+    val ok: Boolean,
+    val errorMessage: String? = null,
+)
+
+/**
+ * Evaluates whether the local resident has moderation authority for [groupId], either via the
+ * simulator's live `is_moderator` flag in [liveRoster] or via [GroupPowers.SESSION_MODERATE] on
+ * the resident's [GroupInfo].
+ */
+fun isLocalGroupModerator(
+    groupId: UUID,
+    selfId: UUID?,
+    groups: List<GroupInfo>,
+    liveRoster: Map<UUID, GroupSessionParticipant>,
+): Boolean {
+    if (selfId != null && liveRoster[selfId]?.isModerator == true) return true
+    val group = groups.firstOrNull { it.id == groupId }
+    return group?.hasPower(GroupPowers.SESSION_MODERATE) == true
+}
 
 enum class NoticeAttachmentState { AVAILABLE, ACCEPTED, DECLINED }
 

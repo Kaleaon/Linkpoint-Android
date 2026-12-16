@@ -91,6 +91,7 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
+import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.AutoReconnectController
@@ -107,6 +108,7 @@ import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarPoseState
@@ -207,6 +209,10 @@ import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
+import app.linkpoint.viewer.net.CellularDataSaverMode
+import app.linkpoint.viewer.net.CellularDataSaverPolicy
+import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.net.MeteredSessionTrafficTracker
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.security.BiometricGatePolicy
@@ -248,6 +254,7 @@ import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
+import app.linkpoint.viewer.world.ViewportVideoRecorder
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -743,6 +750,38 @@ class ViewerHost(
     private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
 
+    /** Reactive metered-network state populated by [AndroidConnectivityObserver]. */
+    val isMeteredNetwork: StateFlow<Boolean> = networkMonitor.isMetered
+
+    /** User-selected Cellular Data Saver activation policy (`OFF`, `AUTO_ON_METERED`, `ALWAYS_ON`). */
+    val cellularDataSaverMode = MutableStateFlow(CellularDataSaverMode.byKey(prefs.cellularDataSaverModeKey))
+
+    /** User-selected Cellular Data Saver texture cap preset (`BALANCED` = 512 px, `STRICT` = 256 px). */
+    val cellularDataSaverPreset = MutableStateFlow(CellularDataSaverPreset.byKey(prefs.cellularDataSaverPresetKey))
+
+    /** Optional per-session metered MB budget warning threshold (`0` disables budget warnings). */
+    val cellularDataBudgetMb = MutableStateFlow(prefs.cellularDataBudgetMb)
+
+    private val _cellularDataSaverActive = MutableStateFlow(
+        CellularDataSaverPolicy.isActive(
+            mode = cellularDataSaverMode.value,
+            isMeteredNetwork = networkMonitor.isMetered.value,
+        ),
+    )
+
+    /** True while Cellular Data Saver throttling is actively engaged (either auto-metered or always-on). */
+    val cellularDataSaverActive: StateFlow<Boolean> = _cellularDataSaverActive.asStateFlow()
+
+    internal val meteredTrafficTracker = MeteredSessionTrafficTracker()
+
+    /** Cumulative bytes transferred by this app UID while on a metered network during this session. */
+    val meteredSessionBytes: StateFlow<Long> = meteredTrafficTracker.meteredSessionBytes
+
+    private val _cellularBudgetWarningActive = MutableStateFlow(false)
+
+    /** True when [meteredSessionBytes] meets or exceeds the configured [cellularDataBudgetMb] limit. */
+    val cellularBudgetWarningActive: StateFlow<Boolean> = _cellularBudgetWarningActive.asStateFlow()
+
     /** Session-scoped, in-memory FIFO outbox for text chat and IMs composed while reconnecting. */
     val outboundChatQueue = OutboundChatQueue()
 
@@ -859,6 +898,7 @@ class ViewerHost(
                 },
             ),
         ),
+        onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
     )
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
@@ -997,7 +1037,7 @@ class ViewerHost(
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
 
-    /** Monotonic signal incremented on `trimMemory` so active [MapScreen] instances clear their tile bitmap cache. */
+    /** Monotonic signal incremented on `trimMemory` and cache clears so active [MapScreen] instances clear their tile bitmap cache. */
     internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
 
     private val terrainTilePipeline = TerrainTileBitmapPipeline(
@@ -1076,6 +1116,8 @@ class ViewerHost(
     }
     val textureMemoryTier: TextureMemoryTier
         get() = TextureMemoryTier.fromDeviceTier(deviceTier)
+    val assetStreamingTier: AssetStreamingTier
+        get() = AssetStreamingTier.fromDeviceTier(deviceTier)
     val textures = TextureFetcher.forMemoryTier(
         tier = textureMemoryTier,
         http = http,
@@ -1094,14 +1136,16 @@ class ViewerHost(
         generateCpuMipChain = false,
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
     )
-    val sculpts = SculptFetcher(
+    val sculpts = SculptFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
         diskCache = caches.meshesAssets,
         maxCachedBytes = memoryBudgetProfile.sculptCacheBytes,
     )
-    val meshes = MeshFetcher(
+    val meshes = MeshFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } },
@@ -1112,7 +1156,8 @@ class ViewerHost(
     )
 
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
-    val materials = MaterialFetcher(
+    val materials = MaterialFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
@@ -1121,7 +1166,8 @@ class ViewerHost(
     )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
-    val legacyMaterials = LegacyMaterialFetcher(
+    val legacyMaterials = LegacyMaterialFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["RenderMaterials"] },
@@ -1129,7 +1175,8 @@ class ViewerHost(
     )
 
     /** Avatar & Animesh `.anim` keyframe animations fetched via ViewerAsset. */
-    val animations = AnimFetcher(
+    val animations = AnimFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
@@ -1138,7 +1185,8 @@ class ViewerHost(
     )
 
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
-    val sounds = SoundFetcher(
+    val sounds = SoundFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
@@ -1216,6 +1264,7 @@ class ViewerHost(
         settings = audioSettings,
         cacheController = streamingCache,
         audioFocusCoordinator = audioFocusCoordinator,
+        dataSaverActive = cellularDataSaverActive,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -1267,6 +1316,11 @@ class ViewerHost(
         }
     }
 
+    /** Local MCP Server governance, approval queue, audit trail, and Kill Switch. */
+    val mcpPolicy = McpPolicyController(approvalTimeoutMs = prefs.mcpApprovalTimeoutMs).apply {
+        applyPersistedPermissions(prefs.loadMcpToolPermissions())
+    }
+
     /** Centralized pure-Kotlin foreground sound router for live session flows and presented alerts. */
     val foregroundAlertRouter = ForegroundAlertRouter(
         scope = scope,
@@ -1300,6 +1354,8 @@ class ViewerHost(
         keywordMatcherProvider = ::currentKeywordMatcher,
         scriptTeleportRequests = session.scriptTeleportRequests,
         isGroupMuted = { isGroupMuted(it) },
+        mcpPendingApprovals = mcpPolicy.pendingApprovals,
+        isMcpApprovalsEnabled = { notifyMcpApprovals.value },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -1480,12 +1536,7 @@ class ViewerHost(
         scope = scope,
         targetLanguageProvider = { chatTranslationTargetLanguage.value },
         wifiOnlyProvider = { chatTranslationWifiOnly.value },
-        isMeteredNetworkProvider = {
-            runCatching {
-                val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
-                cm?.isActiveNetworkMetered ?: false
-            }.getOrDefault(false)
-        },
+        isMeteredNetworkProvider = { networkMonitor.isMetered.value },
         governance = translationModelGovernance,
     ).also { chatTranslationControllerRef = it }
     val chatLogStore = ChatLogStore(
@@ -1734,6 +1785,7 @@ class ViewerHost(
     val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyRadarAlerts = MutableStateFlow(prefs.notifyRadarAlerts)
+    val notifyMcpApprovals = MutableStateFlow(prefs.notifyMcpApprovals)
     val radarAlertChatRange = MutableStateFlow(prefs.radarAlertChatRange)
     val radarAlertDrawDistance = MutableStateFlow(prefs.radarAlertDrawDistance)
     val radarAlertRegion = MutableStateFlow(prefs.radarAlertRegion)
@@ -1926,6 +1978,12 @@ class ViewerHost(
         notifyRadarAlerts = notifyRadarAlerts,
         keywordMatcherProvider = ::currentKeywordMatcher,
         sessionScopeProvider = ::activeDirectReplySessionScope,
+        isRadarImportanceMigrated = { prefs.notifyRadarImportanceMigrated },
+        markRadarImportanceMigrated = { prefs.notifyRadarImportanceMigrated = true },
+        onChannelRevisionUpdated = { channel, nextRevision ->
+            prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+            notificationChannelRevisions.update { it + (channel to nextRevision) }
+        },
         isGroupMuted = { isGroupMuted(it) },
     )
 
@@ -2496,10 +2554,6 @@ class ViewerHost(
     /** One-shot camera preset request triggered by MCP agents (`requestId to presetKey`). */
     val pendingCameraPreset = MutableStateFlow<Pair<Long, String>?>(null)
 
-    /** Local MCP Server governance, approval queue, audit trail, and Kill Switch. */
-    val mcpPolicy = McpPolicyController(approvalTimeoutMs = prefs.mcpApprovalTimeoutMs).apply {
-        applyPersistedPermissions(prefs.loadMcpToolPermissions())
-    }
     internal val mcpBridge = McpSessionBridgeImpl(this)
     val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
@@ -2544,6 +2598,8 @@ class ViewerHost(
                 )
             },
         ),
+        doNotDisturb = session.doNotDisturb,
+        notifyMcpApprovals = notifyMcpApprovals,
     )
     val mcpAuditLog = mcpPolicy.auditLog
     val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
@@ -2622,6 +2678,7 @@ class ViewerHost(
                 keepFilePath = activeStagedPath,
                 keepDirPath = activeBatchDir,
             )
+            val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
         }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
@@ -2771,6 +2828,60 @@ class ViewerHost(
         startGroupNoticeChatLogging()
         startRadarPresenceAlertRouting()
         bindForegroundLifecycle(scope, appInForeground, session)
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                networkMonitor.isMetered,
+                cellularDataSaverMode,
+                cellularDataSaverPreset,
+            ) { metered, mode, preset ->
+                Triple(metered, mode, preset)
+            }.collect { (metered, _, _) ->
+                syncCellularDataSaverRuntime()
+                val bytes = meteredTrafficTracker.sample(isMeteredNow = metered)
+                _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
+                    meteredSessionBytes = bytes,
+                    budgetMb = cellularDataBudgetMb.value,
+                )
+            }
+        }
+        scope.launch {
+            networkMonitor.isMetered.collect { metered ->
+                if (!metered) return@collect
+                while (networkMonitor.isMetered.value) {
+                    val bytes = meteredTrafficTracker.sample(isMeteredNow = true)
+                    _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
+                        meteredSessionBytes = bytes,
+                        budgetMb = cellularDataBudgetMb.value,
+                    )
+                    kotlinx.coroutines.delay(METERED_TRAFFIC_POLL_INTERVAL_MS)
+                }
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.teleportSession,
+            ) { connState, tp ->
+                val teleportLoading = tp != null &&
+                    tp.active &&
+                    (
+                        tp.phase == TeleportPhase.INITIATING ||
+                            tp.phase == TeleportPhase.CONTACTING ||
+                            tp.phase == TeleportPhase.PREPARING ||
+                            tp.phase == TeleportPhase.ARRIVING
+                        )
+                val isLoading = connState == ConnectionState.CONNECTING ||
+                    connState == ConnectionState.RECONNECTING ||
+                    teleportLoading
+                val interactive = connState == ConnectionState.CONNECTED && !isLoading
+                isLoading to interactive
+            }.collect { (isLoading, interactive) ->
+                displayPowerMonitor.reportGameState(
+                    isLoading = isLoading,
+                    interactive = interactive,
+                )
+            }
+        }
         scope.launch {
             var lastRegionHandle: Long? = null
             session.region.collect { region ->
@@ -2934,6 +3045,7 @@ class ViewerHost(
                     }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
+                    parcelAudio.resetMeteredAudioOverride()
                     if (seenNonDisconnectedState) {
                         clearUntilRelogGroupSnoozes()
                     }
@@ -2999,7 +3111,6 @@ class ViewerHost(
                     peopleHubTab.value = null
                     notificationDrawerOpen.value = false
                     placesDrawerOpen.value = false
-                    assetBlacklistStore.clearTemporary()
                     pendingMapRegionQuery.value = null
                     if (!willAutoReconnect) {
                         chatTranslationController.resetSessionState()
@@ -3018,12 +3129,7 @@ class ViewerHost(
                     subViews.reset()
                     boxUnpackCoordinator.reset()
                     miniMapState.update { it.copy(activeWaypoint = null) }
-                    aoController.reset()
-                    aoRuntime.value = AoRuntimeState(
-                        enabled = aoProfile.value.enabled,
-                        activeSetId = aoProfile.value.activeSet().id,
-                        activeSetName = aoProfile.value.activeSet().name,
-                    )
+                    clearAccountScopedState()
                     if (seenNonDisconnectedState) {
                         sharedRenderPool.clear()
                     }
@@ -4034,7 +4140,6 @@ class ViewerHost(
                 activeSessionGridKey = grid.key
                 activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
                 switchActiveGridCache(grid)
-                recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.connect(result, grid)
                 session.accountMaturity.value.current?.let { confirmed ->
                     prefs.lastSyncedMaturityRating = confirmed.code
@@ -4238,8 +4343,17 @@ class ViewerHost(
         val reloadedLovenseConfig = prefs.loadLovenseConfig(targetKey)
         lovenseConfig.value = reloadedLovenseConfig
         lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(targetKey)
+        recentTeleportLocations.value = prefs.loadRecentTeleportLocations(targetKey)
         session.setRlvaTrustedOwners(reloadedRlvaOwners)
         session.configureLovense(reloadedLovenseConfig)
+    }
+
+    private fun clearAccountScopedState() {
+        pinnedOutfitIds.value = emptySet()
+        aoProfile.value = AoProfile()
+        aoController.reset()
+        aoRuntime.value = AoRuntimeState()
+        assetBlacklistStore.clearAll()
     }
 
     private suspend fun switchActiveGridCacheLocked(
@@ -4253,12 +4367,18 @@ class ViewerHost(
         if (updateLindenSession) {
             session.setActiveGrid(grid)
         }
+        if (!updateLindenSession) {
+            clearAccountScopedState()
+        }
         if (targetKey == caches.activeGridKey()) {
             activeGridCacheKey.value = targetKey
             return
         }
         outboundChatQueue.clear()
         clearSessionNotifications()
+        if (updateLindenSession) {
+            clearAccountScopedState()
+        }
         chatTranslationController.resetSessionState()
         withContext(Dispatchers.Main) {
             parcelAudio.releaseActivePlayersForCacheReset()
@@ -4297,6 +4417,7 @@ class ViewerHost(
         sharedRenderPool.clear()
         activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true)
         streamingCache.clearMemoryCache()
+        _mapTileCacheTrimSignal.value += 1L
         if (clearStagedSoundFiles) {
             inventorySoundPreview.stop()
             soundController.clearStagedSounds()
@@ -4410,6 +4531,7 @@ class ViewerHost(
                             meshes.clear()
                             sculpts.clear()
                             animations.clear()
+                            session.settingsAssets.clear()
                             sharedRenderPool.clear()
                             activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
                         }
@@ -4421,6 +4543,7 @@ class ViewerHost(
 
                         CacheBucket.DOWNLOADS -> {
                             streamingCache.clearMemoryCache()
+                            _mapTileCacheTrimSignal.value += 1L
                         }
 
                         CacheBucket.STREAMING -> Unit
@@ -4917,7 +5040,7 @@ class ViewerHost(
         parcelInspectorState.value = null
         notificationDrawerOpen.value = false
         placesDrawerOpen.value = false
-        assetBlacklistStore.clearTemporary()
+        clearAccountScopedState()
         clearUntilRelogGroupSnoozes()
         pendingMapRegionQuery.value = null
         clearSessionNotifications()
@@ -6053,6 +6176,11 @@ class ViewerHost(
         )
         materials.updateCacheLimits(profile.materialCacheBytes)
         sculpts.updateCacheLimits(profile.sculptCacheBytes)
+        textures.updateCacheLimits(
+            maxDecodedCacheBytes = profile.textureDecodedCacheBytes,
+            maxMipCacheBytes = profile.textureMipCacheBytes,
+            maxStagedRawBytes = profile.textureStagedRawBytes,
+        )
     }
 
     fun setVramBudgetMb(mb: Int) {
@@ -6061,11 +6189,10 @@ class ViewerHost(
         applyRenderMemoryBudget(prefs.vramBudgetMb)
     }
 
-    internal fun applyMaxTextureDimension(dimension: Int) {
+    internal fun applyRuntimeMaxTextureDimension(dimension: Int) {
         val prev = textures.maxDimension
         textures.updateMaxDimension(dimension)
         val current = textures.maxDimension
-        maxTextureDimension.value = current
         val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, current)
         if (prev != current) {
             val _ = activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
@@ -6073,6 +6200,38 @@ class ViewerHost(
                 flushGeometry = false,
             )
         }
+    }
+
+    internal fun applyMaxTextureDimension(dimension: Int) {
+        maxTextureDimension.value = dimension.coerceIn(
+            TextureFetcher.MIN_PRELOAD_MIP_DIM,
+            TextureFetcher.MAX_SUPPORTED_DIMENSION,
+        )
+        syncCellularDataSaverRuntime()
+    }
+
+    /**
+     * Re-evaluates runtime texture resolution caps and predictive preloader state from the active
+     * [cellularDataSaverMode], [cellularDataSaverPreset], and [isMeteredNetwork] without ever
+     * mutating saved user Wi-Fi preferences (`prefs.maxTextureDimension` or
+     * `prefs.predictiveTexturePreloading`).
+     */
+    internal fun syncCellularDataSaverRuntime() {
+        val saverActive = CellularDataSaverPolicy.isActive(
+            mode = cellularDataSaverMode.value,
+            isMeteredNetwork = networkMonitor.isMetered.value,
+        )
+        _cellularDataSaverActive.value = saverActive
+        val targetDimension = CellularDataSaverPolicy.effectiveMaxTextureDimension(
+            savedDimension = prefs.maxTextureDimension,
+            saverActive = saverActive,
+            preset = cellularDataSaverPreset.value,
+        )
+        applyRuntimeMaxTextureDimension(targetDimension)
+        predictivePreloader.enabled = CellularDataSaverPolicy.effectivePredictivePreloading(
+            savedEnabled = prefs.predictiveTexturePreloading,
+            saverActive = saverActive,
+        )
     }
 
     fun setMaxTextureDimension(dimension: Int) {
@@ -6212,7 +6371,7 @@ class ViewerHost(
     fun setPredictiveTexturePreloading(enabled: Boolean) {
         prefs.predictiveTexturePreloading = enabled
         predictiveTexturePreloading.value = enabled
-        predictivePreloader.enabled = enabled
+        syncCellularDataSaverRuntime()
     }
 
     fun setKeepWorldSceneInBackground(enabled: Boolean) {
@@ -6246,6 +6405,43 @@ class ViewerHost(
         keepWifiOn.value = on
         syncPowerWifiLock(keepWifi = on)
     }
+
+    fun setCellularDataSaverMode(mode: CellularDataSaverMode) {
+        prefs.cellularDataSaverModeKey = mode.key
+        cellularDataSaverMode.value = mode
+        syncCellularDataSaverRuntime()
+    }
+
+    fun setCellularDataSaverPreset(preset: CellularDataSaverPreset) {
+        prefs.cellularDataSaverPresetKey = preset.key
+        cellularDataSaverPreset.value = preset
+        syncCellularDataSaverRuntime()
+    }
+
+    fun setCellularDataBudgetMb(budgetMb: Int) {
+        val clamped = CellularDataSaverPolicy.clampBudgetMb(budgetMb)
+        prefs.cellularDataBudgetMb = clamped
+        cellularDataBudgetMb.value = clamped
+        _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
+            meteredSessionBytes = meteredTrafficTracker.meteredSessionBytes.value,
+            budgetMb = clamped,
+        )
+    }
+
+    /** Samples Android UID [TrafficStats] counters on demand (e.g. when Settings opens). */
+    fun refreshMeteredTrafficSample() {
+        val bytes = meteredTrafficTracker.sample(isMeteredNow = networkMonitor.isMetered.value)
+        _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
+            meteredSessionBytes = bytes,
+            budgetMb = cellularDataBudgetMb.value,
+        )
+    }
+
+    /** Resets the per-session metered MB counter and clears any active budget warning. */
+    fun resetMeteredSessionTraffic() {
+        meteredTrafficTracker.resetSession(isMeteredNow = networkMonitor.isMetered.value)
+        _cellularBudgetWarningActive.value = false
+    }
     fun setNotifyPrivateIm(on: Boolean) {
         prefs.notifyPrivateIm = on
         notifyPrivateIm.value = on
@@ -6269,6 +6465,10 @@ class ViewerHost(
     fun setNotifyRadarAlerts(on: Boolean) {
         prefs.notifyRadarAlerts = on
         notifyRadarAlerts.value = on
+    }
+    fun setNotifyMcpApprovals(on: Boolean) {
+        prefs.notifyMcpApprovals = on
+        notifyMcpApprovals.value = on
     }
     fun setRadarAlertChatRange(on: Boolean) {
         prefs.radarAlertChatRange = on
@@ -6943,9 +7143,21 @@ class ViewerHost(
             vramBudgetMb.value = resolvedVramMb
             applyRenderMemoryBudget(resolvedVramMb)
         }
+        val prevTextureMaxDim = textures.maxDimension
+        textures.updateTierLimits(TextureMemoryTier.fromDeviceTier(newTier))
         if (!prefs.hasPersistedKey("max_texture_dimension")) {
-            applyMaxTextureDimension(prefs.maxTextureDimension)
+            textures.updateMaxDimension(prefs.maxTextureDimension)
         }
+        val currentTextureMaxDim = textures.maxDimension
+        maxTextureDimension.value = currentTextureMaxDim
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prevTextureMaxDim, currentTextureMaxDim)
+        if (currentTextureMaxDim < prevTextureMaxDim) {
+            val _ = activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
+                flushTextures = true,
+                flushGeometry = false,
+            )
+        }
+        val _ = activeRenderEngineRegistry.dispatchUpdateDeviceTier(newTier)
         if (!prefs.hasPersistedKey("mesh_lod_factor")) {
             lodFactor.value = prefs.lodFactor
         }
@@ -6964,7 +7176,7 @@ class ViewerHost(
         if (!prefs.hasPersistedKey("predictive_texture_preloading")) {
             val enabled = prefs.predictiveTexturePreloading
             predictiveTexturePreloading.value = enabled
-            predictivePreloader.enabled = enabled
+            syncCellularDataSaverRuntime()
         }
         if (!prefs.hasPersistedKey("keep_world_scene_in_background")) {
             keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
@@ -8919,6 +9131,8 @@ internal fun resolveGridCacheDisplayLabel(
     customGrids.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
     return gridKey
 }
+
+private const val METERED_TRAFFIC_POLL_INTERVAL_MS = 5_000L
 
 /**
  * One-shot cross-screen request to switch to Inventory, resolve [itemId] to its original item

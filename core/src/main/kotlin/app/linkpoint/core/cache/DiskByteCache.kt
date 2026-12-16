@@ -687,6 +687,7 @@ class AssetCacheManager(
     initialBucketEnabled: Map<CacheBucket, Boolean> = emptyMap(),
     eagerScan: Boolean = true,
     private val externalStorageContributors: List<ExternalStorageContributor> = emptyList(),
+    private val onStreamingDirDeleted: (File) -> Unit = {},
 ) {
     private data class InactiveGridSummary(
         val bytesUsed: Long,
@@ -971,6 +972,7 @@ class AssetCacheManager(
                 }
             }
             if (clearOldLocation && oldBaseRoot.exists()) {
+                notifyStreamingDirsUnderBaseRoot(oldBaseRoot)
                 if (!deleteTreeChecked(oldBaseRoot)) {
                     errors += "Failed to remove previous cache directory (${oldBaseRoot.name})"
                 }
@@ -1027,8 +1029,11 @@ class AssetCacheManager(
             try {
                 if (inactiveTargetDir == null) {
                     clearActiveGridBucketsOffLock()
-                } else if (inactiveTargetDir.exists() && !deleteTreeChecked(inactiveTargetDir)) {
-                    failureMessage = "Failed to delete cached files for grid \"$targetKey\"."
+                } else if (inactiveTargetDir.exists()) {
+                    notifyStreamingDirDeleted(File(inactiveTargetDir, CacheBucket.STREAMING.dirName))
+                    if (!deleteTreeChecked(inactiveTargetDir)) {
+                        failureMessage = "Failed to delete cached files for grid \"$targetKey\"."
+                    }
                 }
             } finally {
                 synchronized(lock) {
@@ -1059,6 +1064,7 @@ class AssetCacheManager(
             val gridsRoot = File(baseRoot, GRIDS_DIR_NAME)
             gridsRoot.listFiles()?.forEach { child ->
                 if (child.isDirectory && child.name != currentActiveKey) {
+                    notifyStreamingDirDeleted(File(child, CacheBucket.STREAMING.dirName))
                     if (!deleteTreeChecked(child)) {
                         errors += "Failed to delete cached grid \"${child.name}\""
                     }
@@ -1608,6 +1614,9 @@ class AssetCacheManager(
                 skippedGrids.add(unit.gridKey)
                 return@synchronized PurgeResult()
             }
+            if (unit.isAtomicDir && unit.target.name == CacheBucket.STREAMING.dirName) {
+                notifyStreamingDirDeleted(unit.target)
+            }
             val deleted = if (unit.isAtomicDir) {
                 runCatching { unit.target.deleteRecursively() }.getOrDefault(false) || !unit.target.exists()
             } else {
@@ -1755,11 +1764,32 @@ class AssetCacheManager(
         var failures = 0
         for (name in LEGACY_UNNAMESPACED_DIRS) {
             val legacy = File(baseRoot, name)
-            if (legacy.exists() && !deleteTreeChecked(legacy)) {
-                failures++
+            if (legacy.exists()) {
+                if (name == CacheBucket.STREAMING.dirName) {
+                    notifyStreamingDirDeleted(legacy)
+                }
+                if (!deleteTreeChecked(legacy)) {
+                    failures++
+                }
             }
         }
         return failures
+    }
+
+    private fun notifyStreamingDirsUnderBaseRoot(baseRoot: File) {
+        val gridsRoot = File(baseRoot, GRIDS_DIR_NAME)
+        gridsRoot.listFiles()?.forEach { gridDir ->
+            if (gridDir.isDirectory) {
+                notifyStreamingDirDeleted(File(gridDir, CacheBucket.STREAMING.dirName))
+            }
+        }
+        notifyStreamingDirDeleted(File(baseRoot, CacheBucket.STREAMING.dirName))
+    }
+
+    private fun notifyStreamingDirDeleted(dir: File) {
+        if (dir.isDirectory) {
+            val _ = runCatching { onStreamingDirDeleted(dir) }
+        }
     }
 
     private fun directorySizeBytes(dir: File): Long {

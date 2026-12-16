@@ -11,8 +11,21 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.StatFs
+import android.os.storage.StorageManager
 import android.provider.MediaStore
 import android.view.Surface
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.scene.VideoBudgetTier
+import app.linkpoint.core.scene.VideoPolicyBlockReason
+import app.linkpoint.core.scene.VideoPolicyStopTrigger
+import app.linkpoint.core.scene.VideoRecordingPolicy
+import app.linkpoint.core.scene.VideoRecordingResolutionCap
+import app.linkpoint.core.scene.VideoThermalLevel
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
 import com.google.android.filament.Renderer
@@ -29,11 +42,13 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Output resolution presets for HUD-free Phototools viewport video recording.
@@ -44,13 +59,23 @@ enum class VideoResolution(
     val width: Int,
     val height: Int,
     val bitrateBps: Int,
+    val maxFps: Int = VideoFramePacer.DEFAULT_TARGET_FPS,
 ) {
+    SD_480P(
+        key = "480p",
+        label = "480p",
+        width = 848,
+        height = 480,
+        bitrateBps = 2_500_000,
+        maxFps = DeviceTierDefaults.CONSTRAINED_VIDEO_MAX_FPS,
+    ),
     HD_720P(
         key = "720p",
         label = "720p",
         width = 1280,
         height = 720,
         bitrateBps = 6_000_000,
+        maxFps = DeviceTierDefaults.DEFAULT_VIDEO_MAX_FPS,
     ),
     FHD_1080P(
         key = "1080p",
@@ -58,7 +83,33 @@ enum class VideoResolution(
         width = 1920,
         height = 1080,
         bitrateBps = 12_000_000,
+        maxFps = DeviceTierDefaults.DEFAULT_VIDEO_MAX_FPS,
     ),
+    ;
+
+    companion object {
+        fun byKey(key: String): VideoResolution? = entries.firstOrNull { it.key == key }
+
+        fun maxForTier(deviceTier: DeviceTier): VideoResolution {
+            val maxKey = DeviceTierDefaults.forTier(deviceTier).maxVideoPresetKey
+            return byKey(maxKey) ?: if (deviceTier == DeviceTier.CONSTRAINED) SD_480P else FHD_1080P
+        }
+
+        fun allowedForTier(deviceTier: DeviceTier): List<VideoResolution> {
+            val maxPreset = maxForTier(deviceTier)
+            return entries.filter { it.ordinal <= maxPreset.ordinal }
+        }
+
+        fun clampForTier(
+            resolution: VideoResolution,
+            deviceTier: DeviceTier,
+        ): VideoResolution {
+            val maxPreset = maxForTier(deviceTier)
+            return if (resolution.ordinal > maxPreset.ordinal) maxPreset else resolution
+        }
+
+        fun defaultForTier(deviceTier: DeviceTier): VideoResolution = clampForTier(HD_720P, deviceTier)
+    }
 }
 
 /**
@@ -79,8 +130,57 @@ enum class VideoStopReason {
     USER_STOPPED,
     BACKGROUNDED,
     SEVERE_THERMAL,
+    LOW_STORAGE,
+    MAX_DURATION_REACHED,
+    MAX_FILE_SIZE_REACHED,
     ENCODER_ERROR,
     RENDERER_DESTROYED,
+    DURATION_LIMIT,
+    POWER_OR_THERMAL_POLICY,
+}
+
+internal fun VideoResolution.toPolicyCap(): VideoRecordingResolutionCap = when (this) {
+    VideoResolution.SD_480P,
+    VideoResolution.HD_720P,
+    -> VideoRecordingResolutionCap.HD_720P
+
+    VideoResolution.FHD_1080P -> VideoRecordingResolutionCap.FHD_1080P
+}
+
+internal fun VideoRecordingResolutionCap.toVideoResolution(): VideoResolution = when (this) {
+    VideoRecordingResolutionCap.HD_720P -> VideoResolution.HD_720P
+    VideoRecordingResolutionCap.FHD_1080P -> VideoResolution.FHD_1080P
+}
+
+internal fun ThermalPressure.toVideoThermalLevel(): VideoThermalLevel = when (this) {
+    ThermalPressure.NONE -> VideoThermalLevel.NONE
+    ThermalPressure.ELEVATED -> VideoThermalLevel.ELEVATED
+    ThermalPressure.THROTTLING -> VideoThermalLevel.THROTTLING
+}
+
+internal fun AdaptiveFrameGovernor.BudgetTier.toVideoBudgetTier(): VideoBudgetTier = when (this) {
+    AdaptiveFrameGovernor.BudgetTier.FULL -> VideoBudgetTier.FULL
+    AdaptiveFrameGovernor.BudgetTier.BALANCED -> VideoBudgetTier.BALANCED
+    AdaptiveFrameGovernor.BudgetTier.CONSERVE -> VideoBudgetTier.CONSERVE
+}
+
+internal fun VideoPolicyStopTrigger.toVideoStopReason(): VideoStopReason = when (this) {
+    VideoPolicyStopTrigger.SEVERE_THERMAL -> VideoStopReason.SEVERE_THERMAL
+    VideoPolicyStopTrigger.POWER_OR_THERMAL_POLICY -> VideoStopReason.POWER_OR_THERMAL_POLICY
+    VideoPolicyStopTrigger.LOW_STORAGE -> VideoStopReason.LOW_STORAGE
+    VideoPolicyStopTrigger.DURATION_LIMIT -> VideoStopReason.DURATION_LIMIT
+}
+
+internal fun VideoPolicyBlockReason.toVideoStopReason(): VideoStopReason = when (this) {
+    VideoPolicyBlockReason.INSUFFICIENT_STORAGE -> VideoStopReason.LOW_STORAGE
+
+    VideoPolicyBlockReason.CONSTRAINED_DEVICE,
+    VideoPolicyBlockReason.LOW_GRAPHICS_PRESET,
+    VideoPolicyBlockReason.BATTERY_SAVER,
+    VideoPolicyBlockReason.THERMAL_THROTTLING,
+    VideoPolicyBlockReason.CONSERVE_BUDGET,
+    VideoPolicyBlockReason.GPU_OVERLOADED,
+    -> VideoStopReason.POWER_OR_THERMAL_POLICY
 }
 
 /**
@@ -505,6 +605,55 @@ internal interface VideoMuxerHandle {
 internal interface VideoSwapChainHandle {
     val filamentSwapChain: SwapChain?
 
+    fun renderFrame(
+        renderer: Renderer?,
+        view: View?,
+        camera: Camera?,
+        fovDegrees: Float,
+        displayWidth: Int,
+        displayHeight: Int,
+        displayAspect: Double,
+        near: Float,
+        far: Float,
+        frameTimeNanos: Long,
+        resolution: VideoResolution,
+    ): Boolean {
+        val sc = filamentSwapChain ?: return false
+        val activeRenderer = renderer ?: return false
+        val activeView = view ?: return false
+        val activeCamera = camera ?: return false
+        val videoAspect = resolution.width.toDouble() / resolution.height.coerceAtLeast(1).toDouble()
+        var rendered = false
+        try {
+            activeView.viewport = Viewport(0, 0, resolution.width, resolution.height)
+            activeCamera.setProjection(
+                fovDegrees.toDouble(),
+                videoAspect,
+                near.toDouble(),
+                far.toDouble(),
+                Camera.Fov.VERTICAL,
+            )
+            if (activeRenderer.beginFrame(sc, frameTimeNanos)) {
+                try {
+                    activeRenderer.render(activeView)
+                    rendered = true
+                } finally {
+                    activeRenderer.endFrame()
+                }
+            }
+        } finally {
+            activeView.viewport = Viewport(0, 0, displayWidth, displayHeight)
+            activeCamera.setProjection(
+                fovDegrees.toDouble(),
+                displayAspect,
+                near.toDouble(),
+                far.toDouble(),
+                Camera.Fov.VERTICAL,
+            )
+        }
+        return rendered
+    }
+
     fun destroy(flushAfter: Boolean)
 }
 
@@ -521,6 +670,7 @@ internal interface VideoRecordingBackend {
         resolution: VideoResolution,
         targetFps: Int,
         cacheDir: File,
+        bitrateBps: Int = resolution.bitrateBps,
     ): VideoEncoderSession
 }
 
@@ -533,6 +683,7 @@ private class AndroidVideoRecordingBackend(
         resolution: VideoResolution,
         targetFps: Int,
         cacheDir: File,
+        bitrateBps: Int,
     ): VideoEncoderSession {
         var codec: MediaCodec? = null
         var inputSurface: Surface? = null
@@ -546,7 +697,7 @@ private class AndroidVideoRecordingBackend(
                 resolution.height,
             ).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, resolution.bitrateBps)
+                setInteger(MediaFormat.KEY_BIT_RATE, bitrateBps)
                 setInteger(MediaFormat.KEY_FRAME_RATE, targetFps)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, iFrameIntervalSeconds)
             }
@@ -555,7 +706,12 @@ private class AndroidVideoRecordingBackend(
             inputSurface = codec.createInputSurface()
             codec.start()
 
-            tempFile = File.createTempFile("linkpoint_clip_", ".mp4", cacheDir)
+            tempFile = File.createTempFile(
+                ViewportVideoRecorder.TEMP_CLIP_PREFIX,
+                ViewportVideoRecorder.TEMP_CLIP_SUFFIX,
+                cacheDir,
+            )
+            ViewportVideoRecorder.registerActiveTempFile(tempFile)
             muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             swapChain = engine.createSwapChain(inputSurface, SwapChainFlags.CONFIG_DEFAULT)
 
@@ -647,7 +803,10 @@ private class AndroidVideoRecordingBackend(
             }
             inputSurface?.let { s -> val _ = runCatching { s.release() } }
             muxer?.let { m -> val _ = runCatching { m.release() } }
-            tempFile?.let { f -> val _ = runCatching { f.delete() } }
+            tempFile?.let { f ->
+                ViewportVideoRecorder.unregisterActiveTempFile(f)
+                val _ = runCatching { f.delete() }
+            }
             throw e
         }
     }
@@ -657,29 +816,44 @@ private class AndroidVideoRecordingBackend(
  * Records HUD-free H.264 MP4 clips directly from Filament's 3D viewport via a dedicated
  * [SwapChain] created from [MediaCodec.createInputSurface] and muxed by [MediaMuxer].
  *
- * Filament calls ([start], [renderFrameIfDue], [stop], [destroy]) must be invoked on the
- * Filament engine thread (the Android main thread). Encoded H.264 buffer draining and
+ * Filament calls ([start], [renderFrameIfDue], [stop], [destroy]) MUST run on the Filament
+ * engine/UI thread. Encoder output draining, [MediaMuxer] writes, and final
  * [MediaStore.Video] publishing execute on a dedicated single-thread worker so the render
  * loop never stalls on disk I/O.
  */
 class ViewportVideoRecorder internal constructor(
     context: Context,
-    targetFps: Int = VideoFramePacer.DEFAULT_TARGET_FPS,
+    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    targetFps: Int = DeviceTierDefaults.forTier(deviceTier).videoMaxFps,
     private val backend: VideoRecordingBackend,
-    private val worker: ExecutorService = defaultWorkerExecutor(),
+    worker: ExecutorService? = null,
+    private val _state: MutableStateFlow<VideoRecordingSnapshot> = MutableStateFlow(
+        VideoRecordingSnapshot(resolution = VideoResolution.defaultForTier(deviceTier)),
+    ),
+    private val maxDurationMs: Long = DeviceTierDefaults.forTier(deviceTier).videoMaxDurationMs,
+    private val maxTempFileBytes: Long = DeviceTierDefaults.forTier(deviceTier).videoMaxTempFileBytes,
+    private val minFreeDiskBytes: Long = DeviceTierDefaults.forTier(deviceTier).videoMinFreeDiskMb.toLong() * BYTES_PER_MIB,
+    private val freeDiskBytesProvider: (File) -> Long = { dir -> defaultAvailableDiskBytes(context.applicationContext, dir) },
+    private val dispatchAutoStop: ((() -> Unit) -> Unit)? = null,
 ) {
     constructor(
         context: Context,
         engine: Engine,
-        targetFps: Int = VideoFramePacer.DEFAULT_TARGET_FPS,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        targetFps: Int = DeviceTierDefaults.forTier(deviceTier).videoMaxFps,
+        _state: MutableStateFlow<VideoRecordingSnapshot> = MutableStateFlow(
+            VideoRecordingSnapshot(resolution = VideoResolution.defaultForTier(deviceTier)),
+        ),
     ) : this(
         context = context,
+        deviceTier = deviceTier,
         targetFps = targetFps,
         backend = AndroidVideoRecordingBackend(
             engine = engine,
             iFrameIntervalSeconds = I_FRAME_INTERVAL_SECONDS,
             swapChainFlushTimeoutNs = SWAP_CHAIN_FLUSH_TIMEOUT_NS,
         ),
+        _state = _state,
     )
 
     private class RecordingResources(
@@ -722,23 +896,34 @@ class ViewportVideoRecorder internal constructor(
 
         fun deleteTempFileOnce() {
             if (!tempFileDeleted.compareAndSet(false, true)) return
+            unregisterActiveTempFile(tempFile)
             val _ = runCatching { tempFile.delete() }
         }
     }
 
     private val appContext: Context = context.applicationContext
     private val stateMachine = VideoRecorderStateMachine()
-    private val framePacer = VideoFramePacer(targetFps = targetFps)
+    private val effectiveTargetFps: Int = minOf(
+        targetFps.coerceAtLeast(1),
+        DeviceTierDefaults.forTier(deviceTier).videoMaxFps,
+    )
+    private val framePacer = VideoFramePacer(targetFps = effectiveTargetFps)
+    private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
+    private val workerDelegate: Lazy<ExecutorService> = if (worker != null) {
+        lazyOf(worker)
+    } else {
+        lazy { defaultWorkerExecutor() }
+    }
+    private val worker: ExecutorService
+        get() = workerDelegate.value
     private val resourceLock = Any()
-
-    private val _state = MutableStateFlow(VideoRecordingSnapshot())
     val state: StateFlow<VideoRecordingSnapshot> = _state.asStateFlow()
 
     @Volatile private var activeSwapChain: VideoSwapChainHandle? = null
 
     @Volatile private var activeResources: RecordingResources? = null
 
-    @Volatile private var activeResolution: VideoResolution = VideoResolution.HD_720P
+    @Volatile private var activeResolution: VideoResolution = VideoResolution.defaultForTier(deviceTier)
 
     @Volatile private var activeMetadata: SnapshotMetadata? = null
 
@@ -747,6 +932,7 @@ class ViewportVideoRecorder internal constructor(
     private val drainShouldStop = AtomicBoolean(false)
     private val eosSeen = AtomicBoolean(false)
     private val workerFaulted = AtomicBoolean(false)
+    private val pendingAutoStopReason = AtomicReference<VideoStopReason?>(null)
 
     @Volatile private var muxerStarted: Boolean = false
 
@@ -754,42 +940,100 @@ class ViewportVideoRecorder internal constructor(
 
     @Volatile private var lastUiElapsedUpdateNanos: Long = 0L
 
+    @Volatile private var lastStorageCheckNanos: Long = 0L
+
+    @Volatile var activeMaxDurationMs: Long = VideoRecordingPolicy.FULL_MAX_DURATION_MS
+        private set
+
+    @Volatile var activeLowStorageStopFloorBytes: Long = VideoRecordingPolicy.MIN_ACTIVE_FREE_STORAGE_BYTES
+        private set
+
+    /** Elapsed recording duration in milliseconds at [nowNanos], or `0L` before the first frame. */
+    fun currentElapsedMs(nowNanos: Long): Long = framePacer.elapsedMs(nowNanos)
+
     /**
-     * Start recording at [resolution] (capped at 30 fps). Must be called on the Filament engine
-     * thread. Returns `true` if recording started, `false` if already busy or encoder setup failed.
+     * Query available free bytes in `cacheDir` at most once per [STORAGE_CHECK_INTERVAL_NANOS]
+     * during active recording so per-frame checks avoid unnecessary `statvfs` syscalls.
+     */
+    fun sampleFreeStorageBytesIfDue(nowNanos: Long): Long? {
+        if (lastStorageCheckNanos != 0L && (nowNanos - lastStorageCheckNanos) < STORAGE_CHECK_INTERVAL_NANOS) {
+            return null
+        }
+        lastStorageCheckNanos = nowNanos
+        return runCatching { freeDiskBytesProvider(appContext.cacheDir) }.getOrDefault(0L)
+    }
+
+    /**
+     * Start recording at [resolution] (clamped to [deviceTier] policy ceilings and capped to the
+     * tier frame rate). Must be called on the Filament engine thread. Returns `true` if recording
+     * started, `false` if already busy, cache storage is below [minFreeStorageBytes], or encoder
+     * setup failed.
      */
     fun start(
         resolution: VideoResolution,
         metadata: SnapshotMetadata? = null,
+        bitrateBps: Int = resolution.bitrateBps,
+        maxDurationMs: Long = this.maxDurationMs,
+        minFreeStorageBytes: Long = minFreeDiskBytes,
+        lowStorageStopFloorBytes: Long = VideoRecordingPolicy.MIN_ACTIVE_FREE_STORAGE_BYTES,
     ): Boolean {
         if (!stateMachine.beginStart()) return false
         destroyActiveSwapChainOnFilamentThread(flushAfter = false)
+        val effectiveResolution = VideoResolution.clampForTier(resolution, deviceTier)
+        val effectiveBitrateBps = bitrateBps.coerceIn(MIN_BITRATE_BPS, effectiveResolution.bitrateBps)
+        val effectiveFps = minOf(framePacer.targetFps, effectiveResolution.maxFps)
+        val effectiveMaxDurationMs = when {
+            this.maxDurationMs > 0L && maxDurationMs > 0L -> minOf(this.maxDurationMs, maxDurationMs)
+            maxDurationMs > 0L -> maxDurationMs
+            else -> this.maxDurationMs
+        }
+        val effectiveMinFreeBytes = maxOf(minFreeDiskBytes, minFreeStorageBytes)
         framePacer.reset()
-        activeResolution = resolution
+        activeResolution = effectiveResolution
         activeMetadata = metadata
+        activeMaxDurationMs = effectiveMaxDurationMs.coerceAtLeast(0L)
+        activeLowStorageStopFloorBytes = lowStorageStopFloorBytes.coerceAtLeast(0L)
         lastUiElapsedUpdateNanos = 0L
+        lastStorageCheckNanos = 0L
         muxerStarted = false
         videoTrackIndex = -1
         drainShouldStop.set(false)
         eosSeen.set(false)
         workerFaulted.set(false)
+        pendingAutoStopReason.set(null)
         _state.value = _state.value.copy(
             state = VideoRecordingState.STARTING,
-            resolution = resolution,
+            resolution = effectiveResolution,
             elapsedMs = 0L,
             encodedFrames = 0,
             lastStopReason = null,
             errorMessage = null,
         )
 
+        val cacheDir = appContext.cacheDir
+        val availableBytes = runCatching { freeDiskBytesProvider(cacheDir) }.getOrDefault(0L)
+        if (effectiveMinFreeBytes > 0L && availableBytes < effectiveMinFreeBytes) {
+            val requiredMb = ((effectiveMinFreeBytes + BYTES_PER_MIB - 1L) / BYTES_PER_MIB).coerceAtLeast(1L)
+            val message = "Not enough free storage to record video (at least $requiredMb MB free required)"
+            stateMachine.markFailed(message, VideoStopReason.LOW_STORAGE)
+            _state.value = _state.value.copy(
+                state = VideoRecordingState.ERROR,
+                lastStopReason = VideoStopReason.LOW_STORAGE,
+                errorMessage = message,
+            )
+            return false
+        }
+
         var session: VideoEncoderSession? = null
         var resources: RecordingResources? = null
         try {
             session = backend.createSession(
-                resolution = resolution,
-                targetFps = framePacer.targetFps,
-                cacheDir = appContext.cacheDir,
+                resolution = effectiveResolution,
+                targetFps = effectiveFps,
+                cacheDir = cacheDir,
+                bitrateBps = effectiveBitrateBps,
             )
+            registerActiveTempFile(session.tempFile)
             resources = RecordingResources(
                 codec = session.codec,
                 surface = session.surface,
@@ -809,7 +1053,7 @@ class ViewportVideoRecorder internal constructor(
 
             _state.value = _state.value.copy(
                 state = VideoRecordingState.RECORDING,
-                resolution = resolution,
+                resolution = effectiveResolution,
                 elapsedMs = 0L,
                 encodedFrames = 0,
                 errorMessage = null,
@@ -837,6 +1081,7 @@ class ViewportVideoRecorder internal constructor(
                 val _ = runCatching { session.codec.release() }
                 val _ = runCatching { session.surface.release() }
                 val _ = runCatching { session.muxer.release() }
+                unregisterActiveTempFile(session.tempFile)
                 val _ = runCatching { session.tempFile.delete() }
             }
             clearActiveWorkerHandles()
@@ -851,18 +1096,32 @@ class ViewportVideoRecorder internal constructor(
         }
     }
 
+    private fun requestAutoStopFromWorker(reason: VideoStopReason) {
+        if (!pendingAutoStopReason.compareAndSet(null, reason)) return
+        val stopAction = {
+            if (stateMachine.state == VideoRecordingState.RECORDING || stateMachine.state == VideoRecordingState.STARTING) {
+                stop(reason)
+            }
+        }
+        val dispatcher = dispatchAutoStop
+        if (dispatcher != null) {
+            dispatcher(stopAction)
+        } else {
+            val _ = mainHandler.post(stopAction)
+        }
+    }
+
     /**
      * Render a second HUD-free Filament frame into the encoder [SwapChain] if recording is active
-     * and the 30 fps frame pacer allows a new frame at [frameTimeNanos].
+     * and the frame pacer allows a new frame at [frameTimeNanos].
      *
-     * Temporarily adjusts [view] viewport and [camera] projection aspect to match the recording
-     * resolution, renders [view] without any HUD pass, and restores the display viewport and
-     * projection in `finally`.
+     * Automatically triggers a clean stop when [maxDurationMs] or [maxTempFileBytes] is reached so
+     * the partial clip is finalized and saved to `Movies/Linkpoint`.
      */
     fun renderFrameIfDue(
-        renderer: Renderer,
-        view: View,
-        camera: Camera,
+        renderer: Renderer?,
+        view: View?,
+        camera: Camera?,
         fovDegrees: Float,
         displayWidth: Int,
         displayHeight: Int,
@@ -872,51 +1131,45 @@ class ViewportVideoRecorder internal constructor(
         frameTimeNanos: Long,
     ): Boolean {
         if (stateMachine.state != VideoRecordingState.RECORDING) return false
-        val sc = activeSwapChain?.filamentSwapChain ?: return false
+        pendingAutoStopReason.getAndSet(null)?.let { pendingReason ->
+            stop(pendingReason)
+            return false
+        }
+        if (activeMaxDurationMs > 0L && framePacer.encodedFrameCount > 0 && framePacer.elapsedMs(frameTimeNanos) >= activeMaxDurationMs) {
+            stop(VideoStopReason.MAX_DURATION_REACHED)
+            return false
+        }
+        val sc = activeSwapChain ?: return false
         if (!framePacer.shouldEncodeFrame(frameTimeNanos)) {
             maybeUpdateUiElapsed(frameTimeNanos)
             return false
         }
-        val res = activeResolution
-        val videoAspect = res.width.toDouble() / res.height.coerceAtLeast(1).toDouble()
-        var rendered = false
-        try {
-            view.viewport = Viewport(0, 0, res.width, res.height)
-            camera.setProjection(
-                fovDegrees.toDouble(),
-                videoAspect,
-                near.toDouble(),
-                far.toDouble(),
-                Camera.Fov.VERTICAL,
-            )
-            if (renderer.beginFrame(sc, frameTimeNanos)) {
-                try {
-                    renderer.render(view)
-                    rendered = true
-                } finally {
-                    renderer.endFrame()
-                }
-            }
-        } finally {
-            view.viewport = Viewport(0, 0, displayWidth, displayHeight)
-            camera.setProjection(
-                fovDegrees.toDouble(),
-                displayAspect,
-                near.toDouble(),
-                far.toDouble(),
-                Camera.Fov.VERTICAL,
-            )
-        }
+        val rendered = sc.renderFrame(
+            renderer = renderer,
+            view = view,
+            camera = camera,
+            fovDegrees = fovDegrees,
+            displayWidth = displayWidth,
+            displayHeight = displayHeight,
+            displayAspect = displayAspect,
+            near = near,
+            far = far,
+            frameTimeNanos = frameTimeNanos,
+            resolution = activeResolution,
+        )
         if (rendered) {
             framePacer.recordEncodedFrame(frameTimeNanos)
             maybeUpdateUiElapsed(frameTimeNanos, force = true)
+            if (activeMaxDurationMs > 0L && framePacer.elapsedMs(frameTimeNanos) >= activeMaxDurationMs) {
+                stop(VideoStopReason.MAX_DURATION_REACHED)
+            }
         }
         return rendered
     }
 
     /**
-     * Stop active recording with [reason]. Synchronously detaches and destroys the Filament
-     * [SwapChain] on the calling (Filament) thread, signals end-of-stream to [MediaCodec], and
+     * Stop the active recording with [reason]. Must be called on the Filament engine thread.
+     * Immediately detaches/destroys the encoder [SwapChain] on the engine thread and asynchronously
      * finalizes + saves the MP4 into `Movies/Linkpoint` on the background encoder worker.
      */
     fun stop(reason: VideoStopReason = VideoStopReason.USER_STOPPED) {
@@ -926,6 +1179,7 @@ class ViewportVideoRecorder internal constructor(
             }
             return
         }
+        pendingAutoStopReason.set(null)
 
         destroyActiveSwapChainOnFilamentThread(flushAfter = true)
 
@@ -992,16 +1246,17 @@ class ViewportVideoRecorder internal constructor(
     }
 
     /**
-     * Immediately release all Filament, MediaCodec, MediaMuxer, and worker resources.
-     * Called from `WorldRenderer.destroy()` before `engine.destroy()`.
+     * Tear down any active recording and shut down the encoder worker. Call from
+     * `WorldRenderer.destroy()` on the Filament engine thread.
      */
     fun destroy() {
         stop(VideoStopReason.RENDERER_DESTROYED)
         destroyActiveSwapChainOnFilamentThread(flushAfter = true)
+        if (!workerDelegate.isInitialized()) return
         worker.shutdown()
         val _ = runCatching { worker.awaitTermination(DESTROY_WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS) }
         if (!worker.isTerminated) {
-            val _ = worker.shutdownNow()
+            val _ = runCatching { worker.shutdownNow() }
         }
     }
 
@@ -1027,25 +1282,23 @@ class ViewportVideoRecorder internal constructor(
         }
         lastUiElapsedUpdateNanos = frameTimeNanos
         val elapsed = framePacer.elapsedMs(frameTimeNanos)
+        val count = framePacer.encodedFrameCount
         val cur = _state.value
-        if (cur.state == VideoRecordingState.RECORDING &&
-            (cur.elapsedMs != elapsed || cur.encodedFrames != framePacer.encodedFrameCount)
-        ) {
-            _state.value = cur.copy(
-                elapsedMs = elapsed,
-                encodedFrames = framePacer.encodedFrameCount,
-            )
+        if (cur.state == VideoRecordingState.RECORDING && (cur.elapsedMs != elapsed || cur.encodedFrames != count)) {
+            _state.value = cur.copy(elapsedMs = elapsed, encodedFrames = count)
         }
     }
 
     private fun drainEncoderLoop(resources: RecordingResources) {
         val bufferInfo = MediaCodec.BufferInfo()
+        var writtenBytes = 0L
+        var sizeCapTriggered = false
         try {
             while (!eosSeen.get()) {
                 val status = resources.codec.dequeueOutputBuffer(bufferInfo, DEQUEUE_TIMEOUT_US)
                 when {
                     status == MediaCodec.INFO_TRY_AGAIN_LATER -> {
-                        if (drainShouldStop.get()) {
+                        if (drainShouldStop.get() || sizeCapTriggered) {
                             // Continue draining briefly until EOS arrives after signalEndOfInputStream().
                             break
                         }
@@ -1061,7 +1314,9 @@ class ViewportVideoRecorder internal constructor(
 
                     status >= 0 -> {
                         val encodedData = resources.codec.getOutputBuffer(status)
-                        if (encodedData != null && bufferInfo.size > 0 &&
+                        if (!sizeCapTriggered &&
+                            encodedData != null &&
+                            bufferInfo.size > 0 &&
                             (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 &&
                             muxerStarted &&
                             videoTrackIndex >= 0
@@ -1069,6 +1324,13 @@ class ViewportVideoRecorder internal constructor(
                             encodedData.position(bufferInfo.offset)
                             encodedData.limit(bufferInfo.offset + bufferInfo.size)
                             resources.muxer.writeSampleData(videoTrackIndex, encodedData, bufferInfo)
+                            writtenBytes += bufferInfo.size.toLong()
+                            if (maxTempFileBytes > 0L &&
+                                (writtenBytes >= maxTempFileBytes || resources.tempFile.length() >= maxTempFileBytes)
+                            ) {
+                                sizeCapTriggered = true
+                                requestAutoStopFromWorker(VideoStopReason.MAX_FILE_SIZE_REACHED)
+                            }
                         }
                         resources.codec.releaseOutputBuffer(status, false)
                         if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
@@ -1272,13 +1534,75 @@ class ViewportVideoRecorder internal constructor(
     }
 
     companion object {
+        const val TEMP_CLIP_PREFIX: String = "linkpoint_clip_"
+        const val TEMP_CLIP_SUFFIX: String = ".mp4"
+        private const val BYTES_PER_MIB: Long = 1024L * 1024L
+        private const val MIN_BITRATE_BPS: Int = 500_000
         private const val I_FRAME_INTERVAL_SECONDS: Int = 1
         private const val DEQUEUE_TIMEOUT_US: Long = 10_000L
         internal const val EOS_DRAIN_TIMEOUT_MS: Long = 2_000L
         private const val EOS_DRAIN_TIMEOUT_NANOS: Long = EOS_DRAIN_TIMEOUT_MS * 1_000_000L
         internal const val DESTROY_WAIT_TIMEOUT_MS: Long = 3_500L
         private const val UI_TIMER_STEP_NANOS: Long = 250_000_000L
+        private const val STORAGE_CHECK_INTERVAL_NANOS: Long = 500_000_000L
         private const val SWAP_CHAIN_FLUSH_TIMEOUT_NS: Long = 800_000_000L
+
+        private val activeTempFilePaths = ConcurrentHashMap.newKeySet<String>()
+
+        private fun canonicalPathOf(file: File): String = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
+
+        internal fun registerActiveTempFile(file: File) {
+            val _ = activeTempFilePaths.add(canonicalPathOf(file))
+        }
+
+        internal fun unregisterActiveTempFile(file: File) {
+            val _ = activeTempFilePaths.remove(canonicalPathOf(file))
+        }
+
+        internal fun defaultAvailableDiskBytes(
+            context: Context,
+            dir: File,
+        ): Long {
+            val storageManager = context.getSystemService(StorageManager::class.java)
+            if (storageManager != null) {
+                val allocatable = runCatching {
+                    storageManager.getAllocatableBytes(storageManager.getUuidForPath(dir))
+                }.getOrNull()
+                if (allocatable != null && allocatable > 0L) {
+                    return allocatable
+                }
+            }
+            return runCatching { StatFs(dir.absolutePath).availableBytes }.getOrDefault(0L)
+        }
+
+        /**
+         * Deletes orphaned `linkpoint_clip_*.mp4` files in [cacheDir] left behind by a previous
+         * crash or process kill, while preserving any file currently being recorded (tracked in
+         * [activeTempFilePaths] or explicitly passed via [activeFilePath]) and leaving unrelated
+         * cache files untouched.
+         */
+        fun cleanupOrphanClips(
+            cacheDir: File,
+            activeFilePath: String? = null,
+        ): Int {
+            if (!cacheDir.isDirectory) return 0
+            val explicitKeepPath = activeFilePath
+                ?.takeIf { it.isNotBlank() }
+                ?.let { canonicalPathOf(File(it)) }
+            var deleted = 0
+            for (entry in cacheDir.listFiles().orEmpty()) {
+                if (!entry.isFile) continue
+                val name = entry.name
+                if (!name.startsWith(TEMP_CLIP_PREFIX) || !name.endsWith(TEMP_CLIP_SUFFIX)) continue
+                val candidatePath = canonicalPathOf(entry)
+                if (explicitKeepPath != null && candidatePath == explicitKeepPath) continue
+                if (activeTempFilePaths.contains(candidatePath)) continue
+                if (runCatching { entry.delete() }.getOrDefault(false)) {
+                    deleted++
+                }
+            }
+            return deleted
+        }
 
         private fun defaultWorkerExecutor(): ExecutorService = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "LinkpointVideoEncoder").apply { isDaemon = true }

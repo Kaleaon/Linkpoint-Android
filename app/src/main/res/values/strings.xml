@@ -621,6 +621,9 @@
     <string name="outfits_detach_all_fallback_success">Detached attachments</string>
     <string name="outfits_empty_contents">No wearables or attachments in this outfit.</string>
     <string name="outfits_expand_contents_cd">Show outfit contents</string>
+    <string name="outfits_item_remove_from_outfit">Remove from outfit</string>
+    <string name="outfits_item_remove_from_outfit_failed">Could not remove %1$s from outfit</string>
+    <string name="outfits_item_removed_from_outfit">Removed %1$s from outfit</string>
     <string name="outfits_load_contents_failed">Could not load outfit contents.</string>
     <string name="outfits_loading_contents">Loading outfit contents…</string>
     <string name="outfits_no_matching_saved">No saved outfits match your search.</string>
@@ -681,6 +684,9 @@
     <string name="phototools_video_status_recording">Recording %1$s clip (%2$s)…</string>
     <string name="phototools_video_status_saved">Saved %1$s to Movies/Linkpoint</string>
     <string name="phototools_video_status_stopped_background">Recording stopped while app was in background</string>
+    <string name="phototools_video_status_stopped_duration">Recording stopped after reaching clip duration limit</string>
+    <string name="phototools_video_status_stopped_policy">Recording stopped due to power, thermal, or performance policy</string>
+    <string name="phototools_video_status_stopped_storage">Recording stopped because free storage is low</string>
     <string name="phototools_video_status_stopped_thermal">Recording stopped to cool device (severe thermal state)</string>
     <string name="phototools_video_stop">Stop Recording</string>
     <string name="phototools_video_stopping">Saving Clip…</string>

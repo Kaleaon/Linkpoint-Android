@@ -25,6 +25,8 @@ import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.J2kHeader
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
@@ -59,7 +61,9 @@ import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import com.google.android.filament.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.nio.ByteBuffer
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -467,10 +471,13 @@ class WorldRenderer(
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
     private val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
-    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
+
+    @Volatile
+    private var deviceTier: DeviceTier = deviceTier
 
     override val backend: RenderEngineBackend = RenderEngineBackend.FILAMENT
 
@@ -511,25 +518,81 @@ class WorldRenderer(
             mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)
         },
     )
-    private val videoRecorder: ViewportVideoRecorder = ViewportVideoRecorder(context, engine)
+    private val _videoRecordingState = MutableStateFlow(
+        VideoRecordingSnapshot(resolution = VideoResolution.defaultForTier(deviceTier)),
+    )
+
+    @Volatile private var videoRecorder: ViewportVideoRecorder? = null
 
     override val supportsViewportVideoRecording: Boolean = true
-    override val videoRecordingState: StateFlow<VideoRecordingSnapshot>
-        get() = videoRecorder.state
+    override val videoRecordingState: StateFlow<VideoRecordingSnapshot> = _videoRecordingState.asStateFlow()
+
+    private fun evaluateVideoRecordingPolicy(availableStorageBytes: Long? = null): VideoRecordingDecision {
+        val powerState = displayPowerMonitor.telemetry.value.powerState
+        val videoPowerPolicy = currentBudget.toFilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaverEnabled || powerState.osPowerSaveMode,
+            thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+        )
+        return VideoRecordingPolicy.evaluate(
+            deviceTier = deviceTier,
+            graphicsPresetLevel = currentGraphicsPreset().level,
+            powerPolicy = videoPowerPolicy,
+            thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
+            budgetTier = currentBudget.tier.toVideoBudgetTier(),
+            availableStorageBytes = availableStorageBytes,
+        )
+    }
 
     override fun startVideoRecording(
         resolution: VideoResolution,
         metadata: SnapshotMetadata?,
     ): Boolean {
         if (destroyed) return false
-        if (displayPowerMonitor.telemetry.value.powerState.isSevereThermal) {
+        val decision = evaluateVideoRecordingPolicy(
+            availableStorageBytes = ViewportVideoRecorder.defaultAvailableDiskBytes(context, context.cacheDir),
+        )
+        if (!decision.allowed) {
+            val blockReason = decision.blockReason
+            val stopReason = blockReason?.toVideoStopReason() ?: VideoStopReason.POWER_OR_THERMAL_POLICY
+            val message = blockReason?.statusMessage ?: "Video recording is currently unavailable"
+            _videoRecordingState.value = _videoRecordingState.value.copy(
+                state = VideoRecordingState.ERROR,
+                lastStopReason = stopReason,
+                errorMessage = message,
+            )
             return false
         }
-        return videoRecorder.start(resolution = resolution, metadata = metadata)
+        val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
+        val requestedCap = tierClampedResolution.toPolicyCap()
+        val policyClampedResolution = decision.resolveResolution(requestedCap).toVideoResolution()
+        val effectiveResolution = if (tierClampedResolution.ordinal <= policyClampedResolution.ordinal) {
+            tierClampedResolution
+        } else {
+            policyClampedResolution
+        }
+        val effectiveBitrateBps = minOf(
+            decision.resolveBitrateBps(requestedCap),
+            effectiveResolution.bitrateBps,
+        )
+        val recorder = videoRecorder ?: ViewportVideoRecorder(
+            context = context,
+            engine = engine,
+            deviceTier = deviceTier,
+            _state = _videoRecordingState,
+        ).also { videoRecorder = it }
+        return recorder.start(
+            resolution = effectiveResolution,
+            metadata = metadata,
+            bitrateBps = effectiveBitrateBps,
+            maxDurationMs = decision.maxDurationMs,
+            minFreeStorageBytes = decision.minFreeStorageBytes,
+            lowStorageStopFloorBytes = decision.lowStorageStopFloorBytes,
+        )
     }
 
     override fun stopVideoRecording(reason: VideoStopReason) {
-        videoRecorder.stop(reason)
+        videoRecorder?.stop(reason)
     }
     private var lastBackgroundWarmupNanos: Long = 0L
     private var lastRetiredReclaimNanos: Long = 0L
@@ -687,6 +750,7 @@ class WorldRenderer(
     private var lastLightRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
     private val pendingBudget = PendingBudgetSignal()
+    private val pendingDeviceTier = PendingDeviceTierSignal()
     private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     private val trimDispatcher = RenderThreadTrimDispatcher(
         pendingTrim = pendingTrim,
@@ -763,8 +827,13 @@ class WorldRenderer(
      * bound in [syncEnvironment].
      */
     private val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
-    private val projectorShadowPass = ProjectorShadowPass(engine, scene)
-    private val localProbeCapturePass = LocalProbeCapturePass(engine, scene, textureDestroyer = textureDestroyer)
+    private val projectorShadowPass = ProjectorShadowPass(engine, scene, textureDestroyer = textureDestroyer)
+    private val localProbeCapturePass = LocalProbeCapturePass(
+        engine = engine,
+        scene = scene,
+        textureDestroyer = textureDestroyer,
+        prefilterMaterial = materials.probeGgxPrefilter,
+    )
     private val planarMirrorPass = PlanarMirrorPass(engine, scene, textureDestroyer = textureDestroyer)
     private var enclosingLocalProbeObj: SimObject? = null
     private var activeLocalProbeTexture: Texture? = null
@@ -846,6 +915,7 @@ class WorldRenderer(
         val scheduled = materials.warmOptionalVariant(
             name = name,
             handler = mainHandler,
+            ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
             onVariantWarmed = ::onShaderVariantWarmed,
         )
         if (scheduled) {
@@ -863,6 +933,7 @@ class WorldRenderer(
         if (destroyed) return
         val scheduled = materials.warmCoreVariants(
             handler = mainHandler,
+            ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
             onVariantWarmed = ::onShaderVariantWarmed,
         )
         if (scheduled > 0) {
@@ -942,13 +1013,14 @@ class WorldRenderer(
     private var appliedViewDithering: FilamentDithering? = null
     private var appliedQualityPostRequiresPost: Boolean = false
     private var appliedDynamicResolutionEnabled: Boolean = false
+    private var appliedDynamicResolutionFsrActive: Boolean = false
     private var appliedBloomEnabled: Boolean = false
     private var appliedViewFogPlan: FilamentViewFogPlan? = null
     private var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     private var latestAuroraFrame: AuroraAtmosphereFrame? = null
     private var viewportWidth = 1
     private var viewportHeight = 1
-    private val terrain = TerrainRenderer(engine, scene, materials, gpuTextures)
+    private val terrain = TerrainRenderer(engine, scene, materials, gpuTextures, materialFetcher, textureFetcherRef)
     private val particleBatches = HashMap<Pair<UUID, Boolean>, Pair<ParticleBatch, MaterialInstance>>()
     private val particleTextureApplied = HashSet<Pair<UUID, Boolean>>()
     private val particleBatchTextures = HashMap<Pair<UUID, Boolean>, Texture>()
@@ -997,6 +1069,9 @@ class WorldRenderer(
 
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
     @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
+
+    /** Callback invoked on the main thread when the user activates a worn HUD Shared Media face. */
+    @Volatile override var onHudMediaPick: ((PickHit) -> Unit)? = null
 
     /** Non-destructive live render visibility filter controlled by the Developer Mode 3D Inspector. */
     @Volatile override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
@@ -1361,6 +1436,7 @@ class WorldRenderer(
         pickHud = hudRenderer::pickHud,
         onTap = hudRenderer::onTap,
         activateVirtualPrim = hudRenderer::activateVirtualPrim,
+        onHudMediaPickProvider = { onHudMediaPick },
     )
     private val viewportPicker = SharedViewportPickCoordinator(
         threadName = "linkpoint-world-picker",
@@ -1657,6 +1733,7 @@ class WorldRenderer(
             governorMaxScale = currentBudget.dynamicResMaxScale,
             governorMinScale = currentBudget.dynamicResMinScale,
             deviceTier = deviceTier,
+            gameMode = displayPowerMonitor.telemetry.value.powerState.gameMode,
         )
         val opts = View.DynamicResolutionOptions()
         opts.enabled = profile.enabled
@@ -1670,8 +1747,10 @@ class WorldRenderer(
         }
         opts.sharpness = profile.upscalingSharpness
         view.dynamicResolutionOptions = opts
-        if (appliedDynamicResolutionEnabled != profile.enabled) {
+        val fsrActive = profile.enabled && profile.upscalingQuality == FilamentQualityLevel.ULTRA
+        if (appliedDynamicResolutionEnabled != profile.enabled || appliedDynamicResolutionFsrActive != fsrActive) {
             appliedDynamicResolutionEnabled = profile.enabled
+            appliedDynamicResolutionFsrActive = fsrActive
             qualityPostDirty = true
         }
         stats = stats.copy(
@@ -1850,9 +1929,10 @@ class WorldRenderer(
     }
 
     override fun stop() {
-        val currentVideoState = videoRecorder.state.value.state
-        if (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING) {
-            videoRecorder.stop(VideoStopReason.BACKGROUNDED)
+        val recorder = videoRecorder
+        val currentVideoState = recorder?.state?.value?.state
+        if (recorder != null && (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)) {
+            recorder.stop(VideoStopReason.BACKGROUNDED)
         }
         hudControls.cancelActiveHudGrab()
         started = false
@@ -2031,6 +2111,7 @@ class WorldRenderer(
                     projectorShadowWasActive = true
                 } else {
                     materials.bindProjectorShadowMap(null, null)
+                    projectorShadowPass.releaseTargets()
                     projectorShadowTargetValid = false
                     projectorShadowWasActive = false
                     projectorShadowLastProjector = null
@@ -2275,6 +2356,7 @@ class WorldRenderer(
                         isolatedObject = renderDebugFilter.isolatedLocalId != null,
                         deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
+                        allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
                     )
                     if (allowLocalProbe) {
                         val probeObj = enclosingLocalProbeObj
@@ -2310,7 +2392,12 @@ class WorldRenderer(
                                 stats = stats.copy(iblRebuilds = ibl.rebuilds)
                             }
                         }
-                        if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(dynamicSkyIbl, deviceTier, powerPolicy) &&
+                        if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
+                                dynamicSkyIbl = dynamicSkyIbl,
+                                deviceTier = deviceTier,
+                                powerPolicy = powerPolicy,
+                                allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
+                            ) &&
                             localProbeCapturePass.hasAllocatedTargets
                         ) {
                             localProbeCapturePass.releaseTargets()
@@ -2322,6 +2409,7 @@ class WorldRenderer(
                         shadowDetail = shadowDetail,
                         deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
+                        allowPlanarMirrors = currentBudget.allowPlanarMirrors,
                     ) && planarMirrorPass.hasViewportSize && session.scene.hasReflectionProbes
                     val visibleMirror = if (allowPlanarMirror) {
                         val mirrorCuller = FrustumCuller.fromCamera(
@@ -2398,7 +2486,12 @@ class WorldRenderer(
                         planarMirrorWasActive = false
                         planarMirrorLastLocalId = null
                         planarMirrorFramesSinceRedraw = 0
-                        if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(shadowDetail, deviceTier, powerPolicy) &&
+                        if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
+                                shadowDetail = shadowDetail,
+                                deviceTier = deviceTier,
+                                powerPolicy = powerPolicy,
+                                allowPlanarMirrors = currentBudget.allowPlanarMirrors,
+                            ) &&
                             planarMirrorPass.isReady
                         ) {
                             planarMirrorPass.releaseTarget()
@@ -2420,12 +2513,26 @@ class WorldRenderer(
                 onFirstFrameRendered = null
                 callback?.invoke()
             }
-            val currentVideoState = videoRecorder.state.value.state
-            if (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING) {
-                if (displayPowerMonitor.telemetry.value.powerState.isSevereThermal) {
-                    videoRecorder.stop(VideoStopReason.SEVERE_THERMAL)
+            val activeRecorder = videoRecorder
+            val currentVideoState = activeRecorder?.state?.value?.state
+            if (activeRecorder != null &&
+                (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)
+            ) {
+                val powerState = displayPowerMonitor.telemetry.value.powerState
+                val liveDecision = evaluateVideoRecordingPolicy()
+                val sampledFreeBytes = activeRecorder.sampleFreeStorageBytesIfDue(frameTimeNanos)
+                val stopTrigger = VideoRecordingPolicy.evaluateActiveStopReason(
+                    decision = liveDecision,
+                    activeMaxDurationMs = activeRecorder.activeMaxDurationMs,
+                    elapsedMs = activeRecorder.currentElapsedMs(frameTimeNanos),
+                    availableStorageBytes = sampledFreeBytes,
+                    isSevereThermal = powerState.isSevereThermal,
+                    lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
+                )
+                if (stopTrigger != null) {
+                    activeRecorder.stop(stopTrigger.toVideoStopReason())
                 } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
-                    val _ = videoRecorder.renderFrameIfDue(
+                    val _ = activeRecorder.renderFrameIfDue(
                         renderer = renderer,
                         view = view,
                         camera = camera,
@@ -2625,6 +2732,7 @@ class WorldRenderer(
                 far = effectiveDrawDist + 32f,
             )
         }
+        drainPendingDeviceTier()
         syncDynamicResolution()
 
         gpuTextures.beginFrame(currentBudget)
@@ -2719,10 +2827,15 @@ class WorldRenderer(
             val _ = ibl.updateLocalProbeAmbiance(localProbeAmbiance.currentAmbiance)
         }
         syncEnvironment(now)
+        val waterH = session.region.value?.waterHeight ?: 20f
+        val envTimeSeconds = ((now - envStart) / 1e9).toFloat()
+        if (environmentRenderer.updateFrame(waterH, camPos, envTimeSeconds, lighting)) {
+            materials.refog(lighting)
+        }
+        waterPrimRenderer.updateFrame(camPos, elapsedSeconds)
         if (sunShadowsDirty) {
             syncSunShadows()
         }
-        val waterH = session.region.value?.waterHeight ?: 20f
         val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
         val auroraFrame = AuroraAtmosphere.evaluate(
             sample = latestEnvSample,
@@ -4755,6 +4868,7 @@ class WorldRenderer(
             }
         }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
+        val normalMapIsRg8 = normalTex?.pixelFormat == TexturePixelFormat.RG8
         val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
@@ -4769,6 +4883,7 @@ class WorldRenderer(
                     cutoff = resolvedAlpha.alphaCutoff,
                     emissiveMask = emissiveMask,
                     legacyNormalUv = legacyNormalUv,
+                    normalMapIsRg8 = normalMapIsRg8,
                     isolationKey = isolationKey,
                 ) to "prim_lit_mask"
 
@@ -4780,6 +4895,7 @@ class WorldRenderer(
                     emissiveTex?.texture, emissiveKhr,
                     emissiveMask = emissiveMask,
                     legacyNormalUv = legacyNormalUv,
+                    normalMapIsRg8 = normalMapIsRg8,
                     isolationKey = isolationKey,
                 ) to "prim_lit"
 
@@ -4791,6 +4907,7 @@ class WorldRenderer(
                     emissiveTex?.texture, emissiveKhr,
                     emissiveMask = emissiveMask,
                     legacyNormalUv = legacyNormalUv,
+                    normalMapIsRg8 = normalMapIsRg8,
                     isolationKey = isolationKey,
                 ) to "prim_lit_blend"
 
@@ -5072,6 +5189,7 @@ class WorldRenderer(
                         targetMaxDimension = targetDim,
                         colorSpace = TextureColorSpace.LINEAR,
                         allowCompactRgb565 = false,
+                        usage = TextureUsage.TANGENT_NORMAL,
                     )
                     if (res == null || res.isPreviewMip) {
                         gpuTextures.enqueuePriority(
@@ -5082,6 +5200,7 @@ class WorldRenderer(
                             highPriority = false,
                             colorSpace = TextureColorSpace.LINEAR,
                             allowCompactRgb565 = false,
+                            usage = TextureUsage.TANGENT_NORMAL,
                         )
                     }
                     res
@@ -5131,7 +5250,7 @@ class WorldRenderer(
                     res
                 }
                 val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) }
-                val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
+                val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL) }
                 val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
                 val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) }
                 if (liveTex?.isPreviewMip == true || liveNormalTex?.isPreviewMip == true ||
@@ -5982,6 +6101,7 @@ class WorldRenderer(
                     targetMaxDimension = targetDim,
                     colorSpace = TextureColorSpace.LINEAR,
                     allowCompactRgb565 = false,
+                    usage = TextureUsage.TANGENT_NORMAL,
                 ).also { res ->
                     if (res == null || res.isPreviewMip) {
                         gpuTextures.enqueuePriority(
@@ -5992,6 +6112,7 @@ class WorldRenderer(
                             highPriority = prioritize,
                             colorSpace = TextureColorSpace.LINEAR,
                             allowCompactRgb565 = false,
+                            usage = TextureUsage.TANGENT_NORMAL,
                         )
                     }
                 }
@@ -6086,7 +6207,7 @@ class WorldRenderer(
             // Re-resolve resident textures after all 4 PBR slots are fetched so an intra-frame
             // preview-mip promotion or LRU eviction cannot leave a retired/destroyed Texture handle.
             val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) }
-            val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
+            val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL) }
             val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
             val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) }
             if (effectiveId != null && liveTex == null) {
@@ -6906,6 +7027,7 @@ class WorldRenderer(
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
             thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
             dynamicResolutionActive = appliedDynamicResolutionEnabled,
+            fsrUpscalingActive = appliedDynamicResolutionFsrActive,
             bloomEnabled = appliedBloomEnabled,
             deviceTier = deviceTier,
             gpuOverloaded = powerPolicy.gpuOverloaded,
@@ -7228,6 +7350,12 @@ class WorldRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
+    override fun updateDeviceTier(tier: DeviceTier) {
+        if (destroyed) return
+        if (tier == deviceTier && !pendingDeviceTier.isPending) return
+        pendingDeviceTier.request(tier)
+    }
+
     override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
         if (destroyed) return
         pendingGpuCacheFlush.request(flushTextures = flushTextures, flushGeometry = flushGeometry)
@@ -7251,11 +7379,41 @@ class WorldRenderer(
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
+            materials.bindProjectorShadowMap(null, null)
+            projectorShadowTargetValid = false
+            projectorShadowWasActive = false
+            projectorShadowLastProjector = null
+            projectorShadowFramesSinceRedraw = 0
+            projectorShadowSceneMotionDirty = false
+            projectorShadowAvatarMoved = false
+            projectorShadowPass.releaseTargets()
         }
         if (fromStoppedHandler) {
             engine.flushAndWait()
             textureDestroyer.flushAll()
         }
+    }
+
+    private fun drainPendingDeviceTier() {
+        val nextTier = pendingDeviceTier.consume() ?: return
+        if (nextTier == deviceTier) return
+        deviceTier = nextTier
+        val tierResult = framePacing.updateDeviceTier(nextTier)
+        materials.updateDeviceTier(nextTier)
+        reclaimUnusedRetiredMaterials()
+        if (tierResult.renderScaleDirty) {
+            dynamicResDirty = true
+            syncDynamicResolution()
+        }
+        if (tierResult.shadowsDirty) {
+            sunShadowsDirty = true
+        }
+        if (tierResult.postProcessingDirty) {
+            qualityPostDirty = true
+            syncGlow()
+            syncQualityPostOptions()
+        }
+        forceSync = true
     }
 
     private fun drainPendingBudget() {
@@ -7685,7 +7843,8 @@ class WorldRenderer(
         onFirstFrameRendered = null
         trimDispatcher.cancel()
         cancelPendingMaterialWarmups()
-        videoRecorder.destroy()
+        videoRecorder?.destroy()
+        videoRecorder = null
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
         viewportPicker.shutdown()

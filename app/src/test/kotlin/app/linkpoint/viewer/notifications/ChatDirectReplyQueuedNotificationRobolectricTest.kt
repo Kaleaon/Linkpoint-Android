@@ -62,7 +62,7 @@ class ChatDirectReplyQueuedNotificationRobolectricTest {
         val snapshot = UnreadConversationSnapshot(
             conversationKey = BackgroundNotificationManager.privateImKey(peerId),
             notificationId = notificationId,
-            channel = BackgroundNotificationChannel.PRIVATE_IM,
+            baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
             title = "Alice",
             deepLink = NotificationDeepLink(
                 destination = NotificationDestination.PRIVATE_IM,

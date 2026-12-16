@@ -978,36 +978,79 @@ internal class MaterialVariantWarmupCoordinator {
     }
 
     companion object {
-        /** Active non-skinned scene variant mask (directional + dynamic lighting, shadow receiver, fog). */
+        /** Active non-skinned lit scene variant mask (directional + dynamic lighting, shadow receiver, fog). */
         val SCENE_VARIANT_MASK: Int =
             Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
                 Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
                 Material.UserVariantFilterBit.SHADOW_RECEIVER or
                 Material.UserVariantFilterBit.FOG
 
-        /** Active GPU-skinned scene variant mask (adds `SKINNING` to [SCENE_VARIANT_MASK]). */
+        /** Active GPU-skinned lit scene variant mask (adds `SKINNING` to [SCENE_VARIANT_MASK]). */
         val SKINNED_SCENE_VARIANT_MASK: Int =
             SCENE_VARIANT_MASK or Material.UserVariantFilterBit.SKINNING
+
+        /** Unlit sky-dome / self-scattering material variant mask (base variant only: no lighting, shadow, or fog). */
+        const val UNLIT_BASE_VARIANT_MASK: Int = 0
+
+        /** Unlit non-skinned world material variant mask (opt-in Filament fog only). */
+        val UNLIT_FOG_VARIANT_MASK: Int = Material.UserVariantFilterBit.FOG
+
+        /** Unlit GPU-skinned prim variant mask (opt-in Filament fog + GPU skinning). */
+        val UNLIT_SKINNED_VARIANT_MASK: Int =
+            Material.UserVariantFilterBit.FOG or Material.UserVariantFilterBit.SKINNING
 
         /** Core materials warmed immediately after `Materials` builds their `.filamat` payloads. */
         val CORE_WARMUP_MATERIAL_NAMES: List<String> = listOf(
             "prim_lit",
             "prim_lit_mask",
             "prim_lit_blend",
-            "terrain",
-            "sky",
-        )
-
-        /** Return the targeted Filament variant mask for [name], avoiding unused variants. */
-        fun variantMaskFor(name: String): Int = when (name) {
-            "prim_lit",
-            "prim_lit_mask",
-            "prim_lit_blend",
             "prim",
             "prim_blend",
-            -> SKINNED_SCENE_VARIANT_MASK
+            "terrain",
+            "sky",
+            "water",
+            "clouds",
+            "prim_mirror",
+        )
 
-            else -> SCENE_VARIANT_MASK
+        /**
+         * Return the targeted Filament variant mask for [name], matching its `shadingModel`,
+         * skinning support, fog participation, and active [ssrEnabled] setting.
+         */
+        fun variantMaskFor(name: String, ssrEnabled: Boolean = false): Int {
+            val ssrBit = if (ssrEnabled) Material.UserVariantFilterBit.SSR else 0
+            return when (name) {
+                "prim_lit",
+                "prim_lit_mask",
+                "prim_lit_blend",
+                -> SKINNED_SCENE_VARIANT_MASK or ssrBit
+
+                "terrain",
+                "prim_mirror",
+                -> SCENE_VARIANT_MASK or ssrBit
+
+                "prim",
+                "prim_blend",
+                -> UNLIT_SKINNED_VARIANT_MASK
+
+                "sky",
+                "clouds",
+                "stars",
+                "aurora_sky",
+                "god_rays",
+                "water",
+                "underwater",
+                -> UNLIT_BASE_VARIANT_MASK
+
+                "weather_precip",
+                "beacon",
+                "particle",
+                "particle_add",
+                "flat",
+                -> UNLIT_FOG_VARIANT_MASK
+
+                else -> SCENE_VARIANT_MASK or ssrBit
+            }
         }
     }
 }
@@ -1019,9 +1062,10 @@ class Materials(
     private val preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
     private val targetApi: MaterialBuilder.TargetApi = MaterialBuilder.TargetApi.OPENGL,
-    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
     private val isTexturePendingDestroy: (Texture) -> Boolean = { false },
 ) {
+    private var activeDeviceTier: DeviceTier = deviceTier
     private var destroyed: Boolean = false
     private val warmupCoordinator = MaterialVariantWarmupCoordinator()
 
@@ -1112,6 +1156,10 @@ class Materials(
     var primMirror: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_mirror", targetApi = targetApi)
         private set
 
+    /** Unlit GPU GGX prefilter material for local reflection probe cubemap mips (with hardware-mip fallback). */
+    var probeGgxPrefilter: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "probe_ggx_prefilter", targetApi = targetApi)
+        private set
+
     /**
      * Attach a background-prepared optional material on the Filament main thread.
      * Returns true when a new non-null [Material] was built and bound.
@@ -1138,26 +1186,33 @@ class Materials(
 
     /**
      * Pre-compile the most common core Filament shader variants (`primLit`, `primLitMask`,
-     * `primLitBlend`, `terrain`, and `sky`) in the background with [Material.CompilerPriorityQueue.HIGH]
-     * using the active scene variant mask so Vulkan PSOs are ready before the first draw call.
+     * `primLitBlend`, `prim`, `primBlend`, `terrain`, `sky`, `water`, `clouds`, and `primMirror`
+     * when loaded) in the background with [Material.CompilerPriorityQueue.HIGH] using each
+     * material's active variant mask so Vulkan PSOs are ready before the first draw call.
      *
      * Returns the number of materials scheduled for background variant compilation.
      */
     fun warmCoreVariants(
         handler: Handler? = null,
+        ssrEnabled: Boolean = false,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
     ): Int {
         if (destroyed) return 0
-        val coreTargets = listOf(
-            "prim_lit" to primLit,
-            "prim_lit_mask" to primLitMask,
-            "prim_lit_blend" to primLitBlend,
-            "terrain" to terrain,
-            "sky" to sky,
-        )
+        val coreTargets = buildList {
+            add("prim_lit" to primLit)
+            add("prim_lit_mask" to primLitMask)
+            add("prim_lit_blend" to primLitBlend)
+            add("prim" to prim)
+            add("prim_blend" to primBlend)
+            add("terrain" to terrain)
+            add("sky" to sky)
+            add("water" to water)
+            add("clouds" to clouds)
+            primMirror?.let { add("prim_mirror" to it) }
+        }
         var scheduled = 0
         for ((name, material) in coreTargets) {
-            if (scheduleMaterialWarmup(name, material, handler, onVariantWarmed)) {
+            if (scheduleMaterialWarmup(name, material, ssrEnabled, handler, onVariantWarmed)) {
                 scheduled++
             }
         }
@@ -1171,6 +1226,7 @@ class Materials(
     fun warmOptionalVariant(
         name: String,
         handler: Handler? = null,
+        ssrEnabled: Boolean = false,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)? = null,
     ): Boolean {
         if (destroyed) return false
@@ -1181,7 +1237,7 @@ class Materials(
             "weather_precip" -> weatherPrecip
             else -> null
         } ?: return false
-        return scheduleMaterialWarmup(name, material, handler, onVariantWarmed)
+        return scheduleMaterialWarmup(name, material, ssrEnabled, handler, onVariantWarmed)
     }
 
     /** Cancel any pending background variant warmup callbacks (safe to call repeatedly). */
@@ -1192,11 +1248,12 @@ class Materials(
     private fun scheduleMaterialWarmup(
         name: String,
         material: Material,
+        ssrEnabled: Boolean,
         handler: Handler?,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)?,
     ): Boolean {
         if (destroyed) return false
-        val variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(name)
+        val variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(name, ssrEnabled = ssrEnabled)
         return warmupCoordinator.schedule(
             name = name,
             variantMask = variantMask,
@@ -1299,7 +1356,7 @@ class Materials(
         val useFlagParam: String?,
     )
 
-    private val cacheCaps: MaterialCacheCaps = cacheCapsFor(deviceTier)
+    private var cacheCaps: MaterialCacheCaps = cacheCapsFor(activeDeviceTier)
 
     private val instances = BoundedMaterialCache<UnlitMaterialKey, MaterialInstance>(cacheCaps.maxUnlit) { key, mi ->
         retireFromCache(CacheKind.UNLIT, key, mi, alreadyRemoved = true)
@@ -1428,6 +1485,25 @@ class Materials(
     }
 
     /**
+     * Updates the active [DeviceTier] and resizes all four Filament [MaterialInstance] caches
+     * to match [RenderTierPolicy.forTier]. Unchanged tiers are no-ops.
+     *
+     * Must be invoked on the Filament render thread.
+     */
+    fun updateDeviceTier(tier: DeviceTier) {
+        if (destroyed || tier == activeDeviceTier) return
+        activeDeviceTier = tier
+        val nextCaps = cacheCapsFor(tier)
+        cacheCaps = nextCaps
+        resizeCaches(
+            maxUnlit = nextCaps.maxUnlit,
+            maxLit = nextCaps.maxLit,
+            maxLitMasked = nextCaps.maxLitMasked,
+            maxLitBlend = nextCaps.maxLitBlend,
+        )
+    }
+
+    /**
      * Retire the cached planar mirror [MaterialInstance] for [mirrorLocalId] into [retiredInstances]
      * so [reclaimUnusedRetired] destroys it safely once detached from all Filament renderables.
      * Unbinds any live planar mirror texture on the retired instance first so resizing or releasing
@@ -1456,7 +1532,7 @@ class Materials(
         maxLitBlend: Int,
     ) {
         val clamped = clampCacheCaps(
-            deviceTier = deviceTier,
+            deviceTier = activeDeviceTier,
             maxUnlit = maxUnlit,
             maxLit = maxLit,
             maxLitMasked = maxLitMasked,
@@ -1758,6 +1834,7 @@ class Materials(
         emissiveKhr: TextureTransform? = null,
         emissiveMask: Boolean = false,
         legacyNormalUv: Boolean = false,
+        normalMapIsRg8: Boolean = false,
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
@@ -1769,6 +1846,7 @@ class Materials(
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
+        val isRg8Normal = validNormal != null && normalMapIsRg8
         val key = LitMaterialKey.ofOpaque(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -1782,11 +1860,12 @@ class Materials(
             khrEmissive = ke,
             emissiveMask = emissiveMask,
             legacyNormalUv = legacyNormalUv,
+            normalMapIsRg8 = isRg8Normal,
             isolationKey = isolationKey,
         )
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
-                applyLitParams(mi, CacheKind.LIT, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask, legacyNormalUv)
+                applyLitParams(mi, CacheKind.LIT, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask, legacyNormalUv, isRg8Normal)
                 mi.setParameter("uGlow", app.glow)
                 applyCachedLitGlobals(mi, includeFog = true)
             }
@@ -1818,6 +1897,7 @@ class Materials(
         cutoff: Float = 0.5f,
         emissiveMask: Boolean = false,
         legacyNormalUv: Boolean = false,
+        normalMapIsRg8: Boolean = false,
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
@@ -1829,6 +1909,7 @@ class Materials(
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
+        val isRg8Normal = validNormal != null && normalMapIsRg8
         val key = LitMaterialKey.ofMasked(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -1843,11 +1924,12 @@ class Materials(
             cutoff = cutoff,
             emissiveMask = emissiveMask,
             legacyNormalUv = legacyNormalUv,
+            normalMapIsRg8 = isRg8Normal,
             isolationKey = isolationKey,
         )
         return litMaskedInstances.getOrPut(key) {
             primLitMask.createInstance().also { mi ->
-                applyLitParams(mi, CacheKind.LIT_MASKED, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask, legacyNormalUv)
+                applyLitParams(mi, CacheKind.LIT_MASKED, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask, legacyNormalUv, isRg8Normal)
                 mi.setParameter("uGlow", app.glow)
                 mi.setMaskThreshold(cutoff)
                 applyCachedLitGlobals(mi, includeFog = true)
@@ -1874,6 +1956,7 @@ class Materials(
         emissiveKhr: TextureTransform? = null,
         emissiveMask: Boolean = false,
         legacyNormalUv: Boolean = false,
+        normalMapIsRg8: Boolean = false,
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
@@ -1885,6 +1968,7 @@ class Materials(
         val kn = normalKhr ?: TextureTransform()
         val km = mrKhr ?: TextureTransform()
         val ke = emissiveKhr ?: TextureTransform()
+        val isRg8Normal = validNormal != null && normalMapIsRg8
         val key = LitMaterialKey.ofBlend(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -1898,11 +1982,12 @@ class Materials(
             khrEmissive = ke,
             emissiveMask = emissiveMask,
             legacyNormalUv = legacyNormalUv,
+            normalMapIsRg8 = isRg8Normal,
             isolationKey = isolationKey,
         )
         return litBlendInstances.getOrPut(key) {
             primLitBlend.createInstance().also { mi ->
-                applyLitParams(mi, CacheKind.LIT_BLEND, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask, legacyNormalUv)
+                applyLitParams(mi, CacheKind.LIT_BLEND, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask, legacyNormalUv, isRg8Normal)
                 mi.setParameter("uGlow", app.glow)
                 applyCachedLitGlobals(mi, includeFog = true)
             }
@@ -1937,6 +2022,7 @@ class Materials(
         emissiveTexture: Texture?,
         emissiveMask: Boolean,
         legacyNormalUv: Boolean,
+        normalMapIsRg8: Boolean = false,
     ) {
         val uColor = LitMaterial.resolveLitColor(app, resolved)
         val uEmissive = LitMaterial.resolveLitEmissive(resolved)
@@ -1952,7 +2038,12 @@ class Materials(
         mi.setParameter("uKhrRotation", khr.rotation)
         mi.setParameter("uTexture", texture ?: white, sampler)
         trackTextureBinding(texture, mi, cacheKind, cacheKey, "uTexture", "uUseTexture")
-        mi.setParameter("uUseNormalMap", if (normalTexture != null) 1f else 0f)
+        val normalModeFlag = when {
+            normalTexture == null -> 0f
+            normalMapIsRg8 -> 2f
+            else -> 1f
+        }
+        mi.setParameter("uUseNormalMap", normalModeFlag)
         mi.setParameter("uNormalScale", resolved.normalScale)
         mi.setParameter("uLegacyNormalUv", if (legacyNormalUv) 1f else 0f)
         mi.setParameter("uKhrNormalXform", kn.offsetU, kn.offsetV, kn.scaleU, kn.scaleV)
@@ -2465,11 +2556,13 @@ class Materials(
         godRays?.let { engine.destroyMaterial(it) }
         weatherPrecip?.let { engine.destroyMaterial(it) }
         primMirror?.let { engine.destroyMaterial(it) }
+        probeGgxPrefilter?.let { engine.destroyMaterial(it) }
         beacon = null
         auroraSky = null
         godRays = null
         weatherPrecip = null
         primMirror = null
+        probeGgxPrefilter = null
     }
 
     companion object {

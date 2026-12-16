@@ -15,6 +15,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -29,12 +31,24 @@ class MeshFetcher(
     http: Http,
     private val scope: CoroutineScope,
     capability: () -> String?,
-    maxConcurrent: Int = 6,
+    maxConcurrent: Int = DEFAULT_MAX_CONCURRENT,
     diskCache: DiskByteCache? = null,
     maxRawCacheBytes: Long = DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
     maxDecodedEntries: Int = DEFAULT_MAX_DECODED_MESH_ENTRIES,
     maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_MESH_CACHE_BYTES,
+    maxPriorityConcurrent: Int = (maxConcurrent / 2).coerceAtLeast(2),
+    maxDecodeConcurrent: Int = DEFAULT_MAX_DECODE_CONCURRENT,
+    maxPriorityDecodeConcurrent: Int = DEFAULT_MAX_PRIORITY_DECODE_CONCURRENT,
+    maxResponseBytes: Int = MAX_MESH_RESPONSE_BYTES,
+    maxInflatedBytes: Int = LlMesh.DEFAULT_MAX_INFLATED_BYTES,
 ) {
+    val maxConcurrent: Int = maxConcurrent.coerceAtLeast(1)
+    val maxPriorityConcurrent: Int = maxPriorityConcurrent.coerceAtLeast(1)
+    val maxDecodeConcurrent: Int = maxDecodeConcurrent.coerceAtLeast(1)
+    val maxPriorityDecodeConcurrent: Int = maxPriorityDecodeConcurrent.coerceAtLeast(1)
+    val maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
+    val maxInflatedBytes: Int = maxInflatedBytes.coerceAtLeast(1)
+
     @Volatile
     var maxDecodedEntries: Int = maxDecodedEntries.coerceAtLeast(1)
         private set
@@ -46,6 +60,12 @@ class MeshFetcher(
     val maxRawCacheBytes: Long
         get() = downloads.maxCachedBytes
 
+    private val decodeGate = Semaphore(this.maxDecodeConcurrent)
+    private val priorityDecodeGate = Semaphore(this.maxPriorityDecodeConcurrent)
+
+    @Volatile
+    internal var meshDecoder: (ByteArray, String?, Int) -> LlMesh.Decoded = LlMesh::decode
+
     /** Raw asset bytes, downloaded once per id and bounded in RAM (persisted in [diskCache]). */
     private val downloads = CapabilityAssetCache(
         http = http,
@@ -53,14 +73,15 @@ class MeshFetcher(
         capability = capability,
         queryParam = "mesh_id",
         label = "Mesh",
-        maxConcurrent = maxConcurrent,
+        maxConcurrent = this.maxConcurrent,
         headers = mapOf("Accept" to "application/vnd.ll.mesh"),
         timeoutMs = 60_000,
-        maxResponseBytes = MAX_MESH_RESPONSE_BYTES,
+        maxResponseBytes = this.maxResponseBytes,
         diskCache = diskCache,
         cacheKeyPrefix = "mesh",
         maxCachedBytes = maxRawCacheBytes,
         sizeOf = { it.size.toLong() },
+        maxPriorityConcurrent = this.maxPriorityConcurrent,
     ) { it }
 
     /** Decoded meshes, one job per (id, preferred LOD); a null LOD means highest available. */
@@ -95,7 +116,7 @@ class MeshFetcher(
         }
         // No decode job yet: if the bytes already landed, decode them synchronously (one-off per LOD).
         val bytes = downloads.peek(id) ?: return null
-        val result = runCatching { LlMesh.decode(bytes, preferredLod) }
+        val result = runCatching { meshDecoder(bytes, preferredLod, maxInflatedBytes) }
         val decodedMesh = result.getOrNull()
         if (decoded.putIfAbsent(key, CompletableDeferred(result)) == null && decodedMesh != null) {
             trackDecodedKey(key, decodedMesh)
@@ -106,10 +127,15 @@ class MeshFetcher(
 
     /**
      * Non-blocking render-thread peek (Aurora-Viewer streaming): returns an already-decoded LOD
-     * immediately, or kicks off an asynchronous `Dispatchers.Default` decode when raw bytes have
-     * already landed without ever stalling the UI/GL frame thread.
+     * immediately, or kicks off an asynchronous `Dispatchers.Default` decode gated by the tier
+     * decode semaphore when raw bytes have already landed without ever stalling the UI/GL frame
+     * thread.
      */
-    fun peekNonBlocking(id: UUID, preferredLod: String? = null): LlMesh.Decoded? {
+    fun peekNonBlocking(
+        id: UUID,
+        preferredLod: String? = null,
+        highPriority: Boolean = false,
+    ): LlMesh.Decoded? {
         val key = id to preferredLod
         val done = decoded[key]
         if (done != null) {
@@ -119,14 +145,22 @@ class MeshFetcher(
         }
         val bytes = downloads.peek(id) ?: return null
         val reqGen = generation.get()
+        val activeDecodeGate = if (highPriority) priorityDecodeGate else decodeGate
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
-            runCatching {
+            if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
+            activeDecodeGate.withPermit {
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                val mesh = LlMesh.decode(bytes, preferredLod)
+                val result = runCatching {
+                    meshDecoder(bytes, preferredLod, maxInflatedBytes)
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
+                }
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                trackDecodedKey(key, mesh)
-                recordDecodedMesh(id, mesh)
-                mesh
+                result.getOrNull()?.let { mesh ->
+                    trackDecodedKey(key, mesh)
+                    recordDecodedMesh(id, mesh)
+                }
+                result
             }
         }
         val prior = decoded.putIfAbsent(key, job)
@@ -156,14 +190,27 @@ class MeshFetcher(
             return it
         }
         val reqGen = generation.get()
+        val activeDecodeGate = if (highPriority) priorityDecodeGate else decodeGate
         val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
-            download.await().mapCatching {
+            val dlResult = download.await()
+            val bytes = dlResult.getOrElse { err ->
+                if (err is CancellationException) throw err
+                return@async Result.failure(err)
+            }
+            if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
+            activeDecodeGate.withPermit {
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                val mesh = LlMesh.decode(it, preferredLod)
+                val result = runCatching {
+                    meshDecoder(bytes, preferredLod, maxInflatedBytes)
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
+                }
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
-                trackDecodedKey(key, mesh)
-                recordDecodedMesh(id, mesh)
-                mesh
+                result.getOrNull()?.let { mesh ->
+                    trackDecodedKey(key, mesh)
+                    recordDecodedMesh(id, mesh)
+                }
+                result
             }
         }
         val prior = decoded.putIfAbsent(key, job)
@@ -190,7 +237,7 @@ class MeshFetcher(
         }
         for ((id, rawBytes) in downloads.completedEntries()) {
             if (!result.containsKey(id)) {
-                runCatching { LlMesh.decode(rawBytes) }.getOrNull()?.let { dec ->
+                runCatching { meshDecoder(rawBytes, null, maxInflatedBytes) }.getOrNull()?.let { dec ->
                     val key = id to null
                     if (decoded.putIfAbsent(key, CompletableDeferred(Result.success(dec))) == null) {
                         trackDecodedKey(key, dec)
@@ -331,10 +378,40 @@ class MeshFetcher(
     }
 
     companion object {
+        const val DEFAULT_MAX_CONCURRENT: Int = 6
+        const val DEFAULT_MAX_PRIORITY_CONCURRENT: Int = 3
+        const val DEFAULT_MAX_DECODE_CONCURRENT: Int = 4
+        const val DEFAULT_MAX_PRIORITY_DECODE_CONCURRENT: Int = 2
         const val DEFAULT_MAX_RAW_MESH_CACHE_BYTES: Long = 12L * 1024 * 1024
         const val DEFAULT_MAX_DECODED_MESH_ENTRIES: Int = 192
         const val DEFAULT_MAX_DECODED_MESH_CACHE_BYTES: Long = 32L * 1024 * 1024
         const val MAX_MESH_RESPONSE_BYTES: Int = 32 * 1024 * 1024
+
+        /** Construct a [MeshFetcher] configured with the limits of [tier]. */
+        fun forStreamingTier(
+            tier: AssetStreamingTier,
+            http: Http,
+            scope: CoroutineScope,
+            capability: () -> String?,
+            diskCache: DiskByteCache? = null,
+            maxRawCacheBytes: Long = DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
+            maxDecodedEntries: Int = DEFAULT_MAX_DECODED_MESH_ENTRIES,
+            maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_MESH_CACHE_BYTES,
+        ): MeshFetcher = MeshFetcher(
+            http = http,
+            scope = scope,
+            capability = capability,
+            maxConcurrent = tier.meshMaxConcurrent,
+            diskCache = diskCache,
+            maxRawCacheBytes = maxRawCacheBytes,
+            maxDecodedEntries = maxDecodedEntries,
+            maxDecodedCacheBytes = maxDecodedCacheBytes,
+            maxPriorityConcurrent = tier.meshMaxPriorityConcurrent,
+            maxDecodeConcurrent = tier.meshMaxDecodeConcurrent,
+            maxPriorityDecodeConcurrent = tier.meshMaxPriorityDecodeConcurrent,
+            maxResponseBytes = tier.meshMaxResponseBytes,
+            maxInflatedBytes = tier.meshMaxInflatedBytes,
+        )
 
         /** Estimate JVM heap footprint of a decoded LLMesh (faces + optional rig skin arrays). */
         fun estimateDecodedMeshBytes(decoded: LlMesh.Decoded): Long {
@@ -378,23 +455,31 @@ class MaterialFetcher(
     http: Http,
     scope: CoroutineScope,
     capability: () -> String?,
-    maxConcurrent: Int = 4,
+    maxConcurrent: Int = DEFAULT_MAX_CONCURRENT,
     diskCache: DiskByteCache? = null,
     maxCachedBytes: Long = DEFAULT_MAX_MATERIAL_CACHE_BYTES,
+    maxPriorityConcurrent: Int = (maxConcurrent / 2).coerceAtLeast(2),
+    maxResponseBytes: Int = Http.DEFAULT_MAX_RESPONSE_BYTES,
 ) {
+    val maxConcurrent: Int = maxConcurrent.coerceAtLeast(1)
+    val maxPriorityConcurrent: Int = maxPriorityConcurrent.coerceAtLeast(1)
+    val maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
+
     private val cache = CapabilityAssetCache(
         http = http,
         scope = scope,
         capability = capability,
         queryParam = "material_id",
         label = "Material",
-        maxConcurrent = maxConcurrent,
+        maxConcurrent = this.maxConcurrent,
         headers = emptyMap(),
         timeoutMs = 60_000,
+        maxResponseBytes = this.maxResponseBytes,
         diskCache = diskCache,
         cacheKeyPrefix = "mat",
         maxCachedBytes = maxCachedBytes,
         sizeOf = ::estimateMaterialBytes,
+        maxPriorityConcurrent = this.maxPriorityConcurrent,
         decode = GltfMaterial::parseAsset,
     )
 
@@ -426,7 +511,28 @@ class MaterialFetcher(
     fun clear() = cache.clear()
 
     companion object {
+        const val DEFAULT_MAX_CONCURRENT: Int = 4
+        const val DEFAULT_MAX_PRIORITY_CONCURRENT: Int = 2
         const val DEFAULT_MAX_MATERIAL_CACHE_BYTES: Long = 4L * 1024 * 1024
+
+        /** Construct a [MaterialFetcher] configured with the limits of [tier]. */
+        fun forStreamingTier(
+            tier: AssetStreamingTier,
+            http: Http,
+            scope: CoroutineScope,
+            capability: () -> String?,
+            diskCache: DiskByteCache? = null,
+            maxCachedBytes: Long = DEFAULT_MAX_MATERIAL_CACHE_BYTES,
+        ): MaterialFetcher = MaterialFetcher(
+            http = http,
+            scope = scope,
+            capability = capability,
+            maxConcurrent = tier.materialMaxConcurrent,
+            diskCache = diskCache,
+            maxCachedBytes = maxCachedBytes,
+            maxPriorityConcurrent = tier.materialMaxPriorityConcurrent,
+            maxResponseBytes = tier.materialMaxResponseBytes,
+        )
 
         internal fun estimateMaterialBytes(material: GltfMaterial): Long {
             val baseOverhead = 192L
@@ -448,24 +554,38 @@ class SculptFetcher(
     private val maxDimension: Int = 64,
     diskCache: DiskByteCache? = null,
     maxCachedBytes: Long = DEFAULT_MAX_SCULPT_CACHE_BYTES,
+    maxConcurrent: Int = DEFAULT_MAX_CONCURRENT,
+    maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
+    maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
+    maxPriorityConcurrent: Int = (maxConcurrent / 2).coerceAtLeast(2),
 ) {
+    val maxConcurrent: Int = maxConcurrent.coerceAtLeast(1)
+    val maxPriorityConcurrent: Int = maxPriorityConcurrent.coerceAtLeast(1)
+    val maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
+    val maxSourcePixels: Long = maxSourcePixels.coerceAtLeast(1L)
+
     private val cache = CapabilityAssetCache(
         http = http,
         scope = scope,
         capability = capability,
         queryParam = "texture_id",
         label = "Sculpt map",
-        maxConcurrent = 2,
+        maxConcurrent = this.maxConcurrent,
         headers = mapOf("Accept" to "image/x-j2c"),
         timeoutMs = 60_000,
-        maxResponseBytes = 32 * 1024 * 1024,
+        maxResponseBytes = this.maxResponseBytes,
         dispatcher = Dispatchers.Default,
         diskCache = diskCache,
         cacheKeyPrefix = "sculpt",
         maxCachedBytes = maxCachedBytes,
         sizeOf = { it.data.size.toLong() },
+        maxPriorityConcurrent = this.maxPriorityConcurrent,
     ) { body ->
-        J2kDecoder.decode(body, J2kHeader.discardLevelsFor(body, maxDimension))
+        J2kDecoder.decode(
+            bytes = body,
+            discardLevels = J2kHeader.discardLevelsFor(body, maxDimension),
+            maxSourcePixels = this.maxSourcePixels,
+        )
     }
 
     fun peek(id: UUID): J2kImage? = cache.peek(id)
@@ -488,6 +608,31 @@ class SculptFetcher(
     fun clear() = cache.clear()
 
     companion object {
+        const val DEFAULT_MAX_CONCURRENT: Int = 2
+        const val DEFAULT_MAX_PRIORITY_CONCURRENT: Int = 2
+        const val DEFAULT_MAX_RESPONSE_BYTES: Int = 32 * 1024 * 1024
         const val DEFAULT_MAX_SCULPT_CACHE_BYTES: Long = 4L * 1024 * 1024
+
+        /** Construct a [SculptFetcher] configured with the limits of [tier]. */
+        fun forStreamingTier(
+            tier: AssetStreamingTier,
+            http: Http,
+            scope: CoroutineScope,
+            capability: () -> String?,
+            maxDimension: Int = 64,
+            diskCache: DiskByteCache? = null,
+            maxCachedBytes: Long = DEFAULT_MAX_SCULPT_CACHE_BYTES,
+        ): SculptFetcher = SculptFetcher(
+            http = http,
+            scope = scope,
+            capability = capability,
+            maxDimension = maxDimension,
+            diskCache = diskCache,
+            maxCachedBytes = maxCachedBytes,
+            maxConcurrent = tier.sculptMaxConcurrent,
+            maxResponseBytes = tier.sculptMaxResponseBytes,
+            maxSourcePixels = tier.sculptMaxSourcePixels,
+            maxPriorityConcurrent = tier.sculptMaxPriorityConcurrent,
+        )
     }
 }
