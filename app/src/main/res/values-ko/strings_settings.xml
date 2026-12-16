@@ -900,6 +900,14 @@
     <string name="theme_studio_color_picker_hex_label">16진수 색상</string>
     <string name="theme_studio_color_picker_hue">색조</string>
     <string name="theme_studio_color_picker_saturation">채도</string>
+    <string name="theme_studio_color_picker_swatch_amber">따뜻한 호박색</string>
+    <string name="theme_studio_color_picker_swatch_charcoal">짙은 차콜</string>
+    <string name="theme_studio_color_picker_swatch_coral">코랄 핑크</string>
+    <string name="theme_studio_color_picker_swatch_emerald">에메랄드 그린</string>
+    <string name="theme_studio_color_picker_swatch_lavender">부드러운 라벤더</string>
+    <string name="theme_studio_color_picker_swatch_light_gray">연한 회색</string>
+    <string name="theme_studio_color_picker_swatch_neon_green">네온 그린</string>
+    <string name="theme_studio_color_picker_swatch_sky_blue">하늘색</string>
     <string name="theme_studio_contrast_ink2_bg">배경 위의 흐린 텍스트</string>
     <string name="theme_studio_contrast_ink2_surf">표면 위의 흐린 텍스트</string>
     <string name="theme_studio_contrast_ink2_surf2">강조 표면 위의 흐린 텍스트</string>

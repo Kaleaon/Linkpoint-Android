@@ -951,6 +951,14 @@
     <string name="theme_studio_color_picker_hex_label">HEX-цвет</string>
     <string name="theme_studio_color_picker_hue">Оттенок</string>
     <string name="theme_studio_color_picker_saturation">Насыщенность</string>
+    <string name="theme_studio_color_picker_swatch_amber">Тёплый янтарный</string>
+    <string name="theme_studio_color_picker_swatch_charcoal">Глубокий угольный</string>
+    <string name="theme_studio_color_picker_swatch_coral">Кораллово-розовый</string>
+    <string name="theme_studio_color_picker_swatch_emerald">Изумрудно-зелёный</string>
+    <string name="theme_studio_color_picker_swatch_lavender">Нежно-лавандовый</string>
+    <string name="theme_studio_color_picker_swatch_light_gray">Светло-серый</string>
+    <string name="theme_studio_color_picker_swatch_neon_green">Неоново-зелёный</string>
+    <string name="theme_studio_color_picker_swatch_sky_blue">Небесно-голубой</string>
     <string name="theme_studio_contrast_ink2_bg">Приглушённый текст на фоне</string>
     <string name="theme_studio_contrast_ink2_surf">Приглушённый текст на поверхности</string>
     <string name="theme_studio_contrast_ink2_surf2">Приглушённый текст на приподнятой поверхности</string>

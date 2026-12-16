@@ -900,6 +900,14 @@
     <string name="theme_studio_color_picker_hex_label">十六进制颜色</string>
     <string name="theme_studio_color_picker_hue">色相</string>
     <string name="theme_studio_color_picker_saturation">饱和度</string>
+    <string name="theme_studio_color_picker_swatch_amber">暖琥珀色</string>
+    <string name="theme_studio_color_picker_swatch_charcoal">深炭黑色</string>
+    <string name="theme_studio_color_picker_swatch_coral">珊瑚粉</string>
+    <string name="theme_studio_color_picker_swatch_emerald">祖母绿</string>
+    <string name="theme_studio_color_picker_swatch_lavender">淡薰衣草紫</string>
+    <string name="theme_studio_color_picker_swatch_light_gray">浅灰色</string>
+    <string name="theme_studio_color_picker_swatch_neon_green">霓虹绿</string>
+    <string name="theme_studio_color_picker_swatch_sky_blue">天蓝色</string>
     <string name="theme_studio_contrast_ink2_bg">背景上的次要文本</string>
     <string name="theme_studio_contrast_ink2_surf">表面上的次要文本</string>
     <string name="theme_studio_contrast_ink2_surf2">凸起表面上的次要文本</string>

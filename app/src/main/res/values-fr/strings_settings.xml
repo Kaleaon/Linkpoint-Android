@@ -934,6 +934,14 @@
     <string name="theme_studio_color_picker_hex_label">Couleur hexadécimale</string>
     <string name="theme_studio_color_picker_hue">Teinte</string>
     <string name="theme_studio_color_picker_saturation">Saturation des couleurs</string>
+    <string name="theme_studio_color_picker_swatch_amber">Ambre chaud</string>
+    <string name="theme_studio_color_picker_swatch_charcoal">Charbon foncé</string>
+    <string name="theme_studio_color_picker_swatch_coral">Rose corail</string>
+    <string name="theme_studio_color_picker_swatch_emerald">Vert émeraude</string>
+    <string name="theme_studio_color_picker_swatch_lavender">Lavande douce</string>
+    <string name="theme_studio_color_picker_swatch_light_gray">Gris clair</string>
+    <string name="theme_studio_color_picker_swatch_neon_green">Vert néon</string>
+    <string name="theme_studio_color_picker_swatch_sky_blue">Bleu ciel</string>
     <string name="theme_studio_contrast_ink2_bg">Texte atténué sur arrière-plan</string>
     <string name="theme_studio_contrast_ink2_surf">Texte atténué sur surface</string>
     <string name="theme_studio_contrast_ink2_surf2">Texte atténué sur surface surélevée</string>

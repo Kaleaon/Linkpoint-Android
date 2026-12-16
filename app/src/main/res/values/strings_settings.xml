@@ -922,6 +922,14 @@
     <string name="theme_studio_color_picker_hex_label">Hex color</string>
     <string name="theme_studio_color_picker_hue">Hue</string>
     <string name="theme_studio_color_picker_saturation">Saturation</string>
+    <string name="theme_studio_color_picker_swatch_amber">Warm amber</string>
+    <string name="theme_studio_color_picker_swatch_charcoal">Deep charcoal</string>
+    <string name="theme_studio_color_picker_swatch_coral">Coral pink</string>
+    <string name="theme_studio_color_picker_swatch_emerald">Emerald green</string>
+    <string name="theme_studio_color_picker_swatch_lavender">Soft lavender</string>
+    <string name="theme_studio_color_picker_swatch_light_gray">Light gray</string>
+    <string name="theme_studio_color_picker_swatch_neon_green">Neon green</string>
+    <string name="theme_studio_color_picker_swatch_sky_blue">Sky blue</string>
     <string name="theme_studio_contrast_ink2_bg">Muted text on background</string>
     <string name="theme_studio_contrast_ink2_surf">Muted text on surface</string>
     <string name="theme_studio_contrast_ink2_surf2">Muted text on raised surface</string>

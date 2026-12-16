@@ -985,6 +985,14 @@
     <string name="theme_studio_color_picker_hex_label">اللون الست عشري</string>
     <string name="theme_studio_color_picker_hue">درجة اللون</string>
     <string name="theme_studio_color_picker_saturation">التشبع</string>
+    <string name="theme_studio_color_picker_swatch_amber">كهرماني دافئ</string>
+    <string name="theme_studio_color_picker_swatch_charcoal">فحمي داكن</string>
+    <string name="theme_studio_color_picker_swatch_coral">وردي مرجاني</string>
+    <string name="theme_studio_color_picker_swatch_emerald">أخضر زمردي</string>
+    <string name="theme_studio_color_picker_swatch_lavender">خزامي ناعم</string>
+    <string name="theme_studio_color_picker_swatch_light_gray">رمادي فاتح</string>
+    <string name="theme_studio_color_picker_swatch_neon_green">أخضر نيون</string>
+    <string name="theme_studio_color_picker_swatch_sky_blue">أزرق سماوي</string>
     <string name="theme_studio_contrast_ink2_bg">النص الخافت على الخلفية</string>
     <string name="theme_studio_contrast_ink2_surf">النص الخافت على السطح</string>
     <string name="theme_studio_contrast_ink2_surf2">النص الخافت على السطح البارز</string>

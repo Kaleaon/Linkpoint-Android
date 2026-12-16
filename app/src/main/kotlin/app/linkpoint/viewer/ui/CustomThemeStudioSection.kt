@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,10 +14,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -40,6 +45,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -69,15 +76,20 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+private data class QuickPickerSwatch(
+    val hex: String,
+    @param:StringRes val nameRes: Int,
+)
+
 private val QUICK_PICKER_SWATCHES = listOf(
-    "#22FF88",
-    "#00E477",
-    "#FFBD58",
-    "#6EC1FF",
-    "#D278FF",
-    "#FF6B7A",
-    "#DFE3E1",
-    "#0A0F0E",
+    QuickPickerSwatch("#22FF88", R.string.theme_studio_color_picker_swatch_neon_green),
+    QuickPickerSwatch("#00E477", R.string.theme_studio_color_picker_swatch_emerald),
+    QuickPickerSwatch("#FFBD58", R.string.theme_studio_color_picker_swatch_amber),
+    QuickPickerSwatch("#6EC1FF", R.string.theme_studio_color_picker_swatch_sky_blue),
+    QuickPickerSwatch("#D278FF", R.string.theme_studio_color_picker_swatch_lavender),
+    QuickPickerSwatch("#FF6B7A", R.string.theme_studio_color_picker_swatch_coral),
+    QuickPickerSwatch("#DFE3E1", R.string.theme_studio_color_picker_swatch_light_gray),
+    QuickPickerSwatch("#0A0F0E", R.string.theme_studio_color_picker_swatch_charcoal),
 )
 
 @Composable
@@ -591,7 +603,10 @@ internal fun TokenColorPickerDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 ThemedTextField(
                     value = hexText,
                     onValueChange = { input ->
@@ -644,27 +659,54 @@ internal fun TokenColorPickerDialog(
                     onValueChange = { applyHsv(hue, saturation, it) },
                 )
 
-                Row(
+                val normalizedCurrentHex = CustomThemeCodec.colorToHex(currentColor)
+                val swatchShape = MaterialTheme.shapes.extraSmall
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    for (presetHex in QUICK_PICKER_SWATCHES) {
-                        val presetColor = CustomThemeCodec.parseHexToColor(presetHex) ?: cs.surface
-                        val swatchShape = MaterialTheme.shapes.extraSmall
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(32.dp)
-                                .clip(swatchShape)
-                                .background(presetColor)
-                                .border(1.dp, cs.outlineVariant, swatchShape)
-                                .clickable(role = Role.Button) {
-                                    performUiAudio(UiInteractionSound.SELECTION_TICK)
-                                    val hsv = colorToHsv(presetColor)
-                                    applyHsv(hsv[0], hsv[1], hsv[2])
+                    for (swatchRow in QUICK_PICKER_SWATCHES.chunked(4)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            for (swatch in swatchRow) {
+                                val presetColor = CustomThemeCodec.parseHexToColor(swatch.hex) ?: cs.surface
+                                val swatchName = stringResource(swatch.nameRes)
+                                val isSelected = normalizedCurrentHex.equals(swatch.hex, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .widthIn(min = 48.dp)
+                                        .heightIn(min = 48.dp)
+                                        .clip(swatchShape)
+                                        .semantics {
+                                            contentDescription = swatchName
+                                            selected = isSelected
+                                        }
+                                        .clickable(role = Role.Button) {
+                                            performUiAudio(UiInteractionSound.SELECTION_TICK)
+                                            val hsv = colorToHsv(presetColor)
+                                            applyHsv(hsv[0], hsv[1], hsv[2])
+                                        }
+                                        .testTag("color_picker_swatch_${swatch.hex.removePrefix("#").lowercase(Locale.ROOT)}"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(32.dp)
+                                            .clip(swatchShape)
+                                            .background(presetColor)
+                                            .border(
+                                                width = if (isSelected) 2.dp else 1.dp,
+                                                color = if (isSelected) cs.primary else cs.outlineVariant,
+                                                shape = swatchShape,
+                                            ),
+                                    )
                                 }
-                                .testTag("color_picker_swatch_${presetHex.removePrefix("#").lowercase(Locale.ROOT)}"),
-                        )
+                            }
+                        }
                     }
                 }
             }

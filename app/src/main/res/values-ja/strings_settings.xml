@@ -900,6 +900,14 @@
     <string name="theme_studio_color_picker_hex_label">16進カラーコード</string>
     <string name="theme_studio_color_picker_hue">色相</string>
     <string name="theme_studio_color_picker_saturation">彩度</string>
+    <string name="theme_studio_color_picker_swatch_amber">ウォームアンバー</string>
+    <string name="theme_studio_color_picker_swatch_charcoal">ディープチャコール</string>
+    <string name="theme_studio_color_picker_swatch_coral">コーラルピンク</string>
+    <string name="theme_studio_color_picker_swatch_emerald">エメラルドグリーン</string>
+    <string name="theme_studio_color_picker_swatch_lavender">ソフトラベンダー</string>
+    <string name="theme_studio_color_picker_swatch_light_gray">ライトグレー</string>
+    <string name="theme_studio_color_picker_swatch_neon_green">ネオングリーン</string>
+    <string name="theme_studio_color_picker_swatch_sky_blue">スカイブルー</string>
     <string name="theme_studio_contrast_ink2_bg">背景上の控えめなテキスト</string>
     <string name="theme_studio_contrast_ink2_surf">サーフェス上の控えめなテキスト</string>
     <string name="theme_studio_contrast_ink2_surf2">浮き出しサーフェス上の控えめなテキスト</string>

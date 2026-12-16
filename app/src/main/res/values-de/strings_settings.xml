@@ -917,6 +917,14 @@
     <string name="theme_studio_color_picker_hex_label">Hex-Farbe</string>
     <string name="theme_studio_color_picker_hue">Farbton</string>
     <string name="theme_studio_color_picker_saturation">Sättigung</string>
+    <string name="theme_studio_color_picker_swatch_amber">Warmes Bernstein</string>
+    <string name="theme_studio_color_picker_swatch_charcoal">Tiefes Anthrazit</string>
+    <string name="theme_studio_color_picker_swatch_coral">Korallenrosa</string>
+    <string name="theme_studio_color_picker_swatch_emerald">Smaragdgrün</string>
+    <string name="theme_studio_color_picker_swatch_lavender">Sanftes Lavendel</string>
+    <string name="theme_studio_color_picker_swatch_light_gray">Hellgrau</string>
+    <string name="theme_studio_color_picker_swatch_neon_green">Neongrün</string>
+    <string name="theme_studio_color_picker_swatch_sky_blue">Himmelblau</string>
     <string name="theme_studio_contrast_ink2_bg">Gedämpfter Text auf Hintergrund</string>
     <string name="theme_studio_contrast_ink2_surf">Gedämpfter Text auf Oberfläche</string>
     <string name="theme_studio_contrast_ink2_surf2">Gedämpfter Text auf erhöhter Oberfläche</string>
