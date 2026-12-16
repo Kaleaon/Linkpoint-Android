@@ -695,8 +695,14 @@
     <string name="settings_panel_expand_cd">%1$sを展開</string>
     <string name="settings_panel_state_collapsed">折りたたみ済み</string>
     <string name="settings_panel_state_expanded">展開済み</string>
+    <string name="settings_parcel_admin_access_pass_apply">アクセスとパスを適用</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">区画のアクセスとパス設定を適用しました（シミュレーターで確認済み）。</string>
+    <string name="settings_parcel_admin_access_pass_title">グループアクセスとパス</string>
     <string name="settings_parcel_admin_add_allowed">許可される追加</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">アドバンスト:UUIDを入力してください</string>
+    <string name="settings_parcel_admin_allow_group_access">グループアクセスを許可</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">グループアクセスを有効にする前に、この区画にグループを割り当ててください。</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">区画のグループメンバーに制限なく入場を許可します。</string>
     <string name="settings_parcel_admin_allowed">許可される(%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Second Life ModifyLandの地形ブラシは、アバターの現在のパーセル座標に集中しています。</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$sブラシをここに適用して下さい</string>
@@ -740,6 +746,10 @@
     <string name="settings_parcel_admin_parcel_media_url">パーセル メディア URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel ミュージックストリーム URL</string>
     <string name="settings_parcel_admin_parcel_name">小包の名前</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">0時間より大きいパス有効期間を入力してください。</string>
+    <string name="settings_parcel_admin_pass_hours_label">パス有効期間（時間）</string>
+    <string name="settings_parcel_admin_pass_price_invalid">0 L$より大きい整数のパス価格を入力してください。</string>
+    <string name="settings_parcel_admin_pass_price_label">パス価格（L$）</string>
     <string name="settings_parcel_admin_permissions_confirmed">適用される小包の許可(シミュレータによって確認される)。</string>
     <string name="settings_parcel_admin_readonly_notice">読み取り専用: 小包所有者または認定グループ役員のみが小包の設定を変更したり、オブジェクトを返すことができます。</string>
     <string name="settings_parcel_admin_refresh_owners">更新</string>
@@ -756,6 +766,8 @@
     <string name="settings_parcel_admin_saved_confirmed">保存された小包の特性(シミュレータによって確認される)。</string>
     <string name="settings_parcel_admin_saving_changes">シミュレータ確認待ち…</string>
     <string name="settings_parcel_admin_selected_resident">選択: %1$s</string>
+    <string name="settings_parcel_admin_sell_passes">パスを販売</string>
+    <string name="settings_parcel_admin_sell_passes_summary">訪問者がこの区画への時間制限付き入場パスを購入できるようにします。</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">地域からの小包データを待って…</string>
     <string name="settings_reduce_motion">動きを減らす</string>
     <string name="settings_reduce_motion_disabled_summary">フォロー アンドロイド アニメーションの設定を削除します。Linkpointで非必須動作を無効にするためにオンにします</string>

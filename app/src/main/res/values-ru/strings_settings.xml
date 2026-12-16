@@ -746,8 +746,14 @@
     <string name="settings_panel_expand_cd">Развернуть «%1$s»</string>
     <string name="settings_panel_state_collapsed">Свёрнуто</string>
     <string name="settings_panel_state_expanded">Развёрнуто</string>
+    <string name="settings_parcel_admin_access_pass_apply">Применить доступ и пропуска</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">Настройки доступа и пропусков участка применены (подтверждено симулятором).</string>
+    <string name="settings_parcel_admin_access_pass_title">Групповой доступ и пропуска</string>
     <string name="settings_parcel_admin_add_allowed">Добавить в разрешённые</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Дополнительно: ввести UUID</string>
+    <string name="settings_parcel_admin_allow_group_access">Разрешить доступ группе</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">Назначьте группу этому участку перед включением группового доступа.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">Разрешает участникам группы участка вход без ограничений.</string>
     <string name="settings_parcel_admin_allowed">Разрешённые (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Применяет кисть ландшафта Second Life ModifyLand в текущих координатах вашего аватара.</string>
     <string name="settings_parcel_admin_apply_brush_here">Применить кисть «%1$s» здесь</string>
@@ -791,6 +797,10 @@
     <string name="settings_parcel_admin_parcel_media_url">URL медиа участка</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">URL музыкального потока участка</string>
     <string name="settings_parcel_admin_parcel_name">Название участка</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">Введите длительность пропуска больше 0 часов.</string>
+    <string name="settings_parcel_admin_pass_hours_label">Длительность пропуска (часы)</string>
+    <string name="settings_parcel_admin_pass_price_invalid">Введите целую цену пропуска больше 0 L$.</string>
+    <string name="settings_parcel_admin_pass_price_label">Цена пропуска (L$)</string>
     <string name="settings_parcel_admin_permissions_confirmed">Права участка применены (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_readonly_notice">Только чтение: изменять настройки участка или возвращать объекты могут только владелец или уполномоченные офицеры группы.</string>
     <string name="settings_parcel_admin_refresh_owners">Обновить</string>
@@ -807,6 +817,8 @@
     <string name="settings_parcel_admin_saved_confirmed">Свойства участка сохранены (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_saving_changes">Ожидание подтверждения симулятора…</string>
     <string name="settings_parcel_admin_selected_resident">Выбран: %1$s</string>
+    <string name="settings_parcel_admin_sell_passes">Продавать пропуска</string>
+    <string name="settings_parcel_admin_sell_passes_summary">Позволяет посетителям покупать временные пропуска на этот участок.</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Ожидание данных участка от региона…</string>
     <string name="settings_reduce_motion">Уменьшить анимацию</string>
     <string name="settings_reduce_motion_disabled_summary">Следует системной настройке Android; включите, чтобы отключить лишнюю анимацию в Linkpoint</string>

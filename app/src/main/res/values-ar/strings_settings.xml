@@ -780,8 +780,14 @@
     <string name="settings_panel_expand_cd">توسيع %1$s</string>
     <string name="settings_panel_state_collapsed">مطوي</string>
     <string name="settings_panel_state_expanded">موسع</string>
+    <string name="settings_parcel_admin_access_pass_apply">تطبيق الوصول والتصاريح</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">تم تطبيق إعدادات وصول القطعة والتصاريح (تم التأكيد من المحاكي).</string>
+    <string name="settings_parcel_admin_access_pass_title">وصول المجموعة والتصاريح</string>
     <string name="settings_parcel_admin_add_allowed">مضافا إليه</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">متقدم: أدخل UUID</string>
+    <string name="settings_parcel_admin_allow_group_access">السماح بوصول المجموعة</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">عيّن مجموعة لهذه القطعة قبل تفعيل وصول المجموعة.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">السماح لأعضاء مجموعة القطعة بالدخول دون قيود.</string>
     <string name="settings_parcel_admin_allowed">المسموح لهم (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">يَبْدو a ثانية الحياةِ مُحَوّلَ الأرضِ فرشّطَ على إحداثياتِ أباتارِكَ الحاليةِ.</string>
     <string name="settings_parcel_admin_apply_brush_here">تطبيق فرشاة %1$s هنا</string>
@@ -825,6 +831,10 @@
     <string name="settings_parcel_admin_parcel_media_url">رابط وسائط القطعة</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">رابط بث موسيقى القطعة</string>
     <string name="settings_parcel_admin_parcel_name">اسم بارسيل</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">أدخل مدة تصريح أكبر من 0 ساعة.</string>
+    <string name="settings_parcel_admin_pass_hours_label">مدة التصريح (ساعات)</string>
+    <string name="settings_parcel_admin_pass_price_invalid">أدخل سعر تصريح صحيحًا أكبر من 0 L$.</string>
+    <string name="settings_parcel_admin_pass_price_label">سعر التصريح (L$)</string>
     <string name="settings_parcel_admin_permissions_confirmed">إذن بالقطعة التطبيقية (يؤكده المتحرك).</string>
     <string name="settings_parcel_admin_readonly_notice">القراءة فقط: لا يجوز إلا لمالك الطرد أو لضباط المجموعات المأذون لهم تعديل أوضاع الطرود أو إعادة الأشياء.</string>
     <string name="settings_parcel_admin_refresh_owners">تحديث</string>
@@ -841,6 +851,8 @@
     <string name="settings_parcel_admin_saved_confirmed">(أ) الممتلكات المحتفظ بها في الطرود (يؤكدها المحفز).</string>
     <string name="settings_parcel_admin_saving_changes">في انتظار تأكيد المحفز…</string>
     <string name="settings_parcel_admin_selected_resident">المحدد: %1$s</string>
+    <string name="settings_parcel_admin_sell_passes">بيع التصاريح</string>
+    <string name="settings_parcel_admin_sell_passes_summary">السماح للزوار بشراء تصاريح دخول مؤقتة لهذه القطعة.</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">في انتظار بيانات الطرد من المنطقة…</string>
     <string name="settings_reduce_motion">خفض الطلب</string>
     <string name="settings_reduce_motion_disabled_summary">وضع أهداف إزالة الكويكبات؛ التحول إلى حركة غير أساسية لا يمكن الاستغناء عنها في Linkpoint</string>

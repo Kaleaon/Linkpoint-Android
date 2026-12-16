@@ -712,8 +712,14 @@
     <string name="settings_panel_expand_cd">%1$s ausklappen</string>
     <string name="settings_panel_state_collapsed">Eingeklappt</string>
     <string name="settings_panel_state_expanded">Ausgeklappt</string>
+    <string name="settings_parcel_admin_access_pass_apply">Zugang &amp; Pässe anwenden</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">Parzellenzugangs- und Passeinstellungen angewendet (vom Simulator bestätigt).</string>
+    <string name="settings_parcel_admin_access_pass_title">Gruppenzugang &amp; Pässe</string>
     <string name="settings_parcel_admin_add_allowed">Zugelassene Zugabe</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Fortgeschritten: Geben Sie UUID ein</string>
+    <string name="settings_parcel_admin_allow_group_access">Gruppenzugang erlauben</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">Weisen Sie dieser Parzelle zuerst eine Gruppe zu, bevor Sie den Gruppenzugang aktivieren.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">Erlaubt Mitgliedern der Parzellengruppe den uneingeschränkten Zutritt.</string>
     <string name="settings_parcel_admin_allowed">Zulässig (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Wendet eine Second Life ModifyLand-Terrain-Bürste an, die auf den aktuellen Paketkoordinaten Ihres Avatars zentriert ist.</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$s Brush hier anwenden</string>
@@ -757,6 +763,10 @@
     <string name="settings_parcel_admin_parcel_media_url">Parzellen-Medien-URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parzellen-Musikstream-URL</string>
     <string name="settings_parcel_admin_parcel_name">Name des Pakets</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">Geben Sie eine Passdauer größer als 0 Stunden ein.</string>
+    <string name="settings_parcel_admin_pass_hours_label">Passdauer (Stunden)</string>
+    <string name="settings_parcel_admin_pass_price_invalid">Geben Sie einen ganzzahligen Passpreis größer als 0 L$ ein.</string>
+    <string name="settings_parcel_admin_pass_price_label">Passpreis (L$)</string>
     <string name="settings_parcel_admin_permissions_confirmed">Angewandte Paketberechtigungen (bestätigt vom Simulator).</string>
     <string name="settings_parcel_admin_readonly_notice">Read-only: Nur der Paketbesitzer oder autorisierte Gruppenoffiziere können Paketeinstellungen ändern oder Objekte zurückgeben.</string>
     <string name="settings_parcel_admin_refresh_owners">Aktualisieren</string>
@@ -773,6 +783,8 @@
     <string name="settings_parcel_admin_saved_confirmed">Gespeicherte Paketeigenschaften (bestätigt durch Simulator).</string>
     <string name="settings_parcel_admin_saving_changes">Warten auf Simulator-Bestätigung…</string>
     <string name="settings_parcel_admin_selected_resident">Ausgewählt: %1$s</string>
+    <string name="settings_parcel_admin_sell_passes">Pässe verkaufen</string>
+    <string name="settings_parcel_admin_sell_passes_summary">Ermöglicht Besuchern den Kauf zeitlich begrenzter Eintrittspässe für diese Parzelle.</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Warten auf Paketdaten aus der Region…</string>
     <string name="settings_reduce_motion">Reduzieren der Bewegung</string>
     <string name="settings_reduce_motion_disabled_summary">Befolgt die Einstellung Android-Animationen entfernen; Schalten Sie die Deaktivierung nicht wesentlicher Bewegungen in Linkpoint ein</string>

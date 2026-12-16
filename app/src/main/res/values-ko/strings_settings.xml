@@ -695,8 +695,14 @@
     <string name="settings_panel_expand_cd">%1$s 펼치기</string>
     <string name="settings_panel_state_collapsed">접힘</string>
     <string name="settings_panel_state_expanded">펼쳐짐</string>
+    <string name="settings_parcel_admin_access_pass_apply">접근 및 패스 적용</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">구획 접근 및 패스 설정이 적용되었습니다(시뮬레이터 확인됨).</string>
+    <string name="settings_parcel_admin_access_pass_title">그룹 접근 및 패스</string>
     <string name="settings_parcel_admin_add_allowed">자주 묻는 질문</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">진보된: UUID를 입력하십시오</string>
+    <string name="settings_parcel_admin_allow_group_access">그룹 접근 허용</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">그룹 접근을 활성화하기 전에 이 구획에 그룹을 지정하세요.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">구획의 그룹 구성원이 제한 없이 입장할 수 있도록 허용합니다.</string>
     <string name="settings_parcel_admin_allowed">허용 (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Second Life ModifyLand terrain 브러시는 현재 소포 좌표에 집중했습니다.</string>
     <string name="settings_parcel_admin_apply_brush_here">%1$s 브러시를 적용하십시오.</string>
@@ -740,6 +746,10 @@
     <string name="settings_parcel_admin_parcel_media_url">Parcel 미디어 URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel 음악 스트림 URL</string>
     <string name="settings_parcel_admin_parcel_name">파스텔 이름</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">0시간보다 큰 패스 기간을 입력하세요.</string>
+    <string name="settings_parcel_admin_pass_hours_label">패스 기간(시간)</string>
+    <string name="settings_parcel_admin_pass_price_invalid">0 L$보다 큰 정수 패스 가격을 입력하세요.</string>
+    <string name="settings_parcel_admin_pass_price_label">패스 가격(L$)</string>
     <string name="settings_parcel_admin_permissions_confirmed">적용 소포 허가 ( simulator에 의해 확인).</string>
     <string name="settings_parcel_admin_readonly_notice">읽기 전용 : 소포 소유자 또는 공인 그룹 임원은 소포 설정 또는 반환 개체를 수정할 수 있습니다.</string>
     <string name="settings_parcel_admin_refresh_owners">새로고침</string>
@@ -756,6 +766,8 @@
     <string name="settings_parcel_admin_saved_confirmed">저장된 소포 재산 ( simulator에 의해 확인되는).</string>
     <string name="settings_parcel_admin_saving_changes">시뮬레이터 확인을 기다리고 …</string>
     <string name="settings_parcel_admin_selected_resident">선택: %1$s</string>
+    <string name="settings_parcel_admin_sell_passes">패스 판매</string>
+    <string name="settings_parcel_admin_sell_passes_summary">방문자가 이 구획의 시간 제한 입장 패스를 구매할 수 있도록 합니다.</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">지역에서 소포 데이터를 기다리고 …</string>
     <string name="settings_reduce_motion">감소 모션</string>
     <string name="settings_reduce_motion_disabled_summary">Android가 애니메이션 설정을 제거; Linkpoint의 비 정신적 동작을 비활성화하기 위해 켜기</string>

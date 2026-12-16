@@ -729,8 +729,14 @@
     <string name="settings_panel_expand_cd">Expandir %1$s</string>
     <string name="settings_panel_state_collapsed">Contraído</string>
     <string name="settings_panel_state_expanded">Expandido</string>
+    <string name="settings_parcel_admin_access_pass_apply">Aplicar acceso y pases</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">Configuración de acceso y pases de la parcela aplicada (confirmado por el simulador).</string>
+    <string name="settings_parcel_admin_access_pass_title">Acceso de grupo y pases</string>
     <string name="settings_parcel_admin_add_allowed">Añadir permitido</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Avanzado: introduzca UUID</string>
+    <string name="settings_parcel_admin_allow_group_access">Permitir acceso al grupo</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">Asigna un grupo a esta parcela antes de habilitar el acceso de grupo.</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">Permite a los miembros del grupo de la parcela entrar sin restricciones.</string>
     <string name="settings_parcel_admin_allowed">Permitidos (%1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">Aplica un cepillo de terreno Second Life ModifyLand centrado en las coordenadas actuales de tu avatar.</string>
     <string name="settings_parcel_admin_apply_brush_here">Aplicar el cepillo %1$s aquí</string>
@@ -774,6 +780,10 @@
     <string name="settings_parcel_admin_parcel_media_url">URL multimedia de parcela</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Corriente de música de Parcel URL</string>
     <string name="settings_parcel_admin_parcel_name">Nombre del Parcel</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">Introduce una duración del pase mayor que 0 horas.</string>
+    <string name="settings_parcel_admin_pass_hours_label">Duración del pase (horas)</string>
+    <string name="settings_parcel_admin_pass_price_invalid">Introduce un precio entero del pase mayor que 0 L$.</string>
+    <string name="settings_parcel_admin_pass_price_label">Precio del pase (L$)</string>
     <string name="settings_parcel_admin_permissions_confirmed">Permisos de paquete aplicados (confirmados por simulador).</string>
     <string name="settings_parcel_admin_readonly_notice">Solo lectura: sólo el propietario de la parcela o los oficiales autorizados del grupo pueden modificar la configuración de la parcela o devolver objetos.</string>
     <string name="settings_parcel_admin_refresh_owners">Actualizar</string>
@@ -790,6 +800,8 @@
     <string name="settings_parcel_admin_saved_confirmed">Propiedades guardadas en parcelas (confirmadas por simulador).</string>
     <string name="settings_parcel_admin_saving_changes">Esperando la confirmación del simulador…</string>
     <string name="settings_parcel_admin_selected_resident">Seleccionado: %1$s</string>
+    <string name="settings_parcel_admin_sell_passes">Vender pases</string>
+    <string name="settings_parcel_admin_sell_passes_summary">Permite a los visitantes comprar pases de entrada temporales para esta parcela.</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Esperando datos de paquetes de la región…</string>
     <string name="settings_reduce_motion">Reducir el movimiento</string>
     <string name="settings_reduce_motion_disabled_summary">Sigue Android Eliminar Animaciones configuración; encender para deshabilitar movimiento no esencial en Linkpoint</string>

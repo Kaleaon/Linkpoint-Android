@@ -695,8 +695,14 @@
     <string name="settings_panel_expand_cd">展开%1$s</string>
     <string name="settings_panel_state_collapsed">已折叠</string>
     <string name="settings_panel_state_expanded">已展开</string>
+    <string name="settings_parcel_admin_access_pass_apply">应用访问与通行证</string>
+    <string name="settings_parcel_admin_access_pass_confirmed">已应用地块访问和通行证设置（模拟器已确认）。</string>
+    <string name="settings_parcel_admin_access_pass_title">群组访问与通行证</string>
     <string name="settings_parcel_admin_add_allowed">允许添加</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">高级: 输入 UUID</string>
+    <string name="settings_parcel_admin_allow_group_access">允许群组访问</string>
+    <string name="settings_parcel_admin_allow_group_access_no_group">启用群组访问前，请先为此地块分配一个群组。</string>
+    <string name="settings_parcel_admin_allow_group_access_summary">允许地块所属群组的成员无限制进入。</string>
     <string name="settings_parcel_admin_allowed">允许( %1$s)</string>
     <string name="settings_parcel_admin_applies_a_second_life_modifyland">应用Second Life 修改地平线刷子 以您目前的地平线坐标为中心</string>
     <string name="settings_parcel_admin_apply_brush_here">在此应用 %1$s 刷子</string>
@@ -740,6 +746,10 @@
     <string name="settings_parcel_admin_parcel_media_url">Parcel 媒体 URL</string>
     <string name="settings_parcel_admin_parcel_music_stream_url">Parcel 音乐流 URL</string>
     <string name="settings_parcel_admin_parcel_name">Parcel 名称</string>
+    <string name="settings_parcel_admin_pass_hours_invalid">请输入大于 0 小时的通行证时长。</string>
+    <string name="settings_parcel_admin_pass_hours_label">通行证时长（小时）</string>
+    <string name="settings_parcel_admin_pass_price_invalid">请输入大于 0 L$ 的整数通行证价格。</string>
+    <string name="settings_parcel_admin_pass_price_label">通行证价格（L$）</string>
     <string name="settings_parcel_admin_permissions_confirmed">应用包权限(由模拟器确认).</string>
     <string name="settings_parcel_admin_readonly_notice">只读:只有包裹所有者或授权的组官员才能修改包裹设置或返回对象.</string>
     <string name="settings_parcel_admin_refresh_owners">刷新</string>
@@ -756,6 +766,8 @@
     <string name="settings_parcel_admin_saved_confirmed">已保存的包裹属性( 由模拟器确认) 。</string>
     <string name="settings_parcel_admin_saving_changes">正在等待模拟器确认…</string>
     <string name="settings_parcel_admin_selected_resident">选中: %1$s</string>
+    <string name="settings_parcel_admin_sell_passes">出售通行证</string>
+    <string name="settings_parcel_admin_sell_passes_summary">允许访客购买此地块的限时入场通行证。</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">正在等待来自该地区的包裹数据…</string>
     <string name="settings_reduce_motion">减少运动</string>
     <string name="settings_reduce_motion_disabled_summary">遵循 Android 删除动画设置; 打开以禁用 Linkpoint 中的非必需运动</string>

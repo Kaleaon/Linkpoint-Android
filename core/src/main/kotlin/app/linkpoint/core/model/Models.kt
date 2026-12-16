@@ -2074,6 +2074,9 @@ object ParcelUpdateFlags {
     /** Sale listing fields only: `FOR_SALE` parcel flag, sale price, and authorized buyer UUID. */
     const val SALE: Long = PARCEL_FLAGS or SALE_PRICE or AUTH_BUYER_ID
 
+    /** Access and pass fields only: parcel flags, pass price (L$), and pass duration (hours). */
+    const val ACCESS: Long = PARCEL_FLAGS or PASS_PRICE or PASS_HOURS
+
     /** All 17 defined `ParcelPropertiesUpdate` fields. */
     const val ALL: Long =
         PARCEL_FLAGS or
