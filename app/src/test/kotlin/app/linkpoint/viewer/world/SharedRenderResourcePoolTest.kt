@@ -875,7 +875,7 @@ class SharedRenderResourcePoolTest {
     }
 
     @Test
-    fun `applyBudget and applyBudgetProfile resize maxReadyForGpuBytes below 32 MiB and trim excess ready entries`() {
+    fun `updateVramBudgetMb and applyBudgetProfile resize maxReadyForGpuBytes below 32 MiB and trim excess ready entries`() {
         val mib = 1024L * 1024L
         val gib = 1024L * mib
         val pool = SharedRenderResourcePool(maxTexturePoolBytes = 64L * mib)
@@ -895,16 +895,15 @@ class SharedRenderResourcePoolTest {
             }
             assertTrue("readyForGpuBytes must exceed 10 MiB before shrink", pool.textureStreamer.readyForGpuBytes > 10L * mib)
 
-            // Shrink via applyBudget using a constrained 192 MiB / 3 GB profile.
-            val constrainedBudget = RenderMemoryBudget.forVramBudgetMb(
-                requestedMb = 256,
+            // Shrink via updateVramBudgetMb using a constrained 192 MiB / 3 GB profile.
+            pool.updateVramBudgetMb(
+                vramBudgetMb = 256,
                 memoryProfile = DeviceMemoryProfile(
                     totalPhysicalRamBytes = 3L * gib,
                     isLowRamDevice = false,
                     maxJavaHeapBytes = 192L * mib,
                 ),
             )
-            pool.applyBudget(constrainedBudget)
             val expectedCapFromBudget = minOf(
                 SharedTextureStreamer.DEFAULT_MAX_READY_FOR_GPU_BYTES,
                 pool.maxTexturePoolBytes / 2L,
@@ -938,7 +937,7 @@ class SharedRenderResourcePoolTest {
     }
 
     @Test
-    fun `pool evictions via putTexture applyBudget and trimMemory keep readyForGpuBytes accurate and unblock pumpAsyncStreams`() {
+    fun `pool evictions via putTexture applyBudgetProfile and trimMemory keep readyForGpuBytes accurate and unblock pumpAsyncStreams`() {
         val mib = 1024L * 1024L
         // 32x32 RGBA8 texture = 4096 + 128 = 4224 bytes.
         val texBytes = 32 * 32 * 4 + 128L
@@ -994,7 +993,7 @@ class SharedRenderResourcePoolTest {
             assertNull("id2 must be evicted by non-aggressive trimMemory", pool.peekTexture(id2))
             assertEquals(0L, pool.textureStreamer.readyForGpuBytes)
 
-            // 3. applyBudget shrink evicts pooled textures and updates readyForGpuBytes to exact remaining sum.
+            // 3. applyBudgetProfile shrink evicts pooled textures and updates readyForGpuBytes to exact remaining sum.
             val bigPool = SharedRenderResourcePool(maxTexturePoolBytes = 64L * mib)
             try {
                 val bigA = UUID(56L, 1L)
@@ -1003,15 +1002,13 @@ class SharedRenderResourcePoolTest {
                 val _ = bigPool.enqueueReadyForGpuIfPooled(bigA, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f)
                 val _ = bigPool.putTexture(bigB, sampleTexture(1024, 11))
                 val _ = bigPool.enqueueReadyForGpuIfPooled(bigB, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 2f)
-                val shrinkBudget = RenderMemoryBudget.forVramBudgetMb(
-                    requestedMb = 64,
-                    memoryProfile = DeviceMemoryProfile(
-                        totalPhysicalRamBytes = 2L * 1024L * mib,
-                        isLowRamDevice = true,
-                        maxJavaHeapBytes = 128L * mib,
-                    ),
+                val shrinkProfile = MemoryBudgetProfile.forDevice(
+                    maxHeapBytes = 128L * mib,
+                    totalDeviceRamBytes = 2L * 1024L * mib,
+                    vramBudgetMb = 64,
+                    isLowRamDevice = true,
                 )
-                bigPool.applyBudget(shrinkBudget)
+                bigPool.applyBudgetProfile(shrinkProfile)
                 var remainingBytes = 0L
                 while (true) {
                     val req = bigPool.textureStreamer.pollNextReadyForGpu() ?: break
