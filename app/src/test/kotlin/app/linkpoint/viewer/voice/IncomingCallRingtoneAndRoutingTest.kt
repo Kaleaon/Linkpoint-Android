@@ -8,25 +8,17 @@ import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.MediaFocusState
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.resolveIncomingCallAlertMode
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class IncomingCallRingtoneAndRoutingTest {
 
-    private class FakeRingtoneBridge(
-        override val isNativeLoopingSupported: Boolean,
-    ) : IncomingCallRingtoneController.RingtonePlayerBridge {
+    private class FakeRingtoneBridge : IncomingCallRingtoneController.RingtonePlayerBridge {
         var playCalls = 0
         var stopCalls = 0
-        var currentlyPlaying = false
         val activeTokens = LinkedHashSet<Long>()
         val stoppedTokens = mutableListOf<Long>()
         var onPlay: ((Long) -> Unit)? = null
@@ -35,7 +27,6 @@ class IncomingCallRingtoneAndRoutingTest {
             playCalls++
             onPlay?.invoke(token)
             val _ = activeTokens.add(token)
-            currentlyPlaying = true
             return true
         }
 
@@ -43,11 +34,8 @@ class IncomingCallRingtoneAndRoutingTest {
             stoppedTokens += token
             if (activeTokens.remove(token)) {
                 stopCalls++
-                currentlyPlaying = activeTokens.isNotEmpty()
             }
         }
-
-        override fun isPlaying(token: Long): Boolean = currentlyPlaying && token in activeTokens
     }
 
     private class FakeFocusBridge : AppAudioFocusCoordinator.FocusBridge {
@@ -119,12 +107,11 @@ class IncomingCallRingtoneAndRoutingTest {
     )
 
     @Test
-    fun `foreground ringtone ducks parcel media and restores it cleanly when stopped without accepting`() = runTest {
+    fun `foreground ringtone ducks parcel media and restores it cleanly when stopped without accepting`() {
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val ringtoneBridge = FakeRingtoneBridge(isNativeLoopingSupported = true)
+        val ringtoneBridge = FakeRingtoneBridge()
         val controller = IncomingCallRingtoneController(
-            scope = this,
             audioFocusCoordinator = coordinator,
             bridge = ringtoneBridge,
         )
@@ -159,12 +146,11 @@ class IncomingCallRingtoneAndRoutingTest {
     }
 
     @Test
-    fun `stopping ringtone when voice accepts keeps parcel media ducked`() = runTest {
+    fun `stopping ringtone when voice accepts keeps parcel media ducked`() {
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val ringtoneBridge = FakeRingtoneBridge(isNativeLoopingSupported = true)
+        val ringtoneBridge = FakeRingtoneBridge()
         val controller = IncomingCallRingtoneController(
-            scope = this,
             audioFocusCoordinator = coordinator,
             bridge = ringtoneBridge,
         )
@@ -184,42 +170,11 @@ class IncomingCallRingtoneAndRoutingTest {
     }
 
     @Test
-    fun `API 26-27 replay fallback restarts ringtone cycle until stopped`() = runTest {
-        val ringtoneBridge = FakeRingtoneBridge(isNativeLoopingSupported = false)
-        val controller = IncomingCallRingtoneController(
-            scope = this,
-            audioFocusCoordinator = null,
-            bridge = ringtoneBridge,
-            replayPollIntervalMs = 200L,
-        )
-
-        controller.start("call-api26")
-        assertEquals(1, ringtoneBridge.playCalls)
-        assertTrue(controller.isRinging.value)
-
-        // Simulate ringtone cycle completing on API 26-27.
-        ringtoneBridge.currentlyPlaying = false
-        advanceTimeBy(250L)
-        runCurrent()
-        assertEquals(2, ringtoneBridge.playCalls)
-        assertTrue(ringtoneBridge.currentlyPlaying)
-
-        // Stop cancels the replay loop cleanly.
-        controller.stop()
-        ringtoneBridge.currentlyPlaying = false
-        advanceTimeBy(1_000L)
-        runCurrent()
-        assertEquals(2, ringtoneBridge.playCalls)
-        assertFalse(controller.isRinging.value)
-    }
-
-    @Test
-    fun `external audio focus loss stops foreground ringtone`() = runTest {
+    fun `external audio focus loss stops foreground ringtone`() {
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val ringtoneBridge = FakeRingtoneBridge(isNativeLoopingSupported = true)
+        val ringtoneBridge = FakeRingtoneBridge()
         val controller = IncomingCallRingtoneController(
-            scope = this,
             audioFocusCoordinator = coordinator,
             bridge = ringtoneBridge,
         )
@@ -340,7 +295,7 @@ class IncomingCallRingtoneAndRoutingTest {
     }
 
     @Test
-    fun `foreground ringtone under OS Silent Vibrate or DND neither plays audio nor ducks parcel music`() = runTest {
+    fun `foreground ringtone under OS Silent Vibrate or DND neither plays audio nor ducks parcel music`() {
         val policyBridge = object : SystemAudioPolicyGate.PolicyBridge {
             var currentAudioMode: Int = AudioManager.MODE_NORMAL
             var currentRingerMode: Int = AudioManager.RINGER_MODE_NORMAL
@@ -352,9 +307,8 @@ class IncomingCallRingtoneAndRoutingTest {
         }
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val ringtoneBridge = FakeRingtoneBridge(isNativeLoopingSupported = true)
+        val ringtoneBridge = FakeRingtoneBridge()
         val controller = IncomingCallRingtoneController(
-            scope = this,
             audioFocusCoordinator = coordinator,
             bridge = ringtoneBridge,
             policyGate = SystemAudioPolicyGate(policyBridge),
@@ -390,12 +344,11 @@ class IncomingCallRingtoneAndRoutingTest {
     }
 
     @Test
-    fun `foreground ringtone does not start when voice focus is already active`() = runTest {
+    fun `foreground ringtone does not start when voice focus is already active`() {
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val ringtoneBridge = FakeRingtoneBridge(isNativeLoopingSupported = true)
+        val ringtoneBridge = FakeRingtoneBridge()
         val controller = IncomingCallRingtoneController(
-            scope = this,
             audioFocusCoordinator = coordinator,
             bridge = ringtoneBridge,
         )
@@ -412,7 +365,7 @@ class IncomingCallRingtoneAndRoutingTest {
     }
 
     @Test
-    fun `foreground ringtone is suppressed during MODE_RINGTONE and other non-normal audio modes without ducking parcel music`() = runTest {
+    fun `foreground ringtone is suppressed during MODE_RINGTONE and other non-normal audio modes without ducking parcel music`() {
         val policyBridge = object : SystemAudioPolicyGate.PolicyBridge {
             var currentAudioMode: Int = AudioManager.MODE_NORMAL
             override fun getAudioMode(): Int = currentAudioMode
@@ -423,9 +376,8 @@ class IncomingCallRingtoneAndRoutingTest {
         val policyGate = SystemAudioPolicyGate(policyBridge)
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val ringtoneBridge = FakeRingtoneBridge(isNativeLoopingSupported = true)
+        val ringtoneBridge = FakeRingtoneBridge()
         val controller = IncomingCallRingtoneController(
-            scope = this,
             audioFocusCoordinator = coordinator,
             bridge = ringtoneBridge,
             policyGate = policyGate,
@@ -462,12 +414,11 @@ class IncomingCallRingtoneAndRoutingTest {
     }
 
     @Test
-    fun `external permanent focus loss stops foreground ringtone and keeps parcel media paused until recovery`() = runTest {
+    fun `external permanent focus loss stops foreground ringtone and keeps parcel media paused until recovery`() {
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val ringtoneBridge = FakeRingtoneBridge(isNativeLoopingSupported = true)
+        val ringtoneBridge = FakeRingtoneBridge()
         val controller = IncomingCallRingtoneController(
-            scope = this,
             audioFocusCoordinator = coordinator,
             bridge = ringtoneBridge,
         )
@@ -495,12 +446,11 @@ class IncomingCallRingtoneAndRoutingTest {
     }
 
     @Test
-    fun `superseded ringtone start orphan cleanup preserves newer ringtone playback and focus`() = runTest {
+    fun `superseded ringtone start orphan cleanup preserves newer ringtone playback and focus`() {
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val ringtoneBridge = FakeRingtoneBridge(isNativeLoopingSupported = true)
+        val ringtoneBridge = FakeRingtoneBridge()
         val controller = IncomingCallRingtoneController(
-            scope = this,
             audioFocusCoordinator = coordinator,
             bridge = ringtoneBridge,
         )
