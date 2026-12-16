@@ -172,7 +172,19 @@ class SharedHudPassCoordinator(
             HudPickPrim(liveObj.localId, p, liveObj.scale, faces, appearancesFor(liveObj, faces))
         }
         val hit = HudLayout.pick(origin, dir, prims) ?: return null
-        val position = HudLayout.touchPosition(point, x, y, viewWidth.toFloat(), viewHeight.toFloat())
+        val position = HudLayout.touchPosition(
+            point = point,
+            touchX = x,
+            touchY = y,
+            viewportWidth = viewWidth.toFloat(),
+            viewportHeight = viewHeight.toFloat(),
+            userScale = transform.scaleFactor,
+            offsetH = transform.offsetX,
+            offsetV = transform.offsetY,
+            paddingH = transform.paddingH,
+            paddingTop = transform.paddingTop,
+            paddingBottom = transform.paddingBottom,
+        )
         return HudPickHit(hudRootId, point, hit, position)
     }
 
@@ -444,15 +456,21 @@ class SharedHudPassCoordinator(
         val placement = targetPlacement ?: return false
         val point = AttachmentPoint.of(snap.rootObj.attachmentPoint) ?: return false
         val liveObj = scene.get(localId) ?: placement.obj
-        val position = HudLayout.touchPosition(
-            point,
-            centerX,
-            centerY,
-            viewWidth.coerceAtLeast(1).toFloat(),
-            viewHeight.coerceAtLeast(1).toFloat(),
-        )
         val safeAspect = (viewWidth.toFloat() / viewHeight.coerceAtLeast(1)).coerceAtLeast(0.1f)
         val transform = transformFor(snap.rootObj.localId)
+        val position = HudLayout.touchPosition(
+            point = point,
+            touchX = centerX,
+            touchY = centerY,
+            viewportWidth = viewWidth.coerceAtLeast(1).toFloat(),
+            viewportHeight = viewHeight.coerceAtLeast(1).toFloat(),
+            userScale = transform.scaleFactor,
+            offsetH = transform.offsetX,
+            offsetV = transform.offsetY,
+            paddingH = transform.paddingH,
+            paddingTop = transform.paddingTop,
+            paddingBottom = transform.paddingBottom,
+        )
         val faces = cpuFacesFor(liveObj)
         if (faces != null) {
             val ndcX = 2f * centerX / viewWidth.coerceAtLeast(1) - 1f
