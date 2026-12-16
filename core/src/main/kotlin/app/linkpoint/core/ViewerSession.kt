@@ -16,6 +16,7 @@ import app.linkpoint.core.env.SettingsAssetFetcher
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
 import app.linkpoint.core.group.GroupAdminController
+import app.linkpoint.core.group.GroupLandAccountingController
 import app.linkpoint.core.inventory.AisCapabilityUnavailableException
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
@@ -1509,6 +1510,33 @@ class ViewerSession(
 
     /** Per-group role assignments keyed as `groupId -> (memberId -> setOf(roleId))`. */
     val groupRoleMembers: StateFlow<Map<UUID, Map<UUID, Set<UUID>>>> get() = groupAdmin.groupRoleMembers
+
+    private val groupLandAccounting: GroupLandAccountingController = GroupLandAccountingController(
+        requireConnected = { requireConnected() },
+        agentId = { agentId },
+        sessionId = { sessionId },
+        hasGroupPower = { gid, power ->
+            val groupMask = _groups.value.firstOrNull { it.id == gid }?.powers ?: 0L
+            val profileMask = _groupProfiles.value[gid]?.powersMask ?: 0L
+            GroupPowers.hasPower(groupMask or profileMask, power)
+        },
+        sendPacket = { packet -> circuit!!.send(packet) },
+        requestAgentDataUpdate = {
+            if (_state.value == ConnectionState.CONNECTED) {
+                circuit?.send(Messages.agentDataUpdateRequest(agentId, sessionId))
+            }
+        },
+        requestGroupProfile = { gid -> requestGroupProfile(gid) },
+        onSystemMessage = { msg -> system(msg) },
+        onErrorNotice = { msg -> val _ = _notices.tryEmit(ViewerNotice.Error(msg)) },
+        scope = scope,
+    )
+
+    /** Per-group owned parcel list and total land-in-use state (`PlacesReply`, Low 30). */
+    val groupParcels: StateFlow<Map<UUID, GroupParcelsState>> get() = groupLandAccounting.groupParcels
+
+    /** Per-group L$ accounting state (planning summary, details, and sales transactions). */
+    val groupAccounting: StateFlow<Map<UUID, GroupAccountingState>> get() = groupLandAccounting.groupAccounting
     private val _groupNoticeSummaries = MutableStateFlow<Map<UUID, List<GroupNoticeSummary>>>(emptyMap())
 
     /** Per-group archived notice summaries returned by `GroupNoticesListReply` (Low 59). */
@@ -6250,6 +6278,14 @@ class ViewerSession(
 
             is Incoming.CreateGroupReply -> groupAdmin.onCreateGroupReply(m)
 
+            is Incoming.PlacesReply -> groupLandAccounting.onPlacesReply(m)
+
+            is Incoming.GroupAccountSummaryReply -> groupLandAccounting.onGroupAccountSummaryReply(m)
+
+            is Incoming.GroupAccountDetailsReply -> groupLandAccounting.onGroupAccountDetailsReply(m)
+
+            is Incoming.GroupAccountTransactionsReply -> groupLandAccounting.onGroupAccountTransactionsReply(m)
+
             is Incoming.EjectGroupMemberReply -> {
                 ejectGroupWaits.remove(m.groupId)?.complete(m.success)
                 if (!m.success) {
@@ -6303,6 +6339,7 @@ class ViewerSession(
                     }
                     cancelGroupRolesFlushIfIdle()
                     groupAdmin.clearGroup(m.groupId)
+                    groupLandAccounting.clearGroup(m.groupId)
                     if (_activeGroupId.value == m.groupId) _activeGroupId.value = null
                     system("Left group")
                 } else {
@@ -16993,6 +17030,48 @@ class ViewerSession(
         maturePublish = maturePublish,
     )
 
+    /** Request group-owned parcels via `PlacesQuery` (Low 29, `DFQ_GROUP_OWNED = 0x10`). */
+    fun requestGroupParcels(groupId: UUID): UUID = groupLandAccounting.requestGroupParcels(groupId)
+
+    /** Update the resident's land tier contribution (`SetGroupContribution`, Low 369) and refresh `AgentDataUpdateRequest`. */
+    fun setGroupContribution(
+        groupId: UUID,
+        contribution: Int,
+    ): Boolean = groupLandAccounting.setGroupContribution(groupId, contribution)
+
+    /** Request weekly group L$ planning summary (`GroupAccountSummaryRequest`, Low 353), gated on `GP_ACCOUNTING_ACCOUNTABLE`. */
+    fun requestGroupAccountSummary(
+        groupId: UUID,
+        intervalDays: Int = GroupLandAccountingController.DEFAULT_INTERVAL_DAYS,
+        currentInterval: Int = 0,
+    ): UUID? = groupLandAccounting.requestAccountSummary(
+        groupId = groupId,
+        intervalDays = intervalDays,
+        currentInterval = currentInterval,
+    )
+
+    /** Request itemized group L$ accounting details (`GroupAccountDetailsRequest`, Low 355), gated on `GP_ACCOUNTING_ACCOUNTABLE`. */
+    fun requestGroupAccountDetails(
+        groupId: UUID,
+        intervalDays: Int = GroupLandAccountingController.DEFAULT_INTERVAL_DAYS,
+        currentInterval: Int = 0,
+    ): UUID? = groupLandAccounting.requestAccountDetails(
+        groupId = groupId,
+        intervalDays = intervalDays,
+        currentInterval = currentInterval,
+    )
+
+    /** Request group L$ sales and payout transactions (`GroupAccountTransactionsRequest`, Low 357), gated on `GP_ACCOUNTING_ACCOUNTABLE`. */
+    fun requestGroupAccountTransactions(
+        groupId: UUID,
+        intervalDays: Int = GroupLandAccountingController.DEFAULT_INTERVAL_DAYS,
+        currentInterval: Int = 0,
+    ): UUID? = groupLandAccounting.requestAccountTransactions(
+        groupId = groupId,
+        intervalDays = intervalDays,
+        currentInterval = currentInterval,
+    )
+
     /**
      * Attach an object/mesh inventory item to [attachmentPt] (0 = Default) via `RezSingleAttachmentFromInv`,
      * returning a typed [OutfitActionResult].
@@ -21189,6 +21268,43 @@ class ViewerSession(
 
             else -> {
                 _notices.tryEmit(ViewerNotice.Error("Destination coordinates unavailable for ${info.name}"))
+                false
+            }
+        }
+    }
+
+    /**
+     * Teleport directly to a group-owned parcel returned by `PlacesReply` (Low 30).
+     * Uses [parcel.parcelId] when populated, otherwise teleports via the parcel's global
+     * coordinates (`regionHandle` + local offset) or simulator name fallback.
+     * Respects RLVa location teleport restrictions.
+     */
+    suspend fun teleportToParcel(parcel: GroupParcelInfo): Boolean {
+        if (parcel.parcelId != Messages.NULL_UUID) {
+            return teleportToParcel(parcel.parcelId)
+        }
+        requireConnected()
+        if (!rlva.canTeleportLocation()) {
+            _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa"))
+            return false
+        }
+        val label = "${parcel.name.ifBlank { parcel.simName }} (${parcel.localX.toInt()}, ${parcel.localY.toInt()}, ${parcel.localZ.toInt()})"
+        return when {
+            parcel.regionHandle != 0L -> teleportByRegionHandle(
+                regionHandle = parcel.regionHandle,
+                x = parcel.localX,
+                y = parcel.localY,
+                z = parcel.localZ,
+                destinationLabel = label,
+            )
+
+            parcel.simName.isNotBlank() -> {
+                teleport(parcel.simName, parcel.localX, parcel.localY, parcel.localZ)
+                true
+            }
+
+            else -> {
+                _notices.tryEmit(ViewerNotice.Error("Destination coordinates unavailable for ${parcel.name}"))
                 false
             }
         }
@@ -26709,6 +26825,7 @@ class ViewerSession(
         ejectGroupWaits.values.forEach { it.cancel() }
         ejectGroupWaits.clear()
         groupAdmin.clear()
+        groupLandAccounting.clear()
         pendingLinkRequests.values.forEach { it.deferred.complete(null) }
         pendingLinkRequests.clear()
         activeSearchQueryId = null
