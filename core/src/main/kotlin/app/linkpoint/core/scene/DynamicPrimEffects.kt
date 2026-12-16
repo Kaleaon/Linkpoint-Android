@@ -4,6 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -62,24 +63,26 @@ data class TextureAnimParams(
         out[UV_ROTATION] = baseRotation
         if (!appliesToFace(faceIndex)) return
 
-        val totalFrames = if (length > 0f) length else (maxOf(1, sizeX) * maxOf(1, sizeY)).toFloat()
+        val safeStart = if (start.isFinite()) start else 0f
+        val effectiveLength = if (length.isFinite() && length > 0f) length else 0f
         val rawPhase = timeSeconds * rate
-        val dir = if (isReverse) -1f else 1f
 
         if (isRotate) {
-            val angle = if (isSmooth) {
-                start + dir * rawPhase
-            } else {
-                start + dir * floor(rawPhase)
-            }
+            val span = if (effectiveLength > 0f) effectiveLength else (2.0 * PI).toFloat()
+            val wrapped = wrapPhase(rawPhase, span)
+            val phase = if (isSmooth) wrapped else floor(wrapped)
+            val directed = if (isReverse) span - phase else phase
+            val angle = safeStart + directed
             out[UV_ROTATION] = baseRotation + angle
             return
         }
 
         if (isScale) {
-            val span = if (length > 0f) length else 1f
-            val frac = wrapPhase(rawPhase, span)
-            val s = (start + frac).coerceAtLeast(0.01f)
+            val span = if (effectiveLength > 0f) effectiveLength else 1f
+            val wrapped = wrapPhase(rawPhase, span)
+            val phase = if (isSmooth) wrapped else floor(wrapped)
+            val directed = if (isReverse) span - phase else phase
+            val s = (safeStart + directed).coerceAtLeast(0.01f)
             out[UV_REPEAT_U] = baseRepeatU * s
             out[UV_REPEAT_V] = baseRepeatV * s
             return
@@ -87,17 +90,24 @@ data class TextureAnimParams(
 
         // Slide / sprite-sheet frame animation.
         if (isSmooth) {
-            val slide = wrapPhase(rawPhase, if (length > 0f) length else 1f)
-            val delta = if (isReverse) -slide else slide
+            val span = if (effectiveLength > 0f) effectiveLength else 1f
+            val phase = wrapPhase(rawPhase, span)
+            val directed = if (isReverse) span - phase else phase
+            val delta = safeStart + directed
             out[UV_OFFSET_U] = baseOffsetU + delta
             return
         }
 
         val cols = sizeX.coerceAtLeast(1)
         val rows = sizeY.coerceAtLeast(1)
-        val frameCount = totalFrames.coerceAtLeast(1f)
-        val stepped = wrapPhase(rawPhase, frameCount)
-        val idx = (start + if (isReverse) (frameCount - 1f - stepped) else stepped).toInt().coerceAtLeast(0) % (cols * rows)
+        val totalCells = cols * rows
+        val frameCount = (if (effectiveLength > 0f) floor(effectiveLength).toInt() else totalCells).coerceAtLeast(1)
+        val frame = wrapFrameIndex(rawPhase, frameCount)
+        val orderedFrame = if (isReverse) frameCount - 1 - frame else frame
+        val startFrame = floor(safeStart).toLong()
+        val rawIdx = startFrame + orderedFrame.toLong()
+        val totalCellsLong = totalCells.toLong()
+        val idx = (((rawIdx % totalCellsLong) + totalCellsLong) % totalCellsLong).toInt()
         val col = idx % cols
         val row = idx / cols
         val cellU = 1f / cols
@@ -137,14 +147,30 @@ data class TextureAnimParams(
     }
 
     private fun wrapPhase(raw: Float, span: Float): Float {
-        if (span <= 1e-5f) return 0f
+        if (!raw.isFinite() || !span.isFinite() || span <= 1e-5f) return 0f
         if (!isLoop) return raw.coerceIn(0f, span)
         return if (isPingPong) {
             val two = span * 2f
+            if (!two.isFinite()) return raw.coerceIn(0f, span)
             val m = ((raw % two) + two) % two
             if (m <= span) m else two - m
         } else {
             ((raw % span) + span) % span
+        }
+    }
+
+    private fun wrapFrameIndex(raw: Float, frameCount: Int): Int {
+        if (frameCount <= 1 || !raw.isFinite()) return 0
+        val step = floor(raw).toLong()
+        if (!isLoop) return step.coerceIn(0L, (frameCount - 1).toLong()).toInt()
+        return if (isPingPong) {
+            val last = (frameCount - 1).toLong()
+            val period = last * 2L
+            val m = ((step % period) + period) % period
+            (if (m <= last) m else period - m).toInt()
+        } else {
+            val fc = frameCount.toLong()
+            (((step % fc) + fc) % fc).toInt()
         }
     }
 
@@ -231,6 +257,25 @@ data class FlexibleParams(
             skinJoints = face.skinJoints,
             skinWeights = face.skinWeights,
         )
+    }
+
+    /** Encode the 16-byte `PARAMS_FLEXIBLE` (`0x10`) wire payload (inverse of [parse]). */
+    fun encode(): ByteArray {
+        val out = ByteArray(16)
+        val clampedSoftness = softness.coerceIn(0, 3)
+        val tensionByte = ((if (tension.isFinite()) tension else 0f) * 10f).roundToInt().coerceIn(0, 127)
+        val dragByte = ((if (drag.isFinite()) drag else 0f) * 10f).roundToInt().coerceIn(0, 127)
+        val gravityByte = (((if (gravity.isFinite()) gravity else 0f) + 10f) * 10f).roundToInt().coerceIn(0, 255)
+        val windByte = ((if (wind.isFinite()) wind else 0f) * 10f).roundToInt().coerceIn(0, 255)
+        out[0] = (((clampedSoftness and 0x02) shl 6) or (tensionByte and 0x7F)).toByte()
+        out[1] = (((clampedSoftness and 0x01) shl 7) or (dragByte and 0x7F)).toByte()
+        out[2] = gravityByte.toByte()
+        out[3] = windByte.toByte()
+        val buf = ByteBuffer.wrap(out, 4, 12).order(ByteOrder.LITTLE_ENDIAN)
+        buf.putFloat(if (force.x.isFinite()) force.x else 0f)
+        buf.putFloat(if (force.y.isFinite()) force.y else 0f)
+        buf.putFloat(if (force.z.isFinite()) force.z else 0f)
+        return out
     }
 
     companion object {

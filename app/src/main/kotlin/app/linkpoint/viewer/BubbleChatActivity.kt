@@ -58,14 +58,21 @@ import kotlinx.coroutines.launch
  * launching [MainActivity] or waking the 3D Filament surface.
  */
 class BubbleChatActivity : ComponentActivity() {
+    private val bubbleToken = Any()
     private val deepLinkState = mutableStateOf<NotificationDeepLink?>(null)
     private val hostState = mutableStateOf<ViewerHost?>(null)
     private var serviceBound = false
+    private var isActivityStarted = false
+    private var activeConversationKey: String? = null
+    private var registeredHost: ViewerHost? = null
 
     private val viewerServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as? ViewerService.LocalBinder ?: return
-            binder.resolveViewerHost()?.let { hostState.value = it }
+            binder.resolveViewerHost()?.let {
+                hostState.value = it
+                syncOpenBubbleConversation()
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -80,7 +87,9 @@ class BubbleChatActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        deepLinkState.value = NotificationDeepLink.parseFromIntent(intent)
+        val parsedDeepLink = NotificationDeepLink.parseFromIntent(intent)
+        deepLinkState.value = parsedDeepLink
+        activeConversationKey = BackgroundNotificationManager.conversationKeyFor(parsedDeepLink)
         hostState.value = resolveApplicationHost()
         observeAppLanguageChanges()
 
@@ -197,6 +206,10 @@ class BubbleChatActivity : ComponentActivity() {
                                 host = host,
                                 deepLink = deepLink,
                                 onOpenInFullApp = { openInMainApp(deepLink) },
+                                onActiveConversationChanged = { conversationKey ->
+                                    activeConversationKey = conversationKey
+                                    syncOpenBubbleConversation()
+                                },
                             )
                         }
                     }
@@ -221,6 +234,7 @@ class BubbleChatActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        isActivityStarted = true
         val bound = runCatching {
             bindService(Intent(this, ViewerService::class.java), viewerServiceConnection, 0)
         }.getOrDefault(false)
@@ -228,9 +242,12 @@ class BubbleChatActivity : ComponentActivity() {
         if (hostState.value == null) {
             hostState.value = resolveApplicationHost()
         }
+        syncOpenBubbleConversation()
     }
 
     override fun onStop() {
+        isActivityStarted = false
+        unregisterOpenBubbleConversation()
         if (serviceBound) {
             val _ = runCatching { unbindService(viewerServiceConnection) }
             serviceBound = false
@@ -241,7 +258,31 @@ class BubbleChatActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        NotificationDeepLink.parseFromIntent(intent)?.let { deepLinkState.value = it }
+        NotificationDeepLink.parseFromIntent(intent)?.let { parsed ->
+            deepLinkState.value = parsed
+            activeConversationKey = BackgroundNotificationManager.conversationKeyFor(parsed)
+            syncOpenBubbleConversation()
+        }
+    }
+
+    private fun syncOpenBubbleConversation() {
+        val host = hostState.value
+        val key = activeConversationKey
+        if (registeredHost != null && registeredHost !== host) {
+            registeredHost?.backgroundNotifications?.unregisterOpenBubbleConversation(bubbleToken)
+            registeredHost = null
+        }
+        if (!isActivityStarted || host == null || key == null) {
+            unregisterOpenBubbleConversation()
+            return
+        }
+        host.backgroundNotifications.registerOpenBubbleConversation(bubbleToken, key)
+        registeredHost = host
+    }
+
+    private fun unregisterOpenBubbleConversation() {
+        registeredHost?.backgroundNotifications?.unregisterOpenBubbleConversation(bubbleToken)
+        registeredHost = null
     }
 
     private fun resolveApplicationHost(): ViewerHost? = (application as? LinkpointApp)?.let { app ->

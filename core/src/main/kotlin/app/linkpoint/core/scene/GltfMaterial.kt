@@ -475,6 +475,7 @@ data class ResolvedPbr(
     val doubleSided: Boolean,
     val textures: Map<TextureSlot, UUID>,
     val transforms: Map<TextureSlot, TextureTransform>,
+    val legacySpecular: LegacySpecularParams? = null,
 ) {
     companion object {
         fun resolve(base: GltfMaterial?, override: MaterialOverride?): ResolvedPbr {
@@ -524,6 +525,7 @@ data class ResolvedPbr(
         h = 31 * h + doubleSided.hashCode()
         h = 31 * h + textures.hashCode()
         h = 31 * h + transforms.hashCode()
+        h = 31 * h + (legacySpecular?.hashCode() ?: 0)
         return h
     }
 }

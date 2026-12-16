@@ -205,7 +205,9 @@ object GlesDrawListPlanner {
 }
 
 /**
- * Rebinds or clears [oldGlId] across all diffuse and PBR texture slots in [items] in place.
+ * Rebinds or clears [oldGlId] across all diffuse and PBR texture slots in [items] in place,
+ * keeping `textureFlipY`, `normalTexFlipY`, `mrTexFlipY`, and `emissiveTexFlipY` synchronized
+ * with [replacementFlipY] on replacement and resetting matched flip flags to `false` on clear.
  *
  * Returns `true` if at least one item in [items] referenced [oldGlId].
  */
@@ -214,6 +216,7 @@ fun <T> rebindOrClearDrawItemsTexture(
     oldGlId: Int,
     replacementGlId: Int?,
     whiteTextureId: Int,
+    replacementFlipY: Boolean = false,
 ): Boolean {
     if (oldGlId == 0) return false
     val replacement = replacementGlId?.takeIf { it != 0 }
@@ -234,6 +237,10 @@ fun <T> rebindOrClearDrawItemsTexture(
                     normalTexGlId = if (matchNormal) replacement else item.normalTexGlId,
                     mrTexGlId = if (matchMr) replacement else item.mrTexGlId,
                     emissiveTexGlId = if (matchEmissive) replacement else item.emissiveTexGlId,
+                    textureFlipY = if (matchDiffuse) replacementFlipY else item.textureFlipY,
+                    normalTexFlipY = if (matchNormal) replacementFlipY else item.normalTexFlipY,
+                    mrTexFlipY = if (matchMr) replacementFlipY else item.mrTexFlipY,
+                    emissiveTexFlipY = if (matchEmissive) replacementFlipY else item.emissiveTexFlipY,
                 )
             } else {
                 item.copy(
@@ -244,6 +251,10 @@ fun <T> rebindOrClearDrawItemsTexture(
                     hasNormalMap = if (matchNormal) false else item.hasNormalMap,
                     hasMrMap = if (matchMr) false else item.hasMrMap,
                     hasEmissiveMap = if (matchEmissive) false else item.hasEmissiveMap,
+                    textureFlipY = if (matchDiffuse) false else item.textureFlipY,
+                    normalTexFlipY = if (matchNormal) false else item.normalTexFlipY,
+                    mrTexFlipY = if (matchMr) false else item.mrTexFlipY,
+                    emissiveTexFlipY = if (matchEmissive) false else item.emissiveTexFlipY,
                 )
             }
     }
@@ -294,15 +305,18 @@ class RetainedGlesDrawCache<T>(
      * - If [oldGlId] is not referenced by any cached draw item, this is an O(1) no-op and [dirty]
      *   remains unchanged.
      * - If [replacementGlId] is non-zero (preview-mip promotion or media replacement), matching
-     *   diffuse and PBR texture handles are rebound in place without invalidating the cache.
+     *   diffuse and PBR texture handles and their flip-Y flags are rebound in place to
+     *   [replacementFlipY] without invalidating the cache.
      * - If [replacementGlId] is `null` or `0` (LRU eviction or media pruning), matching diffuse
      *   handles fall back to [whiteTextureId], matching PBR map handles reset to `0` with their
-     *   corresponding map flags cleared, and the cache is marked dirty so the next frame rebuilds.
+     *   corresponding map flags and flip-Y flags cleared to `false`, and the cache is marked dirty
+     *   so the next frame rebuilds.
      */
     fun onBeforeDestroyTexture(
         oldGlId: Int,
         replacementGlId: Int?,
         whiteTextureId: Int,
+        replacementFlipY: Boolean = false,
     ) {
         if (oldGlId == 0 || !referencedTextureIds.contains(oldGlId)) return
         val replacement = replacementGlId?.takeIf { it != 0 }
@@ -310,12 +324,12 @@ class RetainedGlesDrawCache<T>(
 
         var matched = false
         cachedOpaque?.let { opaque ->
-            if (rebindOrClearDrawItemsTexture(opaque, oldGlId, replacement, whiteTextureId)) {
+            if (rebindOrClearDrawItemsTexture(opaque, oldGlId, replacement, whiteTextureId, replacementFlipY)) {
                 matched = true
             }
         }
         cachedTransparent?.let { transparent ->
-            if (rebindOrClearDrawItemsTexture(transparent, oldGlId, replacement, whiteTextureId)) {
+            if (rebindOrClearDrawItemsTexture(transparent, oldGlId, replacement, whiteTextureId, replacementFlipY)) {
                 matched = true
             }
         }
