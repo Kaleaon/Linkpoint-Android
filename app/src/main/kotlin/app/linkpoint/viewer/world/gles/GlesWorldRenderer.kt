@@ -114,6 +114,7 @@ import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.VSyncDecision
 import app.linkpoint.viewer.world.VSyncMode
+import app.linkpoint.viewer.world.ViewportHoverTarget
 import app.linkpoint.viewer.world.ViewportTapDetector
 import app.linkpoint.viewer.world.ViewportTouchController
 import app.linkpoint.viewer.world.VirtualWorldNode
@@ -149,7 +150,9 @@ import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
@@ -516,6 +519,11 @@ class GlesWorldRenderer(
     @Volatile override var onWorldDoubleTap: ((Vec3) -> Unit)? = null
     private var activeTouchController: ViewportTouchController? = null
 
+    @Volatile override var onWorldSecondaryPick: ((PickHit) -> Unit)? = null
+
+    private val _hoveredWorldTarget = MutableStateFlow<ViewportHoverTarget?>(null)
+    override val hoveredWorldTarget: StateFlow<ViewportHoverTarget?> = _hoveredWorldTarget.asStateFlow()
+
     @Volatile override var onHudMediaPick: ((PickHit) -> Unit)? = null
 
     @Volatile override var diagnosticPickMode: Boolean = false
@@ -775,6 +783,7 @@ class GlesWorldRenderer(
             )
         },
         onWorldPickProvider = { onWorldPick },
+        onWorldSecondaryPickProvider = { onWorldSecondaryPick },
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
     )
@@ -998,7 +1007,58 @@ class GlesWorldRenderer(
         activeTouchController?.cancelPendingSingleTap()
         val touchController = createTouchController()
         activeTouchController = touchController
+        sv.isPointerGestureActiveProvider = { touchController.isPointerGestureActive }
+        sv.onMouseHover = { x, y, width, height -> dispatchViewportHover(sv, x, y, width, height) }
+        sv.onMouseHoverExit = { clearViewportHover() }
         sv.setOnTouchListener(touchController)
+    }
+
+    private fun dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
+        viewportPicker.dispatchViewportHover(
+            hoverX = hoverX,
+            hoverY = hoverY,
+            viewWidth = viewWidth,
+            viewHeight = viewHeight,
+            resolveHudLabel = { localId, hudRootId -> resolveHoverHudLabel(localId, hudRootId) },
+            resolveWorldLabel = { hit -> resolveHoverWorldLabel(hit) },
+            postToMainThread = { action -> sv.post(action) },
+            onHoverTarget = { target ->
+                _hoveredWorldTarget.value = target
+                if (attachedSurface === sv) {
+                    sv.applyHoverPointerIcon(target?.isInteractive == true)
+                }
+            },
+        )
+    }
+
+    private fun clearViewportHover() {
+        viewportPicker.clearHover()
+        _hoveredWorldTarget.value = null
+    }
+
+    private fun resolveHoverHudLabel(localId: Long, hudRootId: Long): String {
+        val prim = session.scene.get(localId)
+        val root = session.scene.get(hudRootId)
+        val primProps = session.objectPropertiesFor(localId, prim?.fullId)
+        val rootProps = session.objectPropertiesFor(hudRootId, root?.fullId)
+        return primProps?.name?.takeIf { it.isNotBlank() }
+            ?: prim?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+            ?: rootProps?.name?.takeIf { it.isNotBlank() }
+            ?: root?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+            ?: "HUD #$localId"
+    }
+
+    private fun resolveHoverWorldLabel(hit: PickHit): String {
+        val targetId = hit.fullId ?: hit.obj.fullId
+        return if (hit.isAvatar) {
+            targetId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+                ?: "Resident"
+        } else {
+            val props = session.objectPropertiesFor(hit.obj.localId, targetId)
+            props?.name?.takeIf { it.isNotBlank() }
+                ?: targetId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
+                ?: "Object #${hit.obj.localId}"
+        }
     }
 
     private fun dispatchViewportDoubleTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportDoubleTap(hostView, tapX, tapY)
@@ -1250,6 +1310,7 @@ class GlesWorldRenderer(
         }
         lastBackgroundWarmupNanos = 0L
 
+        drainPendingDeviceTier()
         syncVSyncAndDisplayInfo()
         applyConstrainedSurfaceScaleIfNeeded(attachedSurface?.holder)
         val decision = currentVSyncDecision
@@ -4603,6 +4664,7 @@ class GlesWorldRenderer(
         if (nextTier == deviceTier) return
         deviceTier = nextTier
         val tierResult = framePacing.updateDeviceTier(nextTier)
+        vsyncDirty = true
         if (tierResult.renderScaleDirty) {
             renderScaleDirty = true
         }
@@ -4803,6 +4865,12 @@ class GlesWorldRenderer(
             isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode },
             onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },
             onFallbackDoubleTap = { view, x, y -> val _ = dispatchViewportDoubleTap(view, x, y) },
+            onSecondaryClick = { view, x, y ->
+                val _ = viewportPicker.dispatchSecondaryPick(view, x, y)
+            },
+            onAltPrimaryFocusDown = { view, x, y ->
+                viewportPicker.dispatchAltFocusPick(view, x, y)
+            },
         )
     }
 
