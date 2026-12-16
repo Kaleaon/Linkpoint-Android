@@ -182,6 +182,7 @@ fun WorldActionSheet(
     modifier: Modifier = Modifier,
     onOpenBuildStudio: (PickHit, BuildStudioTab) -> Unit = { _, _ -> },
     onOpenSharedMedia: (PickHit, Int) -> Unit = { _, _ -> },
+    onUnpackRezzedObject: (SimObject, String?) -> Unit = { target, name -> host.unpackRezzedObject(target, name) },
     onDismiss: () -> Unit,
 ) {
     val session = host.session
@@ -843,7 +844,14 @@ fun WorldActionSheet(
                             onClick = {
                                 if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
                                         trackingUnpack = true
-                                        host.unpackRezzedObject(obj, displayName)
+                                        val unpackDisplayName = if (worldActionRoot.localId != obj.localId) {
+                                            val rootProps = (worldActionRoot.fullId?.let { propsMap[it] })
+                                                ?: session.objectPropertiesFor(worldActionRoot.localId, worldActionRoot.fullId)
+                                            rootProps?.name?.takeIf { it.isNotBlank() } ?: displayName
+                                        } else {
+                                            displayName
+                                        }
+                                        onUnpackRezzedObject(worldActionRoot, unpackDisplayName)
                                     }
                                 ) {
                                     worldActionUnpackStatusMessage(host.unpackProgress.value)?.let { message ->

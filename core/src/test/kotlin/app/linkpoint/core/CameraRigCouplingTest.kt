@@ -378,6 +378,183 @@ class CameraRigCouplingTest {
     }
 
     @Test
+    fun rlvaDistanceLimitsReconcileModeOnLiveActivationAndPrecedence() {
+        val rig = CameraRig()
+        rig.applySitCamera(eyeOffset = Vec3(0f, -2f, 1f), atOffset = Vec3(0f, 2f, 0f), forceMouselook = false)
+        rig.pan(deltaRight = 1.5f, deltaUp = 0.8f)
+        assertEquals(CameraMode.FREE_PAN, rig.mode)
+
+        // Activating @camdistmax:0 forces immediate entry into MOUSELOOK and clears pan/sit/focus offsets.
+        rig.applyDistanceLimits(minMeters = null, maxMeters = 0f)
+        assertTrue(rig.isMouselookForced())
+        assertTrue(rig.isMouselookAllowed())
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(0f, rig.distance, 1e-5f)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+        assertEquals(null, rig.focusTarget)
+        assertEquals(null, rig.sitEyeOffset)
+        assertEquals(null, rig.sitAtOffset)
+
+        // When both @camdistmax:0 and @camdistmin:2 are active, forced mouselook takes precedence without oscillation.
+        repeat(3) {
+            rig.applyDistanceLimits(minMeters = 2.0f, maxMeters = 0f)
+            assertTrue(rig.isMouselookForced())
+            assertTrue(rig.isMouselookAllowed())
+            assertEquals(CameraMode.MOUSELOOK, rig.mode)
+            assertEquals(0f, rig.distance, 1e-5f)
+        }
+
+        // Clearing @camdistmax while keeping @camdistmin > MIN_DISTANCE forces immediate exit from MOUSELOOK to ORBIT.
+        rig.applyDistanceLimits(minMeters = 2.5f, maxMeters = null)
+        assertFalse(rig.isMouselookForced())
+        assertFalse(rig.isMouselookAllowed())
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(2.5f, rig.distance, 1e-5f)
+        assertEquals(0f, rig.lockedYawOffset, 1e-5f)
+
+        // Boundary checks for MOUSELOOK_LOCK_MAX_DISTANCE (0.05f) and MIN_DISTANCE (1.2f).
+        rig.applyDistanceLimits(minMeters = null, maxMeters = CameraRig.MOUSELOOK_LOCK_MAX_DISTANCE)
+        assertTrue(rig.isMouselookForced())
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        rig.applyDistanceLimits(minMeters = CameraRig.MIN_DISTANCE, maxMeters = 0.06f)
+        assertFalse(rig.isMouselookForced())
+        assertTrue(rig.isMouselookAllowed())
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        rig.applyDistanceLimits(minMeters = CameraRig.MIN_DISTANCE + 0.01f, maxMeters = null)
+        assertFalse(rig.isMouselookAllowed())
+        assertEquals(CameraMode.ORBIT, rig.mode)
+    }
+
+    @Test
+    fun rlvaForcedMouselookBlocksAllModeTransitionsAndPreservesResetAnchors() {
+        val rig = CameraRig()
+        rig.applyDistanceLimits(minMeters = null, maxMeters = 0f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        // All mode-switching controls must keep forced MOUSELOOK.
+        rig.toggleMouselook(avatarYaw = 0.4f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        rig.cycleMode(avatarYaw = 0.4f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        rig.enterMovementFollow(avatarYaw = 0.4f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        rig.enterCameraOnlyOrbit()
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        rig.enterCameraOnlyPan()
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        rig.pan(deltaRight = 2f, deltaUp = 1f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+
+        rig.focusOn(target = Vec3(10f, 20f, 30f), focusDistance = 5f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(null, rig.focusTarget)
+        assertEquals(0f, rig.distance, 1e-5f)
+
+        rig.snapToPreset(CameraSnapPreset.OVERHEAD, avatarYaw = 0.5f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        rig.snapToCustomAngle(
+            CameraSnapAngle(yawOffsetRad = 0.8f, pitchRad = 0.4f, distanceMeters = 6f, decouplesAvatar = true),
+            avatarYaw = 0.5f,
+        )
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        rig.applySitCamera(eyeOffset = Vec3(0f, -3f, 1f), atOffset = Vec3(0f, 2f, 0f), forceMouselook = false)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(null, rig.sitEyeOffset)
+        assertEquals(null, rig.sitAtOffset)
+
+        rig.applyBookmark(
+            CameraBookmark(
+                id = "orbit",
+                name = "Orbit",
+                yaw = 1.2f,
+                pitch = 0.35f,
+                distance = 8f,
+                fovDegrees = 75f,
+                mode = CameraMode.FOCUS,
+                focusTarget = Vec3(5f, 5f, 5f),
+                rollDegrees = 15f,
+            ),
+        )
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(null, rig.focusTarget)
+        assertEquals(0f, rig.distance, 1e-5f)
+        assertEquals(75f, rig.fovDegrees, 1e-5f)
+        assertEquals(15f, rig.rollDegrees, 1e-5f)
+
+        // Direct mode mutation (e.g. PhototoolsDrawer) also cannot escape forced MOUSELOOK.
+        rig.mode = CameraMode.ORBIT
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+
+        // resetToDefault under forced mouselook keeps MOUSELOOK while resetting roll, FOV, yaw, and gyro anchors.
+        rig.beginGyroViewfinder()
+        rig.resetToDefault(avatarYaw = 0.75f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(0f, rig.rollDegrees, 1e-5f)
+        assertEquals(60f, rig.fovDegrees, 1e-5f)
+        assertEquals(0.75f, rig.yaw, 1e-5f)
+        assertEquals(0f, rig.distance, 1e-5f)
+        // Zero-delta gyro update proves the viewfinder anchor was recentered onto the reset pose.
+        rig.applyGyroViewfinderDelta(deltaYawRad = 0f, deltaPitchRad = 0f, deltaRollDeg = 0f, applyRoll = true)
+        assertEquals(0.75f, rig.yaw, 1e-5f)
+        assertEquals(0f, rig.rollDegrees, 1e-5f)
+    }
+
+    @Test
+    fun rlvaMinDistanceBlocksEnteringMouselookAcrossAllTransitions() {
+        val rig = CameraRig()
+        rig.applyDistanceLimits(minMeters = 3.0f, maxMeters = null)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+
+        // toggleMouselook cannot enter MOUSELOOK.
+        rig.toggleMouselook(avatarYaw = 1.0f)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+
+        // cycleMode skips MOUSELOOK: ORBIT -> FOCUS -> FREE_PAN -> ORBIT.
+        rig.cycleMode()
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        rig.cycleMode()
+        assertEquals(CameraMode.FREE_PAN, rig.mode)
+        rig.cycleMode()
+        assertEquals(CameraMode.ORBIT, rig.mode)
+
+        // Sit camera forceMouselook cannot enter MOUSELOOK.
+        rig.applySitCamera(eyeOffset = Vec3.ZERO, atOffset = Vec3.ZERO, forceMouselook = true)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+
+        // Mouselook bookmark falls back to ORBIT with clamped distance.
+        rig.applyBookmark(
+            CameraBookmark(
+                id = "ml-blocked",
+                name = "Mouselook",
+                yaw = 0.6f,
+                pitch = -0.3f,
+                distance = 1.5f,
+                mode = CameraMode.MOUSELOOK,
+            ),
+        )
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(3.0f, rig.distance, 1e-5f)
+        assertEquals(0.3f, rig.pitch, 1e-5f)
+
+        // Direct mode mutation and zoom-in cannot enter MOUSELOOK.
+        rig.mode = CameraMode.MOUSELOOK
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        rig.zoom(-10f)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(3.0f, rig.distance, 1e-5f)
+    }
+
+    @Test
     fun mouselookVerticalLookAndTouchDragAimUpwardAndConvertPitchCleanly() {
         val rig = CameraRig()
         val avatarPos = Vec3(128f, 128f, 25f)
@@ -1084,5 +1261,99 @@ class CameraRigCouplingTest {
         )
         val resolvedVehicle = rig.updateFocusTargetPosition(scene, fakeNowNanos)
         assertEquals(Vec3(140f, 150f, 25f), resolvedVehicle)
+    }
+
+    @Test
+    fun liveFocusTargetRetainsFallbackPositionWhenWorldTransformUnresolved() {
+        val fakeNowNanos = 2_000_000_000L
+        val scene = SceneStore(clockNanos = { fakeNowNanos })
+        val childId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val fallbackWorldPos = Vec3(128f, 128f, 25f)
+
+        // Child prim whose parentId is missing from SceneStore; its position is parent-local.
+        scene.putForTest(
+            SimObject(
+                localId = 801L,
+                fullId = childId,
+                pcode = PCode.PRIM,
+                position = Vec3(0.5f, -0.25f, 0.1f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+                parentId = 9999L,
+            ),
+        )
+
+        val rig = CameraRig()
+        rig.focusOn(
+            CameraFocusTarget(
+                fallbackPosition = fallbackWorldPos,
+                localId = 801L,
+                fullId = childId,
+                displayName = "Child Prim",
+            ),
+        )
+
+        val resolved = rig.updateFocusTargetPosition(scene, fakeNowNanos)
+        assertEquals(fallbackWorldPos, resolved)
+        assertEquals(fallbackWorldPos, rig.focusTarget?.fallbackPosition)
+    }
+
+    @Test
+    fun liveFocusTargetRejectsRecycledLocalIdWithMismatchedFullId() {
+        val fakeNowNanos = 3_000_000_000L
+        val scene = SceneStore(clockNanos = { fakeNowNanos })
+        val trackedId = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
+        val recycledOtherId = UUID.fromString("bbbbbbbb-1111-2222-3333-444444444444")
+
+        // Simulator recycled localId 501 for a different object; original tracked entity now has localId 777.
+        scene.putForTest(
+            SimObject(
+                localId = 501L,
+                fullId = recycledOtherId,
+                pcode = PCode.PRIM,
+                position = Vec3(10f, 10f, 10f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 777L,
+                fullId = trackedId,
+                pcode = PCode.AVATAR,
+                position = Vec3(160f, 170f, 30f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 1.8f),
+            ),
+        )
+
+        val rig = CameraRig()
+        rig.focusOn(
+            CameraFocusTarget(
+                fallbackPosition = Vec3(150f, 160f, 30f),
+                localId = 501L,
+                fullId = trackedId,
+                displayName = "Tracked Avatar",
+            ),
+        )
+
+        // Must reject mismatched localId=501 and fall back to fullId lookup at localId=777.
+        val resolvedByFullId = rig.updateFocusTargetPosition(scene, fakeNowNanos)
+        assertEquals(Vec3(160f, 170f, 30f), resolvedByFullId)
+
+        // Once the tracked entity despawns, recycled localId=501 must still be rejected and last position retained.
+        scene.clear()
+        scene.putForTest(
+            SimObject(
+                localId = 501L,
+                fullId = recycledOtherId,
+                pcode = PCode.PRIM,
+                position = Vec3(10f, 10f, 10f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        val retainedAfterDespawn = rig.updateFocusTargetPosition(scene, fakeNowNanos + 100_000_000L)
+        assertEquals(Vec3(160f, 170f, 30f), retainedAfterDespawn)
     }
 }
