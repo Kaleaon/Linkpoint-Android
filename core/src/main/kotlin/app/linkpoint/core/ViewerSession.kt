@@ -3507,7 +3507,7 @@ class ViewerSession(
         val openedAt: Long,
         val circuitCode: Int,
         @Volatile var handshake: Received?,
-        val handle: Long? = null,
+        @Volatile var handle: Long? = null,
     ) {
         /** True once the neighbour has sent us anything: its side of the child agent exists. */
         @Volatile var heard = false
@@ -3934,16 +3934,28 @@ class ViewerSession(
         // Opening a child circuit while a teleport is under way makes OpenSim race our UseCircuitCode against the
         // teleport's agent update (it throws and the teleport fails); we will be told about the neighbours again on arrival.
         if (teleportInFlight) {
-            pendingChildren["$ip:$port"] = PendingChild(circuitCode, handle)
+            val key = "$ip:$port"
+            pendingChildren[key] = PendingChild(circuitCode, handle ?: pendingChildren[key]?.handle)
             return
         }
-        pendingChildren.remove("$ip:$port")
         val key = "$ip:$port"
+        pendingChildren.remove(key)
+        val existing = children[key]
+        if (existing != null) {
+            if (existing.handle == null && handle != null) {
+                existing.handle = handle
+            }
+            return
+        }
         val root = circuit?.remote
-        if (children.containsKey(key) || (root != null && root.address.hostAddress == ip && root.port == port)) return
+        if (root != null && root.address.hostAddress == ip && root.port == port) return
         val c = createCircuit(scope, ip, port)
         val child = Child(circuit = c, job = null, openedAt = monotonicClock(), circuitCode = circuitCode, handshake = null, handle = handle)
-        if (children.putIfAbsent(key, child) != null) {
+        val raced = children.putIfAbsent(key, child)
+        if (raced != null) {
+            if (raced.handle == null && handle != null) {
+                raced.handle = handle
+            }
             c.close()
             return
         }
@@ -3954,7 +3966,7 @@ class ViewerSession(
                     child.handshake = rx
                     c.send(Messages.regionHandshakeReply(agentId, sessionId))
                     c.send(Messages.agentThrottle(agentId, sessionId, circuitCode, activeThrottleBps()))
-                    c.send(buildAgentUpdate(currentAgentCameraSnapshot(), flags = 0L))
+                    c.send(buildChildAgentUpdate(currentAgentCameraSnapshot(), child))
                 }
             }
         }
@@ -4210,14 +4222,18 @@ class ViewerSession(
         // before the arrival position and heading (e.g. from CrossedRegion) are transmitted.
         val initialSnapshot = currentAgentCameraSnapshot()
         val initialAgentUpdate = buildAgentUpdate(initialSnapshot, effectiveControlFlags())
-        val initialChildUpdate = if (children.isNotEmpty()) buildAgentUpdate(initialSnapshot, flags = 0L) else null
+        val entryRootHandle = promoted?.handle ?: _region.value?.handle ?: 0L
+        val initialChildUpdates =
+            if (children.isNotEmpty()) {
+                children.values.map { child -> child to buildChildAgentUpdate(initialSnapshot, child, entryRootHandle) }
+            } else {
+                emptyList()
+            }
         if (promoted == null) fresh.send(Messages.useCircuitCode(code, sessionId, agentId))
         fresh.send(Messages.completeAgentMovement(agentId, sessionId, code))
         fresh.send(initialAgentUpdate)
-        if (initialChildUpdate != null) {
-            for (child in children.values) {
-                child.circuit.send(initialChildUpdate)
-            }
+        for ((child, childUpdate) in initialChildUpdates) {
+            child.circuit.send(childUpdate)
         }
         agentUpdateCoordinator.recordSent(initialSnapshot)
         syncSimulatorAlwaysRun()
@@ -4338,12 +4354,12 @@ class ViewerSession(
         root.send(Messages.agentThrottle(agentId, sessionId, code, throttleBps))
         root.send(buildAgentUpdate(snapshot, effectiveFlags))
         root.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
-        val childUpdate = buildAgentUpdate(snapshot, flags = 0L)
+        val rootHandle = currentRootRegionHandle()
         for (child in children.values) {
             if (child.circuit.rebind()) {
                 child.circuit.send(Messages.useCircuitCode(child.circuitCode, sessionId, agentId))
                 child.circuit.send(Messages.agentThrottle(agentId, sessionId, child.circuitCode, throttleBps))
-                child.circuit.send(childUpdate)
+                child.circuit.send(buildChildAgentUpdate(snapshot, child, rootHandle))
                 child.circuit.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
             }
         }
@@ -30389,14 +30405,29 @@ class ViewerSession(
         return floatArrayOf(x, y, z)
     }
 
+    private fun currentRootRegionHandle(): Long = _region.value?.handle ?: 0L
+
+    private fun buildChildAgentUpdate(
+        snapshot: AgentCameraSnapshot,
+        child: Child,
+        rootRegionHandle: Long = currentRootRegionHandle(),
+    ): Outgoing = buildAgentUpdate(
+        snapshot = AgentUpdateCoordinator.translateCameraForRegion(
+            snapshot = snapshot,
+            rootRegionHandle = rootRegionHandle,
+            targetRegionHandle = child.handle ?: 0L,
+        ),
+        flags = 0L,
+    )
+
     /** Transmit the active camera pose, draw distance, and movement flags to root and (when foreground) active child circuits. */
     private fun sendAgentUpdate(includeChildrenWhenPaused: Boolean = false) {
         val snapshot = currentAgentCameraSnapshot()
         circuit?.send(buildAgentUpdate(snapshot, effectiveControlFlags()))
         if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
-            val childUpdate = buildAgentUpdate(snapshot, flags = 0L)
+            val rootHandle = currentRootRegionHandle()
             for (child in children.values) {
-                child.circuit.send(childUpdate)
+                child.circuit.send(buildChildAgentUpdate(snapshot, child, rootHandle))
             }
         }
         agentUpdateCoordinator.recordSent(snapshot)
