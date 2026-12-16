@@ -1161,7 +1161,9 @@ class CacheAndCredentialsTest {
         val oldAditiStreaming = seedStreamingDir(File(manager.gridDirectory(Grid.ADITI.key), CacheBucket.STREAMING.dirName))
         val oldLegacyStreaming = seedStreamingDir(File(initialRoot, CacheBucket.STREAMING.dirName))
         val relocatedRoot = File(tempRoot, "streaming-cb-relocated")
-        manager.configureLocation(relocatedRoot, isExternal = true, clearOldLocation = true)
+        val relocateResult = manager.configureLocation(relocatedRoot, isExternal = true, clearOldLocation = true)
+        assertTrue(relocateResult.changed)
+        assertTrue(relocateResult.cleanupWarnings.isEmpty())
         assertEquals(
             setOf(
                 oldAgniStreaming.canonicalFile to true,

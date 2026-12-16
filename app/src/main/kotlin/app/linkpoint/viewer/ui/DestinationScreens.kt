@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.core.login.SlurlParser
 import app.linkpoint.core.model.ConnectionState
@@ -85,6 +86,7 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.net.TelemetryEntry
 import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
@@ -98,6 +100,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -122,6 +125,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -165,9 +169,6 @@ internal data class TopRecipientTotal(
 
 internal object TransactionsLogic {
     const val LINDEX_BUY_URL = "https://secondlife.com/my/lindex/buy.php"
-
-    private val receiptTimeFmt: DateTimeFormatter =
-        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
 
     private val csvFileDateFmt: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
@@ -300,10 +301,17 @@ internal object TransactionsLogic {
         return "linkpoint-linden-ledger-$dateStr.csv"
     }
 
-    fun formatReceiptText(notice: PaymentNotice): String {
-        val timeText = Instant.ofEpochMilli(notice.timestampMs)
-            .atZone(ZoneId.systemDefault())
-            .format(receiptTimeFmt)
+    fun formatReceiptText(
+        notice: PaymentNotice,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val timeText = LocaleFormatters.formatLocalizedDateTime(
+            timestampMs = notice.timestampMs,
+            timeStyle = FormatStyle.MEDIUM,
+            zoneId = zoneId,
+            locale = locale,
+        )
         val signedAmount = when (notice.direction) {
             PaymentDirection.OUTGOING -> "-L$ ${notice.amount}"
             PaymentDirection.INCOMING -> "+L$ ${notice.amount}"
@@ -946,7 +954,10 @@ fun TransactionsScreen(
     }
 
     selectedReceipt?.let { receipt ->
-        val formattedReceipt = remember(receipt) { TransactionsLogic.formatReceiptText(receipt) }
+        val locale = Locale.getDefault()
+        val formattedReceipt = remember(receipt, locale) {
+            TransactionsLogic.formatReceiptText(receipt, locale = locale)
+        }
         ThemedAlertDialog(
             onDismissRequest = { selectedReceipt = null },
             shape = MaterialTheme.shapes.large,
@@ -1321,7 +1332,10 @@ fun OfflineGridScreen(
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OFFLINE_GRID] ?: "status"
     val localStatus by LocalGridRuntime.status.collectAsState()
     val activeGridCacheKey = host?.activeGridCacheKey?.collectAsState()?.value ?: "—"
+    val activeGridLabel = host?.activeGridDisplayLabel?.collectAsState()?.value ?: activeGridCacheKey
     val cacheOverview = host?.cacheOverview?.collectAsState()?.value
+    val cacheOperationState = host?.cacheOperationState?.collectAsState()?.value ?: CacheOperationState.Idle
+    val isCacheBusy = cacheOperationState is CacheOperationState.Running
     val customGrids = host?.customGrids?.collectAsState()?.value.orEmpty()
     val statusLabel = when (val st = localStatus) {
         is LocalGridStatus.Hosting -> "Running (${st.loginUrl})"
@@ -1343,7 +1357,8 @@ fun OfflineGridScreen(
 
     var scenePrims by remember { mutableStateOf<List<LocalScenePrim>>(emptyList()) }
     var assetQuery by remember { mutableStateOf("") }
-    var cacheNotice by remember { mutableStateOf<String?>(null) }
+    var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
+    var confirmClearCurrentGrid by remember { mutableStateOf(false) }
     var pendingClearGrid by remember { mutableStateOf<GridCacheSummary?>(null) }
 
     val importOarLauncher = rememberLauncherForActivityResult(
@@ -1778,7 +1793,7 @@ fun OfflineGridScreen(
 
                 "cache" -> {
                     item(key = "offline_grid_cache") {
-                        val useExternal = host?.hasExternalCacheDir == true && host.prefs.cacheLocationExternal
+                        val useExternal = host?.hasExternalCacheDir == true && cacheOverview?.externalLocation == true
                         val storageLabel = stringResource(
                             if (useExternal) {
                                 R.string.dest_offline_grid_cache_external
@@ -1791,6 +1806,7 @@ fun OfflineGridScreen(
                             subtitle = stringResource(R.string.dest_offline_grid_cache_subtitle),
                             accentColor = cs.primary,
                         ) {
+                            CacheOperationStatusBanner(state = cacheOperationState)
                             Text(
                                 text = stringResource(R.string.dest_offline_grid_cache_location, storageLabel),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -1821,11 +1837,8 @@ fun OfflineGridScreen(
                                         },
                                         trailingContent = {
                                             ThemedButton(
-                                                enabled = host != null && stat.bytesUsed > 0L,
-                                                onClick = {
-                                                    host?.clearCacheBucket(stat.bucket)
-                                                    cacheNotice = "Cleared ${stat.bucket.label} cache."
-                                                },
+                                                enabled = host != null && !isCacheBusy && stat.bytesUsed > 0L,
+                                                onClick = { pendingClearBucket = stat.bucket },
                                                 modifier = Modifier
                                                     .defaultMinSize(minHeight = 48.dp)
                                                     .testTag("offline_grid_clear_bucket_${stat.bucket.dirName}"),
@@ -1838,11 +1851,8 @@ fun OfflineGridScreen(
                                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
                                 }
                                 ThemedButton(
-                                    enabled = host != null,
-                                    onClick = {
-                                        host?.clearAllCaches()
-                                        cacheNotice = "Cleared all active grid caches."
-                                    },
+                                    enabled = host != null && !isCacheBusy,
+                                    onClick = { confirmClearCurrentGrid = true },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
@@ -1892,7 +1902,7 @@ fun OfflineGridScreen(
                                         },
                                         trailingContent = {
                                             ThemedButton(
-                                                enabled = host != null,
+                                                enabled = host != null && !isCacheBusy,
                                                 onClick = { pendingClearGrid = entry },
                                                 modifier = Modifier
                                                     .defaultMinSize(minHeight = 48.dp)
@@ -1905,14 +1915,6 @@ fun OfflineGridScreen(
                                     )
                                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
                                 }
-                            }
-                            cacheNotice?.let { msg ->
-                                Text(
-                                    text = msg,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.primary,
-                                    modifier = Modifier.linkpointPoliteStatus(),
-                                )
                             }
                         }
                     }
@@ -1927,12 +1929,45 @@ fun OfflineGridScreen(
         }
     }
 
+    pendingClearBucket?.let { bucket ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_cache_confirm_clear_bucket_title, bucket.label),
+            message = stringResource(R.string.settings_cache_confirm_clear_bucket_message, bucket.label),
+            confirmLabel = stringResource(R.string.settings_cache_settings_clear),
+            onConfirm = {
+                pendingClearBucket = null
+                host?.clearCacheBucket(bucket)
+            },
+            onDismiss = { pendingClearBucket = null },
+            confirmTestTag = "offline_grid_clear_bucket_confirm",
+            dismissTestTag = "offline_grid_clear_bucket_dismiss",
+        )
+    }
+
+    if (confirmClearCurrentGrid) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, activeGridLabel),
+            message = stringResource(
+                R.string.settings_cache_settings_clear_current_grid_body,
+                activeGridLabel,
+                AssetCacheManager.formatBytes(cacheOverview?.activeGridBytesUsed ?: 0L),
+            ),
+            confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
+            onConfirm = {
+                confirmClearCurrentGrid = false
+                host?.clearAllCaches()
+            },
+            onDismiss = { confirmClearCurrentGrid = false },
+            confirmTestTag = "offline_grid_clear_all_confirm",
+            dismissTestTag = "offline_grid_clear_all_dismiss",
+        )
+    }
+
     pendingClearGrid?.let { target ->
         val targetLabel = remember(target.gridKey, customGrids, host) {
             host?.resolveGridDisplayLabel(target.gridKey) ?: target.gridKey
         }
         val formattedSize = AssetCacheManager.formatBytes(target.bytesUsed)
-        val clearedNotice = stringResource(R.string.offline_grid_cached_grids_cleared_notice, targetLabel)
         ConfirmDestructiveDialog(
             title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, targetLabel),
             message = if (target.isActive) {
@@ -1952,7 +1987,6 @@ fun OfflineGridScreen(
             onConfirm = {
                 pendingClearGrid = null
                 host?.clearGridCache(target.gridKey)
-                cacheNotice = clearedNotice
             },
             onDismiss = { pendingClearGrid = null },
             confirmTestTag = "offline_grid_clear_grid_confirm",
