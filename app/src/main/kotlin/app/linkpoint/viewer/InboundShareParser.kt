@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.IntentCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.ViewerUriAction
 import java.io.File
@@ -13,11 +14,41 @@ import java.net.URI
 import java.util.Locale
 import java.util.UUID
 
+/** Resolved Direct Share conversation target from Android's `EXTRA_SHORTCUT_ID`. */
+sealed class DirectShareTarget {
+    data class PrivateIm(
+        val peerId: UUID,
+    ) : DirectShareTarget()
+
+    data class GroupChat(
+        val groupId: UUID,
+    ) : DirectShareTarget()
+}
+
+/** Queued inbound plain-text share awaiting destination selection or Direct Share routing. */
+data class PendingInboundTextShare(
+    val text: String,
+    val subject: String? = null,
+    val sourceAppLabel: String? = null,
+    val directShareTarget: DirectShareTarget? = null,
+)
+
 /** Queued inbound share or upload shortcut waiting for `AssetUploadScreen` to consume. */
 sealed class PendingInboundUpload {
     data class StagedImage(
         val filePath: String,
         val displayName: String,
+        val sourceAppLabel: String? = null,
+    ) : PendingInboundUpload()
+
+    data class StagedImageItem(
+        val filePath: String,
+        val displayName: String,
+    )
+
+    data class StagedImageBatch(
+        val batchDirPath: String,
+        val items: List<StagedImageItem>,
         val sourceAppLabel: String? = null,
     ) : PendingInboundUpload()
 
@@ -39,10 +70,16 @@ sealed class PendingShortcutAction {
     ) : PendingShortcutAction()
 }
 
-/** Parsed outcome of an inbound Android `ACTION_SEND` share intent. */
+/** Parsed outcome of an inbound Android `ACTION_SEND` or `ACTION_SEND_MULTIPLE` share intent. */
 sealed class InboundShareResult {
     data class SharedImage(
         val uriString: String,
+    ) : InboundShareResult()
+
+    data class SharedImageBatch(
+        val uriStrings: List<String>,
+        val skippedInvalidCount: Int = 0,
+        val truncatedCount: Int = 0,
     ) : InboundShareResult()
 
     data class SharedSlurl(
@@ -53,6 +90,8 @@ sealed class InboundShareResult {
     data class SharedText(
         val text: String,
         val subject: String? = null,
+        val directShareTarget: DirectShareTarget? = null,
+        val shortcutId: String? = null,
     ) : InboundShareResult()
 
     data class InvalidUri(
@@ -62,6 +101,14 @@ sealed class InboundShareResult {
 
     data object Unsupported : InboundShareResult()
 }
+
+/** Outcome of staging a batch of shared image URIs into a dedicated internal cache directory. */
+data class StagedShareImageBatchResult(
+    val batchDir: File,
+    val readyItems: List<StagedShareImageResult.Ready>,
+    val oversizedCount: Int = 0,
+    val errorCount: Int = 0,
+)
 
 /** Result of copying a shared `content://` image stream into internal cache before permission expiry. */
 sealed class StagedShareImageResult {
@@ -86,10 +133,33 @@ sealed class StagedShareImageResult {
 object InboundShareParser {
     const val MAX_SHARED_IMAGE_BYTES: Long = 20L * 1024L * 1024L
     const val MAX_SHARED_IMAGE_MB: Int = 20
+    const val MAX_SHARED_IMAGE_BATCH_COUNT: Int = 10
+
+    private const val DIRECT_SHARE_IM_PREFIX = "conv_im_"
+    private const val DIRECT_SHARE_GROUP_PREFIX = "conv_group_"
 
     private val SUPPORTED_IMAGE_URI_SCHEMES = setOf("content", "file")
     private val BARE_MAPS_SLURL_REGEX =
         Regex("""(?i)(?:^|[\s(])((?:maps\.secondlife\.com|www\.slurl\.com|slurl\.com)/secondlife/[^\s<>"]+)""")
+
+    /** Maps a Direct Share shortcut ID (`conv_im_<uuid>` or `conv_group_<uuid>`) to a chat target. */
+    fun parseDirectShareShortcutId(shortcutId: String?): DirectShareTarget? {
+        val clean = shortcutId?.trim().orEmpty()
+        if (clean.isEmpty()) return null
+        return when {
+            clean.startsWith(DIRECT_SHARE_IM_PREFIX) -> {
+                val rawUuid = clean.removePrefix(DIRECT_SHARE_IM_PREFIX)
+                runCatching { UUID.fromString(rawUuid) }.getOrNull()?.let { DirectShareTarget.PrivateIm(it) }
+            }
+
+            clean.startsWith(DIRECT_SHARE_GROUP_PREFIX) -> {
+                val rawUuid = clean.removePrefix(DIRECT_SHARE_GROUP_PREFIX)
+                runCatching { UUID.fromString(rawUuid) }.getOrNull()?.let { DirectShareTarget.GroupChat(it) }
+            }
+
+            else -> null
+        }
+    }
 
     /**
      * Parses raw `ACTION_SEND` fields without depending on Android framework types.
@@ -99,6 +169,7 @@ object InboundShareParser {
         streamUriString: String?,
         sharedText: String?,
         sharedSubject: String? = null,
+        shortcutId: String? = null,
     ): InboundShareResult {
         val normalizedMime = mimeType?.trim()?.lowercase(Locale.US).orEmpty()
         if (normalizedMime.startsWith("image/")) {
@@ -124,6 +195,16 @@ object InboundShareParser {
             if (text.isEmpty()) {
                 return InboundShareResult.Unsupported
             }
+            val cleanShortcutId = shortcutId?.trim()?.takeIf { it.isNotEmpty() }
+            val directTarget = parseDirectShareShortcutId(cleanShortcutId)
+            if (directTarget != null) {
+                return InboundShareResult.SharedText(
+                    text = text,
+                    subject = sharedSubject?.trim()?.takeIf { it.isNotEmpty() },
+                    directShareTarget = directTarget,
+                    shortcutId = cleanShortcutId,
+                )
+            }
             val extractedSlurl = extractFirstSlurl(text)
             if (extractedSlurl != null) {
                 return InboundShareResult.SharedSlurl(
@@ -141,35 +222,115 @@ object InboundShareParser {
     }
 
     /**
-     * Parses an Android [Intent] with `ACTION_SEND`, supporting `EXTRA_STREAM` (plus `clipData` fallback)
-     * for images and `EXTRA_TEXT` for SLURLs / plain text.
+     * Parses raw `ACTION_SEND_MULTIPLE` image URI lists without depending on Android framework types.
+     * Validates URI schemes (`content`/`file`), caps batches at [MAX_SHARED_IMAGE_BATCH_COUNT],
+     * and reports skipped invalid or truncated counts.
      */
-    fun parseIntent(intent: Intent?): InboundShareResult {
-        if (intent == null || intent.action != Intent.ACTION_SEND) {
+    fun parseSendMultiple(
+        mimeType: String?,
+        streamUriStrings: List<String?>,
+        maxBatchCount: Int = MAX_SHARED_IMAGE_BATCH_COUNT,
+    ): InboundShareResult {
+        val normalizedMime = mimeType?.trim()?.lowercase(Locale.US).orEmpty()
+        if (!normalizedMime.startsWith("image/")) {
             return InboundShareResult.Unsupported
         }
-        val streamUri: Uri? =
-            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-        val sharedText =
-            intent.getStringExtra(Intent.EXTRA_TEXT)
-                ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
-        val sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
-        return parseSend(
-            mimeType = intent.type,
-            streamUriString = streamUri?.toString(),
-            sharedText = sharedText,
-            sharedSubject = sharedSubject,
+        if (streamUriStrings.isEmpty()) {
+            return InboundShareResult.InvalidUri(
+                rawUri = null,
+                reason = "Shared image batch intent is missing stream URIs.",
+            )
+        }
+        val validUris = ArrayList<String>(streamUriStrings.size.coerceAtMost(maxBatchCount))
+        var skippedInvalid = 0
+        var truncated = 0
+        var firstInvalid: String? = null
+        for (rawCandidate in streamUriStrings) {
+            val raw = rawCandidate?.trim().orEmpty()
+            val scheme = if (raw.isEmpty()) null else extractUriScheme(raw)
+            if (raw.isEmpty() || !isSupportedImageUriScheme(scheme)) {
+                skippedInvalid++
+                if (firstInvalid == null) firstInvalid = rawCandidate
+                continue
+            }
+            if (validUris.size < maxBatchCount) {
+                validUris += raw
+            } else {
+                truncated++
+            }
+        }
+        if (validUris.isEmpty()) {
+            return InboundShareResult.InvalidUri(
+                rawUri = firstInvalid,
+                reason = "No supported image URIs found in shared batch.",
+            )
+        }
+        return InboundShareResult.SharedImageBatch(
+            uriStrings = validUris,
+            skippedInvalidCount = skippedInvalid,
+            truncatedCount = truncated,
         )
     }
 
-    /** Clears `ACTION_SEND` payload extras from [intent] after consumption so re-delivery won't replay it. */
+    /**
+     * Parses an Android [Intent] with `ACTION_SEND` or `ACTION_SEND_MULTIPLE`, supporting
+     * `EXTRA_STREAM` (plus `clipData` fallback) for images and `EXTRA_TEXT` + `EXTRA_SHORTCUT_ID`
+     * for Direct Share, SLURLs, and plain text.
+     */
+    fun parseIntent(intent: Intent?): InboundShareResult {
+        if (intent == null) return InboundShareResult.Unsupported
+        return when (intent.action) {
+            Intent.ACTION_SEND -> {
+                val streamUri: Uri? =
+                    IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                        ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                val sharedText =
+                    intent.getStringExtra(Intent.EXTRA_TEXT)
+                        ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+                val sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+                val shortcutId = intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID)
+                parseSend(
+                    mimeType = intent.type,
+                    streamUriString = streamUri?.toString(),
+                    sharedText = sharedText,
+                    sharedSubject = sharedSubject,
+                    shortcutId = shortcutId,
+                )
+            }
+
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val extraUris = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                    ?.map { it.toString() }
+                    .orEmpty()
+                val uriStrings = if (extraUris.isNotEmpty()) {
+                    extraUris
+                } else {
+                    val clip = intent.clipData
+                    if (clip != null && clip.itemCount > 0) {
+                        (0 until clip.itemCount).mapNotNull { idx -> clip.getItemAt(idx)?.uri?.toString() }
+                    } else {
+                        emptyList()
+                    }
+                }
+                parseSendMultiple(
+                    mimeType = intent.type,
+                    streamUriStrings = uriStrings,
+                )
+            }
+
+            else -> InboundShareResult.Unsupported
+        }
+    }
+
+    /** Clears `ACTION_SEND` / `ACTION_SEND_MULTIPLE` payload extras from [intent] after consumption. */
     fun clearFromIntent(intent: Intent?) {
-        if (intent == null || intent.action != Intent.ACTION_SEND) return
+        if (intent == null) return
+        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return
         intent.action = null
         intent.removeExtra(Intent.EXTRA_STREAM)
         intent.removeExtra(Intent.EXTRA_TEXT)
         intent.removeExtra(Intent.EXTRA_SUBJECT)
+        intent.removeExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID)
         intent.clipData = null
     }
 
@@ -286,25 +447,38 @@ object InboundShareStager {
     }
 
     /**
-     * Deletes stale files in `cacheDir/inbound_shares/`, preserving [keepFilePath] if an active
-     * pending inbound upload still references it.
+     * Deletes stale files and batch directories in `cacheDir/inbound_shares/`, preserving
+     * [keepFilePath] and [keepDirPath] if an active pending inbound upload still references them.
      */
     fun cleanupStaleFiles(
         cacheDir: File,
         keepFilePath: String? = null,
+        keepDirPath: String? = null,
     ): Int {
         val stagingDir = File(cacheDir, STAGING_DIR_NAME)
         if (!stagingDir.isDirectory) return 0
         val keepCanonical = keepFilePath
             ?.takeIf { it.isNotBlank() }
             ?.let { path -> runCatching { File(path).canonicalPath }.getOrElse { File(path).absolutePath } }
+        val keepDirCanonical = keepDirPath
+            ?.takeIf { it.isNotBlank() }
+            ?.let { path -> runCatching { File(path).canonicalPath }.getOrElse { File(path).absolutePath } }
         var deleted = 0
-        for (file in stagingDir.listFiles().orEmpty()) {
-            if (!file.isFile) continue
-            val candidatePath = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
-            if (keepCanonical != null && candidatePath == keepCanonical) continue
-            if (runCatching { file.delete() }.getOrDefault(false)) {
-                deleted++
+        for (entry in stagingDir.listFiles().orEmpty()) {
+            val candidatePath = runCatching { entry.canonicalPath }.getOrElse { entry.absolutePath }
+            if (entry.isDirectory) {
+                if (keepDirCanonical != null && candidatePath == keepDirCanonical) continue
+                for (child in entry.listFiles().orEmpty()) {
+                    if (runCatching { child.delete() }.getOrDefault(false)) {
+                        deleted++
+                    }
+                }
+                val _ = runCatching { entry.delete() }
+            } else if (entry.isFile) {
+                if (keepCanonical != null && candidatePath == keepCanonical) continue
+                if (runCatching { entry.delete() }.getOrDefault(false)) {
+                    deleted++
+                }
             }
         }
         return deleted
@@ -314,7 +488,15 @@ object InboundShareStager {
     fun cleanupStaleFiles(
         context: Context,
         keepFilePath: String? = null,
-    ): Int = cleanupStaleFiles(context.cacheDir, keepFilePath)
+        keepDirPath: String? = null,
+    ): Int = cleanupStaleFiles(context.cacheDir, keepFilePath, keepDirPath)
+
+    /** Deletes a staged batch directory and all files inside it. */
+    fun deleteBatchDirectory(batchDirPath: String): Boolean {
+        val dir = File(batchDirPath)
+        if (!dir.exists()) return false
+        return runCatching { dir.deleteRecursively() }.getOrDefault(false)
+    }
 
     /**
      * Reads [stagedFile] bytes into memory and immediately deletes the staged file so consumed
@@ -341,7 +523,7 @@ object InboundShareStager {
             val _ = stagingDir.mkdirs()
         } else {
             stagingDir.listFiles()?.forEach { old ->
-                val _ = old.delete()
+                val _ = runCatching { old.deleteRecursively() }
             }
         }
         val safeExtension = displayName.substringAfterLast('.', "").lowercase(Locale.US)
@@ -359,6 +541,66 @@ object InboundShareStager {
                 maxBytes = maxBytes,
             )
         }
+    }
+
+    /**
+     * Copies multiple shared image [uris] into a dedicated batch subdirectory under
+     * `cacheDir/inbound_shares/batch_<timestamp>_<uuid>/`, enforcing [maxBytes] per image.
+     */
+    fun stageSharedUris(
+        context: Context,
+        uris: List<Uri>,
+        maxBytes: Long = InboundShareParser.MAX_SHARED_IMAGE_BYTES,
+    ): StagedShareImageBatchResult {
+        val stagingRoot = File(context.cacheDir, STAGING_DIR_NAME)
+        if (!stagingRoot.exists()) {
+            val _ = stagingRoot.mkdirs()
+        }
+        val batchDir = File(stagingRoot, "batch_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}")
+        val _ = batchDir.mkdirs()
+        val ready = ArrayList<StagedShareImageResult.Ready>(uris.size)
+        var oversized = 0
+        var errors = 0
+
+        for ((index, uri) in uris.withIndex()) {
+            if (!InboundShareParser.isSupportedImageUriScheme(uri.scheme)) {
+                errors++
+                continue
+            }
+            val displayName = resolveDisplayName(context, uri)
+            val safeExtension = displayName.substringAfterLast('.', "").lowercase(Locale.US)
+                .filter { it.isLetterOrDigit() }
+                .take(8)
+                .ifEmpty { "img" }
+            val targetFile = File(batchDir, "item_${index}_$safeExtension.$safeExtension")
+            val inputStream = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
+            if (inputStream == null) {
+                errors++
+                continue
+            }
+            val result = inputStream.use { stream ->
+                stageStream(
+                    input = stream,
+                    targetFile = targetFile,
+                    displayName = displayName,
+                    maxBytes = maxBytes,
+                )
+            }
+            when (result) {
+                is StagedShareImageResult.Ready -> ready += result
+                is StagedShareImageResult.TooLarge -> oversized++
+                is StagedShareImageResult.Error -> errors++
+            }
+        }
+        if (ready.isEmpty()) {
+            val _ = runCatching { batchDir.deleteRecursively() }
+        }
+        return StagedShareImageBatchResult(
+            batchDir = batchDir,
+            readyItems = ready,
+            oversizedCount = oversized,
+            errorCount = errors,
+        )
     }
 
     private fun resolveDisplayName(context: Context, uri: Uri): String {

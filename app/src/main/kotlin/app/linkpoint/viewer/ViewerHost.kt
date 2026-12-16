@@ -9,7 +9,9 @@ import android.os.SystemClock
 import androidx.compose.ui.graphics.ImageBitmap
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ChatSessionScope
+import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.OutboundChatTarget
@@ -47,6 +49,7 @@ import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureMemoryTier
+import app.linkpoint.core.isWeakOrSoftwareGpuRenderer
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
@@ -55,6 +58,11 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginRetryClassifier
+import app.linkpoint.core.mcp.AutomationContextSnapshot
+import app.linkpoint.core.mcp.AutomationRule
+import app.linkpoint.core.mcp.AutomationRuleEngine
+import app.linkpoint.core.mcp.BuiltInRoutines
+import app.linkpoint.core.mcp.DefaultAutomationRules
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpExecutionResult
@@ -216,7 +224,6 @@ import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
-import app.linkpoint.viewer.world.DeviceCapabilityProfile
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
@@ -516,14 +523,16 @@ class ScreenSubViewRegistry(
 
         /**
          * Subset of [CSUB] keys whose active screens read `host.subViews.activeSubViews` and rely
-         * on shell-hosted or split-cockpit-hosted sub-view navigation. Self-managed overlays and
-         * non-shell-hosted keys (`WORLD`, `BUILD`, `PROFILE`, `NOTICES`, `CACHE`) are excluded.
+         * on shell-hosted or split-cockpit-hosted sub-view navigation. Self-managed 3D overlays
+         * (`WORLD`, `BUILD`) are excluded.
          */
         val LIVE_SHELL_SCREENS: Set<String> = linkedSetOf(
             SCREEN_CHAT,
             SCREEN_PEOPLE,
             SCREEN_RADAR,
+            SCREEN_PROFILE,
             SCREEN_GROUPS,
+            SCREEN_NOTICES,
             SCREEN_MAP,
             SCREEN_INVENTORY,
             SCREEN_OUTFITS,
@@ -534,6 +543,7 @@ class ScreenSubViewRegistry(
             SCREEN_SEARCH,
             SCREEN_TELEPORT,
             SCREEN_SETTINGS,
+            SCREEN_CACHE,
             SCREEN_DIAGNOSTICS,
             SCREEN_OFFLINE_GRID,
             SCREEN_GRID_CONSOLE,
@@ -611,11 +621,12 @@ class ScreenSubViewRegistry(
             ),
             SCREEN_PARCEL to listOf(
                 SubViewEntry(id = "general", label = "General", shortLabel = "GEN", code = "01"),
-                SubViewEntry(id = "permissions", label = "Permissions", shortLabel = "PERM", code = "02"),
-                SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJ", code = "03"),
-                SubViewEntry(id = "access", label = "Access", shortLabel = "ACC", code = "04"),
-                SubViewEntry(id = "terraform", label = "Terraform", shortLabel = "LAND", code = "05"),
-                SubViewEntry(id = "estate", label = "Estate", shortLabel = "EST", code = "06"),
+                SubViewEntry(id = "media", label = "Media", shortLabel = "MEDIA", code = "02"),
+                SubViewEntry(id = "permissions", label = "Permissions", shortLabel = "PERM", code = "03"),
+                SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJ", code = "04"),
+                SubViewEntry(id = "access", label = "Access", shortLabel = "ACC", code = "05"),
+                SubViewEntry(id = "terraform", label = "Terraform", shortLabel = "LAND", code = "06"),
+                SubViewEntry(id = "estate", label = "Estate", shortLabel = "EST", code = "07"),
             ),
             SCREEN_TRANSACTIONS to listOf(
                 SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
@@ -694,10 +705,26 @@ class ViewerHost(
     private val mcpController by lazy { ViewerHostMcpController(this) }
     private val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + bugReporter.coroutineExceptionHandler)
+    internal val _deviceHardwareProfile = MutableStateFlow(
+        (app as? LinkpointApp)?.deviceHardwareProfile ?: DeviceCapabilityProbe.probeHardwareProfile(app),
+    )
+
+    /** Startup hardware profile (updated asynchronously with cached `GL_RENDERER` off the main thread). */
+    val deviceHardwareProfile: StateFlow<DeviceHardwareProfile> = _deviceHardwareProfile.asStateFlow()
+
+    internal val _deviceTier = MutableStateFlow(prefs.deviceTierDefaults.tier)
+
+    /** Canonical runtime hardware tier observed by Graphics Settings and renderer policies. */
+    val deviceTierState: StateFlow<DeviceTier> = _deviceTier.asStateFlow()
+
     val deviceTier: DeviceTier
-        get() = prefs.deviceTierDefaults.tier
+        get() = _deviceTier.value
     val recommendedGraphicsPreset: GraphicsPreset
-        get() = GraphicsPreset.byKey(prefs.deviceTierDefaults.recommendedGraphicsPresetKey)
+        get() = GraphicsPreset.byKey(DeviceTierDefaults.forTier(_deviceTier.value).recommendedGraphicsPresetKey)
+
+    @Volatile
+    internal var renderBackendProbeJob: kotlinx.coroutines.Job? = null
+        private set
     val networkMonitor = BasicNetworkMonitor()
     private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
@@ -850,6 +877,8 @@ class ViewerHost(
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(http, caches.downloads)
     val cacheOverview = MutableStateFlow(caches.initialOverview())
+    internal val cacheOperationCoordinator = CacheOperationCoordinator(scope = scope)
+    val cacheOperationState: StateFlow<CacheOperationState> = cacheOperationCoordinator.state
     val cacheTotalLimitMb = MutableStateFlow(prefs.cacheTotalLimitMb)
     val cacheAutoPurgeEnabled = MutableStateFlow(prefs.cacheAutoPurgeEnabled)
     val cacheMinFreeDiskMb = MutableStateFlow(prefs.cacheMinFreeDiskMb)
@@ -978,7 +1007,8 @@ class ViewerHost(
         }
         return current
     }
-    val textureMemoryTier: TextureMemoryTier = TextureMemoryTier.fromDeviceTier(deviceTier)
+    val textureMemoryTier: TextureMemoryTier
+        get() = TextureMemoryTier.fromDeviceTier(deviceTier)
     val textures = TextureFetcher.forMemoryTier(
         tier = textureMemoryTier,
         http = http,
@@ -1463,9 +1493,6 @@ class ViewerHost(
 
     /** Active per-pack [LpLayoutState] managed by [LpLayoutPackSwitcher] and persisted via `mergeSave`. */
     val layoutState: StateFlow<LpLayoutState> = layoutPackController.layoutState
-
-    /** Hardware capability profile probed at startup without opening EGL or Vulkan. */
-    val deviceCapabilityProfile: DeviceCapabilityProfile = DeviceCapabilityProbe.probe(app)
 
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
@@ -2134,8 +2161,8 @@ class ViewerHost(
     /** Session-scoped texture, geometry, and pre-packed vertex/index pool preserved across backend swaps. */
     val sharedRenderPool = SharedRenderResourcePool().also { pool ->
         pool.configureDeviceMemory(
-            totalMemBytes = deviceCapabilityProfile.totalRamBytes,
-            isLowRamDevice = deviceCapabilityProfile.isLowRamDevice,
+            totalMemBytes = _deviceHardwareProfile.value.totalRamBytes,
+            isLowRamDevice = _deviceHardwareProfile.value.isLowRamDevice,
         )
         pool.applyBudgetProfile(memoryBudgetProfile)
         meshes.updateCacheLimits(
@@ -2263,6 +2290,9 @@ class ViewerHost(
     /** Inbound shared image/text or Upload Texture shortcut queued for AssetUploadScreen. */
     val pendingInboundUpload = MutableStateFlow<PendingInboundUpload?>(null)
 
+    /** Inbound shared plain text awaiting in-app destination selection or Direct Share routing. */
+    val pendingInboundTextShare = MutableStateFlow<PendingInboundTextShare?>(null)
+
     /** Disconnected launcher shortcut action (Teleport Home / Favorite Landmark) queued until login. */
     val pendingShortcutAction = MutableStateFlow<PendingShortcutAction?>(null)
 
@@ -2331,6 +2361,28 @@ class ViewerHost(
     internal val mcpBridge = McpSessionBridgeImpl(this)
     val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
+    internal val customRoutinesState = MutableStateFlow(prefs.loadCustomRoutines())
+    val customRoutines: StateFlow<List<QuickRoutine>> = customRoutinesState.asStateFlow()
+    internal val allRoutinesState = MutableStateFlow(
+        BuiltInRoutines.ALL + customRoutinesState.value,
+    )
+    val allRoutines: StateFlow<List<QuickRoutine>> = allRoutinesState.asStateFlow()
+    internal val automationRulesState = MutableStateFlow(
+        prefs.loadAutomationRules() ?: DefaultAutomationRules.STARTER_RULES,
+    )
+    val automationRules: StateFlow<List<AutomationRule>> = automationRulesState.asStateFlow()
+    internal val automationBannerStateFlow = MutableStateFlow<AutomationBannerState?>(null)
+    val automationBannerState: StateFlow<AutomationBannerState?> = automationBannerStateFlow.asStateFlow()
+    val automationRuleEngine = AutomationRuleEngine(
+        runner = quickRoutineRunner,
+        policy = mcpPolicy,
+        scope = scope,
+        rulesProvider = { automationRulesState.value },
+        routinesProvider = { allRoutinesState.value },
+        onBeforeExecute = { rule, routine, reason ->
+            mcpController.onBeforeAutomaticRuleExecute(rule, routine, reason)
+        },
+    )
     val mcpStatus: StateFlow<McpRuntimeStatus> = McpRuntime.status
     val mcpRelayState: StateFlow<McpRelayConnectionState> = McpRuntime.relayState
     val mcpPermissions = mcpPolicy.permissions
@@ -2405,8 +2457,14 @@ class ViewerHost(
             ensureMcpTokensLoadedAsync()
         }
         val _ = scope.launch(Dispatchers.IO) {
-            val activeStagedPath = (pendingInboundUpload.value as? PendingInboundUpload.StagedImage)?.filePath
-            val _ = InboundShareStager.cleanupStaleFiles(app.cacheDir, keepFilePath = activeStagedPath)
+            val activeUpload = pendingInboundUpload.value
+            val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
+            val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+            val _ = InboundShareStager.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
+                keepFilePath = activeStagedPath,
+                keepDirPath = activeBatchDir,
+            )
         }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
@@ -2465,7 +2523,7 @@ class ViewerHost(
             )
         }
         connectivityObserver.refreshNow()
-        refreshRenderBackendCapabilityAsync()
+        renderBackendProbeJob = refreshRenderBackendCapabilityAsync()
         bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
             AutoBugReporter.SessionContextSnapshot(
@@ -2564,6 +2622,31 @@ class ViewerHost(
                     assetBlacklistStore.clearTemporary()
                 }
                 lastRegionHandle = handle
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.region,
+                session.parcel,
+                displayPowerMonitor.telemetry,
+                appInForeground,
+            ) { region, parcel, telemetry, inForeground ->
+                AutomationContextSnapshot(
+                    regionName = region?.name,
+                    regionHandle = region?.handle,
+                    parcelLocalId = parcel?.localId,
+                    parcelName = parcel?.name,
+                    batterySaverActive = telemetry.powerState.osPowerSaveMode || telemetry.powerState.appBatterySaver,
+                    thermalThrottlingActive = telemetry.powerState.isThermalProtectionActive,
+                    appInForeground = inForeground,
+                )
+            }.collect { snapshot ->
+                automationRuleEngine.onContextChanged(snapshot)
+            }
+        }
+        scope.launch {
+            quickRoutineStatus.collect { status ->
+                mcpController.onRoutineStatusUpdated(status)
             }
         }
         scope.launch {
@@ -4026,8 +4109,22 @@ class ViewerHost(
 
     fun setCacheLocationExternal(external: Boolean) {
         val effectiveExternal = external && hasExternalCacheDir
-        prefs.cacheLocationExternal = effectiveExternal
-        scope.launch(Dispatchers.IO) {
+        val runningLabel =
+            if (effectiveExternal) {
+                "Moving cache to external storage..."
+            } else {
+                "Moving cache to internal storage..."
+            }
+        val successMessage =
+            if (effectiveExternal) {
+                "Moved cache to external storage."
+            } else {
+                "Moved cache to internal storage."
+            }
+        val _ = cacheOperationCoordinator.launchGuarded(
+            runningLabel = runningLabel,
+            failureFallback = "Could not move cache storage location.",
+        ) {
             gridCacheMutex.withLock {
                 withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
                 try {
@@ -4036,6 +4133,7 @@ class ViewerHost(
                     streamingCache.clearStreamingCache()
                     streamingCache.clearDownloadsExtraCache()
                     caches.configureLocation(newRoot, isExternal = effectiveExternal, clearOldLocation = true)
+                    prefs.cacheLocationExternal = effectiveExternal
                     val activeGridRoot = caches.rootDirectory()
                     soundController.switchCacheDirectory(File(activeGridRoot, "sound_stage"))
                     streamingCache.reconfigure(
@@ -4045,8 +4143,9 @@ class ViewerHost(
                         newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
                         newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
                     )
-                    cacheOverview.value = caches.overview()
+                    successMessage
                 } finally {
+                    val _ = runCatching { cacheOverview.value = caches.overview() }
                     withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
                 }
             }
@@ -4083,9 +4182,14 @@ class ViewerHost(
 
     fun clearCacheBucket(bucket: CacheBucket) {
         val targetKey = activeGridCacheKey.value
-        scope.launch(Dispatchers.IO) {
+        val _ = cacheOperationCoordinator.launchGuarded(
+            runningLabel = "Clearing ${bucket.label} cache...",
+            failureFallback = "Could not clear ${bucket.label} cache.",
+        ) {
             gridCacheMutex.withLock {
-                if (targetKey != caches.activeGridKey()) return@withLock
+                if (targetKey != caches.activeGridKey()) {
+                    return@withLock "Skipped ${bucket.label} cache clear (active grid changed)."
+                }
                 val needsStreamReset = bucket == CacheBucket.STREAMING
                 if (needsStreamReset) {
                     withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
@@ -4124,8 +4228,9 @@ class ViewerHost(
                         CacheBucket.STREAMING -> Unit
                     }
                     caches.clearBucket(bucket)
-                    cacheOverview.value = caches.overview()
+                    "Cleared ${bucket.label} cache."
                 } finally {
+                    val _ = runCatching { cacheOverview.value = caches.overview() }
                     if (needsStreamReset) {
                         withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
                     }
@@ -4137,10 +4242,15 @@ class ViewerHost(
     /** Clear all cache buckets and ephemeral session caches for the currently active grid only, leaving other grids intact. */
     fun clearAllCaches() {
         val targetKey = activeGridCacheKey.value
-        scope.launch(Dispatchers.IO) {
+        val gridLabel = activeGridDisplayLabel.value
+        val _ = cacheOperationCoordinator.launchGuarded(
+            runningLabel = "Clearing $gridLabel cache...",
+            failureFallback = "Could not clear $gridLabel cache.",
+        ) {
             gridCacheMutex.withLock {
                 clearGridCacheLocked(targetKey)
             }
+            "Cleared $gridLabel cache."
         }
     }
 
@@ -4160,15 +4270,19 @@ class ViewerHost(
             recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
             lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeKey)
             cachedFavoritesRevision.value += 1L
-            cacheOverview.value = caches.overview()
         } finally {
+            val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+            val _ = runCatching { cacheOverview.value = caches.overview() }
             withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
         }
     }
 
     /** Clear cached data and ephemeral session caches across ALL grids (active + inactive grids + any legacy un-namespaced caches). */
     fun clearAllGridCaches() {
-        scope.launch(Dispatchers.IO) {
+        val _ = cacheOperationCoordinator.launchGuarded(
+            runningLabel = "Clearing all grid caches...",
+            failureFallback = "Could not clear all grid caches.",
+        ) {
             gridCacheMutex.withLock {
                 withContext(Dispatchers.Main) {
                     parcelAudio.releaseActivePlayersForCacheReset()
@@ -4182,12 +4296,13 @@ class ViewerHost(
                     caches.clearAllGrids()
                     prefs.clearAllGridSessionCaches()
                     val _ = chatTranslationController.clearNonTargetLanguagePacks()
-                    val _ = webViewStorage.refreshStorageSnapshot()
                     recentTeleportLocations.value = emptyList()
                     lastSyncedMaturityRating.value = ""
                     cachedFavoritesRevision.value += 1L
-                    cacheOverview.value = caches.overview()
+                    "Cleared all grid caches."
                 } finally {
+                    val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+                    val _ = runCatching { cacheOverview.value = caches.overview() }
                     withContext(Dispatchers.Main + NonCancellable) { parcelAudio.reconnectActiveStreams() }
                 }
             }
@@ -4204,11 +4319,17 @@ class ViewerHost(
      */
     fun clearGridCache(gridKey: String) {
         val targetKey = GridCacheKey.sanitize(gridKey)
-        scope.launch(Dispatchers.IO) {
-            gridCacheMutex.withLock {
-                clearGridCacheLocked(targetKey)
+        val gridLabel = resolveGridDisplayLabel(targetKey)
+        if (!cacheOperationCoordinator.tryBegin("Clearing $gridLabel cache...")) return
+        val job = scope.launch(Dispatchers.IO) {
+            cacheOperationCoordinator.runAcquired(failureFallback = "Could not clear $gridLabel cache.") {
+                gridCacheMutex.withLock {
+                    clearGridCacheLocked(targetKey)
+                }
+                "Cleared $gridLabel cache."
             }
         }
+        cacheOperationCoordinator.bindCompletion(job)
     }
 
     private suspend fun clearGridCacheLocked(targetKey: String) {
@@ -4216,13 +4337,16 @@ class ViewerHost(
             clearActiveGridCachesLocked()
             return
         }
-        withContext(Dispatchers.Main) {
-            webViewStorage.clearGridStorage(targetKey)
+        try {
+            withContext(Dispatchers.Main) {
+                webViewStorage.clearGridStorage(targetKey)
+            }
+            caches.clearGrid(targetKey)
+            prefs.clearGridSessionCaches(targetKey)
+        } finally {
+            val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
+            val _ = runCatching { cacheOverview.value = caches.overview() }
         }
-        caches.clearGrid(targetKey)
-        prefs.clearGridSessionCaches(targetKey)
-        val _ = webViewStorage.refreshStorageSnapshot()
-        cacheOverview.value = caches.overview()
     }
 
     /**
@@ -4261,8 +4385,20 @@ class ViewerHost(
     }
 
     fun runBackgroundCacheMaintenanceNow() {
-        scope.launch(Dispatchers.IO) {
-            backgroundCache.runMaintenanceNow(forceSweep = true)
+        val _ = cacheOperationCoordinator.launchGuarded(
+            runningLabel = "Purging older cached assets...",
+            failureFallback = "Could not purge older cached assets.",
+        ) {
+            try {
+                val summary = backgroundCache.runMaintenanceNow(forceSweep = true)
+                if (summary.filesRemoved > 0) {
+                    "Purged ${summary.filesRemoved} older cached file(s) (${AssetCacheManager.formatBytes(summary.bytesFreed)})."
+                } else {
+                    "Cache maintenance complete."
+                }
+            } finally {
+                val _ = runCatching { cacheOverview.value = caches.overview() }
+            }
         }
     }
 
@@ -4551,6 +4687,7 @@ class ViewerHost(
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
             chatDrafts.clearAll()
+            pendingInboundTextShare.value = null
         }
         quickRoutineRunner.stop("Session ended")
         outboundChatQueue.clear()
@@ -4881,6 +5018,20 @@ class ViewerHost(
      */
     fun handleExternalSlurl(rawUri: String): Boolean = uriRouter.route(rawUri, sourceLabel = null)
 
+    private fun cleanupStagedPendingUpload(upload: PendingInboundUpload?) {
+        when (upload) {
+            is PendingInboundUpload.StagedImage -> {
+                val _ = runCatching { java.io.File(upload.filePath).delete() }
+            }
+
+            is PendingInboundUpload.StagedImageBatch -> {
+                val _ = InboundShareStager.deleteBatchDirectory(upload.batchDirPath)
+            }
+
+            else -> Unit
+        }
+    }
+
     /** Routes a staged inbound `ACTION_SEND` image to `AssetUploadScreen` (or queues until login). */
     fun handleInboundSharedImage(
         filePath: String,
@@ -4888,6 +5039,7 @@ class ViewerHost(
         sourceAppLabel: String? = null,
     ) {
         bugReporter.recordBreadcrumb("share", "Inbound shared image queued: $displayName")
+        cleanupStagedPendingUpload(pendingInboundUpload.value)
         pendingInboundUpload.value =
             PendingInboundUpload.StagedImage(
                 filePath = filePath,
@@ -4899,22 +5051,141 @@ class ViewerHost(
         }
     }
 
-    /** Routes non-SLURL inbound `ACTION_SEND` text into `AssetUploadScreen` in Notecard mode. */
-    fun handleInboundSharedText(
-        text: String,
-        subject: String? = null,
+    /** Routes a staged inbound `ACTION_SEND_MULTIPLE` image batch to `AssetUploadScreen` (or queues until login). */
+    fun handleInboundSharedImageBatch(
+        batchDirPath: String,
+        items: List<PendingInboundUpload.StagedImageItem>,
+        sourceAppLabel: String? = null,
     ) {
-        val clean = text.trim()
-        if (clean.isEmpty()) return
-        bugReporter.recordBreadcrumb("share", "Inbound shared text queued for Notecard upload")
+        if (items.isEmpty()) return
+        bugReporter.recordBreadcrumb("share", "Inbound shared image batch queued: ${items.size} items")
+        cleanupStagedPendingUpload(pendingInboundUpload.value)
         pendingInboundUpload.value =
-            PendingInboundUpload.SharedText(
-                text = clean,
-                subject = subject,
+            PendingInboundUpload.StagedImageBatch(
+                batchDirPath = batchDirPath,
+                items = items,
+                sourceAppLabel = sourceAppLabel,
             )
         if (session.state.value == ConnectionState.CONNECTED) {
             requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
         }
+    }
+
+    /**
+     * Queues non-SLURL inbound `ACTION_SEND` plain text for the in-app destination sheet
+     * (or holds it until sign-in when disconnected).
+     */
+    fun handleInboundSharedText(
+        text: String,
+        subject: String? = null,
+        sourceAppLabel: String? = null,
+    ) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        bugReporter.recordBreadcrumb("share", "Inbound shared text queued for destination sheet")
+        pendingInboundTextShare.value =
+            PendingInboundTextShare(
+                text = clean,
+                subject = subject,
+                sourceAppLabel = sourceAppLabel,
+                directShareTarget = null,
+            )
+    }
+
+    /**
+     * Routes Direct Share plain text directly into the target IM or Group Chat composer via
+     * [ChatDraftStore] (pre-filling without auto-sending), or queues until sign-in.
+     */
+    fun handleDirectShareText(
+        target: DirectShareTarget,
+        text: String,
+        subject: String? = null,
+        sourceAppLabel: String? = null,
+    ) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        bugReporter.recordBreadcrumb("share", "Direct Share text routed to $target")
+        if (session.state.value == ConnectionState.CONNECTED) {
+            applyDirectShareText(target = target, text = clean)
+        } else {
+            pendingInboundTextShare.value =
+                PendingInboundTextShare(
+                    text = clean,
+                    subject = subject,
+                    sourceAppLabel = sourceAppLabel,
+                    directShareTarget = target,
+                )
+        }
+    }
+
+    private fun applyDirectShareText(
+        target: DirectShareTarget,
+        text: String,
+    ) {
+        when (target) {
+            is DirectShareTarget.PrivateIm -> {
+                val label = session.knownName(target.peerId)?.takeIf { it.isNotBlank() } ?: "Resident"
+                chatDrafts.setDraft(ChatDraftKey.Im(target.peerId), text)
+                imTarget.value = target.peerId to label
+                requestAppNavigation(tab = "CHAT")
+            }
+
+            is DirectShareTarget.GroupChat -> {
+                val label = session.groups.value.firstOrNull { it.id == target.groupId }?.name?.takeIf { it.isNotBlank() }
+                    ?: "Group"
+                chatDrafts.setDraft(ChatDraftKey.Group(target.groupId), text)
+                groupTarget.value = target.groupId to label
+                requestAppNavigation(tab = "CHAT")
+            }
+        }
+    }
+
+    fun routePendingShareToLocalChat() {
+        val share = pendingInboundTextShare.value ?: return
+        pendingInboundTextShare.value = null
+        chatDrafts.setDraft(ChatDraftKey.Local, share.text)
+        chatTabTarget.value = (++chatNavSeq) to 0
+        requestAppNavigation(tab = "CHAT")
+    }
+
+    fun routePendingShareToIm(
+        peerId: UUID,
+        displayName: String,
+    ) {
+        val share = pendingInboundTextShare.value ?: return
+        pendingInboundTextShare.value = null
+        chatDrafts.setDraft(ChatDraftKey.Im(peerId), share.text)
+        imTarget.value = peerId to displayName
+        requestAppNavigation(tab = "CHAT")
+    }
+
+    fun routePendingShareToGroup(
+        groupId: UUID,
+        groupName: String,
+    ) {
+        val share = pendingInboundTextShare.value ?: return
+        pendingInboundTextShare.value = null
+        chatDrafts.setDraft(ChatDraftKey.Group(groupId), share.text)
+        groupTarget.value = groupId to groupName
+        requestAppNavigation(tab = "CHAT")
+    }
+
+    fun routePendingShareToNotecard() {
+        val share = pendingInboundTextShare.value ?: return
+        pendingInboundTextShare.value = null
+        cleanupStagedPendingUpload(pendingInboundUpload.value)
+        pendingInboundUpload.value =
+            PendingInboundUpload.SharedText(
+                text = share.text,
+                subject = share.subject,
+            )
+        if (session.state.value == ConnectionState.CONNECTED) {
+            requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+        }
+    }
+
+    fun dismissPendingInboundTextShare() {
+        pendingInboundTextShare.value = null
     }
 
     /** Handles static and dynamic Android launcher shortcut intents with safe disconnected queuing. */
@@ -4976,15 +5247,19 @@ class ViewerHost(
     }
 
     fun dismissPendingInboundActions() {
-        val currentUpload = pendingInboundUpload.value
-        if (currentUpload is PendingInboundUpload.StagedImage) {
-            val _ = runCatching { java.io.File(currentUpload.filePath).delete() }
-        }
+        cleanupStagedPendingUpload(pendingInboundUpload.value)
         pendingInboundUpload.value = null
+        pendingInboundTextShare.value = null
         pendingShortcutAction.value = null
     }
 
     private fun flushPendingInboundActionsOnConnect() {
+        val pendingText = pendingInboundTextShare.value
+        val directTarget = pendingText?.directShareTarget
+        if (pendingText != null && directTarget != null) {
+            pendingInboundTextShare.value = null
+            applyDirectShareText(target = directTarget, text = pendingText.text)
+        }
         if (pendingInboundUpload.value != null) {
             requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
         }
@@ -6054,6 +6329,22 @@ class ViewerHost(
 
     fun dismissQuickRoutineStatus() = mcpController.dismissQuickRoutineStatus()
 
+    fun saveCustomRoutine(routine: QuickRoutine) = mcpController.saveCustomRoutine(routine)
+
+    fun deleteCustomRoutine(routineId: String) = mcpController.deleteCustomRoutine(routineId)
+
+    fun moveCustomRoutine(routineId: String, delta: Int) = mcpController.moveCustomRoutine(routineId, delta)
+
+    fun saveAutomationRule(rule: app.linkpoint.core.mcp.AutomationRule) = mcpController.saveAutomationRule(rule)
+
+    fun setAutomationRuleEnabled(ruleId: String, enabled: Boolean) = mcpController.setAutomationRuleEnabled(ruleId, enabled)
+
+    fun deleteAutomationRule(ruleId: String) = mcpController.deleteAutomationRule(ruleId)
+
+    fun undoLastAutomationExecution() = mcpController.undoLastAutomationExecution()
+
+    fun dismissAutomationBanner() = mcpController.dismissAutomationBanner()
+
     fun resetMcpKillSwitch() = mcpController.resetMcpKillSwitch()
 
     fun clearMcpAuditLog() = mcpController.clearMcpAuditLog()
@@ -6254,24 +6545,120 @@ class ViewerHost(
         renderBackendStatus.value = status
     }
 
-    internal fun refreshRenderBackendCapabilityAsync() {
-        val _ = scope.launch(Dispatchers.Default) {
-            val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(app)
-            val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(app)
-            renderBackendStatus.update { current ->
-                if (current.vulkanCapability == vulkanCapability) {
-                    current
-                } else if (current.fallbackOccurred && current.vulkanCapability.gpuRenderer.isNotBlank()) {
-                    current
-                } else {
-                    RenderBackendProbe.evaluatePreFlight(
-                        requested = renderEngineBackend.value,
-                        glesMajor = major,
-                        glesMinor = minor,
-                        filamentApiPreference = filamentGraphicsApi.value,
-                        vulkanCapability = vulkanCapability,
-                    ).copy(noticeDismissed = current.noticeDismissed)
-                }
+    internal fun refreshRenderBackendCapabilityAsync(): kotlinx.coroutines.Job = scope.launch(Dispatchers.Default) {
+        val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(app)
+        val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(
+            context = app,
+            allowEglProbe = true,
+            prefs = prefs,
+        )
+        renderBackendStatus.update { current ->
+            if (current.vulkanCapability == vulkanCapability) {
+                current
+            } else if (current.fallbackOccurred && current.vulkanCapability.gpuRenderer.isNotBlank()) {
+                current
+            } else {
+                RenderBackendProbe.evaluatePreFlight(
+                    requested = renderEngineBackend.value,
+                    glesMajor = major,
+                    glesMinor = minor,
+                    filamentApiPreference = filamentGraphicsApi.value,
+                    vulkanCapability = vulkanCapability,
+                ).copy(noticeDismissed = current.noticeDismissed)
+            }
+        }
+        val probedRenderer = vulkanCapability.gpuRenderer.trim()
+        val updatedProfile = _deviceHardwareProfile.updateAndGet { current ->
+            current.copy(
+                glesMajor = if (major > 0) major else current.glesMajor,
+                glesMinor = if (major > 0) minor else current.glesMinor,
+                vulkanSupported = vulkanCapability.supported || current.vulkanSupported,
+                vulkanMajor = if (vulkanCapability.major > 0) vulkanCapability.major else current.vulkanMajor,
+                vulkanMinor = if (vulkanCapability.minor > 0) vulkanCapability.minor else current.vulkanMinor,
+                gpuRenderer = probedRenderer.ifBlank { current.gpuRenderer },
+            )
+        }
+        if (probedRenderer.isNotBlank() && isWeakOrSoftwareGpuRenderer(probedRenderer) && deviceTier != DeviceTier.CONSTRAINED) {
+            applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED, updatedProfile)
+        }
+    }
+
+    internal fun applyRuntimeDeviceTierReclassification(
+        newTier: DeviceTier,
+        profile: DeviceHardwareProfile = _deviceHardwareProfile.value,
+    ) {
+        val nextDefaults = DeviceTierDefaults.forTier(newTier)
+        prefs.updateDeviceTierDefaults(nextDefaults)
+        (app as? LinkpointApp)?.updateRuntimeDeviceTier(profile, newTier)
+        _deviceHardwareProfile.value = profile
+        _deviceTier.value = newTier
+
+        if (!prefs.hasPersistedKey("shadow_detail")) {
+            shadowDetail.value = prefs.shadowDetail
+        }
+        if (!prefs.hasPersistedKey("ssao_quality")) {
+            ssaoQuality.value = prefs.ssaoQuality
+        }
+        if (!prefs.hasPersistedKey("glow_on")) {
+            glowOn.value = prefs.glowOn
+        }
+        if (!prefs.hasPersistedKey("dynamic_sky_ibl")) {
+            dynamicSkyIbl.value = prefs.dynamicSkyIbl
+        }
+        if (!prefs.hasPersistedKey("draw_distance_meters")) {
+            drawDistanceMeters.value = prefs.drawDistanceMeters
+        }
+        if (!prefs.hasPersistedKey("max_drawn_objects")) {
+            maxDrawnObjects.value = prefs.maxDrawnObjects
+        }
+        if (!prefs.hasPersistedKey("vram_budget_mb")) {
+            val resolvedVramMb = prefs.vramBudgetMb
+            vramBudgetMb.value = resolvedVramMb
+            applyRenderMemoryBudget(resolvedVramMb)
+        }
+        if (!prefs.hasPersistedKey("max_texture_dimension")) {
+            applyMaxTextureDimension(prefs.maxTextureDimension)
+        }
+        if (!prefs.hasPersistedKey("mesh_lod_factor")) {
+            lodFactor.value = prefs.lodFactor
+        }
+        if (!prefs.hasPersistedKey("max_avatar_complexity")) {
+            maxAvatarComplexity.value = prefs.maxAvatarComplexity
+        }
+        if (!prefs.hasPersistedKey("shadow_resolution_scale")) {
+            shadowResolutionScale.value = prefs.shadowResolutionScale
+        }
+        if (!prefs.hasPersistedKey("anti_aliasing_mode")) {
+            antiAliasingMode.value = prefs.antiAliasingMode
+        }
+        if (!prefs.hasPersistedKey("frame_rate_cap")) {
+            _frameRateCap.value = FrameRateCap.byKey(prefs.frameRateCapKey)
+        }
+        if (!prefs.hasPersistedKey("predictive_texture_preloading")) {
+            val enabled = prefs.predictiveTexturePreloading
+            predictiveTexturePreloading.value = enabled
+            predictivePreloader.enabled = enabled
+        }
+        if (!prefs.hasPersistedKey("keep_world_scene_in_background")) {
+            keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
+        }
+        if (!prefs.hasPersistedKey("crt_effects_enabled")) {
+            crtEffectsEnabled.value = prefs.crtEffectsEnabled
+        }
+        if (!prefs.hasPersistedKey("glass_effects_enabled")) {
+            glassEffectsEnabled.value = prefs.glassEffectsEnabled
+        }
+        if (!prefs.hasPersistedKey("cache_total_limit_mb")) {
+            cacheTotalLimitMb.value = prefs.cacheTotalLimitMb
+        }
+        val updateGodRays = !prefs.hasPersistedKey("aurora_god_rays_enabled")
+        val updateSkyAurora = !prefs.hasPersistedKey("aurora_sky_enabled")
+        if (updateGodRays || updateSkyAurora) {
+            auroraSettings.update { current ->
+                current.copy(
+                    godRaysEnabled = if (updateGodRays) prefs.auroraGodRaysEnabled else current.godRaysEnabled,
+                    skyAuroraEnabled = if (updateSkyAurora) prefs.auroraSkyEnabled else current.skyAuroraEnabled,
+                ).normalized()
             }
         }
     }
@@ -6428,7 +6815,7 @@ class ViewerHost(
                 withContext(Dispatchers.Main) {
                     webViewStorage.deleteGridStorage(removedCacheKey)
                 }
-                caches.clearGrid(removedCacheKey)
+                val _ = runCatching { caches.clearGrid(removedCacheKey) }
                 val _ = outfitLookbookStore.clearGrid(removedCacheKey)
                 refreshOutfitLookbookState()
                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)

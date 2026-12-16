@@ -6,6 +6,7 @@ import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.net.Http
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.yield
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -295,8 +297,9 @@ class AppearanceBakeCoordinator(
         mutation: suspend () -> Unit,
     ) {
         if (!isSsaEnabled && !awaitCofBeforeLegacySync()) {
-            scope.launch {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 mutationMutex.withLock {
+                    yield()
                     val _ = runCatching { mutation() }
                 }
             }
@@ -318,9 +321,10 @@ class AppearanceBakeCoordinator(
         if (cancelLegacyBake) {
             onCancelLegacyBake()
         }
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 mutationMutex.withLock {
+                    yield()
                     val _ = runCatching { mutation() }
                 }
             } finally {
