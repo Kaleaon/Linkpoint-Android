@@ -152,6 +152,7 @@
     <string name="group_fetching_profile">Obteniendo estatutos del grupo y estadísticas de miembros…</string>
     <string name="group_filter_role_all">Todas las funciones</string>
     <string name="group_filter_roles_cd">Filtrar a los miembros por función</string>
+    <string name="group_filter_roles_state_active">Filtrado por %1$s</string>
     <string name="group_invite_candidates_empty">Seleccione un amigo, avatar cercano, o busque por nombre.</string>
     <string name="group_invite_role_everyone">Todos</string>
     <string name="group_invite_role_label">Función de asignación</string>

@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
@@ -2508,6 +2509,54 @@ class AccessibleControlsTest {
             "Expected 0 IconButton controls with sub-48dp explicit size modifiers, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
+        )
+    }
+
+    @Test
+    fun themedButtonStateSemanticsExposesToggleSelectionRoleAndStateDescription() {
+        assertNull(buildThemedButtonStateSemantics())
+
+        val checkedOnCfg = SemanticsConfiguration().apply(
+            requireNotNull(buildThemedButtonStateSemantics(checked = true)),
+        )
+        assertEquals(ToggleableState.On, checkedOnCfg[SemanticsProperties.ToggleableState])
+        assertFalse(SemanticsProperties.Selected in checkedOnCfg)
+
+        val checkedOffCfg = SemanticsConfiguration().apply(
+            requireNotNull(buildThemedButtonStateSemantics(checked = false)),
+        )
+        assertEquals(ToggleableState.Off, checkedOffCfg[SemanticsProperties.ToggleableState])
+
+        val selectedRadioCfg = SemanticsConfiguration().apply(
+            requireNotNull(
+                buildThemedButtonStateSemantics(
+                    selected = true,
+                    semanticsRole = Role.RadioButton,
+                ),
+            ),
+        )
+        assertEquals(true, selectedRadioCfg[SemanticsProperties.Selected])
+        assertEquals(Role.RadioButton, selectedRadioCfg[SemanticsProperties.Role])
+        assertFalse(SemanticsProperties.ToggleableState in selectedRadioCfg)
+
+        val disclosureCfg = SemanticsConfiguration().apply(
+            requireNotNull(
+                buildThemedButtonStateSemantics(
+                    stateDescription = "Expanded",
+                ),
+            ),
+        )
+        assertEquals("Expanded", disclosureCfg[SemanticsProperties.StateDescription])
+
+        var rejectedConflictingState = false
+        try {
+            val _ = buildThemedButtonStateSemantics(checked = true, selected = true)
+        } catch (_: IllegalArgumentException) {
+            rejectedConflictingState = true
+        }
+        assertTrue(
+            "Expected buildThemedButtonStateSemantics to reject both checked and selected",
+            rejectedConflictingState,
         )
     }
 }

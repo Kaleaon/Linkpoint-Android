@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -252,7 +254,8 @@ internal fun TranslationTargetLanguageSheet(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 360.dp),
+                .heightIn(max = 360.dp)
+                .selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             items(filtered, key = { it.code }) { lang ->
@@ -260,6 +263,8 @@ internal fun TranslationTargetLanguageSheet(
                 ThemedButton(
                     onClick = { onSelect(lang.code) },
                     variant = if (isSelected) ThemedButtonVariant.TONAL else ThemedButtonVariant.TEXT,
+                    selected = isSelected,
+                    semanticsRole = Role.RadioButton,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)

@@ -13,11 +13,13 @@ import java.io.File
  * Regression guard for WCAG 2.2 SC 4.1.2 Compose accessibility semantics across
  * `app/src/main/kotlin/app/linkpoint/viewer/ui/`.
  *
- * Ensures `compose-controls-missing-semantics` remains at 0 across all 4 categories:
+ * Ensures `compose-controls-missing-semantics` remains at 0 across all 5 categories:
  * 1. Switches without toggleable row delegation or explicit semantics
  * 2. Sliders without explicit semantics
  * 3. Interactive `pointerInput` gesture handlers without non-pointer semantics / customActions
  * 4. `.clickable` layout containers missing an explicit `role =`
+ * 5. Stateful `ThemedIconButton` / `ThemedButton` calls conveying toggle/selection state via
+ *    conditional tint or variant without `checked`, `selected`, `stateDescription`, or `semantics`
  */
 class ComposeSemanticsAuditTest {
     private fun resolveUiRoot(): File {
@@ -98,6 +100,46 @@ class ComposeSemanticsAuditTest {
         val sliderRegex = Regex("""\b(ThemedSlider|SkinSlider|Slider)\s*\(""")
         val clickableRegex = Regex("""\.clickable\s*[\(\{]""")
         val interactiveGestureRegex = Regex("""detect(Transform|Tap|Drag|HorizontalDrag|VerticalDrag)Gestures""")
+        val statefulIconButtonRegex = Regex("""\bThemedIconButton\s*\(""")
+        val statefulButtonRegex = Regex("""\bThemedButton\s*\(""")
+        val trackedSeparateStatefulButtonFiles = setOf("EventReminderDialog.kt")
+
+        fun collectCallBlock(lines: List<String>, startIdx: Int): String {
+            var parenDepth = 0
+            var braceDepth = 0
+            var sawParen = false
+            var sawBrace = false
+            val end = minOf(lines.size, startIdx + 35)
+            val collected = mutableListOf<String>()
+            for (j in startIdx until end) {
+                val current = lines[j]
+                collected += current
+                for (ch in current) {
+                    when (ch) {
+                        '(' -> {
+                            parenDepth++
+                            sawParen = true
+                        }
+
+                        ')' -> parenDepth--
+
+                        '{' -> {
+                            braceDepth++
+                            sawBrace = true
+                        }
+
+                        '}' -> braceDepth--
+                    }
+                }
+                if (sawParen && parenDepth <= 0 && (!sawBrace || braceDepth <= 0)) {
+                    val nextLine = lines.getOrNull(j + 1)?.trim().orEmpty()
+                    if (sawBrace || !nextLine.startsWith("{")) {
+                        break
+                    }
+                }
+            }
+            return collected.joinToString("\n")
+        }
 
         for (file in ktFiles) {
             val relPath = file.relativeTo(uiRoot).path.replace('\\', '/')
@@ -146,6 +188,37 @@ class ComposeSemanticsAuditTest {
                     val hasRole = "role =" in block || "role=" in block
                     if (!hasRole) {
                         violations += "[ClickableRole] $relPath:$lineNum: ${line.trim()}"
+                    }
+                }
+
+                if (!isComponentHelper && relPath !in trackedSeparateStatefulButtonFiles) {
+                    if (statefulIconButtonRegex.find(line) != null) {
+                        val block = collectCallBlock(lines, idx)
+                        val conveysStateByTint = "tint = if (" in block && ".primary" in block
+                        val hasStaticLabel = "contentDescription = stringResource(R.string." in block ||
+                            "contentDescription = \"" in block
+                        val isEnabledGatedAction = "enabled =" in block
+                        val hasStateSemantics = "checked =" in block ||
+                            "stateDescription =" in block ||
+                            "toggleableState" in block ||
+                            ".semantics" in block
+                        if (conveysStateByTint && hasStaticLabel && !isEnabledGatedAction && !hasStateSemantics) {
+                            violations += "[StatefulButton] $relPath:$lineNum: ${line.trim()}"
+                        }
+                    }
+
+                    if (statefulButtonRegex.find(line) != null) {
+                        val block = collectCallBlock(lines, idx)
+                        val conveysStateByVariant = "variant = if (" in block
+                        val hasDynamicLabel = "Text(\n" in block && "if (" in block && "R.string.event_action_reminder_set" in block
+                        val hasStateSemantics = "checked =" in block ||
+                            "selected =" in block ||
+                            "stateDescription =" in block ||
+                            "toggleableState" in block ||
+                            ".semantics" in block
+                        if (conveysStateByVariant && !hasDynamicLabel && !hasStateSemantics) {
+                            violations += "[StatefulButton] $relPath:$lineNum: ${line.trim()}"
+                        }
                     }
                 }
             }

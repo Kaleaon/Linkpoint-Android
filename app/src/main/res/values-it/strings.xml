@@ -152,6 +152,7 @@
     <string name="group_fetching_profile">Recupero statuto e statistiche membri del gruppo…</string>
     <string name="group_filter_role_all">Tutti i ruoli</string>
     <string name="group_filter_roles_cd">Filtra membri per ruolo</string>
+    <string name="group_filter_roles_state_active">Filtrato per %1$s</string>
     <string name="group_invite_candidates_empty">Seleziona un amico, un avatar vicino o cerca per nome.</string>
     <string name="group_invite_role_everyone">Tutti</string>
     <string name="group_invite_role_label">Assegna ruolo</string>
