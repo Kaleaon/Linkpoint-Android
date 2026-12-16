@@ -2606,6 +2606,202 @@ class AccessibleControlsTest {
             violations,
         )
     }
+
+    private fun stripCommentsPreservingLineCount(lines: List<String>): List<String> {
+        val result = ArrayList<String>(lines.size)
+        var inBlockComment = false
+        for (line in lines) {
+            val out = mutableListOf<Char>()
+            var inString = false
+            var escaped = false
+            var i = 0
+            while (i < line.length) {
+                val ch = line[i]
+                val next = if (i + 1 < line.length) line[i + 1] else '\u0000'
+                if (inBlockComment) {
+                    if (ch == '*' && next == '/') {
+                        inBlockComment = false
+                        i += 2
+                    } else {
+                        i++
+                    }
+                    continue
+                }
+                if (inString) {
+                    out += ch
+                    if (escaped) {
+                        escaped = false
+                    } else if (ch == '\\') {
+                        escaped = true
+                    } else if (ch == '"') {
+                        inString = false
+                    }
+                    i++
+                    continue
+                }
+                if (ch == '/' && next == '/') {
+                    break
+                }
+                if (ch == '/' && next == '*') {
+                    inBlockComment = true
+                    i += 2
+                    continue
+                }
+                if (ch == '"') {
+                    inString = true
+                }
+                out += ch
+                i++
+            }
+            result += String(out.toCharArray())
+        }
+        return result
+    }
+
+    private fun extractTopLevelCallArgs(codeLines: List<String>, startLine: Int, openParenCol: Int): String {
+        val topLevelChars = mutableListOf<Char>()
+        var depth = 0
+        var started = false
+        var inString = false
+        var escaped = false
+        val endLine = minOf(codeLines.size, startLine + 40)
+        for (lineIdx in startLine until endLine) {
+            val line = codeLines[lineIdx]
+            val startCol = if (lineIdx == startLine) openParenCol else 0
+            for (col in startCol until line.length) {
+                val ch = line[col]
+                if (inString) {
+                    if (escaped) {
+                        escaped = false
+                    } else if (ch == '\\') {
+                        escaped = true
+                    } else if (ch == '"') {
+                        inString = false
+                    }
+                    continue
+                }
+                if (ch == '"') {
+                    inString = true
+                    continue
+                }
+                if (ch == '(') {
+                    depth++
+                    started = true
+                } else if (ch == ')') {
+                    depth--
+                    if (started && depth <= 0) {
+                        return String(topLevelChars.toCharArray())
+                    }
+                } else if (depth == 1) {
+                    topLevelChars += ch
+                }
+            }
+            if (depth == 1) {
+                topLevelChars += '\n'
+            }
+        }
+        return String(topLevelChars.toCharArray())
+    }
+
+    private fun findRawMaterial3FocusBypassControls(relPath: String, lines: List<String>): List<String> {
+        val codeLines = stripCommentsPreservingLineCount(lines)
+        val rawControlRegex = Regex("""(?<![A-Za-z0-9_])(DropdownMenuItem|IconButton|FilledTonalIconButton|Surface)\s*\(""")
+        val onClickArgRegex = Regex("""\bonClick\s*=""")
+        val requiredWrappers = mapOf(
+            "DropdownMenuItem" to "ThemedDropdownMenuItem",
+            "IconButton" to "ThemedIconButton",
+            "FilledTonalIconButton" to "ThemedFilledTonalIconButton",
+            "Surface" to "ThemedClickableSurface",
+        )
+        val violations = mutableListOf<String>()
+
+        for (idx in codeLines.indices) {
+            val codeLine = codeLines[idx]
+            var searchFrom = 0
+            while (searchFrom < codeLine.length) {
+                val match = rawControlRegex.find(codeLine, searchFrom) ?: break
+                searchFrom = match.range.last + 1
+                val controlName = match.groupValues[1]
+                val openParenCol = match.range.last
+                if (controlName == "Surface") {
+                    val topLevelArgs = extractTopLevelCallArgs(codeLines, idx, openParenCol)
+                    if (onClickArgRegex.find(topLevelArgs) == null) {
+                        continue
+                    }
+                }
+                val requiredWrapper = requiredWrappers.getValue(controlName)
+                val label = if (controlName == "Surface") "clickable Surface(onClick = ...)" else controlName
+                violations += "$relPath:${idx + 1}: raw Material 3 $label bypasses LocalIndication; use $requiredWrapper"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun allUiControlsUseThemedFocusRingWrappers() {
+        val uiRoot = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("UI root must exist: ${uiRoot.absolutePath}", uiRoot.isDirectory)
+
+        val violations = mutableListOf<String>()
+        val ktFiles = uiRoot
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(uiRoot).path }
+            .toList()
+
+        for (file in ktFiles) {
+            val relPath = file.relativeTo(uiRoot).path.replace('\\', '/')
+            if (relPath == "components/ThemedControls.kt") continue
+            val lines = file.useLines { it.toList() }
+            violations += findRawMaterial3FocusBypassControls(relPath, lines)
+        }
+
+        assertEquals(
+            "Expected 0 raw Material 3 DropdownMenuItem/IconButton/FilledTonalIconButton/clickable Surface(onClick = ...) " +
+                "calls outside components/ThemedControls.kt, found:\n${violations.joinToString("\n")}",
+            emptyList<String>(),
+            violations,
+        )
+    }
+
+    @Test
+    fun rawMaterial3FocusBypassScannerCatchesAllFourControlsAndIgnoresSafeUsages() {
+        val safeLines = listOf(
+            "// DropdownMenuItem(text = {}, onClick = {})",
+            "/* IconButton(onClick = {}) {} */",
+            "ThemedDropdownMenuItem(text = {}, onClick = {})",
+            "ThemedIconButton(onClick = {}) {}",
+            "ThemedFilledTonalIconButton(onClick = {}) {}",
+            "ThemedClickableSurface(onClick = {}) {}",
+            "Surface(",
+            "    color = Color.Transparent,",
+            "    modifier = Modifier.clickable(role = Role.Button, onClick = {}),",
+            ") {",
+            "    Text(\"onClick = inside string\")",
+            "}",
+        )
+        assertEquals(emptyList<String>(), findRawMaterial3FocusBypassControls("SafeScreen.kt", safeLines))
+
+        val violatingLines = listOf(
+            "DropdownMenuItem(text = {}, onClick = {})",
+            "IconButton(onClick = {}) {}",
+            "FilledTonalIconButton(onClick = {}) {}",
+            "Surface(",
+            "    onClick = {},",
+            "    color = Color.Transparent,",
+            ") {}",
+        )
+        val violations = findRawMaterial3FocusBypassControls("ViolationScreen.kt", violatingLines)
+        assertEquals(
+            listOf(
+                "ViolationScreen.kt:1: raw Material 3 DropdownMenuItem bypasses LocalIndication; use ThemedDropdownMenuItem",
+                "ViolationScreen.kt:2: raw Material 3 IconButton bypasses LocalIndication; use ThemedIconButton",
+                "ViolationScreen.kt:3: raw Material 3 FilledTonalIconButton bypasses LocalIndication; use ThemedFilledTonalIconButton",
+                "ViolationScreen.kt:4: raw Material 3 clickable Surface(onClick = ...) bypasses LocalIndication; use ThemedClickableSurface",
+            ),
+            violations,
+        )
+    }
 }
 
 internal object ThemedTextFieldSourceScanner {
