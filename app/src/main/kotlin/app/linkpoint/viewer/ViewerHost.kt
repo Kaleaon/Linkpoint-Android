@@ -277,6 +277,7 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -741,6 +742,7 @@ class ViewerHost(
     val bugReporter: AutoBugReporter = AutoBugReporter(app, prefs),
     private val httpOverride: Http? = null,
     initialEndpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+    scopeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -751,7 +753,7 @@ class ViewerHost(
     private val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
     private val mcpController by lazy { ViewerHostMcpController(this) }
     private val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + bugReporter.coroutineExceptionHandler)
+    val scope = CoroutineScope(SupervisorJob() + scopeDispatcher + bugReporter.coroutineExceptionHandler)
     internal val _deviceHardwareProfile = MutableStateFlow(
         (app as? LinkpointApp)?.deviceHardwareProfile ?: DeviceCapabilityProbe.probeHardwareProfile(app),
     )
@@ -1897,6 +1899,9 @@ class ViewerHost(
     /** Optional auto-send after voice dictation completes in WorldChatBar (default off). */
     val autoSendDictatedChat = MutableStateFlow(prefs.autoSendDictatedChat)
 
+    /** Firestorm-compatible bare chat bar command line toggle (default on). */
+    val chatBarCommandLineEnabled = MutableStateFlow(prefs.chatBarCommandLineEnabled)
+
     val incomingVoiceCallRingtoneUri = MutableStateFlow(
         normalizeNotificationToneUri(
             toneUri = prefs.incomingVoiceCallRingtoneUri,
@@ -2542,7 +2547,7 @@ class ViewerHost(
             )
         },
         doNotDisturbProvider = { session.doNotDisturb.value },
-        activeGamepadIdProvider = { worldInput.activeGamepadDeviceId.value },
+        activeGamepadIdProvider = { worldInput.activeGamepadIdForHaptics() },
         isAppInForeground = { appInForeground.value },
     )
 
@@ -2572,12 +2577,13 @@ class ViewerHost(
      * live power/thermal telemetry from [displayPowerMonitor], and reduced-motion preference.
      */
     val uiEffectsState: StateFlow<UiEffectsState> = combine(
-        crtEffectsEnabled,
-        glassEffectsEnabled,
+        combine(crtEffectsEnabled, glassEffectsEnabled, layout) { crtPref, glassPref, layoutKey ->
+            Triple(crtPref, glassPref, layoutKey)
+        },
         deviceTierState,
         displayPowerMonitor.telemetry,
         reduceMotionEnabled,
-    ) { crtPref, glassPref, tier, telemetry, reduceMotion ->
+    ) { (crtPref, glassPref, layoutKey), tier, telemetry, reduceMotion ->
         val effectiveHardwareTier = if (tier == DeviceTier.CONSTRAINED) {
             DeviceHardwareTier.CONSTRAINED
         } else {
@@ -2589,6 +2595,7 @@ class ViewerHost(
             hardwareTier = effectiveHardwareTier,
             powerState = telemetry.powerState,
             reducedMotion = reduceMotion,
+            motionProfile = LayoutPacks.byKey(layoutKey).motionProfile,
         )
     }.stateIn(
         scope = scope,
@@ -2603,6 +2610,7 @@ class ViewerHost(
             },
             powerState = displayPowerMonitor.telemetry.value.powerState,
             reducedMotion = prefs.reduceMotionEnabled,
+            motionProfile = LayoutPacks.byKey(prefs.layoutKey).motionProfile,
         ),
     )
 
@@ -6909,6 +6917,11 @@ class ViewerHost(
         autoSendDictatedChat.value = on
     }
 
+    fun setChatBarCommandLineEnabled(on: Boolean) {
+        prefs.chatBarCommandLineEnabled = on
+        chatBarCommandLineEnabled.value = on
+    }
+
     /**
      * Persists [toneUri] for [channel], increments its Android notification channel revision
      * counter, creates the new versioned channel preserving OS customizations, and deletes the
@@ -8413,6 +8426,9 @@ class ViewerHost(
     fun unregisterActiveRenderEngine(engine: RenderMemoryTrimmable) {
         activeRenderEngineRegistry.unregister(engine)
     }
+
+    /** Returns the active 3D renderer's current camera eye position in region coordinates, or `null` if unavailable. */
+    fun currentCameraEyePosition(): Vec3? = activeRenderEngineRegistry.currentCameraEyePosition()
 
     /**
      * Release evictable decoded asset buffers from JVM heap under Android memory pressure.

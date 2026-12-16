@@ -227,6 +227,7 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -2265,8 +2266,7 @@ fun WorldScreen(
                 WorldAction.TOGGLE_VOICE_MUTE -> {
                     val voice = host.session.voice
                     if (voice.listenOnly.value) {
-                        val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(
-                            ctx,
+                        val hasMic = ctx.checkSelfPermission(
                             android.Manifest.permission.RECORD_AUDIO,
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
@@ -2329,6 +2329,15 @@ fun WorldScreen(
         var lastAvatarYaw = host.session.bodyYawRadians
         var cameraTurnPulseActive = false
         decoupledYawState.reset(lastAvatarYaw)
+        launch {
+            host.session.forcedYawEvents.collect { forcedYaw ->
+                val wrappedYaw = CameraRig.wrapAngle(forcedYaw)
+                renderer.cameraRig.applyForcedAvatarYaw(wrappedYaw)
+                decoupledYawState.reset(wrappedYaw)
+                lastAvatarYaw = wrappedYaw
+                cameraTurnPulseActive = false
+            }
+        }
         while (true) {
             val stepMs = if (host.batterySaverEnabled.value || renderer.stats.targetFps <= 35) 33L else 16L
             val dt = stepMs / 1000f
@@ -2496,7 +2505,8 @@ fun WorldScreen(
                 lastMouselook = isMouselook
                 lastPrimaryFire = primaryFireActive
                 lastAvatarYaw = step.avatarYaw
-                cameraTurnPulseActive = explicitTurn == 0 && step.effectiveTurn != 0
+                cameraTurnPulseActive = explicitTurn == 0 && step.headingChangedFromCamera
+                val cameraHeadingOnly = !hasInput && !stateChanged
                 host.session.setMovement(
                     forward = fwd,
                     strafe = strafe,
@@ -2507,6 +2517,7 @@ fun WorldScreen(
                     turn = step.effectiveTurn,
                     mouselook = isMouselook,
                     primaryFire = primaryFireActive,
+                    cameraHeadingOnly = cameraHeadingOnly,
                 )
                 decoupledYawState.onDispatched(step.avatarYaw)
             }
@@ -2976,10 +2987,8 @@ fun WorldScreen(
                             ActiveWorldTool.LOVENSE_CONTROL,
                             ActiveWorldTool.AVATAR_HEALTH,
                         ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        ThemedFlowActionRow(
+                            horizontalSpacing = 6.dp,
                         ) {
                             AudioMuteHudChip(
                                 muted = audioSettings.masterMuted,
@@ -4694,11 +4703,8 @@ fun WorldScreen(
                                                             color = cs.onSurfaceVariant,
                                                             modifier = Modifier.semantics { heading() },
                                                         )
-                                                        Row(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .horizontalScroll(rememberScrollState()),
-                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        ThemedFlowActionRow(
+                                                            horizontalSpacing = 6.dp,
                                                         ) {
                                                             ThemedChip(
                                                                 selected = camMode == CameraMode.ORBIT,
@@ -4756,11 +4762,8 @@ fun WorldScreen(
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = cs.onSurfaceVariant,
                                                         )
-                                                        Row(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .horizontalScroll(rememberScrollState()),
-                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        ThemedFlowActionRow(
+                                                            horizontalSpacing = 6.dp,
                                                         ) {
                                                             for (preset in CameraSnapPreset.entries) {
                                                                 ThemedChip(
@@ -4777,11 +4780,8 @@ fun WorldScreen(
                                                             }
                                                         }
                                                         if (savedCameraBookmarks.isNotEmpty()) {
-                                                            Row(
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .horizontalScroll(rememberScrollState()),
-                                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                            ThemedFlowActionRow(
+                                                                horizontalSpacing = 6.dp,
                                                             ) {
                                                                 for (bookmark in savedCameraBookmarks) {
                                                                     ThemedChip(

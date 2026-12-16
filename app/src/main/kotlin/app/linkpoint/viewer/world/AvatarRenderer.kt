@@ -284,7 +284,7 @@ internal class AvatarRenderer(
         drawn: WorldRenderer.Drawn,
         rm: RenderableManager,
     ) {
-        val skin = drawn.riggedDecoded?.skin ?: return
+        val skin = drawn.riggedSkin ?: return
         val pose = resolveRiggedPose(if (isAnimesh) objectLocalId else ownerAvatarLocalId, isAnimesh, fallbackScaleZ)
         uploadBonePalette(skin, pose, drawn, rm)
     }
@@ -355,11 +355,11 @@ internal class AvatarRenderer(
     fun reskinRiggedIfNeeded(
         ownerLocalId: Long,
         isAnimesh: Boolean,
-        decoded: LlMesh.Decoded,
+        skin: LlMesh.MeshSkin,
+        cpuFaces: List<MeshFace>?,
         drawn: WorldRenderer.Drawn,
         rm: RenderableManager,
     ) {
-        val skin = decoded.skin ?: return
         val pose: AvatarPose
         val poseRevision: Long
         if (isAnimesh) {
@@ -378,9 +378,9 @@ internal class AvatarRenderer(
             drawn.appliedPoseRevision = poseRevision
             return
         }
-        if (decoded.faces.size != drawn.faces.size) return
+        if (cpuFaces == null || cpuFaces.size != drawn.faces.size) return
         val pal = MeshSkinner.palette(skin, pose)
-        val skinned = decoded.faces.map { MeshSkinner.skinFace(it, skin, pose, pal) }
+        val skinned = cpuFaces.map { MeshSkinner.skinFace(it, skin, pose, pal) }
         updateFacesAndBounds(drawn, skinned, rm)
         drawn.appliedPoseRevision = poseRevision
     }
