@@ -9410,6 +9410,35 @@ class ViewerSession(
         }
     }
 
+    private fun requireEditableInventoryItem(
+        item: InventoryItem,
+        itemLabel: String,
+    ): InventoryItem {
+        val inv = _inventory.value
+        val resolved = inv.resolveItem(item)
+        if (resolved.isLink) {
+            val message = "This linked $itemLabel's original item is not loaded yet."
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+        if (inv.isLibraryItem(item) || inv.isLibraryItem(resolved)) {
+            val message = "Library ${itemLabel}s are read-only. Copy the $itemLabel to your inventory before editing."
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+        if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
+            val message = "Restore this $itemLabel from Trash before editing."
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+        if (!resolved.canOwnerModify) {
+            val message = "This $itemLabel is no-modify and cannot be edited."
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+        return resolved
+    }
+
     private fun requireNotCurrentOutfitFolder(folderId: UUID, message: String) {
         if (_inventory.value.isCurrentOutfitFolder(folderId)) {
             _notices.tryEmit(ViewerNotice.Error(message))
@@ -10839,7 +10868,11 @@ class ViewerSession(
      */
     suspend fun fetchNotecard(item: InventoryItem): ParsedNotecard {
         requireConnected()
-        val assetId = item.assetId
+        val resolved = _inventory.value.resolveItem(item)
+        if (resolved.isLink) {
+            throw java.io.IOException("This linked notecard's original item is not loaded yet.")
+        }
+        val assetId = resolved.assetId
             ?: throw java.io.IOException("This notecard has no readable asset ID.")
         return fetchNotecardByAssetId(assetId)
     }
@@ -10959,7 +10992,7 @@ class ViewerSession(
         preserveExistingEmbeddedItems: Boolean = true,
     ): UUID? {
         requireConnected()
-        requireNotLibraryItem(item, "Library notecards are read-only. Copy the notecard to your inventory before editing.")
+        val resolved = requireEditableInventoryItem(item, "notecard")
         val cap = _capabilities.value["UpdateNotecardAgentInventory"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not advertise UpdateNotecardAgentInventory.")
         val resolvedEmbeddedItemsBlock = when {
@@ -10967,9 +11000,9 @@ class ViewerSession(
 
             !preserveExistingEmbeddedItems -> null
 
-            item.assetId != null && item.assetId != Messages.NULL_UUID -> {
+            resolved.assetId != null && resolved.assetId != Messages.NULL_UUID -> {
                 try {
-                    NotecardParser.parse(fetchNotecardBytesByAssetId(item.assetId)).embeddedItemsBlock
+                    NotecardParser.parse(fetchNotecardBytesByAssetId(resolved.assetId)).embeddedItemsBlock
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -10983,7 +11016,7 @@ class ViewerSession(
             else -> null
         }
         val expectedDirGen = assetDiskCache?.dirGeneration()
-        val reqBody = Llsd.toXml(mapOf("item_id" to item.id))
+        val reqBody = Llsd.toXml(mapOf("item_id" to resolved.id))
         val step1 = http.post(cap, reqBody.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (!step1.ok) {
             throw java.io.IOException("Notecard update request failed (HTTP ${step1.status}).")
@@ -11020,11 +11053,11 @@ class ViewerSession(
                 assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
             }
             updateInventoryState { st, _ ->
-                val list = st.items[item.parentId] ?: return@updateInventoryState st
+                val list = st.items[resolved.parentId] ?: return@updateInventoryState st
                 st.copy(
                     items = st.items + (
-                        item.parentId to list.map { cur ->
-                            if (cur.id == item.id) cur.copy(assetId = newAssetId) else cur
+                        resolved.parentId to list.map { cur ->
+                            if (cur.id == resolved.id) cur.copy(assetId = newAssetId) else cur
                         }
                         ),
                 )
@@ -21598,15 +21631,15 @@ class ViewerSession(
         isMono: Boolean = true,
     ): ScriptCompileResult {
         requireConnected()
-        _inventory.value.findItem(itemId)?.let { existing ->
-            requireNotLibraryItem(existing, "Library scripts are read-only. Copy the script to your inventory before editing.")
-        }
+        val resolvedItemId = _inventory.value.findItem(itemId)?.let { existing ->
+            requireEditableInventoryItem(existing, "script").id
+        } ?: itemId
         val cap = _capabilities.value["UpdateScriptAgent"]
             ?: throw java.io.IOException("This region does not advertise UpdateScriptAgent")
         val expectedDirGen = assetDiskCache?.dirGeneration()
         val reqBody = Llsd.toXml(
             mapOf(
-                "item_id" to itemId,
+                "item_id" to resolvedItemId,
                 "target" to if (isMono) "mono" else "lsl2",
             ),
         )
@@ -21645,7 +21678,7 @@ class ViewerSession(
             }
             updateInventoryState { state, _ ->
                 val updatedItems = state.items.mapValues { (_, list) ->
-                    list.map { item -> if (item.id == itemId) item.copy(assetId = newAssetId) else item }
+                    list.map { item -> if (item.id == resolvedItemId) item.copy(assetId = newAssetId) else item }
                 }
                 state.copy(items = updatedItems)
             }
