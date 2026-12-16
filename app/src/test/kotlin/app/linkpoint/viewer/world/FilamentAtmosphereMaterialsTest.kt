@@ -147,8 +147,8 @@ class FilamentAtmosphereMaterialsTest {
             parsed.fragmentCode.contains("if (alpha1 <= 0.001)"),
         )
         assertTrue(
-            "clouds.mat must premultiply tone-mapped RGB by alpha1 for Filament transparent blending",
-            parsed.fragmentCode.contains("material.baseColor = vec4(mapped * alpha1, alpha1);"),
+            "clouds.mat must premultiply exposed tone-mapped RGB by alpha1 for Filament transparent blending",
+            parsed.fragmentCode.contains("material.baseColor = vec4(mapped * getExposure() * alpha1, alpha1);"),
         )
         assertFalse(
             "clouds.mat must not output un-premultiplied vec4(toneMapSky(color), alpha1)",
@@ -161,12 +161,12 @@ class FilamentAtmosphereMaterialsTest {
         val stars = MatFileParser.parse(readCanonicalMat("stars.mat"))
         assertTrue(stars.vertexCode!!.contains("getWorldCameraPosition() + p * 1050.0"))
         assertTrue(stars.fragmentCode.contains("discard;"))
-        assertTrue(stars.fragmentCode.contains("material.baseColor = vec4(col.rgb * col.a, col.a);"))
+        assertTrue(stars.fragmentCode.contains("material.baseColor = vec4(col.rgb * getExposure() * col.a, col.a);"))
 
         val aurora = MatFileParser.parse(readCanonicalMat("aurora_sky.mat"))
         assertTrue(aurora.vertexCode!!.contains("getWorldCameraPosition() + p * 1050.0"))
         assertTrue(aurora.fragmentCode.contains("discard;"))
-        assertTrue(aurora.fragmentCode.contains("material.baseColor = vec4(auroraCol * alpha, alpha);"))
+        assertTrue(aurora.fragmentCode.contains("material.baseColor = vec4(auroraCol * getExposure() * alpha, alpha);"))
 
         val godRays = MatFileParser.parse(readCanonicalMat("god_rays.mat"))
         assertTrue(godRays.vertexCode!!.contains("getWorldCameraPosition() + p * 1030.0"))
@@ -198,8 +198,8 @@ class FilamentAtmosphereMaterialsTest {
         assertTrue(underwater.depthCulling)
         assertEquals(false, underwater.depthWrite)
         assertTrue(
-            "underwater.mat must premultiply RGB by opacity for Filament transparent blending",
-            underwater.fragmentCode.contains("material.baseColor = vec4(color * opacity, opacity);"),
+            "underwater.mat must premultiply exposed RGB by opacity for Filament transparent blending",
+            underwater.fragmentCode.contains("material.baseColor = vec4(color * getExposure() * opacity, opacity);"),
         )
     }
 
@@ -259,8 +259,8 @@ class FilamentAtmosphereMaterialsTest {
             parsed.vertexCode!!.contains("material.uv0") && parsed.vertexCode!!.contains("material.uv1"),
         )
         assertTrue(
-            "weather_precip.mat must premultiply RGB by finalAlpha for Filament transparent blending",
-            parsed.fragmentCode.contains("material.baseColor = vec4(litTint * finalAlpha, finalAlpha);"),
+            "weather_precip.mat must premultiply exposed RGB by finalAlpha for Filament transparent blending",
+            parsed.fragmentCode.contains("material.baseColor = vec4(litTint * getExposure() * finalAlpha, finalAlpha);"),
         )
         assertTrue(
             "weather_precip.mat must use dropActive instead of reserved GLSL keyword active",

@@ -221,6 +221,11 @@
     <string name="report_abuse_title">レポート 虐待</string>
     <string name="service_action_mute_audio">ワールド音声をミュート</string>
     <string name="service_action_unmute_audio">ワールド音声のミュートを解除</string>
+    <string name="service_live_update_chip_teleport">テレポート…</string>
+    <string name="service_live_update_chip_voice">音声</string>
+    <string name="service_live_update_chip_voice_connecting">音声…</string>
+    <string name="service_live_update_chip_voice_listen_only">聴取のみ</string>
+    <string name="service_live_update_chip_voice_muted">ミュート</string>
     <string name="service_status_audio_muted">ワールド音声ミュート中</string>
     <string name="service_status_connected">接続済み</string>
     <string name="service_status_connecting_grid">グリッドに接続中…</string>
@@ -607,6 +612,12 @@
     <string name="shell_update_retry">再試行</string>
     <string name="shell_update_skip_version">このバージョンをスキップする</string>
     <string name="shell_update_up_to_date">最新バージョン - v%1$s</string>
+    <string name="system_dialog_experience_allow">許可</string>
+    <string name="system_dialog_experience_block">ブロック</string>
+    <string name="system_dialog_experience_id_label">エクスペリエンスID: %1$s</string>
+    <string name="system_dialog_experience_ignore">無視</string>
+    <string name="system_dialog_experience_object_label">オブジェクト: %1$s</string>
+    <string name="system_dialog_experience_permission_explanation">このエクスペリエンスを許可すると、スクリプトが再確認なしでアバターのアニメーション、一時オブジェクトの装着、カメラ制御、テレポートを行えるようになります。</string>
     <string name="tab_chat">チャット</string>
     <string name="tab_friends">フレンド</string>
     <string name="tab_inventory">インベントリ</string>
