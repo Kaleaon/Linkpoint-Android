@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.ThermalPressure
 
@@ -60,6 +61,17 @@ class AdaptiveFrameGovernor(
             BudgetTier.FULL -> SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR
             BudgetTier.BALANCED -> SharedFlexiblePrimPolicy.BALANCED_STEP_DIVISOR
             BudgetTier.CONSERVE -> SharedFlexiblePrimPolicy.CONSERVE_STEP_DIVISOR
+        },
+        val allowSecondaryMaterialMaps: Boolean = tier != BudgetTier.CONSERVE,
+        val secondaryMapDimensionDivisor: Int = if (tier == BudgetTier.CONSERVE) {
+            RenderTierPolicy.CONSTRAINED_SECONDARY_MAP_DIMENSION_DIVISOR
+        } else {
+            RenderTierPolicy.STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR
+        },
+        val secondaryMapMaxDimension: Int = if (tier == BudgetTier.CONSERVE) {
+            RenderTierPolicy.CONSTRAINED_SECONDARY_MAP_MAX_DIMENSION
+        } else {
+            RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION
         },
     ) {
         /**
@@ -232,6 +244,9 @@ class AdaptiveFrameGovernor(
             allowOptionalPostFx = true,
             allowDynamicIblRebuilds = true,
             flexiStepDivisor = SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR,
+            allowSecondaryMaterialMaps = true,
+            secondaryMapDimensionDivisor = RenderTierPolicy.STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
+            secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
         )
 
         BudgetTier.BALANCED -> BudgetSnapshot(
@@ -264,6 +279,9 @@ class AdaptiveFrameGovernor(
             allowOptionalPostFx = true,
             allowDynamicIblRebuilds = true,
             flexiStepDivisor = SharedFlexiblePrimPolicy.BALANCED_STEP_DIVISOR,
+            allowSecondaryMaterialMaps = true,
+            secondaryMapDimensionDivisor = RenderTierPolicy.STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
+            secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
         )
 
         BudgetTier.CONSERVE -> BudgetSnapshot(
@@ -296,6 +314,9 @@ class AdaptiveFrameGovernor(
             allowOptionalPostFx = false,
             allowDynamicIblRebuilds = false,
             flexiStepDivisor = SharedFlexiblePrimPolicy.CONSERVE_STEP_DIVISOR,
+            allowSecondaryMaterialMaps = false,
+            secondaryMapDimensionDivisor = RenderTierPolicy.CONSTRAINED_SECONDARY_MAP_DIMENSION_DIVISOR,
+            secondaryMapMaxDimension = RenderTierPolicy.CONSTRAINED_SECONDARY_MAP_MAX_DIMENSION,
         )
     }
 
