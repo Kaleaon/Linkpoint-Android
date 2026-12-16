@@ -55,6 +55,8 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
@@ -122,6 +124,10 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.GroupChatSilenceState
+import app.linkpoint.viewer.data.GroupSilenceDuration
+import app.linkpoint.viewer.data.GroupSilenceRule
+import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -4623,6 +4629,27 @@ fun GroupsScreen(host: ViewerHost) {
                                         },
                                         modifier = Modifier.testTag("group_toggle_show_in_profile"),
                                     )
+                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                    val groupSilenceState by host.groupChatSilence.collectAsState()
+                                    var silenceClockMs by remember(current.id) { mutableLongStateOf(System.currentTimeMillis()) }
+                                    LaunchedEffect(groupSilenceState, current.id) {
+                                        while (true) {
+                                            val now = System.currentTimeMillis()
+                                            silenceClockMs = now
+                                            val persistedRule = groupSilenceState.persisted[current.id] as? PersistedGroupSilence.SnoozedUntil
+                                                ?: break
+                                            val remaining = persistedRule.expiresAtMs - now
+                                            if (remaining <= 0L) break
+                                            kotlinx.coroutines.delay(minOf(remaining + 50L, 30_000L).coerceAtLeast(1_000L))
+                                        }
+                                    }
+                                    GroupChatSilencePreferenceRow(
+                                        groupName = current.name.ifBlank { "—" },
+                                        activeRule = groupSilenceState.activeRuleFor(current.id, silenceClockMs),
+                                        nowMs = silenceClockMs,
+                                        onSilence = { duration -> host.silenceGroup(current.id, duration) },
+                                        onUnmute = { host.unmuteGroup(current.id) },
+                                    )
                                 }
                             }
 
@@ -5433,6 +5460,119 @@ private fun GroupPreferenceToggleRow(
             checked = checked,
             onCheckedChange = null,
         )
+    }
+}
+
+@Composable
+internal fun GroupChatSilencePreferenceRow(
+    groupName: String,
+    activeRule: GroupSilenceRule?,
+    nowMs: Long,
+    onSilence: (GroupSilenceDuration) -> Unit,
+    onUnmute: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    var menuExpanded by remember { mutableStateOf(false) }
+    val statusText = when (activeRule) {
+        null -> stringResource(R.string.group_pref_mute_status_active)
+
+        GroupSilenceRule.Indefinite -> stringResource(R.string.group_pref_mute_status_indefinite)
+
+        GroupSilenceRule.UntilRelog -> stringResource(R.string.group_pref_mute_status_until_relog)
+
+        is GroupSilenceRule.SnoozedUntil -> {
+            val mins = GroupChatSilenceState.remainingMinutes(activeRule.expiresAtMs, nowMs)
+            pluralStringResource(R.plurals.group_pref_mute_status_snoozed, mins, mins)
+        }
+    }
+    val rowCd = stringResource(R.string.group_pref_mute_chat_cd, groupName)
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .clickable(role = Role.Button) { menuExpanded = true }
+                .semantics(mergeDescendants = true) { contentDescription = "$rowCd, $statusText" }
+                .padding(vertical = 6.dp)
+                .testTag("group_pref_mute_selector"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.group_pref_mute_chat),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = if (activeRule != null) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
+                contentDescription = null,
+                tint = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            if (activeRule != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.group_mute_option_unmute)) },
+                    onClick = {
+                        menuExpanded = false
+                        onUnmute()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_pref_mute_option_unmute"),
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_15m)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.FIFTEEN_MINUTES)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_15m"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_1h)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.ONE_HOUR)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_1h"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_until_relog)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.UNTIL_RELOG)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_until_relog"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_mute_option_indefinite)) },
+                onClick = {
+                    menuExpanded = false
+                    onSilence(GroupSilenceDuration.INDEFINITE)
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_pref_mute_option_indefinite"),
+            )
+        }
     }
 }
 

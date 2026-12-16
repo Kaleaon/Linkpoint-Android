@@ -178,11 +178,15 @@ import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.data.GroupChatSilenceState
+import app.linkpoint.viewer.data.GroupSilenceDuration
+import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OutfitLookbookStore
+import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
@@ -911,6 +915,43 @@ class ViewerHost(
         prefs.biometricSavedAccountUnlockEnabled = enabled
         biometricSavedAccountUnlockEnabled.value = enabled
     }
+    private val groupChatSilenceLock = Any()
+    private val _groupChatSilence = MutableStateFlow(
+        GroupChatSilenceState(persisted = prefs.loadGroupChatMuteRules()),
+    )
+
+    /** Single reactive source of truth for per-group chat mute and timed snooze rules. */
+    val groupChatSilence: StateFlow<GroupChatSilenceState> = _groupChatSilence.asStateFlow()
+
+    /** Evaluates whether [groupId] is silenced at [nowMs], lazily pruning expired timed snoozes. */
+    fun isGroupMuted(
+        groupId: UUID,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = groupSilenceRule(groupId, nowMs) != null
+
+    /** Returns the active [GroupSilenceRule] for [groupId] at [nowMs], lazily pruning expired timed snoozes. */
+    fun groupSilenceRule(
+        groupId: UUID,
+        nowMs: Long = System.currentTimeMillis(),
+    ): GroupSilenceRule? {
+        val snapshot = _groupChatSilence.value
+        if (!snapshot.hasExpiredPersisted(nowMs)) {
+            return snapshot.activeRuleFor(groupId, nowMs)
+        }
+        val pruned = synchronized(groupChatSilenceLock) {
+            val current = _groupChatSilence.value
+            if (!current.hasExpiredPersisted(nowMs)) {
+                current
+            } else {
+                val next = current.pruneExpired(nowMs)
+                prefs.saveGroupChatMuteRules(next.persisted, nowMs = nowMs)
+                _groupChatSilence.value = next
+                next
+            }
+        }
+        return pruned.activeRuleFor(groupId, nowMs)
+    }
+
     val session = ViewerSession(
         http, scope,
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
@@ -922,6 +963,7 @@ class ViewerHost(
         networkMonitor = networkMonitor,
         errorRecoveryManager = errorRecoveryManager,
         monotonicClock = SystemClock::elapsedRealtime,
+        isGroupMuted = { isGroupMuted(it) },
         endpointPolicy = endpointPolicy,
         initialDisplayNameFormat = prefs.displayNameFormat,
         deviceTier = deviceTier,
@@ -1225,6 +1267,7 @@ class ViewerHost(
             )
         },
         keywordMatcherProvider = ::currentKeywordMatcher,
+        isGroupMuted = { isGroupMuted(it) },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -1815,6 +1858,7 @@ class ViewerHost(
         notifyRadarAlerts = notifyRadarAlerts,
         keywordMatcherProvider = ::currentKeywordMatcher,
         sessionScopeProvider = ::activeDirectReplySessionScope,
+        isGroupMuted = { isGroupMuted(it) },
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -2792,6 +2836,9 @@ class ViewerHost(
                     }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
+                    if (seenNonDisconnectedState) {
+                        clearUntilRelogGroupSnoozes()
+                    }
                     chatHydrationJob?.cancel()
                     chatHydrationJob = null
                     session.clearHistoricalChat()
@@ -4072,6 +4119,7 @@ class ViewerHost(
         avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
         contacts.value = prefs.loadContacts(targetKey)
         chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(targetKey)
+        reloadPersistedGroupChatSilence(targetKey, clearUntilRelog = true)
         val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(targetKey)
         rlvaTrustedOwners.value = reloadedRlvaOwners
         val reloadedLovenseConfig = prefs.loadLovenseConfig(targetKey)
@@ -4741,6 +4789,7 @@ class ViewerHost(
         notificationDrawerOpen.value = false
         placesDrawerOpen.value = false
         assetBlacklistStore.clearTemporary()
+        clearUntilRelogGroupSnoozes()
         pendingMapRegionQuery.value = null
         clearSessionNotifications()
         silencedIncomingCallId.value = null
@@ -7529,6 +7578,99 @@ class ViewerHost(
 
     fun toggleChatTranslationThreadAuto(threadId: String) {
         setChatTranslationThreadAuto(threadId, threadId !in chatTranslationAutoThreadIds.value)
+    }
+
+    /** Silence group chat alerts, notifications, and unread badges for [groupId] with [duration]. */
+    fun silenceGroup(
+        groupId: UUID,
+        duration: GroupSilenceDuration,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        synchronized(groupChatSilenceLock) {
+            val pruned = _groupChatSilence.value.pruneExpired(nowMs)
+            val next = when (duration) {
+                GroupSilenceDuration.UNTIL_RELOG -> {
+                    val nextPersisted = pruned.persisted - groupId
+                    prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
+                    GroupChatSilenceState(
+                        persisted = nextPersisted,
+                        untilRelog = pruned.untilRelog + groupId,
+                    )
+                }
+
+                GroupSilenceDuration.INDEFINITE -> {
+                    val nextPersisted = pruned.persisted + (groupId to PersistedGroupSilence.Indefinite)
+                    prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
+                    GroupChatSilenceState(
+                        persisted = nextPersisted,
+                        untilRelog = pruned.untilRelog - groupId,
+                    )
+                }
+
+                GroupSilenceDuration.FIFTEEN_MINUTES,
+                GroupSilenceDuration.ONE_HOUR,
+                -> {
+                    val durationMs = duration.durationMs ?: 0L
+                    val nextPersisted = pruned.persisted + (groupId to PersistedGroupSilence.SnoozedUntil(nowMs + durationMs))
+                    prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
+                    GroupChatSilenceState(
+                        persisted = nextPersisted,
+                        untilRelog = pruned.untilRelog - groupId,
+                    )
+                }
+            }
+            _groupChatSilence.value = next
+        }
+        backgroundNotifications.clearGroupChat(groupId)
+        session.refreshChatUnreadState()
+    }
+
+    /** Immediately restore foreground sounds, background notifications, and unread badges for [groupId]. */
+    fun unmuteGroup(
+        groupId: UUID,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        synchronized(groupChatSilenceLock) {
+            val pruned = _groupChatSilence.value.pruneExpired(nowMs)
+            val nextPersisted = pruned.persisted - groupId
+            prefs.saveGroupChatMuteRules(nextPersisted, nowMs = nowMs)
+            _groupChatSilence.value = GroupChatSilenceState(
+                persisted = nextPersisted,
+                untilRelog = pruned.untilRelog - groupId,
+            )
+        }
+        session.refreshChatUnreadState()
+    }
+
+    internal fun clearUntilRelogGroupSnoozes() {
+        val cleared = synchronized(groupChatSilenceLock) {
+            val current = _groupChatSilence.value
+            if (current.untilRelog.isEmpty()) {
+                false
+            } else {
+                _groupChatSilence.value = current.copy(untilRelog = emptySet())
+                true
+            }
+        }
+        if (cleared) {
+            session.refreshChatUnreadState()
+        }
+    }
+
+    internal fun reloadPersistedGroupChatSilence(
+        gridScope: String,
+        clearUntilRelog: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        synchronized(groupChatSilenceLock) {
+            val reloaded = prefs.loadGroupChatMuteRules(gridScope = gridScope, nowMs = nowMs)
+            val currentUntilRelog = if (clearUntilRelog) emptySet() else _groupChatSilence.value.untilRelog
+            _groupChatSilence.value = GroupChatSilenceState(
+                persisted = reloaded,
+                untilRelog = currentUntilRelog,
+            )
+        }
+        session.refreshChatUnreadState()
     }
 
     fun setChatTranslationWifiOnly(wifiOnly: Boolean) {
