@@ -138,6 +138,12 @@ class ShaderExposureContractTest {
             prim.contains("materialParams.uOutputLinear > 0.5 ? finalColor * getExposure() : linearToSrgb(finalColor)"),
         )
 
+        val primMask = stripComments(materials.getValue("prim_mask.mat").fragmentCode)
+        assertTrue(
+            "prim_mask.mat must apply getExposure() only when uOutputLinear > 0.5 so HUD output stays unexposed",
+            primMask.contains("materialParams.uOutputLinear > 0.5 ? finalColor * getExposure() : linearToSrgb(finalColor)"),
+        )
+
         val primBlend = stripComments(materials.getValue("prim_blend.mat").fragmentCode)
         assertTrue(
             "prim_blend.mat must apply getExposure() only when uOutputLinear > 0.5 so HUD output stays unexposed",

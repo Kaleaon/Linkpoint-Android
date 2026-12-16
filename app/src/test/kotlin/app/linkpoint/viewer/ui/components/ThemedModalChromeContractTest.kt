@@ -49,6 +49,56 @@ class ThemedModalChromeContractTest {
         .sortedBy { it.first }
         .toList()
 
+    private fun readSourceLines(file: File): List<String> = file.readLines()
+
+    private fun extractTopLevelCallArgs(
+        lines: List<String>,
+        startLine: Int,
+        startCol: Int,
+        maxLines: Int = 60,
+    ): String {
+        val topLevel = StringBuilder()
+        var parenDepth = 0
+        var braceDepth = 0
+        var started = false
+        var lineIdx = startLine
+        var col = startCol
+        loop@ while (lineIdx < lines.size && lineIdx < startLine + maxLines) {
+            val cur = lines[lineIdx]
+            while (col < cur.length) {
+                val ch = cur[col]
+                when (ch) {
+                    '(' -> {
+                        parenDepth++
+                        started = true
+                    }
+
+                    ')' -> {
+                        parenDepth--
+                        if (started && parenDepth == 0) break@loop
+                    }
+
+                    '{' -> braceDepth++
+
+                    '}' -> if (braceDepth > 0) braceDepth--
+
+                    else -> {
+                        if (started && parenDepth == 1 && braceDepth == 0) {
+                            topLevel.append(ch)
+                        }
+                    }
+                }
+                col++
+            }
+            if (started && parenDepth == 1 && braceDepth == 0) {
+                topLevel.append(' ')
+            }
+            lineIdx++
+            col = 0
+        }
+        return topLevel.toString()
+    }
+
     private fun assertMinContrast(label: String, fg: Color, bg: Color, minRatio: Double) {
         val actual = ColorContrast.contrastRatio(fg, bg)
         assertTrue(
@@ -166,7 +216,21 @@ class ThemedModalChromeContractTest {
                     }
                 }
 
-                CardStyle.RULE, CardStyle.QUIET, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> {
+                CardStyle.RULE, CardStyle.QUIET -> {
+                    assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
+                    val expectedHandle = if (pack.isSharpCorners) {
+                        SheetDragHandleStyle.SHARP_BAR
+                    } else {
+                        SheetDragHandleStyle.ROUNDED_PILL
+                    }
+                    assertEquals(
+                        "${pack.key} drag handle must match sharp/rounded corner profile",
+                        expectedHandle,
+                        handle,
+                    )
+                }
+
+                CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> {
                     assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
                     assertEquals("${pack.key} must use rounded pill handle", SheetDragHandleStyle.ROUNDED_PILL, handle)
                 }
@@ -184,7 +248,7 @@ class ThemedModalChromeContractTest {
         val violations = mutableListOf<String>()
 
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            file.readLines().forEachIndexed { idx, line ->
+            readSourceLines(file).forEachIndexed { idx, line ->
                 val trimmed = line.trim()
                 if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
                 if (relPath != "components/ThemedControls.kt" &&
@@ -203,6 +267,65 @@ class ThemedModalChromeContractTest {
         assertTrue(
             "Found forbidden raw Material 3 AlertDialog or ModalBottomSheet usage under viewer/ui/ " +
                 "(use ThemedDialog or ThemedBottomSheet instead):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noStructuralControlOverridesPackShapeWithCircleShape() {
+        val uiDir = resolveUiDir()
+        val controlCallRegex = Regex(
+            """(?<![A-Za-z0-9_])(ThemedButton|ThemedTextField|ThemedClickableSurface|Surface)\s*\(""",
+        )
+        val circleShapeArgRegex = Regex("""\bshape\s*=\s*CircleShape\b""")
+        val circleShapeTokenRegex = Regex("""\bCircleShape\b""")
+
+        // Legitimately circular visual elements (map pins, circular radar markers, radial pie menu)
+        // and out-of-scope legacy surfaces. Avatars, swatches, and pack-gated decorators in
+        // VoiceUi.kt, components/ThemedToolChrome.kt, and SettingsThemeStyle.kt use clip/border
+        // modifiers rather than structural control shape overrides.
+        val circularClickableSurfaceAllowlist = setOf(
+            "MapScreen.kt",
+            "WorldRadialPieMenu.kt",
+        )
+        val circularSurfaceAllowlist = setOf(
+            "BuyLandModal.kt",
+            "MapScreen.kt",
+            "OutfitLookbookSheet.kt",
+            "PeopleScreens.kt",
+        )
+
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val lines = readSourceLines(file)
+            lines.forEachIndexed { idx, line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                if (relPath == "SnapshotPreviewSheet.kt" && circleShapeTokenRegex.find(line) != null) {
+                    violations += "$relPath:${idx + 1} (CircleShape in SnapshotPreviewSheet): $trimmed"
+                }
+                val match = controlCallRegex.find(line) ?: return@forEachIndexed
+                val controlName = match.groupValues[1]
+                val topLevelArgs = extractTopLevelCallArgs(lines, idx, match.range.first)
+                if (circleShapeArgRegex.find(topLevelArgs) == null) return@forEachIndexed
+
+                val isAllowed = when (controlName) {
+                    "ThemedClickableSurface" -> relPath in circularClickableSurfaceAllowlist
+                    "Surface" -> relPath in circularSurfaceAllowlist
+                    else -> false
+                }
+                if (!isAllowed) {
+                    violations += "$relPath:${idx + 1} ($controlName shape = CircleShape): $trimmed"
+                }
+            }
+        }
+
+        assertTrue(
+            "Found forbidden structural `shape = CircleShape` overrides under viewer/ui/ " +
+                "(use LocalLinkpointLook.current.buttonShape / chipShape / badgeShape / inputShape / segShape " +
+                "or LocalLinkpointLayout.current.dragHandleShape() instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )

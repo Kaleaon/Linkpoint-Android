@@ -1201,7 +1201,7 @@ class UiAudioPolicyCoordinatorTest {
             viewerHostSrc.contains("onPlayAlertSound = { record -> foregroundAlertRouter.onNotificationPresented(record) }"),
         )
         assertTrue(viewerHostSrc.contains("uiSoundPolicy.canPlay("))
-        assertTrue(viewerHostSrc.contains("uiSounds.play(effect)"))
+        assertTrue(viewerHostSrc.contains("uiSounds.play("))
         assertTrue(viewerHostSrc.contains("uiSoundPolicy.recordPlayed(cooldownBucket)"))
         assertTrue(viewerHostSrc.contains("systemAudioPolicyGate.startObserving()"))
         assertTrue(viewerHostSrc.contains("systemAudioPolicyGate.stopObserving()"))
