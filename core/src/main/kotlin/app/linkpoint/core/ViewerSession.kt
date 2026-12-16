@@ -2791,7 +2791,15 @@ class ViewerSession(
         val destFolderId: UUID?,
         val destFolderType: Int,
     )
+    private data class PendingNoCopyRez(
+        val itemId: UUID,
+        val parentId: UUID,
+        val reconcileJob: Job,
+    )
     private val pendingDeRezFolders = java.util.concurrent.ConcurrentHashMap<UUID, PendingDeRez>()
+    private val pendingNoCopyRezzes = java.util.concurrent.ConcurrentHashMap<UUID, PendingNoCopyRez>()
+
+    @Volatile internal var noCopyRezReconcileDelayMs: Long = 2_500L
     private val inFlightFolderFetches = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Unit>>()
 
     private fun nextInventoryCallbackId(): Long {
@@ -2860,6 +2868,57 @@ class ViewerSession(
         updateInventoryState { st, _ ->
             if (toInvalidate.none { it in st.loaded }) st else st.copy(loaded = st.loaded - toInvalidate)
         }
+    }
+
+    private fun clearPendingNoCopyRezzes() {
+        val entries = pendingNoCopyRezzes.values.toList()
+        pendingNoCopyRezzes.clear()
+        for (entry in entries) {
+            entry.reconcileJob.cancel()
+        }
+    }
+
+    private fun clearPendingNoCopyRezzesForFolders(folderIds: Collection<UUID>, callerJob: Job?) {
+        if (folderIds.isEmpty() || pendingNoCopyRezzes.isEmpty()) return
+        val refreshed = folderIds.toSet()
+        for ((itemId, entry) in pendingNoCopyRezzes.entries) {
+            if (entry.parentId in refreshed && pendingNoCopyRezzes.remove(itemId, entry)) {
+                if (entry.reconcileJob !== callerJob) {
+                    entry.reconcileJob.cancel()
+                }
+            }
+        }
+    }
+
+    private fun scheduleNoCopyRezReconcile(resolved: InventoryItem) {
+        val itemId = resolved.id
+        val parentId = resolved.parentId
+        markInventoryFolderStale(parentId)
+        lateinit var entry: PendingNoCopyRez
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val delayMs = noCopyRezReconcileDelayMs
+                if (delayMs > 0L) {
+                    delay(delayMs)
+                }
+                if (state.value == ConnectionState.CONNECTED && parentId != Messages.NULL_UUID) {
+                    fetchInventoryFolder(parentId, force = true)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Best-effort reconciliation; parent folder remains marked stale for UI/manual retry.
+            } finally {
+                val _ = pendingNoCopyRezzes.remove(itemId, entry)
+            }
+        }
+        entry = PendingNoCopyRez(
+            itemId = itemId,
+            parentId = parentId,
+            reconcileJob = job,
+        )
+        pendingNoCopyRezzes.put(itemId, entry)?.reconcileJob?.cancel()
+        val _ = job.start()
     }
 
     @Volatile private var arrivedAt = 0L
@@ -5922,6 +5981,30 @@ class ViewerSession(
                         callbackIds = m.callbackIds,
                         transactionId = m.transactionId,
                     )
+                }
+            }
+
+            is Incoming.RemoveInventoryItem -> {
+                if (m.agentId == agentId && m.itemIds.isNotEmpty()) {
+                    val removedSet = m.itemIds.toSet()
+                    for (itemId in removedSet) {
+                        pendingNoCopyRezzes.remove(itemId)?.reconcileJob?.cancel()
+                    }
+                    updateInventoryState { st, index ->
+                        var changed = false
+                        for (itemId in removedSet) {
+                            if (index.remove(itemId) != null) changed = true
+                        }
+                        val updatedItems = st.items.mapValues { (_, list) ->
+                            if (list.any { it.id in removedSet }) {
+                                changed = true
+                                list.filterNot { it.id in removedSet }
+                            } else {
+                                list
+                            }
+                        }
+                        if (changed) st.copy(items = updatedItems) else st
+                    }
                 }
             }
 
@@ -15866,17 +15949,7 @@ class ViewerSession(
             ),
         )
         if (!resolved.canOwnerCopy) {
-            updateInventoryState { st, index ->
-                index.remove(resolved.id)
-                val updatedItems = st.items.mapValues { (_, list) ->
-                    if (list.any { it.id == resolved.id }) {
-                        list.filterNot { it.id == resolved.id }
-                    } else {
-                        list
-                    }
-                }
-                st.copy(items = updatedItems)
-            }
+            scheduleNoCopyRezReconcile(resolved)
         }
         system("Rezzing ${resolved.name}…")
         return rayEnd
@@ -15918,6 +15991,14 @@ class ViewerSession(
             return RezItemValidation.Invalid(
                 result = OutfitActionResult.Failed(msg),
                 errorMessage = msg,
+            )
+        }
+        if (!resolved.canOwnerCopy && pendingNoCopyRezzes.containsKey(resolved.id)) {
+            val msg = "\"${resolved.name}\" is already being rezzed. Please wait a moment."
+            return RezItemValidation.Invalid(
+                result = OutfitActionResult.Failed(msg),
+                errorMessage = msg,
+                emitNoticeInResult = true,
             )
         }
         return RezItemValidation.Valid(resolved)
@@ -20906,6 +20987,7 @@ class ViewerSession(
             }
             try {
                 fetchInventoryFolders(listOf(folderId))
+                clearPendingNoCopyRezzesForFolders(listOf(folderId), currentCoroutineContext()[Job])
                 deferred.complete(Unit)
             } catch (t: Throwable) {
                 deferred.completeExceptionally(t)
@@ -23735,6 +23817,7 @@ class ViewerSession(
         _mapBlocks.value = emptyMap()
         favoriteResolutionJob?.cancel()
         favoriteResolutionJob = null
+        clearPendingNoCopyRezzes()
         cancelMapLandmarkResolutionJobs()
         cancelInFlightLandmarkFetches()
         landmarkAssetCache.clear()

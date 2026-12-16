@@ -577,6 +577,12 @@ sealed class Incoming {
         val callbackIds: List<Long> = emptyList(),
     ) : Incoming()
 
+    /** RemoveInventoryItem (Low 270): simulator notification that inventory items were removed. */
+    data class RemoveInventoryItem(
+        val agentId: UUID,
+        val itemIds: List<UUID>,
+    ) : Incoming()
+
     /** DeRezAck (Low 292): simulator acknowledgement of a `DeRezObject` request. */
     data class DeRezAck(
         val transactionId: UUID,
@@ -4932,6 +4938,21 @@ object Messages {
                     folders = folders,
                     items = items,
                     callbackIds = callbackIds,
+                )
+            }
+
+            Msg.RemoveInventoryItem -> {
+                val agentId = r.uuid()
+                r.uuid() // SessionID
+                val count = if (r.remaining >= 1) r.u8() else 0
+                val itemIds = ArrayList<UUID>(count)
+                for (i in 0 until count) {
+                    if (r.remaining < 16) break
+                    itemIds += r.uuid()
+                }
+                Incoming.RemoveInventoryItem(
+                    agentId = agentId,
+                    itemIds = itemIds,
                 )
             }
 

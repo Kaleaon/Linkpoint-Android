@@ -54,7 +54,7 @@ internal interface BoxUnpackGateway {
     fun requestTaskInventory(localId: Long)
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID
     fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID)
-    suspend fun fetchInventoryFolder(folderId: UUID)
+    suspend fun fetchInventoryFolder(folderId: UUID, force: Boolean = false)
     fun takeObject(localId: Long)
     fun wearFolderOutfitItems(folderId: UUID): Int
 }
@@ -242,6 +242,15 @@ internal class BoxUnpackCoordinator(
 
         val targetObj = rezzedObj
         if (targetObj == null) {
+            if (!item.canOwnerCopy && item.parentId != UUID(0, 0)) {
+                try {
+                    gateway.fetchInventoryFolder(item.parentId, force = true)
+                } catch (err: CancellationException) {
+                    throw err
+                } catch (_: Exception) {
+                    // Best-effort refresh; still surface the rez failure to the resident.
+                }
+            }
             _unpackProgress.value = UnpackProgressState.Error(
                 boxName,
                 "Box did not rez here. Check that this parcel allows building/rezzing, or move to a sandbox.",
