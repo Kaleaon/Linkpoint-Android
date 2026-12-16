@@ -90,12 +90,14 @@ import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.PredictiveBackSheetContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -658,10 +660,12 @@ fun AssetUploadScreen(
         if (uri == null || glb == null) return@rememberLauncherForActivityResult
         scope.launch {
             val saved = withContext(Dispatchers.IO) {
-                runCatching {
-                    ctx.contentResolver.openOutputStream(uri)?.use { it.write(glb) }
-                        ?: error("Could not open output stream")
-                }
+                SafDocumentWriter.writeBytes(
+                    context = ctx,
+                    uri = uri,
+                    bytes = glb,
+                    openErrorMessage = "Could not open output stream",
+                )
             }
             saved.onSuccess {
                 statusNotice = "Saved converted glTF 2.0 binary (${AssetUploadLogic.formatByteSize(glb.size)})."
@@ -1218,11 +1222,17 @@ fun AssetUploadScreen(
             }
 
             uploadError?.let { err ->
+                val announceUploadError = AssetUploadLogic.shouldAnnounceUploadErrorLiveRegion(
+                    uploadError = err,
+                    quoteState = quoteState,
+                )
                 Text(
                     text = err,
                     color = cs.error,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.linkpointPoliteStatus().testTag("upload_error_text"),
+                    modifier = Modifier
+                        .then(if (announceUploadError) Modifier.linkpointPoliteStatus() else Modifier)
+                        .testTag("upload_error_text"),
                 )
             }
 
@@ -1254,30 +1264,19 @@ fun AssetUploadScreen(
                 subtitle = stringResource(R.string.upload_panel_subtitle),
                 onClose = onClose,
                 headerActions = {
-                    Surface(
+                    ThemedChip(
+                        onClick = { host.session.refreshBalance() },
+                        enabled = connState == ConnectionState.CONNECTED,
                         shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainerHighest.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, cs.outlineVariant),
-                        modifier = Modifier
-                            .clickable(
-                                enabled = connState == ConnectionState.CONNECTED,
-                                role = Role.Button,
-                            ) {
-                                host.session.refreshBalance()
-                            }
-                            .testTag("upload_header_balance_pill"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
+                        leadingIcon = {
                             Icon(
                                 imageVector = Icons.Filled.AccountBalanceWallet,
                                 contentDescription = "Refresh L$ balance",
                                 tint = cs.primary,
                                 modifier = Modifier.size(15.dp),
                             )
+                        },
+                        label = {
                             Text(
                                 text = stringResource(
                                     R.string.commerce_upload_balance_pill,
@@ -1290,8 +1289,9 @@ fun AssetUploadScreen(
                                 ),
                                 color = cs.onSurface,
                             )
-                        }
-                    }
+                        },
+                        modifier = Modifier.testTag("upload_header_balance_pill"),
+                    )
                 },
                 modifier = Modifier
                     .fillMaxSize()

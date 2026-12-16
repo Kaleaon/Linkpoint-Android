@@ -25,6 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import kotlin.math.log2
 
 class FilamentRenderPolicyTest {
 
@@ -188,9 +189,14 @@ class FilamentRenderPolicyTest {
             adaptiveExposureEnabled = true,
             adaptiveExposureEv = -0.75f,
         )
+        assertEquals(
+            "Changing adaptiveExposureEv must not mutate ResolvedCinematicGrade",
+            neutralBase,
+            adaptiveOn,
+        )
         assertFalse("Adaptive exposure must not mark neutral look as Phototools active", adaptiveOn.active)
         assertEquals("Adaptive exposure must not switch ToneMapperCurve", ToneMapperCurve.NEUTRAL, adaptiveOn.toneMapper)
-        assertEquals(-0.75f, adaptiveOn.exposureEv, 0.0001f)
+        assertEquals(0f, adaptiveOn.exposureEv, 0.0001f)
 
         val phototoolsLinear = CinematicLook.resolve(
             CinematicLookSettings(toneMapper = ToneMapperCurve.LINEAR, exposureEv = 0.5f),
@@ -201,9 +207,114 @@ class FilamentRenderPolicyTest {
             adaptiveExposureEnabled = true,
             adaptiveExposureEv = 0.4f,
         )
+        assertEquals(
+            "Phototools static ResolvedCinematicGrade must remain unchanged when adaptiveExposureEv changes",
+            phototoolsLinear,
+            phototoolsWithAdaptive,
+        )
         assertTrue(phototoolsWithAdaptive.active)
         assertEquals(ToneMapperCurve.LINEAR, phototoolsWithAdaptive.toneMapper)
-        assertEquals(0.9f, phototoolsWithAdaptive.exposureEv, 0.0001f)
+        assertEquals(0.5f, phototoolsWithAdaptive.exposureEv, 0.0001f)
+    }
+
+    @Test
+    fun `resolveCameraExposure maps EV 0 to 1_0 baseline, clamps EV, preserves DoF aperture, and gates redundant updates`() {
+        fun photometricExposure(aperture: Float, shutterSpeed: Float, sensitivity: Float): Float = (shutterSpeed * sensitivity) / (120.0f * aperture * aperture)
+
+        // Baseline: EV = 0 with DoF off matches Filament Camera.setExposure(1.0f) -> (1.0f, 1.2f, 100.0f).
+        val baseline = FilamentRenderPolicy.resolveCameraExposure(
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = 0f,
+        )
+        assertEquals(FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP, baseline.aperture, 0.0001f)
+        assertEquals(FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS, baseline.shutterSpeed, 0.0001f)
+        assertEquals(FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO, baseline.sensitivity, 0.0001f)
+        assertEquals(1.0f, baseline.exposureMultiplier, 0.0001f)
+        assertEquals(0f, baseline.adaptiveExposureEv, 0.0001f)
+        assertEquals(1.0f, photometricExposure(baseline.aperture, baseline.shutterSpeed, baseline.sensitivity), 0.0001f)
+
+        // Disabled adaptive exposure ignores EV offset and holds 1.0 baseline.
+        val disabled = FilamentRenderPolicy.resolveCameraExposure(
+            adaptiveExposureEnabled = false,
+            adaptiveExposureEv = -1.0f,
+        )
+        assertEquals(baseline, disabled)
+
+        // Non-finite EV falls back to 1.0 baseline.
+        val nonFinite = FilamentRenderPolicy.resolveCameraExposure(
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = Float.NaN,
+        )
+        assertEquals(baseline, nonFinite)
+
+        // Clamping to [AdaptiveExposure.MIN_EV, AdaptiveExposure.MAX_EV] = [-1.2, 1.0].
+        val brightClamped = FilamentRenderPolicy.resolveCameraExposure(
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = -5.0f,
+        )
+        assertEquals(-1.2f, brightClamped.adaptiveExposureEv, 0.0001f)
+        assertEquals(
+            Math.pow(2.0, -1.2).toFloat(),
+            brightClamped.exposureMultiplier,
+            0.0001f,
+        )
+        assertEquals(
+            brightClamped.exposureMultiplier,
+            photometricExposure(brightClamped.aperture, brightClamped.shutterSpeed, brightClamped.sensitivity),
+            0.0001f,
+        )
+
+        val darkClamped = FilamentRenderPolicy.resolveCameraExposure(
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = 4.0f,
+        )
+        assertEquals(1.0f, darkClamped.adaptiveExposureEv, 0.0001f)
+        assertEquals(2.0f, darkClamped.exposureMultiplier, 0.0001f)
+        assertEquals(200.0f, darkClamped.sensitivity, 0.0001f)
+        assertEquals(
+            2.0f,
+            photometricExposure(darkClamped.aperture, darkClamped.shutterSpeed, darkClamped.sensitivity),
+            0.0001f,
+        )
+
+        // DoF active: aperture stays fixed to dofApertureFStop across adaptive exposure ramps,
+        // while sensitivity compensates aperture^2 so photometric exposure still equals 2^EV.
+        val dofBaseline = FilamentRenderPolicy.resolveCameraExposure(
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = 0f,
+            dofEnabled = true,
+            dofApertureFStop = 2.8f,
+        )
+        val dofDark = FilamentRenderPolicy.resolveCameraExposure(
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = 1.0f,
+            dofEnabled = true,
+            dofApertureFStop = 2.8f,
+        )
+        val dofBright = FilamentRenderPolicy.resolveCameraExposure(
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = -1.0f,
+            dofEnabled = true,
+            dofApertureFStop = 2.8f,
+        )
+        assertEquals(2.8f, dofBaseline.aperture, 0.0001f)
+        assertEquals(2.8f, dofDark.aperture, 0.0001f)
+        assertEquals(2.8f, dofBright.aperture, 0.0001f)
+        assertEquals(1.0f, photometricExposure(dofBaseline.aperture, dofBaseline.shutterSpeed, dofBaseline.sensitivity), 0.0005f)
+        assertEquals(2.0f, photometricExposure(dofDark.aperture, dofDark.shutterSpeed, dofDark.sensitivity), 0.0005f)
+        assertEquals(0.5f, photometricExposure(dofBright.aperture, dofBright.shutterSpeed, dofBright.sensitivity), 0.0005f)
+
+        // Update epsilon skips redundant JNI calls when steady and triggers on meaningful deltas.
+        assertTrue(FilamentRenderPolicy.shouldUpdateCameraExposure(null, baseline))
+        assertFalse(FilamentRenderPolicy.shouldUpdateCameraExposure(baseline, baseline))
+        assertFalse(
+            FilamentRenderPolicy.shouldUpdateCameraExposure(
+                baseline,
+                baseline.copy(sensitivity = baseline.sensitivity + 0.01f),
+            ),
+        )
+        assertTrue(FilamentRenderPolicy.shouldUpdateCameraExposure(baseline, darkClamped))
+        assertTrue(FilamentRenderPolicy.shouldUpdateCameraExposure(baseline, dofBaseline))
     }
 
     @Test
@@ -332,6 +443,36 @@ class FilamentRenderPolicyTest {
                 rawStrength = 0.75f,
                 showSky = true,
                 filter = RenderDebugFilter(isolatedLocalId = 42L),
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0f,
+            FilamentRenderPolicy.resolveGodRaysStrength(
+                rawStrength = 1.0f,
+                showSky = true,
+                filter = RenderDebugFilter(),
+                capOptionalPostFx = true,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0f,
+            FilamentRenderPolicy.resolveSkyAuroraStrength(
+                rawStrength = 0.75f,
+                showSky = true,
+                filter = RenderDebugFilter(),
+                capOptionalPostFx = true,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0.75f,
+            FilamentRenderPolicy.resolveSkyAuroraStrength(
+                rawStrength = 0.75f,
+                showSky = true,
+                filter = RenderDebugFilter(),
+                capOptionalPostFx = false,
             ),
             0.0001f,
         )
@@ -1530,6 +1671,68 @@ class FilamentRenderPolicyTest {
             assertTrue(ultra.ssaoEnabled)
             assertTrue(ultra.ssrEnabled)
             assertEquals(FilamentShadowType.PCSS, ultra.shadowType)
+        }
+    }
+
+    @Test
+    fun `resolveDofCameraExposure preserves default EV100 across f-stop range and clamps edge cases`() {
+        val defaultExposure = FilamentRenderPolicy.DEFAULT_CAMERA_EXPOSURE
+        assertEquals(16f, defaultExposure.aperture, 1e-6f)
+        assertEquals(1f / 125f, defaultExposure.shutterSpeed, 1e-7f)
+        assertEquals(100f, defaultExposure.sensitivity, 1e-6f)
+
+        fun ev100(aperture: Float, shutterSpeed: Float, sensitivity: Float): Double = log2(((aperture.toDouble() * aperture.toDouble()) / shutterSpeed.toDouble()) * (100.0 / sensitivity.toDouble()))
+
+        val defaultEv100 = ev100(
+            defaultExposure.aperture,
+            defaultExposure.shutterSpeed,
+            defaultExposure.sensitivity,
+        )
+
+        val fStops = listOf(1.4f, 1.8f, 2.0f, 2.8f, 4.0f, 5.6f, 8.0f, 11.0f, 16.0f)
+        var prevShutter = 0f
+        for (fStop in fStops) {
+            val exposure = FilamentRenderPolicy.resolveDofCameraExposure(fStop)
+            assertEquals(fStop, exposure.aperture, 1e-6f)
+            assertEquals(100f, exposure.sensitivity, 1e-6f)
+            assertTrue("Shutter speed must be finite for f/$fStop", exposure.shutterSpeed.isFinite())
+            assertTrue("Shutter speed must be positive for f/$fStop", exposure.shutterSpeed > 0f)
+            assertTrue(
+                "Shutter speed must stay >= 1/16327s for f/$fStop",
+                exposure.shutterSpeed >= 1f / 16327f,
+            )
+            assertTrue(
+                "Shutter speed must increase monotonically with f-stop",
+                exposure.shutterSpeed > prevShutter,
+            )
+            prevShutter = exposure.shutterSpeed
+            val actualEv100 = ev100(exposure.aperture, exposure.shutterSpeed, exposure.sensitivity)
+            assertEquals(
+                "EV100 must remain constant at f/$fStop",
+                defaultEv100,
+                actualEv100,
+                1e-4,
+            )
+        }
+
+        // At f/16, helper matches Filament's default camera exposure exactly.
+        assertEquals(defaultExposure, FilamentRenderPolicy.resolveDofCameraExposure(16f))
+
+        // Out-of-range and non-finite f-stops clamp cleanly to 1.4..16 with constant EV100.
+        val minClamped = FilamentRenderPolicy.resolveDofCameraExposure(0.5f)
+        assertEquals(1.4f, minClamped.aperture, 1e-6f)
+        assertEquals(defaultEv100, ev100(minClamped.aperture, minClamped.shutterSpeed, minClamped.sensitivity), 1e-4)
+
+        val negativeClamped = FilamentRenderPolicy.resolveDofCameraExposure(-4f)
+        assertEquals(1.4f, negativeClamped.aperture, 1e-6f)
+
+        val maxClamped = FilamentRenderPolicy.resolveDofCameraExposure(32f)
+        assertEquals(defaultExposure, maxClamped)
+
+        for (nonFinite in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            val fallback = FilamentRenderPolicy.resolveDofCameraExposure(nonFinite)
+            assertEquals(defaultExposure, fallback)
+            assertTrue(fallback.shutterSpeed.isFinite() && fallback.shutterSpeed > 0f)
         }
     }
 }

@@ -20,6 +20,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 
 /**
  * Theme-matched Gestures Manager: lists active gestures (trigger, replacement, step count,
@@ -29,6 +31,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 fun GesturesScreen(host: ViewerHost) {
     val activeGestures by host.session.activeGestures.collectAsState()
     val inv by host.session.inventory.collectAsState()
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val activeIds = remember(activeGestures) { activeGestures.map { it.itemId }.toSet() }
 
     // Fetch the Gestures system folder (typeDefault == 21) automatically when opened.
@@ -45,11 +48,23 @@ fun GesturesScreen(host: ViewerHost) {
         }
     }
 
-    val inventoryGestures: List<InventoryItem> = remember(inv.items) {
-        inv.items.values.flatten()
-            .filter { it.assetType == 21 }
-            .distinctBy { it.id }
-            .sortedBy { it.name.lowercase() }
+    var inventoryGestures by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
+    var hasLoadedGestures by remember { mutableStateOf(false) }
+    LaunchedEffect(inv.items) {
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = false,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = hasLoadedGestures,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        inventoryGestures = InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
+            items = inv.items,
+            assetType = InventoryActionLogic.ASSET_GESTURE,
+            dispatcher = Dispatchers.Default,
+        )
+        hasLoadedGestures = true
     }
 
     Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {

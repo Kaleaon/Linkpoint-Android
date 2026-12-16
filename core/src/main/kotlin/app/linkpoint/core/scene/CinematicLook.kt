@@ -133,6 +133,7 @@ data class ResolvedCinematicGrade(
     val dofEnabled: Boolean,
     val dofFocusDistanceMeters: Float,
     val dofCocScale: Float,
+    val dofApertureFStop: Float = 2.8f,
 )
 
 /** Filament `ColorGrading.Builder.shadowsMidtonesHighlights` 4-float parameters. */
@@ -187,6 +188,7 @@ object CinematicLook {
             dofEnabled = safe.dofEnabled,
             dofFocusDistanceMeters = focusDist,
             dofCocScale = cocScale,
+            dofApertureFStop = fStop,
         )
     }
 

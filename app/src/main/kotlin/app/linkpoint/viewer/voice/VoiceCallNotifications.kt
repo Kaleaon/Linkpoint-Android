@@ -46,6 +46,7 @@ object VoiceCallNotifications {
     const val ACTION_REJECT_INCOMING_CALL = "app.linkpoint.viewer.action.VOICE_REJECT_CALL"
     const val ACTION_CALL_BACK_MISSED_CALL = "app.linkpoint.viewer.action.VOICE_CALL_BACK"
     const val ACTION_TOGGLE_MUTE = "app.linkpoint.viewer.action.VOICE_TOGGLE_MUTE"
+    const val ACTION_TOGGLE_SPEAKER = "app.linkpoint.viewer.action.VOICE_TOGGLE_SPEAKER"
     const val ACTION_HANG_UP = "app.linkpoint.viewer.action.VOICE_HANG_UP"
     const val ACTION_OPEN_VOICE_UI = "app.linkpoint.viewer.action.VOICE_OPEN_UI"
 
@@ -61,6 +62,7 @@ object VoiceCallNotifications {
     private const val REQUEST_CODE_REJECT_CALL = 4103
     private const val REQUEST_CODE_TOGGLE_MUTE = 4104
     private const val REQUEST_CODE_HANG_UP = 4105
+    private const val REQUEST_CODE_TOGGLE_SPEAKER = 4106
     private const val REQUEST_CODE_CALL_BACK_BASE = 4200
 
     fun openVoiceUiIntent(context: Context): Intent = Intent(context, MainActivity::class.java).apply {
@@ -104,6 +106,7 @@ object VoiceCallNotifications {
             ACTION_ACCEPT_INCOMING_CALL -> REQUEST_CODE_ACCEPT_CALL
             ACTION_REJECT_INCOMING_CALL -> REQUEST_CODE_REJECT_CALL
             ACTION_TOGGLE_MUTE -> REQUEST_CODE_TOGGLE_MUTE
+            ACTION_TOGGLE_SPEAKER -> REQUEST_CODE_TOGGLE_SPEAKER
             ACTION_HANG_UP -> REQUEST_CODE_HANG_UP
             else -> REQUEST_CODE_OPEN_VOICE_UI
         }
@@ -466,6 +469,7 @@ internal class VoiceCallActionDispatcher(
     private val onToggleMute: () -> Unit,
     private val onHangUp: () -> Unit,
     private val onDismissIncomingNotification: () -> Unit,
+    private val onToggleSpeaker: () -> Unit = {},
 ) {
     fun dispatch(action: String?, callId: String?): Boolean = when (action) {
         VoiceCallNotifications.ACTION_ACCEPT_INCOMING_CALL -> {
@@ -483,6 +487,11 @@ internal class VoiceCallActionDispatcher(
 
         VoiceCallNotifications.ACTION_TOGGLE_MUTE -> {
             onToggleMute()
+            true
+        }
+
+        VoiceCallNotifications.ACTION_TOGGLE_SPEAKER -> {
+            onToggleSpeaker()
             true
         }
 

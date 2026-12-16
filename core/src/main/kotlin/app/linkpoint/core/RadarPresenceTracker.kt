@@ -43,6 +43,23 @@ class RadarPresenceTracker {
     }
 
     /**
+     * Returns true when at least one UUID in [ids] is currently tracked.
+     */
+    fun hasAnyTracked(ids: Set<UUID>): Boolean = synchronized(lock) {
+        if (tracked.isEmpty() || ids.isEmpty()) return@synchronized false
+        if (ids.size <= tracked.size) {
+            for (id in ids) {
+                if (id in tracked) return@synchronized true
+            }
+        } else {
+            for (id in tracked.keys) {
+                if (id in ids) return@synchronized true
+            }
+        }
+        false
+    }
+
+    /**
      * Updates cached display names for currently tracked avatars without emitting transition events
      * or altering departure grace counters.
      */
