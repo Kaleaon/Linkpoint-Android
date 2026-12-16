@@ -689,6 +689,15 @@
     <string name="world_map_landmarks_resolving">Resolviendo coordenadas…</string>
     <string name="world_map_landmarks_teleport">Teletransportar</string>
     <string name="world_map_landmarks_unresolved">Coordenadas pendientes — toca Teletransportar para usar el hito</string>
+    <string name="world_map_legend_button_cd">Leyenda del mapa y capas</string>
+    <string name="world_map_legend_layer_adult_events">Eventos para adultos</string>
+    <string name="world_map_legend_layer_general_events">Eventos generales</string>
+    <string name="world_map_legend_layer_infohubs">Infohubs y telehubs</string>
+    <string name="world_map_legend_layer_land_for_sale">Terrenos en venta</string>
+    <string name="world_map_legend_layer_moderate_events">Eventos moderados</string>
+    <string name="world_map_legend_layer_people">Personas</string>
+    <string name="world_map_legend_reset">Restablecer</string>
+    <string name="world_map_legend_title">Leyenda y capas del mapa</string>
     <string name="world_map_mini_bookmark">Marcador</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teletransportar a casa</string>

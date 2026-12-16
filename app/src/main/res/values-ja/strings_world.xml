@@ -663,6 +663,15 @@
     <string name="world_map_landmarks_resolving">座標を解決中…</string>
     <string name="world_map_landmarks_teleport">テレポート</string>
     <string name="world_map_landmarks_unresolved">座標未解決 — タップしてテレポートしランドマークを使用します</string>
+    <string name="world_map_legend_button_cd">マップ凡例とレイヤー</string>
+    <string name="world_map_legend_layer_adult_events">アダルトイベント</string>
+    <string name="world_map_legend_layer_general_events">一般イベント</string>
+    <string name="world_map_legend_layer_infohubs">インフォハブとテレハブ</string>
+    <string name="world_map_legend_layer_land_for_sale">販売中の土地</string>
+    <string name="world_map_legend_layer_moderate_events">モデレートイベント</string>
+    <string name="world_map_legend_layer_people">人々</string>
+    <string name="world_map_legend_reset">リセット</string>
+    <string name="world_map_legend_title">マップ凡例とレイヤー</string>
     <string name="world_map_mini_bookmark">ブックマーク</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">テレポート ホーム</string>

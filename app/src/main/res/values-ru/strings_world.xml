@@ -702,6 +702,15 @@
     <string name="world_map_landmarks_resolving">Определение координат…</string>
     <string name="world_map_landmarks_teleport">Телепорт</string>
     <string name="world_map_landmarks_unresolved">Координаты ожидаются — нажмите «Телепорт», чтобы использовать закладку</string>
+    <string name="world_map_legend_button_cd">Легенда карты и слои</string>
+    <string name="world_map_legend_layer_adult_events">События для взрослых</string>
+    <string name="world_map_legend_layer_general_events">Общие события</string>
+    <string name="world_map_legend_layer_infohubs">Инфохабы и телехабы</string>
+    <string name="world_map_legend_layer_land_for_sale">Земля на продажу</string>
+    <string name="world_map_legend_layer_moderate_events">Умеренные события</string>
+    <string name="world_map_legend_layer_people">Люди</string>
+    <string name="world_map_legend_reset">Сбросить</string>
+    <string name="world_map_legend_title">Легенда и слои карты</string>
     <string name="world_map_mini_bookmark">Закладка</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Телепорт домой</string>

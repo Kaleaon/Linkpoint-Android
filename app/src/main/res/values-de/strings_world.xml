@@ -676,6 +676,15 @@
     <string name="world_map_landmarks_resolving">Koordinaten werden aufgelöst…</string>
     <string name="world_map_landmarks_teleport">Teleportieren</string>
     <string name="world_map_landmarks_unresolved">Koordinaten ausstehend — tippe auf Teleportieren, um die Landmarke zu nutzen</string>
+    <string name="world_map_legend_button_cd">Kartenlegende und Ebenen</string>
+    <string name="world_map_legend_layer_adult_events">Adult-Events</string>
+    <string name="world_map_legend_layer_general_events">Allgemeine Events</string>
+    <string name="world_map_legend_layer_infohubs">Infohubs &amp; Telehubs</string>
+    <string name="world_map_legend_layer_land_for_sale">Land zu verkaufen</string>
+    <string name="world_map_legend_layer_moderate_events">Moderate Events</string>
+    <string name="world_map_legend_layer_people">Personen</string>
+    <string name="world_map_legend_reset">Zurücksetzen</string>
+    <string name="world_map_legend_title">Kartenlegende &amp; Ebenen</string>
     <string name="world_map_mini_bookmark">Lesezeichen</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport nach Hause</string>

@@ -1845,7 +1845,7 @@ class ViewerSession(
      */
     val mapItems: StateFlow<Map<Long, Map<Int, List<MapItemInfo>>>> = _mapItems
     private val mapBlockScheduler = MapBlockChunkScheduler(clockMs = { monotonicClock() })
-    private val mapItemLastRequestedMs = ConcurrentHashMap<Long, Long>()
+    private val mapItemLastRequestedMs = ConcurrentHashMap<Pair<Long, Int>, Long>()
     private val landmarkResolutionInFlight = ConcurrentHashMap.newKeySet<UUID>()
     private val gestureFetchInFlight = ConcurrentHashMap.newKeySet<UUID>()
     private val mapLandmarkResolutionJobs = ConcurrentHashMap.newKeySet<Job>()
@@ -1980,7 +1980,7 @@ class ViewerSession(
                 }
                 if (itemsChanged) {
                     _mapItems.value = mapItemsBacking.toMap()
-                    val _ = mapItemLastRequestedMs.keys.removeIf { handle ->
+                    val _ = mapItemLastRequestedMs.keys.removeIf { (handle, _) ->
                         activeRegionHandle == null || handle != activeRegionHandle
                     }
                 }
@@ -22855,25 +22855,28 @@ class ViewerSession(
     }
 
     /**
-     * Request detailed map items (agent dots, telehubs, infohubs, events, popular places,
-     * classifieds) for a simulator identified by [regionHandle] via `MapItemRequest` (Low 410).
-     * Deduplicated per region with a 15-second cooldown unless [forceRefresh] is true.
+     * Request detailed map items (agent dots, telehubs, infohubs, land for sale, events, popular
+     * places, classifieds) for a simulator identified by [regionHandle] via `MapItemRequest`
+     * (Low 410). Deduplicated per `(regionHandle, itemType)` pair with a 15-second cooldown unless
+     * [forceRefresh] is true, so toggling on a new layer fetches only the newly enabled item types
+     * immediately.
      */
     fun requestRegionMapItems(
         regionHandle: Long,
         itemTypes: List<Int> = MapItemType.DEFAULT_SIM_INFO_TYPES,
         forceRefresh: Boolean = false,
     ): Int {
-        if (_state.value != ConnectionState.CONNECTED || regionHandle <= 0L) return 0
-        val now = monotonicClock()
-        val last = mapItemLastRequestedMs[regionHandle]
-        if (!forceRefresh && last != null && (now - last) < MAP_ITEM_REFRESH_COOLDOWN_MS) {
-            return 0
-        }
-        mapItemLastRequestedMs[regionHandle] = now
+        if (_state.value != ConnectionState.CONNECTED || regionHandle <= 0L || itemTypes.isEmpty()) return 0
         val activeCircuit = circuit ?: return 0
+        val now = monotonicClock()
         var sent = 0
-        for (itemType in itemTypes) {
+        for (itemType in itemTypes.distinct()) {
+            val key = regionHandle to itemType
+            val last = mapItemLastRequestedMs[key]
+            if (!forceRefresh && last != null && (now - last) < MAP_ITEM_REFRESH_COOLDOWN_MS) {
+                continue
+            }
+            mapItemLastRequestedMs[key] = now
             activeCircuit.send(
                 Messages.mapItemRequest(
                     agentId = agentId,

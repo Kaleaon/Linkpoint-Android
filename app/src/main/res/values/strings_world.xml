@@ -675,6 +675,15 @@
     <string name="world_map_landmarks_resolving">Resolving coordinates…</string>
     <string name="world_map_landmarks_teleport">Teleport</string>
     <string name="world_map_landmarks_unresolved">Coordinates pending — tap Teleport to use landmark</string>
+    <string name="world_map_legend_button_cd">Map legend and layers</string>
+    <string name="world_map_legend_layer_adult_events">Adult Events</string>
+    <string name="world_map_legend_layer_general_events">General Events</string>
+    <string name="world_map_legend_layer_infohubs">Infohubs &amp; Telehubs</string>
+    <string name="world_map_legend_layer_land_for_sale">Land for Sale</string>
+    <string name="world_map_legend_layer_moderate_events">Moderate Events</string>
+    <string name="world_map_legend_layer_people">People</string>
+    <string name="world_map_legend_reset">Reset</string>
+    <string name="world_map_legend_title">Map Legend &amp; Layers</string>
     <string name="world_map_mini_bookmark">Bookmark</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Teleport Home</string>

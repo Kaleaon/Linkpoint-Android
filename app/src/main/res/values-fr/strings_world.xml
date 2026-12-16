@@ -689,6 +689,15 @@
     <string name="world_map_landmarks_resolving">Résolution des coordonnées…</string>
     <string name="world_map_landmarks_teleport">Téléporter</string>
     <string name="world_map_landmarks_unresolved">Coordonnées en attente — appuyez sur Téléporter pour utiliser le repère</string>
+    <string name="world_map_legend_button_cd">Légende de la carte et calques</string>
+    <string name="world_map_legend_layer_adult_events">Événements adultes</string>
+    <string name="world_map_legend_layer_general_events">Événements généraux</string>
+    <string name="world_map_legend_layer_infohubs">Infohubs et téléhubs</string>
+    <string name="world_map_legend_layer_land_for_sale">Terrains à vendre</string>
+    <string name="world_map_legend_layer_moderate_events">Événements modérés</string>
+    <string name="world_map_legend_layer_people">Personnes</string>
+    <string name="world_map_legend_reset">Réinitialiser</string>
+    <string name="world_map_legend_title">Légende et calques</string>
     <string name="world_map_mini_bookmark">Signet</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">Téléportation</string>
