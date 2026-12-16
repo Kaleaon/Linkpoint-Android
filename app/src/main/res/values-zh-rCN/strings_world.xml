@@ -114,7 +114,6 @@
     <string name="hud_layout_reset_button">重置 HUD 布局</string>
     <string name="hud_layout_section_title">HUD 叠加层与边距</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · 当前</string>
-    <string name="offline_grid_cached_grids_cleared_notice">已清除 %1$s 的缓存。</string>
     <string name="offline_grid_cached_grids_title">已缓存的网格</string>
     <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
     <string name="outfits_avatar_health_open_button">打开</string>
@@ -223,7 +222,7 @@
     <string name="world_area_search_action_stand">站起</string>
     <string name="world_area_search_action_teleport">传送</string>
     <string name="world_area_search_action_touch">触摸</string>
-    <string name="world_area_search_avatars">神通神通</string>
+    <string name="world_area_search_avatars">虚拟化身</string>
     <string name="world_area_search_freeze_order">冻结命令</string>
     <string name="world_area_search_hover_text">隐藏文本</string>
     <string name="world_area_search_lights">灯光</string>
@@ -250,6 +249,8 @@
         <item quantity="other">已接管控制</item>
     </plurals>
     <string name="world_avatar_health_close_cd">关闭化身状态</string>
+    <string name="world_avatar_health_experiences_subtitle">查看或撤销正在驱动或传送您化身的已允许体验</string>
+    <string name="world_avatar_health_experiences_title">管理体验</string>
     <string name="world_avatar_health_force_appearance_subtitle">重新烘焙 Bakes on Mesh 图层和经典穿戴物</string>
     <string name="world_avatar_health_force_appearance_title">强制更新外观</string>
     <string name="world_avatar_health_full_reset_button">完全重置化身</string>
@@ -299,6 +300,9 @@
     <string name="world_build_studio_close">关闭</string>
     <string name="world_build_studio_copy_all_to_inventory">全部复制到库存</string>
     <string name="world_build_studio_copy_and_wear">复制并穿戴</string>
+    <string name="world_build_studio_copy_position_cd">复制位置</string>
+    <string name="world_build_studio_copy_rotation_cd">复制旋转</string>
+    <string name="world_build_studio_copy_size_cd">复制尺寸</string>
     <string name="world_build_studio_custom_uuid">自定义 UUID</string>
     <string name="world_build_studio_delink">脱钩</string>
     <string name="world_build_studio_description">说明</string>
@@ -380,6 +384,9 @@
     <string name="world_build_studio_open_full_perms">打开完整圆形标签</string>
     <string name="world_build_studio_part_child_badge">子部件 %1$d / %2$d</string>
     <string name="world_build_studio_part_root_badge">根部件 (1 / %1$d)</string>
+    <string name="world_build_studio_paste_position_cd">粘贴位置</string>
+    <string name="world_build_studio_paste_rotation_cd">粘贴旋转</string>
+    <string name="world_build_studio_paste_size_cd">粘贴尺寸</string>
     <string name="world_build_studio_pbr_alpha_blend">组合</string>
     <string name="world_build_studio_pbr_alpha_cutoff">阿尔法截断</string>
     <string name="world_build_studio_pbr_alpha_mask">遮罩</string>
@@ -436,6 +443,8 @@
     <string name="world_build_studio_picker_title_material">选择 PBR 材料</string>
     <string name="world_build_studio_picker_title_texture">选择纹理</string>
     <string name="world_build_studio_picker_up">上边</string>
+    <string name="world_build_studio_position_copied">已复制位置</string>
+    <string name="world_build_studio_position_pasted">已粘贴位置</string>
     <string name="world_build_studio_position_section">职位(m)</string>
     <string name="world_build_studio_prev_part">上一个部件</string>
     <string name="world_build_studio_price_l">价格(L$)</string>
@@ -451,6 +460,8 @@
     <string name="world_build_studio_rot_y">烂 Y</string>
     <string name="world_build_studio_rot_z">烂Z</string>
     <string name="world_build_studio_rotation">旋转</string>
+    <string name="world_build_studio_rotation_copied">已复制旋转</string>
+    <string name="world_build_studio_rotation_pasted">已粘贴旋转</string>
     <string name="world_build_studio_rotation_section">旋转( deg)</string>
     <string name="world_build_studio_script_reset">重置脚本</string>
     <string name="world_build_studio_script_reset_status">已重置 %1$s</string>
@@ -485,6 +496,8 @@
         <item quantity="other">已选 %1$d 个图元 · 根对象 #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">套装销售</string>
+    <string name="world_build_studio_size_copied">已复制尺寸</string>
+    <string name="world_build_studio_size_pasted">已粘贴尺寸</string>
     <string name="world_build_studio_size_section">大小(米)</string>
     <string name="world_build_studio_size_x">大小 X</string>
     <string name="world_build_studio_size_y">大小 Y</string>

@@ -114,7 +114,6 @@
     <string name="hud_layout_reset_button">HUD 레이아웃 초기화</string>
     <string name="hud_layout_section_title">HUD 오버레이 및 여백</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · 활성</string>
-    <string name="offline_grid_cached_grids_cleared_notice">%1$s의 캐시를 지웠습니다.</string>
     <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
     <string name="outfits_avatar_health_card_subtitle">멈춘 애니메이션 중지, 스크립트 권한 철회 또는 변형된 스켈레톤 초기화</string>
     <string name="outfits_avatar_health_open_button">열기</string>
@@ -250,6 +249,8 @@
         <item quantity="other">제어 중인 입력</item>
     </plurals>
     <string name="world_avatar_health_close_cd">아바타 상태 닫기</string>
+    <string name="world_avatar_health_experiences_subtitle">아바타를 애니메이션하거나 텔레포트하는 허용된 익스피리언스를 확인하거나 취소합니다</string>
+    <string name="world_avatar_health_experiences_title">익스피리언스 관리</string>
     <string name="world_avatar_health_force_appearance_subtitle">Bakes on Mesh 레이어와 클래식 웨어러블 다시 베이크</string>
     <string name="world_avatar_health_force_appearance_title">외형 강제 업데이트</string>
     <string name="world_avatar_health_full_reset_button">아바타 전체 초기화</string>
@@ -299,6 +300,9 @@
     <string name="world_build_studio_close">닫기</string>
     <string name="world_build_studio_copy_all_to_inventory">Inventory에 모두 복사</string>
     <string name="world_build_studio_copy_and_wear">복사 &amp; 착용</string>
+    <string name="world_build_studio_copy_position_cd">위치 복사</string>
+    <string name="world_build_studio_copy_rotation_cd">회전 복사</string>
+    <string name="world_build_studio_copy_size_cd">크기 복사</string>
     <string name="world_build_studio_custom_uuid">관례 UUID</string>
     <string name="world_build_studio_delink">팟캐스트</string>
     <string name="world_build_studio_description">의 특징</string>
@@ -380,6 +384,9 @@
     <string name="world_build_studio_open_full_perms">풀 퍼시 탭 열기</string>
     <string name="world_build_studio_part_child_badge">하위 %1$d / %2$d</string>
     <string name="world_build_studio_part_root_badge">루트 (1 / %1$d)</string>
+    <string name="world_build_studio_paste_position_cd">위치 붙여넣기</string>
+    <string name="world_build_studio_paste_rotation_cd">회전 붙여넣기</string>
+    <string name="world_build_studio_paste_size_cd">크기 붙여넣기</string>
     <string name="world_build_studio_pbr_alpha_blend">퀵메뉴</string>
     <string name="world_build_studio_pbr_alpha_cutoff">알파 컷오프</string>
     <string name="world_build_studio_pbr_alpha_mask">마스크</string>
@@ -436,6 +443,8 @@
     <string name="world_build_studio_picker_title_material">PBR 물자 선택</string>
     <string name="world_build_studio_picker_title_texture">선택 텍스처</string>
     <string name="world_build_studio_picker_up">위로</string>
+    <string name="world_build_studio_position_copied">위치가 복사되었습니다</string>
+    <string name="world_build_studio_position_pasted">위치가 붙여넣기되었습니다</string>
     <string name="world_build_studio_position_section">위치 (m)</string>
     <string name="world_build_studio_prev_part">이전 파트</string>
     <string name="world_build_studio_price_l">가격 (L$)</string>
@@ -451,6 +460,8 @@
     <string name="world_build_studio_rot_y">회전 Y</string>
     <string name="world_build_studio_rot_z">회전 Z</string>
     <string name="world_build_studio_rotation">회전 속도</string>
+    <string name="world_build_studio_rotation_copied">회전이 복사되었습니다</string>
+    <string name="world_build_studio_rotation_pasted">회전이 붙여넣기되었습니다</string>
     <string name="world_build_studio_rotation_section">회전 (deg)</string>
     <string name="world_build_studio_script_reset">스크립트 재설정</string>
     <string name="world_build_studio_script_reset_status">%1$s 재설정됨</string>
@@ -485,6 +496,8 @@
         <item quantity="other">%1$d prims 선택 · 루트 #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">제품 설명</string>
+    <string name="world_build_studio_size_copied">크기가 복사되었습니다</string>
+    <string name="world_build_studio_size_pasted">크기가 붙여넣기되었습니다</string>
     <string name="world_build_studio_size_section">크기 (m)</string>
     <string name="world_build_studio_size_x">크기 X</string>
     <string name="world_build_studio_size_y">크기 Y</string>
@@ -585,7 +598,7 @@
     <string name="world_lsl_script_editor_loading">로딩 스크립트 소스 …</string>
     <string name="world_lsl_script_editor_lsl2">LSL2</string>
     <string name="world_lsl_script_editor_missing_asset_error">시뮬레이터에서 스크립트 에셋 ID를 가져올 수 없습니다</string>
-    <string name="world_lsl_script_editor_mono">모노모노</string>
+    <string name="world_lsl_script_editor_mono">Mono</string>
     <string name="world_lsl_script_editor_read_only_badge">읽기 전용</string>
     <string name="world_lsl_script_editor_read_only_body">이 스크립트에는 수정 권한이 없습니다. 소스 코드를 편집하거나 덮어쓸 수 없지만 내용을 확인하거나 실행 상태를 전환할 수 있습니다.</string>
     <string name="world_lsl_script_editor_read_only_title">스크립트가 읽기 전용입니다(수정 불가)</string>
@@ -960,7 +973,7 @@
     <string name="world_world_adjusting">%1$s 조정</string>
     <string name="world_world_ao_add_animation">%1$s 애니메이션 추가</string>
     <string name="world_world_ao_add_to">%1$s에 추가</string>
-    <string name="world_world_ao_add_to_client_side_ao">Client-Side AO에 추가하기</string>
+    <string name="world_world_ao_add_to_client_side_ao">클라이언트 AO에 추가</string>
     <plurals name="world_world_ao_animation_count">
         <item quantity="other">%1$d 애니메이션</item>
     </plurals>
@@ -978,7 +991,7 @@
     <string name="world_world_ao_import_notecard">수입 Notecard</string>
     <string name="world_world_ao_import_result_title">AO Notecard 수입</string>
     <string name="world_world_ao_import_summary">%2$s에서 %1$s 항목을 \"%3$s\"(으)로 가져왔습니다.</string>
-    <string name="world_world_ao_import_zhao_title">ZHAO-II Notecard를 가져 오기</string>
+    <string name="world_world_ao_import_zhao_title">ZHAO-II 노트카드 가져오기</string>
     <string name="world_world_ao_importing_notecard">ZHAO-II 메모장 가져 오기 …</string>
     <string name="world_world_ao_load_animations_folder">Load Animations 폴더</string>
     <string name="world_world_ao_load_notecards_folder">로드 Notecards 폴더</string>
