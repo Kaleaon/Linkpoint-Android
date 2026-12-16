@@ -160,10 +160,11 @@ internal object LiveUpdateNotificationSupport {
 
     /**
      * Resolves whether the current [ViewerService] notification should be promoted as a
-     * Live Update chip, along with its concise status-bar chip text and optional teleport
-     * [NotificationCompat.ProgressStyle] payload.
+     * Live Update chip, reading localized status-bar chip strings from [context] (wrapped via
+     * [LocalizedContextProvider.wrap]) and clamping them through [formatShortCriticalText].
      */
     fun resolveSpec(
+        context: Context,
         sdkInt: Int,
         canPostPromoted: Boolean,
         voiceActive: Boolean,
@@ -175,12 +176,54 @@ internal object LiveUpdateNotificationSupport {
         if (sdkInt < MIN_PROMOTED_API_LEVEL || !canPostPromoted) {
             return LiveUpdateNotificationSpec.NONE
         }
+        if (!voiceActive && teleportState == null) {
+            return LiveUpdateNotificationSpec.NONE
+        }
+        val localized = LocalizedContextProvider.wrap(context)
+        return resolveSpec(
+            sdkInt = sdkInt,
+            canPostPromoted = canPostPromoted,
+            voiceActive = voiceActive,
+            voiceConnecting = voiceConnecting,
+            voiceMuted = voiceMuted,
+            hasRecordAudioPermission = hasRecordAudioPermission,
+            teleportState = teleportState,
+            teleportShortText = localized.getString(R.string.service_live_update_chip_teleport),
+            voiceShortText = localized.getString(R.string.service_live_update_chip_voice),
+            voiceConnectingShortText = localized.getString(R.string.service_live_update_chip_voice_connecting),
+            voiceMutedShortText = localized.getString(R.string.service_live_update_chip_voice_muted),
+            voiceListenOnlyShortText = localized.getString(R.string.service_live_update_chip_voice_listen_only),
+        )
+    }
+
+    /**
+     * Resolves whether the current [ViewerService] notification should be promoted as a
+     * Live Update chip, along with its concise status-bar chip text and optional teleport
+     * [NotificationCompat.ProgressStyle] payload.
+     */
+    fun resolveSpec(
+        sdkInt: Int,
+        canPostPromoted: Boolean,
+        voiceActive: Boolean,
+        voiceConnecting: Boolean,
+        voiceMuted: Boolean,
+        hasRecordAudioPermission: Boolean,
+        teleportState: TeleportLiveUpdateState?,
+        teleportShortText: String = SHORT_TEXT_TELEPORT,
+        voiceShortText: String = SHORT_TEXT_VOICE,
+        voiceConnectingShortText: String = SHORT_TEXT_VOICE_CONNECTING,
+        voiceMutedShortText: String = SHORT_TEXT_VOICE_MUTED,
+        voiceListenOnlyShortText: String = SHORT_TEXT_VOICE_LISTEN_ONLY,
+    ): LiveUpdateNotificationSpec {
+        if (sdkInt < MIN_PROMOTED_API_LEVEL || !canPostPromoted) {
+            return LiveUpdateNotificationSpec.NONE
+        }
         if (voiceActive) {
             val rawShortText = when {
-                voiceConnecting -> SHORT_TEXT_VOICE_CONNECTING
-                !hasRecordAudioPermission -> SHORT_TEXT_VOICE_LISTEN_ONLY
-                voiceMuted -> SHORT_TEXT_VOICE_MUTED
-                else -> SHORT_TEXT_VOICE
+                voiceConnecting -> voiceConnectingShortText
+                !hasRecordAudioPermission -> voiceListenOnlyShortText
+                voiceMuted -> voiceMutedShortText
+                else -> voiceShortText
             }
             return LiveUpdateNotificationSpec(
                 requestPromotedOngoing = true,
@@ -191,7 +234,7 @@ internal object LiveUpdateNotificationSupport {
         if (teleportState != null) {
             return LiveUpdateNotificationSpec(
                 requestPromotedOngoing = true,
-                shortCriticalText = formatShortCriticalText(SHORT_TEXT_TELEPORT),
+                shortCriticalText = formatShortCriticalText(teleportShortText),
                 teleportProgress = teleportState,
             )
         }

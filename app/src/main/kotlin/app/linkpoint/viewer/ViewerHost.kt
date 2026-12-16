@@ -3450,23 +3450,17 @@ class ViewerHost(
             }
         }
         // Route incoming WebRTC voice call alerts respecting Do Not Disturb, the Incoming Voice Calls
-        // toggle, foreground/background state, and foreground Silence actions.
+        // toggle, foreground/background state, OS audio policy readiness/updates, and foreground
+        // Silence actions.
         scope.launch {
-            kotlinx.coroutines.flow.combine(
-                session.voice.incomingCall,
-                session.doNotDisturb,
-                notifyIncomingVoiceCalls,
-                appInForeground,
-                silencedIncomingCallId,
-            ) { incoming, dnd, notifyCalls, inForeground, silencedId ->
-                IncomingCallAlertSnapshot(
-                    incoming = incoming,
-                    doNotDisturb = dnd,
-                    notifyIncomingVoiceCalls = notifyCalls,
-                    appInForeground = inForeground,
-                    silencedCallId = silencedId,
-                )
-            }.collect { snap ->
+            incomingCallAlertSnapshots(
+                incomingCall = session.voice.incomingCall,
+                doNotDisturb = session.doNotDisturb,
+                notifyIncomingVoiceCalls = notifyIncomingVoiceCalls,
+                appInForeground = appInForeground,
+                silencedIncomingCallId = silencedIncomingCallId,
+                audioPolicyState = systemAudioPolicyGate.policyState,
+            ).collect { snap ->
                 val incoming = snap.incoming
                 if (incoming == null || (snap.silencedCallId != null && snap.silencedCallId != incoming.callId)) {
                     if (silencedIncomingCallId.value != null) {
@@ -3479,6 +3473,7 @@ class ViewerHost(
                     notifyIncomingVoiceCalls = snap.notifyIncomingVoiceCalls,
                     appInForeground = snap.appInForeground,
                     silencedCallId = snap.silencedCallId,
+                    audioPolicyWarm = snap.audioPolicyState.isCacheWarm,
                 )
                 withContext(Dispatchers.Main) {
                     when (mode) {
@@ -3488,6 +3483,10 @@ class ViewerHost(
                                 notificationTonePreview.stop()
                                 incomingCallRingtone.start(incoming.callId)
                             }
+                        }
+
+                        IncomingCallAlertMode.PENDING_POLICY_WARMUP -> {
+                            incomingCallRingtone.stop()
                         }
 
                         IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
@@ -3626,14 +3625,6 @@ class ViewerHost(
         val mediaActive: Boolean,
         val nowPlayingBanner: String?,
         val masterMuted: Boolean,
-    )
-
-    private data class IncomingCallAlertSnapshot(
-        val incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
-        val doNotDisturb: Boolean,
-        val notifyIncomingVoiceCalls: Boolean,
-        val appInForeground: Boolean,
-        val silencedCallId: String?,
     )
 
     fun silenceIncomingCallRingtone() {
@@ -6919,6 +6910,7 @@ class ViewerHost(
                 val _ = outfitLookbookStore.clearGrid(removedCacheKey)
                 refreshOutfitLookbookState()
                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
+                val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                 cacheOverview.value = caches.overview()
             }
         }
@@ -8409,7 +8401,48 @@ internal suspend fun awaitReconnectAttempt(
 internal enum class IncomingCallAlertMode {
     NONE,
     FOREGROUND_RINGTONE,
+    PENDING_POLICY_WARMUP,
     BACKGROUND_NOTIFICATION,
+}
+
+internal data class IncomingCallAlertSnapshot(
+    val incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
+    val doNotDisturb: Boolean,
+    val notifyIncomingVoiceCalls: Boolean,
+    val appInForeground: Boolean,
+    val silencedCallId: String?,
+    val audioPolicyState: SystemAudioPolicyGate.PolicyState = SystemAudioPolicyGate.PolicyState(
+        isCacheWarm = true,
+        revision = 0L,
+    ),
+)
+
+internal fun incomingCallAlertSnapshots(
+    incomingCall: kotlinx.coroutines.flow.Flow<app.linkpoint.core.voice.IncomingVoiceCall?>,
+    doNotDisturb: kotlinx.coroutines.flow.Flow<Boolean>,
+    notifyIncomingVoiceCalls: kotlinx.coroutines.flow.Flow<Boolean>,
+    appInForeground: kotlinx.coroutines.flow.Flow<Boolean>,
+    silencedIncomingCallId: kotlinx.coroutines.flow.Flow<String?>,
+    audioPolicyState: kotlinx.coroutines.flow.Flow<SystemAudioPolicyGate.PolicyState>,
+): kotlinx.coroutines.flow.Flow<IncomingCallAlertSnapshot> {
+    val base = kotlinx.coroutines.flow.combine(
+        incomingCall,
+        doNotDisturb,
+        notifyIncomingVoiceCalls,
+        appInForeground,
+        silencedIncomingCallId,
+    ) { incoming, dnd, notifyCalls, inForeground, silencedId ->
+        IncomingCallAlertSnapshot(
+            incoming = incoming,
+            doNotDisturb = dnd,
+            notifyIncomingVoiceCalls = notifyCalls,
+            appInForeground = inForeground,
+            silencedCallId = silencedId,
+        )
+    }
+    return kotlinx.coroutines.flow.combine(base, audioPolicyState) { snap, policyState ->
+        snap.copy(audioPolicyState = policyState)
+    }
 }
 
 /** Returns true only when an incoming voice call is ringing and Do Not Disturb is off. */
@@ -8433,7 +8466,8 @@ internal fun matchesIncomingCallForAccept(
 
 /**
  * Resolves how an incoming WebRTC voice call should alert the user based on in-app Do Not Disturb,
- * the Incoming Voice Calls preference, foreground/background state, and foreground Silence state.
+ * the Incoming Voice Calls preference, foreground/background state, OS audio policy readiness, and
+ * foreground Silence state.
  */
 internal fun resolveIncomingCallAlertMode(
     incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
@@ -8441,13 +8475,18 @@ internal fun resolveIncomingCallAlertMode(
     notifyIncomingVoiceCalls: Boolean,
     appInForeground: Boolean,
     silencedCallId: String?,
+    audioPolicyWarm: Boolean = true,
 ): IncomingCallAlertMode {
     if (!shouldShowIncomingVoiceCallNotification(incoming, doNotDisturb) || !notifyIncomingVoiceCalls) {
         return IncomingCallAlertMode.NONE
     }
     if (silencedCallId != null && silencedCallId == incoming?.callId) return IncomingCallAlertMode.NONE
     return if (appInForeground) {
-        IncomingCallAlertMode.FOREGROUND_RINGTONE
+        if (audioPolicyWarm) {
+            IncomingCallAlertMode.FOREGROUND_RINGTONE
+        } else {
+            IncomingCallAlertMode.PENDING_POLICY_WARMUP
+        }
     } else {
         IncomingCallAlertMode.BACKGROUND_NOTIFICATION
     }
