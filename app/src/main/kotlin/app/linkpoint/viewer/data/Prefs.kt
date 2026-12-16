@@ -165,21 +165,20 @@ class Prefs(
         }
 
     /**
-     * Resolves a grid key (preset key, legacy `"mock"`, or custom grid key) into its canonical
-     * [GridCacheKey] namespace, preferring loaded custom grid definitions when available.
+     * Resolves a grid key (preset key, legacy `"mock"`, custom grid key, [GridCacheKey.DEFAULT],
+     * or an already-derived custom [GridCacheKey]) into its canonical [GridCacheKey] namespace,
+     * preferring loaded custom grid definitions when available.
      */
     fun canonicalGridCacheKey(
         gridKey: String,
         customGrids: List<Grid> = loadCustomGrids(),
     ): String {
         val clean = gridKey.trim().lowercase(Locale.US)
-        if (clean.isEmpty()) return GridCacheKey.DEFAULT
+        if (clean.isEmpty() || clean == GridCacheKey.DEFAULT) return GridCacheKey.DEFAULT
         val custom = customGrids.firstOrNull { it.key.trim().lowercase(Locale.US) == clean }
-        return if (custom != null) {
-            GridCacheKey.fromGrid(custom)
-        } else {
-            GridCacheKey.fromIdentity(clean)
-        }
+        if (custom != null) return GridCacheKey.fromGrid(custom)
+        if (customGrids.any { GridCacheKey.fromGrid(it) == clean }) return clean
+        return GridCacheKey.fromIdentity(clean)
     }
 
     /**

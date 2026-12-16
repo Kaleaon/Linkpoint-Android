@@ -4433,7 +4433,7 @@ class ViewerHost(
         }
     }
 
-    private fun reloadGridScopedPrefs(targetKey: String) {
+    private fun reloadGridScopedPrefs(targetKey: String, gridKey: String) {
         avatarOverrides.value = prefs.loadAvatarOverrides(targetKey)
         contacts.value = prefs.loadContacts(targetKey)
         chatTranslationAutoThreadIds.value = prefs.loadChatTranslationAutoThreadIds(targetKey)
@@ -4443,7 +4443,7 @@ class ViewerHost(
         val reloadedLovenseConfig = prefs.loadLovenseConfig(targetKey)
         lovenseConfig.value = reloadedLovenseConfig
         lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(targetKey)
-        recentTeleportLocations.value = prefs.loadRecentTeleportLocations(targetKey)
+        recentTeleportLocations.value = prefs.loadRecentTeleportLocations(gridKey)
         session.setRlvaTrustedOwners(reloadedRlvaOwners)
         session.configureLovense(reloadedLovenseConfig)
     }
@@ -4462,7 +4462,7 @@ class ViewerHost(
     ) {
         val targetKey = GridCacheKey.fromGrid(grid)
         prefs.activeGridCacheKey = targetKey
-        reloadGridScopedPrefs(targetKey)
+        reloadGridScopedPrefs(targetKey, grid.key)
         activeGridDisplayLabel.value = grid.label
         if (updateLindenSession) {
             session.setActiveGrid(grid)
@@ -7439,8 +7439,7 @@ class ViewerHost(
         savedPasswordCount.value = prefs.savedPasswordCount()
         cachedFavoritesRevision.value += 1L
         if (wasActiveGrid) {
-            reloadGridScopedPrefs(prefs.activeGridCacheKey)
-            recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
+            reloadGridScopedPrefs(prefs.activeGridCacheKey, prefs.gridKey)
         }
         scope.launch(Dispatchers.IO) {
             gridCacheMutex.withLock {
