@@ -329,6 +329,8 @@
     <string name="inbound_share_sheet_title">Mit Linkpoint teilen</string>
     <string name="inbound_share_text_banner">Geteilter Text · Bereit als Notizkarte (.txt)</string>
     <string name="inventory_action_copy_to_my_inventory">In mein Inventar kopieren…</string>
+    <string name="inventory_action_find_original">Original suchen</string>
+    <string name="inventory_action_find_original_subtitle">Zum ursprünglichen Objekt oder Ordner im Inventar springen</string>
     <string name="inventory_action_properties">Eigenschaften</string>
     <string name="inventory_action_properties_subtitle">Berechtigungen, Schöpfer und Verkaufseinstellungen</string>
     <string name="inventory_action_share">Anteil …</string>
@@ -400,6 +402,8 @@
     <string name="inventory_filter_settings">Einstellungen</string>
     <string name="inventory_filter_textures">Texturen</string>
     <string name="inventory_filter_transfer">Übertragung</string>
+    <string name="inventory_find_original_broken">Das Originalobjekt konnte nicht gefunden werden — der Link ist möglicherweise defekt oder gelöscht.</string>
+    <string name="inventory_find_original_not_loaded">Das Originalobjekt wird noch aus dem Inventar geladen. Versuche es nach der Ordnersynchronisierung erneut.</string>
     <string name="inventory_folder_empty">Dieser Ordner ist leer.</string>
     <plurals name="inventory_folder_item_count">
         <item quantity="one">%1$d-Position</item>
@@ -463,6 +467,7 @@
     <string name="inventory_settings_open_eep_desc">Regler aus diesem Einstellungs-Asset laden, um es zu bearbeiten oder eine Kopie zu speichern</string>
     <string name="inventory_settings_use_shared">Geteilte Umgebung verwenden</string>
     <string name="inventory_settings_use_shared_desc">Lokale Überschreibung aufheben und Regions-/Parzellenbeleuchtung wiederherstellen</string>
+    <string name="inventory_share_action_short">Teilen</string>
     <string name="inventory_share_dialog_title">Teilen Sie \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Verzeichnis nach Name oder UUID durchsuchen…</string>
     <string name="inventory_share_empty_friends">Keine Freunde passen zu Ihrem Filter.</string>
@@ -473,6 +478,16 @@
     <string name="inventory_share_nocopy_body">\"%1$s\" ist keine Kopie. Wenn Sie es %2$s geben, wird es dauerhaft aus Ihrem Inventar entfernt.</string>
     <string name="inventory_share_nocopy_confirm">Geben Sie Position</string>
     <string name="inventory_share_nocopy_title">No-Copy Items angeben?</string>
+    <string name="inventory_share_picker_close_cd">Teilen-Auswahl schließen</string>
+    <string name="inventory_share_picker_empty">Keine Inventarobjekte oder Ordner vorhanden.</string>
+    <string name="inventory_share_picker_folder_confirm_action">Ordner teilen</string>
+    <string name="inventory_share_picker_folder_confirm_body">Ordner \"%1$s\" und dessen Inhalt an %2$s senden?</string>
+    <string name="inventory_share_picker_folder_confirm_title">Ordner teilen?</string>
+    <string name="inventory_share_picker_folder_share_cd">Ordner %1$s teilen</string>
+    <string name="inventory_share_picker_invalid_recipient">Wählen Sie einen anderen Bewohner für Inventarangebote.</string>
+    <string name="inventory_share_picker_open_cd">Inventar mit %1$s teilen</string>
+    <string name="inventory_share_picker_search_hint">Inventarobjekte oder Ordner durchsuchen…</string>
+    <string name="inventory_share_picker_title">Mit %1$s teilen</string>
     <string name="inventory_share_search_placeholder">Freunde filtern oder in der Nähe…</string>
     <string name="inventory_share_subtree_load_failed">Nicht alle Unterordnerinhalte konnten geladen werden. Versuche es vor dem Teilen erneut.</string>
     <string name="inventory_share_success">Angeboten \"%1$s\" zu %2$s.</string>
@@ -606,6 +621,9 @@
     <string name="outfits_detach_all_fallback_success">Anhänge abgenommen</string>
     <string name="outfits_empty_contents">Keine Kleidung oder Anhänge in diesem Outfit.</string>
     <string name="outfits_expand_contents_cd">Outfit-Inhalt anzeigen</string>
+    <string name="outfits_item_remove_from_outfit">Aus Outfit entfernen</string>
+    <string name="outfits_item_remove_from_outfit_failed">%1$s konnte nicht aus dem Outfit entfernt werden</string>
+    <string name="outfits_item_removed_from_outfit">%1$s aus Outfit entfernt</string>
     <string name="outfits_load_contents_failed">Outfit-Inhalt konnte nicht geladen werden.</string>
     <string name="outfits_loading_contents">Outfit-Inhalt wird geladen…</string>
     <string name="outfits_no_matching_saved">Keine gespeicherten Outfits entsprechen deiner Suche.</string>
@@ -666,6 +684,9 @@
     <string name="phototools_video_status_recording">%1$s-Clip wird aufgenommen (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$s in Movies/Linkpoint gespeichert</string>
     <string name="phototools_video_status_stopped_background">Aufnahme im Hintergrund automatisch gestoppt</string>
+    <string name="phototools_video_status_stopped_duration">Aufnahme nach Erreichen der maximalen Clipdauer gestoppt</string>
+    <string name="phototools_video_status_stopped_policy">Aufnahme wegen Energie-, Wärme- oder Leistungsrichtlinie gestoppt</string>
+    <string name="phototools_video_status_stopped_storage">Aufnahme wegen geringem freiem Speicherplatz gestoppt</string>
     <string name="phototools_video_status_stopped_thermal">Aufnahme wegen starker Wärmeentwicklung gestoppt</string>
     <string name="phototools_video_stop">Aufnahme stoppen</string>
     <string name="phototools_video_stopping">Clip wird gespeichert…</string>

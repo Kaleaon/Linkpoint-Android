@@ -353,6 +353,14 @@ fun WorldAoDrawer(
                 modifier = Modifier.testTag("ao_override_sits_switch"),
             )
 
+            ThemedSwitchRow(
+                title = "Yield to Worn HUD AO",
+                summary = "Pauses client AO when a worn scripted HUD animates your avatar",
+                checked = activeSet.yieldToHudAo,
+                onCheckedChange = { host.updateAoSetOptions(activeSet.id, yieldToHudAo = it) },
+                modifier = Modifier.testTag("ao_yield_hud_switch"),
+            )
+
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
             // Locomotion slot selector & assigned animations

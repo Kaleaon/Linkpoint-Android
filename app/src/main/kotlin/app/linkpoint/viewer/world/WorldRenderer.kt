@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceHolder
@@ -24,6 +25,8 @@ import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.J2kHeader
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
@@ -58,7 +61,9 @@ import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import com.google.android.filament.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.nio.ByteBuffer
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -510,25 +515,67 @@ class WorldRenderer(
             mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)
         },
     )
-    private val videoRecorder: ViewportVideoRecorder = ViewportVideoRecorder(context, engine)
+    private val _videoRecordingState = MutableStateFlow(VideoRecordingSnapshot())
+
+    @Volatile private var videoRecorder: ViewportVideoRecorder? = null
 
     override val supportsViewportVideoRecording: Boolean = true
-    override val videoRecordingState: StateFlow<VideoRecordingSnapshot>
-        get() = videoRecorder.state
+    override val videoRecordingState: StateFlow<VideoRecordingSnapshot> = _videoRecordingState.asStateFlow()
+
+    private fun evaluateVideoRecordingPolicy(availableStorageBytes: Long? = null): VideoRecordingDecision {
+        val powerState = displayPowerMonitor.telemetry.value.powerState
+        val videoPowerPolicy = currentBudget.toFilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaverEnabled || powerState.osPowerSaveMode,
+            thermalThrottling = powerState.isThermalProtectionActive || powerState.isSevereThermal,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+        )
+        return VideoRecordingPolicy.evaluate(
+            deviceTier = deviceTier,
+            graphicsPresetLevel = currentGraphicsPreset().level,
+            powerPolicy = videoPowerPolicy,
+            thermalLevel = powerState.thermalPressure.toVideoThermalLevel(),
+            budgetTier = currentBudget.tier.toVideoBudgetTier(),
+            availableStorageBytes = availableStorageBytes,
+        )
+    }
 
     override fun startVideoRecording(
         resolution: VideoResolution,
         metadata: SnapshotMetadata?,
     ): Boolean {
         if (destroyed) return false
-        if (displayPowerMonitor.telemetry.value.powerState.isSevereThermal) {
+        val decision = evaluateVideoRecordingPolicy(availableStorageBytes = context.cacheDir.usableSpace)
+        if (!decision.allowed) {
+            val blockReason = decision.blockReason
+            val stopReason = blockReason?.toVideoStopReason() ?: VideoStopReason.POWER_OR_THERMAL_POLICY
+            val message = blockReason?.statusMessage ?: "Video recording is currently unavailable"
+            _videoRecordingState.value = _videoRecordingState.value.copy(
+                state = VideoRecordingState.ERROR,
+                lastStopReason = stopReason,
+                errorMessage = message,
+            )
             return false
         }
-        return videoRecorder.start(resolution = resolution, metadata = metadata)
+        val requestedCap = resolution.toPolicyCap()
+        val effectiveResolution = decision.resolveResolution(requestedCap).toVideoResolution()
+        val effectiveBitrateBps = decision.resolveBitrateBps(requestedCap)
+        val recorder = videoRecorder ?: ViewportVideoRecorder(
+            context = context,
+            engine = engine,
+            _state = _videoRecordingState,
+        ).also { videoRecorder = it }
+        return recorder.start(
+            resolution = effectiveResolution,
+            metadata = metadata,
+            bitrateBps = effectiveBitrateBps,
+            maxDurationMs = decision.maxDurationMs,
+            minFreeStorageBytes = decision.minFreeStorageBytes,
+            lowStorageStopFloorBytes = decision.lowStorageStopFloorBytes,
+        )
     }
 
     override fun stopVideoRecording(reason: VideoStopReason) {
-        videoRecorder.stop(reason)
+        videoRecorder?.stop(reason)
     }
     private var lastBackgroundWarmupNanos: Long = 0L
     private var lastRetiredReclaimNanos: Long = 0L
@@ -579,6 +626,7 @@ class WorldRenderer(
         val geometryKind: String = "Prim",
         val localHalfExtents: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
         val isolatedMaterialKey: Long = 0L,
+        var mirrorLocalId: Long = 0L,
     ) {
         var tx = FloatArray(16)
         var worldCenterPos: Vec3 = Vec3.ZERO
@@ -647,7 +695,12 @@ class WorldRenderer(
     private var hasPendingStreams = false
     private val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
     private val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
-    private val bgPrepWorker = BackgroundFramePrepWorker("linkpoint-filament-frame-prep")
+    private val performanceHintController = RenderPerformanceHintController.create(context)
+    private val bgPrepWorker = BackgroundFramePrepWorker(
+        threadName = "linkpoint-filament-frame-prep",
+        tidProvider = { Process.myTid() },
+        onWorkerThreadStarted = { tid -> performanceHintController.registerWorkerThread(tid) },
+    )
 
     /**
      * Punctual light entities (design §6, E-3 renderer remainder): localId →
@@ -757,8 +810,13 @@ class WorldRenderer(
      */
     private val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     private val projectorShadowPass = ProjectorShadowPass(engine, scene)
-    private val localProbeCapturePass = LocalProbeCapturePass(engine, scene)
-    private val planarMirrorPass = PlanarMirrorPass(engine, scene)
+    private val localProbeCapturePass = LocalProbeCapturePass(
+        engine = engine,
+        scene = scene,
+        textureDestroyer = textureDestroyer,
+        prefilterMaterial = materials.probeGgxPrefilter,
+    )
+    private val planarMirrorPass = PlanarMirrorPass(engine, scene, textureDestroyer = textureDestroyer)
     private var enclosingLocalProbeObj: SimObject? = null
     private var activeLocalProbeTexture: Texture? = null
     private var planarMirrorTargetValid: Boolean = false
@@ -935,13 +993,14 @@ class WorldRenderer(
     private var appliedViewDithering: FilamentDithering? = null
     private var appliedQualityPostRequiresPost: Boolean = false
     private var appliedDynamicResolutionEnabled: Boolean = false
+    private var appliedDynamicResolutionFsrActive: Boolean = false
     private var appliedBloomEnabled: Boolean = false
     private var appliedViewFogPlan: FilamentViewFogPlan? = null
     private var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     private var latestAuroraFrame: AuroraAtmosphereFrame? = null
     private var viewportWidth = 1
     private var viewportHeight = 1
-    private val terrain = TerrainRenderer(engine, scene, materials, gpuTextures)
+    private val terrain = TerrainRenderer(engine, scene, materials, gpuTextures, materialFetcher, textureFetcherRef)
     private val particleBatches = HashMap<Pair<UUID, Boolean>, Pair<ParticleBatch, MaterialInstance>>()
     private val particleTextureApplied = HashSet<Pair<UUID, Boolean>>()
     private val particleBatchTextures = HashMap<Pair<UUID, Boolean>, Texture>()
@@ -1006,6 +1065,18 @@ class WorldRenderer(
                 )
             }
         }
+
+    /** Currently selected/inspected object local IDs exempt from screen-space size culling. */
+    @Volatile override var selectedLocalIds: Set<Long> = emptySet()
+        set(value) {
+            if (field != value) {
+                field = if (value.isEmpty()) emptySet() else HashSet(value)
+                bgPrepWorker.invalidate()
+                forceSync = true
+            }
+        }
+
+    private val lastVisibleCandidateIds = HashSet<Long>()
 
     /** When true, taps on the 3D viewport cast a multi-hit diagnostic ray including self avatar & attachments. */
     @Volatile override var diagnosticPickMode: Boolean = false
@@ -1099,6 +1170,10 @@ class WorldRenderer(
     @Volatile override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
 
     @Volatile override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
+
+    /** One-shot callback invoked once after the first Filament frame finishes `renderer.endFrame()`. */
+    @Volatile internal var onFirstFrameRendered: (() -> Unit)? = null
+    private var firstFrameReported = false
 
     /**
      * Dynamic-sky IBL flag (design §6; Settings → Graphics, default on). Written from
@@ -1466,7 +1541,6 @@ class WorldRenderer(
     private fun updateWornHuds() = hudControls.updateWornHuds(ownLocalId)
 
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
-    private val performanceHintController = RenderPerformanceHintController.create(context)
 
     @Volatile private var vsyncDirty: Boolean = true
     private val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
@@ -1636,6 +1710,7 @@ class WorldRenderer(
             governorMaxScale = currentBudget.dynamicResMaxScale,
             governorMinScale = currentBudget.dynamicResMinScale,
             deviceTier = deviceTier,
+            gameMode = displayPowerMonitor.telemetry.value.powerState.gameMode,
         )
         val opts = View.DynamicResolutionOptions()
         opts.enabled = profile.enabled
@@ -1649,8 +1724,10 @@ class WorldRenderer(
         }
         opts.sharpness = profile.upscalingSharpness
         view.dynamicResolutionOptions = opts
-        if (appliedDynamicResolutionEnabled != profile.enabled) {
+        val fsrActive = profile.enabled && profile.upscalingQuality == FilamentQualityLevel.ULTRA
+        if (appliedDynamicResolutionEnabled != profile.enabled || appliedDynamicResolutionFsrActive != fsrActive) {
             appliedDynamicResolutionEnabled = profile.enabled
+            appliedDynamicResolutionFsrActive = fsrActive
             qualityPostDirty = true
         }
         stats = stats.copy(
@@ -1829,9 +1906,10 @@ class WorldRenderer(
     }
 
     override fun stop() {
-        val currentVideoState = videoRecorder.state.value.state
-        if (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING) {
-            videoRecorder.stop(VideoStopReason.BACKGROUNDED)
+        val recorder = videoRecorder
+        val currentVideoState = recorder?.state?.value?.state
+        if (recorder != null && (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)) {
+            recorder.stop(VideoStopReason.BACKGROUNDED)
         }
         hudControls.cancelActiveHudGrab()
         started = false
@@ -2254,6 +2332,7 @@ class WorldRenderer(
                         isolatedObject = renderDebugFilter.isolatedLocalId != null,
                         deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
+                        allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
                     )
                     if (allowLocalProbe) {
                         val probeObj = enclosingLocalProbeObj
@@ -2289,7 +2368,12 @@ class WorldRenderer(
                                 stats = stats.copy(iblRebuilds = ibl.rebuilds)
                             }
                         }
-                        if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(dynamicSkyIbl, deviceTier, powerPolicy) &&
+                        if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
+                                dynamicSkyIbl = dynamicSkyIbl,
+                                deviceTier = deviceTier,
+                                powerPolicy = powerPolicy,
+                                allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
+                            ) &&
                             localProbeCapturePass.hasAllocatedTargets
                         ) {
                             localProbeCapturePass.releaseTargets()
@@ -2301,6 +2385,7 @@ class WorldRenderer(
                         shadowDetail = shadowDetail,
                         deviceTier = deviceTier,
                         powerPolicy = powerPolicy,
+                        allowPlanarMirrors = currentBudget.allowPlanarMirrors,
                     ) && planarMirrorPass.hasViewportSize && session.scene.hasReflectionProbes
                     val visibleMirror = if (allowPlanarMirror) {
                         val mirrorCuller = FrustumCuller.fromCamera(
@@ -2345,7 +2430,11 @@ class WorldRenderer(
                             )
                             if (matrix != null && planarMirrorPass.isReady) {
                                 val copied = matrix.copyOf()
-                                materials.bindPlanarMirrorMap(planarMirrorPass.texture, copied)
+                                materials.bindPlanarMirrorMap(
+                                    texture = planarMirrorPass.texture,
+                                    mirrorMatrix = copied,
+                                    activeMirrorLocalId = visibleMirror.localId,
+                                )
                                 planarMirrorLastMatrix = copied
                                 planarMirrorTargetValid = true
                                 planarMirrorLastLocalId = visibleMirror.localId
@@ -2360,7 +2449,11 @@ class WorldRenderer(
                             planarMirrorFramesSinceRedraw++
                             val cachedMatrix = planarMirrorLastMatrix
                             if (cachedMatrix != null) {
-                                materials.bindPlanarMirrorMap(planarMirrorPass.texture, cachedMatrix)
+                                materials.bindPlanarMirrorMap(
+                                    texture = planarMirrorPass.texture,
+                                    mirrorMatrix = cachedMatrix,
+                                    activeMirrorLocalId = visibleMirror.localId,
+                                )
                             }
                         }
                         planarMirrorWasActive = true
@@ -2369,7 +2462,12 @@ class WorldRenderer(
                         planarMirrorWasActive = false
                         planarMirrorLastLocalId = null
                         planarMirrorFramesSinceRedraw = 0
-                        if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(shadowDetail, deviceTier, powerPolicy) &&
+                        if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
+                                shadowDetail = shadowDetail,
+                                deviceTier = deviceTier,
+                                powerPolicy = powerPolicy,
+                                allowPlanarMirrors = currentBudget.allowPlanarMirrors,
+                            ) &&
                             planarMirrorPass.isReady
                         ) {
                             planarMirrorPass.releaseTarget()
@@ -2385,12 +2483,32 @@ class WorldRenderer(
             } finally {
                 renderer.endFrame()
             }
-            val currentVideoState = videoRecorder.state.value.state
-            if (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING) {
-                if (displayPowerMonitor.telemetry.value.powerState.isSevereThermal) {
-                    videoRecorder.stop(VideoStopReason.SEVERE_THERMAL)
+            if (!firstFrameReported) {
+                firstFrameReported = true
+                val callback = onFirstFrameRendered
+                onFirstFrameRendered = null
+                callback?.invoke()
+            }
+            val activeRecorder = videoRecorder
+            val currentVideoState = activeRecorder?.state?.value?.state
+            if (activeRecorder != null &&
+                (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)
+            ) {
+                val powerState = displayPowerMonitor.telemetry.value.powerState
+                val liveDecision = evaluateVideoRecordingPolicy()
+                val sampledFreeBytes = activeRecorder.sampleFreeStorageBytesIfDue(frameTimeNanos)
+                val stopTrigger = VideoRecordingPolicy.evaluateActiveStopReason(
+                    decision = liveDecision,
+                    activeMaxDurationMs = activeRecorder.activeMaxDurationMs,
+                    elapsedMs = activeRecorder.currentElapsedMs(frameTimeNanos),
+                    availableStorageBytes = sampledFreeBytes,
+                    isSevereThermal = powerState.isSevereThermal,
+                    lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
+                )
+                if (stopTrigger != null) {
+                    activeRecorder.stop(stopTrigger.toVideoStopReason())
                 } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
-                    val _ = videoRecorder.renderFrameIfDue(
+                    val _ = activeRecorder.renderFrameIfDue(
                         renderer = renderer,
                         view = view,
                         camera = camera,
@@ -2406,7 +2524,6 @@ class WorldRenderer(
             }
             textureDestroyer.onFrameCompleted()
             val workNanos = System.nanoTime() - workStartNs
-            performanceHintController.reportActualWorkDuration(workNanos, targetFps = decision.targetFps)
             val frameResult = framePacing.recordRenderedFrame(
                 frameTimeNanos = frameTimeNanos,
                 workNanos = workNanos,
@@ -2414,6 +2531,13 @@ class WorldRenderer(
                 thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
+                targetFps = decision.targetFps,
+            )
+            performanceHintController.reportActualWorkDuration(
+                totalDurationNanos = frameResult.adpfTotalDurationNanos,
+                cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+                gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+                workPeriodStartTimestampNanos = workStartNs,
                 targetFps = decision.targetFps,
             )
             if (frameResult.vsyncDirty) {
@@ -2432,11 +2556,20 @@ class WorldRenderer(
         } else {
             // Filament skipped this frame because the GPU/backend thread is still busy.
             // Do not enqueue more update() uploads onto the backed-up command stream,
-            // and notify the frame-health tracker and governor across all VSync modes.
+            // and notify the frame-health tracker, governor, and ADPF across all VSync modes.
+            val skippedWorkNanos = System.nanoTime() - workStartNs
             val frameResult = framePacing.recordSkippedFrame(
                 batterySaverEnabled = batterySaverEnabled,
                 thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
                 capturingCubemap = capturingCubemap,
+                targetFps = decision.targetFps,
+                workNanos = skippedWorkNanos,
+            )
+            performanceHintController.reportActualWorkDuration(
+                totalDurationNanos = frameResult.adpfTotalDurationNanos,
+                cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+                gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+                workPeriodStartTimestampNanos = workStartNs,
                 targetFps = decision.targetFps,
             )
             if (frameResult.vsyncDirty) {
@@ -2967,6 +3100,14 @@ class WorldRenderer(
         val blacklist = assetBlacklist
         val blVer = blacklistVersion.get()
         val derenderedIds = blacklist.objectAndAvatarIds
+        val minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
+            deviceTier = deviceTier,
+            thermalTier = appliedThermalTier,
+            batterySaverEnabled = batterySaverEnabled,
+        )
+        val vpHeight = viewportHeight
+        val currentFov = fovDegrees
+        val exemptIds = selectedLocalIds
         val culling = bgPrepWorker.consumeIfFresh(
             sceneVersion = sceneVersion,
             camPos = camVec,
@@ -2976,6 +3117,10 @@ class WorldRenderer(
             selfLocalId = selfLocalId,
             blacklistVersion = blVer,
             camForward = camForward,
+            minScreenSizePx = minScreenSizePx,
+            viewportHeightPx = vpHeight,
+            fovYDegrees = currentFov,
+            exemptLocalIds = exemptIds,
         ) ?: SharedSceneCuller.collectCandidates(
             scene = session.scene,
             camX = camPos[0],
@@ -2991,7 +3136,17 @@ class WorldRenderer(
             isJellyDolled = avatarRenderer::isJellyDolled,
             derenderedIds = derenderedIds,
             selfAvatarId = me,
+            minScreenSizePx = minScreenSizePx,
+            viewportHeightPx = vpHeight,
+            fovYDegrees = currentFov,
+            exemptLocalIds = exemptIds,
+            priorVisibleLocalIds = lastVisibleCandidateIds,
         )
+        val candidates = culling.candidates
+        lastVisibleCandidateIds.clear()
+        for (c in candidates) {
+            lastVisibleCandidateIds += c.obj.localId
+        }
         val jellySnapshot = HashSet<Long>()
         for (av in session.scene.avatars()) {
             if (avatarRenderer.isJellyDolled(av.localId)) jellySnapshot += av.localId
@@ -3010,8 +3165,12 @@ class WorldRenderer(
             selfAvatarId = me,
             blacklistVersion = blVer,
             camForward = camForward,
+            minScreenSizePx = minScreenSizePx,
+            viewportHeightPx = vpHeight,
+            fovYDegrees = currentFov,
+            exemptLocalIds = exemptIds,
+            priorVisibleLocalIds = lastVisibleCandidateIds,
         )
-        val candidates = culling.candidates
         val avatars = culling.avatarsCount
         val attachments = culling.attachmentsCount
         val culled = culling.culledCount
@@ -4612,7 +4771,7 @@ class WorldRenderer(
         if (!hud && o.reflectionProbe?.isMirror == true) {
             return materials.faceMirror(app, o.localId) to "prim_mirror"
         }
-        val resolved = if (hud) null else (pbr ?: resolvePbr(o, f))
+        val resolved = pbr ?: resolvePbr(o, f)
         val legacyMat = if (hud) null else (legacyMaterial ?: resolveLegacyMaterial(app))
         val effectiveRawTexId = effectiveBaseColorTexture(
             resolved,
@@ -4679,6 +4838,7 @@ class WorldRenderer(
             }
         }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
+        val normalMapIsRg8 = normalTex?.pixelFormat == TexturePixelFormat.RG8
         val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
@@ -4693,6 +4853,7 @@ class WorldRenderer(
                     cutoff = resolvedAlpha.alphaCutoff,
                     emissiveMask = emissiveMask,
                     legacyNormalUv = legacyNormalUv,
+                    normalMapIsRg8 = normalMapIsRg8,
                     isolationKey = isolationKey,
                 ) to "prim_lit_mask"
 
@@ -4704,6 +4865,7 @@ class WorldRenderer(
                     emissiveTex?.texture, emissiveKhr,
                     emissiveMask = emissiveMask,
                     legacyNormalUv = legacyNormalUv,
+                    normalMapIsRg8 = normalMapIsRg8,
                     isolationKey = isolationKey,
                 ) to "prim_lit"
 
@@ -4715,6 +4877,7 @@ class WorldRenderer(
                     emissiveTex?.texture, emissiveKhr,
                     emissiveMask = emissiveMask,
                     legacyNormalUv = legacyNormalUv,
+                    normalMapIsRg8 = normalMapIsRg8,
                     isolationKey = isolationKey,
                 ) to "prim_lit_blend"
 
@@ -4996,6 +5159,7 @@ class WorldRenderer(
                         targetMaxDimension = targetDim,
                         colorSpace = TextureColorSpace.LINEAR,
                         allowCompactRgb565 = false,
+                        usage = TextureUsage.TANGENT_NORMAL,
                     )
                     if (res == null || res.isPreviewMip) {
                         gpuTextures.enqueuePriority(
@@ -5006,6 +5170,7 @@ class WorldRenderer(
                             highPriority = false,
                             colorSpace = TextureColorSpace.LINEAR,
                             allowCompactRgb565 = false,
+                            usage = TextureUsage.TANGENT_NORMAL,
                         )
                     }
                     res
@@ -5055,7 +5220,7 @@ class WorldRenderer(
                     res
                 }
                 val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) }
-                val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
+                val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL) }
                 val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
                 val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) }
                 if (liveTex?.isPreviewMip == true || liveNormalTex?.isPreviewMip == true ||
@@ -5635,6 +5800,7 @@ class WorldRenderer(
             geometryKind = geometryKind,
             localHalfExtents = rawLocalHalfExtents,
             isolatedMaterialKey = if (o.textureAnim?.isEnabled == true) o.localId else 0L,
+            mirrorLocalId = if (!hud && o.reflectionProbe?.isMirror == true) o.localId else 0L,
         ).also { d ->
             val initialLitBlendAllowed = isLitBlendAllowed()
             for (i in faces.indices) {
@@ -5801,9 +5967,6 @@ class WorldRenderer(
                 pbr = pbr,
                 legacyMat = legacyMat,
             )
-            if (prioritize && effectiveId != null && gpuTextures.peekResident(effectiveId, initialBaseColorSpace) == null) {
-                val _ = textureFetcherRef.requestAvatarProgressive(effectiveId)
-            }
             var baseColorSpace = initialBaseColorSpace
             var tex = effectiveId?.let { id ->
                 val res = gpuTextures.get(
@@ -5908,6 +6071,7 @@ class WorldRenderer(
                     targetMaxDimension = targetDim,
                     colorSpace = TextureColorSpace.LINEAR,
                     allowCompactRgb565 = false,
+                    usage = TextureUsage.TANGENT_NORMAL,
                 ).also { res ->
                     if (res == null || res.isPreviewMip) {
                         gpuTextures.enqueuePriority(
@@ -5918,6 +6082,7 @@ class WorldRenderer(
                             highPriority = prioritize,
                             colorSpace = TextureColorSpace.LINEAR,
                             allowCompactRgb565 = false,
+                            usage = TextureUsage.TANGENT_NORMAL,
                         )
                     }
                 }
@@ -6012,7 +6177,7 @@ class WorldRenderer(
             // Re-resolve resident textures after all 4 PBR slots are fetched so an intra-frame
             // preview-mip promotion or LRU eviction cannot leave a retired/destroyed Texture handle.
             val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) }
-            val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
+            val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL) }
             val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) }
             val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) }
             if (effectiveId != null && liveTex == null) {
@@ -6056,6 +6221,9 @@ class WorldRenderer(
                 (liveEmissiveTex?.isPreviewMip == true)
             d.pbrFp[i] = fp
             d.appliedShaderPath[i] = shaderLabel
+            if (!hud && shaderLabel == "prim_mirror") {
+                d.mirrorLocalId = o.localId
+            }
             d.appliedPbrAlpha[i] = pbr?.alphaMode?.name
             d.appliedInvisibleTex[i] = resolvedBase.isInvisible
             d.appliedFaceAlpha[i] = faceAlpha
@@ -6135,9 +6303,6 @@ class WorldRenderer(
             val rawId = AvatarAppearanceResolver.bakedTextureFor(slot, appState, o.textures)
             val resolved = AvatarAppearanceResolver.resolveTexture(rawId, appState, o.textures)
             val effectiveId = if (bomHidden || resolved.isInvisible) null else resolved.textureId
-            if (prioritize && effectiveId != null && gpuTextures.peekResident(effectiveId, TextureColorSpace.SRGB) == null) {
-                val _ = textureFetcherRef.requestAvatarProgressive(effectiveId)
-            }
             val tex = effectiveId?.let { id ->
                 val res = gpuTextures.get(
                     id = id,
@@ -6229,6 +6394,9 @@ class WorldRenderer(
         EntityManager.get().destroy(d.entity)
         if (d.isolatedMaterialKey != 0L) {
             val _ = materials.retireIsolated(d.isolatedMaterialKey)
+        }
+        if (d.mirrorLocalId != 0L) {
+            val _ = materials.retireMirror(d.mirrorLocalId)
         }
         if (d.ownsFaces) {
             for (f in d.faces) f.destroy(engine)
@@ -6641,8 +6809,9 @@ class WorldRenderer(
             dynamicSkyIbl = dynamicSkyIbl,
             postProcessingActive = true,
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
-            thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.gpuOverloaded || powerPolicy.conserveMode,
+            thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
             deviceTier = deviceTier,
+            gpuOverloaded = powerPolicy.gpuOverloaded,
         ).requiresPostProcessing
         if (
             appliedPostProcessPlan == plan &&
@@ -6826,10 +6995,13 @@ class WorldRenderer(
             dynamicSkyIbl = dynamicSkyIbl,
             postProcessingActive = true,
             batterySaverEnabled = powerPolicy.batterySaverEnabled,
-            thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.gpuOverloaded || powerPolicy.conserveMode,
+            thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
             dynamicResolutionActive = appliedDynamicResolutionEnabled,
+            fsrUpscalingActive = appliedDynamicResolutionFsrActive,
             bloomEnabled = appliedBloomEnabled,
             deviceTier = deviceTier,
+            gpuOverloaded = powerPolicy.gpuOverloaded,
+            presetLevel = effectiveTier,
         )
         val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
             viewQualityDithering = viewQuality.dithering,
@@ -6848,6 +7020,15 @@ class WorldRenderer(
         appliedViewQualityPlan = viewQuality
         appliedQualityPostOptions = profile
         appliedViewDithering = resolvedDithering
+
+        val renderQuality = View.RenderQuality()
+        renderQuality.hdrColorBuffer = resolveWorldViewHdrColorBufferQuality(
+            viewQuality = viewQuality,
+            profile = profile,
+            powerPolicy = powerPolicy,
+            deviceTier = deviceTier,
+        ).toFilamentViewQualityLevel()
+        view.renderQuality = renderQuality
 
         view.dithering = when (resolvedDithering) {
             FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
@@ -6886,19 +7067,38 @@ class WorldRenderer(
         msaa.sampleCount = resolvedAa.msaaSampleCount
         view.multiSampleAntiAliasingOptions = msaa
 
+        val resolvedSsao = resolveWorldViewSsaoOptions(
+            viewQuality = viewQuality,
+            profile = profile,
+            powerPolicy = powerPolicy,
+            deviceTier = deviceTier,
+        )
         val ao = View.AmbientOcclusionOptions()
-        ao.enabled = profile.ssaoEnabled
-        if (profile.ssaoEnabled) {
-            ao.resolution = profile.ssaoResolution
-            ao.radius = profile.ssaoRadius
-            ao.intensity = profile.ssaoIntensity
-            ao.bilateralThreshold = profile.ssaoBilateralThreshold
-            ao.quality = when {
-                profile.ssaoQuality == SsaoQuality.HIGH && viewQuality.ssaoQuality == FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA
-                profile.ssaoQuality == SsaoQuality.HIGH -> View.QualityLevel.HIGH
-                profile.ssaoQuality == SsaoQuality.MEDIUM -> View.QualityLevel.MEDIUM
-                else -> View.QualityLevel.LOW
+        ao.enabled = resolvedSsao.enabled
+        if (resolvedSsao.enabled) {
+            ao.resolution = resolvedSsao.resolution
+            ao.radius = resolvedSsao.radius
+            ao.intensity = resolvedSsao.intensity
+            ao.bilateralThreshold = resolvedSsao.bilateralThreshold
+            ao.quality = resolvedSsao.quality.toFilamentViewQualityLevel()
+            ao.upsampling = resolvedSsao.upsampling.toFilamentViewQualityLevel()
+            ao.bentNormals = resolvedSsao.bentNormals
+            ao.ssctEnabled = resolvedSsao.ssctEnabled
+            if (resolvedSsao.ssctEnabled) {
+                ao.ssctLightConeRad = resolvedSsao.ssctLightConeRad
+                ao.ssctShadowDistance = resolvedSsao.ssctShadowDistance
+                ao.ssctContactDistanceMax = resolvedSsao.ssctContactDistanceMax
+                ao.ssctIntensity = resolvedSsao.ssctIntensity
+                ao.ssctDepthBias = resolvedSsao.ssctDepthBias
+                ao.ssctDepthSlopeBias = resolvedSsao.ssctDepthSlopeBias
+                ao.ssctSampleCount = resolvedSsao.ssctSampleCount
+                ao.ssctRayCount = resolvedSsao.ssctRayCount
+                ao.ssctLightDirection = floatArrayOf(0f, 0f, -1f)
             }
+        } else {
+            ao.upsampling = View.QualityLevel.LOW
+            ao.bentNormals = false
+            ao.ssctEnabled = false
         }
         view.ambientOcclusionOptions = ao
 
@@ -7153,11 +7353,12 @@ class WorldRenderer(
     private fun drainPendingBudget() {
         val budget = pendingBudget.consume() ?: return
         gpuTextures.applyBudgetBytes(budget.gpuTextureBudgetBytes)
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         materials.resizeCaches(
-            maxUnlit = budget.maxUnlitMaterials,
-            maxLit = budget.maxLitMaterials,
-            maxLitMasked = budget.maxLitMaskedMaterials,
-            maxLitBlend = budget.maxLitBlendMaterials,
+            maxUnlit = minOf(budget.maxUnlitMaterials, tierPolicy.maxUnlitMaterialInstances),
+            maxLit = minOf(budget.maxLitMaterials, tierPolicy.maxLitMaterialInstances),
+            maxLitMasked = minOf(budget.maxLitMaskedMaterials, tierPolicy.maxLitMaskedMaterialInstances),
+            maxLitBlend = minOf(budget.maxLitBlendMaterials, tierPolicy.maxLitBlendMaterialInstances),
         )
         reclaimUnusedRetiredMaterials()
         val activeFaces = collectActiveGpuFaces()
@@ -7573,9 +7774,11 @@ class WorldRenderer(
     override fun destroy() {
         if (destroyed) return
         destroyed = true
+        onFirstFrameRendered = null
         trimDispatcher.cancel()
         cancelPendingMaterialWarmups()
-        videoRecorder.destroy()
+        videoRecorder?.destroy()
+        videoRecorder = null
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
         viewportPicker.shutdown()
@@ -8082,6 +8285,128 @@ internal fun resolveWorldViewAntiAliasing(
         },
         msaaEnabled = msaaSampleCount > 1,
         msaaSampleCount = msaaSampleCount,
+    )
+}
+
+private fun FilamentQualityLevel.toFilamentViewQualityLevel(): View.QualityLevel = when (this) {
+    FilamentQualityLevel.LOW -> View.QualityLevel.LOW
+    FilamentQualityLevel.MEDIUM -> View.QualityLevel.MEDIUM
+    FilamentQualityLevel.HIGH -> View.QualityLevel.HIGH
+    FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA
+}
+
+/**
+ * Resolve Filament `View.RenderQuality.hdrColorBuffer` precision for [WorldRenderer] with
+ * tier and power/thermal throttling guards (`MEDIUM` = 32-bit `R11F_G11F_B10F`, `HIGH` = 64-bit
+ * `RGBA16F`).
+ */
+internal fun resolveWorldViewHdrColorBufferQuality(
+    viewQuality: FilamentViewQualityPlan,
+    profile: WorldRenderOptimization.QualityPostOptionsProfile,
+    powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): FilamentQualityLevel {
+    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+    val throttled = !powerPolicy.allowHighViewQuality || !tierPolicy.allowHeavyPostAndAa
+    return if (
+        !throttled &&
+        tierPolicy.hdrColorBufferQuality >= FilamentQualityLevel.HIGH &&
+        viewQuality.hdrColorBufferQuality >= FilamentQualityLevel.HIGH &&
+        profile.hdrColorBufferQuality >= FilamentQualityLevel.HIGH
+    ) {
+        FilamentQualityLevel.HIGH
+    } else {
+        FilamentQualityLevel.MEDIUM
+    }
+}
+
+/**
+ * Resolved Filament 1.81.1 `View.AmbientOcclusionOptions` configuration for [WorldRenderer],
+ * including bilateral upsampling, bent normals, and conservative mobile SSCT contact-shadow defaults.
+ */
+internal data class ResolvedWorldViewSsaoOptions(
+    val enabled: Boolean,
+    val resolution: Float,
+    val radius: Float,
+    val intensity: Float,
+    val bilateralThreshold: Float,
+    val quality: FilamentQualityLevel,
+    val upsampling: FilamentQualityLevel,
+    val bentNormals: Boolean,
+    val ssctEnabled: Boolean,
+    val ssctLightConeRad: Float = DEFAULT_SSCT_LIGHT_CONE_RAD,
+    val ssctShadowDistance: Float = DEFAULT_SSCT_SHADOW_DISTANCE,
+    val ssctContactDistanceMax: Float = DEFAULT_SSCT_CONTACT_DISTANCE_MAX,
+    val ssctIntensity: Float = DEFAULT_SSCT_INTENSITY,
+    val ssctDepthBias: Float = DEFAULT_SSCT_DEPTH_BIAS,
+    val ssctDepthSlopeBias: Float = DEFAULT_SSCT_DEPTH_SLOPE_BIAS,
+    val ssctSampleCount: Int = DEFAULT_SSCT_SAMPLE_COUNT,
+    val ssctRayCount: Int = DEFAULT_SSCT_RAY_COUNT,
+) {
+    companion object {
+        const val DEFAULT_SSCT_LIGHT_CONE_RAD: Float = 0.5f
+        const val DEFAULT_SSCT_SHADOW_DISTANCE: Float = 0.25f
+        const val DEFAULT_SSCT_CONTACT_DISTANCE_MAX: Float = 0.75f
+        const val DEFAULT_SSCT_INTENSITY: Float = 0.65f
+        const val DEFAULT_SSCT_DEPTH_BIAS: Float = 0.015f
+        const val DEFAULT_SSCT_DEPTH_SLOPE_BIAS: Float = 0.015f
+        const val DEFAULT_SSCT_SAMPLE_COUNT: Int = 4
+        const val DEFAULT_SSCT_RAY_COUNT: Int = 1
+    }
+}
+
+/**
+ * Resolve Filament `View.AmbientOcclusionOptions` for [WorldRenderer] with bilateral upsampling
+ * on half-resolution presets, bent normals on unthrottled High+ presets, and conservative SSCT
+ * contact shadows on unthrottled High-Ultra/Ultra presets on non-constrained tiers.
+ */
+internal fun resolveWorldViewSsaoOptions(
+    viewQuality: FilamentViewQualityPlan,
+    profile: WorldRenderOptimization.QualityPostOptionsProfile,
+    powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): ResolvedWorldViewSsaoOptions {
+    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+    val throttled = !powerPolicy.allowHighViewQuality || !tierPolicy.allowHeavyPostAndAa
+    val enabled = !throttled && profile.ssaoEnabled
+    if (!enabled) {
+        return ResolvedWorldViewSsaoOptions(
+            enabled = false,
+            resolution = 0.5f,
+            radius = profile.ssaoRadius,
+            intensity = 0f,
+            bilateralThreshold = profile.ssaoBilateralThreshold,
+            quality = FilamentQualityLevel.LOW,
+            upsampling = FilamentQualityLevel.LOW,
+            bentNormals = false,
+            ssctEnabled = false,
+        )
+    }
+    val quality = when {
+        profile.ssaoQuality == SsaoQuality.HIGH && viewQuality.ssaoQuality == FilamentQualityLevel.ULTRA -> FilamentQualityLevel.ULTRA
+        profile.ssaoQuality == SsaoQuality.HIGH -> FilamentQualityLevel.HIGH
+        profile.ssaoQuality == SsaoQuality.MEDIUM -> FilamentQualityLevel.MEDIUM
+        else -> FilamentQualityLevel.LOW
+    }
+    val upsampling = if (profile.ssaoResolution < 1.0f) {
+        FilamentQualityLevel.HIGH
+    } else {
+        FilamentQualityLevel.LOW
+    }
+    val bentNormals = profile.ssaoBentNormals && viewQuality.ssaoBentNormals
+    val ssctEnabled = profile.ssaoSsctEnabled &&
+        viewQuality.ssaoSsctEnabled &&
+        deviceTier != DeviceTier.CONSTRAINED
+    return ResolvedWorldViewSsaoOptions(
+        enabled = true,
+        resolution = profile.ssaoResolution,
+        radius = profile.ssaoRadius,
+        intensity = profile.ssaoIntensity,
+        bilateralThreshold = profile.ssaoBilateralThreshold,
+        quality = quality,
+        upsampling = upsampling,
+        bentNormals = bentNormals,
+        ssctEnabled = ssctEnabled,
     )
 }
 

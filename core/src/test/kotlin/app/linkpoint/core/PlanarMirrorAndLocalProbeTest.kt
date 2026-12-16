@@ -1,11 +1,14 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LocalProbeCaptureScheduler
+import app.linkpoint.core.scene.MatFileParser
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PlanarMirrorBindingState
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -22,6 +25,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.UUID
 import kotlin.math.sqrt
 
@@ -304,13 +308,45 @@ class PlanarMirrorAndLocalProbeTest {
         assertFalse(FilamentRenderPolicy.shouldRunLocalProbeCapture(dynamicSkyIbl = false, deviceTier = DeviceTier.STANDARD, powerPolicy = normalPower))
         assertFalse(FilamentRenderPolicy.shouldRunLocalProbeCapture(dynamicSkyIbl = true, deviceTier = DeviceTier.CONSTRAINED, powerPolicy = normalPower))
         assertFalse(FilamentRenderPolicy.shouldRunLocalProbeCapture(dynamicSkyIbl = true, deviceTier = DeviceTier.STANDARD, powerPolicy = thermalPower))
+        assertFalse(
+            FilamentRenderPolicy.shouldRunLocalProbeCapture(
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.STANDARD,
+                powerPolicy = normalPower,
+                allowLocalProbeCapture = false,
+            ),
+        )
         assertTrue(FilamentRenderPolicy.shouldReleaseLocalProbeTargets(dynamicSkyIbl = true, deviceTier = DeviceTier.STANDARD, powerPolicy = batteryPower))
+        assertTrue(
+            FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.STANDARD,
+                powerPolicy = normalPower,
+                allowLocalProbeCapture = false,
+            ),
+        )
 
         assertTrue(FilamentRenderPolicy.shouldRunPlanarMirrorPass(shadowDetail = 2, deviceTier = DeviceTier.STANDARD, powerPolicy = normalPower))
         assertFalse(FilamentRenderPolicy.shouldRunPlanarMirrorPass(shadowDetail = 0, deviceTier = DeviceTier.STANDARD, powerPolicy = normalPower))
         assertFalse(FilamentRenderPolicy.shouldRunPlanarMirrorPass(shadowDetail = 2, deviceTier = DeviceTier.CONSTRAINED, powerPolicy = normalPower))
         assertFalse(FilamentRenderPolicy.shouldRunPlanarMirrorPass(shadowDetail = 2, deviceTier = DeviceTier.STANDARD, powerPolicy = conservePower))
+        assertFalse(
+            FilamentRenderPolicy.shouldRunPlanarMirrorPass(
+                shadowDetail = 2,
+                deviceTier = DeviceTier.STANDARD,
+                powerPolicy = normalPower,
+                allowPlanarMirrors = false,
+            ),
+        )
         assertTrue(FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(shadowDetail = 2, deviceTier = DeviceTier.STANDARD, powerPolicy = thermalPower))
+        assertTrue(
+            FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
+                shadowDetail = 2,
+                deviceTier = DeviceTier.STANDARD,
+                powerPolicy = normalPower,
+                allowPlanarMirrors = false,
+            ),
+        )
 
         // Stationary camera reuses cached mirror target until PLANAR_MIRROR_MAX_STALE_FRAMES.
         val pose = CameraPose(eye = Vec3(0f, 0f, 2f), center = Vec3(5f, 0f, 2f), up = Vec3(0f, 0f, 1f))
@@ -354,6 +390,68 @@ class PlanarMirrorAndLocalProbeTest {
                 currentPose = pose,
             ),
         )
+    }
+
+    @Test
+    fun localProbeGgxMipRoughnessAndTexelCountsMatchDynamicCubemap() {
+        val baseSize = DynamicCubemap.BASE_SIZE
+        val levels = DynamicCubemap.levelsFor(baseSize)
+        assertEquals(64, baseSize)
+        assertEquals(7, levels)
+
+        var mips1To6TexelsPerFace = 0
+        for (level in 0 until levels) {
+            val expectedRoughness = level.toFloat() / (levels - 1).toFloat()
+            val actualRoughness = DynamicCubemap.ggxPerceptualRoughnessForLevel(level, levels)
+            assertEquals(expectedRoughness, actualRoughness, 1e-6f)
+            assertEquals(expectedRoughness * expectedRoughness, DynamicCubemap.ggxAlphaForLevel(level, levels), 1e-6f)
+
+            val mipSize = DynamicCubemap.mipSizeForLevel(baseSize, level)
+            assertEquals(baseSize shr level, mipSize)
+            if (level >= 1) {
+                mips1To6TexelsPerFace += mipSize * mipSize
+            }
+        }
+        // Levels 1..6: 32^2 + 16^2 + 8^2 + 4^2 + 2^2 + 1^2 = 1,365 texels/face * 6 faces = 8,190 texels total.
+        assertEquals(8_190, mips1To6TexelsPerFace * DynamicCubemap.FACE_COUNT)
+
+        // Verify sample count schedule matches DynamicCubemap's GGX importance sampling table.
+        assertEquals(1, DynamicCubemap.ggxSampleCountForLevel(0))
+        assertEquals(16, DynamicCubemap.ggxSampleCountForLevel(1))
+        assertEquals(32, DynamicCubemap.ggxSampleCountForLevel(2))
+        assertEquals(32, DynamicCubemap.ggxSampleCountForLevel(3))
+        assertEquals(64, DynamicCubemap.ggxSampleCountForLevel(4))
+        assertEquals(64, DynamicCubemap.ggxSampleCountForLevel(5))
+        assertEquals(64, DynamicCubemap.ggxSampleCountForLevel(6))
+    }
+
+    @Test
+    fun probeGgxPrefilterMaterialParsesForMobileMaterialCompiler() {
+        val candidates = listOf(
+            File("materials/probe_ggx_prefilter.mat"),
+            File("../materials/probe_ggx_prefilter.mat"),
+        )
+        val matFile = candidates.firstOrNull { it.isFile }
+            ?: error("Could not locate materials/probe_ggx_prefilter.mat from ${File(".").absolutePath}")
+        val parsed = MatFileParser.parse(matFile.readText())
+        assertEquals("probe_ggx_prefilter", parsed.name)
+        assertEquals("unlit", parsed.shadingModel)
+        assertEquals("opaque", parsed.blending)
+        assertEquals("device", parsed.vertexDomain)
+        assertEquals("none", parsed.culling)
+        assertEquals(false, parsed.depthWrite)
+        assertFalse(parsed.depthCulling)
+        assertEquals(listOf("ndc"), parsed.variables)
+        val paramNames = parsed.parameters.map { it.name }.toSet()
+        assertTrue("uSourceCubemap" in paramNames)
+        assertTrue("uRoughness" in paramNames)
+        assertTrue("uFaceIndex" in paramNames)
+        assertTrue("uSourceResolution" in paramNames)
+        assertTrue("uMaxMipLevel" in paramNames)
+        assertTrue("uSampleCount" in paramNames)
+        assertTrue("uMipLevel" in paramNames)
+        assertNotNull(parsed.vertexCode)
+        assertTrue(parsed.fragmentCode.contains("textureLod(materialParams_uSourceCubemap"))
     }
 
     private fun projectWorldPoint(
@@ -548,5 +646,49 @@ class PlanarMirrorAndLocalProbeTest {
             "Degenerate zero plane normal must fall back cleanly",
             PlanarMirrorMath.buildObliqueProjectionMatrix(validReflected, planePoint, Vec3(0f, 0f, 0f), standardProj),
         )
+    }
+
+    @Test
+    fun planarMirrorBindingStateScopesReflectionToActiveMirrorAndHandlesRetirement() {
+        val state = PlanarMirrorBindingState<String>()
+        val matA = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
+        val matB = FloatArray(16) { if (it % 5 == 0) 2f else 0f }
+
+        assertFalse(state.hasBoundMirror)
+        assertFalse(state.isActiveFor(101L))
+        assertFalse(state.isActiveFor(102L))
+
+        // Bind mirror 101 -> only 101 is active; secondary mirror 102 stays on glossy IBL fallback.
+        assertTrue(state.update(texture = "mirrorTex", mirrorMatrix = matA, activeMirrorLocalId = 101L, strength = 1f))
+        assertTrue(state.hasBoundMirror)
+        assertTrue(state.isActiveFor(101L))
+        assertFalse(state.isActiveFor(102L))
+
+        // Identical update is a no-op.
+        assertFalse(state.update(texture = "mirrorTex", mirrorMatrix = matA, activeMirrorLocalId = 101L, strength = 1f))
+
+        // User moves closer to mirror 102 -> active reflection transfers cleanly to 102, 101 reverts to IBL.
+        assertTrue(state.update(texture = "mirrorTex", mirrorMatrix = matB, activeMirrorLocalId = 102L, strength = 1f))
+        assertTrue(state.hasBoundMirror)
+        assertFalse(state.isActiveFor(101L))
+        assertTrue(state.isActiveFor(102L))
+
+        // Retiring non-active mirror 101 does not disturb active mirror 102.
+        state.onMirrorRetired(101L)
+        assertTrue(state.hasBoundMirror)
+        assertTrue(state.isActiveFor(102L))
+
+        // Retiring active mirror 102 clears active binding so next frame redraws cleanly.
+        state.onMirrorRetired(102L)
+        assertFalse(state.hasBoundMirror)
+        assertNull(state.activeMirrorLocalId)
+        assertFalse(state.isActiveFor(102L))
+
+        // Re-binding and then unbinding with null texture or null localId unbinds all mirrors.
+        assertTrue(state.update(texture = "mirrorTex", mirrorMatrix = matA, activeMirrorLocalId = 103L))
+        assertTrue(state.isActiveFor(103L))
+        assertTrue(state.update(texture = null, mirrorMatrix = null, activeMirrorLocalId = null))
+        assertFalse(state.hasBoundMirror)
+        assertFalse(state.isActiveFor(103L))
     }
 }

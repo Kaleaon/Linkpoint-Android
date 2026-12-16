@@ -3,14 +3,24 @@ package app.linkpoint.viewer
 import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestSignal
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.scene.AssetBlacklistEntry
+import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.tools.AoProfile
+import app.linkpoint.core.tools.AoRuntimeState
+import app.linkpoint.core.tools.AoSet
 import app.linkpoint.viewer.data.WebViewProfileBackend
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -28,6 +38,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import java.io.File
 import java.util.Collections
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -433,6 +444,462 @@ class ViewerHostCacheSerializationRobolectricTest {
                 host.streamingCache.currentRootDir().absolutePath,
             )
             assertNotNull(host.caches.overview())
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun cacheClearsIncrementMapTileTrimSignalAndClearSettingsAssets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            switchOnIoBlocking(host, Grid.AGNI)
+            awaitIdleBlocking(host)
+
+            // 1. Clearing DOWNLOADS increments mapTileCacheTrimSignal.
+            val beforeDownloads = host.mapTileCacheTrimSignal.value
+            host.clearCacheBucket(CacheBucket.DOWNLOADS)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+            val afterDownloads = host.mapTileCacheTrimSignal.value
+            assertTrue(
+                "clearCacheBucket(DOWNLOADS) must increment mapTileCacheTrimSignal (before=$beforeDownloads, after=$afterDownloads)",
+                afterDownloads > beforeDownloads,
+            )
+
+            // 2. Active-grid clearAllCaches increments mapTileCacheTrimSignal.
+            host.clearAllCaches()
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+            val afterActiveGrid = host.mapTileCacheTrimSignal.value
+            assertTrue(
+                "clearAllCaches() must increment mapTileCacheTrimSignal (before=$afterDownloads, after=$afterActiveGrid)",
+                afterActiveGrid > afterDownloads,
+            )
+
+            // 3. All-grid clearAllGridCaches increments mapTileCacheTrimSignal.
+            host.clearAllGridCaches()
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+            val afterAllGrids = host.mapTileCacheTrimSignal.value
+            assertTrue(
+                "clearAllGridCaches() must increment mapTileCacheTrimSignal (before=$afterActiveGrid, after=$afterAllGrids)",
+                afterAllGrids > afterActiveGrid,
+            )
+
+            // 4. Clearing MESHES_ASSETS clears parsed in-memory EEP settings as well as disk files.
+            val settingsId = UUID.randomUUID()
+            val skyXml = EnvironmentSerializer.toSettingsAssetXml(
+                EnvironmentSerializer.skyToLlsd(Env.DEFAULT_SKY, "Cached Test Sky"),
+            )
+            assertTrue(
+                "Seeded EEP settings asset must persist to meshesAssets disk cache",
+                host.caches.meshesAssets.putImmediate("settings_$settingsId", skyXml.toByteArray(Charsets.UTF_8)),
+            )
+            val loaded = runBlocking { withTimeout(10_000L) { host.session.settingsAssets.fetch(settingsId) } }
+            assertEquals("Cached Test Sky", loaded.name)
+            assertNotNull(host.session.settingsAssets.peek(settingsId))
+
+            host.clearCacheBucket(CacheBucket.MESHES_ASSETS)
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+            assertNull(
+                "clearCacheBucket(MESHES_ASSETS) must clear session.settingsAssets in memory",
+                host.session.settingsAssets.peek(settingsId),
+            )
+            assertNull(
+                "clearCacheBucket(MESHES_ASSETS) must delete backed settings asset on disk",
+                host.caches.meshesAssets.get("settings_$settingsId"),
+            )
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun reloadPreferencesFromStoreSerializesWithSwitchActiveGridAndPreservesStreamingRoot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        val originalLimitMb = host.prefs.cacheTotalLimitMb
+        val originalAutoPurge = host.prefs.cacheAutoPurgeEnabled
+        val originalMinFreeMb = host.prefs.cacheMinFreeDiskMb
+        val originalStreamingEnabled = host.prefs.isCacheBucketEnabled(CacheBucket.STREAMING)
+
+        try {
+            switchOnIoBlocking(host, Grid.AGNI)
+            awaitIdleBlocking(host)
+
+            // Pause switchActiveGridCache(OSGRID) while it holds gridCacheMutex.
+            val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
+            val switchDone = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                host.switchActiveGridCache(Grid.OSGRID)
+                switchDone.complete(Unit)
+            }
+            assertTrue("switchActiveGridCache must reach onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
+
+            // Simulate settings restore while grid switch is in flight.
+            val restoredLimitMb = 768
+            val restoredMinFreeMb = 128
+            host.prefs.cacheTotalLimitMb = restoredLimitMb
+            host.prefs.cacheAutoPurgeEnabled = true
+            host.prefs.cacheMinFreeDiskMb = restoredMinFreeMb
+            host.prefs.setCacheBucketEnabled(CacheBucket.STREAMING, false)
+            host.reloadPreferencesFromStore()
+
+            releaseSwitch.countDown()
+            runBlocking { withTimeout(10_000L) { switchDone.await() } }
+            awaitIdleBlocking(host)
+
+            val expectedKey = GridCacheKey.fromGrid(Grid.OSGRID)
+            val expectedRoot = host.caches.rootDirectory()
+            assertEquals(expectedKey, host.caches.activeGridKey())
+            assertEquals(expectedKey, host.activeGridCacheKey.value)
+            assertEquals(
+                "reloadPreferencesFromStore must not overwrite StreamingCacheController with a stale grid root",
+                expectedRoot.absolutePath,
+                host.streamingCache.currentRootDir().absolutePath,
+            )
+            assertEquals(restoredLimitMb.toLong() * AssetCacheManager.BYTES_PER_MIB, host.caches.totalLimitBytes())
+            assertTrue(host.caches.diskSpacePolicy().autoPurgeEnabled)
+            assertEquals(
+                restoredMinFreeMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
+                host.caches.diskSpacePolicy().minFreeDiskBytes,
+            )
+            assertFalse(host.caches.isBucketEnabled(CacheBucket.STREAMING))
+        } finally {
+            host.prefs.cacheTotalLimitMb = originalLimitMb
+            host.prefs.cacheAutoPurgeEnabled = originalAutoPurge
+            host.prefs.cacheMinFreeDiskMb = originalMinFreeMb
+            host.prefs.setCacheBucketEnabled(CacheBucket.STREAMING, originalStreamingEnabled)
+            host.reloadPreferencesFromStore()
+            awaitIdleBlocking(host)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun cachePolicyUpdatesAndMaintenanceSerializeAgainstSwitchActiveGridWithoutDeadlock() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        val originalAutoPurge = host.prefs.cacheAutoPurgeEnabled
+        val originalMinFreeMb = host.prefs.cacheMinFreeDiskMb
+
+        try {
+            seedGridData(host, Grid.OSGRID, "tex_osgrid_maint", "osgrid-maint-bytes".toByteArray())
+            seedGridData(host, Grid.AGNI, "tex_agni_maint", "agni-maint-bytes".toByteArray())
+
+            // Case A: switchActiveGridCache(OSGRID) holds gridCacheMutex while policy updates and
+            // manual maintenance arrive concurrently.
+            val (switchEntered, releaseSwitch) = backend.armPauseOnNextMultiProfileCheck()
+            val switchDone = CompletableDeferred<Unit>()
+            val _ = CoroutineScope(Dispatchers.IO).launch {
+                host.switchActiveGridCache(Grid.OSGRID)
+                switchDone.complete(Unit)
+            }
+            assertTrue("switchActiveGridCache must reach onGridSwitched", switchEntered.await(10, TimeUnit.SECONDS))
+
+            host.setCacheAutoPurgeEnabled(true)
+            host.setCacheMinFreeDiskMb(256)
+            host.runBackgroundCacheMaintenanceNow()
+
+            releaseSwitch.countDown()
+            runBlocking { withTimeout(10_000L) { switchDone.await() } }
+            awaitCacheOperationNotRunning(host)
+            awaitIdleBlocking(host)
+
+            val expectedRoot = host.caches.rootDirectory()
+            assertEquals(GridCacheKey.fromGrid(Grid.OSGRID), host.caches.activeGridKey())
+            assertEquals(expectedRoot.absolutePath, host.streamingCache.currentRootDir().absolutePath)
+            assertTrue(host.caches.diskSpacePolicy().autoPurgeEnabled)
+            assertEquals(
+                256L * AssetCacheManager.BYTES_PER_MIB,
+                host.caches.diskSpacePolicy().minFreeDiskBytes,
+            )
+            assertTrue(
+                "Manual maintenance sweep should have recorded lastSweepMs",
+                host.backgroundCacheTelemetry.value.lastSweepMs > 0L,
+            )
+
+            // Case B: runBackgroundCacheMaintenanceNow() acquires gridCacheMutex first and pauses
+            // during its sweep while switchActiveGridCache(AGNI) arrives concurrently.
+            host.streamingCache.clearStreamingCache()
+            val originalScanner = host.streamingCache.directorySizeScanner
+            val hookEntered = CountDownLatch(1)
+            val hookRelease = CountDownLatch(1)
+            host.streamingCache.directorySizeScanner = { dir ->
+                if (hookEntered.count > 0L) {
+                    hookEntered.countDown()
+                    val _ = hookRelease.await(10, TimeUnit.SECONDS)
+                }
+                originalScanner(dir)
+            }
+            try {
+                host.runBackgroundCacheMaintenanceNow()
+                assertTrue(
+                    "runBackgroundCacheMaintenanceNow must enter directorySizeScanner while holding gridCacheMutex",
+                    hookEntered.await(10, TimeUnit.SECONDS),
+                )
+
+                val switchBackDone = CompletableDeferred<Unit>()
+                val _ = CoroutineScope(Dispatchers.IO).launch {
+                    host.switchActiveGridCache(Grid.AGNI)
+                    switchBackDone.complete(Unit)
+                }
+                assertFalse(
+                    "switchActiveGridCache must wait on gridCacheMutex while maintenance holds it",
+                    switchBackDone.isCompleted,
+                )
+
+                hookRelease.countDown()
+                runBlocking { withTimeout(10_000L) { switchBackDone.await() } }
+                awaitCacheOperationNotRunning(host)
+                awaitIdleBlocking(host)
+
+                assertEquals(GridCacheKey.fromGrid(Grid.AGNI), host.caches.activeGridKey())
+                assertEquals(
+                    host.caches.rootDirectory().absolutePath,
+                    host.streamingCache.currentRootDir().absolutePath,
+                )
+            } finally {
+                host.streamingCache.directorySizeScanner = originalScanner
+            }
+        } finally {
+            host.setCacheAutoPurgeEnabled(originalAutoPurge)
+            host.setCacheMinFreeDiskMb(originalMinFreeMb)
+            awaitIdleBlocking(host)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    private fun seedPopulatedAccountFlows(host: ViewerHost): Pair<UUID, UUID> {
+        val pinnedId = UUID.randomUUID()
+        val permanentAssetId = UUID.randomUUID()
+        val temporaryAssetId = UUID.randomUUID()
+        host.pinnedOutfitIds.value = setOf(pinnedId)
+        host.aoProfile.value = AoProfile(
+            enabled = true,
+            activeSetId = "custom_ao",
+            sets = listOf(AoSet(id = "custom_ao", name = "Custom AO")),
+        )
+        host.aoRuntime.value = AoRuntimeState(
+            enabled = true,
+            activeSetId = "custom_ao",
+            activeSetName = "Custom AO",
+            playingName = "WalkCycle",
+        )
+        host.assetBlacklistStore.loadPermanent(
+            entries = listOf(
+                AssetBlacklistEntry(
+                    id = permanentAssetId,
+                    name = "Permanent Derender",
+                    type = AssetBlacklistType.OBJECT,
+                    regionName = "Sandbox",
+                    timestampMs = 1_700_000_000_000L,
+                ),
+            ),
+            clearTemporary = true,
+        )
+        val _ = host.assetBlacklistStore.addTemporary(
+            AssetBlacklistEntry(
+                id = temporaryAssetId,
+                name = "Temporary Derender",
+                type = AssetBlacklistType.OBJECT,
+                regionName = "Sandbox",
+                timestampMs = 1_700_000_000_001L,
+            ),
+        )
+        return pinnedId to permanentAssetId
+    }
+
+    private fun assertAccountFlowsCleared(host: ViewerHost) {
+        assertTrue("pinnedOutfitIds must be cleared", host.pinnedOutfitIds.value.isEmpty())
+        assertEquals("aoProfile must reset to default", AoProfile(), host.aoProfile.value)
+        assertEquals("aoRuntime must reset to default", AoRuntimeState(), host.aoRuntime.value)
+        assertTrue(
+            "permanent blacklist entries must be cleared",
+            host.assetBlacklist.value.permanentEntries.isEmpty(),
+        )
+        assertTrue(
+            "temporary blacklist entries must be cleared",
+            host.assetBlacklist.value.temporaryEntries.isEmpty(),
+        )
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun switchActiveGridCacheReloadsTeleportHistoryAndClearsAccountFlowsOnGridChange() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            val agniEntry = TeleportHistoryEntry(
+                regionName = "AgniHub",
+                regionHandle = 111L,
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                timestampMs = 1_700_000_000_100L,
+            )
+            val osgridEntry = TeleportHistoryEntry(
+                regionName = "OsgridPlaza",
+                regionHandle = 222L,
+                x = 64f,
+                y = 64f,
+                z = 30f,
+                timestampMs = 1_700_000_000_200L,
+            )
+            host.prefs.saveRecentTeleportLocations(Grid.AGNI.key, listOf(agniEntry))
+            host.prefs.saveRecentTeleportLocations(Grid.OSGRID.key, listOf(osgridEntry))
+
+            switchOnIoBlocking(host, Grid.AGNI)
+            assertEquals(listOf("AgniHub"), host.recentTeleportLocations.value.map { it.regionName })
+
+            // Same-grid cache refresh with updateLindenSession = true must preserve account flows
+            // while still reloading recentTeleportLocations.
+            val (pinnedId, permanentAssetId) = seedPopulatedAccountFlows(host)
+            switchOnIoBlocking(host, Grid.AGNI)
+            assertEquals(listOf("AgniHub"), host.recentTeleportLocations.value.map { it.regionName })
+            assertEquals(setOf(pinnedId), host.pinnedOutfitIds.value)
+            assertTrue(host.aoProfile.value.enabled)
+            assertTrue(host.aoRuntime.value.enabled)
+            assertTrue(host.assetBlacklistStore.isBlacklisted(permanentAssetId))
+
+            // Switching to a different grid must reload teleport history and clear account flows.
+            switchOnIoBlocking(host, Grid.OSGRID)
+            assertEquals(listOf("OsgridPlaza"), host.recentTeleportLocations.value.map { it.regionName })
+            assertAccountFlowsCleared(host)
+        } finally {
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun enterWorldReloadsTeleportHistoryAndClearsSecondLifeAccountFlows() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            val agniEntry = TeleportHistoryEntry(
+                regionName = "AgniStart",
+                regionHandle = 333L,
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                timestampMs = 1_700_000_000_300L,
+            )
+            host.prefs.saveRecentTeleportLocations(Grid.AGNI.key, listOf(agniEntry))
+            host.prefs.saveRecentTeleportLocations(Grid.MY_WORLD.key, emptyList())
+
+            switchOnIoBlocking(host, Grid.AGNI)
+            assertEquals(listOf("AgniStart"), host.recentTeleportLocations.value.map { it.regionName })
+            val _ = seedPopulatedAccountFlows(host)
+
+            host.enterWorld(Grid.MY_WORLD, "Explorer")
+            runBlocking {
+                withTimeout(10_000L) {
+                    val _ = host.activeGridCacheKey.first { it == GridCacheKey.fromGrid(Grid.MY_WORLD) }
+                }
+            }
+            awaitIdleBlocking(host)
+
+            assertTrue(
+                "enterWorld must reload recentTeleportLocations for the world grid",
+                host.recentTeleportLocations.value.isEmpty(),
+            )
+            assertAccountFlowsCleared(host)
+
+            // Even when already on MY_WORLD's grid key, updateLindenSession = false must still clear account flows.
+            val _ = seedPopulatedAccountFlows(host)
+            runBlocking {
+                withTimeout(10_000L) {
+                    host.switchActiveGridCache(Grid.MY_WORLD, updateLindenSession = false)
+                }
+            }
+            assertAccountFlowsCleared(host)
+        } finally {
+            host.leaveWorld()
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun logoutAndDisconnectClearAccountFlowsWithoutDeletingPersistedPrefs() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            val accountKey = "agni:alice resident"
+            val persistedEntry = AssetBlacklistEntry(
+                id = UUID.randomUUID(),
+                name = "Saved Derender",
+                type = AssetBlacklistType.OBJECT,
+                regionName = "Sandbox",
+                timestampMs = 1_700_000_000_400L,
+            )
+            val persistedProfile = AoProfile(
+                enabled = true,
+                activeSetId = "persisted_ao",
+                sets = listOf(AoSet(id = "persisted_ao", name = "Persisted AO")),
+            )
+            host.prefs.saveAssetBlacklist(accountKey, listOf(persistedEntry))
+            host.prefs.saveAoProfile(accountKey, persistedProfile)
+
+            // 1. Logout clears in-memory account flows while keeping persisted prefs intact.
+            val _ = seedPopulatedAccountFlows(host)
+            host.logout()
+            assertAccountFlowsCleared(host)
+            assertEquals(listOf(persistedEntry), host.prefs.loadAssetBlacklist(accountKey))
+            assertEquals(persistedProfile, host.prefs.loadAoProfile(accountKey))
+
+            // 2. ConnectionState.DISCONNECTED transition clears in-memory account flows and resets
+            // aoRuntime to default instead of rebuilding it from a stale aoProfile.
+            val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+
+            @Suppress("UNCHECKED_CAST")
+            val sessionStateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+            sessionStateFlow.value = ConnectionState.CONNECTING
+            val _ = seedPopulatedAccountFlows(host)
+
+            sessionStateFlow.value = ConnectionState.DISCONNECTED
+            runBlocking {
+                withTimeout(10_000L) {
+                    val _ = host.aoProfile.first { !it.enabled }
+                    val _ = host.pinnedOutfitIds.first { it.isEmpty() }
+                    val _ = host.assetBlacklist.first { it.permanentEntries.isEmpty() && it.temporaryEntries.isEmpty() }
+                }
+            }
+
+            assertAccountFlowsCleared(host)
+            assertEquals(listOf(persistedEntry), host.prefs.loadAssetBlacklist(accountKey))
+            assertEquals(persistedProfile, host.prefs.loadAoProfile(accountKey))
         } finally {
             host.webViewStorage.backend = originalBackend
         }

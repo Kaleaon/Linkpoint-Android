@@ -628,4 +628,65 @@ class AdaptiveVSyncControllerTest {
         }
         assertEquals(4, prefixes.size)
     }
+
+    @Test
+    fun `Android Game Mode switches pacing across BATTERY, STANDARD, and PERFORMANCE while preserving thermal protection`() {
+        val controller = AdaptiveVSyncController()
+
+        // Unplugged 120 Hz on STANDARD -> half-rate 60 FPS battery-balanced pacing
+        val standard = controller.resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = 120f,
+            power = DevicePowerState(
+                isCharging = false,
+                batteryPercent = 80,
+                gameMode = AndroidGameMode.STANDARD,
+            ),
+        )
+        assertEquals(2, standard.vsyncInterval)
+        assertEquals(60f, standard.targetFps, 0.01f)
+
+        // Unplugged 120 Hz on PERFORMANCE -> unlocks native 120 Hz refresh pacing
+        val performance = controller.resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = 120f,
+            power = DevicePowerState(
+                isCharging = false,
+                batteryPercent = 80,
+                gameMode = AndroidGameMode.PERFORMANCE,
+            ),
+        )
+        assertEquals(1, performance.vsyncInterval)
+        assertEquals(120f, performance.targetFps, 0.01f)
+
+        // Thermal protection MUST override GAME_MODE_PERFORMANCE to prevent overheating
+        val performanceThermal = controller.resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = 120f,
+            power = DevicePowerState(
+                isCharging = false,
+                batteryPercent = 80,
+                thermalThrottling = true,
+                gameMode = AndroidGameMode.PERFORMANCE,
+            ),
+        )
+        assertEquals(4, performanceThermal.vsyncInterval)
+        assertEquals(30f, performanceThermal.targetFps, 0.01f)
+
+        // GAME_MODE_BATTERY enforces 30 FPS eco pacing even when charging or in STRICT/LOW_LATENCY mode
+        for (mode in VSyncMode.entries) {
+            val battery = controller.resolve(
+                mode = mode,
+                displayRefreshHz = 120f,
+                power = DevicePowerState(
+                    isCharging = true,
+                    batteryPercent = 100,
+                    gameMode = AndroidGameMode.BATTERY,
+                ),
+            )
+            assertEquals("Expected 30 FPS eco divisor for $mode", 4, battery.vsyncInterval)
+            assertEquals("Expected 30 FPS target for $mode", 30f, battery.targetFps, 0.01f)
+            assertTrue("Expected Game Eco badge for $mode (got ${battery.statusBadge})", battery.statusBadge.startsWith("Game Eco"))
+        }
+    }
 }

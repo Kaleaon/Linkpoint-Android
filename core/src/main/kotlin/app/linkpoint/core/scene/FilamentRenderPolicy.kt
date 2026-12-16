@@ -108,6 +108,7 @@ enum class FilamentShadowType {
 data class FilamentViewQualityPlan(
     val antiAliasing: FilamentAntiAliasing,
     val dithering: FilamentDithering,
+    val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.MEDIUM,
     val msaaEnabled: Boolean,
     val msaaSampleCount: Int,
     val ssaoEnabled: Boolean,
@@ -116,6 +117,9 @@ data class FilamentViewQualityPlan(
     val ssaoRadius: Float,
     val ssaoIntensity: Float,
     val ssaoBilateralThreshold: Float,
+    val ssaoUpsampling: FilamentQualityLevel = FilamentQualityLevel.LOW,
+    val ssaoBentNormals: Boolean = false,
+    val ssaoSsctEnabled: Boolean = false,
     val ssrEnabled: Boolean,
     val ssrThickness: Float,
     val ssrBias: Float,
@@ -477,6 +481,7 @@ object FilamentRenderPolicy {
             return FilamentViewQualityPlan(
                 antiAliasing = FilamentAntiAliasing.FXAA,
                 dithering = tierPolicy.dithering,
+                hdrColorBufferQuality = FilamentQualityLevel.MEDIUM,
                 msaaEnabled = false,
                 msaaSampleCount = 1,
                 ssaoEnabled = false,
@@ -485,6 +490,9 @@ object FilamentRenderPolicy {
                 ssaoRadius = 0.30f,
                 ssaoIntensity = 0f,
                 ssaoBilateralThreshold = 0.08f,
+                ssaoUpsampling = FilamentQualityLevel.LOW,
+                ssaoBentNormals = false,
+                ssaoSsctEnabled = false,
                 ssrEnabled = false,
                 ssrThickness = 0.10f,
                 ssrBias = 0.01f,
@@ -492,6 +500,14 @@ object FilamentRenderPolicy {
                 ssrStride = 2.0f,
                 shadowType = FilamentShadowType.PCF,
             )
+        }
+        val hdrColorBufferQuality = if (
+            tier >= 4 &&
+            tierPolicy.hdrColorBufferQuality >= FilamentQualityLevel.HIGH
+        ) {
+            FilamentQualityLevel.HIGH
+        } else {
+            FilamentQualityLevel.MEDIUM
         }
         val msaaSamples = when (tier) {
             0, 1, 2 -> 1
@@ -506,6 +522,13 @@ object FilamentRenderPolicy {
             else -> FilamentQualityLevel.ULTRA
         }
         val ssaoResolution = if (tier >= 4) 1.0f else 0.5f
+        val ssaoUpsampling = if (ssaoEnabled && ssaoResolution < 1.0f) {
+            FilamentQualityLevel.HIGH
+        } else {
+            FilamentQualityLevel.LOW
+        }
+        val ssaoBentNormals = ssaoEnabled && tier >= 4
+        val ssaoSsctEnabled = ssaoEnabled && tier >= 5 && deviceTier != DeviceTier.CONSTRAINED
         val ssaoRadius = when (tier) {
             0, 1 -> 0.30f
             2, 3 -> 0.35f
@@ -533,6 +556,7 @@ object FilamentRenderPolicy {
         return FilamentViewQualityPlan(
             antiAliasing = FilamentAntiAliasing.FXAA,
             dithering = FilamentDithering.TEMPORAL,
+            hdrColorBufferQuality = hdrColorBufferQuality,
             msaaEnabled = msaaSamples > 1,
             msaaSampleCount = msaaSamples,
             ssaoEnabled = ssaoEnabled,
@@ -541,6 +565,9 @@ object FilamentRenderPolicy {
             ssaoRadius = ssaoRadius,
             ssaoIntensity = ssaoIntensity,
             ssaoBilateralThreshold = ssaoBilateralThreshold,
+            ssaoUpsampling = ssaoUpsampling,
+            ssaoBentNormals = ssaoBentNormals,
+            ssaoSsctEnabled = ssaoSsctEnabled,
             ssrEnabled = ssrEnabled,
             ssrThickness = 0.10f,
             ssrBias = 0.01f,
@@ -909,15 +936,17 @@ object FilamentRenderPolicy {
     /**
      * Decide whether amortized local reflection probe cubemap capture should run on the current
      * frame. Disabled when dynamic sky IBL is off, an object is isolated in diagnostics, on
-     * [DeviceTier.CONSTRAINED], or when [powerPolicy] is constrained.
+     * [DeviceTier.CONSTRAINED], when [powerPolicy] is constrained, or when the active frame
+     * governor budget sets [allowLocalProbeCapture] to `false`.
      */
     fun shouldRunLocalProbeCapture(
         dynamicSkyIbl: Boolean,
         isolatedObject: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        allowLocalProbeCapture: Boolean = true,
     ): Boolean {
-        if (!dynamicSkyIbl || isolatedObject) return false
+        if (!dynamicSkyIbl || isolatedObject || !allowLocalProbeCapture) return false
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         if (!tierPolicy.allowLocalProbeCapture) return false
         return powerPolicy.allowLocalProbeCapture
@@ -931,8 +960,9 @@ object FilamentRenderPolicy {
         dynamicSkyIbl: Boolean,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        allowLocalProbeCapture: Boolean = true,
     ): Boolean {
-        if (!dynamicSkyIbl) return true
+        if (!dynamicSkyIbl || !allowLocalProbeCapture) return true
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         return !tierPolicy.allowLocalProbeCapture || !powerPolicy.allowLocalProbeCapture
     }
@@ -940,15 +970,17 @@ object FilamentRenderPolicy {
     /**
      * Decide whether the dedicated offscreen `PlanarMirrorPass` should run on the current frame.
      * Disabled on [DeviceTier.CONSTRAINED], low preset (`shadowDetail <= 0`), object isolation,
-     * or whenever [powerPolicy] is constrained.
+     * whenever [powerPolicy] is constrained, or when the active frame governor budget sets
+     * [allowPlanarMirrors] to `false`.
      */
     fun shouldRunPlanarMirrorPass(
         isolatedObject: Boolean = false,
         shadowDetail: Int = 2,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        allowPlanarMirrors: Boolean = true,
     ): Boolean {
-        if (isolatedObject || shadowDetail <= 0) return false
+        if (isolatedObject || shadowDetail <= 0 || !allowPlanarMirrors) return false
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         if (!tierPolicy.allowPlanarMirrors) return false
         return powerPolicy.allowPlanarMirrors
@@ -961,8 +993,9 @@ object FilamentRenderPolicy {
         shadowDetail: Int,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        allowPlanarMirrors: Boolean = true,
     ): Boolean {
-        if (shadowDetail <= 0) return true
+        if (shadowDetail <= 0 || !allowPlanarMirrors) return true
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         return !tierPolicy.allowPlanarMirrors || !powerPolicy.allowPlanarMirrors
     }

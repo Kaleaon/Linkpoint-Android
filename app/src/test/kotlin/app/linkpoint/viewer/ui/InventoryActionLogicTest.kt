@@ -2850,4 +2850,633 @@ class InventoryActionLogicTest {
         val noLibCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.LIBRARY, rootId, noLibVisible)
         assertNull(noLibCtx.unloadedRefreshFolderId)
     }
+
+    @Test
+    fun resolveSavedOutfitItemActionsCoversUnwornWornStackableBodyPartAndAttachmentLinks() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val clothingId = UUID.fromString("00000000-0000-4000-8000-000000000050")
+        val bodyPartsId = UUID.fromString("00000000-0000-4000-8000-000000000051")
+        val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000052")
+        val outfitId = UUID.fromString("00000000-0000-4000-8000-000000000053")
+
+        val jacketTarget = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+            parentId = clothingId,
+            name = "Leather Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            flags = WearableType.JACKET.code,
+            assetId = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+        )
+        val jacketLink = InventoryItem(
+            id = UUID.fromString("31000000-0000-4000-8000-000000000001"),
+            parentId = outfitId,
+            name = "Leather Jacket (link)",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            flags = WearableType.JACKET.code,
+            assetId = jacketTarget.id,
+        )
+
+        val shapeTarget = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+            parentId = bodyPartsId,
+            name = "Tall Shape",
+            assetType = InventoryActionLogic.ASSET_BODY_PART,
+            invType = 18,
+            description = "",
+            flags = WearableType.SHAPE.code,
+            assetId = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+        )
+        val shapeLink = InventoryItem(
+            id = UUID.fromString("31000000-0000-4000-8000-000000000002"),
+            parentId = outfitId,
+            name = "Tall Shape",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            flags = WearableType.SHAPE.code,
+            assetId = shapeTarget.id,
+        )
+
+        val physicsTarget = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000003"),
+            parentId = clothingId,
+            name = "Soft Physics",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            flags = WearableType.PHYSICS.code,
+            assetId = UUID.fromString("40000000-0000-4000-8000-000000000003"),
+        )
+        val physicsLink = InventoryItem(
+            id = UUID.fromString("31000000-0000-4000-8000-000000000003"),
+            parentId = outfitId,
+            name = "Soft Physics",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            flags = WearableType.PHYSICS.code,
+            assetId = physicsTarget.id,
+        )
+
+        val glassesTarget = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000004"),
+            parentId = objectsId,
+            name = "Aviator Shades",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.fromString("40000000-0000-4000-8000-000000000004"),
+        )
+        val glassesLink = InventoryItem(
+            id = UUID.fromString("31000000-0000-4000-8000-000000000004"),
+            parentId = outfitId,
+            name = "Aviator Shades",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            description = "",
+            assetId = glassesTarget.id,
+        )
+
+        val cofGlassesLink = InventoryItem(
+            id = UUID.fromString("32000000-0000-4000-8000-000000000004"),
+            parentId = cofId,
+            name = "Aviator Shades",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            description = "",
+            assetId = glassesTarget.id,
+        )
+
+        val notecardLink = InventoryItem(
+            id = UUID.fromString("31000000-0000-4000-8000-000000000005"),
+            parentId = outfitId,
+            name = "Credits Note",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            description = "",
+            assetId = notecardItem.id,
+        )
+
+        val folders = listOf(
+            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+            InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+            InventoryFolder(bodyPartsId, rootId, "Body Parts", 13, 1),
+            InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+            InventoryFolder(outfitId, rootId, "Streetwear", -1, 1),
+        ).associateBy { it.id }
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(jacketTarget, physicsTarget),
+                bodyPartsId to listOf(shapeTarget),
+                objectsId to listOf(glassesTarget),
+                nestedCustomId to listOf(notecardItem),
+                outfitId to listOf(jacketLink, shapeLink, physicsLink, glassesLink, notecardLink),
+            ),
+            loaded = setOf(rootId, cofId, clothingId, bodyPartsId, objectsId, outfitId),
+        )
+
+        // 1. Unworn stackable clothing link -> primary ADD, both Add and Wear (Replace) available.
+        val unwornJacket = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = jacketLink,
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+        )
+        assertEquals("Leather Jacket", unwornJacket.resolvedName)
+        assertEquals("Jacket", unwornJacket.typeLabel)
+        assertFalse(unwornJacket.isWorn)
+        assertTrue(unwornJacket.isWearable)
+        assertFalse(unwornJacket.isAttachment)
+        assertTrue(unwornJacket.supportsLayering)
+        assertEquals(SavedOutfitItemPrimaryAction.ADD, unwornJacket.primaryAction)
+        assertTrue(unwornJacket.canAdd)
+        assertTrue(unwornJacket.canWearReplace)
+        assertFalse(unwornJacket.canTakeOffOrDetach)
+        assertTrue(unwornJacket.canRemoveFromOutfit)
+
+        // 2. Worn stackable clothing link -> primary TAKE_OFF, layering overflow options remain available.
+        val wornJacket = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = jacketLink,
+            wornWearables = mapOf(
+                WearableType.JACKET to listOf(
+                    WornWearable(
+                        wearableType = WearableType.JACKET,
+                        itemId = jacketTarget.id,
+                        assetId = jacketTarget.assetId!!,
+                        name = jacketTarget.name,
+                    ),
+                ),
+            ),
+            wornAttachmentIds = emptySet(),
+        )
+        assertTrue(wornJacket.isWorn)
+        assertEquals(SavedOutfitItemPrimaryAction.TAKE_OFF, wornJacket.primaryAction)
+        assertTrue(wornJacket.canTakeOffOrDetach)
+        assertTrue(wornJacket.canAdd)
+        assertTrue(wornJacket.canWearReplace)
+
+        // 3. Unworn mandatory body part -> primary WEAR (single-layer), no Add, cannot Take Off.
+        val unwornShape = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = shapeLink,
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+        )
+        assertFalse(unwornShape.isWorn)
+        assertTrue(unwornShape.isMandatoryBodyPart)
+        assertFalse(unwornShape.supportsLayering)
+        assertEquals(SavedOutfitItemPrimaryAction.WEAR, unwornShape.primaryAction)
+        assertFalse(unwornShape.canAdd)
+        assertTrue(unwornShape.canWearReplace)
+        assertFalse(unwornShape.canTakeOffOrDetach)
+
+        // 4. Worn mandatory body parts (SHAPE, SKIN, HAIR, EYES) -> Take Off disabled, Remove from outfit allowed.
+        for (mandatoryType in listOf(WearableType.SHAPE, WearableType.SKIN, WearableType.HAIR, WearableType.EYES)) {
+            val target = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = bodyPartsId,
+                name = "Base ${mandatoryType.label}",
+                assetType = InventoryActionLogic.ASSET_BODY_PART,
+                invType = 18,
+                description = "",
+                flags = mandatoryType.code,
+                assetId = UUID.randomUUID(),
+            )
+            val link = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = outfitId,
+                name = target.name,
+                assetType = InventoryActionLogic.ASSET_LINK,
+                invType = 18,
+                description = "",
+                flags = mandatoryType.code,
+                assetId = target.id,
+            )
+            val bpState = state.copy(
+                items = state.items + (bodyPartsId to listOf(target)) + (outfitId to listOf(link)),
+            )
+            val wornMandatory = InventoryActionLogic.resolveSavedOutfitItemActions(
+                state = bpState,
+                item = link,
+                wornWearables = mapOf(
+                    mandatoryType to listOf(
+                        WornWearable(
+                            wearableType = mandatoryType,
+                            itemId = target.id,
+                            assetId = target.assetId!!,
+                            name = target.name,
+                        ),
+                    ),
+                ),
+                wornAttachmentIds = emptySet(),
+            )
+            assertTrue("${mandatoryType.label} should be worn", wornMandatory.isWorn)
+            assertTrue("${mandatoryType.label} should be mandatory", wornMandatory.isMandatoryBodyPart)
+            assertEquals(SavedOutfitItemPrimaryAction.TAKE_OFF, wornMandatory.primaryAction)
+            assertFalse("${mandatoryType.label} must not allow Take Off", wornMandatory.canTakeOffOrDetach)
+            assertFalse(wornMandatory.canAdd)
+            assertFalse(wornMandatory.canWearReplace)
+            assertTrue(wornMandatory.canRemoveFromOutfit)
+        }
+
+        // 5. Worn Physics (non-mandatory, single-layer) -> Take Off enabled, no layering.
+        val wornPhysics = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = physicsLink,
+            wornWearables = mapOf(
+                WearableType.PHYSICS to listOf(
+                    WornWearable(
+                        wearableType = WearableType.PHYSICS,
+                        itemId = physicsTarget.id,
+                        assetId = physicsTarget.assetId!!,
+                        name = physicsTarget.name,
+                    ),
+                ),
+            ),
+            wornAttachmentIds = emptySet(),
+        )
+        assertTrue(wornPhysics.isWorn)
+        assertFalse(wornPhysics.isMandatoryBodyPart)
+        assertFalse(wornPhysics.supportsLayering)
+        assertEquals(SavedOutfitItemPrimaryAction.TAKE_OFF, wornPhysics.primaryAction)
+        assertTrue(wornPhysics.canTakeOffOrDetach)
+        assertFalse(wornPhysics.canAdd)
+        assertFalse(wornPhysics.canWearReplace)
+
+        // 6. Unworn attachment link -> primary ADD, supports layering (Add + Wear/Replace).
+        val unwornGlasses = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = glassesLink,
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+        )
+        assertFalse(unwornGlasses.isWorn)
+        assertTrue(unwornGlasses.isAttachment)
+        assertTrue(unwornGlasses.supportsLayering)
+        assertEquals(SavedOutfitItemPrimaryAction.ADD, unwornGlasses.primaryAction)
+        assertTrue(unwornGlasses.canAdd)
+        assertTrue(unwornGlasses.canWearReplace)
+        assertFalse(unwornGlasses.canTakeOffOrDetach)
+
+        // 7. Worn attachment link via wornAttachmentIds -> primary DETACH.
+        val wornGlassesById = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = glassesLink,
+            wornWearables = emptyMap(),
+            wornAttachmentIds = setOf(glassesTarget.id),
+        )
+        assertTrue(wornGlassesById.isWorn)
+        assertEquals(SavedOutfitItemPrimaryAction.DETACH, wornGlassesById.primaryAction)
+        assertTrue(wornGlassesById.canTakeOffOrDetach)
+        assertTrue(wornGlassesById.canAdd)
+        assertTrue(wornGlassesById.canWearReplace)
+
+        // 8. Worn attachment link via COF link -> primary DETACH.
+        val stateWithCofAttachment = state.copy(items = state.items + (cofId to listOf(cofGlassesLink)))
+        val wornGlassesByCof = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = stateWithCofAttachment,
+            item = glassesLink,
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+        )
+        assertTrue(wornGlassesByCof.isWorn)
+        assertEquals(SavedOutfitItemPrimaryAction.DETACH, wornGlassesByCof.primaryAction)
+
+        // 9. Unsupported item (Notecard link) -> primary NONE, only Remove from outfit available.
+        val unsupported = InventoryActionLogic.resolveSavedOutfitItemActions(
+            state = state,
+            item = notecardLink,
+            wornWearables = emptyMap(),
+            wornAttachmentIds = emptySet(),
+        )
+        assertFalse(unsupported.isWorn)
+        assertFalse(unsupported.isWearable)
+        assertFalse(unsupported.isAttachment)
+        assertEquals(SavedOutfitItemPrimaryAction.NONE, unsupported.primaryAction)
+        assertFalse(unsupported.canAdd)
+        assertFalse(unsupported.canWearReplace)
+        assertFalse(unsupported.canTakeOffOrDetach)
+        assertTrue(unsupported.canRemoveFromOutfit)
+    }
+
+    @Test
+    fun capabilitiesForEnablesFindOriginalOnItemAndFolderLinksIncludingCofTrashAndLibrary() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
+        val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+        val base = sampleState()
+
+        val cofLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+            parentId = cofId,
+            name = "Worn Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = notecardItem.id,
+        )
+        val trashFolderLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+            parentId = trashedSubfolderId,
+            name = "Trashed Folder Link",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 0,
+            description = "",
+            assetId = nestedCustomId,
+        )
+        val libraryLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000003"),
+            parentId = libRootId,
+            name = "Library Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = landmarkItem.id,
+            ownerId = libOwnerId,
+        )
+
+        val state = base.copy(
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = base.folders + mapOf(
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+            ),
+            items = base.items + mapOf(
+                cofId to listOf(cofLink),
+                trashedSubfolderId to listOf(trashedItem, trashFolderLink),
+                libRootId to listOf(libraryLink),
+            ),
+            loaded = base.loaded + setOf(cofId, libRootId),
+        )
+
+        // Regular items and folders do NOT expose Find Original.
+        assertFalse(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(notecardItem)).canFindOriginal)
+        assertFalse(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(requireNotNull(state.folders[nestedCustomId]))).canFindOriginal)
+
+        // AT_LINK in Current Outfit enables Find Original while preserving SL protocol rules blocking share/copy/relink.
+        val cofCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(cofLink))
+        assertTrue(cofCaps.canFindOriginal)
+        assertFalse(cofCaps.canShare)
+        assertFalse(cofCaps.canCopy)
+        assertFalse(cofCaps.canCreateLink)
+
+        // AT_LINK_FOLDER in Trash enables Find Original while still blocking share/copy/relink.
+        val trashCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(trashFolderLink))
+        assertTrue(trashCaps.canFindOriginal)
+        assertFalse(trashCaps.canShare)
+        assertFalse(trashCaps.canCopy)
+        assertFalse(trashCaps.canCreateLink)
+
+        // Library link enables Find Original.
+        val libCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(libraryLink))
+        assertTrue(libCaps.canFindOriginal)
+        assertFalse(libCaps.canShare)
+        assertFalse(libCaps.canCopy)
+        assertFalse(libCaps.canCreateLink)
+
+        // Protocol share validation error for links outside Current Outfit/Trash remains unchanged.
+        val regularLink = cofLink.copy(id = UUID.fromString("30000000-0000-4000-8000-000000000004"), parentId = customFolderId)
+        assertEquals(
+            "Inventory links cannot be shared directly.",
+            InventoryActionLogic.shareValidationError(state, InventoryTarget.Item(regularLink)),
+        )
+    }
+
+    @Test
+    fun resolveFindOriginalHandlesChainedLinksFolderLinksLibraryUnloadedAndBrokenTargets() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
+        val libSubId = UUID.fromString("00000000-0000-4000-8000-000000000105")
+        val libOwnerId = UUID.fromString("11111111-1111-0000-8000-000100bba000")
+        val base = sampleState()
+
+        val libItem = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+            parentId = libSubId,
+            name = "Starter Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "",
+            assetId = null,
+            ownerId = libOwnerId,
+        )
+        val hop2Link = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+            parentId = customFolderId,
+            name = "Link Hop 2",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = notecardItem.id,
+        )
+        val hop1Link = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000003"),
+            parentId = cofId,
+            name = "Link Hop 1",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = hop2Link.id,
+        )
+        val libItemLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000004"),
+            parentId = cofId,
+            name = "Starter Jacket Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = libItem.id,
+        )
+        val nestedFolderLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000005"),
+            parentId = cofId,
+            name = "Skyboxes Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 0,
+            description = "",
+            assetId = nestedCustomId,
+        )
+        val rootChildFolderLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000006"),
+            parentId = cofId,
+            name = "Textures Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 0,
+            description = "",
+            assetId = texturesId,
+        )
+        val libFolderLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000007"),
+            parentId = cofId,
+            name = "Library Outfits Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 0,
+            description = "",
+            assetId = libSubId,
+        )
+        val missingTargetId = UUID.fromString("40000000-0000-4000-8000-000000000099")
+        val danglingLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000008"),
+            parentId = cofId,
+            name = "Missing Item Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = missingTargetId,
+        )
+        val cycleAId = UUID.fromString("40000000-0000-4000-8000-00000000000a")
+        val cycleBId = UUID.fromString("40000000-0000-4000-8000-00000000000b")
+        val cycleA = InventoryItem(
+            id = cycleAId,
+            parentId = cofId,
+            name = "Cycle A",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = cycleBId,
+        )
+        val cycleB = InventoryItem(
+            id = cycleBId,
+            parentId = cofId,
+            name = "Cycle B",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = cycleAId,
+        )
+        val brokenFolderLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000009"),
+            parentId = cofId,
+            name = "Purged Folder Link",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 0,
+            description = "",
+            assetId = UUID.fromString("99999999-0000-4000-8000-000000000099"),
+        )
+
+        val partialState = base.copy(
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = base.folders + mapOf(
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libSubId to InventoryFolder(libSubId, libRootId, "Starter Outfits", 5, 1),
+            ),
+            items = base.items + mapOf(
+                customFolderId to listOf(hop2Link),
+                cofId to listOf(hop1Link, libItemLink, nestedFolderLink, rootChildFolderLink, libFolderLink, danglingLink, cycleA, cycleB, brokenFolderLink),
+                libSubId to listOf(libItem),
+            ),
+            loaded = base.loaded + setOf(cofId, customFolderId, libRootId, libSubId),
+        )
+        val fullyLoadedState = partialState.copy(loaded = partialState.folders.keys)
+
+        // Chained AT_LINK -> AT_LINK -> real item resolves to the final original item and parent path.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = notecardItem.id,
+                isFolder = false,
+                isLibrary = false,
+                navigationPath = listOf(customFolderId, nestedCustomId),
+            ),
+            InventoryActionLogic.resolveFindOriginal(partialState, hop1Link),
+        )
+
+        // Link to a Library item flags isLibrary = true and computes Library path.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = libItem.id,
+                isFolder = false,
+                isLibrary = true,
+                navigationPath = listOf(libSubId),
+            ),
+            InventoryActionLogic.resolveFindOriginal(partialState, libItemLink),
+        )
+
+        // Folder link to nested folder navigates to its parent folder so the folder row can be highlighted.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = nestedCustomId,
+                isFolder = true,
+                isLibrary = false,
+                navigationPath = listOf(customFolderId),
+            ),
+            InventoryActionLogic.resolveFindOriginal(partialState, nestedFolderLink),
+        )
+
+        // Folder link whose parent is root opens root (empty navigationPath) so the folder row is visible.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = texturesId,
+                isFolder = true,
+                isLibrary = false,
+                navigationPath = emptyList(),
+            ),
+            InventoryActionLogic.resolveFindOriginal(partialState, rootChildFolderLink),
+        )
+
+        // Folder link to Library subfolder switches to Library root (empty libraryPath) with isLibrary = true.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = libSubId,
+                isFolder = true,
+                isLibrary = true,
+                navigationPath = emptyList(),
+            ),
+            InventoryActionLogic.resolveFindOriginal(partialState, libFolderLink),
+        )
+
+        // Unloaded target while folders remain unloaded returns NotYetLoaded.
+        assertEquals(
+            FindOriginalResolution.NotYetLoaded(targetId = missingTargetId, isFolder = false),
+            InventoryActionLogic.resolveFindOriginal(partialState, danglingLink),
+        )
+
+        // Same missing target once all folders are loaded returns Broken.
+        assertEquals(
+            FindOriginalResolution.Broken(targetId = missingTargetId, isFolder = false),
+            InventoryActionLogic.resolveFindOriginal(fullyLoadedState, danglingLink),
+        )
+
+        // Cyclic link always returns Broken even when unloaded folders remain.
+        assertEquals(
+            FindOriginalResolution.Broken(targetId = cycleBId, isFolder = false),
+            InventoryActionLogic.resolveFindOriginal(partialState, cycleA),
+        )
+
+        // Purged folder link returns Broken.
+        assertEquals(
+            FindOriginalResolution.Broken(targetId = brokenFolderLink.assetId, isFolder = true),
+            InventoryActionLogic.resolveFindOriginal(partialState, brokenFolderLink),
+        )
+
+        // resolveRevealTargetById works for direct items, links, unloaded UUIDs, and purged UUIDs.
+        assertEquals(
+            FindOriginalResolution.Resolved(
+                targetId = notecardItem.id,
+                isFolder = false,
+                isLibrary = false,
+                navigationPath = listOf(customFolderId, nestedCustomId),
+            ),
+            InventoryActionLogic.resolveRevealTargetById(partialState, hop1Link.id),
+        )
+        assertEquals(
+            FindOriginalResolution.NotYetLoaded(targetId = missingTargetId, isFolder = false),
+            InventoryActionLogic.resolveRevealTargetById(partialState, missingTargetId),
+        )
+        assertEquals(
+            FindOriginalResolution.Broken(targetId = missingTargetId, isFolder = false),
+            InventoryActionLogic.resolveRevealTargetById(fullyLoadedState, missingTargetId),
+        )
+    }
 }

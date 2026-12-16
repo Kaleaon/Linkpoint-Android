@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.viewer.world.NativeBufferPool
 import java.nio.ByteBuffer
@@ -57,6 +58,7 @@ class SharedTextureStreamer internal constructor(
         @Volatile var status: TextureStreamState,
         @Volatile var activeDispatchedDim: Int = 0,
         @Volatile var usageHint: PredictiveTextureUsageHint? = null,
+        @Volatile var usage: TextureUsage = TextureUsage.LINEAR_DATA,
     )
 
     private val pendingQueue = PriorityTextureLoadQueue()
@@ -98,10 +100,11 @@ class SharedTextureStreamer internal constructor(
         targetMaxDimension: Int = fetcher.maxDimension,
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
         enqueueGpuUploadIfPooled: Boolean = false,
+        usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ): SharedTextureEntry? {
         val safeTarget = targetMaxDimension.coerceIn(TextureFetcher.MIN_PRELOAD_MIP_DIM.coerceAtMost(fetcher.maxDimension), fetcher.maxDimension.coerceAtLeast(1))
         val safeDistSq = if (distanceSq.isFinite() && distanceSq >= 0f) distanceSq else 0f
-        var currentPooled = pool.peekTexture(id)
+        var currentPooled = pool.peekTexture(id)?.takeIf { it.data.usage == usage }
         if (currentPooled != null && !currentPooled.data.isPreviewMip && currentPooled.data.targetMaxDimension >= safeTarget) {
             if (enqueueGpuUploadIfPooled) {
                 val _ = enqueueReadyForGpuBounded(
@@ -118,11 +121,11 @@ class SharedTextureStreamer internal constructor(
         }
 
         // Non-blocking check if fetcher already finished decoding in memory.
-        val alreadyFull = fetcher.peek(id)
+        val alreadyFull = fetcher.peek(id, usage)
         if (alreadyFull != null && !alreadyFull.isPreviewMip && alreadyFull.targetMaxDimension >= safeTarget) {
             val stored = pool.putTexture(id, alreadyFull)
             if (pool.peekTexture(id)?.data === alreadyFull) {
-                fetcher.release(id)
+                fetcher.release(id, usage)
             }
             tracks[id]?.status = TextureStreamState.POOLED_FULL
             if (enqueueGpuUploadIfPooled) {
@@ -149,10 +152,10 @@ class SharedTextureStreamer internal constructor(
                 entryBytes = currentPooled.totalBytes,
             )
         } else if (currentPooled == null) {
-            fetcher.peekMip(id)?.let { mip ->
+            fetcher.peekMip(id, usage)?.let { mip ->
                 val storedMip = pool.putTexture(id, mip)
                 if (pool.peekTexture(id)?.data === mip) {
-                    fetcher.releaseMip(id)
+                    fetcher.releaseMip(id, usage)
                 }
                 if (enqueueGpuUploadIfPooled) {
                     val _ = enqueueReadyForGpuBounded(
@@ -171,18 +174,21 @@ class SharedTextureStreamer internal constructor(
         val existingTrack = tracks[id]
         if (existingTrack != null) {
             if (existingTrack.status == TextureStreamState.FAILED) return currentPooled
+            val usageChanged = existingTrack.usage != usage
             val upgradedNeed = safeTarget > existingTrack.targetMaxDimension ||
                 priorityTier < existingTrack.priorityTier ||
-                existingTrack.isPrefetchOnly
+                existingTrack.isPrefetchOnly ||
+                usageChanged
             existingTrack.priorityTier = minOf(existingTrack.priorityTier, priorityTier)
             existingTrack.distanceSq = minOf(existingTrack.distanceSq, safeDistSq)
             existingTrack.targetMaxDimension = maxOf(existingTrack.targetMaxDimension, safeTarget)
             existingTrack.highPriority = existingTrack.highPriority || highPriority
             existingTrack.isPrefetchOnly = false
+            existingTrack.usage = usage
             if (!upgradedNeed && existingTrack.status == TextureStreamState.STREAMING && existingTrack.activeDispatchedDim >= safeTarget) {
                 return currentPooled
             }
-            if (existingTrack.status == TextureStreamState.STREAMING && existingTrack.activeDispatchedDim >= existingTrack.targetMaxDimension) {
+            if (!usageChanged && existingTrack.status == TextureStreamState.STREAMING && existingTrack.activeDispatchedDim >= existingTrack.targetMaxDimension) {
                 return currentPooled
             }
             existingTrack.status = TextureStreamState.QUEUED
@@ -195,6 +201,7 @@ class SharedTextureStreamer internal constructor(
                 highPriority = highPriority,
                 isPrefetchOnly = false,
                 status = if (currentPooled?.data?.isPreviewMip == true) TextureStreamState.POOLED_PREVIEW else TextureStreamState.QUEUED,
+                usage = usage,
             )
         }
         pendingQueue.enqueue(id, priorityTier, safeDistSq, safeTarget, highPriority)
@@ -278,7 +285,12 @@ class SharedTextureStreamer internal constructor(
                 break
             }
             val track = tracks[req.id]
-            val pooled = pool.peekTexture(req.id)
+            val usage = track?.usage ?: if (req.usageHint?.wantsSrgb == true && !req.usageHint.wantsLinear) {
+                TextureUsage.SRGB_COLOR
+            } else {
+                TextureUsage.LINEAR_DATA
+            }
+            val pooled = pool.peekTexture(req.id)?.takeIf { it.data.usage == usage }
             if (pooled != null && !pooled.data.isPreviewMip && pooled.data.targetMaxDimension >= req.targetMaxDimension) {
                 track?.status = TextureStreamState.POOLED_FULL
                 val _ = enqueueReadyForGpuBounded(
@@ -311,22 +323,16 @@ class SharedTextureStreamer internal constructor(
                 fetcher.observeMipAsync(
                     id = req.id,
                     targetMaxDimension = req.targetMaxDimension,
+                    usage = usage,
                     onReady = { decoded -> onDecodedReady(fetcher, req, decoded, isPrefetch = true, dispatchEpoch = dispatchEpoch) },
                     onFailed = { onStreamFailed(req.id, dispatchEpoch) },
                 )
             } else {
-                if (req.highPriority && pooled == null && !fetcher.hasAny(req.id)) {
-                    val _ = fetcher.observeMipAsync(
-                        id = req.id,
-                        targetMaxDimension = TextureFetcher.AVATAR_PRELOAD_MIP_DIM.coerceAtMost(req.targetMaxDimension),
-                        onReady = { mipDecoded -> onDecodedReady(fetcher, req, mipDecoded, isPrefetch = false, dispatchEpoch = dispatchEpoch) },
-                        onFailed = {},
-                    )
-                }
                 fetcher.observeFullAsync(
                     id = req.id,
                     targetMaxDimension = req.targetMaxDimension,
                     highPriority = req.highPriority,
+                    usage = usage,
                     onReady = { decoded -> onDecodedReady(fetcher, req, decoded, isPrefetch = false, dispatchEpoch = dispatchEpoch) },
                     onFailed = { onStreamFailed(req.id, dispatchEpoch) },
                 )
@@ -520,14 +526,14 @@ class SharedTextureStreamer internal constructor(
             if (dispatchEpoch != currentEpoch()) return@submitOffThread
             if (stored.data !== decoded) {
                 if (dispatchEpoch != currentEpoch()) return@submitOffThread
-                if (decoded.isPreviewMip) fetcher.releaseMip(req.id) else fetcher.release(req.id)
+                if (decoded.isPreviewMip) fetcher.releaseMip(req.id, decoded.usage) else fetcher.release(req.id, decoded.usage)
                 if (isPrefetch || !decoded.isPreviewMip) {
                     val _ = activeIds.remove(req.id)
                 }
                 return@submitOffThread
             }
             if (pool.peekTexture(req.id)?.data === decoded && dispatchEpoch == currentEpoch()) {
-                if (decoded.isPreviewMip) fetcher.releaseMip(req.id) else fetcher.release(req.id)
+                if (decoded.isPreviewMip) fetcher.releaseMip(req.id, decoded.usage) else fetcher.release(req.id, decoded.usage)
             }
             if (dispatchEpoch != currentEpoch()) return@submitOffThread
             tracks[req.id]?.let { t ->

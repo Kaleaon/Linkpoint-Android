@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
@@ -203,6 +204,7 @@ internal data class MergedWornAttachment(
     val localId: Long? = null,
     val attachmentPoint: Int = 0,
     val testTagId: String,
+    val isTemporary: Boolean = false,
 )
 
 /**
@@ -289,6 +291,7 @@ internal fun mergeWornAttachments(
                 localId = matchedScene?.localId,
                 attachmentPoint = matchedScene?.attachmentPoint ?: 0,
                 testTagId = item.id.toString(),
+                isTemporary = matchedScene?.isTemporaryOnRez == true,
             ),
         )
     }
@@ -327,6 +330,7 @@ internal fun mergeWornAttachments(
                     localId = matchedScene?.localId,
                     attachmentPoint = matchedScene?.attachmentPoint ?: 0,
                     testTagId = resolved.id.toString(),
+                    isTemporary = matchedScene?.isTemporaryOnRez == true,
                 ),
             )
         } else {
@@ -353,6 +357,7 @@ internal fun mergeWornAttachments(
                     localId = matchedScene?.localId,
                     attachmentPoint = pt,
                     testTagId = attachmentId.toString(),
+                    isTemporary = matchedScene?.isTemporaryOnRez == true,
                 ),
             )
         }
@@ -392,6 +397,7 @@ internal fun mergeWornAttachments(
                     localId = obj.localId,
                     attachmentPoint = obj.attachmentPoint,
                     testTagId = resolved.id.toString(),
+                    isTemporary = obj.isTemporaryOnRez,
                 ),
             )
             continue
@@ -414,6 +420,7 @@ internal fun mergeWornAttachments(
                 localId = obj.localId,
                 attachmentPoint = pt,
                 testTagId = attachId?.toString() ?: "scene_${obj.localId}",
+                isTemporary = obj.isTemporaryOnRez,
             ),
         )
     }
@@ -1158,6 +1165,44 @@ private fun OutfitsAndWornTab(
                 )
             }
         }
+        val onWearSavedOutfitItem: (InventoryItem, Boolean) -> Unit = { contentItem, replace ->
+            if (busyOutfitId == null && isConnected) {
+                val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
+                status = executeOutfitItemWearAction(resolvedName, replace = replace) {
+                    host.session.wearItemResult(contentItem, replace = replace)
+                }
+            }
+        }
+        val onTakeOffOrDetachSavedOutfitItem: (InventoryItem) -> Unit = { contentItem ->
+            if (busyOutfitId == null && isConnected) {
+                val itemState = InventoryActionLogic.resolveSavedOutfitItemActions(
+                    state = inv,
+                    item = contentItem,
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+                status = executeOutfitItemTakeOffOrDetachAction(
+                    itemName = itemState.resolvedName,
+                    isAttachment = itemState.isAttachment,
+                ) {
+                    host.session.takeOffOrDetachItemResult(contentItem)
+                }
+            }
+        }
+        val onRemoveSavedOutfitItem: (InventoryItem) -> Unit = { contentItem ->
+            if (busyOutfitId == null && isConnected) {
+                val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
+                scope.launch {
+                    status = executeOutfitItemRemoveFromOutfitAction(
+                        linkItem = contentItem,
+                        isConnected = isConnected,
+                        successMessage = ctx.getString(R.string.outfits_item_removed_from_outfit, resolvedName),
+                        failureMessage = ctx.getString(R.string.outfits_item_remove_from_outfit_failed, resolvedName),
+                        removeItem = host.session::removeInventoryItemAsync,
+                    )
+                }
+            }
+        }
         if (gridViewMode) {
             val rows = filteredOutfitFolders.chunked(2)
             items(rows, key = { pair -> "outfit_row_${pair.first().id}" }) { pair ->
@@ -1178,6 +1223,12 @@ private fun OutfitsAndWornTab(
                             isOutfitSwapBusy = busyOutfitId != null,
                             isThisOutfitBusy = busyOutfitId == folder.id,
                             thumbnailRevision = thumbnailRevision,
+                            wornWearables = wornWearables,
+                            wornAttachmentIds = wornAttachmentIds,
+                            isConnected = isConnected,
+                            onWearItem = onWearSavedOutfitItem,
+                            onTakeOffOrDetachItem = onTakeOffOrDetachSavedOutfitItem,
+                            onRemoveItemFromOutfit = onRemoveSavedOutfitItem,
                             onToggleExpand = {
                                 if (folder.id in expandedOutfitIds) {
                                     expandedOutfitIds = expandedOutfitIds - folder.id
@@ -1268,6 +1319,10 @@ private fun OutfitsAndWornTab(
                             },
                             onRename = { renameTarget = folder },
                             onDelete = { deleteTarget = folder },
+                            onFindOriginalItem = { contentItem ->
+                                val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
+                                host.requestInventoryReveal(contentItem.id, fallbackName = resolvedName)
+                            },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -1289,6 +1344,12 @@ private fun OutfitsAndWornTab(
                     isOutfitSwapBusy = busyOutfitId != null,
                     isThisOutfitBusy = busyOutfitId == folder.id,
                     thumbnailRevision = thumbnailRevision,
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                    isConnected = isConnected,
+                    onWearItem = onWearSavedOutfitItem,
+                    onTakeOffOrDetachItem = onTakeOffOrDetachSavedOutfitItem,
+                    onRemoveItemFromOutfit = onRemoveSavedOutfitItem,
                     onToggleExpand = {
                         if (folder.id in expandedOutfitIds) {
                             expandedOutfitIds = expandedOutfitIds - folder.id
@@ -1379,6 +1440,10 @@ private fun OutfitsAndWornTab(
                     },
                     onRename = { renameTarget = folder },
                     onDelete = { deleteTarget = folder },
+                    onFindOriginalItem = { contentItem ->
+                        val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
+                        host.requestInventoryReveal(contentItem.id, fallbackName = resolvedName)
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -1440,6 +1505,7 @@ private fun OutfitsAndWornTab(
         }
         items(filteredWornWearables, key = { "worn_wearable_${it.wearableType.code}_${it.itemId}" }) { worn ->
             val label = worn.name.ifBlank { worn.wearableType.label }
+            val findOriginalActionLabel = stringResource(R.string.inventory_action_find_original)
             val isRequiredBodyPart = worn.isMandatoryBodyPart
             val slotLayers = wornWearables[worn.wearableType].orEmpty()
             val layerIndex = slotLayers.indexOfFirst { it.itemId == worn.itemId }
@@ -1474,6 +1540,16 @@ private fun OutfitsAndWornTab(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.MyLocation,
+                        actionLabel = findOriginalActionLabel,
+                        entityName = label,
+                        iconSize = 18.dp,
+                        onClick = { host.requestInventoryReveal(worn.itemId, fallbackName = label) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("worn_find_original_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
+                    )
                     ThemedHudChip(
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
@@ -1497,6 +1573,7 @@ private fun OutfitsAndWornTab(
         }
         items(filteredWornAttachments, key = { it.key }) { entry ->
             val fallbackLabel = attachmentFallbackLabel
+            val findOriginalActionLabel = stringResource(R.string.inventory_action_find_original)
             val resolvedSlotLabel =
                 remember(entry, fallbackLabel, structuralRevision) {
                     resolveMergedWornAttachmentLabel(
@@ -1507,6 +1584,7 @@ private fun OutfitsAndWornTab(
                     )
                 }
             val resolvedPointName = if (resolvedSlotLabel != fallbackLabel) resolvedSlotLabel.lowercase() else ""
+            val revealItemId = entry.inventoryItem?.id ?: entry.detachItemId
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainerLow,
@@ -1533,6 +1611,18 @@ private fun OutfitsAndWornTab(
                             modifier = Modifier.testTag("cof_attachment_slot_${entry.testTagId}"),
                         )
                     }
+                    if (revealItemId != null) {
+                        ThemedEntityIconButton(
+                            icon = Icons.Filled.MyLocation,
+                            actionLabel = findOriginalActionLabel,
+                            entityName = entry.name,
+                            iconSize = 18.dp,
+                            onClick = { host.requestInventoryReveal(revealItemId, fallbackName = entry.name) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("cof_find_original_${entry.testTagId}"),
+                        )
+                    }
                     ThemedHudChip(
                         label = "Take Off",
                         icon = Icons.Filled.RemoveCircleOutline,
@@ -1542,6 +1632,10 @@ private fun OutfitsAndWornTab(
                             val localId = entry.localId
                             val res =
                                 when {
+                                    entry.isTemporary && localId != null -> {
+                                        host.session.detachWornObjectResult(localId, resolvedPointName)
+                                    }
+
                                     detachId != null -> {
                                         val pointName =
                                             resolvedPointName.ifEmpty {
@@ -1769,6 +1863,13 @@ internal fun SavedOutfitLookbookCard(
     modifier: Modifier = Modifier,
     isOutfitSwapBusy: Boolean = false,
     isThisOutfitBusy: Boolean = false,
+    wornWearables: Map<WearableType, List<app.linkpoint.core.model.WornWearable>> = emptyMap(),
+    wornAttachmentIds: Set<UUID> = emptySet(),
+    isConnected: Boolean = true,
+    onWearItem: (InventoryItem, Boolean) -> Unit = { _, _ -> },
+    onTakeOffOrDetachItem: (InventoryItem) -> Unit = {},
+    onRemoveItemFromOutfit: (InventoryItem) -> Unit = {},
+    onFindOriginalItem: (InventoryItem) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val itemCount =
@@ -1834,66 +1935,20 @@ internal fun SavedOutfitLookbookCard(
                     )
                 }
                 if (isExpanded) {
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                    if (isLoadingContents) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(vertical = 4.dp).testTag("outfit_contents_loading_${folder.id}"),
-                        ) {
-                            CrystalLoader(modifier = Modifier.size(14.dp), variant = CrystalLoaderVariant.Inline)
-                            Text(
-                                text = stringResource(R.string.outfits_loading_contents),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        val folderContents =
-                            remember(inv, folder.id) {
-                                inv.items[folder.id]
-                                    .orEmpty()
-                                    .filter { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
-                            }
-                        if (folderContents.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.outfits_empty_contents),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 2.dp),
-                            )
-                        } else {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().testTag("outfit_contents_${folder.id}"),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                folderContents.forEach { contentItem ->
-                                    val resolvedName = inv.resolveItem(contentItem).name.ifBlank { contentItem.name }
-                                    val resolvedTypeLabel = InventoryActionLogic.resolveOutfitContentLabel(inv, contentItem)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(
-                                            text = resolvedName,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Text(
-                                            text = resolvedTypeLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    SavedOutfitContentsList(
+                        folderId = folder.id,
+                        inv = inv,
+                        wornWearables = wornWearables,
+                        wornAttachmentIds = wornAttachmentIds,
+                        isLoadingContents = isLoadingContents,
+                        isConnected = isConnected,
+                        isOutfitSwapBusy = isOutfitSwapBusy,
+                        onWearItem = onWearItem,
+                        onTakeOffOrDetachItem = onTakeOffOrDetachItem,
+                        onRemoveItemFromOutfit = onRemoveItemFromOutfit,
+                        testTagPrefix = "outfit",
+                        onFindOriginalItem = onFindOriginalItem,
+                    )
                 }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),

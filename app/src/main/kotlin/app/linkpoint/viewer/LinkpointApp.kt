@@ -14,6 +14,7 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
 import app.linkpoint.viewer.world.FilamentRuntimeState
 import app.linkpoint.viewer.world.NativeGraphicsLoader
+import app.linkpoint.viewer.world.NativeJ2kDecoder
 import java.io.File
 
 internal data class StartupGraphicsResult(
@@ -151,6 +152,7 @@ open class LinkpointApp : Application() {
             bugReporter.flushPendingReportsBlocking()
         }
         NativeGraphicsLoader.registerAppInitializer { initNativeGraphics() }
+        val _ = NativeJ2kDecoder.installIfAvailable()
         host = try {
             ViewerHost(this, prefs, bugReporter)
         } catch (t: Throwable) {

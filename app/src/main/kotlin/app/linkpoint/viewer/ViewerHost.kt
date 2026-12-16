@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.app.Application
+import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Intent
 import android.media.AudioDeviceInfo
 import android.os.Build
@@ -90,6 +91,7 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
+import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.AutoReconnectController
@@ -98,6 +100,7 @@ import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.scene.AnimFetcher
@@ -158,6 +161,7 @@ import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.HeadTrackingHub
 import app.linkpoint.viewer.audio.HeadTrackingStatus
+import app.linkpoint.viewer.audio.InventorySoundPreviewController
 import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
@@ -204,6 +208,10 @@ import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
+import app.linkpoint.viewer.net.CellularDataSaverMode
+import app.linkpoint.viewer.net.CellularDataSaverPolicy
+import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.net.MeteredSessionTrafficTracker
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.security.BiometricGatePolicy
@@ -217,6 +225,7 @@ import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.PaymentTarget
+import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
@@ -330,6 +339,8 @@ internal object ReconnectBackoff {
 }
 
 internal const val LOCAL_GRID_START_TIMEOUT_MS = 10_000L
+internal const val LOCAL_GRID_BACKGROUND_START_MESSAGE =
+    "Local Region cannot start while Linkpoint is in the background. Return to the app to resume."
 
 /**
  * Returns true when a [ViewerNotice.Error] represents expected in-progress transient recovery
@@ -348,11 +359,15 @@ internal fun shouldSuppressSessionErrorBugReport(
 internal suspend fun ensureLocalGridReady(
     statusFlow: StateFlow<LocalGridStatus> = LocalGridRuntime.status,
     timeoutMs: Long = LOCAL_GRID_START_TIMEOUT_MS,
+    canStartInForeground: Boolean = true,
     startLocalGrid: () -> Unit,
 ): LocalGridStatus {
     val current = statusFlow.value
     if (current is LocalGridStatus.Hosting) return current
     if (current is LocalGridStatus.Stopped || current is LocalGridStatus.Failed) {
+        if (!canStartInForeground) {
+            return LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE)
+        }
         startLocalGrid()
     }
     return withTimeoutOrNull(timeoutMs) {
@@ -733,11 +748,52 @@ class ViewerHost(
     private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
 
+    /** Reactive metered-network state populated by [AndroidConnectivityObserver]. */
+    val isMeteredNetwork: StateFlow<Boolean> = networkMonitor.isMetered
+
+    /** User-selected Cellular Data Saver activation policy (`OFF`, `AUTO_ON_METERED`, `ALWAYS_ON`). */
+    val cellularDataSaverMode = MutableStateFlow(CellularDataSaverMode.byKey(prefs.cellularDataSaverModeKey))
+
+    /** User-selected Cellular Data Saver texture cap preset (`BALANCED` = 512 px, `STRICT` = 256 px). */
+    val cellularDataSaverPreset = MutableStateFlow(CellularDataSaverPreset.byKey(prefs.cellularDataSaverPresetKey))
+
+    /** Optional per-session metered MB budget warning threshold (`0` disables budget warnings). */
+    val cellularDataBudgetMb = MutableStateFlow(prefs.cellularDataBudgetMb)
+
+    private val _cellularDataSaverActive = MutableStateFlow(
+        CellularDataSaverPolicy.isActive(
+            mode = cellularDataSaverMode.value,
+            isMeteredNetwork = networkMonitor.isMetered.value,
+        ),
+    )
+
+    /** True while Cellular Data Saver throttling is actively engaged (either auto-metered or always-on). */
+    val cellularDataSaverActive: StateFlow<Boolean> = _cellularDataSaverActive.asStateFlow()
+
+    internal val meteredTrafficTracker = MeteredSessionTrafficTracker()
+
+    /** Cumulative bytes transferred by this app UID while on a metered network during this session. */
+    val meteredSessionBytes: StateFlow<Long> = meteredTrafficTracker.meteredSessionBytes
+
+    private val _cellularBudgetWarningActive = MutableStateFlow(false)
+
+    /** True when [meteredSessionBytes] meets or exceeds the configured [cellularDataBudgetMb] limit. */
+    val cellularBudgetWarningActive: StateFlow<Boolean> = _cellularBudgetWarningActive.asStateFlow()
+
     /** Session-scoped, in-memory FIFO outbox for text chat and IMs composed while reconnecting. */
     val outboundChatQueue = OutboundChatQueue()
 
+    private val updatesDelegate = lazy {
+        UpdateController(
+            app = app,
+            prefs = prefs,
+            scope = scope,
+            appInForeground = appInForeground,
+        )
+    }
+
     /** GitHub-release self-updater: launch popup + the Settings manual check. */
-    val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
+    val updates: UpdateController by updatesDelegate
     private val activeEndpointPolicy = java.util.concurrent.atomic.AtomicReference(initialEndpointPolicy)
     private val endpointPolicy = EndpointPolicy.dynamic { activeEndpointPolicy.get() }
     private val http: Http = httpOverride ?: OkHttpViewerHttp(endpointPolicy = endpointPolicy)
@@ -825,7 +881,8 @@ class ViewerHost(
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
                 purgePriority = 0,
-                bytesUsedProvider = { webViewStorageRef?.cachedStorageBytes() ?: 0L },
+                bytesUsedProvider = { webViewStorageRef?.cachedSharedStorageBytes() ?: 0L },
+                perGridBytesProvider = { webViewStorageRef?.cachedPerGridStorageBytes() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
                     webViewStorageRef?.reclaimInactiveProfiles(bytesToFree) ?: PurgeResult()
                 },
@@ -839,6 +896,7 @@ class ViewerHost(
                 },
             ),
         ),
+        onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
     )
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
@@ -893,6 +951,7 @@ class ViewerHost(
         scope = scope,
         maxPendingWriteBytes = memoryBudgetProfile.backgroundPendingWriteBytes,
         onOverviewChanged = { overview -> cacheOverview.value = overview },
+        sweepMutex = gridCacheMutex,
     ).also { backgroundCacheRef = it }
     val backgroundCacheTelemetry = backgroundCache.telemetry
     val savedPasswordCount = MutableStateFlow(0)
@@ -976,7 +1035,7 @@ class ViewerHost(
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
 
-    /** Monotonic signal incremented on `trimMemory` so active [MapScreen] instances clear their tile bitmap cache. */
+    /** Monotonic signal incremented on `trimMemory` and cache clears so active [MapScreen] instances clear their tile bitmap cache. */
     internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
 
     private val terrainTilePipeline = TerrainTileBitmapPipeline(
@@ -1000,8 +1059,11 @@ class ViewerHost(
     /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
     val notificationDrawerOpen = MutableStateFlow(false)
 
-    /** Controls the unified Places modal drawer (Favorites, Landmarks, History). */
+    /** Controls the unified Places modal drawer (Favorites, Landmarks, History, Destinations). */
     val placesDrawerOpen = MutableStateFlow(false)
+
+    /** Active tab requested when opening [PlacesDrawer]. */
+    val placesDrawerTab = MutableStateFlow(PlacesTab.FAVORITES)
 
     /** Pending region name to search and preview on the World Map (e.g. triggered from Places History). */
     val pendingMapRegionQuery = MutableStateFlow<String?>(null)
@@ -1018,7 +1080,8 @@ class ViewerHost(
         closeNotificationDrawerIfOpen(notificationDrawerOpen, session::markAllNotificationsRead)
     }
 
-    fun openPlacesDrawer() {
+    fun openPlacesDrawer(initialTab: PlacesTab = PlacesTab.FAVORITES) {
+        placesDrawerTab.value = initialTab
         placesDrawerOpen.value = true
         session.loadPlacesFolders()
     }
@@ -1058,8 +1121,14 @@ class ViewerHost(
         capability = { session.capabilities.value["GetTexture"] },
         maxDimension = prefs.maxTextureDimension,
         diskCache = caches.textures,
-        maxDecodedCacheBytes = memoryBudgetProfile.textureDecodedCacheBytes,
-        maxMipCacheBytes = memoryBudgetProfile.textureMipCacheBytes,
+        maxDecodedCacheBytes = minOf(
+            memoryBudgetProfile.textureDecodedCacheBytes,
+            textureMemoryTier.maxDecodedCacheBytes,
+        ),
+        maxMipCacheBytes = minOf(
+            memoryBudgetProfile.textureMipCacheBytes,
+            textureMemoryTier.maxMipCacheBytes,
+        ),
         generateCpuMipChain = false,
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
     )
@@ -1185,6 +1254,7 @@ class ViewerHost(
         settings = audioSettings,
         cacheController = streamingCache,
         audioFocusCoordinator = audioFocusCoordinator,
+        dataSaverActive = cellularDataSaverActive,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -1236,6 +1306,11 @@ class ViewerHost(
         }
     }
 
+    /** Local MCP Server governance, approval queue, audit trail, and Kill Switch. */
+    val mcpPolicy = McpPolicyController(approvalTimeoutMs = prefs.mcpApprovalTimeoutMs).apply {
+        applyPersistedPermissions(prefs.loadMcpToolPermissions())
+    }
+
     /** Centralized pure-Kotlin foreground sound router for live session flows and presented alerts. */
     val foregroundAlertRouter = ForegroundAlertRouter(
         scope = scope,
@@ -1267,7 +1342,10 @@ class ViewerHost(
             )
         },
         keywordMatcherProvider = ::currentKeywordMatcher,
+        scriptTeleportRequests = session.scriptTeleportRequests,
         isGroupMuted = { isGroupMuted(it) },
+        mcpPendingApprovals = mcpPolicy.pendingApprovals,
+        isMcpApprovalsEnabled = { notifyMcpApprovals.value },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -1448,12 +1526,7 @@ class ViewerHost(
         scope = scope,
         targetLanguageProvider = { chatTranslationTargetLanguage.value },
         wifiOnlyProvider = { chatTranslationWifiOnly.value },
-        isMeteredNetworkProvider = {
-            runCatching {
-                val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
-                cm?.isActiveNetworkMetered ?: false
-            }.getOrDefault(false)
-        },
+        isMeteredNetworkProvider = { networkMonitor.isMetered.value },
         governance = translationModelGovernance,
     ).also { chatTranslationControllerRef = it }
     val chatLogStore = ChatLogStore(
@@ -1702,6 +1775,7 @@ class ViewerHost(
     val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyRadarAlerts = MutableStateFlow(prefs.notifyRadarAlerts)
+    val notifyMcpApprovals = MutableStateFlow(prefs.notifyMcpApprovals)
     val radarAlertChatRange = MutableStateFlow(prefs.radarAlertChatRange)
     val radarAlertDrawDistance = MutableStateFlow(prefs.radarAlertDrawDistance)
     val radarAlertRegion = MutableStateFlow(prefs.radarAlertRegion)
@@ -1736,11 +1810,23 @@ class ViewerHost(
     /** Optional auto-send after voice dictation completes in WorldChatBar (default off). */
     val autoSendDictatedChat = MutableStateFlow(prefs.autoSendDictatedChat)
 
-    /** Loops the user's device ringtone for foreground incoming voice calls while ducking parcel media. */
+    val incomingVoiceCallRingtoneUri = MutableStateFlow(
+        normalizeNotificationToneUri(
+            toneUri = prefs.incomingVoiceCallRingtoneUri,
+            systemDefaultUri = runCatching {
+                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)?.toString()
+            }.getOrNull(),
+        ),
+    )
+
+    val incomingVoiceCallChannelRevision = MutableStateFlow(prefs.incomingVoiceCallChannelRevision)
+
+    /** Loops the user's configured ringtone for foreground incoming voice calls while ducking parcel media. */
     val incomingCallRingtone = IncomingCallRingtoneController(
         context = app,
         audioFocusCoordinator = audioFocusCoordinator,
         policyGate = systemAudioPolicyGate,
+        ringtoneUriProvider = { incomingVoiceCallRingtoneUri.value },
     )
 
     /** True while the foreground incoming-call ringtone is actively playing. */
@@ -1768,8 +1854,26 @@ class ViewerHost(
     /** Previews the configured notification tone for [channel] under OS policy and focus arbitration. */
     fun previewNotificationTone(channel: BackgroundNotificationChannel): Boolean = notificationTonePreview.preview(notificationToneUris.value[channel])
 
+    /** Previews the configured incoming voice call ringtone under OS policy and focus arbitration. */
+    fun previewIncomingVoiceCallRingtone(): Boolean = notificationTonePreview.preview(
+        uriString = incomingVoiceCallRingtoneUri.value,
+        ringtoneType = android.media.RingtoneManager.TYPE_RINGTONE,
+    )
+
     /** Stops any active notification tone preview and releases its transient focus lease. */
     fun stopNotificationTonePreview() = notificationTonePreview.stop()
+
+    /** Host-owned local inventory sound preview controller enforcing OS policy, voice/ringing suppression, and audio focus. */
+    val inventorySoundPreview = InventorySoundPreviewController(
+        sounds = sounds,
+        stagedDirProvider = { soundController.currentCacheDirectory() },
+        scope = scope,
+        settings = audioSettings,
+        policyGate = systemAudioPolicyGate,
+        audioFocusCoordinator = audioFocusCoordinator,
+        isAppInForeground = { appInForeground.value },
+        isVoiceOrRingingActive = ::isVoiceOrRingingActive,
+    )
 
     private val silencedIncomingCallId = MutableStateFlow<String?>(null)
 
@@ -1803,6 +1907,12 @@ class ViewerHost(
         if (granted) {
             backgroundNotifications.ensureChannelsRegistered()
         }
+    }
+
+    fun hasRequestedMicrophonePermission(): Boolean = prefs.microphonePermissionRequested
+
+    fun markMicrophonePermissionRequested() {
+        prefs.microphonePermissionRequested = true
     }
 
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
@@ -1858,6 +1968,12 @@ class ViewerHost(
         notifyRadarAlerts = notifyRadarAlerts,
         keywordMatcherProvider = ::currentKeywordMatcher,
         sessionScopeProvider = ::activeDirectReplySessionScope,
+        isRadarImportanceMigrated = { prefs.notifyRadarImportanceMigrated },
+        markRadarImportanceMigrated = { prefs.notifyRadarImportanceMigrated = true },
+        onChannelRevisionUpdated = { channel, nextRevision ->
+            prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+            notificationChannelRevisions.update { it + (channel to nextRevision) }
+        },
         isGroupMuted = { isGroupMuted(it) },
     )
 
@@ -1953,6 +2069,7 @@ class ViewerHost(
             uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
             notificationTonePreview.stop()
+            inventorySoundPreview.stop()
             scheduleBackgroundWorldTeardown()
         }
         if (inForeground) {
@@ -1961,6 +2078,9 @@ class ViewerHost(
             systemAudioPolicyGate.warmUpAsync()
             displayPowerMonitor.start()
             backgroundNotifications.onAppForegrounded()
+            if (updatesDelegate.isInitialized()) {
+                updates.onAppForegrounded()
+            }
             resumeConnectivityAndReconnectOnForegroundReturn(
                 connectionState = session.state.value,
                 autoReconnectActive = autoReconnectController.isActive,
@@ -2322,6 +2442,13 @@ class ViewerHost(
     /** Active resident profile modal target (self or another resident), or null when closed. */
     val profileTarget = MutableStateFlow<Pair<UUID, String>?>(null)
 
+    /** Active inventory share picker modal target (recipient resident), or null when closed. */
+    val inventoryShareTarget = MutableStateFlow<InventoryShareTarget?>(null)
+
+    /** Latest inventory share outcome reported to the originating social surface. */
+    val inventoryShareFeedback = MutableStateFlow<InventoryShareFeedback?>(null)
+    private var inventoryShareFeedbackSeq = 0L
+
     /** Active Report Abuse modal target (resident, object, or general region report), or null when closed. */
     val abuseReportTarget = MutableStateFlow<AbuseReportTarget?>(null)
 
@@ -2333,6 +2460,9 @@ class ViewerHost(
 
     /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
     val chatDrafts = ChatDraftStore()
+
+    /** In-memory session-scoped map of dismissed 1-to-1 IM peers to dismissal timestamps. */
+    val dismissedImThreads = ImDismissedThreadStore()
 
     /** One-shot request to open ChatScreen on a specific sub-tab (`0` = Local, `1` = Messages, `2` = Groups). */
     val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
@@ -2414,10 +2544,6 @@ class ViewerHost(
     /** One-shot camera preset request triggered by MCP agents (`requestId to presetKey`). */
     val pendingCameraPreset = MutableStateFlow<Pair<Long, String>?>(null)
 
-    /** Local MCP Server governance, approval queue, audit trail, and Kill Switch. */
-    val mcpPolicy = McpPolicyController(approvalTimeoutMs = prefs.mcpApprovalTimeoutMs).apply {
-        applyPersistedPermissions(prefs.loadMcpToolPermissions())
-    }
     internal val mcpBridge = McpSessionBridgeImpl(this)
     val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
@@ -2462,6 +2588,8 @@ class ViewerHost(
                 )
             },
         ),
+        doNotDisturb = session.doNotDisturb,
+        notifyMcpApprovals = notifyMcpApprovals,
     )
     val mcpAuditLog = mcpPolicy.auditLog
     val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
@@ -2492,6 +2620,7 @@ class ViewerHost(
     val subViews = ScreenSubViewRegistry()
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
+    val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
     val activeWorldToolName = MutableStateFlow("NONE")
@@ -2507,6 +2636,20 @@ class ViewerHost(
             systemAudioPolicyGate.stopObserving()
             uiSounds.release()
             notificationTonePreview.release()
+            inventorySoundPreview.release()
+        }
+        val _ = scope.launch {
+            session.region
+                .map { it?.handle }
+                .distinctUntilChanged()
+                .collect { inventorySoundPreview.stop() }
+        }
+        val _ = scope.launch {
+            session.state.collect { state ->
+                if (state != ConnectionState.CONNECTED) {
+                    inventorySoundPreview.stop()
+                }
+            }
         }
         systemAudioPolicyGate.startObserving()
         systemAudioPolicyGate.warmUpAsync()
@@ -2675,6 +2818,60 @@ class ViewerHost(
         startRadarPresenceAlertRouting()
         bindForegroundLifecycle(scope, appInForeground, session)
         scope.launch {
+            kotlinx.coroutines.flow.combine(
+                networkMonitor.isMetered,
+                cellularDataSaverMode,
+                cellularDataSaverPreset,
+            ) { metered, mode, preset ->
+                Triple(metered, mode, preset)
+            }.collect { (metered, _, _) ->
+                syncCellularDataSaverRuntime()
+                val bytes = meteredTrafficTracker.sample(isMeteredNow = metered)
+                _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
+                    meteredSessionBytes = bytes,
+                    budgetMb = cellularDataBudgetMb.value,
+                )
+            }
+        }
+        scope.launch {
+            networkMonitor.isMetered.collect { metered ->
+                if (!metered) return@collect
+                while (networkMonitor.isMetered.value) {
+                    val bytes = meteredTrafficTracker.sample(isMeteredNow = true)
+                    _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
+                        meteredSessionBytes = bytes,
+                        budgetMb = cellularDataBudgetMb.value,
+                    )
+                    kotlinx.coroutines.delay(METERED_TRAFFIC_POLL_INTERVAL_MS)
+                }
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.teleportSession,
+            ) { connState, tp ->
+                val teleportLoading = tp != null &&
+                    tp.active &&
+                    (
+                        tp.phase == TeleportPhase.INITIATING ||
+                            tp.phase == TeleportPhase.CONTACTING ||
+                            tp.phase == TeleportPhase.PREPARING ||
+                            tp.phase == TeleportPhase.ARRIVING
+                        )
+                val isLoading = connState == ConnectionState.CONNECTING ||
+                    connState == ConnectionState.RECONNECTING ||
+                    teleportLoading
+                val interactive = connState == ConnectionState.CONNECTED && !isLoading
+                isLoading to interactive
+            }.collect { (isLoading, interactive) ->
+                displayPowerMonitor.reportGameState(
+                    isLoading = isLoading,
+                    interactive = interactive,
+                )
+            }
+        }
+        scope.launch {
             var lastRegionHandle: Long? = null
             session.region.collect { region ->
                 val handle = region?.handle
@@ -2797,6 +2994,7 @@ class ViewerHost(
                     val accountKey = activeAccountKey()
                     val legacyAccount = legacyActiveAccountKey()
                     chatDrafts.bindAccount(accountKey)
+                    dismissedImThreads.bindAccount(accountKey)
                     pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                     aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                     assetBlacklistStore.loadPermanent(
@@ -2836,6 +3034,7 @@ class ViewerHost(
                     }
                 }
                 if (st == ConnectionState.DISCONNECTED) {
+                    parcelAudio.resetMeteredAudioOverride()
                     if (seenNonDisconnectedState) {
                         clearUntilRelogGroupSnoozes()
                     }
@@ -2892,6 +3091,8 @@ class ViewerHost(
                     parcelInspectorJob?.cancel()
                     parcelInspectorState.value = null
                     paymentTarget.value = null
+                    inventoryShareTarget.value = null
+                    inventoryShareFeedback.value = null
                     abuseReportTarget.value = null
                     groupTarget.value = null
                     conferenceTarget.value = null
@@ -2899,9 +3100,9 @@ class ViewerHost(
                     peopleHubTab.value = null
                     notificationDrawerOpen.value = false
                     placesDrawerOpen.value = false
-                    assetBlacklistStore.clearTemporary()
                     pendingMapRegionQuery.value = null
                     if (!willAutoReconnect) {
+                        chatTranslationController.resetSessionState()
                         if (wasUserInitiatedLogout) {
                             clearSessionNotifications()
                         } else {
@@ -2917,12 +3118,7 @@ class ViewerHost(
                     subViews.reset()
                     boxUnpackCoordinator.reset()
                     miniMapState.update { it.copy(activeWaypoint = null) }
-                    aoController.reset()
-                    aoRuntime.value = AoRuntimeState(
-                        enabled = aoProfile.value.enabled,
-                        activeSetId = aoProfile.value.activeSet().id,
-                        activeSetName = aoProfile.value.activeSet().name,
-                    )
+                    clearAccountScopedState()
                     if (seenNonDisconnectedState) {
                         sharedRenderPool.clear()
                     }
@@ -3002,18 +3198,19 @@ class ViewerHost(
             }
         }
         // Event-driven stand-cycling scheduler: wakes only when connected, foregrounded, enabled,
-        // standing, and configured with at least two stand animations.
+        // standing, not yielded to a HUD AO, and configured with at least two stand animations.
         scope.launch {
             runAoStandCycleScheduler(
                 connectionState = session.state,
                 powerProfile = session.powerProfile,
                 aoProfile = aoProfile,
                 locomotion = session.locomotion,
+                aoRuntime = aoRuntime,
                 remainingDelayMs = {
                     aoController.remainingStandCycleMs(aoProfile.value.activeSet(), System.currentTimeMillis())
                 },
             ) {
-                if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
+                if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled && !aoRuntime.value.yieldedToHudAo) {
                     evaluateAoNow()
                 }
             }
@@ -3403,6 +3600,7 @@ class ViewerHost(
                 )
                 if (snap.voiceState == VoiceSessionState.CONNECTING || snap.voiceState == VoiceSessionState.CONNECTED) {
                     notificationTonePreview.stop()
+                    inventorySoundPreview.stop()
                 }
                 val state = session.state.value
                 if (state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING) {
@@ -3480,6 +3678,7 @@ class ViewerHost(
                             VoiceCallNotifications.dismissIncomingCall(app)
                             if (incoming != null) {
                                 notificationTonePreview.stop()
+                                inventorySoundPreview.stop()
                                 incomingCallRingtone.start(incoming.callId)
                             }
                         }
@@ -3491,7 +3690,12 @@ class ViewerHost(
                         IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
                             incomingCallRingtone.stop()
                             if (incoming != null) {
-                                val posted = VoiceCallNotifications.showIncomingCall(app, incoming)
+                                val posted = VoiceCallNotifications.showIncomingCall(
+                                    context = app,
+                                    call = incoming,
+                                    channelRevision = incomingVoiceCallChannelRevision.value,
+                                    toneUri = incomingVoiceCallRingtoneUri.value,
+                                )
                                 if (!posted) {
                                     bugReporter.recordBreadcrumb(
                                         "voice",
@@ -3720,7 +3924,13 @@ class ViewerHost(
         val _ = session.recordMissedVoiceCall(call)
         withContext(Dispatchers.Main) {
             VoiceCallNotifications.dismissIncomingCall(app)
-            if (shouldPostMissedVoiceCallNotification(session.doNotDisturb.value)) {
+            if (
+                shouldPostMissedVoiceCallNotification(
+                    doNotDisturb = session.doNotDisturb.value,
+                    notifyIncomingVoiceCalls = notifyIncomingVoiceCalls.value,
+                    appInForeground = appInForeground.value,
+                )
+            ) {
                 val _ = VoiceCallNotifications.showMissedCall(app, call)
             }
         }
@@ -3834,6 +4044,10 @@ class ViewerHost(
                 var effectivePassword = password
                 if (isLocalGrid) {
                     val readyStatus = ensureLocalGridReady(
+                        canStartInForeground = shouldStartLocalGridForegroundService(
+                            appInForeground = appInForeground.value,
+                            serviceRunning = LocalGridService.activeInstance != null,
+                        ),
                         startLocalGrid = { startLocalGrid(prefs.localGridShareable) },
                     )
                     if (readyStatus is LocalGridStatus.Failed) {
@@ -3915,7 +4129,6 @@ class ViewerHost(
                 activeSessionGridKey = grid.key
                 activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
                 switchActiveGridCache(grid)
-                recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.connect(result, grid)
                 session.accountMaturity.value.current?.let { confirmed ->
                     prefs.lastSyncedMaturityRating = confirmed.code
@@ -4088,6 +4301,9 @@ class ViewerHost(
         }
     }
 
+    /** Runs [action] while holding [gridCacheMutex] to serialize cache configuration and transitions. */
+    internal suspend fun <T> withGridCacheLock(action: suspend () -> T): T = gridCacheMutex.withLock { action() }
+
     /** Suspends until any in-flight serialized grid cache operation releases [gridCacheMutex]. */
     internal suspend fun awaitGridCacheIdle() {
         gridCacheMutex.withLock {}
@@ -4116,8 +4332,17 @@ class ViewerHost(
         val reloadedLovenseConfig = prefs.loadLovenseConfig(targetKey)
         lovenseConfig.value = reloadedLovenseConfig
         lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(targetKey)
+        recentTeleportLocations.value = prefs.loadRecentTeleportLocations(targetKey)
         session.setRlvaTrustedOwners(reloadedRlvaOwners)
         session.configureLovense(reloadedLovenseConfig)
+    }
+
+    private fun clearAccountScopedState() {
+        pinnedOutfitIds.value = emptySet()
+        aoProfile.value = AoProfile()
+        aoController.reset()
+        aoRuntime.value = AoRuntimeState()
+        assetBlacklistStore.clearAll()
     }
 
     private suspend fun switchActiveGridCacheLocked(
@@ -4131,12 +4356,19 @@ class ViewerHost(
         if (updateLindenSession) {
             session.setActiveGrid(grid)
         }
+        if (!updateLindenSession) {
+            clearAccountScopedState()
+        }
         if (targetKey == caches.activeGridKey()) {
             activeGridCacheKey.value = targetKey
             return
         }
         outboundChatQueue.clear()
         clearSessionNotifications()
+        if (updateLindenSession) {
+            clearAccountScopedState()
+        }
+        chatTranslationController.resetSessionState()
         withContext(Dispatchers.Main) {
             parcelAudio.releaseActivePlayersForCacheReset()
             webViewStorage.onGridSwitched(targetKey)
@@ -4147,6 +4379,7 @@ class ViewerHost(
             caches.switchGrid(targetKey)
             backgroundCache.resetPendingWrites()
             val newGridRoot = caches.rootDirectory()
+            inventorySoundPreview.stop()
             soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
             streamingCache.reconfigure(
                 newRootDir = newGridRoot,
@@ -4173,7 +4406,9 @@ class ViewerHost(
         sharedRenderPool.clear()
         activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true)
         streamingCache.clearMemoryCache()
+        _mapTileCacheTrimSignal.value += 1L
         if (clearStagedSoundFiles) {
+            inventorySoundPreview.stop()
             soundController.clearStagedSounds()
         }
     }
@@ -4206,6 +4441,7 @@ class ViewerHost(
                     caches.configureLocation(newRoot, isExternal = effectiveExternal, clearOldLocation = true)
                     prefs.cacheLocationExternal = effectiveExternal
                     val activeGridRoot = caches.rootDirectory()
+                    inventorySoundPreview.stop()
                     soundController.switchCacheDirectory(File(activeGridRoot, "sound_stage"))
                     streamingCache.reconfigure(
                         newRootDir = activeGridRoot,
@@ -4269,6 +4505,7 @@ class ViewerHost(
                     backgroundCache.resetPendingWrites()
                     when (bucket) {
                         CacheBucket.SOUNDS -> {
+                            inventorySoundPreview.stop()
                             sounds.clear()
                             soundController.clearStagedSounds()
                         }
@@ -4283,6 +4520,7 @@ class ViewerHost(
                             meshes.clear()
                             sculpts.clear()
                             animations.clear()
+                            session.settingsAssets.clear()
                             sharedRenderPool.clear()
                             activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
                         }
@@ -4294,6 +4532,7 @@ class ViewerHost(
 
                         CacheBucket.DOWNLOADS -> {
                             streamingCache.clearMemoryCache()
+                            _mapTileCacheTrimSignal.value += 1L
                         }
 
                         CacheBucket.STREAMING -> Unit
@@ -4336,6 +4575,7 @@ class ViewerHost(
             }
             backgroundCache.resetPendingWrites()
             clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+            chatTranslationController.resetSessionState()
             caches.clearAll()
             prefs.clearGridSessionCaches(activeKey)
             recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
@@ -4364,6 +4604,7 @@ class ViewerHost(
                     }
                     backgroundCache.resetPendingWrites()
                     clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+                    chatTranslationController.resetSessionState()
                     caches.clearAllGrids()
                     prefs.clearAllGridSessionCaches()
                     val _ = chatTranslationController.clearNonTargetLanguagePacks()
@@ -4430,13 +4671,15 @@ class ViewerHost(
         prefs.cacheAutoPurgeEnabled = enabled
         cacheAutoPurgeEnabled.value = enabled
         scope.launch(Dispatchers.IO) {
-            caches.setDiskSpacePolicy(
-                caches.diskSpacePolicy().copy(autoPurgeEnabled = enabled),
-            )
-            if (enabled) {
-                backgroundCache.runMaintenanceNow(forceSweep = false)
-            } else {
-                cacheOverview.value = caches.overview()
+            gridCacheMutex.withLock {
+                caches.setDiskSpacePolicy(
+                    caches.diskSpacePolicy().copy(autoPurgeEnabled = enabled),
+                )
+                if (enabled) {
+                    val _ = backgroundCache.runMaintenanceNowLocked(forceSweep = false)
+                } else {
+                    cacheOverview.value = caches.overview()
+                }
             }
         }
     }
@@ -4446,12 +4689,14 @@ class ViewerHost(
         val applied = prefs.cacheMinFreeDiskMb
         cacheMinFreeDiskMb.value = applied
         scope.launch(Dispatchers.IO) {
-            caches.setDiskSpacePolicy(
-                caches.diskSpacePolicy().copy(
-                    minFreeDiskBytes = applied.toLong() * AssetCacheManager.BYTES_PER_MIB,
-                ),
-            )
-            backgroundCache.runMaintenanceNow(forceSweep = false)
+            gridCacheMutex.withLock {
+                caches.setDiskSpacePolicy(
+                    caches.diskSpacePolicy().copy(
+                        minFreeDiskBytes = applied.toLong() * AssetCacheManager.BYTES_PER_MIB,
+                    ),
+                )
+                val _ = backgroundCache.runMaintenanceNowLocked(forceSweep = false)
+            }
         }
     }
 
@@ -4460,15 +4705,17 @@ class ViewerHost(
             runningLabel = "Purging older cached assets...",
             failureFallback = "Could not purge older cached assets.",
         ) {
-            try {
-                val summary = backgroundCache.runMaintenanceNow(forceSweep = true)
-                if (summary.filesRemoved > 0) {
-                    "Purged ${summary.filesRemoved} older cached file(s) (${AssetCacheManager.formatBytes(summary.bytesFreed)})."
-                } else {
-                    "Cache maintenance complete."
+            gridCacheMutex.withLock {
+                try {
+                    val summary = backgroundCache.runMaintenanceNowLocked(forceSweep = true)
+                    if (summary.filesRemoved > 0) {
+                        "Purged ${summary.filesRemoved} older cached file(s) (${AssetCacheManager.formatBytes(summary.bytesFreed)})."
+                    } else {
+                        "Cache maintenance complete."
+                    }
+                } finally {
+                    val _ = runCatching { cacheOverview.value = caches.overview() }
                 }
-            } finally {
-                val _ = runCatching { cacheOverview.value = caches.overview() }
             }
         }
     }
@@ -4758,6 +5005,7 @@ class ViewerHost(
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
             chatDrafts.clearAll()
+            dismissedImThreads.clearAll()
             pendingInboundTextShare.value = null
         }
         quickRoutineRunner.stop("Session ended")
@@ -4765,6 +5013,8 @@ class ViewerHost(
         activeBeacon.value = null
         paymentTarget.value = null
         profileTarget.value = null
+        inventoryShareTarget.value = null
+        inventoryShareFeedback.value = null
         abuseReportTarget.value = null
         groupTarget.value = null
         conferenceTarget.value = null
@@ -4779,10 +5029,11 @@ class ViewerHost(
         parcelInspectorState.value = null
         notificationDrawerOpen.value = false
         placesDrawerOpen.value = false
-        assetBlacklistStore.clearTemporary()
+        clearAccountScopedState()
         clearUntilRelogGroupSnoozes()
         pendingMapRegionQuery.value = null
         clearSessionNotifications()
+        chatTranslationController.resetSessionState()
         silencedIncomingCallId.value = null
         incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
@@ -4844,6 +5095,52 @@ class ViewerHost(
 
     fun dismissProfile() {
         profileTarget.value = null
+    }
+
+    /** Target resident for [app.linkpoint.viewer.ui.InventorySharePickerSheet]. */
+    data class InventoryShareTarget(
+        val recipientId: UUID,
+        val recipientName: String,
+    )
+
+    /** Status feedback emitted after an inventory share attempt completes. */
+    data class InventoryShareFeedback(
+        val recipientId: UUID,
+        val message: String,
+        val isError: Boolean = false,
+        val seq: Long = 0L,
+    )
+
+    /**
+     * Open the shared inventory share picker sheet targeting [recipientId] when connected to a
+     * simulator and targeting another resident (never self or `NULL_UUID`).
+     */
+    fun openInventorySharePicker(recipientId: UUID, recipientName: String) {
+        if (session.state.value != ConnectionState.CONNECTED) return
+        if (recipientId == Messages.NULL_UUID || recipientId == session.selfId) return
+        val resolvedName = recipientName.ifBlank { session.knownName(recipientId) ?: "Resident" }
+        inventoryShareTarget.value = InventoryShareTarget(
+            recipientId = recipientId,
+            recipientName = resolvedName,
+        )
+    }
+
+    fun dismissInventorySharePicker() {
+        inventoryShareTarget.value = null
+    }
+
+    fun reportInventoryShareFeedback(
+        recipientId: UUID,
+        message: String,
+        isError: Boolean = false,
+    ) {
+        inventoryShareFeedbackSeq += 1L
+        inventoryShareFeedback.value = InventoryShareFeedback(
+            recipientId = recipientId,
+            message = message,
+            isError = isError,
+            seq = inventoryShareFeedbackSeq,
+        )
     }
 
     /** Pre-filled target context for [app.linkpoint.viewer.ui.ReportAbuseDialog]. */
@@ -5704,6 +6001,10 @@ class ViewerHost(
         parcelAudioLocaleRefresh.value += 1
     }
 
+    fun refreshVoiceLiveCaptionsLocale() {
+        voiceLiveCaptions.refreshLocale()
+    }
+
     fun setDynamicSkyIbl(on: Boolean) {
         prefs.dynamicSkyIbl = on
         dynamicSkyIbl.value = on
@@ -5872,11 +6173,10 @@ class ViewerHost(
         applyRenderMemoryBudget(prefs.vramBudgetMb)
     }
 
-    internal fun applyMaxTextureDimension(dimension: Int) {
+    internal fun applyRuntimeMaxTextureDimension(dimension: Int) {
         val prev = textures.maxDimension
         textures.updateMaxDimension(dimension)
         val current = textures.maxDimension
-        maxTextureDimension.value = current
         val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, current)
         if (prev != current) {
             val _ = activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
@@ -5884,6 +6184,38 @@ class ViewerHost(
                 flushGeometry = false,
             )
         }
+    }
+
+    internal fun applyMaxTextureDimension(dimension: Int) {
+        maxTextureDimension.value = dimension.coerceIn(
+            TextureFetcher.MIN_PRELOAD_MIP_DIM,
+            TextureFetcher.MAX_SUPPORTED_DIMENSION,
+        )
+        syncCellularDataSaverRuntime()
+    }
+
+    /**
+     * Re-evaluates runtime texture resolution caps and predictive preloader state from the active
+     * [cellularDataSaverMode], [cellularDataSaverPreset], and [isMeteredNetwork] without ever
+     * mutating saved user Wi-Fi preferences (`prefs.maxTextureDimension` or
+     * `prefs.predictiveTexturePreloading`).
+     */
+    internal fun syncCellularDataSaverRuntime() {
+        val saverActive = CellularDataSaverPolicy.isActive(
+            mode = cellularDataSaverMode.value,
+            isMeteredNetwork = networkMonitor.isMetered.value,
+        )
+        _cellularDataSaverActive.value = saverActive
+        val targetDimension = CellularDataSaverPolicy.effectiveMaxTextureDimension(
+            savedDimension = prefs.maxTextureDimension,
+            saverActive = saverActive,
+            preset = cellularDataSaverPreset.value,
+        )
+        applyRuntimeMaxTextureDimension(targetDimension)
+        predictivePreloader.enabled = CellularDataSaverPolicy.effectivePredictivePreloading(
+            savedEnabled = prefs.predictiveTexturePreloading,
+            saverActive = saverActive,
+        )
     }
 
     fun setMaxTextureDimension(dimension: Int) {
@@ -6023,7 +6355,7 @@ class ViewerHost(
     fun setPredictiveTexturePreloading(enabled: Boolean) {
         prefs.predictiveTexturePreloading = enabled
         predictiveTexturePreloading.value = enabled
-        predictivePreloader.enabled = enabled
+        syncCellularDataSaverRuntime()
     }
 
     fun setKeepWorldSceneInBackground(enabled: Boolean) {
@@ -6057,6 +6389,43 @@ class ViewerHost(
         keepWifiOn.value = on
         syncPowerWifiLock(keepWifi = on)
     }
+
+    fun setCellularDataSaverMode(mode: CellularDataSaverMode) {
+        prefs.cellularDataSaverModeKey = mode.key
+        cellularDataSaverMode.value = mode
+        syncCellularDataSaverRuntime()
+    }
+
+    fun setCellularDataSaverPreset(preset: CellularDataSaverPreset) {
+        prefs.cellularDataSaverPresetKey = preset.key
+        cellularDataSaverPreset.value = preset
+        syncCellularDataSaverRuntime()
+    }
+
+    fun setCellularDataBudgetMb(budgetMb: Int) {
+        val clamped = CellularDataSaverPolicy.clampBudgetMb(budgetMb)
+        prefs.cellularDataBudgetMb = clamped
+        cellularDataBudgetMb.value = clamped
+        _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
+            meteredSessionBytes = meteredTrafficTracker.meteredSessionBytes.value,
+            budgetMb = clamped,
+        )
+    }
+
+    /** Samples Android UID [TrafficStats] counters on demand (e.g. when Settings opens). */
+    fun refreshMeteredTrafficSample() {
+        val bytes = meteredTrafficTracker.sample(isMeteredNow = networkMonitor.isMetered.value)
+        _cellularBudgetWarningActive.value = CellularDataSaverPolicy.isBudgetExceeded(
+            meteredSessionBytes = bytes,
+            budgetMb = cellularDataBudgetMb.value,
+        )
+    }
+
+    /** Resets the per-session metered MB counter and clears any active budget warning. */
+    fun resetMeteredSessionTraffic() {
+        meteredTrafficTracker.resetSession(isMeteredNow = networkMonitor.isMetered.value)
+        _cellularBudgetWarningActive.value = false
+    }
     fun setNotifyPrivateIm(on: Boolean) {
         prefs.notifyPrivateIm = on
         notifyPrivateIm.value = on
@@ -6080,6 +6449,10 @@ class ViewerHost(
     fun setNotifyRadarAlerts(on: Boolean) {
         prefs.notifyRadarAlerts = on
         notifyRadarAlerts.value = on
+    }
+    fun setNotifyMcpApprovals(on: Boolean) {
+        prefs.notifyMcpApprovals = on
+        notifyMcpApprovals.value = on
     }
     fun setRadarAlertChatRange(on: Boolean) {
         prefs.radarAlertChatRange = on
@@ -6192,6 +6565,45 @@ class ViewerHost(
         )
     }
 
+    /**
+     * Persists [toneUri] for incoming voice calls, increments the device-local incoming call
+     * channel revision counter, creates the new `voice_incoming_call_v<revision>` channel with
+     * `USAGE_NOTIFICATION_RINGTONE`, and deletes the superseded channel ID.
+     */
+    fun setIncomingVoiceCallRingtone(toneUri: String?) {
+        val defaultRingtoneUri = runCatching {
+            android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)?.toString()
+        }.getOrNull()
+        val cleanUri = normalizeNotificationToneUri(toneUri, systemDefaultUri = defaultRingtoneUri)
+        val currentUri = normalizeNotificationToneUri(
+            toneUri = incomingVoiceCallRingtoneUri.value,
+            systemDefaultUri = defaultRingtoneUri,
+        )
+        val previousRevision = incomingVoiceCallChannelRevision.value
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+        if (
+            cleanUri == currentUri &&
+            VoiceCallNotifications.currentIncomingCallChannelSoundMatches(
+                context = app,
+                revision = previousRevision,
+                expectedToneUri = cleanUri,
+            )
+        ) {
+            return
+        }
+        val nextRevision = previousRevision + 1
+        prefs.incomingVoiceCallRingtoneUri = cleanUri
+        prefs.incomingVoiceCallChannelRevision = nextRevision
+        incomingVoiceCallRingtoneUri.value = cleanUri
+        incomingVoiceCallChannelRevision.value = nextRevision
+        val _ = VoiceCallNotifications.rotateIncomingCallChannel(
+            context = app,
+            previousRevision = previousRevision,
+            newRevision = nextRevision,
+            toneUri = cleanUri,
+        )
+    }
+
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
         prefs.auroraGodRaysEnabled = enabled
         auroraSettings.update { it.copy(godRaysEnabled = enabled).normalized() }
@@ -6275,11 +6687,19 @@ class ViewerHost(
     fun lovenseResume() = resumeLovense()
 
     // ---- Black Dragon–Inspired Avatar Poser Studio (delegated to ViewerHostAvatarPoserController) ----
+    val canUndoAvatarPose: StateFlow<Boolean>
+        get() = avatarPoserController.canUndo
+
+    val canRedoAvatarPose: StateFlow<Boolean>
+        get() = avatarPoserController.canRedo
+
     fun setAvatarPoserEnabled(enabled: Boolean) = avatarPoserController.setAvatarPoserEnabled(enabled)
 
     fun setAvatarPoserMirror(mirror: Boolean) = avatarPoserController.setAvatarPoserMirror(mirror)
 
     fun setAvatarPoseBone(boneName: String, rotation: BoneRotationDeg) = avatarPoserController.setAvatarPoseBone(boneName, rotation)
+
+    fun commitAvatarPoseEdit() = avatarPoserController.commitAvatarPoseEdit()
 
     fun resetAvatarPoseBone(boneName: String) = avatarPoserController.resetAvatarPoseBone(boneName)
 
@@ -6288,6 +6708,10 @@ class ViewerHost(
     fun resetAvatarPose() = avatarPoserController.resetAvatarPose()
 
     fun restoreAvatarPose(state: AvatarPoseState) = avatarPoserController.restoreAvatarPose(state)
+
+    fun undoAvatarPose(): Boolean = avatarPoserController.undoAvatarPose()
+
+    fun redoAvatarPose(): Boolean = avatarPoserController.redoAvatarPose()
 
     fun saveCurrentPosePreset(name: String) = avatarPoserController.saveCurrentPosePreset(name)
 
@@ -6467,6 +6891,24 @@ class ViewerHost(
         if (pendingTabNavigation.value?.first == requestId) pendingTabNavigation.value = null
     }
 
+    /**
+     * Queues a one-shot request to reveal [itemId] in `InventoryScreen` (resolving links to their
+     * original item) and switches the app destination to `INVENTORY`.
+     */
+    fun requestInventoryReveal(itemId: UUID, fallbackName: String? = null) {
+        val stamp = System.nanoTime()
+        pendingInventoryReveal.value = PendingInventoryRevealRequest(
+            requestId = stamp,
+            itemId = itemId,
+            fallbackName = fallbackName,
+        )
+        requestAppNavigation(tab = "INVENTORY", clearMoreScreen = true)
+    }
+
+    fun consumeInventoryReveal(requestId: Long) {
+        if (pendingInventoryReveal.value?.requestId == requestId) pendingInventoryReveal.value = null
+    }
+
     fun reportMoreSubscreen(screenName: String?) {
         activeMoreSubscreen.value = screenName
     }
@@ -6505,22 +6947,19 @@ class ViewerHost(
     }
 
     fun startLocalGrid(shareable: Boolean = false) {
-        prefs.localGridEnabled = true
-        prefs.localGridShareable = shareable
-        if (LocalGridRuntime.status.value !is LocalGridStatus.Hosting) {
-            LocalGridRuntime.update(LocalGridStatus.Starting)
-        }
         val intent = Intent(app, LocalGridService::class.java)
             .putExtra(LocalGridService.EXTRA_ENABLED, true)
             .putExtra(LocalGridService.EXTRA_SHAREABLE, shareable)
-        try {
-            app.startForegroundService(intent)
-        } catch (e: Exception) {
-            prefs.localGridEnabled = false
-            LocalGridRuntime.update(
-                LocalGridStatus.Failed(e.message ?: "Could not start Local Region foreground service"),
-            )
-        }
+        startLocalGridForegroundService(
+            appInForeground = appInForeground.value,
+            serviceRunning = LocalGridService.activeInstance != null,
+            currentStatus = LocalGridRuntime.status.value,
+            currentLocalGridEnabled = prefs.localGridEnabled,
+            setLocalGridEnabled = { prefs.localGridEnabled = it },
+            setLocalGridShareable = { prefs.localGridShareable = shareable },
+            updateStatus = { LocalGridRuntime.update(it) },
+            startForegroundService = { app.startForegroundService(intent) },
+        )
     }
 
     fun stopLocalGrid() {
@@ -6709,7 +7148,7 @@ class ViewerHost(
         if (!prefs.hasPersistedKey("predictive_texture_preloading")) {
             val enabled = prefs.predictiveTexturePreloading
             predictiveTexturePreloading.value = enabled
-            predictivePreloader.enabled = enabled
+            syncCellularDataSaverRuntime()
         }
         if (!prefs.hasPersistedKey("keep_world_scene_in_background")) {
             keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
@@ -8105,6 +8544,59 @@ internal fun shouldSyncForegroundServiceAtLoginStart(
 ): Boolean = appInForeground || serviceRunning
 
 /**
+ * Returns true when starting or updating [LocalGridService] via `startForegroundService` is safe:
+ * either the app is in the foreground (allowed on Android 12+) or [LocalGridService] is already
+ * running (safe to update in place while the app is in the background).
+ */
+internal fun shouldStartLocalGridForegroundService(
+    appInForeground: Boolean,
+    serviceRunning: Boolean,
+): Boolean = appInForeground || serviceRunning
+
+/**
+ * Guards [LocalGridService] foreground startup against Android 12+ background start restrictions,
+ * keeping `prefs.localGridEnabled` unchanged and publishing [LOCAL_GRID_BACKGROUND_START_MESSAGE]
+ * when denied from the background.
+ */
+internal fun startLocalGridForegroundService(
+    appInForeground: Boolean,
+    serviceRunning: Boolean,
+    currentStatus: LocalGridStatus,
+    currentLocalGridEnabled: Boolean,
+    setLocalGridEnabled: (Boolean) -> Unit,
+    setLocalGridShareable: () -> Unit,
+    updateStatus: (LocalGridStatus) -> Unit,
+    startForegroundService: () -> Unit,
+) {
+    if (!shouldStartLocalGridForegroundService(
+            appInForeground = appInForeground,
+            serviceRunning = serviceRunning,
+        )
+    ) {
+        updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
+        return
+    }
+    setLocalGridEnabled(true)
+    setLocalGridShareable()
+    if (currentStatus !is LocalGridStatus.Hosting) {
+        updateStatus(LocalGridStatus.Starting)
+    }
+    try {
+        startForegroundService()
+    } catch (e: Exception) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+            setLocalGridEnabled(currentLocalGridEnabled)
+            updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
+        } else {
+            setLocalGridEnabled(false)
+            updateStatus(
+                LocalGridStatus.Failed(e.message ?: "Could not start Local Region foreground service"),
+            )
+        }
+    }
+}
+
+/**
  * Polls live connectivity and wakes any scheduled auto-reconnect backoff when the app returns to
  * the foreground. [refreshConnectivity] runs before [wakeScheduledBackoff] so `NetworkMonitor`
  * reflects live capabilities before the wake signal fires.
@@ -8432,8 +8924,15 @@ internal fun shouldShowIncomingVoiceCallNotification(
     doNotDisturb: Boolean,
 ): Boolean = incoming != null && !doNotDisturb
 
-/** Returns true when a missed voice call may post an Android notification (DND off). */
-internal fun shouldPostMissedVoiceCallNotification(doNotDisturb: Boolean): Boolean = !doNotDisturb
+/**
+ * Returns true when a missed voice call may post an Android notification:
+ * Do Not Disturb is off, incoming voice call alerts are enabled, and the app is backgrounded.
+ */
+internal fun shouldPostMissedVoiceCallNotification(
+    doNotDisturb: Boolean,
+    notifyIncomingVoiceCalls: Boolean,
+    appInForeground: Boolean,
+): Boolean = !doNotDisturb && notifyIncomingVoiceCalls && !appInForeground
 
 /** Returns true only when [requestedCallId] is non-blank and matches the pending incoming [pendingCallId]. */
 internal fun matchesIncomingCallForAccept(
@@ -8511,11 +9010,12 @@ internal data class AoStandCycleScheduleState(
     val foregroundCycleEnabled: Boolean,
     val aoEnabled: Boolean,
     val isStanding: Boolean,
+    val yieldedToHudAo: Boolean = false,
     val standCount: Int,
     val standCycleSeconds: Int,
 ) {
     val shouldCycle: Boolean
-        get() = connected && foregroundCycleEnabled && aoEnabled && isStanding && standCount >= 2
+        get() = connected && foregroundCycleEnabled && aoEnabled && isStanding && !yieldedToHudAo && standCount >= 2
 
     val cycleIntervalMs: Long
         get() = standCycleSeconds.coerceIn(5, 600) * 1_000L
@@ -8524,14 +9024,15 @@ internal data class AoStandCycleScheduleState(
 /**
  * Event-driven scheduler for client-side AO stand cycling.
  * Suspends with zero wakeups whenever disconnected, backgrounded, AO-disabled, not standing,
- * or configured with fewer than two stand animations. When all conditions hold, sleeps for the
- * exact remaining `standCycleSeconds` duration before invoking [onCycle].
+ * yielded to a worn HUD AO, or configured with fewer than two stand animations. When all
+ * conditions hold, sleeps for the exact remaining `standCycleSeconds` duration before invoking [onCycle].
  */
 internal suspend fun runAoStandCycleScheduler(
     connectionState: StateFlow<ConnectionState>,
     powerProfile: StateFlow<BackgroundPowerProfile>,
     aoProfile: StateFlow<AoProfile>,
     locomotion: StateFlow<AoLocomotionState>,
+    aoRuntime: StateFlow<AoRuntimeState> = MutableStateFlow(AoRuntimeState()),
     remainingDelayMs: (cycleIntervalMs: Long) -> Long = { it },
     onCycle: () -> Unit,
 ) {
@@ -8540,13 +9041,15 @@ internal suspend fun runAoStandCycleScheduler(
         powerProfile,
         aoProfile,
         locomotion,
-    ) { conn, power, profile, loco ->
+        aoRuntime,
+    ) { conn, power, profile, loco, runtime ->
         val activeSet = profile.activeSet()
         AoStandCycleScheduleState(
             connected = conn == ConnectionState.CONNECTED,
             foregroundCycleEnabled = power.aoStandCycleEnabled,
             aoEnabled = profile.enabled,
             isStanding = loco.detectSlot() == AoSlot.STAND,
+            yieldedToHudAo = runtime.yieldedToHudAo,
             standCount = activeSet.animationsFor(AoSlot.STAND).size,
             standCycleSeconds = activeSet.standCycleSeconds,
         )
@@ -8600,3 +9103,15 @@ internal fun resolveGridCacheDisplayLabel(
     customGrids.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
     return gridKey
 }
+
+private const val METERED_TRAFFIC_POLL_INTERVAL_MS = 5_000L
+
+/**
+ * One-shot cross-screen request to switch to Inventory, resolve [itemId] to its original item
+ * (following links), open its parent folder, scroll to it, and briefly highlight it.
+ */
+data class PendingInventoryRevealRequest(
+    val requestId: Long,
+    val itemId: UUID,
+    val fallbackName: String? = null,
+)

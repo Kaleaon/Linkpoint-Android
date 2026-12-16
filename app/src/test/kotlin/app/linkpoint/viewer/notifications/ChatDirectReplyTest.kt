@@ -581,7 +581,8 @@ class ChatDirectReplyTest {
             ChatEntry(1L, ChatKind.IM, peerId, "Alice", "Urgent ping!", 1, peerId, false, 1_000L),
         )
         val imSnapshot = poster.postedConversations.values.first { it.deepLink.targetId == peerId }
-        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, imSnapshot.channel)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, imSnapshot.baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, imSnapshot.deliveryChannel)
         val imTarget = AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(imSnapshot)
         assertEquals(
             DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = peerId, peerName = "Alice"),
@@ -593,7 +594,8 @@ class ChatDirectReplyTest {
             ChatEntry(2L, ChatKind.IM, null, "Bob", "Urgent session IM!", 1, sessionOnlyId, false, 2_000L),
         )
         val sessionImSnapshot = poster.postedConversations.values.first { it.deepLink.targetId == sessionOnlyId }
-        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, sessionImSnapshot.channel)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, sessionImSnapshot.baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, sessionImSnapshot.deliveryChannel)
         val sessionImTarget = AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(sessionImSnapshot)
         assertEquals(
             DirectReplyTarget.PrivateIm(peerId = null, sessionId = sessionOnlyId, peerName = "Bob"),
@@ -607,7 +609,8 @@ class ChatDirectReplyTest {
             entry = GroupChatEntry(3L, groupId, peerId, "Alice", "Live auction now!", outgoing = false, timestampMs = 3_000L),
         )
         val groupSnapshot = poster.postedConversations.values.first { it.deepLink.targetId == groupId }
-        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, groupSnapshot.channel)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, groupSnapshot.baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, groupSnapshot.deliveryChannel)
         val groupTarget = AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(groupSnapshot)
         assertEquals(
             DirectReplyTarget.GroupChat(groupId = groupId, groupName = "Builders"),
@@ -620,20 +623,23 @@ class ChatDirectReplyTest {
         )
         val localSnapshot = poster.postedConversations[NotificationIdAllocator.LOCAL_CHAT_NOTIFICATION_ID]
         assertNotNull(localSnapshot)
-        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, localSnapshot!!.channel)
+        assertEquals(BackgroundNotificationChannel.LOCAL_CHAT, localSnapshot!!.baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, localSnapshot.deliveryChannel)
         assertNull(AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(localSnapshot))
 
         manager.onIncomingChatEntry(
             ChatEntry(5L, ChatKind.OBJECT_IM, objectId, "Vendor Bot", "Urgent object notice", 0, objectId, false, 5_000L),
         )
         val objectImSnapshot = poster.postedConversations.values.first { it.title == "Vendor Bot" }
-        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, objectImSnapshot.channel)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, objectImSnapshot.baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, objectImSnapshot.deliveryChannel)
         assertNull(AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(objectImSnapshot))
 
         val conferenceSnapshot = UnreadConversationSnapshot(
             conversationKey = BackgroundNotificationManager.conferenceChatKey(conferenceId),
             notificationId = 2299,
-            channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+            baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+            deliveryChannel = BackgroundNotificationChannel.KEYWORD_ALERTS,
             title = "Ad-hoc Conference",
             deepLink = NotificationDeepLink(NotificationDestination.CONFERENCE_CHAT, conferenceId, "Ad-hoc Conference"),
             totalUnreadCount = 1,

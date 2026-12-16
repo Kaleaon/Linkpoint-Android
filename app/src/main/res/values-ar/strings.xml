@@ -361,6 +361,8 @@
     <string name="inbound_share_sheet_title">المشاركة إلى Linkpoint</string>
     <string name="inbound_share_text_banner">نص مشترك · جاهز كبطاقة ملاحظات (.txt)</string>
     <string name="inventory_action_copy_to_my_inventory">نسخ إلى مخزوني…</string>
+    <string name="inventory_action_find_original">العثور على الأصل</string>
+    <string name="inventory_action_find_original_subtitle">الانتقال إلى العنصر أو المجلد الأصلي في المخزون</string>
     <string name="inventory_action_properties">الممتلكات</string>
     <string name="inventory_action_properties_subtitle">الأذون والمبدعين ومواقع البيع</string>
     <string name="inventory_action_share">شاير…</string>
@@ -452,6 +454,8 @@
     <string name="inventory_filter_settings">إعدادات البيئة</string>
     <string name="inventory_filter_textures">النصوص</string>
     <string name="inventory_filter_transfer">التحويل</string>
+    <string name="inventory_find_original_broken">تعذر العثور على العنصر الأصلي — قد يكون الرابط معطلاً أو محذوفاً.</string>
+    <string name="inventory_find_original_not_loaded">لا يزال العنصر الأصلي قيد التحميل من المخزون. حاول مرة أخرى بعد انتهاء مزامنة المجلدات.</string>
     <string name="inventory_folder_empty">هذا الملف فارغ</string>
     <plurals name="inventory_folder_item_count">
         <item quantity="zero">لا توجد عناصر (%1$d)</item>
@@ -527,6 +531,7 @@
     <string name="inventory_settings_open_eep_desc">تحميل المنزلقات من أصل الإعدادات هذا لتحريره أو حفظ نسخة</string>
     <string name="inventory_settings_use_shared">استخدام البيئة المشتركة</string>
     <string name="inventory_settings_use_shared_desc">مسح التجاوز المحلي واستعادة إضاءة المنطقة/القطعة</string>
+    <string name="inventory_share_action_short">مشاركة</string>
     <string name="inventory_share_dialog_title">مشاركة \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">ابحث في الدليل بالاسم أو UUID…</string>
     <string name="inventory_share_empty_friends">لا أصدقاء يطابقون مرشحك</string>
@@ -537,6 +542,16 @@
     <string name="inventory_share_nocopy_body">\"%1$s\" غير قابل للنسخ. سيؤدي إعطاؤه إلى %2$s إلى إزالته نهائياً من مخزونك.</string>
     <string name="inventory_share_nocopy_confirm">البند</string>
     <string name="inventory_share_nocopy_title">لا تعطي شيئاً؟</string>
+    <string name="inventory_share_picker_close_cd">إغلاق منتقي المشاركة</string>
+    <string name="inventory_share_picker_empty">لا توجد عناصر أو مجلدات مخزون هنا.</string>
+    <string name="inventory_share_picker_folder_confirm_action">مشاركة المجلد</string>
+    <string name="inventory_share_picker_folder_confirm_body">إرسال المجلد \"%1$s\" ومحتوياته إلى %2$s؟</string>
+    <string name="inventory_share_picker_folder_confirm_title">مشاركة المجلد؟</string>
+    <string name="inventory_share_picker_folder_share_cd">مشاركة المجلد %1$s</string>
+    <string name="inventory_share_picker_invalid_recipient">اختر مقيماً آخر لتلقي عروض المخزون.</string>
+    <string name="inventory_share_picker_open_cd">مشاركة المخزون مع %1$s</string>
+    <string name="inventory_share_picker_search_hint">البحث في عناصر المخزون أو المجلدات…</string>
+    <string name="inventory_share_picker_title">مشاركة مع %1$s</string>
     <string name="inventory_share_search_placeholder">الأصدقاء القدامى أو قريبين…</string>
     <string name="inventory_share_subtree_load_failed">تعذّر تحميل جميع محتويات المجلدات الفرعية. حاول مرة أخرى قبل المشاركة.</string>
     <string name="inventory_share_success">عرض \"%1$s\" إلى %2$s.</string>
@@ -686,6 +701,9 @@
     <string name="outfits_detach_all_fallback_success">تم فصل الملحقات</string>
     <string name="outfits_empty_contents">لا توجد ملابس أو ملحقات في هذا الزي.</string>
     <string name="outfits_expand_contents_cd">إظهار محتويات الزي</string>
+    <string name="outfits_item_remove_from_outfit">إزالة من الزي</string>
+    <string name="outfits_item_remove_from_outfit_failed">تعذرت إزالة %1$s من الزي</string>
+    <string name="outfits_item_removed_from_outfit">تمت إزالة %1$s من الزي</string>
     <string name="outfits_load_contents_failed">تعذّر تحميل محتويات الزي.</string>
     <string name="outfits_loading_contents">جارٍ تحميل محتويات الزي…</string>
     <string name="outfits_no_matching_saved">لا توجد أزياء محفوظة تطابق بحثك.</string>
@@ -746,6 +764,9 @@
     <string name="phototools_video_status_recording">جارٍ تسجيل مقطع %1$s (%2$s)…</string>
     <string name="phototools_video_status_saved">تم حفظ %1$s في Movies/Linkpoint</string>
     <string name="phototools_video_status_stopped_background">توقف التسجيل أثناء انتقال التطبيق إلى الخلفية</string>
+    <string name="phototools_video_status_stopped_duration">توقف التسجيل بعد الوصول إلى الحد الأقصى لمدة المقطع</string>
+    <string name="phototools_video_status_stopped_policy">توقف التسجيل بسبب سياسة الطاقة أو الحرارة أو الأداء</string>
+    <string name="phototools_video_status_stopped_storage">توقف التسجيل بسبب انخفاض مساحة التخزين المتاحة</string>
     <string name="phototools_video_status_stopped_thermal">توقف التسجيل لتبريد الجهاز (حالة حرارة شديدة)</string>
     <string name="phototools_video_stop">إيقاف التسجيل</string>
     <string name="phototools_video_stopping">جارٍ حفظ المقطع…</string>

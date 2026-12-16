@@ -337,6 +337,8 @@
     <string name="inbound_share_sheet_title">Compartir en Linkpoint</string>
     <string name="inbound_share_text_banner">Texto compartido · Listo como tarjeta de notas (.txt)</string>
     <string name="inventory_action_copy_to_my_inventory">Copiar a Mi inventario…</string>
+    <string name="inventory_action_find_original">Buscar original</string>
+    <string name="inventory_action_find_original_subtitle">Ir al elemento o carpeta original en el inventario</string>
     <string name="inventory_action_properties">Propiedades</string>
     <string name="inventory_action_properties_subtitle">Permisos, creador y configuración de venta</string>
     <string name="inventory_action_share">Compartir…</string>
@@ -413,6 +415,8 @@
     <string name="inventory_filter_settings">Entornos</string>
     <string name="inventory_filter_textures">Texturas</string>
     <string name="inventory_filter_transfer">Transferencia</string>
+    <string name="inventory_find_original_broken">No se pudo encontrar el elemento original — es posible que el enlace esté roto o eliminado.</string>
+    <string name="inventory_find_original_not_loaded">El elemento original aún se está cargando del inventario. Inténtalo de nuevo cuando termine la sincronización de carpetas.</string>
     <string name="inventory_folder_empty">Esta carpeta está vacía.</string>
     <plurals name="inventory_folder_item_count">
         <item quantity="one">%1$d elemento</item>
@@ -479,6 +483,7 @@
     <string name="inventory_settings_open_eep_desc">Carga los controles de este recurso para editarlo o guardar una copia</string>
     <string name="inventory_settings_use_shared">Usar entorno compartido</string>
     <string name="inventory_settings_use_shared_desc">Borra la anulación local y restaura la iluminación de la región o parcela</string>
+    <string name="inventory_share_action_short">Compartir</string>
     <string name="inventory_share_dialog_title">Compartir \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Buscar en el directorio por nombre o UUID…</string>
     <string name="inventory_share_empty_friends">No hay amigos que coincidan con su filtro.</string>
@@ -489,6 +494,16 @@
     <string name="inventory_share_nocopy_body">\"%1$s\" no es una copia. Dársela a %2$s la eliminará permanentemente de su inventario.</string>
     <string name="inventory_share_nocopy_confirm">Dar el artículo</string>
     <string name="inventory_share_nocopy_title">¿Desea no copiar el artículo?</string>
+    <string name="inventory_share_picker_close_cd">Cerrar selector de compartir</string>
+    <string name="inventory_share_picker_empty">No hay elementos ni carpetas de inventario aquí.</string>
+    <string name="inventory_share_picker_folder_confirm_action">Compartir carpeta</string>
+    <string name="inventory_share_picker_folder_confirm_body">¿Enviar la carpeta \"%1$s\" y su contenido a %2$s?</string>
+    <string name="inventory_share_picker_folder_confirm_title">¿Compartir carpeta?</string>
+    <string name="inventory_share_picker_folder_share_cd">Compartir carpeta %1$s</string>
+    <string name="inventory_share_picker_invalid_recipient">Elige a otro residente para recibir ofertas de inventario.</string>
+    <string name="inventory_share_picker_open_cd">Compartir inventario con %1$s</string>
+    <string name="inventory_share_picker_search_hint">Buscar elementos o carpetas del inventario…</string>
+    <string name="inventory_share_picker_title">Compartir con %1$s</string>
     <string name="inventory_share_search_placeholder">Filtrar amigos o cerca…</string>
     <string name="inventory_share_subtree_load_failed">No se pudo cargar todo el contenido de las subcarpetas. Inténtalo de nuevo antes de compartir.</string>
     <string name="inventory_share_success">Ofrecido \"%1$s\" a %2$s.</string>
@@ -626,6 +641,9 @@
     <string name="outfits_detach_all_fallback_success">Anexos desacoplados</string>
     <string name="outfits_empty_contents">No hay prendas ni anexos en este atuendo.</string>
     <string name="outfits_expand_contents_cd">Mostrar contenido del atuendo</string>
+    <string name="outfits_item_remove_from_outfit">Quitar del atuendo</string>
+    <string name="outfits_item_remove_from_outfit_failed">No se pudo quitar %1$s del atuendo</string>
+    <string name="outfits_item_removed_from_outfit">Se quitó %1$s del atuendo</string>
     <string name="outfits_load_contents_failed">No se pudo cargar el contenido del atuendo.</string>
     <string name="outfits_loading_contents">Cargando contenido del atuendo…</string>
     <string name="outfits_no_matching_saved">Ningún atuendo guardado coincide con tu búsqueda.</string>
@@ -686,6 +704,9 @@
     <string name="phototools_video_status_recording">Grabando clip %1$s (%2$s)…</string>
     <string name="phototools_video_status_saved">%1$s guardado en Movies/Linkpoint</string>
     <string name="phototools_video_status_stopped_background">Grabación detenida al pasar a segundo plano</string>
+    <string name="phototools_video_status_stopped_duration">Grabación detenida al alcanzar el límite de duración del clip</string>
+    <string name="phototools_video_status_stopped_policy">Grabación detenida por política de energía, temperatura o rendimiento</string>
+    <string name="phototools_video_status_stopped_storage">Grabación detenida por poco espacio de almacenamiento libre</string>
     <string name="phototools_video_status_stopped_thermal">Grabación detenida para enfriar el dispositivo (calor severo)</string>
     <string name="phototools_video_stop">Detener grabación</string>
     <string name="phototools_video_stopping">Guardando clip…</string>

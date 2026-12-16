@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -22,14 +18,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
@@ -54,7 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.QueuedChatStatus
@@ -70,6 +68,7 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.BackgroundNotificationManager
@@ -223,19 +222,11 @@ fun ChatScreen(host: ViewerHost) {
     var showLogsSheet by rememberSaveable { mutableStateOf(false) }
     var showVoiceControlsSheet by rememberSaveable { mutableStateOf(false) }
     val incomingVoiceCall by host.session.incomingVoiceCall.collectAsState()
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pendingCallAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val micPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (!granted) {
-            host.session.voice.setMicrophoneMuted(true)
-        }
-        val action = pendingCallAction
-        pendingCallAction = null
-        action?.invoke()
-    }
+    val micPermRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.VOICE,
+    )
 
     Box(Modifier.fillMaxSize()) {
         if (liveAnnouncement.isNotBlank()) {
@@ -270,16 +261,15 @@ fun ChatScreen(host: ViewerHost) {
                             }
                             Unit
                         }
-                        val hasMic = ContextCompat.checkSelfPermission(
-                            ctx,
-                            Manifest.permission.RECORD_AUDIO,
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (hasMic) {
-                            acceptAction()
-                        } else {
-                            pendingCallAction = acceptAction
-                            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        }
+                        micPermRequester.request(
+                            onGranted = {
+                                acceptAction()
+                            },
+                            onDenied = {
+                                host.session.voice.setMicrophoneMuted(true)
+                                acceptAction()
+                            },
+                        )
                     },
                     onDecline = {
                         host.incomingCallRingtone.stop()
@@ -859,9 +849,11 @@ private fun Messages(
     val chatUnread by host.session.chatUnreadState.collectAsState()
     val unreadIms = chatUnread.imCounts
     val unreadConferences = chatUnread.conferenceCounts
+    val dismissedImThreads by host.dismissedImThreads.dismissedAtMs.collectAsState()
     var openId by remember { mutableStateOf(target?.first) }
     var openName by remember { mutableStateOf(target?.second.orEmpty()) }
     var openConferenceId by remember { mutableStateOf<UUID?>(null) }
+    var showComposeSheet by remember { mutableStateOf(false) }
     val conferenceInvites = remember(offers) {
         offers.filterIsInstance<PendingOffer.ConferenceInvitation>()
     }
@@ -894,8 +886,11 @@ private fun Messages(
         onActiveImChanged?.invoke(label)
     }
     LaunchedEffect(openId, clearNotificationOnOpen) {
-        if (clearNotificationOnOpen) {
-            openId?.let { host.backgroundNotifications.clearPrivateIm(it) }
+        openId?.let { peerId ->
+            host.dismissedImThreads.reopen(peerId)
+            if (clearNotificationOnOpen) {
+                host.backgroundNotifications.clearPrivateIm(peerId)
+            }
         }
     }
     LaunchedEffect(openId, openConferenceId, onActiveConversationChanged) {
@@ -918,13 +913,50 @@ private fun Messages(
     }
 
     val imsBySession = remember(ims) { ims.groupBy { it.sessionId } }
-    val threads = remember(ims, offers, openId, openName, me) {
+    val threads = remember(ims, offers, openId, openName, me, dismissedImThreads) {
         buildImThreadSummaries(
             ims = ims,
             offers = offers,
             openPeerId = openId,
             openPeerName = openName,
             selfId = me,
+            dismissedAtMs = dismissedImThreads,
+        )
+    }
+
+    fun openImThread(peerId: UUID, peerName: String) {
+        val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, peerId) } ?: peerId
+        host.dismissedImThreads.reopen(peerId)
+        host.session.markImSessionRead(sessionKey)
+        openConferenceId = null
+        openId = peerId
+        openName = peerName
+    }
+
+    fun closeImThread(peerId: UUID) {
+        val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, peerId) } ?: peerId
+        val latestTimestampMs = imsBySession[sessionKey]?.maxOfOrNull { it.timestampMs }
+            ?: threads.firstOrNull { it.peerId == peerId }?.lastTimestampMs?.takeIf { it < Long.MAX_VALUE - 1L }
+            ?: Long.MIN_VALUE
+        host.dismissedImThreads.dismiss(peerId, latestTimestampMs)
+        host.session.markImSessionRead(sessionKey)
+        host.backgroundNotifications.clearPrivateIm(peerId)
+        host.chatDrafts.clear(ChatDraftKey.Im(peerId))
+        if (openId == peerId) {
+            openId = null
+            openName = ""
+        }
+    }
+
+    if (showComposeSheet) {
+        ImComposeResidentSheet(
+            host = host,
+            isConnected = isConnected,
+            onDismiss = { showComposeSheet = false },
+            onSelectResident = { peerId, peerName ->
+                showComposeSheet = false
+                openImThread(peerId, peerName)
+            },
         )
     }
 
@@ -973,9 +1005,26 @@ private fun Messages(
                                 MaterialTheme.colorScheme.primary
                             },
                             onClick = {
-                                openConferenceId = null
-                                openId = thread.peerId
-                                openName = thread.peerName
+                                openImThread(thread.peerId, thread.peerName)
+                            },
+                            trailingContent = {
+                                ThemedIconButton(
+                                    onClick = { closeImThread(thread.peerId) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("im_thread_close_chip_${thread.peerId}"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.chat_im_close_thread_cd, thread.peerName),
+                                        tint = if (isActive) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             },
                             modifier = Modifier.testTag("im_thread_chip_${thread.peerId}"),
                         )
@@ -1025,20 +1074,61 @@ private fun Messages(
             if (threads.isEmpty() && sortedConferences.isEmpty() && conferenceInvites.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     LinkpointStateBlock(
-                        message = "No messages yet. Open someone from People to start one.",
-                        modifier = Modifier.fillMaxSize(),
+                        message = stringResource(R.string.chat_im_empty_message),
+                        actionLabel = stringResource(R.string.chat_im_new_message),
+                        onAction = { showComposeSheet = true },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("im_empty_state"),
                     )
                 }
                 return
             }
-            Box(
+            Column(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.TopCenter,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                Row(
+                    modifier = Modifier
+                        .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_im_inbox_heading),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.linkpointHeading(),
+                    )
+                    val newMessageCd = stringResource(R.string.chat_im_new_message_cd)
+                    ThemedButton(
+                        onClick = { showComposeSheet = true },
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = newMessageCd }
+                            .testTag("im_inbox_new_message_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.chat_im_new_message),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
                 LazyColumn(
                     modifier = Modifier
                         .then(look.measure?.let { Modifier.widthIn(max = it) } ?: Modifier)
-                        .fillMaxSize(),
+                        .weight(1f)
+                        .fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
@@ -1122,11 +1212,11 @@ private fun Messages(
                         val unreadCount = unreadIms[sessionKey] ?: 0
                         val blocked = thread.peerId in mutedIds
                         ThemedCard(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("im_thread_row_${thread.peerId}"),
                             onClick = {
-                                host.session.markImSessionRead(sessionKey)
-                                openId = thread.peerId
-                                openName = displayName
+                                openImThread(thread.peerId, displayName)
                             },
                         ) {
                             SafeListItem(
@@ -1152,6 +1242,20 @@ private fun Messages(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                },
+                                trailingContent = {
+                                    ThemedIconButton(
+                                        onClick = { closeImThread(thread.peerId) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("im_thread_close_row_${thread.peerId}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = stringResource(R.string.chat_im_close_thread_cd, displayName),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 },
                             )
                         }
@@ -1246,14 +1350,28 @@ private fun Messages(
                         host.session.setImTyping(id, false)
                     }
                 }
-                val imCtx = LocalContext.current
                 val imScope = rememberCoroutineScope()
                 var imVoiceCallFeedback by remember(id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+                var imShareFeedback by remember(id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+                val shareFeedbackEvent by host.inventoryShareFeedback.collectAsState()
+                var lastShareFeedbackSeq by remember(id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
+                LaunchedEffect(shareFeedbackEvent, id) {
+                    val fb = shareFeedbackEvent
+                    if (fb != null && fb.recipientId == id && fb.seq > lastShareFeedbackSeq) {
+                        lastShareFeedbackSeq = fb.seq
+                        imShareFeedback = if (fb.isError) {
+                            AsyncActionFeedback.Error(fb.message)
+                        } else {
+                            AsyncActionFeedback.Success(fb.message)
+                        }
+                    }
+                }
                 val voiceCallFailedMsg = stringResource(R.string.voice_call_start_failed)
-                val imMicPermLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestPermission(),
-                ) { granted ->
-                    if (!granted) host.session.voice.setMicrophoneMuted(true)
+                val imMicPermRequester = rememberMicrophonePermissionRequester(
+                    host = host,
+                    reason = MicrophonePermissionReason.VOICE,
+                )
+                fun startImVoiceCall() {
                     if (sid != null) {
                         imVoiceCallFeedback = AsyncActionFeedback.Idle
                         imScope.launch {
@@ -1306,29 +1424,13 @@ private fun Messages(
                     if (id != me && sid != null) {
                         ThemedIconButton(
                             onClick = {
-                                val hasMic = ContextCompat.checkSelfPermission(
-                                    imCtx,
-                                    Manifest.permission.RECORD_AUDIO,
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (hasMic) {
-                                    imVoiceCallFeedback = AsyncActionFeedback.Idle
-                                    imScope.launch {
-                                        try {
-                                            host.session.startVoiceCall(
-                                                sessionId = sid,
-                                                label = openName,
-                                                isGroupCall = false,
-                                                targetAgentId = id,
-                                            )
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (_: Exception) {
-                                            imVoiceCallFeedback = AsyncActionFeedback.Error(voiceCallFailedMsg)
-                                        }
-                                    }
-                                } else {
-                                    imMicPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                }
+                                imMicPermRequester.request(
+                                    onGranted = { startImVoiceCall() },
+                                    onDenied = {
+                                        host.session.voice.setMicrophoneMuted(true)
+                                        startImVoiceCall()
+                                    },
+                                )
                             },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1347,6 +1449,17 @@ private fun Messages(
                             .testTag("im_open_profile_button"),
                     ) {
                         Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.chat_open_profile_cd))
+                    }
+                    ThemedIconButton(
+                        onClick = { closeImThread(id) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("im_header_close_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.chat_im_close_thread_cd, openName),
+                        )
                     }
                     if (id != me) {
                         ThemedButton(
@@ -1380,6 +1493,12 @@ private fun Messages(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     onDismiss = { imVoiceCallFeedback = AsyncActionFeedback.Idle },
                     testTag = "im_voice_call_feedback_banner",
+                )
+                LinkpointInlineStatusBanner(
+                    feedback = imShareFeedback,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    onDismiss = { imShareFeedback = AsyncActionFeedback.Idle },
+                    testTag = "im_share_feedback_banner",
                 )
                 val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsState()
                 val peerQueued = remember(queuedMessages, id) {
@@ -1489,6 +1608,27 @@ private fun Messages(
                     onFocusChange = { focused ->
                         inputFocused = focused
                         host.worldInput.textInputFocused = focused
+                    },
+                    leadingControl = if (id != me && id != Messages.NULL_UUID) {
+                        {
+                            ThemedIconButton(
+                                enabled = isConnected,
+                                onClick = { host.openInventorySharePicker(id, openName) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("im_share_inventory_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Share,
+                                    contentDescription = stringResource(
+                                        R.string.inventory_share_picker_open_cd,
+                                        openName,
+                                    ),
+                                )
+                            }
+                        }
+                    } else {
+                        null
                     },
                     replyTranslateEnabled = replyTranslateEnabled,
                     onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },
@@ -2219,7 +2359,6 @@ private fun GroupsChat(
                         groupError = null
                     }
                 }
-                val groupCtx = LocalContext.current
                 val groupScope = rememberCoroutineScope()
                 val groupConversationId = ChatTranslationController.groupConversationId(gid.toString())
                 val autoThreadIds by host.chatTranslationAutoThreadIds.collectAsState()
@@ -2258,10 +2397,11 @@ private fun GroupsChat(
                         }
                     }
                 }
-                val groupMicPermLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestPermission(),
-                ) { granted ->
-                    if (!granted) host.session.voice.setMicrophoneMuted(true)
+                val groupMicPermRequester = rememberMicrophonePermissionRequester(
+                    host = host,
+                    reason = MicrophonePermissionReason.VOICE,
+                )
+                fun startGroupVoiceCall() {
                     groupScope.launch {
                         try {
                             host.session.startVoiceCall(
@@ -2312,26 +2452,13 @@ private fun GroupsChat(
                             }
                             ThemedIconButton(
                                 onClick = {
-                                    val hasMic = ContextCompat.checkSelfPermission(
-                                        groupCtx,
-                                        Manifest.permission.RECORD_AUDIO,
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (hasMic) {
-                                        groupScope.launch {
-                                            try {
-                                                host.session.startVoiceCall(
-                                                    sessionId = gid,
-                                                    label = resolvedGroupName,
-                                                    isGroupCall = true,
-                                                )
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (_: Exception) {
-                                            }
-                                        }
-                                    } else {
-                                        groupMicPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    }
+                                    groupMicPermRequester.request(
+                                        onGranted = { startGroupVoiceCall() },
+                                        onDenied = {
+                                            host.session.voice.setMicrophoneMuted(true)
+                                            startGroupVoiceCall()
+                                        },
+                                    )
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

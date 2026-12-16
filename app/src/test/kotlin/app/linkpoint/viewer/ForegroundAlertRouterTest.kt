@@ -1,5 +1,7 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.mcp.McpPendingApproval
+import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
@@ -15,10 +17,12 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -48,12 +52,14 @@ class ForegroundAlertRouterTest {
         initialScriptPermissions: List<ScriptPermissionPrompt> = emptyList(),
         initialPaymentNotices: List<PaymentNotice> = emptyList(),
         initialGroupNotices: List<GroupNotice> = emptyList(),
+        initialMcpPendingApprovals: List<McpPendingApproval> = emptyList(),
         val policy: UiSoundPolicy? = null,
         val settings: MutableStateFlow<AudioSettings> = MutableStateFlow(AudioSettings(uiSoundsOn = true)),
         val doNotDisturb: MutableStateFlow<Boolean> = MutableStateFlow(false),
         val mutedIds: MutableStateFlow<Set<UUID>> = MutableStateFlow(emptySet()),
         val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
         val isGroupMuted: (UUID) -> Boolean = { false },
+        val isMcpApprovalsEnabled: () -> Boolean = { true },
     ) {
         val chat = MutableStateFlow(initialChat)
         val groupChat = MutableStateFlow(initialGroupChat)
@@ -63,6 +69,8 @@ class ForegroundAlertRouterTest {
         val scriptPermissions = MutableStateFlow(initialScriptPermissions)
         val paymentNotices = MutableStateFlow(initialPaymentNotices)
         val groupNotices = MutableStateFlow(initialGroupNotices)
+        val mcpPendingApprovals = MutableStateFlow(initialMcpPendingApprovals)
+        val scriptTeleportRequests = MutableSharedFlow<ScriptTeleportRequestEvent>(extraBufferCapacity = 8)
         val played = mutableListOf<SoundCall>()
         val playedChannels = mutableListOf<AlertBackgroundChannel?>()
 
@@ -76,6 +84,7 @@ class ForegroundAlertRouterTest {
             scriptPermissions = scriptPermissions,
             paymentNotices = paymentNotices,
             groupNotices = groupNotices,
+            scriptTeleportRequests = scriptTeleportRequests,
             playSound = { effect, senderId, respectDnd, channel, cooldownBucket ->
                 val allowed = policy?.shouldPlay(
                     effect = effect,
@@ -93,6 +102,8 @@ class ForegroundAlertRouterTest {
             },
             keywordMatcherProvider = keywordMatcherProvider,
             isGroupMuted = isGroupMuted,
+            mcpPendingApprovals = mcpPendingApprovals,
+            isMcpApprovalsEnabled = isMcpApprovalsEnabled,
         )
     }
 
@@ -588,6 +599,39 @@ class ForegroundAlertRouterTest {
     }
 
     @Test
+    fun `live script teleport requests emit ALERT on WORLD_ALERTS and respect Do Not Disturb`() = runTest {
+        var now = 10_000L
+        val policy = UiSoundPolicy(clockMs = { now })
+        val fixture = RouterFixture(
+            scope = this,
+            policy = policy,
+        )
+        fixture.router.start()
+        runCurrent()
+
+        val request = ScriptTeleportRequestEvent(
+            objectName = "Teleporter Pad",
+            simName = "Ahern",
+            x = 128,
+            y = 128,
+            z = 24,
+        )
+        assertTrue(fixture.scriptTeleportRequests.tryEmit(request))
+        runCurrent()
+
+        assertEquals(listOf(SoundCall(UiSoundEffect.ALERT, null, true)), fixture.played)
+        assertEquals(listOf(AlertBackgroundChannel.WORLD_ALERTS), fixture.playedChannels)
+
+        // Do Not Disturb suppresses foreground script teleport request chime.
+        now += 5_000L
+        fixture.doNotDisturb.value = true
+        assertTrue(fixture.scriptTeleportRequests.tryEmit(request.copy(objectName = "Second Pad")))
+        runCurrent()
+
+        assertEquals(1, fixture.played.size)
+    }
+
+    @Test
     fun `silenced group suppresses foreground sounds including keyword matches and resumes cleanly on unmute`() = runTest {
         val silencedGroup = UUID.randomUUID()
         val loudGroup = UUID.randomUUID()
@@ -638,5 +682,86 @@ class ForegroundAlertRouterTest {
 
         assertEquals(2, fixture.played.size)
         assertEquals(UiSoundEffect.IM_RECEIVED, fixture.played[1].effect)
+    }
+
+    private fun sampleMcpApproval(
+        id: String,
+        expiresAtMs: Long = 55_000L,
+        extensionsUsed: Int = 0,
+    ) = McpPendingApproval(
+        id = id,
+        clientName = "Claude Desktop",
+        toolName = "send_local_chat",
+        toolTitle = "Send Local Chat",
+        category = McpToolCategory.SOCIAL,
+        argumentsSummary = "message=\"Hello\"",
+        createdAtMs = 10_000L,
+        expiresAtMs = expiresAtMs,
+        canApproveForSession = true,
+        extensionsUsed = extensionsUsed,
+    )
+
+    @Test
+    fun `mcp pending approvals seed initial IDs, chime on new approvals, ignore extensions, and honor DND and toggle`() = runTest {
+        var now = 10_000L
+        var mcpApprovalsEnabled = true
+        val policy = UiSoundPolicy(clockMs = { now })
+        val restored = sampleMcpApproval(id = "req-restored")
+        val fixture = RouterFixture(
+            scope = this,
+            initialMcpPendingApprovals = listOf(restored),
+            policy = policy,
+            isMcpApprovalsEnabled = { mcpApprovalsEnabled },
+        )
+        fixture.router.start()
+        runCurrent()
+
+        // Initial emission seeds existing IDs without chiming.
+        assertTrue("Initial restored MCP approval must not chime", fixture.played.isEmpty())
+
+        // Extending an already-pending approval must not chime.
+        val extendedRestored = restored.copy(expiresAtMs = 100_000L, extensionsUsed = 1)
+        fixture.mcpPendingApprovals.value = listOf(extendedRestored)
+        runCurrent()
+        assertTrue("Timeout extension of existing approval must not chime", fixture.played.isEmpty())
+
+        // Newly queued approval chimes once on MCP_APPROVALS channel.
+        val req1 = sampleMcpApproval(id = "req-1")
+        fixture.mcpPendingApprovals.value = listOf(extendedRestored, req1)
+        runCurrent()
+        assertEquals(listOf(SoundCall(UiSoundEffect.ALERT, null, true)), fixture.played)
+        assertEquals(listOf(AlertBackgroundChannel.MCP_APPROVALS), fixture.playedChannels)
+
+        // Queue update (removing restored item + extending req-1) must not replay req-1 chime.
+        now += 1_000L
+        fixture.mcpPendingApprovals.value = listOf(req1.copy(expiresAtMs = 100_000L, extensionsUsed = 1))
+        runCurrent()
+        assertEquals(1, fixture.played.size)
+
+        // Do Not Disturb suppresses new MCP approval chime.
+        now += 1_000L
+        fixture.doNotDisturb.value = true
+        val req2 = sampleMcpApproval(id = "req-2")
+        fixture.mcpPendingApprovals.value = fixture.mcpPendingApprovals.value + req2
+        runCurrent()
+        assertEquals(1, fixture.played.size)
+
+        // Turning off notifyMcpApprovals suppresses new MCP approval chime even with DND off.
+        now += 1_000L
+        fixture.doNotDisturb.value = false
+        mcpApprovalsEnabled = false
+        val req3 = sampleMcpApproval(id = "req-3")
+        fixture.mcpPendingApprovals.value = fixture.mcpPendingApprovals.value + req3
+        runCurrent()
+        assertEquals(1, fixture.played.size)
+
+        // Re-enabling notifyMcpApprovals chimes for subsequent new approval without replaying req3.
+        now += 1_000L
+        mcpApprovalsEnabled = true
+        val req4 = sampleMcpApproval(id = "req-4")
+        fixture.mcpPendingApprovals.value = fixture.mcpPendingApprovals.value + req4
+        runCurrent()
+        assertEquals(2, fixture.played.size)
+        assertEquals(AlertBackgroundChannel.MCP_APPROVALS, fixture.playedChannels.last())
     }
 }

@@ -16,13 +16,16 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.migrateLegacyNotificationPrefs
+import app.linkpoint.viewer.data.migrateRadarAlertChannelImportance
 import app.linkpoint.viewer.notifications.DirectReplyTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -87,6 +90,7 @@ class BackgroundNotificationManagerTest {
         groupChatFlow: MutableStateFlow<Map<UUID, List<GroupChatEntry>>>? = null,
         groupNoticesFlow: MutableStateFlow<List<GroupNotice>>? = null,
         offersFlow: MutableStateFlow<List<PendingOffer>>? = null,
+        scriptTeleportRequestsFlow: MutableSharedFlow<ScriptTeleportRequestEvent>? = null,
         clock: () -> Long = { 1_700_000_000_000L },
         alertCooldownMs: Long = BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS,
         keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
@@ -110,6 +114,7 @@ class BackgroundNotificationManagerTest {
             groupNoticesFlow = groupNoticesFlow ?: session.groupNotices,
             notifyInventoryOffers = notifyInventoryOffers,
             offersFlow = offersFlow ?: session.offers,
+            scriptTeleportRequestsFlow = scriptTeleportRequestsFlow ?: session.scriptTeleportRequests,
             alertCooldownMs = alertCooldownMs,
             keywordMatcherProvider = keywordMatcherProvider,
             mutedIdsProvider = mutedIdsProvider ?: { session.mutedIds.value },
@@ -125,9 +130,9 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `channel definitions expose eight distinct channels separate from connection`() {
+    fun `channel definitions expose nine distinct channels separate from connection`() {
         val channels = BackgroundNotificationChannel.entries
-        assertEquals(8, channels.size)
+        assertEquals(9, channels.size)
         assertEquals(
             setOf(
                 "private_im",
@@ -138,12 +143,13 @@ class BackgroundNotificationManagerTest {
                 "radar_alerts",
                 "keyword_alerts",
                 "mcp_approvals",
+                "event_reminders",
             ),
             channels.map { it.channelId }.toSet(),
         )
         assertFalse(channels.any { it.channelId == "connection" || it.channelId == "messages" })
-        assertEquals(8, channels.map { it.displayName }.toSet().size)
-        assertEquals(8, channels.map { it.description }.toSet().size)
+        assertEquals(9, channels.map { it.displayName }.toSet().size)
+        assertEquals(9, channels.map { it.description }.toSet().size)
         assertTrue(channels.filterNot { it == BackgroundNotificationChannel.RADAR_ALERTS }.all { it.showBadge })
         assertFalse(BackgroundNotificationChannel.RADAR_ALERTS.showBadge)
 
@@ -152,15 +158,17 @@ class BackgroundNotificationManagerTest {
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, BackgroundNotificationChannel.LOCAL_CHAT.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.INVENTORY_OFFERS.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.WORLD_ALERTS.importance)
-        assertEquals(NotificationManager.IMPORTANCE_LOW, BackgroundNotificationChannel.RADAR_ALERTS.importance)
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, BackgroundNotificationChannel.RADAR_ALERTS.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.KEYWORD_ALERTS.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.MCP_APPROVALS.importance)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.EVENT_REMINDERS.importance)
 
         assertEquals("private_im_v1", BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(0))
         assertEquals("private_im_v1", BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1))
         assertEquals("inventory_offers_v3", BackgroundNotificationChannel.INVENTORY_OFFERS.versionedChannelId(3))
         assertEquals("keyword_alerts_v2", BackgroundNotificationChannel.KEYWORD_ALERTS.versionedChannelId(2))
         assertEquals("mcp_approvals_v1", BackgroundNotificationChannel.MCP_APPROVALS.versionedChannelId(1))
+        assertEquals("event_reminders_v1", BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(1))
     }
 
     @Test
@@ -209,7 +217,8 @@ class BackgroundNotificationManagerTest {
         val aliceCard = poster.postedConversations.values.first { it.title == "Alice" }
         val bobCard = poster.postedConversations.values.first { it.title == "Bob" }
         assertNotEquals(aliceCard.notificationId, bobCard.notificationId)
-        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, aliceCard.channel)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, aliceCard.baseChannel)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, aliceCard.deliveryChannel)
         assertEquals(3, aliceCard.totalUnreadCount)
         assertEquals(listOf("Hey there!", "Are you around?", "Meet at the sandbox"), aliceCard.inboxLines)
         assertEquals(NotificationDeepLink(NotificationDestination.PRIVATE_IM, residentA, "Alice"), aliceCard.deepLink)
@@ -248,7 +257,8 @@ class BackgroundNotificationManagerTest {
         }
 
         val card = poster.postedConversations.values.single()
-        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, card.channel)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, card.baseChannel)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, card.deliveryChannel)
         assertEquals(9, card.totalUnreadCount)
         assertEquals(UnreadNotificationStore.MAX_INBOX_LINES, card.inboxLines.size)
         assertEquals("Member4: Line 4", card.inboxLines.first())
@@ -286,7 +296,7 @@ class BackgroundNotificationManagerTest {
 
         val card1 = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
         assertNotNull(card1)
-        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, card1!!.channel)
+        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, card1!!.deliveryChannel)
         assertEquals(1, card1.totalUnreadCount)
         assertEquals(NotificationDestination.WORLD_ALERTS, card1.deepLink.destination)
 
@@ -512,7 +522,7 @@ class BackgroundNotificationManagerTest {
 
         assertEquals(1, poster.postedConversations.size)
         val firstCard = poster.postedConversations.values.single()
-        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, firstCard.channel)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, firstCard.deliveryChannel)
         assertEquals(1, firstCard.totalUnreadCount)
         assertEquals(listOf("Alice: First message!"), firstCard.inboxLines)
 
@@ -622,6 +632,7 @@ class BackgroundNotificationManagerTest {
                 "radar_alerts",
                 "keyword_alerts",
                 "mcp_approvals",
+                "event_reminders",
             ),
             createdIds,
         )
@@ -696,7 +707,7 @@ class BackgroundNotificationManagerTest {
 
         assertEquals(1, poster.postedConversations.size)
         val card = poster.postedConversations.values.single()
-        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, card.channel)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, card.deliveryChannel)
         assertEquals("Builders Guild", card.title)
         assertEquals(1, card.totalUnreadCount)
         assertEquals("Officer Jane: [Notice] Build Contest — Submissions due Friday", card.latestLine)
@@ -889,7 +900,7 @@ class BackgroundNotificationManagerTest {
 
         val chatScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearLocalChat()"))
-        assertTrue(chatScreen.contains("host.backgroundNotifications.clearPrivateIm(it)"))
+        assertTrue(chatScreen.contains("host.backgroundNotifications.clearPrivateIm("))
         assertTrue(chatScreen.contains("host.backgroundNotifications.clearGroupChat(it)"))
         assertTrue(chatScreen.contains("host.groupNoticeTarget.collectAsState"))
         assertFalse(chatScreen.contains("ActiveChatView"))
@@ -920,7 +931,7 @@ class BackgroundNotificationManagerTest {
         manager.onIncomingGroupNotice(notice1)
 
         val card = poster.postedConversations.values.single()
-        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, card.channel)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, card.deliveryChannel)
         assertEquals("Builders Brewery", card.title)
         assertEquals(1, card.totalUnreadCount)
         assertEquals(listOf("Host: [Notice] Class Starting — Join us in the sandbox now"), card.inboxLines)
@@ -1042,6 +1053,7 @@ class BackgroundNotificationManagerTest {
                 "create:radar_alerts_v1:default",
                 "create:keyword_alerts_v1:default",
                 "create:mcp_approvals_v1:default",
+                "create:event_reminders_v1:default",
             ),
             events,
         )
@@ -1147,13 +1159,13 @@ class BackgroundNotificationManagerTest {
 
         val invCard = poster.postedConversations[NotificationIdAllocator.INVENTORY_OFFERS_NOTIFICATION_ID]
         assertNotNull("InventoryOffer must post on dedicated INVENTORY_OFFERS card", invCard)
-        assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, invCard!!.channel)
+        assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, invCard!!.deliveryChannel)
         assertEquals(1, invCard.totalUnreadCount)
         assertTrue(invCard.latestLine.contains("Wooden Crate"))
 
         val worldCard = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
         assertNotNull("Lure and Friend offers must remain on WORLD_ALERTS card", worldCard)
-        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, worldCard!!.channel)
+        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, worldCard!!.deliveryChannel)
         assertEquals(2, worldCard.totalUnreadCount)
 
         // Disabling notifyInventoryOffers suppresses new inventory offers without affecting world alerts
@@ -1506,7 +1518,7 @@ class BackgroundNotificationManagerTest {
         val imSnapshot = UnreadConversationSnapshot(
             conversationKey = BackgroundNotificationManager.privateImKey(peerId),
             notificationId = 2100,
-            channel = BackgroundNotificationChannel.PRIVATE_IM,
+            baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
             title = "Alice Linden",
             deepLink = NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerId, "Alice Linden"),
             totalUnreadCount = 1,
@@ -1517,7 +1529,7 @@ class BackgroundNotificationManagerTest {
         val groupSnapshot = UnreadConversationSnapshot(
             conversationKey = BackgroundNotificationManager.groupChatKey(groupId),
             notificationId = 2101,
-            channel = BackgroundNotificationChannel.GROUP_CHAT,
+            baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
             title = "Builders Guild",
             deepLink = NotificationDeepLink(NotificationDestination.GROUP_CHAT, groupId, "Builders Guild"),
             totalUnreadCount = 2,
@@ -1623,7 +1635,8 @@ class BackgroundNotificationManagerTest {
         val escalatedImSnapshot = UnreadConversationSnapshot(
             conversationKey = BackgroundNotificationManager.privateImKey(peerId),
             notificationId = 2110,
-            channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+            baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+            deliveryChannel = BackgroundNotificationChannel.KEYWORD_ALERTS,
             title = "Alice",
             deepLink = imDeepLink,
             totalUnreadCount = 2,
@@ -1636,7 +1649,8 @@ class BackgroundNotificationManagerTest {
         val escalatedGroupSnapshot = UnreadConversationSnapshot(
             conversationKey = BackgroundNotificationManager.groupChatKey(groupId),
             notificationId = 2111,
-            channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+            baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
+            deliveryChannel = BackgroundNotificationChannel.KEYWORD_ALERTS,
             title = "Builders",
             deepLink = groupDeepLink,
             totalUnreadCount = 2,
@@ -1647,7 +1661,8 @@ class BackgroundNotificationManagerTest {
         val localKeywordSnapshot = UnreadConversationSnapshot(
             conversationKey = NotificationIdAllocator.KEY_LOCAL_CHAT,
             notificationId = NotificationIdAllocator.LOCAL_CHAT_NOTIFICATION_ID,
-            channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+            baseChannel = BackgroundNotificationChannel.LOCAL_CHAT,
+            deliveryChannel = BackgroundNotificationChannel.KEYWORD_ALERTS,
             title = "Local Chat",
             deepLink = NotificationDeepLink(NotificationDestination.LOCAL_CHAT, peerId, "Local Chat"),
             totalUnreadCount = 1,
@@ -1658,7 +1673,8 @@ class BackgroundNotificationManagerTest {
         val conferenceKeywordSnapshot = UnreadConversationSnapshot(
             conversationKey = BackgroundNotificationManager.conferenceChatKey(conferenceId),
             notificationId = 2112,
-            channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+            baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+            deliveryChannel = BackgroundNotificationChannel.KEYWORD_ALERTS,
             title = "Conference",
             deepLink = NotificationDeepLink(NotificationDestination.CONFERENCE_CHAT, conferenceId, "Conference"),
             totalUnreadCount = 1,
@@ -2027,7 +2043,8 @@ class BackgroundNotificationManagerTest {
         )
         val localCard = poster.postedConversations[NotificationIdAllocator.LOCAL_CHAT_NOTIFICATION_ID]
         assertNotNull(localCard)
-        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, localCard!!.channel)
+        assertEquals(BackgroundNotificationChannel.LOCAL_CHAT, localCard!!.baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, localCard.deliveryChannel)
         assertEquals(1, localCard.totalUnreadCount)
 
         // Matching private IM bypasses notifyPrivateIm=false
@@ -2035,7 +2052,8 @@ class BackgroundNotificationManagerTest {
             ChatEntry(5L, ChatKind.IM, peerId, "Alice", "Raid in 5 minutes", sessionId = peerId, timestampMs = 5_000L),
         )
         val imCard = poster.postedConversations.values.first { it.deepLink.targetId == peerId }
-        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, imCard.channel)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, imCard.baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, imCard.deliveryChannel)
         assertEquals(1, imCard.totalUnreadCount)
 
         // Matching group chat bypasses notifyGroupChat=false
@@ -2045,7 +2063,8 @@ class BackgroundNotificationManagerTest {
             entry = GroupChatEntry(6L, groupId, peerId, "Alice", "Live auction at main plaza", false, 6_000L),
         )
         val groupCard = poster.postedConversations.values.first { it.deepLink.targetId == groupId }
-        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, groupCard.channel)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, groupCard.baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, groupCard.deliveryChannel)
         assertEquals(1, groupCard.totalUnreadCount)
     }
 
@@ -2074,7 +2093,8 @@ class BackgroundNotificationManagerTest {
 
         assertEquals(1, poster.conversationPostHistory.size)
         assertEquals(1, poster.postedConversations.size)
-        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.postedConversations.values.single().channel)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, poster.postedConversations.values.single().baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.postedConversations.values.single().deliveryChannel)
     }
 
     @Test
@@ -2131,7 +2151,8 @@ class BackgroundNotificationManagerTest {
             ChatEntry(6L, ChatKind.IM, normalSender, "Alice", "Alert after DND", sessionId = normalSender, timestampMs = 5_000L),
         )
         assertEquals(1, poster.postedConversations.size)
-        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.postedConversations.values.single().channel)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, poster.postedConversations.values.single().baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.postedConversations.values.single().deliveryChannel)
     }
 
     @Test
@@ -2176,8 +2197,9 @@ class BackgroundNotificationManagerTest {
             listOf(false, false, true),
             poster.conversationPostRecords.map { it.onlyAlertOnce },
         )
-        assertEquals(BackgroundNotificationChannel.LOCAL_CHAT, poster.conversationPostRecords[0].snapshot.channel)
-        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.conversationPostRecords[1].snapshot.channel)
+        assertEquals(BackgroundNotificationChannel.LOCAL_CHAT, poster.conversationPostRecords[0].snapshot.deliveryChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.conversationPostRecords[1].snapshot.deliveryChannel)
+        assertEquals(BackgroundNotificationChannel.LOCAL_CHAT, poster.conversationPostRecords[2].snapshot.deliveryChannel)
 
         // Group chat: normal message starts 5s cooldown, keyword match at +1s bypasses cooldown on KEYWORD_ALERTS.
         poster.conversationPostRecords.clear()
@@ -2197,8 +2219,8 @@ class BackgroundNotificationManagerTest {
             listOf(false, false),
             poster.conversationPostRecords.map { it.onlyAlertOnce },
         )
-        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, poster.conversationPostRecords[0].snapshot.channel)
-        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.conversationPostRecords[1].snapshot.channel)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, poster.conversationPostRecords[0].snapshot.deliveryChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.conversationPostRecords[1].snapshot.deliveryChannel)
     }
 
     @Test
@@ -2505,6 +2527,204 @@ class BackgroundNotificationManagerTest {
             "ViewerService foreground notification ID 1 must never be cancelled",
             NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID in poster.cancelledIds,
         )
+    }
+
+    @Test
+    fun `keyword match in unread IM or group thread posts on KEYWORD_ALERTS and subsequent routine message reverts to native channel with Direct Reply and Bubbles intact`() {
+        var nowMs = 10_000L
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "urgent, auction",
+                watchLocalChat = true,
+                watchPrivateIm = true,
+                watchGroupChat = true,
+            ),
+        )
+        val (manager, poster, _) = createTestFixture(
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            clock = { nowMs },
+            keywordMatcherProvider = { matcher },
+        )
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        // Private IM: keyword match -> KEYWORD_ALERTS, then routine follow-up -> PRIVATE_IM.
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, peerId, "Alice", "Urgent ping!", sessionId = peerId, timestampMs = nowMs),
+        )
+        val imKeywordSnapshot = poster.conversationPostRecords.last().snapshot
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, imKeywordSnapshot.baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, imKeywordSnapshot.deliveryChannel)
+        assertEquals(
+            DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = peerId, peerName = "Alice"),
+            AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(imKeywordSnapshot),
+        )
+        val imKeywordBubble = ConversationBubblePolicy.resolve(imKeywordSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.R)
+        assertNotNull(imKeywordBubble)
+        assertEquals("conv_im_$peerId", imKeywordBubble!!.shortcutId)
+
+        nowMs += 10_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, peerId, "Alice", "Routine follow-up", sessionId = peerId, timestampMs = nowMs),
+        )
+        val imRoutineSnapshot = poster.conversationPostRecords.last().snapshot
+        assertEquals(imKeywordSnapshot.notificationId, imRoutineSnapshot.notificationId)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, imRoutineSnapshot.baseChannel)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, imRoutineSnapshot.deliveryChannel)
+        assertEquals(2, imRoutineSnapshot.totalUnreadCount)
+        assertEquals(
+            DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = peerId, peerName = "Alice"),
+            AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(imRoutineSnapshot),
+        )
+        val imRoutineBubble = ConversationBubblePolicy.resolve(imRoutineSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.R)
+        assertNotNull(imRoutineBubble)
+        assertEquals("conv_im_$peerId", imRoutineBubble!!.shortcutId)
+
+        // Group chat: keyword match -> KEYWORD_ALERTS, then routine follow-up -> GROUP_CHAT, keeping sender formatting.
+        nowMs += 10_000L
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders",
+            entry = GroupChatEntry(3L, groupId, peerId, "Alice", "Live auction now!", outgoing = false, timestampMs = nowMs),
+        )
+        val groupKeywordSnapshot = poster.conversationPostRecords.last().snapshot
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, groupKeywordSnapshot.baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, groupKeywordSnapshot.deliveryChannel)
+        assertEquals(listOf("Alice: Live auction now!"), groupKeywordSnapshot.inboxLines)
+        assertEquals(
+            DirectReplyTarget.GroupChat(groupId = groupId, groupName = "Builders"),
+            AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(groupKeywordSnapshot),
+        )
+        val groupKeywordBubble = ConversationBubblePolicy.resolve(groupKeywordSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.R)
+        assertNotNull(groupKeywordBubble)
+        assertEquals("conv_group_$groupId", groupKeywordBubble!!.shortcutId)
+        assertTrue(groupKeywordBubble.isGroup)
+
+        nowMs += 10_000L
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders",
+            entry = GroupChatEntry(4L, groupId, UUID.randomUUID(), "Bob", "Sounds good", outgoing = false, timestampMs = nowMs),
+        )
+        val groupRoutineSnapshot = poster.conversationPostRecords.last().snapshot
+        assertEquals(groupKeywordSnapshot.notificationId, groupRoutineSnapshot.notificationId)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, groupRoutineSnapshot.baseChannel)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, groupRoutineSnapshot.deliveryChannel)
+        assertEquals(listOf("Alice: Live auction now!", "Bob: Sounds good"), groupRoutineSnapshot.inboxLines)
+        assertEquals(
+            DirectReplyTarget.GroupChat(groupId = groupId, groupName = "Builders"),
+            AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(groupRoutineSnapshot),
+        )
+        val groupRoutineBubble = ConversationBubblePolicy.resolve(groupRoutineSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.R)
+        assertNotNull(groupRoutineBubble)
+        assertEquals("conv_group_$groupId", groupRoutineBubble!!.shortcutId)
+        assertTrue(groupRoutineBubble.isGroup)
+    }
+
+    @Test
+    fun `migrateRadarAlertChannelImportance migrates legacy LOW once and is idempotent thereafter`() {
+        var migrated = false
+        var revision = 1
+        var importance: Int? = NotificationManager.IMPORTANCE_LOW
+        val rotations = mutableListOf<Pair<Int, Int>>()
+
+        val firstRun = migrateRadarAlertChannelImportance(
+            isMigrated = { migrated },
+            markMigrated = { migrated = true },
+            currentRevision = { revision },
+            currentChannelImportance = { importance },
+            onRotate = { prev, next ->
+                rotations += prev to next
+                revision = next
+                importance = NotificationManager.IMPORTANCE_DEFAULT
+            },
+        )
+        assertTrue(firstRun)
+        assertTrue(migrated)
+        assertEquals(2, revision)
+        assertEquals(listOf(1 to 2), rotations)
+
+        // Subsequent run even if user lowers importance back to LOW must be a no-op.
+        importance = NotificationManager.IMPORTANCE_LOW
+        val secondRun = migrateRadarAlertChannelImportance(
+            isMigrated = { migrated },
+            markMigrated = { migrated = true },
+            currentRevision = { revision },
+            currentChannelImportance = { importance },
+            onRotate = { prev, next -> rotations += prev to next },
+        )
+        assertFalse(secondRun)
+        assertEquals(2, revision)
+        assertEquals(listOf(1 to 2), rotations)
+
+        // Fresh install (no existing channel) marks migrated without rotating.
+        var freshMigrated = false
+        val freshRotations = mutableListOf<Pair<Int, Int>>()
+        val freshRun = migrateRadarAlertChannelImportance(
+            isMigrated = { freshMigrated },
+            markMigrated = { freshMigrated = true },
+            currentRevision = { 1 },
+            currentChannelImportance = { null },
+            onRotate = { prev, next -> freshRotations += prev to next },
+        )
+        assertFalse(freshRun)
+        assertTrue(freshMigrated)
+        assertTrue(freshRotations.isEmpty())
+    }
+
+    @Test
+    fun `script teleport requests post WORLD_ALERTS notification with object, region, and coordinates when backgrounded`() {
+        val foreground = MutableStateFlow(false)
+        val notifyAlerts = MutableStateFlow(true)
+        val teleportRequests = MutableSharedFlow<ScriptTeleportRequestEvent>(extraBufferCapacity = 8)
+        var now = 20_000L
+        val (manager, poster, session) = createTestFixture(
+            appInForeground = foreground,
+            notifyWorldAlerts = notifyAlerts,
+            scriptTeleportRequestsFlow = teleportRequests,
+            clock = { now },
+        )
+        manager.start()
+
+        val request = ScriptTeleportRequestEvent(
+            objectName = "Portal Arch",
+            simName = "Sandbox Island",
+            x = 128,
+            y = 64,
+            z = 26,
+        )
+        assertTrue(teleportRequests.tryEmit(request))
+
+        val card = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
+        assertNotNull(card)
+        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, card!!.deliveryChannel)
+        assertEquals(1, card.totalUnreadCount)
+        assertTrue("Portal Arch" in card.latestLine)
+        assertTrue("Sandbox Island" in card.latestLine)
+        assertTrue("128, 64, 26" in card.latestLine)
+
+        // Suppressed when DND is enabled
+        now += 1_000L
+        session.setDoNotDisturb(true)
+        assertTrue(teleportRequests.tryEmit(request.copy(objectName = "DND Portal")))
+        assertEquals(1, poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]!!.totalUnreadCount)
+
+        // Suppressed when notifyWorldAlerts is disabled
+        now += 1_000L
+        session.setDoNotDisturb(false)
+        notifyAlerts.value = false
+        assertTrue(teleportRequests.tryEmit(request.copy(objectName = "Disabled Portal")))
+        assertEquals(1, poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]!!.totalUnreadCount)
+
+        // Suppressed when app is in foreground
+        now += 1_000L
+        notifyAlerts.value = true
+        foreground.value = true
+        manager.onAppForegrounded()
+        assertTrue(teleportRequests.tryEmit(request.copy(objectName = "Foreground Portal")))
+        assertNull(poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID])
     }
 
     @Test

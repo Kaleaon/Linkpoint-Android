@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
@@ -14,6 +15,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RadarPresenceEvent
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -43,6 +45,7 @@ enum class AlertBackgroundChannel {
     WORLD_ALERTS,
     RADAR_ALERTS,
     KEYWORD_ALERTS,
+    MCP_APPROVALS,
 }
 
 /**
@@ -207,11 +210,29 @@ object AlertEventClassifier {
         },
     )
 
+    fun classifyScriptTeleportRequest(request: ScriptTeleportRequestEvent): AlertClassification = AlertClassification(
+        soundEffect = UiSoundEffect.ALERT,
+        backgroundChannel = AlertBackgroundChannel.WORLD_ALERTS,
+        senderId = null,
+        respectDoNotDisturb = true,
+        priority = AlertPriority.HIGH,
+        cooldownBucket = UiSoundCooldownBucket.ALERT,
+    )
+
     fun classifyRadarPresence(event: RadarPresenceEvent): AlertClassification = AlertClassification(
         soundEffect = UiSoundEffect.ALERT,
         backgroundChannel = AlertBackgroundChannel.RADAR_ALERTS,
         senderId = event.avatarId,
         respectDoNotDisturb = true,
+    )
+
+    fun classifyMcpApproval(approval: McpPendingApproval): AlertClassification = AlertClassification(
+        soundEffect = UiSoundEffect.ALERT,
+        backgroundChannel = AlertBackgroundChannel.MCP_APPROVALS,
+        senderId = null,
+        respectDoNotDisturb = true,
+        priority = AlertPriority.HIGH,
+        cooldownBucket = UiSoundCooldownBucket.MCP_APPROVAL,
     )
 
     fun classifyPaymentNotice(notice: PaymentNotice): AlertClassification? = when (notice.status) {

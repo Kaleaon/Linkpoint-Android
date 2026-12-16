@@ -1,5 +1,7 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.mcp.McpPendingApproval
+import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
@@ -15,6 +17,7 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -435,5 +438,47 @@ class AlertEventClassifierTest {
         )!!
         assertEquals(AlertPriority.LOW, localChat.priority)
         assertEquals(UiSoundCooldownBucket.LOCAL_CHAT, localChat.cooldownBucket)
+    }
+
+    @Test
+    fun `classifyMcpApproval routes to ALERT on MCP_APPROVALS with high priority and isolated cooldown`() {
+        val approval = McpPendingApproval(
+            id = "req-1",
+            clientName = "Claude Desktop",
+            toolName = "send_local_chat",
+            toolTitle = "Send Local Chat",
+            category = McpToolCategory.SOCIAL,
+            argumentsSummary = "message=\"Hello\"",
+            createdAtMs = 1_000L,
+            expiresAtMs = 46_000L,
+            canApproveForSession = true,
+        )
+        val classification = AlertEventClassifier.classifyMcpApproval(approval)
+        assertEquals(UiSoundEffect.ALERT, classification.soundEffect)
+        assertEquals(AlertBackgroundChannel.MCP_APPROVALS, classification.backgroundChannel)
+        assertEquals(BackgroundNotificationChannel.MCP_APPROVALS, classification.backgroundChannel.toNotificationChannel())
+        assertNull(classification.senderId)
+        assertTrue(classification.respectDoNotDisturb)
+        assertEquals(AlertPriority.HIGH, classification.priority)
+        assertEquals(UiSoundCooldownBucket.MCP_APPROVAL, classification.cooldownBucket)
+    }
+
+    @Test
+    fun `script teleport requests classify as high-priority ALERT on WORLD_ALERTS`() {
+        val request = ScriptTeleportRequestEvent(
+            objectName = "Region Teleporter",
+            simName = "Sandbox Cordova",
+            x = 128,
+            y = 64,
+            z = 26,
+        )
+        val classified = AlertEventClassifier.classifyScriptTeleportRequest(request)
+        assertEquals(UiSoundEffect.ALERT, classified.soundEffect)
+        assertEquals(UiSoundCategory.WORLD_EVENTS, classified.soundCategory)
+        assertEquals(AlertBackgroundChannel.WORLD_ALERTS, classified.backgroundChannel)
+        assertEquals(AlertPriority.HIGH, classified.priority)
+        assertEquals(UiSoundCooldownBucket.ALERT, classified.cooldownBucket)
+        assertNull(classified.senderId)
+        assertTrue(classified.respectDoNotDisturb)
     }
 }

@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Bundle
+import android.provider.Settings
 import androidx.core.app.RemoteInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.data.Prefs
@@ -21,6 +22,7 @@ import app.linkpoint.viewer.notifications.ChatDirectReply
 import app.linkpoint.viewer.notifications.ChatDirectReplyReceiver
 import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
+import app.linkpoint.viewer.voice.VoiceCallNotifications
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -338,7 +340,8 @@ class NotificationChannelRotationRobolectricTest {
             UnreadConversationSnapshot(
                 conversationKey = BackgroundNotificationManager.privateImKey(peerId),
                 notificationId = 2201,
-                channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+                baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
+                deliveryChannel = BackgroundNotificationChannel.KEYWORD_ALERTS,
                 title = "Alice",
                 deepLink = NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerId, "Alice"),
                 totalUnreadCount = 1,
@@ -353,7 +356,8 @@ class NotificationChannelRotationRobolectricTest {
             UnreadConversationSnapshot(
                 conversationKey = BackgroundNotificationManager.groupChatKey(groupId),
                 notificationId = 2202,
-                channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+                baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
+                deliveryChannel = BackgroundNotificationChannel.KEYWORD_ALERTS,
                 title = "Builders",
                 deepLink = NotificationDeepLink(NotificationDestination.GROUP_CHAT, groupId, "Builders"),
                 totalUnreadCount = 1,
@@ -366,7 +370,8 @@ class NotificationChannelRotationRobolectricTest {
             UnreadConversationSnapshot(
                 conversationKey = NotificationIdAllocator.KEY_LOCAL_CHAT,
                 notificationId = NotificationIdAllocator.LOCAL_CHAT_NOTIFICATION_ID,
-                channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+                baseChannel = BackgroundNotificationChannel.LOCAL_CHAT,
+                deliveryChannel = BackgroundNotificationChannel.KEYWORD_ALERTS,
                 title = "Local Chat",
                 deepLink = NotificationDeepLink(NotificationDestination.LOCAL_CHAT, peerId, "Local Chat"),
                 totalUnreadCount = 1,
@@ -402,6 +407,172 @@ class NotificationChannelRotationRobolectricTest {
             "Local chat keyword alert must not attach inline reply action",
             localNotif.actions.isNullOrEmpty(),
         )
+    }
+
+    @Test
+    fun incomingVoiceCallRingtoneRotatesVersionedChannelsPreservesRingtoneUsageAndTargetsActiveRevision() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+
+        // Initial default revision is 2 (voice_incoming_call_v2) with default ringtone URI.
+        assertEquals(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION, host.incomingVoiceCallChannelRevision.value)
+        assertEquals(2, host.prefs.incomingVoiceCallChannelRevision)
+        VoiceCallNotifications.ensureChannels(
+            context = app,
+            nm = nm,
+            incomingRevision = host.incomingVoiceCallChannelRevision.value,
+            incomingToneUri = host.incomingVoiceCallRingtoneUri.value,
+        )
+        val v2 = nm.getNotificationChannel("voice_incoming_call_v2")
+        assertNotNull(v2)
+        assertEquals(AudioAttributes.USAGE_NOTIFICATION_RINGTONE, v2!!.audioAttributes?.usage)
+        assertEquals(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), v2.sound)
+
+        // Setting a custom ringtone rotates v2 -> v3 and deletes v2.
+        val customRingtone = "content://media/internal/audio/media/321"
+        host.setIncomingVoiceCallRingtone(customRingtone)
+        assertEquals(3, host.incomingVoiceCallChannelRevision.value)
+        assertEquals(customRingtone, host.incomingVoiceCallRingtoneUri.value)
+        assertNull(nm.getNotificationChannel("voice_incoming_call_v2"))
+        val v3 = nm.getNotificationChannel("voice_incoming_call_v3")
+        assertNotNull(v3)
+        assertEquals(AudioAttributes.USAGE_NOTIFICATION_RINGTONE, v3!!.audioAttributes?.usage)
+
+        // Channel settings intent targets the active revision (v3).
+        val settingsIntent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(
+            packageName = app.packageName,
+            revision = host.incomingVoiceCallChannelRevision.value,
+        )
+        assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, settingsIntent.action)
+        assertEquals("voice_incoming_call_v3", settingsIntent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+
+        // Setting Silent rotates v3 -> v4 with null sound.
+        host.setIncomingVoiceCallRingtone(Prefs.NOTIFICATION_TONE_SILENT)
+        assertEquals(4, host.incomingVoiceCallChannelRevision.value)
+        assertEquals(Prefs.NOTIFICATION_TONE_SILENT, host.incomingVoiceCallRingtoneUri.value)
+        assertNull(nm.getNotificationChannel("voice_incoming_call_v3"))
+        val v4 = nm.getNotificationChannel("voice_incoming_call_v4")
+        assertNotNull(v4)
+        assertNull(v4!!.sound)
+
+        // Backup exports notify_tone_voice_incoming_call under SOCIAL_AO and excludes notify_channel_rev_*.
+        val exportedJson = host.exportSettingsBackupJson(setOf(SettingsCategory.SOCIAL_AO))
+        assertTrue(exportedJson.contains("notify_tone_voice_incoming_call"))
+        assertFalse(exportedJson.contains("notify_channel_rev_"))
+
+        // Reset restores default ringtone (null) and rotates v4 -> v5; undo restores Silent and rotates v5 -> v6.
+        val rollback = host.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
+        assertNull(host.incomingVoiceCallRingtoneUri.value)
+        assertEquals(5, host.incomingVoiceCallChannelRevision.value)
+        val v5 = nm.getNotificationChannel("voice_incoming_call_v5")
+        assertNotNull(v5)
+        assertEquals(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), v5!!.sound)
+
+        host.restoreSettingsRollback(rollback)
+        assertEquals(Prefs.NOTIFICATION_TONE_SILENT, host.incomingVoiceCallRingtoneUri.value)
+        assertEquals(6, host.incomingVoiceCallChannelRevision.value)
+        val v6 = nm.getNotificationChannel("voice_incoming_call_v6")
+        assertNotNull(v6)
+        assertNull(v6!!.sound)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class RadarImportanceMigrationRobolectricTest {
+
+    @Test
+    fun legacyRadarAlertsLowImportanceMigratesOncePreservesSettingsAndRespectsLaterOverrides() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val prefs = Prefs(app)
+
+        // Simulate a legacy install upgrading to the new app version:
+        // radar_alerts_v1 exists at IMPORTANCE_LOW with custom vibration and DND, and migration flag is unset.
+        val customPattern = longArrayOf(0L, 120L, 80L, 240L)
+        val legacyRadarV1 = NotificationChannel(
+            BackgroundNotificationChannel.RADAR_ALERTS.versionedChannelId(1),
+            "Radar Presence",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            enableVibration(true)
+            vibrationPattern = customPattern
+            setBypassDnd(true)
+            setShowBadge(false)
+        }
+        nm.createNotificationChannel(legacyRadarV1)
+        assertTrue(nm.getNotificationChannel("radar_alerts_v1")!!.shouldVibrate())
+        assertFalse(prefs.notifyRadarImportanceMigrated)
+
+        // First startup / channel registration migrates radar_alerts_v1 -> radar_alerts_v2 at IMPORTANCE_DEFAULT.
+        val host = ViewerHost(app, prefs)
+        host.backgroundNotifications.ensureChannelsRegistered()
+
+        assertTrue(host.prefs.notifyRadarImportanceMigrated)
+        assertEquals(2, host.notificationChannelRevisions.value[BackgroundNotificationChannel.RADAR_ALERTS])
+        assertEquals(2, host.prefs.notificationChannelRevision(BackgroundNotificationChannel.RADAR_ALERTS.channelId))
+        assertNull("Legacy radar_alerts_v1 must be deleted after migration", nm.getNotificationChannel("radar_alerts_v1"))
+
+        val migratedV2 = nm.getNotificationChannel("radar_alerts_v2")
+        assertNotNull("Migrated radar_alerts_v2 channel must exist", migratedV2)
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, migratedV2!!.importance)
+        assertTrue("Vibration setting must be preserved across migration", migratedV2.shouldVibrate())
+        assertArrayEquals(customPattern, migratedV2.vibrationPattern)
+        assertTrue("Bypass DND setting must be preserved across migration", migratedV2.canBypassDnd())
+        assertFalse("Badge setting must remain false", migratedV2.canShowBadge())
+
+        // Re-running channel registration must be idempotent and not rotate again.
+        host.backgroundNotifications.ensureChannelsRegistered()
+        assertEquals(2, host.notificationChannelRevisions.value[BackgroundNotificationChannel.RADAR_ALERTS])
+        assertNull(nm.getNotificationChannel("radar_alerts_v3"))
+
+        // User explicitly lowers radar_alerts_v2 importance to IMPORTANCE_LOW in Android OS Settings.
+        migratedV2.importance = NotificationManager.IMPORTANCE_LOW
+        nm.createNotificationChannel(migratedV2)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, nm.getNotificationChannel("radar_alerts_v2")?.importance)
+
+        // Later tone rotation must respect the user's OS importance override (IMPORTANCE_LOW).
+        host.setNotificationTone(
+            BackgroundNotificationChannel.RADAR_ALERTS,
+            "content://media/internal/audio/media/42",
+        )
+        assertEquals(3, host.notificationChannelRevisions.value[BackgroundNotificationChannel.RADAR_ALERTS])
+        assertNull(nm.getNotificationChannel("radar_alerts_v2"))
+        val rotatedV3 = nm.getNotificationChannel("radar_alerts_v3")
+        assertNotNull(rotatedV3)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, rotatedV3!!.importance)
+        assertTrue(rotatedV3.shouldVibrate())
+        assertTrue(rotatedV3.canBypassDnd())
+    }
+
+    @Test
+    fun legacyRadarAlertsMigrationPreservesSilentToneWhenConfigured() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val prefs = Prefs(app)
+        prefs.setNotificationToneUri(BackgroundNotificationChannel.RADAR_ALERTS.channelId, Prefs.NOTIFICATION_TONE_SILENT)
+
+        val legacyRadarV1 = NotificationChannel(
+            BackgroundNotificationChannel.RADAR_ALERTS.versionedChannelId(1),
+            "Radar Presence",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            setSound(null, null)
+            setShowBadge(false)
+        }
+        nm.createNotificationChannel(legacyRadarV1)
+
+        val host = ViewerHost(app, prefs)
+        host.backgroundNotifications.ensureChannelsRegistered()
+
+        assertTrue(prefs.notifyRadarImportanceMigrated)
+        assertEquals(2, host.notificationChannelRevisions.value[BackgroundNotificationChannel.RADAR_ALERTS])
+        assertNull(nm.getNotificationChannel("radar_alerts_v1"))
+        val migratedV2 = nm.getNotificationChannel("radar_alerts_v2")
+        assertNotNull(migratedV2)
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, migratedV2!!.importance)
+        assertNull("Explicitly silent RADAR_ALERTS tone must keep null sound after migration", migratedV2.sound)
     }
 }
 
