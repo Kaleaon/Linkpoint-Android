@@ -300,7 +300,7 @@ object LocaleFormatters {
         return normalized.toString()
     }
 
-    private fun isDirectionalMark(ch: Char): Boolean = ch == '\u061C' ||
+    internal fun isDirectionalMark(ch: Char): Boolean = ch == '\u061C' ||
         ch == '\u200E' ||
         ch == '\u200F' ||
         ch == '\uFEFF' ||
