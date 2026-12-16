@@ -7424,6 +7424,41 @@ class ViewerSession(
                 ev
             }
         }
+        val updatedExperiencePrompts = ArrayList<ExperiencePermissionPrompt>()
+        _experiencePermissions.update { queue ->
+            updatedExperiencePrompts.clear()
+            var changed = false
+            val next = queue.map { prompt ->
+                val resolvedPromptOwner = prompt.ownerId?.let { formattedUpdates[it] }
+                val updatedSummary = prompt.summary?.let { summary ->
+                    val summaryOwnerId = summary.ownerId ?: prompt.ownerId
+                    val resolvedSummaryOwner = summaryOwnerId?.let { formattedUpdates[it] }
+                    if (resolvedSummaryOwner != null && summary.ownerName != resolvedSummaryOwner) {
+                        summary.copy(ownerName = resolvedSummaryOwner)
+                    } else {
+                        summary
+                    }
+                }
+                val nextOwnerName = resolvedPromptOwner
+                    ?: updatedSummary?.ownerName?.takeIf { it.isNotBlank() }
+                    ?: prompt.ownerName
+                if (nextOwnerName != prompt.ownerName || updatedSummary != prompt.summary) {
+                    changed = true
+                    val updatedPrompt = prompt.copy(
+                        ownerName = nextOwnerName,
+                        summary = updatedSummary,
+                    )
+                    updatedExperiencePrompts += updatedPrompt
+                    updatedPrompt
+                } else {
+                    prompt
+                }
+            }
+            if (changed) next else queue
+        }
+        for (prompt in updatedExperiencePrompts) {
+            updateExperiencePermissionNotification(prompt)
+        }
         applyNearbyNameUpdates(formattedUpdates)
     }
 

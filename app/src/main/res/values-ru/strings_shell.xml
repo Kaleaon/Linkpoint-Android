@@ -693,10 +693,14 @@
     <string name="shell_update_skip_version">Пропустить эту версию</string>
     <string name="shell_update_up_to_date">У вас последняя версия — v%1$s</string>
     <string name="system_dialog_experience_allow">Разрешить</string>
+    <string name="system_dialog_experience_allow_cd">Разрешить опыт %1$s (Владелец: %2$s)</string>
     <string name="system_dialog_experience_block">Заблокировать</string>
+    <string name="system_dialog_experience_block_cd">Заблокировать опыт %1$s (Владелец: %2$s)</string>
     <string name="system_dialog_experience_id_label">ID опыта: %1$s</string>
     <string name="system_dialog_experience_ignore">Пропустить</string>
+    <string name="system_dialog_experience_ignore_cd">Пропустить опыт %1$s (Владелец: %2$s)</string>
     <string name="system_dialog_experience_object_label">Объект: %1$s</string>
+    <string name="system_dialog_experience_permission_announcement">Запрос разрешения опыта для %1$s, владелец %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Разрешение этого опыта позволяет его скриптам анимировать ваш аватар, прикреплять временные объекты, управлять камерой и телепортировать вас без повторного запроса.</string>
     <string name="tab_chat">Чат</string>
     <string name="tab_friends">Друзья</string>

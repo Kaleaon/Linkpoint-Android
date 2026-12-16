@@ -663,10 +663,14 @@
     <string name="shell_update_skip_version">このバージョンをスキップする</string>
     <string name="shell_update_up_to_date">最新バージョン - v%1$s</string>
     <string name="system_dialog_experience_allow">許可</string>
+    <string name="system_dialog_experience_allow_cd">エクスペリエンス %1$s を許可（オーナー: %2$s）</string>
     <string name="system_dialog_experience_block">ブロック</string>
+    <string name="system_dialog_experience_block_cd">エクスペリエンス %1$s をブロック（オーナー: %2$s）</string>
     <string name="system_dialog_experience_id_label">エクスペリエンスID: %1$s</string>
     <string name="system_dialog_experience_ignore">無視</string>
+    <string name="system_dialog_experience_ignore_cd">エクスペリエンス %1$s を無視（オーナー: %2$s）</string>
     <string name="system_dialog_experience_object_label">オブジェクト: %1$s</string>
+    <string name="system_dialog_experience_permission_announcement">%1$s のエクスペリエンス権限リクエスト、オーナー %2$s。%3$s</string>
     <string name="system_dialog_experience_permission_explanation">このエクスペリエンスを許可すると、スクリプトが再確認なしでアバターのアニメーション、一時オブジェクトの装着、カメラ制御、テレポートを行えるようになります。</string>
     <string name="tab_chat">チャット</string>
     <string name="tab_friends">フレンド</string>

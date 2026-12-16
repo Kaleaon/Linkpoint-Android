@@ -713,10 +713,14 @@
     <string name="shell_update_skip_version">دق هذه النسخة</string>
     <string name="shell_update_up_to_date">أنت تستخدم أحدث إصدار — v%1$s</string>
     <string name="system_dialog_experience_allow">سماح</string>
+    <string name="system_dialog_experience_allow_cd">السماح للتجربة %1$s (المالك: %2$s)</string>
     <string name="system_dialog_experience_block">حظر</string>
+    <string name="system_dialog_experience_block_cd">حظر التجربة %1$s (المالك: %2$s)</string>
     <string name="system_dialog_experience_id_label">معرّف التجربة: %1$s</string>
     <string name="system_dialog_experience_ignore">تجاهل</string>
+    <string name="system_dialog_experience_ignore_cd">تجاهل التجربة %1$s (المالك: %2$s)</string>
     <string name="system_dialog_experience_object_label">الكائن: %1$s</string>
+    <string name="system_dialog_experience_permission_announcement">طلب إذن للتجربة %1$s، المالك %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">السماح لهذه التجربة يتيح لبرامجها النصية تحريك صورتك الرمزية وإرفاق كائنات مؤقتة والتحكم في الكاميرا ونقلك فوريًا دون طلب الإذن مرة أخرى.</string>
     <string name="tab_chat">الدردشة</string>
     <string name="tab_friends">الأصدقاء</string>

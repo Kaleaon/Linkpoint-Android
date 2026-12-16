@@ -683,10 +683,14 @@
     <string name="shell_update_skip_version">Salta questa versione</string>
     <string name="shell_update_up_to_date">Hai l\'ultima versione — v%1$s</string>
     <string name="system_dialog_experience_allow">Consenti</string>
+    <string name="system_dialog_experience_allow_cd">Consenti l\'esperienza %1$s (Proprietario: %2$s)</string>
     <string name="system_dialog_experience_block">Blocca</string>
+    <string name="system_dialog_experience_block_cd">Blocca l\'esperienza %1$s (Proprietario: %2$s)</string>
     <string name="system_dialog_experience_id_label">ID esperienza: %1$s</string>
     <string name="system_dialog_experience_ignore">Ignora</string>
+    <string name="system_dialog_experience_ignore_cd">Ignora l\'esperienza %1$s (Proprietario: %2$s)</string>
     <string name="system_dialog_experience_object_label">Oggetto: %1$s</string>
+    <string name="system_dialog_experience_permission_announcement">Richiesta di autorizzazione esperienza per %1$s, proprietario %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Consentire questa esperienza permette ai suoi script di animare il tuo avatar, allegare oggetti temporanei, controllare la fotocamera e teletrasportarti senza chiedere di nuovo.</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_friends">Amici</string>
