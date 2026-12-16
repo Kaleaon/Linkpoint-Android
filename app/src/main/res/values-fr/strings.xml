@@ -445,6 +445,7 @@
     <string name="inventory_multi_select_done">Mode de sélection de sortie</string>
     <string name="inventory_multi_select_select_all">Tout sélectionner</string>
     <string name="inventory_multi_select_toggle">Sélectionner des éléments</string>
+    <string name="inventory_picker_root_my_inventory">Mon inventaire</string>
     <string name="inventory_properties_acquired">Acquis</string>
     <string name="inventory_properties_asset_uuid">UUID de la ressource</string>
     <string name="inventory_properties_copied_uuid">%1$s copié dans le presse-papiers.</string>
@@ -703,6 +704,13 @@
     <string name="phototools_status_saved_2d">Enregistré %1$s sur Pictures/Linkpoint</string>
     <string name="phototools_status_snapshot_failed">Le snapshot a échoué</string>
     <string name="phototools_status_upload_failed">Impossible de télécharger : %1$s</string>
+    <string name="phototools_video_block_battery_saver">L\'enregistrement vidéo est désactivé lorsque l\'économiseur de batterie est actif</string>
+    <string name="phototools_video_block_conserve_budget">L\'enregistrement vidéo est désactivé lorsque le moteur de rendu est en mode économie</string>
+    <string name="phototools_video_block_constrained_device">L\'enregistrement vidéo est désactivé sur les appareils aux ressources limitées</string>
+    <string name="phototools_video_block_gpu_overloaded">L\'enregistrement vidéo est désactivé lorsque le GPU est surchargé</string>
+    <string name="phototools_video_block_insufficient_storage">Espace cache libre insuffisant pour démarrer l\'enregistrement vidéo</string>
+    <string name="phototools_video_block_low_graphics_preset">L\'enregistrement vidéo est désactivé avec le préréglage graphique Faible</string>
+    <string name="phototools_video_block_thermal_throttling">L\'enregistrement vidéo est désactivé pendant la limitation thermique de l\'appareil</string>
     <string name="phototools_video_fps_note">MP4 H.264 sans HUD · 30 ips max</string>
     <string name="phototools_video_record">Enregistrer un clip</string>
     <string name="phototools_video_share_chooser">Partager le clip vidéo</string>
@@ -849,6 +857,7 @@
         <item quantity="many">%1$d paramètres restaurés</item>
         <item quantity="other">%1$d paramètres restaurés</item>
     </plurals>
+    <string name="settings_backup_restore_too_large">Le fichier de sauvegarde est trop volumineux (maximum %1$d Mo).</string>
     <string name="settings_backup_security_note">Les mots de passe enregistrés, empreintes d\'appareils MFA, jetons MCP, identifiants d\'appareil et indicateurs de CGU ne sont jamais exportés, écrasés ou réinitialisés.</string>
     <string name="settings_backup_select_all">Tout sélectionner</string>
     <string name="settings_backup_select_none">Tout désélectionner</string>

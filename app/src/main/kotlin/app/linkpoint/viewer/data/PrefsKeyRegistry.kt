@@ -290,6 +290,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_MCP_APPROVALS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_EVENT_REMINDERS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_INCOMING_VOICE_CALLS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_MISSED_VOICE_CALLS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_APP_UPDATES, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_CHAT_RANGE, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_DRAW_DISTANCE, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_RADAR_ALERT_REGION, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))

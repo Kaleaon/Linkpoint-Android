@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.exp
 
@@ -614,8 +615,14 @@ class SceneStore(
         val animationSequences: List<Pair<java.util.UUID, Int>>,
     )
 
+    private data class LocalPreviewAnimState(
+        val animId: java.util.UUID,
+        val sequenceId: Int,
+    )
+
     private val serverAvatarAnimations = ConcurrentHashMap<java.util.UUID, ServerAvatarAnimState>()
-    private val localPreviewAnimations = ConcurrentHashMap<java.util.UUID, java.util.UUID>()
+    private val localPreviewAnimations = ConcurrentHashMap<java.util.UUID, LocalPreviewAnimState>()
+    private val localPreviewSeqCounter = AtomicInteger(LOCAL_PREVIEW_SEQ_BASE)
 
     /** Apply one `AvatarAnimation` (High 20) update and bump [version] when the active animations, sequences, or sources change. */
     fun applyAvatarAnimation(
@@ -646,7 +653,8 @@ class SceneStore(
      */
     fun setLocalPreviewAnimation(avatarId: java.util.UUID, animId: java.util.UUID) {
         if (animId == app.linkpoint.core.net.Messages.NULL_UUID) return
-        localPreviewAnimations[avatarId] = animId
+        val seqId = localPreviewSeqCounter.getAndIncrement()
+        localPreviewAnimations[avatarId] = LocalPreviewAnimState(animId, seqId)
         recomputeAvatarAnimationState(avatarId, serverAvatarAnimations[avatarId])
     }
 
@@ -658,7 +666,7 @@ class SceneStore(
     }
 
     /** Active local-only preview animation UUID for [avatarId], or `null` if none is active. */
-    fun localPreviewAnimation(avatarId: java.util.UUID): java.util.UUID? = localPreviewAnimations[avatarId]
+    fun localPreviewAnimation(avatarId: java.util.UUID): java.util.UUID? = localPreviewAnimations[avatarId]?.animId
 
     private fun recomputeAvatarAnimationState(
         avatarId: java.util.UUID,
@@ -667,13 +675,13 @@ class SceneStore(
         val baseAnims = serverState?.animations ?: emptyList()
         val baseSources = serverState?.animationSources ?: emptyList()
         val baseSequences = serverState?.animationSequences ?: emptyList()
-        val previewId = localPreviewAnimations[avatarId]
+        val preview = localPreviewAnimations[avatarId]
         val effectiveAnims: List<java.util.UUID>
         val effectiveSequences: List<Pair<java.util.UUID, Int>>
-        if (previewId != null) {
+        if (preview != null) {
+            val previewId = preview.animId
             effectiveAnims = if (previewId in baseAnims) baseAnims else baseAnims + previewId
-            val nextSeq = (baseSequences.maxOfOrNull { it.second } ?: -1) + 1
-            effectiveSequences = baseSequences.filterNot { it.first == previewId } + (previewId to nextSeq)
+            effectiveSequences = baseSequences.filterNot { it.first == previewId } + (previewId to preview.sequenceId)
         } else {
             effectiveAnims = baseAnims
             effectiveSequences = baseSequences
@@ -1722,6 +1730,7 @@ class SceneStore(
     }
 
     companion object {
+        const val LOCAL_PREVIEW_SEQ_BASE = 1_000_000_000
         const val MAX_DIRTY_MOTION_IDS = 2_048
         private const val MAX_ATTACHMENT_LIFECYCLE_EVENTS = 512
         const val MAX_EXTRAPOLATION_SECONDS = 0.5f
