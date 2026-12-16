@@ -18,6 +18,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
     <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" />
@@ -29,6 +31,10 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.INSERT" />
+            <data android:mimeType="vnd.android.cursor.dir/event" />
+        </intent>
         <package android:name="com.google.android.xr.runtime" />
         <package android:name="com.oculus.vrruntimeservice" />
         <package android:name="com.meta.xr.runtime" />
@@ -39,6 +45,7 @@
     <application
         android:name=".LinkpointApp"
         android:allowBackup="false"
+        android:appCategory="game"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
@@ -49,6 +56,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Linkpoint"
         tools:targetApi="33">
+
+        <meta-data
+            android:name="android.game_mode_config"
+            android:resource="@xml/game_mode_config" />
 
         <activity
             android:name=".MainActivity"
@@ -151,6 +162,19 @@
         <receiver
             android:name=".notifications.McpApprovalActionReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".notifications.EventReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".notifications.EventReminderBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name="app.linkpoint.viewer.widgets.PresenceGlanceWidgetReceiver"

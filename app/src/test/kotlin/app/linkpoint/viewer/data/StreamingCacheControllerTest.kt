@@ -493,4 +493,74 @@ class StreamingCacheControllerTest {
             controller.release()
         }
     }
+
+    @Test
+    fun clearStreamingCacheAndDeleteStreamingDirectoryInvokeSimpleCacheDeleteBeforeFallback() {
+        val activeRoot = File(tempRoot, "streaming-delete-active").apply { mkdirs() }
+        val activeStreamingDir = File(activeRoot, "streaming").apply { mkdirs() }
+        val activeUid = File(activeStreamingDir, "0001.uid").apply { writeBytes(ByteArray(16) { 0x10 }) }
+        val activeChunk = File(activeStreamingDir, "chunk.exo").apply { writeBytes(ByteArray(2048) { 0x11 }) }
+
+        val inactiveStreamingDir = File(tempRoot, "streaming-delete-inactive/streaming").apply { mkdirs() }
+        val inactiveUid = File(inactiveStreamingDir, "0002.uid").apply { writeBytes(ByteArray(16) { 0x20 }) }
+        val inactiveChunk = File(inactiveStreamingDir, "chunk.exo").apply { writeBytes(ByteArray(1024) { 0x22 }) }
+
+        val controller = StreamingCacheController(
+            context = ContextWrapper(null),
+            initialRootDir = activeRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = false,
+        )
+        try {
+            val recorded = CopyOnWriteArrayList<Pair<File, Boolean>>()
+            var throwOnDelete = false
+            controller.simpleCacheDeleteAction = { dir ->
+                val uidExists = dir.listFiles()?.any { it.name.endsWith(".uid") } == true
+                val _ = recorded.add(dir.canonicalFile to uidExists)
+                if (throwOnDelete) {
+                    throw IllegalStateException("Simulated SQLite deletion failure")
+                }
+            }
+
+            // 1. clearStreamingCache() invokes SimpleCache.delete while UID file still exists and falls back to file deletion.
+            assertTrue(controller.streamingBytesUsed() >= 2048L)
+            controller.clearStreamingCache()
+            assertEquals(1, recorded.size)
+            assertEquals(activeStreamingDir.canonicalFile, recorded[0].first)
+            assertTrue("SimpleCache.delete must run before UID file is removed", recorded[0].second)
+            assertFalse("Fallback must delete active UID file", activeUid.exists())
+            assertFalse("Fallback must delete active chunk file", activeChunk.exists())
+            assertEquals(0L, controller.streamingBytesUsed())
+
+            // 2. deleteStreamingDirectory() invokes SimpleCache.delete and falls back cleanly even when SimpleCache.delete throws.
+            throwOnDelete = true
+            controller.deleteStreamingDirectory(inactiveStreamingDir)
+            assertEquals(2, recorded.size)
+            assertEquals(inactiveStreamingDir.canonicalFile, recorded[1].first)
+            assertTrue("SimpleCache.delete must run before inactive UID file is removed", recorded[1].second)
+            assertFalse("Fallback must delete inactive UID file after exception", inactiveUid.exists())
+            assertFalse("Fallback must delete inactive chunk file after exception", inactiveChunk.exists())
+
+            // 3. deleteStreamingDirectory() on active streaming dir invalidates cached fallback bytes.
+            File(activeStreamingDir, "0003.uid").writeBytes(ByteArray(16) { 0x30 })
+            File(activeStreamingDir, "chunk2.exo").writeBytes(ByteArray(4096) { 0x33 })
+            controller.reconfigure(
+                newRootDir = activeRoot,
+                newStreamingLimitBytes = 32L * 1024L * 1024L,
+                newDownloadsLimitBytes = 12L * 1024L * 1024L,
+                newStreamingEnabled = true,
+                newDownloadsEnabled = false,
+            )
+            assertEquals(4112L, controller.streamingBytesUsed())
+            controller.deleteStreamingDirectory(activeStreamingDir)
+            assertEquals(3, recorded.size)
+            assertEquals(activeStreamingDir.canonicalFile, recorded[2].first)
+            assertTrue(recorded[2].second)
+            assertEquals(0L, controller.streamingBytesUsed())
+        } finally {
+            controller.release()
+        }
+    }
 }

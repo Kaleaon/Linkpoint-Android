@@ -483,6 +483,7 @@
     <string name="inventory_settings_open_eep_desc">Carica i cursori da questa risorsa Impostazioni per modificarla o salvarne una copia</string>
     <string name="inventory_settings_use_shared">Usa ambiente condiviso</string>
     <string name="inventory_settings_use_shared_desc">Cancella la sovrascrittura locale e ripristina l\'illuminazione di regione/lotto</string>
+    <string name="inventory_share_action_short">Condividi</string>
     <string name="inventory_share_dialog_title">Condividi \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Cerca nella directory per nome o UUID…</string>
     <string name="inventory_share_empty_friends">Nessun amico corrisponde al filtro.</string>
@@ -493,6 +494,16 @@
     <string name="inventory_share_nocopy_body">\"%1$s\" non è copiabile. Darlo a %2$s lo rimuoverà definitivamente dal tuo inventario.</string>
     <string name="inventory_share_nocopy_confirm">Invia elemento</string>
     <string name="inventory_share_nocopy_title">Inviare elemento non copiabile?</string>
+    <string name="inventory_share_picker_close_cd">Chiudi selettore di condivisione</string>
+    <string name="inventory_share_picker_empty">Nessun elemento o cartella dell\'inventario qui.</string>
+    <string name="inventory_share_picker_folder_confirm_action">Condividi cartella</string>
+    <string name="inventory_share_picker_folder_confirm_body">Inviare la cartella \"%1$s\" e il suo contenuto a %2$s?</string>
+    <string name="inventory_share_picker_folder_confirm_title">Condividere la cartella?</string>
+    <string name="inventory_share_picker_folder_share_cd">Condividi cartella %1$s</string>
+    <string name="inventory_share_picker_invalid_recipient">Scegli un altro residente per ricevere le offerte di inventario.</string>
+    <string name="inventory_share_picker_open_cd">Condividi inventario con %1$s</string>
+    <string name="inventory_share_picker_search_hint">Cerca elementi o cartelle dell\'inventario…</string>
+    <string name="inventory_share_picker_title">Condividi con %1$s</string>
     <string name="inventory_share_search_placeholder">Filtra amici o vicini…</string>
     <string name="inventory_share_subtree_load_failed">Impossibile caricare tutto il contenuto delle sottocartelle. Riprova prima di condividere.</string>
     <string name="inventory_share_success">Offerto \"%1$s\" a %2$s.</string>
@@ -630,6 +641,9 @@
     <string name="outfits_detach_all_fallback_success">Accessori staccati</string>
     <string name="outfits_empty_contents">Nessun elemento indossabile o accessorio in questo abbigliamento.</string>
     <string name="outfits_expand_contents_cd">Mostra contenuti abbigliamento</string>
+    <string name="outfits_item_remove_from_outfit">Rimuovi dall\'outfit</string>
+    <string name="outfits_item_remove_from_outfit_failed">Impossibile rimuovere %1$s dall\'outfit</string>
+    <string name="outfits_item_removed_from_outfit">%1$s rimosso dall\'outfit</string>
     <string name="outfits_load_contents_failed">Impossibile caricare i contenuti dell\'abbigliamento.</string>
     <string name="outfits_loading_contents">Caricamento contenuti abbigliamento…</string>
     <string name="outfits_no_matching_saved">Nessun abbigliamento salvato corrisponde alla ricerca.</string>
@@ -690,6 +704,9 @@
     <string name="phototools_video_status_recording">Registrazione clip %1$s (%2$s)…</string>
     <string name="phototools_video_status_saved">Salvato %1$s in Movies/Linkpoint</string>
     <string name="phototools_video_status_stopped_background">Registrazione interrotta in background</string>
+    <string name="phototools_video_status_stopped_duration">Registrazione interrotta al raggiungimento della durata massima della clip</string>
+    <string name="phototools_video_status_stopped_policy">Registrazione interrotta per limiti di energia, temperatura o prestazioni</string>
+    <string name="phototools_video_status_stopped_storage">Registrazione interrotta per spazio di archiviazione insufficiente</string>
     <string name="phototools_video_status_stopped_thermal">Registrazione interrotta per raffreddare il dispositivo (surriscaldamento)</string>
     <string name="phototools_video_stop">Ferma registrazione</string>
     <string name="phototools_video_stopping">Salvataggio clip…</string>

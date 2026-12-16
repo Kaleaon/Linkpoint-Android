@@ -1663,6 +1663,9 @@ object InventoryActionLogic {
                 val folder = target.folder
                 val isTrashRoot = folder.typeDefault == FOLDER_TYPE_TRASH || (trashId != null && folder.id == trashId)
                 when {
+                    state.isLibraryFolder(folder.id) ->
+                        "Library folders cannot be shared directly."
+
                     state.isProtectedFolder(folder.id) || isProtectedForBulkDelete(state, folder) ->
                         "System folders cannot be shared."
 
@@ -1691,6 +1694,7 @@ object InventoryActionLogic {
             is InventoryTarget.Item -> {
                 val item = target.item
                 when {
+                    state.isLibraryItem(item) -> "Library items cannot be shared directly. Copy the item to your inventory first."
                     state.isItemInCurrentOutfit(item) -> "Items in Current Outfit cannot be shared directly."
                     state.isItemInTrash(item) -> "Move this item out of Trash before sharing it."
                     item.isLink -> "Inventory links cannot be shared directly."
@@ -1847,4 +1851,85 @@ object InventoryActionLogic {
         existingItems: List<InventoryItem>,
         desiredTargetIds: Collection<UUID>,
     ): OutfitLinkDiff = coreComputeOutfitLinkDiff(existingItems, desiredTargetIds)
+
+    /**
+     * Compute live worn status and available inline/overflow actions for an individual item entry
+     * inside an expanded saved outfit folder, resolving `AT_LINK` targets via [findWornWearable]
+     * and [isItemAttached].
+     */
+    fun resolveSavedOutfitItemActions(
+        state: InventoryState,
+        item: InventoryItem,
+        wornWearables: Map<WearableType, List<WornWearable>>,
+        wornAttachmentIds: Set<UUID>,
+    ): SavedOutfitItemActionState {
+        val resolved = state.resolveItem(item)
+        val resolvedName = resolved.name.ifBlank { item.name }
+        val typeLabel = resolveOutfitContentLabel(state, item)
+        val wornWearable = findWornWearable(state, item, wornWearables)
+        val wearableType = wornWearable?.wearableType ?: state.resolveWearableType(item)
+        val effectiveType = state.effectiveAssetType(item)
+        val isWearableItem = isWearable(state, item) || wornWearable != null
+        val isAttachmentItem = !isWearableItem && isAttachableObject(state, item)
+        val isWorn = when {
+            isWearableItem -> wornWearable != null
+            isAttachmentItem -> isItemAttached(item, state, wornAttachmentIds)
+            else -> false
+        }
+        val isMandatoryBodyPart =
+            wearableType?.isMandatoryBodyPart == true ||
+                (isWearableItem && wearableType == null && effectiveType == ASSET_BODY_PART)
+        val supportsLayering = when {
+            isAttachmentItem -> true
+            isWearableItem -> wearableType?.allowsMultipleLayers ?: (effectiveType != ASSET_BODY_PART)
+            else -> false
+        }
+        val canTakeOffOrDetach = isWorn && !isMandatoryBodyPart && (isWearableItem || isAttachmentItem)
+        val canAdd = (isWearableItem || isAttachmentItem) && supportsLayering
+        val canWearReplace = (isWearableItem || isAttachmentItem) && (!isWorn || supportsLayering)
+        val primaryAction = when {
+            !isWearableItem && !isAttachmentItem -> SavedOutfitItemPrimaryAction.NONE
+            isWorn && isAttachmentItem -> SavedOutfitItemPrimaryAction.DETACH
+            isWorn -> SavedOutfitItemPrimaryAction.TAKE_OFF
+            supportsLayering -> SavedOutfitItemPrimaryAction.ADD
+            else -> SavedOutfitItemPrimaryAction.WEAR
+        }
+        return SavedOutfitItemActionState(
+            resolvedName = resolvedName,
+            typeLabel = typeLabel,
+            isWorn = isWorn,
+            isAttachment = isAttachmentItem,
+            isWearable = isWearableItem,
+            isMandatoryBodyPart = isMandatoryBodyPart,
+            supportsLayering = supportsLayering,
+            primaryAction = primaryAction,
+            canAdd = canAdd,
+            canWearReplace = canWearReplace,
+            canTakeOffOrDetach = canTakeOffOrDetach,
+            canRemoveFromOutfit = true,
+        )
+    }
 }
+
+enum class SavedOutfitItemPrimaryAction {
+    ADD,
+    WEAR,
+    TAKE_OFF,
+    DETACH,
+    NONE,
+}
+
+data class SavedOutfitItemActionState(
+    val resolvedName: String,
+    val typeLabel: String,
+    val isWorn: Boolean,
+    val isAttachment: Boolean,
+    val isWearable: Boolean,
+    val isMandatoryBodyPart: Boolean,
+    val supportsLayering: Boolean,
+    val primaryAction: SavedOutfitItemPrimaryAction,
+    val canAdd: Boolean,
+    val canWearReplace: Boolean,
+    val canTakeOffOrDetach: Boolean,
+    val canRemoveFromOutfit: Boolean,
+)

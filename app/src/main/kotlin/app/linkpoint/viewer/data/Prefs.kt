@@ -546,6 +546,9 @@ class Prefs(
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         internal const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
+        const val KEY_CELLULAR_DATA_SAVER_MODE = "cellular_data_saver_mode"
+        const val KEY_CELLULAR_DATA_SAVER_PRESET = "cellular_data_saver_preset"
+        const val KEY_CELLULAR_DATA_BUDGET_MB = "cellular_data_budget_mb"
         const val KEY_VOICE_HANDHELD_SPEAKER_DEFAULT = "voice_handheld_speaker_default"
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
         const val KEY_ACCOUNT_MATURITY_RATING = "account_maturity_rating"
@@ -570,12 +573,14 @@ class Prefs(
         const val KEY_AUTOMATION_RULES = "automation_rules_v1"
         internal const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
         internal const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
+        internal const val KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED = "notify_radar_importance_migrated"
         internal const val KEY_NOTIFY_PRIVATE_IM = "notify_private_im"
         internal const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
         internal const val KEY_NOTIFY_INVENTORY_OFFERS = "notify_inventory_offers"
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
         internal const val KEY_NOTIFY_RADAR_ALERTS = "notify_radar_alerts"
+        internal const val KEY_NOTIFY_MCP_APPROVALS = "notify_mcp_approvals"
         internal const val KEY_NOTIFY_INCOMING_VOICE_CALLS = "notify_incoming_voice_calls"
         internal const val KEY_RADAR_ALERT_CHAT_RANGE = "radar_alert_chat_range"
         internal const val KEY_RADAR_ALERT_DRAW_DISTANCE = "radar_alert_draw_distance"
@@ -1429,6 +1434,30 @@ class Prefs(
         get() = sp.getBoolean("auto_reconnect", true)
         set(v) = sp.edit { putBoolean("auto_reconnect", v) }
 
+    /** Adaptive cellular data saver mode key (`off`, `auto_on_metered`, `always_on`). */
+    var cellularDataSaverModeKey: String
+        get() = sp.getString(KEY_CELLULAR_DATA_SAVER_MODE, app.linkpoint.viewer.net.CellularDataSaverMode.DEFAULT.key)
+            ?: app.linkpoint.viewer.net.CellularDataSaverMode.DEFAULT.key
+        set(v) = sp.edit { putString(KEY_CELLULAR_DATA_SAVER_MODE, app.linkpoint.viewer.net.CellularDataSaverMode.byKey(v).key) }
+
+    /** Adaptive cellular data saver preset key (`balanced` = 512px, `strict` = 256px). */
+    var cellularDataSaverPresetKey: String
+        get() = sp.getString(KEY_CELLULAR_DATA_SAVER_PRESET, app.linkpoint.viewer.net.CellularDataSaverPreset.DEFAULT.key)
+            ?: app.linkpoint.viewer.net.CellularDataSaverPreset.DEFAULT.key
+        set(v) = sp.edit { putString(KEY_CELLULAR_DATA_SAVER_PRESET, app.linkpoint.viewer.net.CellularDataSaverPreset.byKey(v).key) }
+
+    /** Optional per-session metered data warning threshold in MB (`0` disables budget warnings). */
+    var cellularDataBudgetMb: Int
+        get() = app.linkpoint.viewer.net.CellularDataSaverPolicy.clampBudgetMb(
+            sp.getInt(KEY_CELLULAR_DATA_BUDGET_MB, 0),
+        )
+        set(v) = sp.edit {
+            putInt(
+                KEY_CELLULAR_DATA_BUDGET_MB,
+                app.linkpoint.viewer.net.CellularDataSaverPolicy.clampBudgetMb(v),
+            )
+        }
+
     /** Post notifications for incoming private IMs and object IMs while backgrounded. */
     var notifyPrivateIm: Boolean
         get() {
@@ -1470,6 +1499,11 @@ class Prefs(
     var notifyRadarAlerts: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_RADAR_ALERTS, false)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_RADAR_ALERTS, v) }
+
+    /** Play foreground chimes and post background/PiP notifications for pending MCP approvals. */
+    var notifyMcpApprovals: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_MCP_APPROVALS, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_MCP_APPROVALS, v) }
 
     /** Emit radar presence alerts when avatars enter or leave 20m Say chat range. */
     var radarAlertChatRange: Boolean
@@ -1545,6 +1579,11 @@ class Prefs(
     fun setNotificationChannelRevision(channelId: String, revision: Int) {
         sp.edit { putInt("$KEY_NOTIFY_REVISION_PREFIX$channelId", revision.coerceAtLeast(1)) }
     }
+
+    /** Whether the one-time legacy `RADAR_ALERTS` `IMPORTANCE_LOW` -> `IMPORTANCE_DEFAULT` migration has completed. */
+    var notifyRadarImportanceMigrated: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED, false)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED, v) }
 
     /**
      * Tri-state incoming voice call ringtone URI (`null` = system default `TYPE_RINGTONE`,

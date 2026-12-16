@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ViewInAr
@@ -94,6 +95,7 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ParcelAccessEntry
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
@@ -114,8 +116,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
+import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -778,6 +782,20 @@ fun FriendsScreen(host: ViewerHost) {
         val onlineGranted = (f.rightsGiven and FriendRights.ONLINE) != 0
         val mapGranted = (f.rightsGiven and FriendRights.MAP) != 0
         val modifyGranted = (f.rightsGiven and FriendRights.MODIFY) != 0
+        var friendShareFeedback by remember(f.id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+        val shareFeedbackEvent by host.inventoryShareFeedback.collectAsState()
+        var lastShareFeedbackSeq by remember(f.id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
+        LaunchedEffect(shareFeedbackEvent, f.id) {
+            val fb = shareFeedbackEvent
+            if (fb != null && fb.recipientId == f.id && fb.seq > lastShareFeedbackSeq) {
+                lastShareFeedbackSeq = fb.seq
+                friendShareFeedback = if (fb.isError) {
+                    AsyncActionFeedback.Error(fb.message)
+                } else {
+                    AsyncActionFeedback.Success(fb.message)
+                }
+            }
+        }
 
         ThemedToolPanel(
             title = f.name ?: "—",
@@ -793,6 +811,11 @@ fun FriendsScreen(host: ViewerHost) {
                     .verticalScroll(rememberScrollState()),
                 verticalSpacing = 10.dp,
             ) {
+                LinkpointInlineStatusBanner(
+                    feedback = friendShareFeedback,
+                    onDismiss = { friendShareFeedback = AsyncActionFeedback.Idle },
+                    testTag = "friend_share_feedback_banner",
+                )
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -877,6 +900,19 @@ fun FriendsScreen(host: ViewerHost) {
                         ),
                         onClick = { host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—")) },
                         modifier = Modifier.testTag("friend_pay_${f.id}"),
+                    )
+                    val shareLabel = stringResource(R.string.inventory_share_action_short)
+                    ThemedHudChip(
+                        label = shareLabel,
+                        icon = Icons.Filled.Share,
+                        enabled = isConnected && f.id != host.session.selfId && f.id != Messages.NULL_UUID,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            shareLabel,
+                            f.name,
+                            "resident",
+                        ),
+                        onClick = { host.openInventorySharePicker(f.id, f.name ?: "—") },
+                        modifier = Modifier.testTag("friend_share_${f.id}"),
                     )
                     val profileLabel = stringResource(R.string.social_people_profile)
                     ThemedHudChip(

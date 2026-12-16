@@ -109,13 +109,19 @@ internal object ParcelAudioMediaMetadataMapper {
  * lock-screen notifications and Bluetooth AVRCP media buttons.
  */
 internal object ParcelAudioPlaybackControlLogic {
+    fun isMeteredGateBlocking(
+        dataSaverActive: Boolean,
+        meteredOverrideActive: Boolean,
+    ): Boolean = dataSaverActive && !meteredOverrideActive
+
     fun shouldPlayMusic(
         allowMusicHere: Boolean,
         effectiveMusicOn: Boolean,
         effectiveMusicUrl: String?,
         stoppedMusicUrl: String?,
+        meteredBlocked: Boolean = false,
     ): Boolean {
-        if (!allowMusicHere || !effectiveMusicOn || effectiveMusicUrl.isNullOrBlank()) return false
+        if (meteredBlocked || !allowMusicHere || !effectiveMusicOn || effectiveMusicUrl.isNullOrBlank()) return false
         return stoppedMusicUrl != effectiveMusicUrl
     }
 
