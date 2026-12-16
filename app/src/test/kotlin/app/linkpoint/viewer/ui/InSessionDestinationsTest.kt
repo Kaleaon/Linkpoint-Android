@@ -189,7 +189,8 @@ class InSessionDestinationsTest {
         val worldKeys = listOf(
             "world_places_tab_destinations",
             "world_places_destinations_hint",
-            "world_places_destinations_open_fullscreen",
+            "world_places_destinations_expand",
+            "world_places_destinations_collapse",
             "world_places_destinations_reload",
             "world_places_destinations_reload_cd",
         )

@@ -509,7 +509,6 @@
     <string name="world_places_destinations_collapse">Réduire</string>
     <string name="world_places_destinations_expand">Agrandir</string>
     <string name="world_places_destinations_hint">Touchez un lien SLurl pour vous téléporter</string>
-    <string name="world_places_destinations_open_fullscreen">Ouvrir en plein écran</string>
     <string name="world_places_destinations_reload">Recharger</string>
     <string name="world_places_destinations_reload_cd">Recharger le guide des destinations</string>
     <string name="world_places_empty_favorites">Pas encore de favoris épinglés. Épinglez un point de repère depuis l\'onglet Landmarks ou marquez votre emplacement actuel.</string>

@@ -536,7 +536,6 @@
     <string name="world_places_destinations_collapse">طي</string>
     <string name="world_places_destinations_expand">توسيع</string>
     <string name="world_places_destinations_hint">اضغط على أي رابط SLurl للانتقال داخل العالم</string>
-    <string name="world_places_destinations_open_fullscreen">فتح بملء الشاشة</string>
     <string name="world_places_destinations_reload">إعادة التحميل</string>
     <string name="world_places_destinations_reload_cd">إعادة تحميل دليل الوجهات</string>
     <string name="world_places_empty_favorites">لا يوجد مفضلات مثبتة حتى الآن، ضع علامة بارزة من علامة اللادمارك أو علامة على موقعك الحالي.</string>

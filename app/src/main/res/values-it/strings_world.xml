@@ -509,7 +509,6 @@
     <string name="world_places_destinations_collapse">Comprimi</string>
     <string name="world_places_destinations_expand">Espandi</string>
     <string name="world_places_destinations_hint">Tocca un link SLurl per teletrasportarti</string>
-    <string name="world_places_destinations_open_fullscreen">Apri a schermo intero</string>
     <string name="world_places_destinations_reload">Ricarica</string>
     <string name="world_places_destinations_reload_cd">Ricarica guida destinazioni</string>
     <string name="world_places_empty_favorites">Nessun preferito fissato. Fissa un segnalibro dalla scheda Segnalibri o salva la posizione attuale.</string>

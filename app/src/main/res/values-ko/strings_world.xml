@@ -491,7 +491,6 @@
     <string name="world_places_destinations_collapse">접기</string>
     <string name="world_places_destinations_expand">펼치기</string>
     <string name="world_places_destinations_hint">SLurl 링크를 탭하여 월드 내로 텔레포트</string>
-    <string name="world_places_destinations_open_fullscreen">전체 화면으로 열기</string>
     <string name="world_places_destinations_reload">새로고침</string>
     <string name="world_places_destinations_reload_cd">목적지 가이드 새로고침</string>
     <string name="world_places_empty_favorites">아직 좋아하지 않습니다. 랜드마크 탭이나 책갈피의 랜드마크를 핀으로 꼿습니다.</string>

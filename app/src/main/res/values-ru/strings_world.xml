@@ -518,7 +518,6 @@
     <string name="world_places_destinations_collapse">Свернуть</string>
     <string name="world_places_destinations_expand">Развернуть</string>
     <string name="world_places_destinations_hint">Нажмите на ссылку SLurl для телепортации</string>
-    <string name="world_places_destinations_open_fullscreen">Открыть на весь экран</string>
     <string name="world_places_destinations_reload">Обновить</string>
     <string name="world_places_destinations_reload_cd">Обновить путеводитель</string>
     <string name="world_places_empty_favorites">Избранного пока нет. Закрепите закладку во вкладке «Закладки» или сохраните текущее место.</string>

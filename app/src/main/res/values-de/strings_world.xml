@@ -500,7 +500,6 @@
     <string name="world_places_destinations_collapse">Einklappen</string>
     <string name="world_places_destinations_expand">Erweitern</string>
     <string name="world_places_destinations_hint">Tippe auf einen SLurl-Link zum Teleportieren</string>
-    <string name="world_places_destinations_open_fullscreen">Vollbild öffnen</string>
     <string name="world_places_destinations_reload">Neu laden</string>
     <string name="world_places_destinations_reload_cd">Reiseführer neu laden</string>
     <string name="world_places_empty_favorites">Noch keine Favoriten angeheftet. Anheften eines Landmarks auf der Registerkarte Landmarks oder Lesezeichen Ihres aktuellen Standorts.</string>
