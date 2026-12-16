@@ -56,26 +56,87 @@ internal object ProjectorShadowBindingLogic {
         }
     }
 
+    /**
+     * Delta mask describing which projector shadow uniforms need to be written for a broadcast.
+     * `uProjShadow` is constant (`1f`) and initialized once at `MaterialInstance` creation.
+     */
+    data class ShadowUpdateDelta(
+        val writeUseShadowMap: Boolean = false,
+        val writeLightSpaceMatrix: Boolean = false,
+        val writeShadowMap: Boolean = false,
+        val writeShadowFallback: Boolean = false,
+    ) {
+        val hasChanges: Boolean
+            get() = writeUseShadowMap || writeLightSpaceMatrix || writeShadowMap || writeShadowFallback
+
+        companion object {
+            val NONE = ShadowUpdateDelta()
+
+            /** Used once at MaterialInstance creation to initialize all shadow uniforms including `uProjShadow = 1f`. */
+            val INITIALIZE = ShadowUpdateDelta(
+                writeUseShadowMap = true,
+                writeLightSpaceMatrix = false,
+                writeShadowMap = true,
+                writeShadowFallback = true,
+            )
+
+            /** Used when syncing a newly created instance to an active projector (skips constant `uProjShadow`). */
+            val FULL_SYNC = ShadowUpdateDelta(
+                writeUseShadowMap = true,
+                writeLightSpaceMatrix = true,
+                writeShadowMap = true,
+                writeShadowFallback = false,
+            )
+
+            /** Used when disabling projector shadows on existing instances (skips mat4 and constant `uProjShadow`). */
+            val DISABLE = ShadowUpdateDelta(
+                writeUseShadowMap = true,
+                writeLightSpaceMatrix = false,
+                writeShadowMap = true,
+                writeShadowFallback = false,
+            )
+
+            /** Legacy full write including `uProjShadow = 1f` for callers that omit [delta]. */
+            val FULL_WITH_FALLBACK = ShadowUpdateDelta(
+                writeUseShadowMap = true,
+                writeLightSpaceMatrix = true,
+                writeShadowMap = true,
+                writeShadowFallback = true,
+            )
+        }
+    }
+
     inline fun <T> applyShadowParams(
         shadowTexture: T?,
         fallbackTexture: T,
         lightSpaceMatrix: FloatArray?,
         caps: ShadowParamCaps,
+        delta: ShadowUpdateDelta = ShadowUpdateDelta.FULL_WITH_FALLBACK,
         setFloat: (String, Float) -> Unit,
         setMat4: (String, FloatArray) -> Unit,
         setTexture: (String, T) -> Unit,
     ) {
         if (caps.hasShadowMapParams) {
             if (shadowTexture != null && lightSpaceMatrix != null && lightSpaceMatrix.size >= 16) {
-                setFloat(PARAM_USE_SHADOW_MAP, 1f)
-                setMat4(PARAM_LIGHT_SPACE_MATRIX, lightSpaceMatrix)
-                setTexture(PARAM_SHADOW_MAP, shadowTexture)
+                if (delta.writeUseShadowMap) {
+                    setFloat(PARAM_USE_SHADOW_MAP, 1f)
+                }
+                if (delta.writeLightSpaceMatrix) {
+                    setMat4(PARAM_LIGHT_SPACE_MATRIX, lightSpaceMatrix)
+                }
+                if (delta.writeShadowMap) {
+                    setTexture(PARAM_SHADOW_MAP, shadowTexture)
+                }
             } else {
-                setFloat(PARAM_USE_SHADOW_MAP, 0f)
-                setTexture(PARAM_SHADOW_MAP, fallbackTexture)
+                if (delta.writeUseShadowMap) {
+                    setFloat(PARAM_USE_SHADOW_MAP, 0f)
+                }
+                if (delta.writeShadowMap) {
+                    setTexture(PARAM_SHADOW_MAP, fallbackTexture)
+                }
             }
         }
-        if (caps.hasShadowFallback) {
+        if (caps.hasShadowFallback && delta.writeShadowFallback) {
             setFloat(PARAM_SHADOW_FALLBACK, 1f)
         }
     }
@@ -85,6 +146,7 @@ internal object ProjectorShadowBindingLogic {
         fallbackTexture: T,
         lightSpaceMatrix: FloatArray?,
         hasParameter: (String) -> Boolean,
+        delta: ShadowUpdateDelta = ShadowUpdateDelta.FULL_WITH_FALLBACK,
         setFloat: (String, Float) -> Unit,
         setMat4: (String, FloatArray) -> Unit,
         setTexture: (String, T) -> Unit,
@@ -94,6 +156,86 @@ internal object ProjectorShadowBindingLogic {
             fallbackTexture = fallbackTexture,
             lightSpaceMatrix = lightSpaceMatrix,
             caps = ShadowParamCaps.resolve(hasParameter),
+            delta = delta,
+            setFloat = setFloat,
+            setMat4 = setMat4,
+            setTexture = setTexture,
+        )
+    }
+}
+
+/**
+ * Pure-Kotlin safety guard for binding planar mirror uniforms (`uUseMirrorMap`, `uMirrorMatrix`,
+ * `uMirrorMap`, `uMirrorStrength`). Checks [hasParameter] before writing each uniform so a
+ * fallback material lacking mirror parameters never crashes Filament's native
+ * `MaterialInstance.setParameter` precondition.
+ */
+internal object MirrorBindingLogic {
+    const val PARAM_USE_MIRROR_MAP = "uUseMirrorMap"
+    const val PARAM_MIRROR_MATRIX = "uMirrorMatrix"
+    const val PARAM_MIRROR_MAP = "uMirrorMap"
+    const val PARAM_MIRROR_STRENGTH = "uMirrorStrength"
+
+    data class MirrorParamCaps(
+        val hasUseMirrorMap: Boolean,
+        val hasMirrorMatrix: Boolean,
+        val hasMirrorMap: Boolean,
+        val hasMirrorStrength: Boolean,
+    ) {
+        val hasMirrorParams: Boolean
+            get() = hasUseMirrorMap && hasMirrorMatrix && hasMirrorMap
+
+        companion object {
+            inline fun resolve(hasParameter: (String) -> Boolean): MirrorParamCaps = MirrorParamCaps(
+                hasUseMirrorMap = hasParameter(PARAM_USE_MIRROR_MAP),
+                hasMirrorMatrix = hasParameter(PARAM_MIRROR_MATRIX),
+                hasMirrorMap = hasParameter(PARAM_MIRROR_MAP),
+                hasMirrorStrength = hasParameter(PARAM_MIRROR_STRENGTH),
+            )
+        }
+    }
+
+    inline fun <T> applyMirrorParams(
+        mirrorTexture: T?,
+        fallbackTexture: T,
+        mirrorMatrix: FloatArray?,
+        strength: Float,
+        caps: MirrorParamCaps,
+        setFloat: (String, Float) -> Unit,
+        setMat4: (String, FloatArray) -> Unit,
+        setTexture: (String, T) -> Unit,
+    ) {
+        if (caps.hasMirrorParams) {
+            if (mirrorTexture != null && mirrorMatrix != null && mirrorMatrix.size >= 16) {
+                setFloat(PARAM_USE_MIRROR_MAP, 1f)
+                setMat4(PARAM_MIRROR_MATRIX, mirrorMatrix)
+                setTexture(PARAM_MIRROR_MAP, mirrorTexture)
+            } else {
+                setFloat(PARAM_USE_MIRROR_MAP, 0f)
+                setTexture(PARAM_MIRROR_MAP, fallbackTexture)
+            }
+        }
+        if (caps.hasMirrorStrength) {
+            setFloat(PARAM_MIRROR_STRENGTH, strength.coerceIn(0f, 2f))
+        }
+    }
+
+    inline fun <T> applyMirrorParams(
+        mirrorTexture: T?,
+        fallbackTexture: T,
+        mirrorMatrix: FloatArray?,
+        strength: Float,
+        hasParameter: (String) -> Boolean,
+        setFloat: (String, Float) -> Unit,
+        setMat4: (String, FloatArray) -> Unit,
+        setTexture: (String, T) -> Unit,
+    ) {
+        applyMirrorParams(
+            mirrorTexture = mirrorTexture,
+            fallbackTexture = fallbackTexture,
+            mirrorMatrix = mirrorMatrix,
+            strength = strength,
+            caps = MirrorParamCaps.resolve(hasParameter),
             setFloat = setFloat,
             setMat4 = setMat4,
             setTexture = setTexture,
@@ -105,7 +247,7 @@ internal object ProjectorShadowBindingLogic {
  * Pure-Kotlin state machine for [Materials.reproject] and [Materials.bindProjectorShadowMap].
  * Decouples projector frustum/texture updates from shadow-map bindings so calling
  * `reproject(projector, texture)` on stationary frames preserves the active shadow map and
- * skips all lit-instance broadcasts.
+ * skips all lit-instance broadcasts, while shadow redraws write only changed uniforms.
  */
 internal class ProjectorUniformState<T : Any> {
     var hasAppliedProjector: Boolean = false
@@ -119,6 +261,8 @@ internal class ProjectorUniformState<T : Any> {
     var hasProjectorShadowMatrix: Boolean = false
         private set
     val currentProjectorLightSpaceMatrix: FloatArray = FloatArray(16)
+    var lastShadowDelta: ProjectorShadowBindingLogic.ShadowUpdateDelta = ProjectorShadowBindingLogic.ShadowUpdateDelta.NONE
+        private set
 
     enum class ReprojectAction {
         NONE,
@@ -150,6 +294,7 @@ internal class ProjectorUniformState<T : Any> {
         if (!active) {
             val shadowWasBound = currentProjectorShadowTexture != null || hasProjectorShadowMatrix
             if (!projectorChanged && !shadowWasBound) {
+                lastShadowDelta = ProjectorShadowBindingLogic.ShadowUpdateDelta.NONE
                 return ReprojectAction.NONE
             }
             hasAppliedProjector = true
@@ -157,6 +302,11 @@ internal class ProjectorUniformState<T : Any> {
             currentProjectorTexture = null
             currentProjectorShadowTexture = null
             hasProjectorShadowMatrix = false
+            lastShadowDelta = if (shadowWasBound) {
+                ProjectorShadowBindingLogic.ShadowUpdateDelta.DISABLE
+            } else {
+                ProjectorShadowBindingLogic.ShadowUpdateDelta.NONE
+            }
             return ReprojectAction.APPLY_PROJECTOR_AND_SHADOW
         }
 
@@ -165,6 +315,9 @@ internal class ProjectorUniformState<T : Any> {
             if (staleShadow) {
                 currentProjectorShadowTexture = null
                 hasProjectorShadowMatrix = false
+                lastShadowDelta = ProjectorShadowBindingLogic.ShadowUpdateDelta.DISABLE
+            } else {
+                lastShadowDelta = ProjectorShadowBindingLogic.ShadowUpdateDelta.NONE
             }
             if (!projectorChanged) {
                 return if (staleShadow) ReprojectAction.APPLY_SHADOW_ONLY else ReprojectAction.NONE
@@ -181,24 +334,17 @@ internal class ProjectorUniformState<T : Any> {
             null
         }
         val effectiveMatrix = if (effectiveShadow != null) lightSpaceMatrix else null
-        val shadowChanged = effectiveShadow !== currentProjectorShadowTexture ||
-            (effectiveMatrix != null) != hasProjectorShadowMatrix ||
-            (effectiveMatrix != null && !matricesClose(currentProjectorLightSpaceMatrix, effectiveMatrix))
+        val delta = computeShadowDelta(effectiveShadow, effectiveMatrix)
+        lastShadowDelta = delta
 
-        if (!projectorChanged && !shadowChanged) {
+        if (!projectorChanged && !delta.hasChanges) {
             return ReprojectAction.NONE
         }
 
         hasAppliedProjector = true
         lastAppliedProjector = effectiveProjector
         currentProjectorTexture = effectiveTexture
-        currentProjectorShadowTexture = effectiveShadow
-        if (effectiveMatrix != null) {
-            System.arraycopy(effectiveMatrix, 0, currentProjectorLightSpaceMatrix, 0, 16)
-            hasProjectorShadowMatrix = true
-        } else {
-            hasProjectorShadowMatrix = false
-        }
+        applyShadowState(effectiveShadow, effectiveMatrix)
         return if (projectorChanged) {
             ReprojectAction.APPLY_PROJECTOR_AND_SHADOW
         } else {
@@ -206,10 +352,10 @@ internal class ProjectorUniformState<T : Any> {
         }
     }
 
-    fun updateShadowMap(
+    fun updateShadowMapDelta(
         validShadowTexture: T?,
         lightSpaceMatrix: FloatArray?,
-    ): Boolean {
+    ): ProjectorShadowBindingLogic.ShadowUpdateDelta {
         val effectiveShadow = if (
             lastAppliedProjector != null &&
             currentProjectorTexture != null &&
@@ -221,11 +367,43 @@ internal class ProjectorUniformState<T : Any> {
             null
         }
         val effectiveMatrix = if (effectiveShadow != null) lightSpaceMatrix else null
-        val unchanged = effectiveShadow === currentProjectorShadowTexture &&
-            (effectiveMatrix != null) == hasProjectorShadowMatrix &&
-            (effectiveMatrix == null || matricesClose(currentProjectorLightSpaceMatrix, effectiveMatrix))
-        if (unchanged) return false
+        val delta = computeShadowDelta(effectiveShadow, effectiveMatrix)
+        lastShadowDelta = delta
+        if (!delta.hasChanges) return delta
 
+        applyShadowState(effectiveShadow, effectiveMatrix)
+        return delta
+    }
+
+    fun updateShadowMap(
+        validShadowTexture: T?,
+        lightSpaceMatrix: FloatArray?,
+    ): Boolean = updateShadowMapDelta(validShadowTexture, lightSpaceMatrix).hasChanges
+
+    private fun computeShadowDelta(
+        effectiveShadow: T?,
+        effectiveMatrix: FloatArray?,
+    ): ProjectorShadowBindingLogic.ShadowUpdateDelta {
+        val wasEnabled = hasBoundShadow
+        val nowEnabled = effectiveShadow != null && effectiveMatrix != null
+        val enabledChanged = nowEnabled != wasEnabled
+        val textureChanged = effectiveShadow !== currentProjectorShadowTexture
+        val matrixChanged = nowEnabled && (
+            !hasProjectorShadowMatrix ||
+                !matricesClose(currentProjectorLightSpaceMatrix, effectiveMatrix)
+            )
+        return ProjectorShadowBindingLogic.ShadowUpdateDelta(
+            writeUseShadowMap = enabledChanged,
+            writeLightSpaceMatrix = matrixChanged,
+            writeShadowMap = textureChanged || enabledChanged,
+            writeShadowFallback = false,
+        )
+    }
+
+    private fun applyShadowState(
+        effectiveShadow: T?,
+        effectiveMatrix: FloatArray?,
+    ) {
         currentProjectorShadowTexture = effectiveShadow
         if (effectiveMatrix != null) {
             System.arraycopy(effectiveMatrix, 0, currentProjectorLightSpaceMatrix, 0, 16)
@@ -233,7 +411,6 @@ internal class ProjectorUniformState<T : Any> {
         } else {
             hasProjectorShadowMatrix = false
         }
-        return true
     }
 
     fun onProjectorTextureReplaced(validReplacement: T?) {
@@ -242,6 +419,7 @@ internal class ProjectorUniformState<T : Any> {
             lastAppliedProjector = null
             currentProjectorShadowTexture = null
             hasProjectorShadowMatrix = false
+            lastShadowDelta = ProjectorShadowBindingLogic.ShadowUpdateDelta.NONE
         }
     }
 
@@ -251,6 +429,7 @@ internal class ProjectorUniformState<T : Any> {
         currentProjectorTexture = null
         currentProjectorShadowTexture = null
         hasProjectorShadowMatrix = false
+        lastShadowDelta = ProjectorShadowBindingLogic.ShadowUpdateDelta.NONE
     }
 
     companion object {
@@ -260,147 +439,6 @@ internal class ProjectorUniformState<T : Any> {
             }
             return true
         }
-    }
-}
-
-/**
- * Pure-Kotlin state cache for the active spot-light projector and its bound shadow map.
- *
- * When [updateReproject] is invoked with `preserveExistingShadow = true` (the 2-argument
- * `Materials.reproject(projector, texture)` call from `WorldRenderer.syncLights`), any currently
- * bound shadow texture and light-space matrix are preserved as long as the projector remains
- * active, so stationary frames return early with zero `MaterialInstance.setParameter` calls.
- * Shadow bindings are cleared when the projector or its texture becomes null, or when a caller
- * explicitly supplies shadow arguments.
- */
-internal class ProjectorReprojectStateCache<T : Any> {
-    var hasApplied: Boolean = false
-        private set
-    var projector: SpotProjector? = null
-        private set
-    var texture: T? = null
-        private set
-    var shadowTexture: T? = null
-        private set
-    var hasShadowMatrix: Boolean = false
-        private set
-    val lightSpaceMatrix: FloatArray = FloatArray(16)
-
-    val activeLightSpaceMatrix: FloatArray?
-        get() = if (hasShadowMatrix) lightSpaceMatrix else null
-
-    val hasBoundShadow: Boolean
-        get() = shadowTexture != null && hasShadowMatrix
-
-    fun updateReproject(
-        projector: SpotProjector?,
-        validTexture: T?,
-        validShadowTexture: T?,
-        lightSpaceMatrix: FloatArray?,
-        preserveExistingShadow: Boolean,
-        isTextureValid: (T) -> Boolean = { true },
-    ): Boolean {
-        val active = projector != null && validTexture != null
-        val effectiveProjector = if (active) projector else null
-        val effectiveTexture = if (active) validTexture else null
-        val effectiveShadow: T?
-        val effectiveMatrix: FloatArray?
-        if (!active) {
-            effectiveShadow = null
-            effectiveMatrix = null
-        } else if (preserveExistingShadow) {
-            val preservedShadow = shadowTexture?.takeIf(isTextureValid)
-            if (preservedShadow != null && hasShadowMatrix) {
-                effectiveShadow = preservedShadow
-                effectiveMatrix = this.lightSpaceMatrix
-            } else {
-                effectiveShadow = null
-                effectiveMatrix = null
-            }
-        } else if (validShadowTexture != null && lightSpaceMatrix != null && lightSpaceMatrix.size >= 16) {
-            effectiveShadow = validShadowTexture
-            effectiveMatrix = lightSpaceMatrix
-        } else {
-            effectiveShadow = null
-            effectiveMatrix = null
-        }
-
-        val shadowChanged = effectiveShadow !== shadowTexture ||
-            (effectiveMatrix != null) != hasShadowMatrix ||
-            (effectiveMatrix != null && effectiveMatrix !== this.lightSpaceMatrix && !matricesClose(this.lightSpaceMatrix, effectiveMatrix))
-
-        if (hasApplied &&
-            this.projector == effectiveProjector &&
-            this.texture === effectiveTexture &&
-            !shadowChanged
-        ) {
-            return false
-        }
-
-        hasApplied = true
-        this.projector = effectiveProjector
-        this.texture = effectiveTexture
-        this.shadowTexture = effectiveShadow
-        if (effectiveMatrix != null) {
-            if (effectiveMatrix !== this.lightSpaceMatrix) {
-                System.arraycopy(effectiveMatrix, 0, this.lightSpaceMatrix, 0, 16)
-            }
-            hasShadowMatrix = true
-        } else {
-            hasShadowMatrix = false
-        }
-        return true
-    }
-
-    fun updateShadowMap(
-        validShadowTexture: T?,
-        lightSpaceMatrix: FloatArray?,
-    ): Boolean {
-        val effectiveShadow = if (
-            projector != null &&
-            texture != null &&
-            lightSpaceMatrix != null &&
-            lightSpaceMatrix.size >= 16
-        ) {
-            validShadowTexture
-        } else {
-            null
-        }
-        val effectiveMatrix = if (effectiveShadow != null) lightSpaceMatrix else null
-        val unchanged = effectiveShadow === shadowTexture &&
-            (effectiveMatrix != null) == hasShadowMatrix &&
-            (effectiveMatrix == null || matricesClose(this.lightSpaceMatrix, effectiveMatrix))
-        if (unchanged) return false
-        shadowTexture = effectiveShadow
-        if (effectiveMatrix != null) {
-            System.arraycopy(effectiveMatrix, 0, this.lightSpaceMatrix, 0, 16)
-            hasShadowMatrix = true
-        } else {
-            hasShadowMatrix = false
-        }
-        return true
-    }
-
-    fun onProjectorTextureReplaced(replacement: T?) {
-        texture = replacement
-        if (replacement == null) {
-            projector = null
-            shadowTexture = null
-            hasShadowMatrix = false
-        }
-    }
-
-    fun clear() {
-        texture = null
-        shadowTexture = null
-        hasShadowMatrix = false
-    }
-
-    private fun matricesClose(a: FloatArray, b: FloatArray): Boolean {
-        for (i in 0 until 16) {
-            if (kotlin.math.abs(a[i] - b[i]) > 1e-5f) return false
-        }
-        return true
     }
 }
 
@@ -1053,6 +1091,10 @@ class Materials(
     var weatherPrecip: Material? = if (deferOptionalMaterials) null else MobileMaterialCompiler.loadOrCompile(engine, context, "weather_precip", targetApi = targetApi)
         private set
 
+    /** Dedicated planar mirror material (precompiled from materials/prim_mirror.mat, with graceful fallback). */
+    var primMirror: Material? = MobileMaterialCompiler.loadOrCompile(engine, context, "prim_mirror", targetApi = targetApi)
+        private set
+
     /**
      * Attach a background-prepared optional material on the Filament main thread.
      * Returns true when a new non-null [Material] was built and bound.
@@ -1278,6 +1320,15 @@ class Materials(
     private val retiredUnlitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val projectorState = ProjectorUniformState<Texture>()
     private val shadowParamCapsCache = IdentityHashMap<Material, ProjectorShadowBindingLogic.ShadowParamCaps>()
+    private val mirrorInstances = HashMap<Long, MaterialInstance>()
+    private val mirrorParamCapsCache = IdentityHashMap<Material, MirrorBindingLogic.MirrorParamCaps>()
+    private var currentMirrorTexture: Texture? = null
+    private val currentMirrorMatrix = FloatArray(16)
+    private var hasCurrentMirrorMatrix = false
+    private var currentMirrorStrength = 1f
+
+    /** True when a valid planar mirror reflection texture and matrix are currently bound. */
+    val hasBoundPlanarMirror: Boolean get() = currentMirrorTexture != null && hasCurrentMirrorMatrix
 
     /** True when a valid projector depth shadow map and light-space matrix are currently bound. */
     val hasBoundProjectorShadow: Boolean get() = projectorState.hasBoundShadow
@@ -1492,12 +1543,19 @@ class Materials(
             },
         )
         if (projectorState.currentProjectorTexture === oldTexture) {
+            val shadowDisableDelta = if (validReplacement == null && projectorState.hasBoundShadow) {
+                ProjectorShadowBindingLogic.ShadowUpdateDelta.DISABLE
+            } else {
+                ProjectorShadowBindingLogic.ShadowUpdateDelta.NONE
+            }
             forEachLitAndMaskedInstance { mi ->
                 if (safeMaterialNativeObject(mi) != 0L) {
                     mi.setParameter("uProjMap", target, sampler)
                     if (validReplacement == null) {
                         mi.setParameter("uUseProjector", 0f)
-                        applyProjectorShadowToInstance(mi, null, null)
+                        if (shadowDisableDelta.hasChanges) {
+                            applyProjectorShadowToInstance(mi, null, null, shadowDisableDelta)
+                        }
                     }
                 }
             }
@@ -1546,7 +1604,7 @@ class Materials(
         }
     }
 
-    /** A shared material instance for one face appearance (colour, glow, texture, transform, and culling). */
+    /** A shared material instance for one face appearance (colour, glow, texture, transform, PBR base color, KHR UV transform, and culling). */
     fun face(
         app: FaceAppearance,
         texture: Texture?,
@@ -1556,8 +1614,11 @@ class Materials(
         isolationKey: Long = 0L,
         outputLinear: Boolean = true,
         hud: Boolean = false,
+        pbr: ResolvedPbr? = null,
+        khr: TextureTransform? = null,
     ): MaterialInstance {
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val k = khr ?: TextureTransform()
         val key = UnlitMaterialKey.of(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -1566,15 +1627,26 @@ class Materials(
             outputLinear = outputLinear,
             hud = hud,
             isolationKey = isolationKey,
+            pbr = pbr,
+            khrBase = k,
         )
         return instances.getOrPut(key) {
             (if (blend) primBlend else prim).createInstance().also { mi ->
                 mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
+                mi.setParameter(
+                    "uBaseColorFactor",
+                    key.baseColorR,
+                    key.baseColorG,
+                    key.baseColorB,
+                    key.baseColorA,
+                )
                 mi.setParameter("uGlow", app.glow)
                 mi.setParameter("uFullbright", if (hud || app.fullbright) 1f else 0f)
                 mi.setParameter("uUseTexture", if (validTex != null) 1f else 0f)
                 mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
                 mi.setParameter("uRotation", app.rotation)
+                mi.setParameter("uKhrXform", k.offsetU, k.offsetV, k.scaleU, k.scaleV)
+                mi.setParameter("uKhrRotation", k.rotation)
                 mi.setParameter("uOutputLinear", if (outputLinear) 1f else 0f)
                 mi.setParameter("uTexture", validTex ?: white, sampler)
                 mi.setDoubleSided(doubleSided)
@@ -1841,7 +1913,17 @@ class Materials(
         mi.setParameter("uKhrNormalRotation", kn.rotation)
         mi.setParameter("uNormalMap", normalTexture ?: white, sampler)
         trackTextureBinding(normalTexture, mi, cacheKind, cacheKey, "uNormalMap", "uUseNormalMap")
+        val legacySpec = resolved.legacySpecular
         mi.setParameter("uUseMetallicRoughnessMap", if (mrTexture != null) 1f else 0f)
+        mi.setParameter("uLegacySpecularMode", if (legacySpec != null) 1f else 0f)
+        mi.setParameter(
+            "uSpecColor",
+            legacySpec?.specColorR ?: 1f,
+            legacySpec?.specColorG ?: 1f,
+            legacySpec?.specColorB ?: 1f,
+        )
+        mi.setParameter("uSpecExp", legacySpec?.normalizedSpecExp ?: 0f)
+        mi.setParameter("uEnvIntensity", legacySpec?.normalizedEnvIntensity ?: 0f)
         mi.setParameter("uKhrMrXform", km.offsetU, km.offsetV, km.scaleU, km.scaleV)
         mi.setParameter("uKhrMrRotation", km.rotation)
         mi.setParameter("uMetallicRoughnessMap", mrTexture ?: white, sampler)
@@ -1889,13 +1971,19 @@ class Materials(
      */
     private fun applyCachedLitGlobals(mi: MaterialInstance, includeFog: Boolean) {
         if (projectorState.hasAppliedProjector) {
+            val shadowDelta = if (projectorState.hasBoundShadow) {
+                ProjectorShadowBindingLogic.ShadowUpdateDelta.FULL_SYNC
+            } else {
+                ProjectorShadowBindingLogic.ShadowUpdateDelta.NONE
+            }
             applyProjectorToInstance(
                 mi,
                 projectorState.lastAppliedProjector,
                 projectorState.currentProjectorTexture,
                 projectorState.currentProjectorShadowTexture,
                 projectorState.boundLightSpaceMatrixOrNull(),
-                applyShadow = true,
+                applyShadow = shadowDelta.hasChanges,
+                shadowDelta = shadowDelta,
             )
         }
         if (lastAmblitReady) {
@@ -2060,6 +2148,7 @@ class Materials(
                 val boundTexture = projectorState.currentProjectorTexture
                 val boundShadow = projectorState.currentProjectorShadowTexture
                 val boundMatrix = projectorState.boundLightSpaceMatrixOrNull()
+                val shadowDelta = projectorState.lastShadowDelta
                 forEachLitAndMaskedInstance { mi ->
                     applyProjectorToInstance(
                         mi = mi,
@@ -2067,7 +2156,8 @@ class Materials(
                         texture = boundTexture,
                         shadowTexture = boundShadow,
                         lightSpaceMatrix = boundMatrix,
-                        applyShadow = true,
+                        applyShadow = shadowDelta.hasChanges,
+                        shadowDelta = shadowDelta,
                     )
                 }
             }
@@ -2075,9 +2165,11 @@ class Materials(
             ProjectorUniformState.ReprojectAction.APPLY_SHADOW_ONLY -> {
                 val boundShadow = projectorState.currentProjectorShadowTexture
                 val boundMatrix = projectorState.boundLightSpaceMatrixOrNull()
+                val shadowDelta = projectorState.lastShadowDelta
+                if (!shadowDelta.hasChanges) return
                 forEachLitAndMaskedInstance { mi ->
                     if (safeMaterialNativeObject(mi) != 0L) {
-                        applyProjectorShadowToInstance(mi, boundShadow, boundMatrix)
+                        applyProjectorShadowToInstance(mi, boundShadow, boundMatrix, shadowDelta)
                     }
                 }
             }
@@ -2085,19 +2177,21 @@ class Materials(
     }
 
     /**
-     * Update only the projector depth shadow map binding across all lit instances.
-     * Passing nulls unbinds `uProjShadowMap` back to [white] and falls back to `uProjShadow = 1f`
-     * (used before [ProjectorShadowPass.render] to avoid a render-target feedback loop, and when
-     * shadows are disabled or Battery Saver is active).
+     * Update only the changed projector depth shadow map uniforms across all lit instances.
+     * On stationary-spotlight ping-pong redraws this writes only `uProjShadowMap` (1 JNI call per
+     * instance); on moving-spotlight redraws it writes `uProjLightSpaceMatrix` + `uProjShadowMap`
+     * (2 JNI calls per instance). Passing nulls transitions `uUseProjShadowMap` to `0f` and
+     * rebinds `uProjShadowMap` back to [white] when shadows are disabled or Battery Saver is active.
      */
     fun bindProjectorShadowMap(shadowTexture: Texture?, lightSpaceMatrix: FloatArray?) {
         val validShadow = shadowTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        if (!projectorState.updateShadowMap(validShadow, lightSpaceMatrix)) return
+        val delta = projectorState.updateShadowMapDelta(validShadow, lightSpaceMatrix)
+        if (!delta.hasChanges) return
         val boundShadow = projectorState.currentProjectorShadowTexture
         val boundMatrix = projectorState.boundLightSpaceMatrixOrNull()
         forEachLitAndMaskedInstance { mi ->
             if (safeMaterialNativeObject(mi) != 0L) {
-                applyProjectorShadowToInstance(mi, boundShadow, boundMatrix)
+                applyProjectorShadowToInstance(mi, boundShadow, boundMatrix, delta)
             }
         }
     }
@@ -2110,16 +2204,117 @@ class Materials(
         mi: MaterialInstance,
         shadowTexture: Texture?,
         lightSpaceMatrix: FloatArray?,
+        delta: ProjectorShadowBindingLogic.ShadowUpdateDelta = ProjectorShadowBindingLogic.ShadowUpdateDelta.INITIALIZE,
     ) {
+        if (!delta.hasChanges) return
         val caps = shadowParamCapsFor(mi.material)
         ProjectorShadowBindingLogic.applyShadowParams(
             shadowTexture = shadowTexture,
             fallbackTexture = white,
             lightSpaceMatrix = lightSpaceMatrix,
             caps = caps,
+            delta = delta,
             setFloat = { name, value -> mi.setParameter(name, value) },
             setMat4 = { name, matrix -> mi.setParameter(name, MaterialInstance.FloatElement.MAT4, matrix, 0, 1) },
             setTexture = { name, tex -> mi.setParameter(name, tex, shadowMapSampler) },
+        )
+    }
+
+    /**
+     * Returns a dedicated [MaterialInstance] for a Second Life planar mirror prim (`isMirror == true`),
+     * backed by `prim_mirror.filamat` (or falling back cleanly to [faceLit] if `prim_mirror` is unavailable).
+     */
+    fun faceMirror(
+        app: FaceAppearance,
+        mirrorLocalId: Long,
+    ): MaterialInstance {
+        val mat = primMirror ?: return faceLit(app, null)
+        val mi = mirrorInstances.getOrPut(mirrorLocalId) {
+            mat.createInstance().also { created ->
+                if (mat.hasParameter("uRoughness")) created.setParameter("uRoughness", 0.05f)
+                if (mat.hasParameter("uMetallic")) created.setParameter("uMetallic", 1.0f)
+                applyMirrorToInstance(
+                    mi = created,
+                    mirrorTexture = currentMirrorTexture,
+                    mirrorMatrix = if (hasCurrentMirrorMatrix) currentMirrorMatrix else null,
+                    strength = currentMirrorStrength,
+                )
+            }
+        }
+        val c = app.color
+        if (mat.hasParameter("uColor")) {
+            mi.setParameter("uColor", c[0], c[1], c[2], 1f)
+        }
+        return mi
+    }
+
+    /**
+     * Bind or unbind the dedicated planar mirror reflection texture and `proj * view` matrix on all
+     * live mirror [MaterialInstance]s. Passing `texture = null` immediately unbinds `uMirrorMap`
+     * (replacing it with [white] and setting `uUseMirrorMap = 0f`) so [PlanarMirrorPass] can safely
+     * write to its `RenderTarget` without a read/write feedback loop.
+     */
+    fun bindPlanarMirrorMap(
+        texture: Texture?,
+        mirrorMatrix: FloatArray?,
+        strength: Float = 1f,
+    ) {
+        val validTexture = texture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val effectiveTexture = if (validTexture != null && mirrorMatrix != null && mirrorMatrix.size >= 16) {
+            validTexture
+        } else {
+            null
+        }
+        val effectiveMatrix = if (effectiveTexture != null) mirrorMatrix else null
+        val safeStrength = strength.coerceIn(0f, 2f)
+        val unchanged = effectiveTexture === currentMirrorTexture &&
+            (effectiveMatrix != null) == hasCurrentMirrorMatrix &&
+            kotlin.math.abs(safeStrength - currentMirrorStrength) < 1e-4f &&
+            (effectiveMatrix == null || mirrorMatricesClose(currentMirrorMatrix, effectiveMatrix))
+        if (unchanged) return
+
+        currentMirrorTexture = effectiveTexture
+        currentMirrorStrength = safeStrength
+        if (effectiveMatrix != null) {
+            System.arraycopy(effectiveMatrix, 0, currentMirrorMatrix, 0, 16)
+            hasCurrentMirrorMatrix = true
+        } else {
+            hasCurrentMirrorMatrix = false
+        }
+        for (mi in mirrorInstances.values) {
+            if (safeMaterialNativeObject(mi) != 0L) {
+                applyMirrorToInstance(mi, effectiveTexture, effectiveMatrix, safeStrength)
+            }
+        }
+    }
+
+    private fun mirrorMatricesClose(a: FloatArray, b: FloatArray): Boolean {
+        for (i in 0 until 16) {
+            if (kotlin.math.abs(a[i] - b[i]) > 1e-5f) return false
+        }
+        return true
+    }
+
+    private fun mirrorParamCapsFor(mat: Material): MirrorBindingLogic.MirrorParamCaps = mirrorParamCapsCache.getOrPut(mat) {
+        MirrorBindingLogic.MirrorParamCaps.resolve { name -> mat.hasParameter(name) }
+    }
+
+    private fun applyMirrorToInstance(
+        mi: MaterialInstance,
+        mirrorTexture: Texture?,
+        mirrorMatrix: FloatArray?,
+        strength: Float,
+    ) {
+        val caps = mirrorParamCapsFor(mi.material)
+        MirrorBindingLogic.applyMirrorParams(
+            mirrorTexture = mirrorTexture,
+            fallbackTexture = white,
+            mirrorMatrix = mirrorMatrix,
+            strength = strength,
+            caps = caps,
+            setFloat = { name, value -> mi.setParameter(name, value) },
+            setMat4 = { name, matrix -> mi.setParameter(name, MaterialInstance.FloatElement.MAT4, matrix, 0, 1) },
+            setTexture = { name, tex -> mi.setParameter(name, tex, clampLinearSampler) },
         )
     }
 
@@ -2130,11 +2325,14 @@ class Materials(
         shadowTexture: Texture? = null,
         lightSpaceMatrix: FloatArray? = null,
         applyShadow: Boolean = true,
+        shadowDelta: ProjectorShadowBindingLogic.ShadowUpdateDelta = ProjectorShadowBindingLogic.ShadowUpdateDelta.FULL_SYNC,
     ) {
         if (projector == null || texture == null) {
             mi.setParameter("uUseProjector", 0f)
             mi.setParameter("uProjMap", white, sampler)
-            applyProjectorShadowToInstance(mi, null, null)
+            if (applyShadow) {
+                applyProjectorShadowToInstance(mi, null, null, shadowDelta)
+            }
             return
         }
         mi.setParameter("uUseProjector", 1f)
@@ -2154,7 +2352,7 @@ class Materials(
         mi.setParameter("uProjSize", projector.size)
         mi.setParameter("uProjCenter", projector.center.x, projector.center.y, projector.center.z)
         if (applyShadow) {
-            applyProjectorShadowToInstance(mi, shadowTexture, lightSpaceMatrix)
+            applyProjectorShadowToInstance(mi, shadowTexture, lightSpaceMatrix, shadowDelta)
         }
         mi.setParameter("uProjMap", texture, sampler)
     }
@@ -2219,6 +2417,13 @@ class Materials(
         retiredLitBlendInstances.clear()
         retiredUnlitInstances.clear()
         retiredUnlitBlendInstances.clear()
+        for (mi in mirrorInstances.values) {
+            engine.destroyMaterialInstance(mi)
+        }
+        mirrorInstances.clear()
+        mirrorParamCapsCache.clear()
+        currentMirrorTexture = null
+        hasCurrentMirrorMatrix = false
         engine.destroyTexture(white)
         engine.destroyTexture(whiteCubemap)
         for (m in listOf(prim, primBlend, primLit, primLitMask, primLitBlend, particle, particleAdd, flat, terrain, sky, water, underwater, clouds, stars)) engine.destroyMaterial(m)
@@ -2226,10 +2431,12 @@ class Materials(
         auroraSky?.let { engine.destroyMaterial(it) }
         godRays?.let { engine.destroyMaterial(it) }
         weatherPrecip?.let { engine.destroyMaterial(it) }
+        primMirror?.let { engine.destroyMaterial(it) }
         beacon = null
         auroraSky = null
         godRays = null
         weatherPrecip = null
+        primMirror = null
     }
 
     companion object {

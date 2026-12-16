@@ -42,6 +42,7 @@
         ".github/rulesets/",
         "tools/ci/",
         "gradle/verification-metadata.xml",
+        "gradle/verification-keyring.keys",
         ".github/CODEOWNERS",
         ".github/sensitive-paths.json",
         "**/AndroidManifest.xml",

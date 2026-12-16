@@ -54,25 +54,59 @@ internal fun Prefs.writeLovenseIntensityCap(value: Int) {
     }
 }
 
-internal fun Prefs.readLovenseTrustedOwners(): Set<UUID> {
-    val raw = sp.getString("lovense_trusted_owners", null).orEmpty()
-    if (raw.isBlank()) return emptySet()
-    return raw.split(',')
+internal fun Prefs.readLovenseTrustedOwners(gridScope: String = activeGridCacheKey): Set<UUID> {
+    val scope = resolveGridScope(gridScope)
+    val canonicalKey = "${Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope"
+    if (sp.contains(canonicalKey)) {
+        return decodeLovenseTrustedOwners(sp.getString(canonicalKey, null))
+    }
+    if (sp.contains(Prefs.KEY_LOVENSE_TRUSTED_OWNERS_LEGACY)) {
+        val decoded = decodeLovenseTrustedOwners(sp.getString(Prefs.KEY_LOVENSE_TRUSTED_OWNERS_LEGACY, null))
+        sp.edit {
+            if (decoded.isNotEmpty()) {
+                putString(canonicalKey, encodeLovenseTrustedOwners(decoded))
+            }
+            remove(Prefs.KEY_LOVENSE_TRUSTED_OWNERS_LEGACY)
+        }
+        return decoded
+    }
+    return emptySet()
+}
+
+internal fun Prefs.writeLovenseTrustedOwners(
+    owners: Set<UUID>,
+    gridScope: String = activeGridCacheKey,
+) {
+    val scope = resolveGridScope(gridScope)
+    val canonicalKey = "${Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope"
+    val encoded = encodeLovenseTrustedOwners(owners)
+    sp.edit {
+        putString(canonicalKey, encoded)
+        if (sp.contains(Prefs.KEY_LOVENSE_TRUSTED_OWNERS_LEGACY)) {
+            remove(Prefs.KEY_LOVENSE_TRUSTED_OWNERS_LEGACY)
+        }
+    }
+}
+
+private fun decodeLovenseTrustedOwners(raw: String?): Set<UUID> {
+    val text = raw.orEmpty()
+    if (text.isBlank()) return emptySet()
+    return text.split(',')
         .mapNotNull { token -> runCatching { UUID.fromString(token.trim()) }.getOrNull() }
         .toSet()
 }
 
-internal fun Prefs.writeLovenseTrustedOwners(owners: Set<UUID>) {
-    val encoded = owners.map { it.toString() }.sorted().joinToString(",")
-    sp.edit { putString("lovense_trusted_owners", encoded) }
-}
+private fun encodeLovenseTrustedOwners(owners: Set<UUID>): String = owners
+    .map { it.toString() }
+    .sorted()
+    .joinToString(",")
 
-internal fun Prefs.readLovenseConfig(): LovenseConfig = LovenseConfig(
+internal fun Prefs.readLovenseConfig(gridScope: String = activeGridCacheKey): LovenseConfig = LovenseConfig(
     enabled = lovenseEnabled,
     host = lovenseHost,
     httpPort = lovenseHttpPort,
     httpsPort = lovenseHttpsPort,
     useHttps = lovenseUseHttps,
     intensityCap = lovenseIntensityCap,
-    trustedOwners = loadLovenseTrustedOwners(),
+    trustedOwners = loadLovenseTrustedOwners(gridScope),
 ).normalized()

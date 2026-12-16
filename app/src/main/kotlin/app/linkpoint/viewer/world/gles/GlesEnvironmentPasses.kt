@@ -318,9 +318,9 @@ internal class GlesEnvironmentPasses(
         if (prevWaterNormalId != null && prevWaterNormalId != nextWaterNormalId) {
             textures.touch(prevWaterNormalId)
         }
-        waterNormalId = nextWaterNormalId
-        val waterNormalTex = nextWaterNormalId?.let { textures.get(it) }
+        val waterNormalTex = nextWaterNormalId?.let { textures.get(it, allowCompactRgb565 = false) }
         waterNormalGlId = waterNormalTex?.glId ?: 0
+        waterNormalId = if (waterNormalGlId != 0) nextWaterNormalId else null
         waterNormalFlipY = waterNormalTex?.isTopDown == true
 
         lighting.lightDir =
@@ -794,7 +794,7 @@ internal class GlesEnvironmentPasses(
         timeSeconds: Float,
         lighting: Lighting,
         cameraPos: FloatArray,
-        waterPrims: List<Pair<GlesMeshBuffer, FloatArray>>,
+        waterPrims: Collection<GlesWaterPrimRenderer.GlesPrimWater>,
     ) {
         if (program == null) return
         GLES20.glEnable(GLES20.GL_BLEND)
@@ -803,17 +803,25 @@ internal class GlesEnvironmentPasses(
         GLES20.glDisable(GLES20.GL_CULL_FACE)
 
         program.use()
+        val uModelLoc = program.uniform("uModel")
+        val uTimeLoc = program.uniform("uTime")
+        val uWaterHeightLoc = program.uniform("uWaterHeight")
+        val uFogColorLoc = program.uniform("uFogColor")
+        val uFogDensityLoc = program.uniform("uFogDensity")
+        val uFresnelLoc = program.uniform("uFresnelParams")
+        val uWaveDirsLoc = program.uniform("uWaveDirs")
+
         GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewProj, 0)
-        GLES20.glUniform1f(program.uniform("uTime"), timeSeconds)
+        GLES20.glUniform1f(uTimeLoc, timeSeconds)
         GLES20.glUniform3fv(program.uniform("uCameraPos"), 1, cameraPos, 0)
-        GLES20.glUniform1f(program.uniform("uWaterHeight"), waterHeight)
-        GLES20.glUniform3fv(program.uniform("uFogColor"), 1, lighting.fogColor, 0)
-        GLES20.glUniform1f(program.uniform("uFogDensity"), lighting.fogDensity)
+        GLES20.glUniform1f(uWaterHeightLoc, waterHeight)
+        GLES20.glUniform3fv(uFogColorLoc, 1, lighting.fogColor, 0)
+        GLES20.glUniform1f(uFogDensityLoc, lighting.fogDensity)
         GLES20.glUniform3fv(program.uniform("uSkyColor"), 1, lighting.sky, 0)
         GLES20.glUniform3fv(program.uniform("uLightDir"), 1, lighting.lightDir, 0)
         GLES20.glUniform3fv(program.uniform("uLightColor"), 1, lighting.lightColor, 0)
-        GLES20.glUniform2fv(program.uniform("uFresnelParams"), 1, waterFresnel, 0)
-        GLES20.glUniform4fv(program.uniform("uWaveDirs"), 1, waterWaveDirs, 0)
+        GLES20.glUniform2fv(uFresnelLoc, 1, waterFresnel, 0)
+        GLES20.glUniform4fv(uWaveDirsLoc, 1, waterWaveDirs, 0)
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         val hasNorm = waterNormalGlId != 0
@@ -826,7 +834,7 @@ internal class GlesEnvironmentPasses(
         if (waterVbo != 0 && waterIbo != 0) {
             Matrix.setIdentityM(waterModelMatrix, 0)
             waterModelMatrix[14] = waterHeight
-            GLES20.glUniformMatrix4fv(program.uniform("uModel"), 1, false, waterModelMatrix, 0)
+            GLES20.glUniformMatrix4fv(uModelLoc, 1, false, waterModelMatrix, 0)
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, waterVbo)
             GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, waterIbo)
             val locPos = program.attrib("aPosition")
@@ -847,9 +855,27 @@ internal class GlesEnvironmentPasses(
         }
 
         // 2. Marked water prims (Killer Frost / studio water prims)
-        for ((mesh, modelMat) in waterPrims) {
-            GLES20.glUniformMatrix4fv(program.uniform("uModel"), 1, false, modelMat, 0)
-            GlesGeometryBuilder.drawMesh(program, mesh)
+        if (waterPrims.isNotEmpty()) {
+            for (prim in waterPrims) {
+                Matrix.setIdentityM(waterModelMatrix, 0)
+                waterModelMatrix[14] = prim.waterLevel
+                GLES20.glUniformMatrix4fv(uModelLoc, 1, false, waterModelMatrix, 0)
+                GLES20.glUniform1f(uWaterHeightLoc, prim.waterLevel)
+                GLES20.glUniform1f(uTimeLoc, if (prim.dynamicWaves) timeSeconds * prim.timeScale else 0f)
+                GLES20.glUniform3fv(uFogColorLoc, 1, prim.fogColor, 0)
+                GLES20.glUniform1f(uFogDensityLoc, prim.fogDensity)
+                GLES20.glUniform2fv(uFresnelLoc, 1, prim.fresnelParams, 0)
+                GLES20.glUniform4fv(uWaveDirsLoc, 1, prim.waveDirs, 0)
+                GlesGeometryBuilder.drawMesh(program, prim.surfaceBuffer)
+            }
+
+            // Restore region water uniforms after per-prim overrides.
+            GLES20.glUniform1f(uTimeLoc, timeSeconds)
+            GLES20.glUniform1f(uWaterHeightLoc, waterHeight)
+            GLES20.glUniform3fv(uFogColorLoc, 1, lighting.fogColor, 0)
+            GLES20.glUniform1f(uFogDensityLoc, lighting.fogDensity)
+            GLES20.glUniform2fv(uFresnelLoc, 1, waterFresnel, 0)
+            GLES20.glUniform4fv(uWaveDirsLoc, 1, waterWaveDirs, 0)
         }
 
         GLES20.glDepthMask(true)
@@ -1376,10 +1402,12 @@ internal class GlesEnvironmentPasses(
         GLES20.glDepthMask(true)
     }
 
-    /** Record all texture UUIDs currently bound to terrain detail slots and the water normal map. */
+    /** Record all texture UUIDs currently bound to terrain detail and water normal-map samplers. */
     fun collectActiveTextures(out: MutableSet<UUID>) {
         for (i in 0..3) {
-            detailIds[i]?.let { out += it }
+            if (detailApplied[i]) {
+                detailIds[i]?.let { out += it }
+            }
         }
         waterNormalId?.let { out += it }
     }
@@ -1673,6 +1701,21 @@ internal class GlesHudPass(
         Matrix.orthoM(orthoProj, 0, -aspect, aspect, -1f, 1f, -10f, 10f)
     }
 
+    /** Record all texture UUIDs currently bound to displayed HUD prim faces. */
+    fun collectActiveTextures(out: MutableSet<UUID>) {
+        for (slot in slots.values) {
+            for (m in slot.members) {
+                val liveObj = session.scene.get(m.obj.localId) ?: m.obj
+                for (i in m.faces.indices) {
+                    val buf = m.faces[i]
+                    val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
+                    val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                    GlesHudDrawPlanner.preloadTextureId(app, mediaId)?.let { out += it }
+                }
+            }
+        }
+    }
+
     fun syncAndDraw(
         program: GlesProgram?,
         visibleHudIds: List<Long>,
@@ -1931,21 +1974,6 @@ internal class GlesHudPass(
                 apps = uploaded.map { p.obj.textures?.face(it.faceIndex) },
                 localMatrix = m,
             )
-        }
-    }
-
-    /** Record all texture UUIDs currently bound to active HUD slot members. */
-    fun collectActiveTextures(out: MutableSet<UUID>) {
-        for (slot in slots.values) {
-            for (m in slot.members) {
-                val liveObj = session.scene.get(m.obj.localId) ?: m.obj
-                for (i in m.faces.indices) {
-                    val buf = m.faces[i]
-                    val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
-                    val mediaId = liveObj.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
-                    GlesHudDrawPlanner.preloadTextureId(app, mediaId)?.let { out += it }
-                }
-            }
         }
     }
 
