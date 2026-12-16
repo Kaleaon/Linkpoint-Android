@@ -41,10 +41,19 @@ class Lazy3dInitRobolectricTest {
         app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
         assertEquals(initialSignal + 1L, app.host.releaseParkedWorldSignal.value)
 
-        // Aggressive trim while World tab is active does not release the active World viewport.
+        // Aggressive trim while World tab is active in the foreground does not release the active World viewport.
+        app.host.onActivityStarted()
         app.host.setWorldTabActive(true)
+        try {
+            app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+            assertEquals(initialSignal + 1L, app.host.releaseParkedWorldSignal.value)
+        } finally {
+            app.host.onActivityStopped()
+        }
+
+        // Aggressive trim while app is backgrounded increments releaseParkedWorldSignal even when World tab was active.
         app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
-        assertEquals(initialSignal + 1L, app.host.releaseParkedWorldSignal.value)
+        assertEquals(initialSignal + 2L, app.host.releaseParkedWorldSignal.value)
         app.host.setWorldTabActive(false)
     }
 

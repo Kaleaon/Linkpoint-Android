@@ -11,11 +11,13 @@ import app.linkpoint.core.audio.ActiveSoundInfo
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.audio.SoundScene
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.voice.SlData
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -31,7 +33,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import kotlin.math.PI
+import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Connects the session to the speakers: feeds simulator sound events to a [SoundScene], re-places
@@ -47,12 +51,15 @@ class SoundController(
     soundStageDir: File? = null,
     private val powerProfile: StateFlow<BackgroundPowerProfile> = session.powerProfile,
     maxPcmCacheBytes: Long = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
+    private val headTrackingHub: HeadTrackingHub? = null,
+    private val voiceAudioRoutingState: StateFlow<VoiceAudioRoutingState>? = null,
 ) {
     private val backend = AndroidSoundBackend(
         context = context,
         sounds = sounds,
         cacheDir = soundStageDir ?: File(context.cacheDir, "sounds"),
         maxPcmCacheBytes = maxPcmCacheBytes,
+        headTrackingHub = headTrackingHub,
     )
     private val scene = SoundScene(
         backend = backend,
@@ -77,6 +84,21 @@ class SoundController(
     @Volatile private var cameraForward: Vec3? = null
 
     @Volatile private var avatarPos: Vec3? = null
+
+    @Volatile private var headDeltaQx: Float = 0f
+
+    @Volatile private var headDeltaQy: Float = 0f
+
+    @Volatile private var headDeltaQz: Float = 0f
+
+    @Volatile private var headDeltaQw: Float = 1f
+
+    private val headTrackingListener: (Float, Float, Float, Float) -> Unit = { qx, qy, qz, qw ->
+        headDeltaQx = qx
+        headDeltaQy = qy
+        headDeltaQz = qz
+        headDeltaQw = qw
+    }
 
     fun trimMemory(aggressive: Boolean) {
         backend.trimMemory(aggressive)
@@ -104,12 +126,36 @@ class SoundController(
 
     init {
         backend.onFinished = scene::onChannelFinished
+        headTrackingHub?.addListener(headTrackingListener)
         scope.launch { session.soundEvents.collect { scene.onEvent(it) } }
         scope.launch {
             settings.collect { cfg ->
                 scene.enabled = cfg.effectiveSoundOn
                 scene.masterVolume = cfg.effectiveSoundVolume
                 backend.setSpatialAudioEnabled(cfg.headTrackedSpatialAudio)
+            }
+        }
+        if (headTrackingHub != null) {
+            val headsetRouteFlow = (voiceAudioRoutingState ?: MutableStateFlow(VoiceAudioRoutingState()))
+                .map { it.isHeadsetActive }
+                .distinctUntilChanged()
+            scope.launch {
+                combine(
+                    settings.map { it.headTrackedSpatialAudio }.distinctUntilChanged(),
+                    session.voice.state,
+                    session.voice.isSpatialChannel,
+                    headsetRouteFlow,
+                ) { headTrackEnabled, voiceState, spatialChannel, isHeadset ->
+                    headTrackEnabled &&
+                        voiceState == VoiceSessionState.CONNECTED &&
+                        spatialChannel &&
+                        isHeadset
+                }.distinctUntilChanged().collect { wantVoiceHeadTracking ->
+                    headTrackingHub.setConsumerActive(
+                        HeadTrackingHub.CONSUMER_SPATIAL_VOICE,
+                        wantVoiceHeadTracking,
+                    )
+                }
             }
         }
         // New region, new sounds: nothing from the old one should keep playing or fire late.
@@ -173,7 +219,7 @@ class SoundController(
         }
     }
 
-    private fun pushVoiceSpatial(region: RegionInfo, speakerPos: Vec3) {
+    internal fun pushVoiceSpatial(region: RegionInfo, speakerPos: Vec3) {
         if (session.voice.state.value != VoiceSessionState.CONNECTED || !session.voice.isSpatialChannel.value) {
             return
         }
@@ -183,14 +229,27 @@ class SoundController(
         val camEye = cameraPos
         val camFwd = cameraForward
         val lp: SlData.GlobalPos
-        val lh: SlData.Heading
+        val baseLh: SlData.Heading
         if (useCam && camEye != null && camFwd != null) {
             lp = SlData.GlobalPos.fromRegionHandle(region.handle, camEye.x, camEye.y, camEye.z)
-            lh = SlData.Heading.fromForward(camFwd.x, camFwd.y, camFwd.z)
+            baseLh = SlData.Heading.fromForward(camFwd.x, camFwd.y, camFwd.z)
         } else {
             lp = sp
-            lh = sh
+            baseLh = sh
         }
+        val applyHeadTracking = shouldApplyVoiceHeadTracking(
+            headTrackedSpatialAudioEnabled = settings.value.headTrackedSpatialAudio,
+            headTrackerSensorActive = headTrackingHub?.status?.value?.sensorAvailable == true,
+            voiceRouteIsHeadset = voiceAudioRoutingState?.value?.isHeadsetActive == true,
+        )
+        val lh = composeListenerHeading(
+            baseHeading = baseLh,
+            headQx = headDeltaQx,
+            headQy = headDeltaQy,
+            headQz = headDeltaQz,
+            headQw = headDeltaQw,
+            applyHeadTracking = applyHeadTracking,
+        )
         session.voice.updateSpatial(sp, sh, lp, lh)
     }
 
@@ -245,12 +304,15 @@ class SoundController(
     /** Total bytes currently occupied by staged `.ogg` files on disk. */
     fun stagedBytesUsed(): Long = backend.stagedBytesUsed()
 
-    /** Switch staged sound directory, clear old grid staged files, and flush in-memory SoundPool samples when changing grids. */
+    /** Reclaim oldest inactive staged `.ogg` files until at least [bytesToFree] bytes are freed. */
+    fun reclaimStagedBytes(bytesToFree: Long): PurgeResult = backend.reclaimStagedBytes(bytesToFree)
+
+    /** Switch staged sound directory and flush in-memory SoundPool samples while preserving previous grid staged files. */
     fun switchCacheDirectory(newDir: File) {
         scene.stopAll()
         _playing.value = 0
         _activeSources.value = emptyList()
-        backend.resetForGridSwitch(newDir = newDir, clearOldDir = true)
+        backend.resetForGridSwitch(newDir = newDir, clearOldDir = false)
     }
 
     /** Stop active 3D sounds, unload SoundPool samples, and delete staged Ogg files for the current grid. */
@@ -262,6 +324,8 @@ class SoundController(
     }
 
     fun release() {
+        headTrackingHub?.setConsumerActive(HeadTrackingHub.CONSUMER_SPATIAL_VOICE, false)
+        headTrackingHub?.removeListener(headTrackingListener)
         scene.stopAll()
         backend.release()
     }
@@ -270,6 +334,57 @@ class SoundController(
         const val TAG = "SoundController"
         const val TICK_MS = 100L
         const val STEREO_TEST_SAMPLE_RATE = 44_100
+
+        internal fun shouldApplyVoiceHeadTracking(
+            headTrackedSpatialAudioEnabled: Boolean,
+            headTrackerSensorActive: Boolean,
+            voiceRouteIsHeadset: Boolean,
+        ): Boolean = headTrackedSpatialAudioEnabled && headTrackerSensorActive && voiceRouteIsHeadset
+
+        internal fun composeListenerHeading(
+            baseHeading: SlData.Heading,
+            headQx: Float,
+            headQy: Float,
+            headQz: Float,
+            headQw: Float,
+            applyHeadTracking: Boolean,
+        ): SlData.Heading {
+            if (!applyHeadTracking) return baseHeading
+            if (!headQx.isFinite() || !headQy.isFinite() || !headQz.isFinite() || !headQw.isFinite()) {
+                return baseHeading
+            }
+            val hNorm = sqrt(headQx * headQx + headQy * headQy + headQz * headQz + headQw * headQw)
+            if (hNorm <= 1e-5f) return baseHeading
+            val hx = headQx / hNorm
+            val hy = headQy / hNorm
+            val hz = headQz / hNorm
+            val hw = headQw / hNorm
+
+            val bx = baseHeading.x / 100f
+            val by = baseHeading.y / 100f
+            val bz = baseHeading.z / 100f
+            val bw = baseHeading.w / 100f
+            val bNorm = sqrt(bx * bx + by * by + bz * bz + bw * bw)
+            if (bNorm <= 1e-5f) return baseHeading
+            val nbx = bx / bNorm
+            val nby = by / bNorm
+            val nbz = bz / bNorm
+            val nbw = bw / bNorm
+
+            // Hamilton product q_world = q_base * q_head_delta
+            val rx = nbw * hx + nbx * hw + nby * hz - nbz * hy
+            val ry = nbw * hy - nbx * hz + nby * hw + nbz * hx
+            val rz = nbw * hz + nbx * hy - nby * hx + nbz * hw
+            val rw = nbw * hw - nbx * hx - nby * hy - nbz * hz
+            val rNorm = sqrt(rx * rx + ry * ry + rz * rz + rw * rw)
+            if (rNorm <= 1e-5f) return baseHeading
+            return SlData.Heading(
+                x = ((rx / rNorm) * 100f).roundToInt(),
+                y = ((ry / rNorm) * 100f).roundToInt(),
+                z = ((rz / rNorm) * 100f).roundToInt(),
+                w = ((rw / rNorm) * 100f).roundToInt(),
+            )
+        }
 
         /**
          * Power-aware tick loop for 3D audio and spatial voice:

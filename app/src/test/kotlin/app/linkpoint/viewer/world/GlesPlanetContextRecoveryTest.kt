@@ -106,6 +106,8 @@ class GlesPlanetContextRecoveryTest {
 
         override fun makeCurrentWindow(): Boolean = makeCurrentWindowStatus() == GlesEglStatus.OK
 
+        override fun makeCurrentOffscreenStatus(): GlesEglStatus = if (isInitialized) GlesEglStatus.OK else GlesEglStatus.NOT_READY
+
         override fun makeCurrentOffscreen(): Boolean = isInitialized
 
         override fun swapBuffersStatus(): GlesEglStatus {
