@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -309,6 +310,9 @@ fun ThemedBottomSheet(
                         style = dragHandleStyle,
                         color = tokens.dragHandleColor,
                         secondaryColor = cs.secondary,
+                        modifier = Modifier.padding(
+                            top = (pack.spacingUnit * 0.25f).coerceIn(0.dp, 4.dp),
+                        ),
                     )
                 }
                 if (title != null) {
@@ -327,7 +331,24 @@ fun ThemedBottomSheet(
                         content = content,
                     )
                 } else {
-                    content()
+                    val maxMeasure = resolvedLook.measure
+                    if (maxMeasure != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(cs.surfaceDim.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .widthIn(max = maxMeasure)
+                                    .fillMaxWidth(),
+                                content = content,
+                            )
+                        }
+                    } else {
+                        content()
+                    }
                 }
             }
         }
