@@ -1640,7 +1640,6 @@ class ViewerHost(
     /** Loops the user's device ringtone for foreground incoming voice calls while ducking parcel media. */
     val incomingCallRingtone = IncomingCallRingtoneController(
         context = app,
-        scope = scope,
         audioFocusCoordinator = audioFocusCoordinator,
         policyGate = systemAudioPolicyGate,
     )
