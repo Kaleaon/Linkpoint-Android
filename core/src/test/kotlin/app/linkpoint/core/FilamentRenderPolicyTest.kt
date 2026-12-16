@@ -335,6 +335,36 @@ class FilamentRenderPolicyTest {
             ),
             0.0001f,
         )
+        assertEquals(
+            0f,
+            FilamentRenderPolicy.resolveGodRaysStrength(
+                rawStrength = 1.0f,
+                showSky = true,
+                filter = RenderDebugFilter(),
+                capOptionalPostFx = true,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0f,
+            FilamentRenderPolicy.resolveSkyAuroraStrength(
+                rawStrength = 0.75f,
+                showSky = true,
+                filter = RenderDebugFilter(),
+                capOptionalPostFx = true,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0.75f,
+            FilamentRenderPolicy.resolveSkyAuroraStrength(
+                rawStrength = 0.75f,
+                showSky = true,
+                filter = RenderDebugFilter(),
+                capOptionalPostFx = false,
+            ),
+            0.0001f,
+        )
 
         assertTrue(FilamentRenderPolicy.resolveDynamicResolutionEnabled(userEnabled = true, filter = RenderDebugFilter()))
         assertFalse(
