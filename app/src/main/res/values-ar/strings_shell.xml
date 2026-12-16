@@ -40,6 +40,7 @@
     </plurals>
     <string name="dest_grid_console_copy">نسخ</string>
     <string name="dest_grid_console_download">داونلو</string>
+    <string name="dest_grid_console_download_failed_notice">تعذر تصدير السجلات: %1$s</string>
     <string name="dest_grid_console_downloaded_notice">سجلات تصديرية إلى %1$s</string>
     <string name="dest_grid_console_empty">لم تسجل أي دخول لسجلات القياس عن بعد</string>
     <string name="dest_grid_console_entries_count">الإدخالات: %1$d</string>

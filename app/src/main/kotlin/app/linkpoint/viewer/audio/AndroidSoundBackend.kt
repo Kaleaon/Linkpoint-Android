@@ -123,6 +123,7 @@ class AndroidSoundBackend private constructor(
         sounds: SoundFetcher,
         cacheDir: File = File(context.cacheDir, "sounds"),
         maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
+        headTrackingHub: HeadTrackingHub? = null,
     ) : this(
         context = context,
         dir = cacheDir,
@@ -134,6 +135,7 @@ class AndroidSoundBackend private constructor(
         spatializerMonitor = createPlatformSpatializerMonitor(context),
         spatialAudioEngine = createPlatformSpatialAudioEngine(),
         maxPcmCacheBytes = maxPcmCacheBytes,
+        headTrackingHub = headTrackingHub,
     )
 
     private constructor(
@@ -144,6 +146,7 @@ class AndroidSoundBackend private constructor(
         spatializerMonitor: SpatializerMonitor,
         spatialAudioEngine: SpatialAudioEngine,
         maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
+        headTrackingHub: HeadTrackingHub? = null,
     ) : this(
         dir = dir,
         sounds = sounds,
@@ -158,7 +161,10 @@ class AndroidSoundBackend private constructor(
         playerFactory = { AndroidPlayerHandle(audioAttrs) },
         pcmDecoder = PcmDecoder { bytes, stagedFile -> OggVorbisPcmDecoder.decode(bytes, stagedFile) },
         audioSinkFactory = { AndroidAudioTrackSink(audioAttrs) },
-        headTrackerFactory = { onDelta -> AndroidHeadTracker(context.applicationContext, onDelta) },
+        headTrackerFactory = { onDelta ->
+            headTrackingHub?.asSoundBackendHandle(onDelta = onDelta)
+                ?: AndroidHeadTracker(context.applicationContext, onDelta)
+        },
         callbackScheduler = HandlerThreadCallbackScheduler(),
         ioExecutor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "SoundBackendIO").apply { isDaemon = true }
@@ -247,6 +253,7 @@ class AndroidSoundBackend private constructor(
     private var released = false
     private var suspended = false
     private var gridGeneration = 0L
+    private var pendingClearGeneration: Long? = null
 
     // ---- Binaural HRTF engine state ----
     private val mixer: BinauralHrtfMixer? = if (binauralEnabled) {
@@ -917,9 +924,12 @@ class AndroidSoundBackend private constructor(
         val activePool: PoolHandle?
         val activeTracker: HeadTrackerHandle?
         val oldDir: File
+        val clearGeneration: Long
         synchronized(lock) {
             if (released) return
             gridGeneration++
+            clearGeneration = gridGeneration
+            pendingClearGeneration = if (clearOldDir && newDir == null) clearGeneration else null
             oldDir = dir
             if (newDir != null) {
                 dir = newDir
@@ -955,99 +965,188 @@ class AndroidSoundBackend private constructor(
             }
         }
         if (clearOldDir) {
+            val preserveInUse = newDir == null
             try {
                 ioExecutor.execute {
-                    app.linkpoint.core.cache.DiskByteCache.deleteDirectoryContents(oldDir)
+                    clearDirectoryContentsGuarded(
+                        targetDir = oldDir,
+                        expectedGeneration = clearGeneration,
+                        preserveInUse = preserveInUse,
+                    )
                 }
             } catch (_: RejectedExecutionException) {
-            }
-        }
-    }
-
-    /** Stop playback, unload cached samples, and delete staged `.ogg` files in the active directory. */
-    fun clearStagedSounds() = resetForGridSwitch(newDir = null, clearOldDir = true)
-
-    /**
-     * Reclaim up to [bytesToFree] bytes of least-recently-used idle staged `.ogg` files, skipping
-     * any sound currently referenced by active [channels], [stagingSamples], or [decodingPcm].
-     * All file deletions execute outside [lock].
-     */
-    fun reclaimStagedSounds(bytesToFree: Long): PurgeResult {
-        if (bytesToFree <= 0L) return PurgeResult()
-        val (currentDir, expectedGeneration) = synchronized(lock) {
-            if (released) return PurgeResult()
-            dir to gridGeneration
-        }
-        seedStagedFilesFromDiskIfNeeded(currentDir, expectedGeneration)
-
-        val candidates = ArrayList<Pair<UUID, Long>>()
-        synchronized(lock) {
-            if (released || gridGeneration != expectedGeneration || dir != currentDir) return PurgeResult()
-            val busy = HashSet<UUID>(channels.size + stagingSamples.size + decodingPcm.size)
-            for (c in channels.values) busy += c.soundId
-            busy.addAll(stagingSamples)
-            busy.addAll(decodingPcm)
-
-            var planned = 0L
-            val it = stagedFiles.entries.iterator()
-            while (planned < bytesToFree && it.hasNext()) {
-                val (id, sz) = it.next()
-                if (id in busy) continue
-                it.remove()
-                stagedBytesTotal = (stagedBytesTotal - sz).coerceAtLeast(0L)
-                candidates += id to sz
-                planned += sz
-            }
-        }
-
-        if (candidates.isEmpty()) return PurgeResult()
-
-        var filesRemoved = 0
-        var bytesFreed = 0L
-        for ((id, trackedSize) in candidates) {
-            val canDelete = synchronized(lock) {
-                !released &&
-                    gridGeneration == expectedGeneration &&
-                    dir == currentDir &&
-                    id !in stagingSamples &&
-                    id !in decodingPcm &&
-                    channels.values.none { it.soundId == id }
-            }
-            val file = File(currentDir, "$id.ogg")
-            if (!canDelete) {
-                val existingLen = runCatching { if (file.isFile) file.length().coerceAtLeast(0L) else 0L }.getOrDefault(0L)
-                if (existingLen > 0L) {
+                if (preserveInUse) {
                     synchronized(lock) {
-                        if (!released && gridGeneration == expectedGeneration && dir == currentDir && id !in stagedFiles) {
-                            stagedFiles[id] = existingLen
-                            stagedBytesTotal += existingLen
+                        if (pendingClearGeneration == clearGeneration) {
+                            pendingClearGeneration = null
                         }
                     }
                 }
-                continue
             }
-            val fileSize = runCatching { if (file.isFile) file.length().coerceAtLeast(0L) else 0L }.getOrDefault(0L)
-            val deleted = runCatching { file.delete() }.getOrDefault(false)
-            if (deleted) {
-                filesRemoved++
-                bytesFreed += if (fileSize > 0L) fileSize else trackedSize
-            } else if (file.exists()) {
-                synchronized(lock) {
-                    if (!released && gridGeneration == expectedGeneration && dir == currentDir && id !in stagedFiles) {
-                        stagedFiles[id] = trackedSize
-                        stagedBytesTotal += trackedSize
-                    }
+        }
+    }
+
+    private fun clearDirectoryContentsGuarded(
+        targetDir: File,
+        expectedGeneration: Long,
+        preserveInUse: Boolean,
+    ) {
+        if (!preserveInUse) {
+            val shouldClear = synchronized(lock) {
+                !released && gridGeneration == expectedGeneration && dir != targetDir
+            }
+            if (shouldClear) {
+                app.linkpoint.core.cache.DiskByteCache.deleteDirectoryContents(targetDir)
+            }
+            return
+        }
+
+        try {
+            val canProceed = synchronized(lock) {
+                !released && gridGeneration == expectedGeneration && dir == targetDir
+            }
+            if (!canProceed || !targetDir.isDirectory) return
+
+            val children = targetDir.listFiles() ?: return
+            for (child in children) {
+                val soundId = parseStagedSoundId(child.name)
+                val shouldDelete = synchronized(lock) {
+                    !released &&
+                        gridGeneration == expectedGeneration &&
+                        dir == targetDir &&
+                        (soundId == null || !isSoundTrackedOrBusyLocked(soundId))
+                }
+                if (!shouldDelete) continue
+                if (child.isDirectory) {
+                    val _ = runCatching { child.deleteRecursively() }
+                } else {
+                    val _ = runCatching { child.delete() }
+                }
+            }
+        } finally {
+            synchronized(lock) {
+                if (pendingClearGeneration == expectedGeneration) {
+                    pendingClearGeneration = null
                 }
             }
         }
-        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
     }
+
+    private fun parseStagedSoundId(fileName: String): UUID? {
+        val uuidPart = when {
+            fileName.endsWith(".ogg") -> fileName.removeSuffix(".ogg")
+            fileName.endsWith(".tmp") -> fileName.substringBefore('.')
+            else -> return null
+        }
+        return runCatching { UUID.fromString(uuidPart) }.getOrNull()
+    }
+
+    private fun isSoundTrackedOrBusyLocked(soundId: UUID): Boolean = soundId in stagedFiles ||
+        soundId in stagingSamples ||
+        soundId in decodingPcm ||
+        channels.values.any { it.soundId == soundId }
+
+    /** Stop playback, unload cached samples, and delete staged `.ogg` files in the active directory. */
+    fun clearStagedSounds() = resetForGridSwitch(newDir = null, clearOldDir = true)
 
     /** Total bytes currently occupied by staged `.ogg` files on disk. */
     fun stagedBytesUsed(): Long {
         val currentDir = dir
         if (!currentDir.isDirectory) return 0L
         return currentDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
+    }
+
+    /**
+     * Reclaim oldest inactive staged `.ogg` files in the active staging directory until at least
+     * [bytesToFree] bytes have been freed (or no inactive staged files remain).
+     */
+    fun reclaimStagedBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val (currentDir, expectedGeneration) = synchronized(lock) {
+            if (released || pendingClearGeneration == gridGeneration) return PurgeResult()
+            dir to gridGeneration
+        }
+        if (!currentDir.isDirectory) return PurgeResult()
+
+        seedStagedFilesFromDiskIfNeeded(currentDir, expectedGeneration)
+
+        val candidates = ArrayList<Pair<UUID, Long>>()
+        synchronized(lock) {
+            if (
+                released ||
+                gridGeneration != expectedGeneration ||
+                pendingClearGeneration == gridGeneration ||
+                dir != currentDir
+            ) {
+                return PurgeResult()
+            }
+            val busy = HashSet<UUID>(channels.size + stagingSamples.size + decodingPcm.size)
+            for (c in channels.values) busy += c.soundId
+            busy.addAll(stagingSamples)
+            busy.addAll(decodingPcm)
+            for ((id, sizeBytes) in stagedFiles.entries) {
+                if (id !in busy) {
+                    candidates += id to sizeBytes
+                }
+            }
+        }
+        if (candidates.isEmpty()) return PurgeResult()
+
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        for ((id, trackedSize) in candidates) {
+            if (bytesFreed >= bytesToFree) break
+            val stillEligible = synchronized(lock) {
+                !released &&
+                    gridGeneration == expectedGeneration &&
+                    dir == currentDir &&
+                    id in stagedFiles &&
+                    id !in stagingSamples &&
+                    id !in decodingPcm &&
+                    channels.values.none { it.soundId == id }
+            }
+            if (!stillEligible) continue
+
+            val file = File(currentDir, "$id.ogg")
+            val fileLength = if (file.isFile) file.length() else 0L
+            val deleted = runCatching { file.delete() }.getOrDefault(false)
+            if (deleted) {
+                synchronized(lock) {
+                    if (
+                        !released &&
+                        gridGeneration == expectedGeneration &&
+                        dir == currentDir &&
+                        id !in stagingSamples &&
+                        id !in decodingPcm &&
+                        channels.values.none { it.soundId == id }
+                    ) {
+                        val removedSize = stagedFiles.remove(id)
+                        if (removedSize != null) {
+                            stagedBytesTotal = (stagedBytesTotal - removedSize).coerceAtLeast(0L)
+                        }
+                    }
+                }
+                filesRemoved++
+                bytesFreed += if (fileLength > 0L) fileLength else trackedSize
+            } else if (!file.exists()) {
+                synchronized(lock) {
+                    if (
+                        !released &&
+                        gridGeneration == expectedGeneration &&
+                        dir == currentDir &&
+                        id !in stagingSamples &&
+                        id !in decodingPcm &&
+                        channels.values.none { it.soundId == id }
+                    ) {
+                        val removedSize = stagedFiles.remove(id)
+                        if (removedSize != null) {
+                            stagedBytesTotal = (stagedBytesTotal - removedSize).coerceAtLeast(0L)
+                        }
+                    }
+                }
+            }
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
     }
 
     /** Stops everything and gives all native audio memory back; the backend cannot be used afterwards. */
@@ -1061,6 +1160,7 @@ class AndroidSoundBackend private constructor(
             released = true
             suspended = false
             gridGeneration++
+            pendingClearGeneration = null
             for ((ch, c) in channels) stopChannelLocked(ch, c, detached)
             channels.clear()
             pcmCache.clear()
@@ -1808,7 +1908,10 @@ class AndroidSoundBackend private constructor(
 
     private fun seedStagedFilesFromDiskIfNeeded(currentDir: File, expectedGeneration: Long) {
         val alreadyScanned = synchronized(lock) {
-            released || gridGeneration != expectedGeneration || scannedStagedDir == currentDir
+            released ||
+                gridGeneration != expectedGeneration ||
+                pendingClearGeneration == gridGeneration ||
+                scannedStagedDir == currentDir
         }
         if (alreadyScanned) return
         val existing = currentDir
@@ -1820,7 +1923,15 @@ class AndroidSoundBackend private constructor(
             }
             .orEmpty()
         synchronized(lock) {
-            if (released || gridGeneration != expectedGeneration || dir != currentDir || scannedStagedDir == currentDir) return
+            if (
+                released ||
+                gridGeneration != expectedGeneration ||
+                pendingClearGeneration == gridGeneration ||
+                dir != currentDir ||
+                scannedStagedDir == currentDir
+            ) {
+                return
+            }
             for ((id, size) in existing) {
                 if (id !in stagedFiles) {
                     stagedFiles[id] = size

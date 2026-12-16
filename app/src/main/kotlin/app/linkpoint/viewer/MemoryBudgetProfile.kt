@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.app.ActivityManager
 import android.content.Context
 import app.linkpoint.core.audio.SoundFetcher
+import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
@@ -38,9 +39,10 @@ data class MemoryBudgetProfile(
     val materialCacheBytes: Long,
     val sculptCacheBytes: Long,
     val soundRawCacheBytes: Long,
-    // JVM heap audio PCM & UI image caches
+    // JVM heap audio PCM, UI image, & background write-behind caches
     val soundPcmCacheBytes: Long,
     val coilMemoryCacheBytes: Long,
+    val backgroundWriteBehindBytes: Long,
     // JVM heap shared render resource pools
     val sharedTexturePoolBytes: Long,
     val sharedGeometryPoolBytes: Long,
@@ -74,6 +76,7 @@ data class MemoryBudgetProfile(
             soundRawCacheBytes +
             soundPcmCacheBytes +
             coilMemoryCacheBytes +
+            backgroundWriteBehindBytes +
             sharedTexturePoolBytes +
             sharedGeometryPoolBytes
 
@@ -146,6 +149,7 @@ data class MemoryBudgetProfile(
                     soundRawCacheBytes = SoundFetcher.DEFAULT_MAX_CACHE_BYTES,
                     soundPcmCacheBytes = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
                     coilMemoryCacheBytes = DEFAULT_COIL_MEMORY_CACHE_BYTES,
+                    backgroundWriteBehindBytes = BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES,
                     sharedTexturePoolBytes = sharedTexBytes,
                     sharedGeometryPoolBytes = sharedGeomBytes,
                     sharedRiggedGeometryPoolBytes = sharedRiggedBytes,
@@ -161,7 +165,7 @@ data class MemoryBudgetProfile(
                 )
             }
 
-            // Constrained JVM heap (< 512 MiB): allocate 52% of maxHeapBytes across all 12
+            // Constrained JVM heap (< 512 MiB): allocate 52% of maxHeapBytes across all 13
             // JVM-heap caches so cumulative ceilings stay comfortably <= 55% of maxMemory().
             val targetHeapBytes = (safeHeapBytes * CONSTRAINED_HEAP_TARGET_PERCENT) / 100L
             fun heapShare(weightPercent: Long, legacyDefault: Long): Long = minOf((targetHeapBytes * weightPercent) / 100L, legacyDefault)
@@ -174,13 +178,14 @@ data class MemoryBudgetProfile(
             val meshDecoded = heapShare(12L, MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
             val material = heapShare(2L, MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
             val sculpt = heapShare(2L, SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
-            val soundRaw = heapShare(8L, SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
-            val soundPcm = heapShare(8L, AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES)
+            val soundRaw = heapShare(7L, SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
+            val soundPcm = heapShare(7L, AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES)
             val coilMem = heapShare(8L, DEFAULT_COIL_MEMORY_CACHE_BYTES)
+            val backgroundWriteBehind = heapShare(4L, BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES)
 
             val vramScale = (clampedVramMb.toDouble() / DEFAULT_VRAM_BUDGET_MB.toDouble()).coerceIn(0.25, 1.0)
             val minSharedFloorBytes = if (safeHeapBytes < 256L * MIB) 8L * MIB else 16L * MIB
-            val maxSharedTex = heapShare(21L, SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES)
+            val maxSharedTex = heapShare(19L, SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES)
             val maxSharedGeom = heapShare(16L, SharedRenderResourcePool.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
             val sharedTexBytes = minOf(
                 maxSharedTex,
@@ -250,6 +255,7 @@ data class MemoryBudgetProfile(
                 soundRawCacheBytes = soundRaw,
                 soundPcmCacheBytes = soundPcm,
                 coilMemoryCacheBytes = coilMem,
+                backgroundWriteBehindBytes = backgroundWriteBehind,
                 sharedTexturePoolBytes = sharedTexBytes,
                 sharedGeometryPoolBytes = sharedGeomBytes,
                 sharedRiggedGeometryPoolBytes = sharedRiggedBytes,

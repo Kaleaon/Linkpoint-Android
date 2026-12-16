@@ -118,7 +118,7 @@ class AndroidSoundBackendReclaimTest {
             assertEquals(12_288L, backend.stagedBytesUsed())
 
             // Reclaim 6 KiB -> must evict oldest + middle (8 KiB total) and keep newest.
-            val result = backend.reclaimStagedSounds(6_000L)
+            val result = backend.reclaimStagedBytes(6_000L)
             assertEquals(2, result.filesRemoved)
             assertEquals(8_192L, result.bytesFreed)
             assertFalse("Oldest staged sound should be deleted", oldestFile.exists())
@@ -170,7 +170,7 @@ class AndroidSoundBackendReclaimTest {
             assertTrue("Decoder should start for decodingId", decodeStarted.await(3, TimeUnit.SECONDS))
 
             // Request more bytes than all files combined: only idleId may be reclaimed.
-            val result = backend.reclaimStagedSounds(64_000L)
+            val result = backend.reclaimStagedBytes(64_000L)
             assertEquals(1, result.filesRemoved)
             assertEquals(4_096L, result.bytesFreed)
             assertTrue("Actively decoding sound must not be deleted", decodingFile.exists())
@@ -198,7 +198,7 @@ class AndroidSoundBackendReclaimTest {
         val fakePool = object : AndroidSoundBackend.PoolHandle {
             override fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit) = Unit
             override fun load(path: String): Int {
-                // Hold inside load() so stagingId remains in stagingSamples during reclaimStagedSounds().
+                // Hold inside load() so stagingId remains in stagingSamples during reclaimStagedBytes().
                 loadStarted.countDown()
                 val _ = allowLoadFinish.await(5, TimeUnit.SECONDS)
                 return nextSampleId.getAndIncrement()
@@ -241,7 +241,7 @@ class AndroidSoundBackendReclaimTest {
             // Stop the channel so only stagingSamples protects stagingId.
             backend.stop(channel = 1)
 
-            val result = backend.reclaimStagedSounds(64_000L)
+            val result = backend.reclaimStagedBytes(64_000L)
             assertEquals(1, result.filesRemoved)
             assertEquals(4_096L, result.bytesFreed)
             assertTrue("Sound currently loading in SoundPool (stagingSamples) must not be deleted", stagingFile.exists())
@@ -292,7 +292,7 @@ class AndroidSoundBackendReclaimTest {
                     if (bucket == CacheBucket.SOUNDS) backend.stagedBytesUsed() else 0L
                 },
                 externalReclaimer = { bucket, bytesToFree ->
-                    if (bucket == CacheBucket.SOUNDS) backend.reclaimStagedSounds(bytesToFree) else app.linkpoint.core.cache.PurgeResult()
+                    if (bucket == CacheBucket.SOUNDS) backend.reclaimStagedBytes(bytesToFree) else app.linkpoint.core.cache.PurgeResult()
                 },
                 freeSpaceProvider = { simulatedFree.get() },
             )

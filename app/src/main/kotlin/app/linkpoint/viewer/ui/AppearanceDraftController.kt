@@ -86,7 +86,7 @@ internal class AppearanceDraftController(
 
     fun onDiscardAll(): BodyShapeEditorState = updateAndReturnLocked { it.onDiscardAll() }
 
-    fun onResetNeutral(): BodyShapeEditorState = updateAndReturnLocked { it.onResetNeutral() }
+    fun onResetNeutral(itemId: UUID? = null): BodyShapeEditorState = updateAndReturnLocked { it.onResetNeutral(itemId) }
 
     fun onSyncStarted() {
         updateLocked { it.onSyncStarted() }

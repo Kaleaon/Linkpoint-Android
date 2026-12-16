@@ -8,11 +8,15 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
+import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.SharedTextureStreamer
 import app.linkpoint.viewer.world.shared.TextureStreamState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -364,7 +368,7 @@ class SharedRenderResourcePoolTest {
 
             // Enqueue outer-frustum prefetch first, then near world, then self avatar.
             assertTrue(
-                pool.prefetchTextureMipAsync(fetcher, prefetchId, targetMaxDimension = 32, prepareTopDownSlab = true),
+                pool.prefetchTextureMipAsync(fetcher, prefetchId, targetMaxDimension = 32),
             )
             assertNull(
                 pool.requestTextureAsync(
@@ -374,7 +378,6 @@ class SharedRenderResourcePoolTest {
                     distanceSq = 25f,
                     targetMaxDimension = 64,
                     highPriority = false,
-                    prepareTopDownSlab = true,
                 ),
             )
             assertNull(
@@ -385,17 +388,16 @@ class SharedRenderResourcePoolTest {
                     distanceSq = 1f,
                     targetMaxDimension = 128,
                     highPriority = true,
-                    prepareTopDownSlab = true,
                 ),
             )
             assertTrue(pool.stats().streamingQueued >= 3)
 
             // Dispatch step 1: cap maxDispatches = 1 to verify strict priority ordering (self avatar wins).
-            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 1, prepareTopDownSlab = true))
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 1))
             assertEquals(TextureStreamState.STREAMING, pool.streamState(selfAvatarId))
 
             // Dispatch remaining streams (worldNear + prefetch).
-            val more = pool.pumpAsyncStreams(fetcher, maxDispatches = 8, prepareTopDownSlab = true)
+            val more = pool.pumpAsyncStreams(fetcher, maxDispatches = 8)
             assertTrue("Remaining queued textures should dispatch", more >= 2)
 
             // Wait up to 5s for async decode + off-thread top-down buffer prep to pool all 3.
@@ -490,7 +492,7 @@ class SharedRenderResourcePoolTest {
         // Filament backend async stream & pre-draw upload wiring
         assertTrue(
             "GpuTextures must pump async streams on beginFrame",
-            gpuTex.contains("pumpAsyncStreams(fetcher, prepareTopDownSlab = true)"),
+            gpuTex.contains("pumpAsyncStreams(fetcher)"),
         )
         assertTrue(
             "GpuTextures must route enqueuePriority to shared async streamer",
@@ -510,7 +512,7 @@ class SharedRenderResourcePoolTest {
         // GLES backend async stream & pre-draw upload ordering before glDrawElements
         assertTrue(
             "GlesTextureCache must pump async streams on beginFrame",
-            glesTex.contains("pumpAsyncStreams(fetcher, prepareTopDownSlab = false)"),
+            glesTex.contains("pumpAsyncStreams(fetcher)"),
         )
         assertTrue(
             "GlesTextureCache must route enqueuePriority to shared async streamer",
@@ -862,5 +864,161 @@ class SharedRenderResourcePoolTest {
         assertEquals(0, pool.getGeometry(sculptDefault)!!.faces.single().faceIndex)
         assertEquals(1, pool.getGeometry(sculpt8)!!.faces.single().faceIndex)
         pool.shutdown()
+    }
+
+    @Test
+    fun `applyBudget and applyBudgetProfile resize maxReadyForGpuBytes below 32 MiB and trim excess ready entries`() {
+        val mib = 1024L * 1024L
+        val gib = 1024L * mib
+        val pool = SharedRenderResourcePool(maxTexturePoolBytes = 64L * mib)
+        try {
+            assertEquals(SharedTextureStreamer.DEFAULT_MAX_READY_FOR_GPU_BYTES, pool.textureStreamer.maxReadyForGpuBytes)
+
+            // Queue 12 MiB of ready textures (3 x 1024x1024 RGBA8 = ~4 MiB each).
+            val ids = (1L..3L).map { UUID(42L, it) }
+            for ((index, id) in ids.withIndex()) {
+                val _ = pool.putTexture(id, sampleTexture(1024, (index + 1).toByte()))
+                val _ = pool.enqueueReadyForGpuIfPooled(
+                    id = id,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR + (index % 2),
+                    distanceSq = (index + 1) * 10f,
+                    highPriority = false,
+                )
+            }
+            assertTrue("readyForGpuBytes must exceed 10 MiB before shrink", pool.textureStreamer.readyForGpuBytes > 10L * mib)
+
+            // Shrink via applyBudget using a constrained 192 MiB / 3 GB profile.
+            val constrainedBudget = RenderMemoryBudget.forVramBudgetMb(
+                requestedMb = 256,
+                memoryProfile = DeviceMemoryProfile(
+                    totalPhysicalRamBytes = 3L * gib,
+                    isLowRamDevice = false,
+                    maxJavaHeapBytes = 192L * mib,
+                ),
+            )
+            pool.applyBudget(constrainedBudget)
+            val expectedCapFromBudget = minOf(
+                SharedTextureStreamer.DEFAULT_MAX_READY_FOR_GPU_BYTES,
+                pool.maxTexturePoolBytes / 2L,
+            )
+            assertTrue(
+                "maxReadyForGpuBytes (${pool.textureStreamer.maxReadyForGpuBytes}) must drop below 32 MiB",
+                pool.textureStreamer.maxReadyForGpuBytes < SharedTextureStreamer.DEFAULT_MAX_READY_FOR_GPU_BYTES,
+            )
+            assertEquals(expectedCapFromBudget, pool.textureStreamer.maxReadyForGpuBytes)
+            assertTrue(
+                "readyForGpuBytes (${pool.textureStreamer.readyForGpuBytes}) must be trimmed <= cap (${pool.textureStreamer.maxReadyForGpuBytes})",
+                pool.textureStreamer.readyForGpuBytes <= pool.textureStreamer.maxReadyForGpuBytes,
+            )
+
+            // Shrink further via applyBudgetProfile on a 128 MiB / 2 GB profile.
+            val smallerProfile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 128L * mib,
+                totalDeviceRamBytes = 2L * gib,
+                vramBudgetMb = 64,
+                isLowRamDevice = true,
+            )
+            pool.applyBudgetProfile(smallerProfile)
+            assertEquals(
+                minOf(SharedTextureStreamer.DEFAULT_MAX_READY_FOR_GPU_BYTES, pool.maxTexturePoolBytes / 2L),
+                pool.textureStreamer.maxReadyForGpuBytes,
+            )
+            assertTrue(pool.textureStreamer.readyForGpuBytes <= pool.textureStreamer.maxReadyForGpuBytes)
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
+    fun `pool evictions via putTexture applyBudget and trimMemory keep readyForGpuBytes accurate and unblock pumpAsyncStreams`() {
+        val mib = 1024L * 1024L
+        // 32x32 RGBA8 texture = 4096 + 128 = 4224 bytes.
+        val texBytes = 32 * 32 * 4 + 128L
+        val pool = SharedRenderResourcePool(maxTexturePoolBytes = texBytes * 2L)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            // Allow both textures in readyForGpuQueue so putTexture eviction is exercised.
+            pool.textureStreamer.maxReadyForGpuBytes = texBytes * 2L
+
+            val id1 = UUID(55L, 1L)
+            val id2 = UUID(55L, 2L)
+            val id3 = UUID(55L, 3L)
+
+            val _ = pool.putTexture(id1, sampleTexture(32, 1))
+            val _ = pool.enqueueReadyForGpuIfPooled(id1, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f)
+            val _ = pool.putTexture(id2, sampleTexture(32, 2))
+            val _ = pool.enqueueReadyForGpuIfPooled(id2, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 2f)
+            assertEquals(texBytes * 2L, pool.textureStreamer.readyForGpuBytes)
+
+            // At cap: pumpAsyncStreams is currently paused.
+            val dummyHttp = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+            val fetcher = TextureFetcher(dummyHttp, scope, { "http://sim.test/GetTexture" })
+            val queuedId = UUID(55L, 99L)
+            val _ = pool.requestTextureAsync(fetcher, queuedId, PriorityTextureLoadQueue.TIER_SELF_AVATAR, 1f)
+            assertEquals(0, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+
+            // 1. putTexture evicts id1 from pool -> readyForGpuBytes drops by texBytes (no stall).
+            val _ = pool.putTexture(id3, sampleTexture(32, 3))
+            assertNull("id1 must be evicted by putTexture", pool.peekTexture(id1))
+            assertEquals(texBytes, pool.textureStreamer.readyForGpuBytes)
+
+            // Now readyForGpuBytes < maxReadyForGpuBytes, so pumpAsyncStreams resumes dispatching.
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+
+            // 2. Non-aggressive trimMemory halves pool budget -> evicts id2 and drops readyForGpuBytes to 0.
+            pool.trimMemory(aggressive = false)
+            assertNull("id2 must be evicted by non-aggressive trimMemory", pool.peekTexture(id2))
+            assertEquals(0L, pool.textureStreamer.readyForGpuBytes)
+
+            // 3. applyBudget shrink evicts pooled textures and updates readyForGpuBytes to exact remaining sum.
+            val bigPool = SharedRenderResourcePool(maxTexturePoolBytes = 64L * mib)
+            try {
+                val bigA = UUID(56L, 1L)
+                val bigB = UUID(56L, 2L)
+                val _ = bigPool.putTexture(bigA, sampleTexture(1024, 10))
+                val _ = bigPool.enqueueReadyForGpuIfPooled(bigA, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f)
+                val _ = bigPool.putTexture(bigB, sampleTexture(1024, 11))
+                val _ = bigPool.enqueueReadyForGpuIfPooled(bigB, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 2f)
+                val shrinkBudget = RenderMemoryBudget.forVramBudgetMb(
+                    requestedMb = 64,
+                    memoryProfile = DeviceMemoryProfile(
+                        totalPhysicalRamBytes = 2L * 1024L * mib,
+                        isLowRamDevice = true,
+                        maxJavaHeapBytes = 128L * mib,
+                    ),
+                )
+                bigPool.applyBudget(shrinkBudget)
+                var remainingBytes = 0L
+                while (true) {
+                    val req = bigPool.textureStreamer.pollNextReadyForGpu() ?: break
+                    val entry = bigPool.peekTexture(req.id)
+                    assertNotNull("Every remaining ready queue entry must still be present in pool", entry)
+                    remainingBytes += entry!!.totalBytes
+                }
+                assertEquals(0L, bigPool.textureStreamer.readyForGpuBytes)
+                assertTrue(remainingBytes <= bigPool.textureStreamer.maxReadyForGpuBytes)
+            } finally {
+                bigPool.shutdown()
+            }
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
     }
 }

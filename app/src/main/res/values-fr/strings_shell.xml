@@ -31,6 +31,7 @@
     </plurals>
     <string name="dest_grid_console_copy">COPIE</string>
     <string name="dest_grid_console_download">TÉLÉCHARGER</string>
+    <string name="dest_grid_console_download_failed_notice">Échec de l\'exportation des journaux : %1$s</string>
     <string name="dest_grid_console_downloaded_notice">Loges exportées vers %1$s</string>
     <string name="dest_grid_console_empty">Aucune entrée de journal de télémétrie n\'a été enregistrée.</string>
     <string name="dest_grid_console_entries_count">ENTRÉES : %1$d</string>
