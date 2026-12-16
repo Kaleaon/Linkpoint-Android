@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,12 +28,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -137,7 +136,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointBadge
@@ -183,24 +181,7 @@ fun LinkpointApp(host: ViewerHost) {
     val layoutKey by host.layout.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
-    val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
-    val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
-    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
-    val uiEffects = remember(
-        crtEffectsEnabled,
-        glassEffectsEnabled,
-        host.prefs.hardwareTier,
-        displayTelemetry.powerState,
-        reduceMotionEnabled,
-    ) {
-        UiEffectsPolicy.resolve(
-            crtPreference = crtEffectsEnabled,
-            glassPreference = glassEffectsEnabled,
-            hardwareTier = host.prefs.hardwareTier,
-            powerState = displayTelemetry.powerState,
-            reducedMotion = reduceMotionEnabled,
-        )
-    }
+    val uiEffects by host.uiEffectsState.collectAsState()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
     val customTheme by host.customTheme.collectAsState()
     val appLanguageTag by host.appLanguageTag.collectAsState()
@@ -267,7 +248,7 @@ fun LinkpointApp(host: ViewerHost) {
                         modifier =
                         Modifier
                             .fillMaxSize()
-                            .systemBarsPadding()
+                            .safeAreaChromePadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         contentAlignment = Alignment.TopCenter,
                     ) {
@@ -303,7 +284,7 @@ private fun ConnectingScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .systemBarsPadding()
+            .safeAreaChromePadding()
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -1044,7 +1025,7 @@ private fun Main(
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     ) { pad ->
                         Column(Modifier.keyboardSafeScaffoldBody(pad)) {
-                            ErrorRecoveryBanner(host, modifier = Modifier.statusBarsPadding())
+                            ErrorRecoveryBanner(host, modifier = Modifier.safeTopBarPadding())
                             Box(Modifier.weight(1f).fillMaxWidth()) {
                                 activeContent(destination, true) { zenMode = false }
                             }
@@ -1061,11 +1042,12 @@ private fun Main(
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
                                 tonalElevation = 4.dp,
-                                modifier = Modifier.fillMaxWidth().statusBarsPadding(),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .safeTopBarPadding()
                                         .padding(horizontal = 16.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -1081,11 +1063,12 @@ private fun Main(
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
                                 tonalElevation = 6.dp,
-                                modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .safeBottomBarPadding()
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
                                     horizontalArrangement = Arrangement.SpaceAround,
                                     verticalAlignment = Alignment.CenterVertically,
@@ -2379,6 +2362,7 @@ internal fun ShellScaffoldFrame(
     Scaffold(
         modifier = modifier,
         containerColor = containerColor,
+        contentWindowInsets = safeAreaChromeInsets(),
         snackbarHost = { LinkpointSnackbarHost(state.snack) },
         topBar = topBar,
         bottomBar = {
@@ -2543,6 +2527,7 @@ private fun PolishedGlassShell(
             NavigationRail(
                 containerColor = cs.surfaceContainer,
                 contentColor = cs.onSurface,
+                windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
                 modifier = Modifier.testTag("shell_polished_rail"),
             ) {
                 Column(
@@ -2902,6 +2887,7 @@ private fun LcarsSplitFrameShell(
         snackbarHost = { LinkpointSnackbarHost(state.snack) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { pad ->
+        val lcarsInsets = safeAreaChromeInsets().union(WindowInsets.ime)
         Column(
             modifier =
             Modifier
@@ -2909,8 +2895,8 @@ private fun LcarsSplitFrameShell(
                 .consumeWindowInsets(pad)
                 .fillMaxSize()
                 .background(cs.background)
-                .statusBarsPadding()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .windowInsetsPadding(lcarsInsets)
+                .consumeWindowInsets(lcarsInsets)
                 .testTag("shell_lcars_frame"),
         ) {
             ShellTopBarFrame(

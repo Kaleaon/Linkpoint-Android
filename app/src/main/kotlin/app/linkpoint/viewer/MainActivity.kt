@@ -111,11 +111,23 @@ class MainActivity :
         }
     }
 
+    override fun onPause() {
+        if (::host.isInitialized) handleActivityPaused(host.worldInput, host.worldHaptics)
+        super.onPause()
+    }
+
     override fun onStop() {
         // Session stays alive in ViewerService; IMs/groups/local chat/alerts notify from there and
         // AgentPause throttles background simulator traffic after ~10s with no visible activities.
         if (::host.isInitialized) host.onActivityStopped()
         super.onStop()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (::host.isInitialized) {
+            host.recordUserActivity()
+        }
     }
 
     override fun onUserLeaveHint() {
@@ -313,7 +325,7 @@ class MainActivity :
     }
 
     override fun onInputDeviceRemoved(deviceId: Int) {
-        if (::host.isInitialized) handleInputDeviceRemoved(host.worldInput)
+        if (::host.isInitialized) handleInputDeviceRemoved(host.worldInput, deviceId, host.worldHaptics)
     }
 
     override fun onInputDeviceChanged(deviceId: Int) {
@@ -322,13 +334,44 @@ class MainActivity :
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (::host.isInitialized) handleWindowFocusChanged(hasFocus, host.worldInput)
+        if (::host.isInitialized) {
+            handleWindowFocusChanged(
+                hasFocus = hasFocus,
+                worldInput = host.worldInput,
+                worldHaptics = host.worldHaptics,
+                releasePointerCapture = ::releaseWindowPointerCapture,
+            )
+        }
+    }
+
+    private fun releaseWindowPointerCapture() {
+        val focused = currentFocus
+        if (focused != null && focused.hasPointerCapture()) {
+            focused.releasePointerCapture()
+        }
+        val decor = window?.decorView
+        if (decor != null && decor.hasPointerCapture()) {
+            decor.releasePointerCapture()
+        }
     }
 
     private fun installKeyInterceptingWindowCallback() {
         val baseCallback = window.callback ?: return
-        window.callback = wrapKeyInterceptingWindowCallback(baseCallback) { event ->
+        window.callback = wrapKeyInterceptingWindowCallback(
+            baseCallback = baseCallback,
+            onPointerCaptureChanged = { hasCapture ->
+                if (::host.isInitialized) {
+                    host.worldInput.setPointerCaptured(hasCapture)
+                }
+            },
+        ) { event ->
             if (!::host.isInitialized) return@wrapKeyInterceptingWindowCallback false
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                event.keyCode == KeyEvent.KEYCODE_ESCAPE &&
+                host.worldInput.pointerCaptured.value
+            ) {
+                releaseWindowPointerCapture()
+            }
             if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
             host.worldInput.tryConsumeGlobalAction(
                 event = event,
@@ -570,22 +613,45 @@ internal fun shouldAutoRequestNotificationPermission(
     alreadyRequested: Boolean,
 ): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU && !isGranted && !alreadyRequested
 
-internal fun handleInputDeviceRemoved(worldInput: app.linkpoint.viewer.input.WorldInputController) {
-    worldInput.onHardwareDeviceRemoved()
+internal fun handleActivityPaused(
+    worldInput: app.linkpoint.viewer.input.WorldInputController,
+    worldHaptics: app.linkpoint.viewer.ui.components.WorldHapticEngine? = null,
+) {
+    worldInput.clearHeld()
+    worldHaptics?.cancelAll()
+}
+
+internal fun handleInputDeviceRemoved(
+    worldInput: app.linkpoint.viewer.input.WorldInputController,
+    deviceId: Int? = null,
+    worldHaptics: app.linkpoint.viewer.ui.components.WorldHapticEngine? = null,
+) {
+    if (deviceId != null) {
+        worldHaptics?.cancelGamepad(deviceId)
+    } else {
+        worldHaptics?.cancelAll()
+    }
+    worldInput.onHardwareDeviceRemoved(deviceId)
 }
 
 internal fun handleWindowFocusChanged(
     hasFocus: Boolean,
     worldInput: app.linkpoint.viewer.input.WorldInputController,
+    worldHaptics: app.linkpoint.viewer.ui.components.WorldHapticEngine? = null,
+    releasePointerCapture: () -> Unit = {},
 ) {
+    worldInput.setWindowHasFocus(hasFocus)
     if (!hasFocus) {
+        releasePointerCapture()
         worldInput.clearHeld()
+        worldHaptics?.cancelAll()
     }
 }
 
 internal fun wrapKeyInterceptingWindowCallback(
     baseCallback: Window.Callback,
     onGenericMotionEvent: (MotionEvent) -> Boolean = { false },
+    onPointerCaptureChanged: (Boolean) -> Unit = {},
     onKeyEvent: (KeyEvent) -> Boolean,
 ): Window.Callback = object : Window.Callback by baseCallback {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -599,6 +665,7 @@ internal fun wrapKeyInterceptingWindowCallback(
     }
 
     override fun onPointerCaptureChanged(hasCapture: Boolean) {
+        onPointerCaptureChanged(hasCapture)
         baseCallback.onPointerCaptureChanged(hasCapture)
     }
 

@@ -7,8 +7,14 @@
     <string name="automation_builder_new_title">新しいルーチン</string>
     <string name="automation_builtin_routines_heading">組み込みルーチン</string>
     <string name="automation_cancel_button">キャンセル</string>
+    <string name="automation_cancel_edit_button">編集をキャンセル</string>
     <string name="automation_cooldown_section_title">クールダウン時間</string>
+    <string name="automation_custom_chip">カスタム</string>
+    <string name="automation_custom_cooldown_label">カスタム待機時間（%1$d–%2$d秒）</string>
+    <string name="automation_custom_debounce_label">カスタム遅延（%1$d–%2$d秒）</string>
+    <string name="automation_custom_range_error">%1$d〜%2$d秒の整数を入力してください。</string>
     <string name="automation_custom_routines_heading">カスタムルーチン</string>
+    <string name="automation_custom_seconds_chip">カスタム: %1$d秒</string>
     <string name="automation_debounce_section_title">実行前の待機時間</string>
     <string name="automation_delete_button">削除</string>
     <string name="automation_delete_routine_body">「%1$s」と関連する自動ルールを削除しますか？</string>
@@ -17,11 +23,17 @@
     <string name="automation_delete_rule_title">自動ルールを削除しますか？</string>
     <string name="automation_duplicate_button">複製</string>
     <string name="automation_edit_button">編集</string>
+    <string name="automation_edit_step_cd">ステップを編集</string>
+    <string name="automation_edit_step_section_title">ステップ %1$d を編集</string>
+    <string name="automation_hint_pick_or_enter_ao_set">AOセットを選択するか、AOセット名を入力してください。</string>
+    <string name="automation_hint_pick_or_enter_landmark">ホームやランドマークを選択するか、リージョン名またはSLURLを入力してください。</string>
+    <string name="automation_hint_pick_or_enter_outfit">保存済みアウトフィットを選択するか、フォルダ名を入力してください。</string>
     <string name="automation_icon_club">クラブ</string>
     <string name="automation_icon_custom">カスタム</string>
     <string name="automation_icon_safety">セーフティ</string>
     <string name="automation_icon_section_title">アイコン</string>
     <string name="automation_icon_stealth">ステルス</string>
+    <string name="automation_landmark_home_chip">ホーム</string>
     <string name="automation_match_parcel_label">区画名フィルター（空欄で全て）</string>
     <string name="automation_match_region_label">リージョン名フィルター（空欄で全て）</string>
     <string name="automation_move_down_cd">下へ移動</string>
@@ -42,6 +54,14 @@
     <string name="automation_rules_subtitle">リージョン・区画・バッテリー・温度・バックグラウンド遷移時に自動実行します。</string>
     <string name="automation_run_button">実行</string>
     <string name="automation_save_button">保存</string>
+    <string name="automation_save_hint_routine_name">保存するにはルーチン名を入力してください。</string>
+    <string name="automation_save_hint_routine_name_and_steps">保存するにはルーチン名を入力し、ステップを1つ以上追加してください。</string>
+    <string name="automation_save_hint_routine_steps">保存するにはステップを1つ以上追加してください。</string>
+    <string name="automation_save_hint_rule_custom_timing">保存するには有効なカスタム遅延または待機時間を入力してください。</string>
+    <string name="automation_save_hint_rule_loop_guard">保存するにはテレポートを含まないルーチンを選ぶか、トリガーを変更してください。</string>
+    <string name="automation_save_hint_rule_name">保存するにはルール名を入力してください。</string>
+    <string name="automation_save_hint_rule_name_and_routine">保存するにはルール名を入力し、ルーチンを選択してください。</string>
+    <string name="automation_save_hint_rule_routine">保存するにはルーチンを選択してください。</string>
     <string name="automation_seconds_short">%1$d秒</string>
     <string name="automation_step_ao_set">AOセット</string>
     <string name="automation_step_camera">カメラ</string>
@@ -76,6 +96,7 @@
     <string name="automation_trigger_section_title">トリガーイベント</string>
     <string name="automation_trigger_thermal">発熱制御</string>
     <string name="automation_undo_button">元に戻す</string>
+    <string name="automation_update_step_button">ステップを更新</string>
     <string name="hud_layout_global_scale_label">HUD全体の倍率</string>
     <string name="hud_layout_global_scale_summary">各HUDのピンチ拡大縮小と併用して、装着中のすべてのHUDオーバーレイに適用されます。</string>
     <string name="hud_layout_padding_bottom_label">下の余白</string>
@@ -241,6 +262,22 @@
     <string name="world_avatar_health_stop_revoke_subtitle">アニメーションを停止し、スクリプト権限を取り消して操作を解放します</string>
     <string name="world_avatar_health_stop_revoke_title">アニメーション停止と権限取り消し</string>
     <string name="world_avatar_health_title">アバター状態</string>
+    <string name="world_beacon_media">メディア</string>
+    <string name="world_beacon_media_title">メディア発生源ビーコン</string>
+    <string name="world_beacon_particle">パーティクル</string>
+    <string name="world_beacon_particle_title">パーティクル発生源ビーコン</string>
+    <string name="world_beacon_physical">物理</string>
+    <string name="world_beacon_physical_title">物理オブジェクトビーコン</string>
+    <string name="world_beacon_range_label">ビーコン距離</string>
+    <string name="world_beacon_scripted">スクリプト</string>
+    <string name="world_beacon_scripted_title">スクリプトビーコン</string>
+    <string name="world_beacon_sound">サウンド</string>
+    <string name="world_beacon_sound_title">サウンド音源ビーコン</string>
+    <string name="world_beacon_touch_scripted">タッチ</string>
+    <string name="world_beacon_touch_scripted_title">タッチスクリプトビーコン</string>
+    <string name="world_beacon_width_label">ビーコン幅</string>
+    <string name="world_beacons_highlights_section">ビーコンとハイライト</string>
+    <string name="world_beacons_highlights_subtitle">透明な面を強調表示し、スクリプト・物理・サウンド・パーティクル・メディアを3Dで探します</string>
     <string name="world_build_axis_decrease_cd">%1$sを%2$s減らす</string>
     <string name="world_build_axis_increase_cd">%1$sを%2$s増やす</string>
     <string name="world_build_axis_step_group_cd">ステップ幅</string>
@@ -264,6 +301,7 @@
     <string name="world_build_studio_delink">デリンク</string>
     <string name="world_build_studio_description">説明:</string>
     <string name="world_build_studio_edit">編集する</string>
+    <string name="world_build_studio_edit_linked">リンク部分を編集</string>
     <string name="world_build_studio_edit_permissions">権限の編集</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_selected">表面F%1$d</string>
@@ -322,6 +360,8 @@
     <string name="world_build_studio_invalid_uuid_error">有効な 36 文字 UUID を入力するか、インベントリーから選択します。</string>
     <string name="world_build_studio_link">リンク集</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">シミュレータからオブジェクトコンテンツをロードする…</string>
+    <string name="world_build_studio_local_offset_section">ローカルオフセット (m)</string>
+    <string name="world_build_studio_local_offset_subtitle">ローカルオフセット %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_manual_uuid">マニュアルUUID</string>
     <string name="world_build_studio_mode_legacy">レガシー</string>
     <string name="world_build_studio_mode_pbr">PBR材料</string>
@@ -331,10 +371,13 @@
     <string name="world_build_studio_multi_select">複数選択</string>
     <string name="world_build_studio_name">お名前 (必須)</string>
     <string name="world_build_studio_new_script">新しいスクリプト</string>
+    <string name="world_build_studio_next_part">次のパーツ</string>
     <string name="world_build_studio_no_asset_selected">選択なし</string>
     <string name="world_build_studio_no_copy_badge">コピー不可（インベントリから移動）</string>
     <string name="world_build_studio_object_contains_no_items">オブジェクトにはアイテムが含まれていません。</string>
     <string name="world_build_studio_open_full_perms">完全なパームタブを開く</string>
+    <string name="world_build_studio_part_child_badge">子パーツ %1$d / %2$d</string>
+    <string name="world_build_studio_part_root_badge">ルート (1 / %1$d)</string>
     <string name="world_build_studio_pbr_alpha_blend">ブレンド</string>
     <string name="world_build_studio_pbr_alpha_cutoff">アルファカットオフ</string>
     <string name="world_build_studio_pbr_alpha_mask">マスク</string>
@@ -392,9 +435,12 @@
     <string name="world_build_studio_picker_title_texture">テキストを選ぶ</string>
     <string name="world_build_studio_picker_up">アップスカート</string>
     <string name="world_build_studio_position_section">位置(m)</string>
+    <string name="world_build_studio_prev_part">前のパーツ</string>
     <string name="world_build_studio_price_l">価格(L$)</string>
     <string name="world_build_studio_quick_permissions">迅速な許可</string>
     <string name="world_build_studio_read">フィードバック</string>
+    <string name="world_build_studio_region_pos_section">リージョン座標 (m)</string>
+    <string name="world_build_studio_region_pos_subtitle">リージョン座標 %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">このオブジェクトのコンテンツから「%1$s」を永久に削除しますか?</string>
     <string name="world_build_studio_remove_from_object_title">オブジェクトから削除しますか?</string>
     <string name="world_build_studio_repeat_u">繰り返し U</string>
@@ -404,6 +450,35 @@
     <string name="world_build_studio_rot_z">回転 Z</string>
     <string name="world_build_studio_rotation">回転数</string>
     <string name="world_build_studio_rotation_section">回転(deg)</string>
+    <string name="world_build_studio_script_reset">スクリプトをリセット</string>
+    <string name="world_build_studio_script_reset_status">%1$s をリセットしました</string>
+    <string name="world_build_studio_script_run">スクリプトを実行</string>
+    <string name="world_build_studio_script_started_status">%1$s を開始しました</string>
+    <string name="world_build_studio_script_status_running">実行中</string>
+    <string name="world_build_studio_script_status_stopped">停止中</string>
+    <string name="world_build_studio_script_stop">スクリプトを停止</string>
+    <string name="world_build_studio_script_stopped_status">%1$s を停止しました</string>
+    <string name="world_build_studio_scripts_reset_all">すべてリセット</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="other">%2$s 内の %1$d 件のスクリプトをリセットしますか？</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">すべてのスクリプトをリセットしますか？</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="other">%2$s 内の %1$d 件のスクリプトをリセットしました</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">すべて実行</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="other">%2$s 内の %1$d 件のスクリプトを開始しました</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">スクリプト (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">すべて停止</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="other">%2$s 内の %1$d 件のスクリプトを停止しますか？</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">すべてのスクリプトを停止しますか？</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="other">%2$s 内の %1$d 件のスクリプトを停止しました</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="other">%1$d プリズム 選択・ルート #%2$d</item>
     </plurals>
@@ -443,6 +518,8 @@
         <item quantity="other">最近のローカルチャットを表示、未読メッセージ %1$d 件</item>
     </plurals>
     <string name="world_chat_toast_open_history_action">最近のローカルチャットを開く</string>
+    <string name="world_clear_overlays_cd">有効なカテゴリビーコンと透明ハイライトをすべて解除</string>
+    <string name="world_clear_overlays_chip">表示を解除</string>
     <string name="world_confirm_delete_action">削除</string>
     <string name="world_confirm_delete_object_message">地域から「%1$s」を削除し、許可があればゴミ箱に送る。このアクションはシミュレータ上で実行される。</string>
     <string name="world_confirm_delete_object_title">ワールド内オブジェクトを削除しますか?</string>
@@ -474,6 +551,8 @@
     <string name="world_gestures_no_active_gestures_yet_activate">アクティブなジェスチャーはまだありません。以下の在庫からジェスチャーを有効化します。</string>
     <string name="world_gestures_open_your_gestures_folder_in">あなたのジェスチャーがまだロードされていない場合は、インベントリーであなたのジェスチャーフォルダを開きます。</string>
     <string name="world_gyro_recenter_chip">ジャイロ再中央揃え</string>
+    <string name="world_highlight_transparent_summary">不可視および半透明のプリム・メッシュ面を半透明の赤で表示します</string>
+    <string name="world_highlight_transparent_title">透明をハイライト</string>
     <string name="world_hud_action_adjust">調節して下さい</string>
     <string name="world_hud_action_detach">デタッハ</string>
     <string name="world_hud_hidden_badge">隠し</string>
@@ -662,8 +741,13 @@
     <string name="world_phototools_shadows">シャドウ</string>
     <string name="world_phototools_sky_aurora">スカイオーロラ</string>
     <string name="world_phototools_sky_env_locked_rlva">RLVa(@setenv=n)でロックされたSky&amp;環境編集</string>
+    <string name="world_phototools_studio_portrait_backdrop">スタジオポートレートと背景</string>
     <string name="world_phototools_sun_azimuth">サン・アツィムス</string>
     <string name="world_phototools_sun_elevation">太陽の上昇</string>
+    <string name="world_phototools_tab_camera">カメラ</string>
+    <string name="world_phototools_tab_capture">撮影</string>
+    <string name="world_phototools_tab_environment">空</string>
+    <string name="world_phototools_tab_look">ルック</string>
     <string name="world_phototools_temperature">色温度</string>
     <string name="world_phototools_three_way_color_grading">3ウェイカラーグレーディング</string>
     <string name="world_phototools_tint">色合い</string>

@@ -6,8 +6,14 @@
     <string name="automation_builder_new_title">New Routine</string>
     <string name="automation_builtin_routines_heading">Built-in Routines</string>
     <string name="automation_cancel_button">Cancel</string>
+    <string name="automation_cancel_edit_button">Cancel edit</string>
     <string name="automation_cooldown_section_title">Cooldown window</string>
+    <string name="automation_custom_chip">Custom</string>
+    <string name="automation_custom_cooldown_label" tools:ignore="PluralsCandidate">Custom cooldown (%1$d–%2$d sec)</string>
+    <string name="automation_custom_debounce_label" tools:ignore="PluralsCandidate">Custom delay (%1$d–%2$d sec)</string>
+    <string name="automation_custom_range_error" tools:ignore="PluralsCandidate">Enter a whole number between %1$d and %2$d seconds.</string>
     <string name="automation_custom_routines_heading">Custom Routines</string>
+    <string name="automation_custom_seconds_chip">Custom: %1$ds</string>
     <string name="automation_debounce_section_title">Delay before running</string>
     <string name="automation_delete_button">Delete</string>
     <string name="automation_delete_routine_body">Remove \"%1$s\" and any automatic rules bound to it?</string>
@@ -16,11 +22,17 @@
     <string name="automation_delete_rule_title">Delete automatic rule?</string>
     <string name="automation_duplicate_button">Duplicate</string>
     <string name="automation_edit_button">Edit</string>
+    <string name="automation_edit_step_cd">Edit step</string>
+    <string name="automation_edit_step_section_title">Edit step %1$d</string>
+    <string name="automation_hint_pick_or_enter_ao_set">Pick an AO set or enter an AO set name.</string>
+    <string name="automation_hint_pick_or_enter_landmark">Pick Home, a landmark, or enter a region name or SLURL.</string>
+    <string name="automation_hint_pick_or_enter_outfit">Pick a saved outfit or enter an outfit folder name.</string>
     <string name="automation_icon_club">Club</string>
     <string name="automation_icon_custom">Custom</string>
     <string name="automation_icon_safety">Safety</string>
     <string name="automation_icon_section_title">Icon</string>
     <string name="automation_icon_stealth">Stealth</string>
+    <string name="automation_landmark_home_chip">Home</string>
     <string name="automation_match_parcel_label">Parcel name filter (blank for any)</string>
     <string name="automation_match_region_label">Region name filter (blank for any)</string>
     <string name="automation_move_down_cd">Move down</string>
@@ -41,6 +53,14 @@
     <string name="automation_rules_subtitle">Run routines automatically on region, parcel, battery, thermal, or background changes.</string>
     <string name="automation_run_button">Run</string>
     <string name="automation_save_button">Save</string>
+    <string name="automation_save_hint_routine_name">Enter a routine name to save.</string>
+    <string name="automation_save_hint_routine_name_and_steps">Enter a routine name and add at least one step to save.</string>
+    <string name="automation_save_hint_routine_steps">Add at least one step to save.</string>
+    <string name="automation_save_hint_rule_custom_timing">Enter a valid custom delay or cooldown to save.</string>
+    <string name="automation_save_hint_rule_loop_guard">Pick a routine without a Teleport step or change the trigger to save.</string>
+    <string name="automation_save_hint_rule_name">Enter a rule name to save.</string>
+    <string name="automation_save_hint_rule_name_and_routine">Enter a rule name and select a routine to save.</string>
+    <string name="automation_save_hint_rule_routine">Select a routine to save.</string>
     <string name="automation_seconds_short" tools:ignore="PluralsCandidate">%1$d sec</string>
     <string name="automation_step_ao_set">AO Set</string>
     <string name="automation_step_camera">Camera</string>
@@ -75,6 +95,7 @@
     <string name="automation_trigger_section_title">Trigger event</string>
     <string name="automation_trigger_thermal">Thermal</string>
     <string name="automation_undo_button">Undo</string>
+    <string name="automation_update_step_button">Update step</string>
     <string name="hud_layout_global_scale_label">Global HUD Scale</string>
     <string name="hud_layout_global_scale_summary">Applies across all worn HUD overlays alongside any per-HUD pinch scaling.</string>
     <string name="hud_layout_padding_bottom_label">Bottom Padding</string>
@@ -245,6 +266,22 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Stop animations, revoke script permissions, and release controls</string>
     <string name="world_avatar_health_stop_revoke_title">Stop Animations &amp; Revoke Permissions</string>
     <string name="world_avatar_health_title">Avatar Health</string>
+    <string name="world_beacon_media">Media</string>
+    <string name="world_beacon_media_title">Media Source Beacons</string>
+    <string name="world_beacon_particle">Particles</string>
+    <string name="world_beacon_particle_title">Particle Source Beacons</string>
+    <string name="world_beacon_physical">Physical</string>
+    <string name="world_beacon_physical_title">Physical Beacons</string>
+    <string name="world_beacon_range_label">Beacon Range</string>
+    <string name="world_beacon_scripted">Scripted</string>
+    <string name="world_beacon_scripted_title">Scripted Beacons</string>
+    <string name="world_beacon_sound">Sound</string>
+    <string name="world_beacon_sound_title">Sound Source Beacons</string>
+    <string name="world_beacon_touch_scripted">Touch</string>
+    <string name="world_beacon_touch_scripted_title">Touch-Scripted Beacons</string>
+    <string name="world_beacon_width_label">Beacon Width</string>
+    <string name="world_beacons_highlights_section">Beacons &amp; Highlights</string>
+    <string name="world_beacons_highlights_subtitle">Highlight transparent surfaces and locate scripted, physical, sound, particle, or media objects in 3D</string>
     <string name="world_build_axis_decrease_cd">Decrease %1$s by %2$s</string>
     <string name="world_build_axis_increase_cd">Increase %1$s by %2$s</string>
     <string name="world_build_axis_step_group_cd">Step size</string>
@@ -268,6 +305,7 @@
     <string name="world_build_studio_delink">Delink</string>
     <string name="world_build_studio_description">Description</string>
     <string name="world_build_studio_edit">Edit</string>
+    <string name="world_build_studio_edit_linked">Edit linked</string>
     <string name="world_build_studio_edit_permissions">Edit Permissions</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_selected">Face F%1$d</string>
@@ -326,6 +364,8 @@
     <string name="world_build_studio_invalid_uuid_error">Enter a valid 36-character UUID or pick from Inventory.</string>
     <string name="world_build_studio_link">Link</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">Loading object contents from simulator…</string>
+    <string name="world_build_studio_local_offset_section">Local Offset (m)</string>
+    <string name="world_build_studio_local_offset_subtitle">Local Offset %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_manual_uuid">Manual UUID</string>
     <string name="world_build_studio_mode_legacy">Legacy</string>
     <string name="world_build_studio_mode_pbr">PBR Material</string>
@@ -335,10 +375,13 @@
     <string name="world_build_studio_multi_select">Multi-select</string>
     <string name="world_build_studio_name">Name</string>
     <string name="world_build_studio_new_script">New Script</string>
+    <string name="world_build_studio_next_part">Next part</string>
     <string name="world_build_studio_no_asset_selected">None selected</string>
     <string name="world_build_studio_no_copy_badge">No Copy (moves out of Inventory)</string>
     <string name="world_build_studio_object_contains_no_items">Object contains no items.</string>
     <string name="world_build_studio_open_full_perms">Open Full Perms Tab</string>
+    <string name="world_build_studio_part_child_badge">Child %1$d of %2$d</string>
+    <string name="world_build_studio_part_root_badge">Root (1 of %1$d)</string>
     <string name="world_build_studio_pbr_alpha_blend">Blend</string>
     <string name="world_build_studio_pbr_alpha_cutoff">Alpha Cutoff</string>
     <string name="world_build_studio_pbr_alpha_mask">Mask</string>
@@ -396,9 +439,12 @@
     <string name="world_build_studio_picker_title_texture">Pick Texture</string>
     <string name="world_build_studio_picker_up">Up</string>
     <string name="world_build_studio_position_section">Position (m)</string>
+    <string name="world_build_studio_prev_part">Previous part</string>
     <string name="world_build_studio_price_l">Price (L$)</string>
     <string name="world_build_studio_quick_permissions">Quick Permissions</string>
     <string name="world_build_studio_read">Read</string>
+    <string name="world_build_studio_region_pos_section">Region Pos (m)</string>
+    <string name="world_build_studio_region_pos_subtitle">Region Pos %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">Permanently remove \"%1$s\" from this object\'s contents?</string>
     <string name="world_build_studio_remove_from_object_title">Remove from object?</string>
     <string name="world_build_studio_repeat_u">Repeat U</string>
@@ -408,6 +454,40 @@
     <string name="world_build_studio_rot_z">Rot Z</string>
     <string name="world_build_studio_rotation">Rotation</string>
     <string name="world_build_studio_rotation_section">Rotation (deg)</string>
+    <string name="world_build_studio_script_reset">Reset script</string>
+    <string name="world_build_studio_script_reset_status">Reset %1$s</string>
+    <string name="world_build_studio_script_run">Run script</string>
+    <string name="world_build_studio_script_started_status">Started %1$s</string>
+    <string name="world_build_studio_script_status_running">Running</string>
+    <string name="world_build_studio_script_status_stopped">Stopped</string>
+    <string name="world_build_studio_script_stop">Stop script</string>
+    <string name="world_build_studio_script_stopped_status">Stopped %1$s</string>
+    <string name="world_build_studio_scripts_reset_all">Reset All</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="one">Reset %1$d script in %2$s?</item>
+        <item quantity="other">Reset %1$d scripts in %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">Reset all scripts?</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="one">Reset %1$d script in %2$s</item>
+        <item quantity="other">Reset %1$d scripts in %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">Run All</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="one">Started %1$d script in %2$s</item>
+        <item quantity="other">Started %1$d scripts in %2$s</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">Scripts (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">Stop All</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="one">Stop %1$d script in %2$s?</item>
+        <item quantity="other">Stop %1$d scripts in %2$s?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">Stop all scripts?</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="one">Stopped %1$d script in %2$s</item>
+        <item quantity="other">Stopped %1$d scripts in %2$s</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">%1$d prim selected · #%2$d</item>
         <item quantity="other">%1$d prims selected · Root #%2$d</item>
@@ -449,6 +529,8 @@
         <item quantity="other">Show recent local chat, %1$d unread messages</item>
     </plurals>
     <string name="world_chat_toast_open_history_action">Open recent local chat</string>
+    <string name="world_clear_overlays_cd">Clear all active category beacons and transparent highlights</string>
+    <string name="world_clear_overlays_chip">Clear Overlays</string>
     <string name="world_confirm_delete_action">Delete</string>
     <string name="world_confirm_delete_object_message">Deletes \"%1$s\" from the region and sends it to Trash if you have permission. This action runs on the simulator.</string>
     <string name="world_confirm_delete_object_title">Delete In-World Object?</string>
@@ -480,6 +562,8 @@
     <string name="world_gestures_no_active_gestures_yet_activate">No active gestures yet. Activate a gesture from your inventory below.</string>
     <string name="world_gestures_open_your_gestures_folder_in">Open your Gestures folder in Inventory if your gestures have not loaded yet.</string>
     <string name="world_gyro_recenter_chip">Recenter Gyro</string>
+    <string name="world_highlight_transparent_summary">Tint invisible and semi-transparent prim and mesh faces in translucent red</string>
+    <string name="world_highlight_transparent_title">Highlight Transparent</string>
     <string name="world_hud_action_adjust">Adjust</string>
     <string name="world_hud_action_detach">Detach</string>
     <string name="world_hud_hidden_badge">Hidden</string>
@@ -673,8 +757,13 @@
     <string name="world_phototools_shadows">Shadows</string>
     <string name="world_phototools_sky_aurora">Sky Aurora</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; environment edits locked by RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_portrait_backdrop">Studio Portrait &amp; Backdrop</string>
     <string name="world_phototools_sun_azimuth">Sun Azimuth</string>
     <string name="world_phototools_sun_elevation">Sun Elevation</string>
+    <string name="world_phototools_tab_camera">Camera</string>
+    <string name="world_phototools_tab_capture">Capture</string>
+    <string name="world_phototools_tab_environment">Sky</string>
+    <string name="world_phototools_tab_look">Look</string>
     <string name="world_phototools_temperature">Temperature</string>
     <string name="world_phototools_three_way_color_grading">3-Way Color Grading</string>
     <string name="world_phototools_tint">Tint</string>

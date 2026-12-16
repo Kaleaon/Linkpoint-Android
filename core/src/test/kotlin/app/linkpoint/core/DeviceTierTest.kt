@@ -399,4 +399,38 @@ class DeviceTierTest {
         assertTrue(DeviceTierDefaults.CONSTRAINED.minFreeDiskForModelDownloadMb > DeviceTierDefaults.STANDARD.minFreeDiskForModelDownloadMb)
         assertTrue(DeviceTierDefaults.STANDARD.minFreeDiskForModelDownloadMb > DeviceTierDefaults.HIGH_END.minFreeDiskForModelDownloadMb)
     }
+
+    @Test
+    fun `DeviceTierDefaults defines constrained Phototools capture caps and preserves STANDARD and HIGH_END ceilings`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertFalse(constrained.allowHiRes2kSnapshot)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_PANORAMA_FACE_SIZE_PX, constrained.panoramaFaceSizePx)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_PANORAMA_OUTPUT_WIDTH, constrained.panoramaOutputWidth)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_PANORAMA_OUTPUT_HEIGHT, constrained.panoramaOutputHeight)
+        assertEquals(256, constrained.panoramaFaceSizePx)
+        assertEquals(1024, constrained.panoramaOutputWidth)
+        assertEquals(512, constrained.panoramaOutputHeight)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_MAX_VIDEO_PRESET_KEY, constrained.maxVideoPresetKey)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_VIDEO_MAX_FPS, constrained.videoMaxFps)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_VIDEO_MAX_DURATION_MS, constrained.videoMaxDurationMs)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_VIDEO_MAX_TEMP_FILE_BYTES, constrained.videoMaxTempFileBytes)
+        assertEquals(DeviceTierDefaults.DEFAULT_VIDEO_MIN_FREE_DISK_MB, constrained.videoMinFreeDiskMb)
+
+        for (defaults in listOf(standard, highEnd)) {
+            assertTrue(defaults.allowHiRes2kSnapshot)
+            assertEquals(512, defaults.panoramaFaceSizePx)
+            assertEquals(2048, defaults.panoramaOutputWidth)
+            assertEquals(1024, defaults.panoramaOutputHeight)
+            assertEquals("1080p", defaults.maxVideoPresetKey)
+            assertEquals(30, defaults.videoMaxFps)
+            assertTrue(defaults.videoMaxDurationMs > constrained.videoMaxDurationMs)
+            assertTrue(defaults.videoMaxTempFileBytes > constrained.videoMaxTempFileBytes)
+            assertTrue(defaults.videoMinFreeDiskMb > 0)
+        }
+        assertTrue(highEnd.videoMaxDurationMs >= standard.videoMaxDurationMs)
+        assertTrue(highEnd.videoMaxTempFileBytes >= standard.videoMaxTempFileBytes)
+    }
 }

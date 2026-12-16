@@ -7,8 +7,14 @@
     <string name="automation_builder_new_title">새 루틴</string>
     <string name="automation_builtin_routines_heading">기본 제공 루틴</string>
     <string name="automation_cancel_button">취소</string>
+    <string name="automation_cancel_edit_button">편집 취소</string>
     <string name="automation_cooldown_section_title">재실행 대기 시간</string>
+    <string name="automation_custom_chip">사용자 지정</string>
+    <string name="automation_custom_cooldown_label">사용자 지정 재사용 대기 (%1$d–%2$d초)</string>
+    <string name="automation_custom_debounce_label">사용자 지정 지연 (%1$d–%2$d초)</string>
+    <string name="automation_custom_range_error">%1$d~%2$d초 사이의 정수를 입력하세요.</string>
     <string name="automation_custom_routines_heading">사용자 지정 루틴</string>
+    <string name="automation_custom_seconds_chip">사용자 지정: %1$d초</string>
     <string name="automation_debounce_section_title">실행 전 지연</string>
     <string name="automation_delete_button">삭제</string>
     <string name="automation_delete_routine_body">\"%1$s\" 및 연결된 자동 규칙을 모두 삭제할까요?</string>
@@ -17,11 +23,17 @@
     <string name="automation_delete_rule_title">자동 규칙을 삭제할까요?</string>
     <string name="automation_duplicate_button">복제</string>
     <string name="automation_edit_button">편집</string>
+    <string name="automation_edit_step_cd">단계 편집</string>
+    <string name="automation_edit_step_section_title">단계 %1$d 편집</string>
+    <string name="automation_hint_pick_or_enter_ao_set">AO 세트를 선택하거나 AO 세트 이름을 입력하세요.</string>
+    <string name="automation_hint_pick_or_enter_landmark">홈이나 랜드마크를 선택하거나 지역 이름 또는 SLURL을 입력하세요.</string>
+    <string name="automation_hint_pick_or_enter_outfit">저장된 의상을 선택하거나 의상 폴더 이름을 입력하세요.</string>
     <string name="automation_icon_club">클럽</string>
     <string name="automation_icon_custom">사용자 지정</string>
     <string name="automation_icon_safety">안전</string>
     <string name="automation_icon_section_title">아이콘</string>
     <string name="automation_icon_stealth">스텔스</string>
+    <string name="automation_landmark_home_chip">홈</string>
     <string name="automation_match_parcel_label">구획 이름 필터(비워두면 모두)</string>
     <string name="automation_match_region_label">리전 이름 필터(비워두면 모두)</string>
     <string name="automation_move_down_cd">아래로 이동</string>
@@ -42,6 +54,14 @@
     <string name="automation_rules_subtitle">리전, 구획, 배터리, 발열 또는 백그라운드 전환 시 자동으로 실행합니다.</string>
     <string name="automation_run_button">실행</string>
     <string name="automation_save_button">저장</string>
+    <string name="automation_save_hint_routine_name">저장하려면 루틴 이름을 입력하세요.</string>
+    <string name="automation_save_hint_routine_name_and_steps">저장하려면 루틴 이름을 입력하고 단계를 하나 이상 추가하세요.</string>
+    <string name="automation_save_hint_routine_steps">저장하려면 단계를 하나 이상 추가하세요.</string>
+    <string name="automation_save_hint_rule_custom_timing">저장하려면 유효한 사용자 지정 지연 또는 재사용 대기 시간을 입력하세요.</string>
+    <string name="automation_save_hint_rule_loop_guard">저장하려면 텔레포트 단계가 없는 루틴을 선택하거나 트리거를 변경하세요.</string>
+    <string name="automation_save_hint_rule_name">저장하려면 규칙 이름을 입력하세요.</string>
+    <string name="automation_save_hint_rule_name_and_routine">저장하려면 규칙 이름을 입력하고 루틴을 선택하세요.</string>
+    <string name="automation_save_hint_rule_routine">저장하려면 루틴을 선택하세요.</string>
     <string name="automation_seconds_short">%1$d초</string>
     <string name="automation_step_ao_set">AO 세트</string>
     <string name="automation_step_camera">카메라</string>
@@ -76,6 +96,7 @@
     <string name="automation_trigger_section_title">트리거 이벤트</string>
     <string name="automation_trigger_thermal">발열 제한</string>
     <string name="automation_undo_button">실행 취소</string>
+    <string name="automation_update_step_button">단계 업데이트</string>
     <string name="hud_layout_global_scale_label">전체 HUD 배율</string>
     <string name="hud_layout_global_scale_summary">개별 HUD 핀치 확대/축소와 함께 착용 중인 모든 HUD 오버레이에 적용됩니다.</string>
     <string name="hud_layout_padding_bottom_label">하단 여백</string>
@@ -241,6 +262,22 @@
     <string name="world_avatar_health_stop_revoke_subtitle">애니메이션 중지, 스크립트 권한 철회 및 제어 해제</string>
     <string name="world_avatar_health_stop_revoke_title">애니메이션 중지 및 권한 철회</string>
     <string name="world_avatar_health_title">아바타 상태</string>
+    <string name="world_beacon_media">미디어</string>
+    <string name="world_beacon_media_title">미디어 소스 비콘</string>
+    <string name="world_beacon_particle">파티클</string>
+    <string name="world_beacon_particle_title">파티클 소스 비콘</string>
+    <string name="world_beacon_physical">물리</string>
+    <string name="world_beacon_physical_title">물리 오브젝트 비콘</string>
+    <string name="world_beacon_range_label">비콘 범위</string>
+    <string name="world_beacon_scripted">스크립트</string>
+    <string name="world_beacon_scripted_title">스크립트 비콘</string>
+    <string name="world_beacon_sound">사운드</string>
+    <string name="world_beacon_sound_title">사운드 소스 비콘</string>
+    <string name="world_beacon_touch_scripted">터치</string>
+    <string name="world_beacon_touch_scripted_title">터치 스크립트 비콘</string>
+    <string name="world_beacon_width_label">비콘 너비</string>
+    <string name="world_beacons_highlights_section">비콘 및 강조 표시</string>
+    <string name="world_beacons_highlights_subtitle">투명한 면을 강조 표시하고 스크립트, 물리, 사운드, 파티클, 미디어 오브젝트를 3D로 찾습니다</string>
     <string name="world_build_axis_decrease_cd">%1$s을(를) %2$s만큼 감소</string>
     <string name="world_build_axis_increase_cd">%1$s을(를) %2$s만큼 증가</string>
     <string name="world_build_axis_step_group_cd">단계 크기</string>
@@ -264,6 +301,7 @@
     <string name="world_build_studio_delink">팟캐스트</string>
     <string name="world_build_studio_description">의 특징</string>
     <string name="world_build_studio_edit">편집</string>
+    <string name="world_build_studio_edit_linked">링크된 파트 편집</string>
     <string name="world_build_studio_edit_permissions">편집 권한</string>
     <string name="world_build_studio_f">F%1$s를</string>
     <string name="world_build_studio_face_selected">얼굴 F%1$d</string>
@@ -322,6 +360,8 @@
     <string name="world_build_studio_invalid_uuid_error">유효한 36-character UUID를 입력하거나 Inventory에서 선택하십시오.</string>
     <string name="world_build_studio_link">팟캐스트</string>
     <string name="world_build_studio_loading_object_contents_from_simulator">simulator에서 객체 내용을 로딩 …</string>
+    <string name="world_build_studio_local_offset_section">로컬 오프셋 (m)</string>
+    <string name="world_build_studio_local_offset_subtitle">로컬 오프셋 %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_manual_uuid">수동 UUID</string>
     <string name="world_build_studio_mode_legacy">팟캐스트</string>
     <string name="world_build_studio_mode_pbr">PBR 물자</string>
@@ -331,10 +371,13 @@
     <string name="world_build_studio_multi_select">멀티 선택</string>
     <string name="world_build_studio_name">이름 *</string>
     <string name="world_build_studio_new_script">새로운 스크립트</string>
+    <string name="world_build_studio_next_part">다음 파트</string>
     <string name="world_build_studio_no_asset_selected">선택 없음</string>
     <string name="world_build_studio_no_copy_badge">복사 불가 (인벤토리에서 이동됨)</string>
     <string name="world_build_studio_object_contains_no_items">개체는 항목이 없습니다.</string>
     <string name="world_build_studio_open_full_perms">풀 퍼시 탭 열기</string>
+    <string name="world_build_studio_part_child_badge">하위 %1$d / %2$d</string>
+    <string name="world_build_studio_part_root_badge">루트 (1 / %1$d)</string>
     <string name="world_build_studio_pbr_alpha_blend">퀵메뉴</string>
     <string name="world_build_studio_pbr_alpha_cutoff">알파 컷오프</string>
     <string name="world_build_studio_pbr_alpha_mask">마스크</string>
@@ -392,9 +435,12 @@
     <string name="world_build_studio_picker_title_texture">선택 텍스처</string>
     <string name="world_build_studio_picker_up">위로</string>
     <string name="world_build_studio_position_section">위치 (m)</string>
+    <string name="world_build_studio_prev_part">이전 파트</string>
     <string name="world_build_studio_price_l">가격 (L$)</string>
     <string name="world_build_studio_quick_permissions">빠른 권한</string>
     <string name="world_build_studio_read">읽기</string>
+    <string name="world_build_studio_region_pos_section">지역 위치 (m)</string>
+    <string name="world_build_studio_region_pos_subtitle">지역 위치 %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_remove_from_object_body">이 객체의 내용에서 \"%1$s\"를 영구적으로 제거합니까?</string>
     <string name="world_build_studio_remove_from_object_title">객체에서 제거?</string>
     <string name="world_build_studio_repeat_u">반복 U</string>
@@ -404,6 +450,35 @@
     <string name="world_build_studio_rot_z">회전 Z</string>
     <string name="world_build_studio_rotation">회전 속도</string>
     <string name="world_build_studio_rotation_section">회전 (deg)</string>
+    <string name="world_build_studio_script_reset">스크립트 재설정</string>
+    <string name="world_build_studio_script_reset_status">%1$s 재설정됨</string>
+    <string name="world_build_studio_script_run">스크립트 실행</string>
+    <string name="world_build_studio_script_started_status">%1$s 시작됨</string>
+    <string name="world_build_studio_script_status_running">실행 중</string>
+    <string name="world_build_studio_script_status_stopped">중지됨</string>
+    <string name="world_build_studio_script_stop">스크립트 중지</string>
+    <string name="world_build_studio_script_stopped_status">%1$s 중지됨</string>
+    <string name="world_build_studio_scripts_reset_all">모두 재설정</string>
+    <plurals name="world_build_studio_scripts_reset_all_confirm_message">
+        <item quantity="other">%2$s의 스크립트 %1$d개를 재설정할까요?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_reset_all_confirm_title">모든 스크립트를 재설정할까요?</string>
+    <plurals name="world_build_studio_scripts_reset_all_status">
+        <item quantity="other">%2$s의 스크립트 %1$d개를 재설정했습니다</item>
+    </plurals>
+    <string name="world_build_studio_scripts_run_all">모두 실행</string>
+    <plurals name="world_build_studio_scripts_run_all_status">
+        <item quantity="other">%2$s의 스크립트 %1$d개를 시작했습니다</item>
+    </plurals>
+    <string name="world_build_studio_scripts_section_title">스크립트 (%1$d)</string>
+    <string name="world_build_studio_scripts_stop_all">모두 중지</string>
+    <plurals name="world_build_studio_scripts_stop_all_confirm_message">
+        <item quantity="other">%2$s의 스크립트 %1$d개를 중지할까요?</item>
+    </plurals>
+    <string name="world_build_studio_scripts_stop_all_confirm_title">모든 스크립트를 중지할까요?</string>
+    <plurals name="world_build_studio_scripts_stop_all_status">
+        <item quantity="other">%2$s의 스크립트 %1$d개를 중지했습니다</item>
+    </plurals>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="other">%1$d prims 선택 · 루트 #%2$d</item>
     </plurals>
@@ -443,6 +518,8 @@
         <item quantity="other">최근 로컬 채팅 보기, 읽지 않은 메시지 %1$d개</item>
     </plurals>
     <string name="world_chat_toast_open_history_action">최근 로컬 채팅 열기</string>
+    <string name="world_clear_overlays_cd">활성화된 모든 카테고리 비콘과 투명 강조 표시를 해제합니다</string>
+    <string name="world_clear_overlays_chip">오버레이 해제</string>
     <string name="world_confirm_delete_action">삭제</string>
     <string name="world_confirm_delete_object_message">지역에서 \"%1$s\"를 삭제하고 권한이 있으면 Trash에 보냅니다. 이 동작은 시뮬레이터에서 실행됩니다.</string>
     <string name="world_confirm_delete_object_title">In-World 개체 삭제?</string>
@@ -474,6 +551,8 @@
     <string name="world_gestures_no_active_gestures_yet_activate">아직 활성 제스처가 없습니다. 아래의 재고에서 제스처를 활성화하십시오.</string>
     <string name="world_gestures_open_your_gestures_folder_in">당신의 제스처가 아직 로드되지 않은 경우 Inventory에 Gestures 폴더를 엽니 다.</string>
     <string name="world_gyro_recenter_chip">자이로 재중앙 정렬</string>
+    <string name="world_highlight_transparent_summary">보이지 않거나 반투명한 프림과 메시 면을 반투명 빨간색으로 표시합니다</string>
+    <string name="world_highlight_transparent_title">투명 강조 표시</string>
     <string name="world_hud_action_adjust">지원하다</string>
     <string name="world_hud_action_detach">팟캐스트</string>
     <string name="world_hud_hidden_badge">숨김</string>
@@ -662,8 +741,13 @@
     <string name="world_phototools_shadows">어두운 영역</string>
     <string name="world_phototools_sky_aurora">스카이 오로라(Sky Aurora)</string>
     <string name="world_phototools_sky_env_locked_rlva">스카이 &amp; 환경은 RLVa (@setenv=n)에 의해 잠긴 편집</string>
+    <string name="world_phototools_studio_portrait_backdrop">스튜디오 인물 및 배경</string>
     <string name="world_phototools_sun_azimuth">썬 아지무스</string>
     <string name="world_phototools_sun_elevation">썬 엘리먼트</string>
+    <string name="world_phototools_tab_camera">카메라</string>
+    <string name="world_phototools_tab_capture">촬영</string>
+    <string name="world_phototools_tab_environment">하늘</string>
+    <string name="world_phototools_tab_look">스타일</string>
     <string name="world_phototools_temperature">색온도</string>
     <string name="world_phototools_three_way_color_grading">3-Way 컬러 그레이딩</string>
     <string name="world_phototools_tint">색조</string>
