@@ -148,6 +148,8 @@
     <string name="social_chat_model_download_body">Für die Übersetzung zwischen %1$s und %2$s muss ein Offline-Sprachpaket (~%3$d MB) heruntergeladen werden. Übersetzungen laufen privat auf deinem Gerät.</string>
     <string name="social_chat_model_download_cancel">Abbrechen</string>
     <string name="social_chat_model_download_confirm">Herunterladen</string>
+    <string name="social_chat_model_download_low_storage_body">Für die Übersetzung zwischen %1$s und %2$s ist ein Offline-Sprachpaket (~%3$d MB) erforderlich, aber der freie Gerätespeicher liegt unter dem Sicherheitslimit. Geben Sie Speicher frei oder leeren Sie den Cache vor dem Herunterladen.</string>
+    <string name="social_chat_model_download_low_storage_title">Nicht genügend Speicher für Sprachpaket</string>
     <string name="social_chat_model_download_metered_body">Für die Übersetzung zwischen %1$s und %2$s wird ein Offline-Sprachpaket (~%3$d MB) benötigt. Nur-WLAN-Downloads sind aktiv und du nutzt eine getaktete Verbindung.</string>
     <string name="social_chat_model_download_title">Offline-Sprachpaket herunterladen?</string>
     <string name="social_chat_no_notices_received_in_during">Keine Benachrichtigungen in %1$s während dieser Sitzung erhalten.</string>

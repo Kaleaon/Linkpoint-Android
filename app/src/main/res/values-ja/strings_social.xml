@@ -138,6 +138,8 @@
     <string name="social_chat_model_download_body">%1$sと%2$sの間の翻訳にはオフライン言語パック（約%3$d MB）のダウンロードが必要です。翻訳は端末内でプライベートに実行されます。</string>
     <string name="social_chat_model_download_cancel">キャンセル</string>
     <string name="social_chat_model_download_confirm">ダウンロード</string>
+    <string name="social_chat_model_download_low_storage_body">%1$sと%2$sの翻訳にはオフライン言語パック（約%3$d MB）が必要ですが、端末の空き容量が安全基準を下回っています。ダウンロードする前に空き容量を確保するかキャッシュを削除してください。</string>
+    <string name="social_chat_model_download_low_storage_title">言語パック用の空き容量が不足しています</string>
     <string name="social_chat_model_download_metered_body">%1$sと%2$sの間の翻訳にはオフライン言語パック（約%3$d MB）が必要です。Wi-Fiのみダウンロードが有効で、現在従量制接続です。</string>
     <string name="social_chat_model_download_title">オフライン言語パックをダウンロードしますか？</string>
     <string name="social_chat_no_notices_received_in_during">セッション中に%1$sで通知が届きません。</string>

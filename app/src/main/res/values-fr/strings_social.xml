@@ -158,6 +158,8 @@
     <string name="social_chat_model_download_body">La traduction entre %1$s et %2$s nécessite le téléchargement d\'un pack hors ligne (~%3$d Mo). Les traductions restent privées sur votre appareil.</string>
     <string name="social_chat_model_download_cancel">Annuler</string>
     <string name="social_chat_model_download_confirm">Télécharger</string>
+    <string name="social_chat_model_download_low_storage_body">La traduction entre %1$s et %2$s nécessite un pack de langue hors ligne (~%3$d Mo), mais l’espace de stockage libre est inférieur à la limite de sécurité. Libérez de l’espace ou videz le cache avant de télécharger.</string>
+    <string name="social_chat_model_download_low_storage_title">Espace de stockage insuffisant pour le pack de langue</string>
     <string name="social_chat_model_download_metered_body">La traduction entre %1$s et %2$s nécessite un pack hors ligne (~%3$d Mo). Le téléchargement en Wi-Fi uniquement est activé et votre connexion est limitée.</string>
     <string name="social_chat_model_download_title">Télécharger le pack de langue hors ligne ?</string>
     <string name="social_chat_no_notices_received_in_during">Aucun avis reçu dans %1$s pendant cette session.</string>

@@ -168,6 +168,8 @@
     <string name="social_chat_model_download_body">Для перевода между %1$s и %2$s требуется загрузить офлайн-пакет языка (~%3$d МБ). Переводы выполняются приватно на вашем устройстве.</string>
     <string name="social_chat_model_download_cancel">Отмена</string>
     <string name="social_chat_model_download_confirm">Загрузить</string>
+    <string name="social_chat_model_download_low_storage_body">Для перевода между %1$s и %2$s требуется офлайн-пакет языка (~%3$d МБ), но свободное место на устройстве ниже безопасного порога. Освободите память или очистите кэш перед загрузкой.</string>
+    <string name="social_chat_model_download_low_storage_title">Недостаточно памяти для языкового пакета</string>
     <string name="social_chat_model_download_metered_body">Для перевода между %1$s и %2$s требуется офлайн-пакет языка (~%3$d МБ). Включена загрузка только по Wi-Fi, а сейчас используется лимитное подключение.</string>
     <string name="social_chat_model_download_title">Загрузить офлайн-пакет языка?</string>
     <string name="social_chat_no_notices_received_in_during">За эту сессию в %1$s не получено объявлений.</string>

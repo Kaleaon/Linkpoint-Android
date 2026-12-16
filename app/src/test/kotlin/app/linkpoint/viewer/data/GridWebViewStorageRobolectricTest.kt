@@ -66,6 +66,47 @@ class GridWebViewStorageRobolectricTest {
     }
 
     @Test
+    fun attachWebViewExceedingTierCapDefersEvictionWhileOldestProfileHasAttachedWebView() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        var now = 1_000L
+        val manager = GridWebViewStorageManager(
+            initialGridKey = Grid.AGNI.key,
+            backend = backend,
+            mainThreadExecutor = { it.run() },
+            maxProfiles = 2,
+            clockMs = { now },
+        )
+
+        val wvAgni = WebView(app)
+        val wvOsgrid = WebView(app)
+        val wvKitely = WebView(app)
+
+        val _ = manager.attachWebView(wvAgni, Grid.AGNI.key) // t=1000
+        now = 2_000L
+        manager.onGridSwitched(Grid.OSGRID.key)
+        val _ = manager.attachWebView(wvOsgrid, Grid.OSGRID.key) // t=2000
+        now = 3_000L
+        manager.onGridSwitched(Grid.KITELY.key)
+        val _ = manager.attachWebView(wvKitely, Grid.KITELY.key) // t=3000 -> exceeds cap=2
+
+        // grid_agni is oldest inactive, but wvAgni is still attached -> must defer deletion, not delete yet.
+        assertTrue("grid_agni" in backend.clearedProfiles)
+        assertTrue("grid_agni must not be deleted while WebView is attached", "grid_agni" !in backend.deletedProfiles)
+        assertTrue(manager.isProfilePendingDeletion(Grid.AGNI.key))
+
+        // Once wvAgni detaches, deferred deletion runs immediately while osgrid & kitely stay intact.
+        manager.detachWebView(wvAgni, Grid.AGNI.key)
+        assertTrue("grid_agni" in backend.deletedProfiles)
+        assertFalse(manager.isProfilePendingDeletion(Grid.AGNI.key))
+        assertTrue("grid_osgrid" in backend.profiles)
+        assertTrue("grid_kitely" in backend.profiles)
+
+        manager.detachWebView(wvOsgrid, Grid.OSGRID.key)
+        manager.detachWebView(wvKitely, Grid.KITELY.key)
+    }
+
+    @Test
     fun fallbackModePurgesDefaultStorageAndActiveHttpCacheWhenGridChanges() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val backend = FakeWebViewProfileBackend(multiProfileSupported = false)
@@ -141,6 +182,18 @@ class GridWebViewStorageRobolectricTest {
                 customProfile in backend.deletedProfiles
             }
             assertFalse(customProfile in backend.profiles)
+            assertTrue("grid_agni" in backend.profiles)
+
+            // clearGridCache on an inactive grid -> deletes both its asset directory and WebView profile.
+            val inactiveGridDir = host.caches.gridDirectory(Grid.ADITI.key).apply { mkdirs() }
+            File(inactiveGridDir, "stale.dat").writeBytes(ByteArray(128) { 7 })
+            backend.profiles.add("grid_aditi")
+            host.clearGridCache(Grid.ADITI.key)
+            backend.changed.awaitConditionBlocking(what = "aditi profile deleted by clearGridCache") {
+                "grid_aditi" in backend.deletedProfiles
+            }
+            assertFalse("grid_aditi" in backend.profiles)
+            assertFalse(inactiveGridDir.exists())
             assertTrue("grid_agni" in backend.profiles)
 
             // clearAllGridCaches -> deletes remaining grid_* profiles and wipes default storage.

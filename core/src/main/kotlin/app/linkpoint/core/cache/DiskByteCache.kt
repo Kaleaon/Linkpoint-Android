@@ -131,6 +131,20 @@ data class GridCacheSummary(
     val isActive: Boolean,
 )
 
+/**
+ * Pure-JVM hook for app-private storage outside [CacheBucket] directories (such as AndroidX
+ * WebKit per-grid profiles and ML Kit offline translation packs) so [AssetCacheManager] can
+ * include them in [CacheOverview] and reclaim unused storage during low-disk or high-water sweeps
+ * without adding Android dependencies to `:core`.
+ */
+data class ExternalStorageContributor(
+    val id: String,
+    /** Lower values are reclaimed first during low-disk and high-water sweeps. */
+    val purgePriority: Int = 0,
+    val bytesUsedProvider: () -> Long,
+    val reclaimer: (bytesToFree: Long) -> PurgeResult = { PurgeResult() },
+)
+
 data class CacheOverview(
     val totalBytesUsed: Long,
     val totalLimitBytes: Long,
@@ -149,6 +163,8 @@ data class CacheOverview(
     val allGridsBytesUsed: Long = totalBytesUsed,
     val cachedGridCount: Int = 1,
     val gridEntries: List<GridCacheSummary> = emptyList(),
+    val externalContributorBytes: Map<String, Long> = emptyMap(),
+    val externalContributorsTotalBytes: Long = externalContributorBytes.values.sum(),
 )
 
 /**
@@ -620,6 +636,7 @@ class AssetCacheManager(
     initialGridKey: String = GridCacheKey.DEFAULT,
     initialBucketEnabled: Map<CacheBucket, Boolean> = emptyMap(),
     eagerScan: Boolean = true,
+    private val externalStorageContributors: List<ExternalStorageContributor> = emptyList(),
 ) {
     private data class InactiveGridSummary(
         val bytesUsed: Long,
@@ -790,8 +807,9 @@ class AssetCacheManager(
             )
         }
         val activeGridBytes = totalBytesUsedOffLock().coerceAtLeast(0L)
+        val contributorsBytes = externalContributorsBytesUsedOffLock()
         val inactiveSummary = resolveInactiveGridSummary(gridsRoot, currentActiveKey, generation, cachedSummary)
-        return activeGridBytes + inactiveSummary.bytesUsed
+        return activeGridBytes + contributorsBytes + inactiveSummary.bytesUsed
     }
 
     fun totalLimitBytes(): Long = synchronized(lock) { totalLimitBytes }
@@ -1012,7 +1030,15 @@ class AssetCacheManager(
                 enabled = item.enabled,
             )
         }
-        val totalUsed = buckets.sumOf { it.bytesUsed }
+        val bucketTotalUsed = buckets.sumOf { it.bytesUsed }
+        val contributorBytes = LinkedHashMap<String, Long>(externalStorageContributors.size)
+        for (contributor in externalStorageContributors) {
+            contributorBytes[contributor.id] = runCatching { contributor.bytesUsedProvider() }
+                .getOrDefault(0L)
+                .coerceAtLeast(0L)
+        }
+        val contributorsTotal = contributorBytes.values.sum()
+        val totalUsed = bucketTotalUsed + contributorsTotal
         val inactiveSummary = resolveInactiveGridSummary(
             gridsRoot = snapshot.gridsRoot,
             currentActiveGridKey = snapshot.activeGridKey,
@@ -1020,12 +1046,12 @@ class AssetCacheManager(
             cachedSummary = snapshot.cachedInactiveSummary,
         )
         val allGridsBytes = totalUsed.coerceAtLeast(0L) + inactiveSummary.bytesUsed
-        val gridCount = ((if (totalUsed > 0L) 1 else 0) + inactiveSummary.populatedCount).coerceAtLeast(1)
+        val gridCount = ((if (bucketTotalUsed > 0L) 1 else 0) + inactiveSummary.populatedCount).coerceAtLeast(1)
         val gridEntries = buildList(1 + inactiveSummary.entries.size) {
             add(
                 GridCacheSummary(
                     gridKey = snapshot.activeGridKey,
-                    bytesUsed = totalUsed.coerceAtLeast(0L),
+                    bytesUsed = bucketTotalUsed.coerceAtLeast(0L),
                     isActive = true,
                 ),
             )
@@ -1051,6 +1077,8 @@ class AssetCacheManager(
             allGridsBytesUsed = allGridsBytes,
             cachedGridCount = gridCount,
             gridEntries = gridEntries,
+            externalContributorBytes = contributorBytes,
+            externalContributorsTotalBytes = contributorsTotal,
         )
     }
 
@@ -1167,7 +1195,15 @@ class AssetCacheManager(
         total += tier1
         remaining = (remaining - tier1.bytesFreed).coerceAtLeast(0L)
 
-        // Tier 2: Reclaim from active-grid external caches (downloads_http, downloads_coil, streaming)
+        // Tier 2a: Reclaim from non-bucket external storage contributors (inactive WebView profiles,
+        // unused ML Kit translation packs) in contributor purgePriority order, off lock.
+        if (remaining > 0L) {
+            val tier2a = reclaimExternalStorageContributors(remaining)
+            total += tier2a
+            remaining = (remaining - tier2a.bytesFreed).coerceAtLeast(0L)
+        }
+
+        // Tier 2b: Reclaim from active-grid external caches (downloads_http, downloads_coil, streaming)
         // in CacheBucket.purgePriority order.
         if (remaining > 0L) {
             val tier2 = reclaimExternalBuckets(remaining)
@@ -1181,6 +1217,30 @@ class AssetCacheManager(
             total += purgeOldestAcrossBuckets(remaining)
         }
         return total
+    }
+
+    private fun reclaimExternalStorageContributors(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L || externalStorageContributors.isEmpty()) return PurgeResult()
+        var remaining = bytesToFree
+        var total = PurgeResult()
+        for (contributor in externalStorageContributors.sortedBy { it.purgePriority }) {
+            if (remaining <= 0L) break
+            val res = runCatching { contributor.reclaimer(remaining) }.getOrDefault(PurgeResult())
+            if (res.filesRemoved > 0 || res.bytesFreed > 0L) {
+                total += res
+                remaining = (remaining - res.bytesFreed).coerceAtLeast(0L)
+            }
+        }
+        return total
+    }
+
+    private fun externalContributorsBytesUsedOffLock(): Long {
+        if (externalStorageContributors.isEmpty()) return 0L
+        var sum = 0L
+        for (contributor in externalStorageContributors) {
+            sum += runCatching { contributor.bytesUsedProvider() }.getOrDefault(0L).coerceAtLeast(0L)
+        }
+        return sum
     }
 
     private fun reclaimExternalBuckets(bytesToFree: Long): PurgeResult {
@@ -1510,6 +1570,8 @@ class AssetCacheManager(
 
     companion object {
         const val GRIDS_DIR_NAME: String = "grids"
+        const val CONTRIBUTOR_WEBVIEW_PROFILES: String = "webview_profiles"
+        const val CONTRIBUTOR_TRANSLATION_MODELS: String = "translation_models"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,

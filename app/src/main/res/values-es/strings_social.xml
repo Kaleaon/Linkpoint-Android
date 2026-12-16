@@ -158,6 +158,8 @@
     <string name="social_chat_model_download_body">Traducir entre %1$s y %2$s requiere descargar un paquete de idioma sin conexión (~%3$d MB). Las traducciones se ejecutan de forma privada en tu dispositivo.</string>
     <string name="social_chat_model_download_cancel">Cancelar</string>
     <string name="social_chat_model_download_confirm">Descargar</string>
+    <string name="social_chat_model_download_low_storage_body">Traducir entre %1$s y %2$s requiere un paquete de idioma sin conexión (~%3$d MB), pero el almacenamiento libre del dispositivo está por debajo del límite de seguridad. Libera espacio o borra la caché antes de descargar.</string>
+    <string name="social_chat_model_download_low_storage_title">No hay suficiente almacenamiento para el paquete de idioma</string>
     <string name="social_chat_model_download_metered_body">Traducir entre %1$s y %2$s requiere un paquete de idioma sin conexión (~%3$d MB). Las descargas solo por Wi-Fi están activadas y estás en una conexión medida.</string>
     <string name="social_chat_model_download_title">¿Descargar paquete de idioma sin conexión?</string>
     <string name="social_chat_no_notices_received_in_during">No se recibieron avisos en %1$s durante este período de sesiones.</string>

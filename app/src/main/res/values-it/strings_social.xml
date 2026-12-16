@@ -158,6 +158,8 @@
     <string name="social_chat_model_download_body">La traduzione tra %1$s e %2$s richiede il download di un pacchetto lingua offline (~%3$d MB). Le traduzioni vengono eseguite in privato sul tuo dispositivo.</string>
     <string name="social_chat_model_download_cancel">Annulla</string>
     <string name="social_chat_model_download_confirm">Scarica</string>
+    <string name="social_chat_model_download_low_storage_body">La traduzione tra %1$s e %2$s richiede un pacchetto lingua offline (~%3$d MB), ma lo spazio libero sul dispositivo è inferiore al limite di sicurezza. Libera spazio o svuota la cache prima di scaricare.</string>
+    <string name="social_chat_model_download_low_storage_title">Spazio di archiviazione insufficiente per il pacchetto lingua</string>
     <string name="social_chat_model_download_metered_body">La traduzione tra %1$s e %2$s richiede un pacchetto lingua offline (~%3$d MB). Il download solo su Wi-Fi è attivo e al momento sei su una connessione a consumo.</string>
     <string name="social_chat_model_download_title">Scaricare il pacchetto lingua offline?</string>
     <string name="social_chat_no_notices_received_in_during">Nessun avviso ricevuto in %1$s durante questa sessione.</string>
