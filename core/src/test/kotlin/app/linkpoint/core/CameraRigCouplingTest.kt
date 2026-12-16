@@ -997,7 +997,7 @@ class CameraRigCouplingTest {
     }
 
     @Test
-    fun modePresetCustomAngleAndBookmarkTransitionsClearSitCamera() {
+    fun modePresetCustomAngleAndBookmarkTransitionsSuspendSitCameraAndResetRestoresIt() {
         val avatarPos = Vec3(128f, 128f, 25f)
         val avatarEyeHeight = 1.62f
         val eyeOffset = Vec3(0f, 10f, 4f)
@@ -1008,17 +1008,41 @@ class CameraRigCouplingTest {
         fun seatedRig(): CameraRig = CameraRig().apply {
             applySitCamera(eyeOffset, atOffset, forceMouselook = false)
             updateSitFrame(seatOrigin, seatRot)
+            assertFalse(this.scriptedCameraSuspended)
             assertNotNull(this.sitEyeOffset)
             assertNotNull(this.sitAtOffset)
             assertNotNull(this.sitFrameOrigin)
             assertNotNull(this.sitFrameRotation)
         }
 
+        val expectedSitPose = seatedRig().resolveMono(avatarPos, avatarEyeHeight)
+
         fun assertSitCleared(rig: CameraRig, label: String) {
             assertNull("$label must clear sitEyeOffset", rig.sitEyeOffset)
             assertNull("$label must clear sitAtOffset", rig.sitAtOffset)
             assertNull("$label must clear sitFrameOrigin", rig.sitFrameOrigin)
             assertNull("$label must clear sitFrameRotation", rig.sitFrameRotation)
+        }
+
+        fun assertSitSuspended(rig: CameraRig, label: String) {
+            assertTrue("$label must suspend scripted camera", rig.scriptedCameraSuspended)
+            assertEquals("$label must preserve sitEyeOffset", eyeOffset, rig.sitEyeOffset)
+            assertEquals("$label must preserve sitAtOffset", atOffset, rig.sitAtOffset)
+            assertEquals("$label must preserve sitFrameOrigin", seatOrigin, rig.sitFrameOrigin)
+            assertEquals("$label must preserve sitFrameRotation", seatRot, rig.sitFrameRotation)
+        }
+
+        fun assertResetRestoresSitPose(rig: CameraRig, label: String) {
+            rig.resetToDefault(avatarYaw = 0f)
+            assertFalse("$label resetToDefault must clear scriptedCameraSuspended", rig.scriptedCameraSuspended)
+            assertEquals(CameraMode.ORBIT, rig.mode)
+            val restored = rig.resolveMono(avatarPos, avatarEyeHeight)
+            assertEquals("$label restored sit eye.x", expectedSitPose.eye.x, restored.eye.x, 1e-4f)
+            assertEquals("$label restored sit eye.y", expectedSitPose.eye.y, restored.eye.y, 1e-4f)
+            assertEquals("$label restored sit eye.z", expectedSitPose.eye.z, restored.eye.z, 1e-4f)
+            assertEquals("$label restored sit center.x", expectedSitPose.center.x, restored.center.x, 1e-4f)
+            assertEquals("$label restored sit center.y", expectedSitPose.center.y, restored.center.y, 1e-4f)
+            assertEquals("$label restored sit center.z", expectedSitPose.center.z, restored.center.z, 1e-4f)
         }
 
         fun assertMatchesFreshOrbitPose(rig: CameraRig, label: String) {
@@ -1041,12 +1065,39 @@ class CameraRigCouplingTest {
             assertEquals("$label center.z", expected.center.z, actual.center.z, 1e-4f)
         }
 
+        // Manual orbit, zoom, pan, and gyro viewfinder delta suspend sit camera and restore on reset
+        val orbitRig = seatedRig()
+        orbitRig.orbit(deltaYaw = 0.4f, deltaPitch = 0.1f)
+        assertSitSuspended(orbitRig, "orbit")
+        assertMatchesFreshOrbitPose(orbitRig, "orbit")
+        assertResetRestoresSitPose(orbitRig, "orbit")
+
+        val zoomRig = seatedRig()
+        zoomRig.zoom(deltaMeters = 1.5f)
+        assertSitSuspended(zoomRig, "zoom")
+        assertMatchesFreshOrbitPose(zoomRig, "zoom")
+        assertResetRestoresSitPose(zoomRig, "zoom")
+
+        val panRig = seatedRig()
+        panRig.pan(deltaRight = 1.0f, deltaUp = 0.5f)
+        assertSitSuspended(panRig, "pan")
+        assertMatchesFreshOrbitPose(panRig, "pan")
+        assertResetRestoresSitPose(panRig, "pan")
+
+        val gyroRig = seatedRig()
+        gyroRig.beginGyroViewfinder()
+        gyroRig.applyGyroViewfinderDelta(deltaYawRad = 0.2f, deltaPitchRad = 0.1f)
+        assertSitSuspended(gyroRig, "applyGyroViewfinderDelta")
+        assertMatchesFreshOrbitPose(gyroRig, "applyGyroViewfinderDelta")
+        assertResetRestoresSitPose(gyroRig, "applyGyroViewfinderDelta")
+
         // enterMovementFollow
         val followRig = seatedRig()
         followRig.enterMovementFollow(avatarYaw = 0.5f)
         assertEquals(CameraMode.ORBIT, followRig.mode)
-        assertSitCleared(followRig, "enterMovementFollow")
+        assertSitSuspended(followRig, "enterMovementFollow")
         assertMatchesFreshOrbitPose(followRig, "enterMovementFollow")
+        assertResetRestoresSitPose(followRig, "enterMovementFollow")
 
         // toggleMouselook enter and exit
         val mouselookRig = seatedRig()
@@ -1065,26 +1116,28 @@ class CameraRigCouplingTest {
         assertSitCleared(directExitRig, "toggleMouselook(direct exit)")
         assertMatchesFreshOrbitPose(directExitRig, "toggleMouselook(direct exit)")
 
-        // cycleMode clears sit camera immediately and stays clear when cycling back to ORBIT
+        // cycleMode suspends sit camera immediately and stays suspended when cycling back to ORBIT
         val cycleRig = seatedRig()
         cycleRig.cycleMode(avatarYaw = 0.3f)
         assertEquals(CameraMode.FOCUS, cycleRig.mode)
-        assertSitCleared(cycleRig, "cycleMode(ORBIT->FOCUS)")
+        assertSitSuspended(cycleRig, "cycleMode(ORBIT->FOCUS)")
         cycleRig.cycleMode(avatarYaw = 0.3f)
         assertEquals(CameraMode.FREE_PAN, cycleRig.mode)
         cycleRig.cycleMode(avatarYaw = 0.3f)
         assertEquals(CameraMode.MOUSELOOK, cycleRig.mode)
         cycleRig.cycleMode(avatarYaw = 0.3f)
         assertEquals(CameraMode.ORBIT, cycleRig.mode)
-        assertSitCleared(cycleRig, "cycleMode(MOUSELOOK->ORBIT)")
+        assertSitSuspended(cycleRig, "cycleMode(MOUSELOOK->ORBIT)")
         assertMatchesFreshOrbitPose(cycleRig, "cycleMode(MOUSELOOK->ORBIT)")
+        assertResetRestoresSitPose(cycleRig, "cycleMode")
 
         // snapToPreset for coupled (BEHIND, SHOULDER) and decoupled (FRONT) presets
         for (preset in listOf(CameraSnapPreset.BEHIND, CameraSnapPreset.SHOULDER, CameraSnapPreset.FRONT)) {
             val presetRig = seatedRig()
             presetRig.snapToPreset(preset, avatarYaw = 0.8f)
-            assertSitCleared(presetRig, "snapToPreset(${preset.name})")
+            assertSitSuspended(presetRig, "snapToPreset(${preset.name})")
             assertMatchesFreshOrbitPose(presetRig, "snapToPreset(${preset.name})")
+            assertResetRestoresSitPose(presetRig, "snapToPreset(${preset.name})")
         }
 
         // snapToCustomAngle for coupled and decoupled custom angles
@@ -1103,8 +1156,9 @@ class CameraRigCouplingTest {
         for ((label, angle) in listOf("coupled" to coupledAngle, "decoupled" to decoupledAngle)) {
             val customRig = seatedRig()
             customRig.snapToCustomAngle(angle, avatarYaw = 0.6f)
-            assertSitCleared(customRig, "snapToCustomAngle($label)")
+            assertSitSuspended(customRig, "snapToCustomAngle($label)")
             assertMatchesFreshOrbitPose(customRig, "snapToCustomAngle($label)")
+            assertResetRestoresSitPose(customRig, "snapToCustomAngle($label)")
         }
 
         // applyBookmark (ORBIT bookmark must resolve orbitPoseAround, not sit camera)
@@ -1120,30 +1174,45 @@ class CameraRigCouplingTest {
             ),
         )
         assertEquals(CameraMode.ORBIT, bookmarkRig.mode)
-        assertSitCleared(bookmarkRig, "applyBookmark")
+        assertSitSuspended(bookmarkRig, "applyBookmark")
         assertMatchesFreshOrbitPose(bookmarkRig, "applyBookmark")
+        assertResetRestoresSitPose(bookmarkRig, "applyBookmark")
 
-        // focusOn, enterCameraOnlyOrbit, enterCameraOnlyPan release sit override before any later return to ORBIT
+        // focusOn, enterCameraOnlyOrbit, enterCameraOnlyPan suspend sit override before any later return to ORBIT
         val focusRig = seatedRig()
         focusRig.focusOn(Vec3(132f, 129f, 26f), focusDistance = 5.0f)
         assertEquals(CameraMode.FOCUS, focusRig.mode)
-        assertSitCleared(focusRig, "focusOn")
+        assertSitSuspended(focusRig, "focusOn")
         focusRig.mode = CameraMode.ORBIT
         assertMatchesFreshOrbitPose(focusRig, "focusOn->ORBIT")
+        assertResetRestoresSitPose(focusRig, "focusOn")
 
         val orbitOnlyRig = seatedRig()
         orbitOnlyRig.enterCameraOnlyOrbit()
         assertEquals(CameraMode.FOCUS, orbitOnlyRig.mode)
-        assertSitCleared(orbitOnlyRig, "enterCameraOnlyOrbit")
+        assertSitSuspended(orbitOnlyRig, "enterCameraOnlyOrbit")
         orbitOnlyRig.mode = CameraMode.ORBIT
         assertMatchesFreshOrbitPose(orbitOnlyRig, "enterCameraOnlyOrbit->ORBIT")
+        assertResetRestoresSitPose(orbitOnlyRig, "enterCameraOnlyOrbit")
 
         val panOnlyRig = seatedRig()
         panOnlyRig.enterCameraOnlyPan()
         assertEquals(CameraMode.FREE_PAN, panOnlyRig.mode)
-        assertSitCleared(panOnlyRig, "enterCameraOnlyPan")
+        assertSitSuspended(panOnlyRig, "enterCameraOnlyPan")
         panOnlyRig.mode = CameraMode.ORBIT
         assertMatchesFreshOrbitPose(panOnlyRig, "enterCameraOnlyPan->ORBIT")
+        assertResetRestoresSitPose(panOnlyRig, "enterCameraOnlyPan")
+
+        // Fresh applySitCamera clears suspension, and clearSitCamera permanently removes sit offsets
+        val freshSitRig = seatedRig()
+        freshSitRig.orbit(deltaYaw = 0.3f, deltaPitch = 0f)
+        assertTrue(freshSitRig.scriptedCameraSuspended)
+        freshSitRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false)
+        assertFalse(freshSitRig.scriptedCameraSuspended)
+        freshSitRig.clearSitCamera()
+        assertSitCleared(freshSitRig, "clearSitCamera")
+        freshSitRig.resetToDefault(avatarYaw = 0f)
+        assertMatchesFreshOrbitPose(freshSitRig, "clearSitCamera->resetToDefault")
     }
 
     @Test

@@ -6,7 +6,6 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -160,11 +159,26 @@ class CameraRigGyroDeltaTest {
         assertEquals(atOffset, rig.sitAtOffset)
         assertEquals(yawBefore, rig.yaw, 1e-6f)
 
-        // Explicit touch drag / orbit must still clear the scripted sit camera
+        // Explicit touch drag / orbit suspends the scripted sit camera without wiping sit offsets
         rig.applySitCamera(eyeOffset = eyeOffset, atOffset = atOffset, forceMouselook = false)
         rig.handleTouchDrag(deltaXPx = -50f, deltaYPx = 0f)
-        assertNull(rig.sitEyeOffset)
-        assertNull(rig.sitAtOffset)
+        assertTrue(rig.scriptedCameraSuspended)
+        assertEquals(eyeOffset, rig.sitEyeOffset)
+        assertEquals(atOffset, rig.sitAtOffset)
+
+        // While suspended, handheld gyro deltas and recenter apply normally
+        val yawAfterTouch = rig.yaw
+        rig.applyGyroDelta(deltaYaw = 0.2f, deltaPitch = 0f)
+        assertEquals(CameraRig.wrapAngle(yawAfterTouch + 0.2f), rig.yaw, 1e-5f)
+        rig.recenterGyro(avatarYaw = 0.5f)
+        assertEquals(0.5f, rig.yaw, 1e-5f)
+
+        // Reset restores the sit camera so handheld gyro is ignored again
+        rig.resetToDefault(avatarYaw = 0f)
+        assertFalse(rig.scriptedCameraSuspended)
+        val yawAfterReset = rig.yaw
+        rig.applyGyroDelta(deltaYaw = 0.35f, deltaPitch = 0.2f)
+        assertEquals(yawAfterReset, rig.yaw, 1e-6f)
     }
 
     @Test

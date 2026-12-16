@@ -1,17 +1,25 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.voice.VoiceCaptionError
 import app.linkpoint.viewer.voice.VoiceCaptionSegment
 import app.linkpoint.viewer.voice.VoiceCaptionState
 import org.junit.Assert.assertEquals
@@ -177,5 +185,65 @@ class VoiceLiveCaptionUiRobolectricTest {
         assertEquals(1, copyClicks)
         assertEquals(1, saveClicks)
         assertEquals(1, clearClicks)
+    }
+
+    @Test
+    fun captionOverlayRendersLocalizedResourceForEveryErrorVariant() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var currentError by mutableStateOf<VoiceCaptionError?>(VoiceCaptionError.LANGUAGE_UNAVAILABLE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                VoiceLiveCaptionOverlayContent(
+                    state = VoiceCaptionState(
+                        supported = true,
+                        enabled = true,
+                        active = true,
+                        error = currentError,
+                    ),
+                    onCopyTranscript = {},
+                    onSaveTranscript = {},
+                    onHideCaptions = {},
+                )
+            }
+        }
+
+        val expectedByError = listOf(
+            VoiceCaptionError.LANGUAGE_UNAVAILABLE to R.string.social_voice_captions_error_language_unavailable,
+            VoiceCaptionError.RECOGNIZER_BUSY to R.string.social_voice_captions_error_recognizer_busy,
+            VoiceCaptionError.AUDIO_INTERRUPTED to R.string.social_voice_captions_error_audio_interrupted,
+            VoiceCaptionError.UNAVAILABLE to R.string.social_voice_captions_error_unavailable,
+        )
+
+        for ((error, resId) in expectedByError) {
+            composeRule.runOnIdle { currentError = error }
+            composeRule.onNodeWithTag("voice_captions_error")
+                .assertIsDisplayed()
+                .assertTextEquals(context.getString(resId))
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ja", application = TestLinkpointApp::class)
+    fun captionOverlayRendersJapaneseLocalizedErrorString() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                VoiceLiveCaptionOverlayContent(
+                    state = VoiceCaptionState(
+                        supported = true,
+                        enabled = true,
+                        active = true,
+                        error = VoiceCaptionError.LANGUAGE_UNAVAILABLE,
+                    ),
+                    onCopyTranscript = {},
+                    onSaveTranscript = {},
+                    onHideCaptions = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("voice_captions_error")
+            .assertIsDisplayed()
+            .assertTextEquals("端末内の音声言語パックが利用できません。")
     }
 }
