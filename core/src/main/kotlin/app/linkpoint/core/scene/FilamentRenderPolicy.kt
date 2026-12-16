@@ -4,6 +4,8 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
+import kotlin.math.abs
+import kotlin.math.pow
 
 /**
  * Unified Filament runtime power-and-load guard state combining Battery Saver, GPU load step-down,
@@ -149,10 +151,53 @@ data class WaterAabb(
 )
 
 /**
+ * Resolved Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` parameters for
+ * dynamic adaptive exposure.
+ *
+ * Calibrated around Filament's normalized `exposure = 1.0f` baseline (`f/1.0`, `1.2s`, `100 ISO`)
+ * so Linkpoint's non-physical light intensities (`SUN_INTENSITY = 3.0f`, noon IBL `~1.5`) preserve
+ * their baseline brightness when `adaptiveExposureEv = 0f`.
+ *
+ * Keeps [aperture] decoupled from [adaptiveExposureEv] (fixed to the active DoF f-stop or default
+ * `1.0f`) and varies only [sensitivity] so Depth of Field Circle of Confusion stays invariant while
+ * adaptive exposure ramps.
+ */
+data class FilamentCameraExposurePlan(
+    val aperture: Float,
+    val shutterSpeed: Float,
+    val sensitivity: Float,
+    val exposureMultiplier: Float,
+    val adaptiveExposureEv: Float,
+)
+
+/**
  * Pure policy resolvers for Filament-specific post-processing, atmospheric view fog,
  * and reversed-Z sky-dome clipping invariants.
  */
 object FilamentRenderPolicy {
+    /** Filament baseline aperture (f-stop) when DoF is inactive, matching `Camera.setExposure(1.0f)`. */
+    const val DEFAULT_CAMERA_APERTURE_FSTOP: Float = 1.0f
+
+    /** Filament baseline shutter speed (seconds) matching `Camera.setExposure(1.0f)`. */
+    const val BASELINE_CAMERA_SHUTTER_SPEED_SECONDS: Float = 1.2f
+
+    /** Filament baseline sensitivity (ISO) at `f/1.0` and `1.2s` giving `exposure = 1.0f`. */
+    const val BASELINE_CAMERA_SENSITIVITY_ISO: Float = 100.0f
+
+    /** Filament `Camera.setExposure` valid aperture range (f-stops). */
+    const val MIN_CAMERA_APERTURE_FSTOP: Float = 0.5f
+    const val MAX_CAMERA_APERTURE_FSTOP: Float = 64.0f
+
+    /** Filament `Camera.setExposure` valid sensitivity range (ISO). */
+    const val MIN_CAMERA_SENSITIVITY_ISO: Float = 10.0f
+    const val MAX_CAMERA_SENSITIVITY_ISO: Float = 204_800.0f
+
+    /** Minimum sensitivity delta (ISO) before re-issuing `Camera.setExposure`. */
+    const val CAMERA_EXPOSURE_SENSITIVITY_EPSILON: Float = 0.05f
+
+    /** Minimum aperture or shutter speed delta before re-issuing `Camera.setExposure`. */
+    const val CAMERA_EXPOSURE_APERTURE_EPSILON: Float = 0.001f
+
     /**
      * Filament 1.81 uses a reversed-Z depth buffer (`1.0` = near plane, `0.0` = far plane).
      * Sky-dome, cloud, star, and aurora shaders must pin clip-space Z to `0.0` (far plane),
@@ -203,23 +248,83 @@ object FilamentRenderPolicy {
     }
 
     /**
-     * Apply an optional adaptive-exposure EV offset on top of [baseGrade] without mutating
-     * [ResolvedCinematicGrade.active] or [ResolvedCinematicGrade.toneMapper].
+     * Resolve Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` parameters for
+     * dynamic adaptive exposure without mutating [ResolvedCinematicGrade].
      *
-     * Preserving `active` keeps standard rendering (`HIGH` LUT) distinct from Phototools grading
-     * (`ULTRA` LUT), and preserving `toneMapper` ensures toggling adaptive exposure never switches
-     * the base HDR tone mapper curve.
+     * - When [adaptiveExposureEnabled] is `false`, [adaptiveExposureEv] is ignored (`0f`) and
+     *   [FilamentCameraExposurePlan.exposureMultiplier] is `1.0f`.
+     * - When [adaptiveExposureEnabled] is `true`, [adaptiveExposureEv] is sanitized and clamped to
+     *   `[AdaptiveExposure.MIN_EV, AdaptiveExposure.MAX_EV]` (`-1.2f..1.0f`), producing
+     *   `exposureMultiplier = 2^ev`.
+     * - `aperture` stays fixed to [dofApertureFStop] when [dofEnabled] is `true`, or
+     *   [DEFAULT_CAMERA_APERTURE_FSTOP] (`1.0f`) otherwise, so Depth of Field Circle of Confusion
+     *   is never altered by adaptive exposure changes.
+     * - `sensitivity` scales by `aperture^2 * exposureMultiplier` around
+     *   [BASELINE_CAMERA_SENSITIVITY_ISO] (`100 ISO`) at [BASELINE_CAMERA_SHUTTER_SPEED_SECONDS]
+     *   (`1.2s`), so Filament's photometric exposure `(shutterSpeed * sensitivity) / (120 * aperture^2)`
+     *   equals `exposureMultiplier` (`1.0f` at `EV = 0f`).
+     */
+    fun resolveCameraExposure(
+        adaptiveExposureEnabled: Boolean,
+        adaptiveExposureEv: Float,
+        dofEnabled: Boolean = false,
+        dofApertureFStop: Float = DEFAULT_CAMERA_APERTURE_FSTOP,
+    ): FilamentCameraExposurePlan {
+        val aperture = if (dofEnabled && dofApertureFStop.isFinite()) {
+            dofApertureFStop.coerceIn(1.4f, 16.0f)
+        } else {
+            DEFAULT_CAMERA_APERTURE_FSTOP
+        }.coerceIn(MIN_CAMERA_APERTURE_FSTOP, MAX_CAMERA_APERTURE_FSTOP)
+        val clampedEv = if (adaptiveExposureEnabled && adaptiveExposureEv.isFinite()) {
+            adaptiveExposureEv.coerceIn(AdaptiveExposure.MIN_EV, AdaptiveExposure.MAX_EV)
+        } else {
+            0f
+        }
+        val exposureMultiplier = 2.0.pow(clampedEv.toDouble()).toFloat()
+        val baselineSensitivity = BASELINE_CAMERA_SENSITIVITY_ISO * aperture * aperture
+        val sensitivity = (baselineSensitivity * exposureMultiplier).coerceIn(
+            MIN_CAMERA_SENSITIVITY_ISO,
+            MAX_CAMERA_SENSITIVITY_ISO,
+        )
+        return FilamentCameraExposurePlan(
+            aperture = aperture,
+            shutterSpeed = BASELINE_CAMERA_SHUTTER_SPEED_SECONDS,
+            sensitivity = sensitivity,
+            exposureMultiplier = exposureMultiplier,
+            adaptiveExposureEv = clampedEv,
+        )
+    }
+
+    /**
+     * Return `true` when [next] differs from [previous] beyond the camera exposure update epsilon,
+     * skipping redundant `Camera.setExposure` JNI calls when adaptive exposure is steady.
+     */
+    fun shouldUpdateCameraExposure(
+        previous: FilamentCameraExposurePlan?,
+        next: FilamentCameraExposurePlan,
+    ): Boolean {
+        if (previous == null) return true
+        return abs(previous.aperture - next.aperture) >= CAMERA_EXPOSURE_APERTURE_EPSILON ||
+            abs(previous.shutterSpeed - next.shutterSpeed) >= CAMERA_EXPOSURE_APERTURE_EPSILON ||
+            abs(previous.sensitivity - next.sensitivity) >= CAMERA_EXPOSURE_SENSITIVITY_EPSILON
+    }
+
+    /**
+     * Preserve [baseGrade] unchanged for static `ColorGrading` LUT construction.
+     *
+     * Dynamic adaptive exposure is now driven through [resolveCameraExposure] and Filament's
+     * `Camera.setExposure(aperture, shutterSpeed, sensitivity)` rather than mutating
+     * [ResolvedCinematicGrade.exposureEv], avoiding synchronous 3D LUT rebuilds during lighting
+     * transitions.
      */
     fun applyAdaptiveExposure(
         baseGrade: ResolvedCinematicGrade,
         adaptiveExposureEnabled: Boolean,
         adaptiveExposureEv: Float,
     ): ResolvedCinematicGrade {
-        if (!adaptiveExposureEnabled) return baseGrade
-        val safeOffset = if (adaptiveExposureEv.isFinite()) adaptiveExposureEv else 0f
-        return baseGrade.copy(
-            exposureEv = (baseGrade.exposureEv + safeOffset).coerceIn(-2.5f, 2.5f),
-        )
+        val _ = adaptiveExposureEnabled
+        val _ = adaptiveExposureEv
+        return baseGrade
     }
 
     /**

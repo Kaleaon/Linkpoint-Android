@@ -60,7 +60,7 @@ fragment {
         vec3 light = min(materialParams.uAmbientColor + diff * materialParams.uLightColor, vec3(1.0));
         light = mix(light, vec3(1.0), materialParams.uFullbright);
         vec3 finalColor = c.rgb * light + c.rgb * materialParams.uGlow;
-        vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor : linearToSrgb(finalColor);
+        vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor * getExposure() : linearToSrgb(finalColor);
         material.baseColor = vec4(outColor, c.a);
     }
 }

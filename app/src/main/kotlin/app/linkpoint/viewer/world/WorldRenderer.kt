@@ -698,6 +698,7 @@ class WorldRenderer(
     private val localProbeAmbiance = LocalReflectionProbeAmbiance()
     private val adaptiveExposure = AdaptiveExposure()
     private var adaptiveExposureEv: Float = 0f
+    private var appliedCameraExposurePlan: FilamentCameraExposurePlan? = null
     private var lastInteriorSyncNanos: Long = 0L
     private var lastWeatherShelterCheckNs: Long = 0L
     private var cachedWeatherSheltered: Boolean = false
@@ -1593,6 +1594,7 @@ class WorldRenderer(
         sharedPool.textureStreamer.onTexturePooled = sharedTexturePooledListener
         syncDynamicResolution()
         syncVSyncAndDisplayInfo()
+        syncCameraExposure()
         syncGlow()
         syncQualityPostOptions()
         warmCoreMaterialVariants()
@@ -6057,9 +6059,9 @@ class WorldRenderer(
         val activeMonoRefraction = if (refractionPassActiveNow) refractionPass.texture else null
         bindWaterRefractionMap(activeMonoRefraction)
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
-        // Apply tinted ambient for unlit materials (uAmbientColor) and adaptive
-        // exposure (its EV is quantized in core so ColorGrading rebuilds only
-        // when the quantized value moves).
+        // Apply tinted ambient for unlit materials (uAmbientColor) and update
+        // dynamic adaptive exposure directly on the Filament Camera so lighting
+        // transitions never rebuild the 3D ColorGrading LUT.
         lighting.ambient = tintedAmbient
         adaptiveExposureEv = if (adaptiveExposureEnabled) {
             adaptiveExposure.update(
@@ -6070,6 +6072,7 @@ class WorldRenderer(
             adaptiveExposure.reset()
             0f
         }
+        syncCameraExposure()
         materials.relight(lighting)
         materials.refog(lighting)
         // Analytic amblit term (design §6, E-6 remainder, session 262): the
@@ -6238,21 +6241,37 @@ class WorldRenderer(
     }
 
     /**
+     * Synchronize Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` for dynamic
+     * adaptive exposure, keeping `aperture` fixed to the active DoF f-stop (or `1.0f` default) and
+     * skipping redundant JNI calls when within epsilon.
+     */
+    private fun syncCameraExposure() {
+        val look = cinematicLook.sanitized()
+        val plan = FilamentRenderPolicy.resolveCameraExposure(
+            adaptiveExposureEnabled = adaptiveExposureEnabled,
+            adaptiveExposureEv = adaptiveExposureEv,
+            dofEnabled = look.dofEnabled,
+            dofApertureFStop = look.dofApertureFStop,
+        )
+        if (!FilamentRenderPolicy.shouldUpdateCameraExposure(appliedCameraExposurePlan, plan)) {
+            return
+        }
+        camera.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)
+        appliedCameraExposurePlan = plan
+    }
+
+    /**
      * Synchronize Filament bloom, Depth of Field, and unified HDR [ColorGrading] on the main
      * [View]. All presets run through the same [ColorGrading.Builder] path with LUT quality,
      * gamut mapping, and temporal dithering resolved from [WorldRenderOptimization.resolveColorGradingOutputProfile],
-     * while [adaptiveExposureEnabled] only contributes its EV offset.
+     * while dynamic adaptive exposure is applied on the Filament [Camera] via [syncCameraExposure].
      */
     private fun syncGlow() {
+        syncCameraExposure()
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val powerPolicy = currentPowerLoadPolicy()
         val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
-        val baseGrade = CinematicLook.resolve(cinematicLook)
-        val grade = FilamentRenderPolicy.applyAdaptiveExposure(
-            baseGrade = baseGrade,
-            adaptiveExposureEnabled = adaptiveExposureEnabled,
-            adaptiveExposureEv = adaptiveExposureEv,
-        )
+        val grade = CinematicLook.resolve(cinematicLook)
         val plan = FilamentRenderPolicy.resolvePostProcess(
             glowOn = glowOn && !capOptionalPostFx,
             auroraSettings = auroraSettings,
@@ -6291,6 +6310,11 @@ class WorldRenderer(
         ) {
             return
         }
+        val prevColorGradingProfile = appliedColorGradingProfile
+        val prevQualityRequiresPost = appliedQualityPostRequiresPost
+        val prevBloomEnabled = appliedBloomEnabled
+        val prevViewDithering = appliedViewDithering
+
         appliedPostProcessPlan = plan
         appliedCinematicGrade = grade
         appliedColorGradingProfile = colorGradingProfile
@@ -6379,7 +6403,20 @@ class WorldRenderer(
             taaOrSsrRequired = qualityRequiresPost,
             filamentViewRequiresPostProcessing = filamentViewRequiresPost,
         )
-        qualityPostDirty = true
+        if (
+            WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(
+                previousColorGradingProfile = prevColorGradingProfile,
+                nextColorGradingProfile = colorGradingProfile,
+                previousBloomEnabled = prevBloomEnabled,
+                nextBloomEnabled = appliedBloomEnabled,
+                previousViewDithering = prevViewDithering,
+                nextViewDithering = resolvedDithering,
+                previousQualityRequiresPost = prevQualityRequiresPost,
+                nextQualityRequiresPost = qualityRequiresPost,
+            )
+        ) {
+            qualityPostDirty = true
+        }
     }
 
     /**

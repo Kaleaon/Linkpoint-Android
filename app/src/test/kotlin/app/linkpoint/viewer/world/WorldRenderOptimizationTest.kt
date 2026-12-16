@@ -1529,8 +1529,11 @@ class WorldRenderOptimizationTest {
             rendererSrc.contains("ToneMapperCurve.LINEAR -> ToneMapper.Linear()"),
         )
         assertTrue(
-            "WorldRenderer must apply adaptive exposure via FilamentRenderPolicy.applyAdaptiveExposure",
-            rendererSrc.contains("FilamentRenderPolicy.applyAdaptiveExposure("),
+            "WorldRenderer must route adaptive exposure to camera.setExposure via resolveCameraExposure and gate qualityPostDirty without folding adaptiveExposureEv into ColorGrading",
+            "camera.setExposure(" in rendererSrc &&
+                "FilamentRenderPolicy.resolveCameraExposure(" in rendererSrc &&
+                "FilamentRenderPolicy.applyAdaptiveExposure(" !in rendererSrc &&
+                "WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(" in rendererSrc,
         )
         assertTrue(
             "WorldRenderer must apply sRGB gamut mapping from ColorGradingOutputProfile regardless of grade.active",
@@ -2046,5 +2049,248 @@ class WorldRenderOptimizationTest {
         assertTrue(upgradePrefs.graphicsAutoTierApplied)
         assertEquals(256f, upgradePrefs.drawDistanceMeters, 0.001f)
         assertEquals(2, upgradePrefs.shadowDetail)
+    }
+
+    @Test
+    fun `shouldMarkQualityPostDirtyAfterGlowSync gates view quality resyncs on profile, bloom, dithering, or post requirement changes`() {
+        val baseProfile = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = false,
+            displayWideColorGamut = true,
+        )
+        val ultraProfile = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = true,
+            displayWideColorGamut = true,
+        )
+        // First sync (previous nulls) marks dirty.
+        assertTrue(
+            WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(
+                previousColorGradingProfile = null,
+                nextColorGradingProfile = baseProfile,
+                previousBloomEnabled = false,
+                nextBloomEnabled = true,
+                previousViewDithering = null,
+                nextViewDithering = app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+                previousQualityRequiresPost = false,
+                nextQualityRequiresPost = true,
+            ),
+        )
+        // Steady state (e.g. Phototools slider tweak within ULTRA LUT) does not mark dirty.
+        assertFalse(
+            WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(
+                previousColorGradingProfile = ultraProfile,
+                nextColorGradingProfile = ultraProfile,
+                previousBloomEnabled = true,
+                nextBloomEnabled = true,
+                previousViewDithering = app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+                nextViewDithering = app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+                previousQualityRequiresPost = true,
+                nextQualityRequiresPost = true,
+            ),
+        )
+        // Each individual tracked field change marks dirty.
+        assertTrue(
+            WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(
+                previousColorGradingProfile = baseProfile,
+                nextColorGradingProfile = ultraProfile,
+                previousBloomEnabled = true,
+                nextBloomEnabled = true,
+                previousViewDithering = app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+                nextViewDithering = app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+                previousQualityRequiresPost = true,
+                nextQualityRequiresPost = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(
+                previousColorGradingProfile = baseProfile,
+                nextColorGradingProfile = baseProfile,
+                previousBloomEnabled = true,
+                nextBloomEnabled = false,
+                previousViewDithering = app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+                nextViewDithering = app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+                previousQualityRequiresPost = true,
+                nextQualityRequiresPost = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(
+                previousColorGradingProfile = baseProfile,
+                nextColorGradingProfile = baseProfile,
+                previousBloomEnabled = true,
+                nextBloomEnabled = true,
+                previousViewDithering = app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+                nextViewDithering = app.linkpoint.core.scene.FilamentDithering.NONE,
+                previousQualityRequiresPost = true,
+                nextQualityRequiresPost = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(
+                previousColorGradingProfile = baseProfile,
+                nextColorGradingProfile = baseProfile,
+                previousBloomEnabled = true,
+                nextBloomEnabled = true,
+                previousViewDithering = app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+                nextViewDithering = app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+                previousQualityRequiresPost = false,
+                nextQualityRequiresPost = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `dark-to-bright and bright-to-dark sweeps on Mid-High through Ultra build ColorGrading once and drive exposure via camera`() {
+        val adaptivePresets = listOf(
+            GraphicsPreset.MID_HIGH,
+            GraphicsPreset.HIGH,
+            GraphicsPreset.HIGH_ULTRA,
+            GraphicsPreset.ULTRA,
+        )
+        for (preset in adaptivePresets) {
+            assertTrue("${preset.label} must enable adaptive exposure", preset.adaptiveExposure)
+            val adaptive = app.linkpoint.core.scene.AdaptiveExposure()
+            val look = app.linkpoint.core.scene.CinematicLookSettings.DEFAULT
+            val auroraSettings = app.linkpoint.core.env.AuroraRenderSettings()
+
+            var appliedGrade: app.linkpoint.core.scene.ResolvedCinematicGrade? = null
+            var appliedPlan: app.linkpoint.core.scene.FilamentPostProcessPlan? = null
+            var appliedProfile: WorldRenderOptimization.ColorGradingOutputProfile? = null
+            var appliedRequiresPost = false
+            var appliedCameraExposure: app.linkpoint.core.scene.FilamentCameraExposurePlan? = null
+
+            var colorGradingBuilds = 0
+            var qualityPostDirtyMarks = 0
+            var cameraExposureUpdates = 0
+
+            fun simulateSyncStep(ambientLum: Float, lightLum: Float, dtSeconds: Float) {
+                val ev = adaptive.update(
+                    app.linkpoint.core.scene.exposureLuminanceProxy(
+                        floatArrayOf(ambientLum, ambientLum, ambientLum),
+                        floatArrayOf(lightLum, lightLum, lightLum),
+                    ),
+                    dtSeconds,
+                )
+                val camPlan = app.linkpoint.core.scene.FilamentRenderPolicy.resolveCameraExposure(
+                    adaptiveExposureEnabled = preset.adaptiveExposure,
+                    adaptiveExposureEv = ev,
+                    dofEnabled = look.dofEnabled,
+                    dofApertureFStop = look.dofApertureFStop,
+                )
+                if (app.linkpoint.core.scene.FilamentRenderPolicy.shouldUpdateCameraExposure(appliedCameraExposure, camPlan)) {
+                    appliedCameraExposure = camPlan
+                    cameraExposureUpdates++
+                }
+
+                val grade = app.linkpoint.core.scene.CinematicLook.resolve(look)
+                val postPlan = app.linkpoint.core.scene.FilamentRenderPolicy.resolvePostProcess(
+                    glowOn = preset.glowOn,
+                    auroraSettings = auroraSettings,
+                    auroraFrame = null,
+                    toneMapper = grade.toneMapper,
+                )
+                val profile = WorldRenderOptimization.resolveColorGradingOutputProfile(
+                    phototoolsGradingActive = grade.active,
+                    displayWideColorGamut = true,
+                )
+                val requiresPost = WorldRenderOptimization.resolveQualityPostOptions(
+                    antiAliasingMode = preset.antiAliasingMode,
+                    ssaoQuality = preset.ssaoQuality,
+                    ssrEnabled = preset.ssrEnabled,
+                    dynamicSkyIbl = preset.dynamicSkyIbl,
+                    postProcessingActive = true,
+                ).requiresPostProcessing
+
+                if (
+                    appliedPlan != postPlan ||
+                    appliedGrade != grade ||
+                    appliedProfile != profile ||
+                    appliedRequiresPost != requiresPost
+                ) {
+                    val prevProfile = appliedProfile
+                    val prevRequiresPost = appliedRequiresPost
+                    val prevBloom = appliedPlan?.bloomEnabled == true
+                    val nextBloom = postPlan.bloomEnabled && postPlan.postProcessingEnabled
+                    appliedPlan = postPlan
+                    appliedGrade = grade
+                    appliedProfile = profile
+                    appliedRequiresPost = requiresPost
+                    colorGradingBuilds++
+                    if (
+                        WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(
+                            previousColorGradingProfile = prevProfile,
+                            nextColorGradingProfile = profile,
+                            previousBloomEnabled = prevBloom,
+                            nextBloomEnabled = nextBloom,
+                            previousViewDithering = if (prevProfile == null) null else app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+                            nextViewDithering = app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+                            previousQualityRequiresPost = prevRequiresPost,
+                            nextQualityRequiresPost = requiresPost,
+                        )
+                    ) {
+                        qualityPostDirtyMarks++
+                    }
+                }
+            }
+
+            // Initial baseline daylight sync
+            simulateSyncStep(ambientLum = 0.35f, lightLum = 0.40f, dtSeconds = 1.0f)
+            assertEquals("${preset.label}: initial ColorGrading build", 1, colorGradingBuilds)
+            assertEquals("${preset.label}: initial qualityPostDirty mark", 1, qualityPostDirtyMarks)
+
+            // Sweep into dark interior (exposure ramps up toward +1.0 EV)
+            repeat(12) {
+                simulateSyncStep(ambientLum = 0.04f, lightLum = 0.05f, dtSeconds = 1.0f)
+            }
+            val darkMultiplier = appliedCameraExposure!!.exposureMultiplier
+            assertTrue("${preset.label}: dark interior should brighten camera exposure ($darkMultiplier)", darkMultiplier > 1.5f)
+
+            // Sweep into bright daylight (exposure ramps down toward -1.2 EV)
+            repeat(12) {
+                simulateSyncStep(ambientLum = 1.4f, lightLum = 1.6f, dtSeconds = 1.0f)
+            }
+            val brightMultiplier = appliedCameraExposure.exposureMultiplier
+            assertTrue("${preset.label}: bright exterior should darken camera exposure ($brightMultiplier)", brightMultiplier < 0.6f)
+
+            assertEquals("${preset.label}: zero ColorGrading rebuilds during lighting ramp", 1, colorGradingBuilds)
+            assertEquals("${preset.label}: zero extra qualityPostDirty marks during lighting ramp", 1, qualityPostDirtyMarks)
+            assertTrue("${preset.label}: camera.setExposure updated multiple times during ramp", cameraExposureUpdates > 4)
+        }
+    }
+
+    @Test
+    fun `Phototools DoF aperture and manual exposure remain stable and additive during adaptive exposure ramp`() {
+        val phototools = app.linkpoint.core.scene.CinematicLookSettings(
+            dofEnabled = true,
+            dofApertureFStop = 2.8f,
+            dofFocusDistanceMeters = 6.0f,
+            exposureEv = 0.5f,
+        )
+        val grade = app.linkpoint.core.scene.CinematicLook.resolve(phototools)
+        assertTrue(grade.active)
+        assertTrue(grade.dofEnabled)
+        assertEquals(0.5f, grade.exposureEv, 0.0001f)
+        val expectedCoc = grade.dofCocScale
+
+        val darkCam = app.linkpoint.core.scene.FilamentRenderPolicy.resolveCameraExposure(
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = 0.75f,
+            dofEnabled = phototools.dofEnabled,
+            dofApertureFStop = phototools.dofApertureFStop,
+        )
+        val brightCam = app.linkpoint.core.scene.FilamentRenderPolicy.resolveCameraExposure(
+            adaptiveExposureEnabled = true,
+            adaptiveExposureEv = -0.75f,
+            dofEnabled = phototools.dofEnabled,
+            dofApertureFStop = phototools.dofApertureFStop,
+        )
+        // Aperture and DoF CoC remain completely invariant across adaptive exposure changes.
+        assertEquals(2.8f, darkCam.aperture, 0.0001f)
+        assertEquals(2.8f, brightCam.aperture, 0.0001f)
+        assertEquals(expectedCoc, app.linkpoint.core.scene.CinematicLook.resolve(phototools).dofCocScale, 0.0001f)
+        // Combined linear exposure is additive in EV (manual ColorGrading 2^0.5 * camera 2^adaptiveEv).
+        val combinedDark = Math.pow(2.0, grade.exposureEv.toDouble()).toFloat() * darkCam.exposureMultiplier
+        val combinedBright = Math.pow(2.0, grade.exposureEv.toDouble()).toFloat() * brightCam.exposureMultiplier
+        assertEquals(Math.pow(2.0, 1.25).toFloat(), combinedDark, 0.001f)
+        assertEquals(Math.pow(2.0, -0.25).toFloat(), combinedBright, 0.001f)
     }
 }
