@@ -517,6 +517,84 @@ class SharedFramePacingCoordinatorTest {
     }
 
     @Test
+    fun `updateDeviceTier clamps AdaptiveFrameGovernor to BALANCED on CONSTRAINED and treats unchanged tiers as no-ops`() {
+        val coordinator = createCoordinator(deviceTier = DeviceTier.STANDARD)
+        assertEquals(DeviceTier.STANDARD, coordinator.currentDeviceTier)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+
+        // Unchanged tier is a zero-dirty-flag no-op.
+        val noop = coordinator.updateDeviceTier(DeviceTier.STANDARD)
+        assertFalse(noop.tierChanged)
+        assertFalse(noop.renderScaleDirty)
+        assertFalse(noop.shadowsDirty)
+        assertFalse(noop.postProcessingDirty)
+        assertFalse(noop.budgetTierChanged)
+        assertEquals(BudgetTier.FULL, noop.budget.tier)
+
+        // Runtime downgrade to CONSTRAINED clamps governor to BALANCED and marks render scale,
+        // shadows, and post-processing dirty.
+        val downgraded = coordinator.updateDeviceTier(DeviceTier.CONSTRAINED)
+        assertTrue(downgraded.tierChanged)
+        assertTrue(downgraded.renderScaleDirty)
+        assertTrue(downgraded.shadowsDirty)
+        assertTrue(downgraded.postProcessingDirty)
+        assertTrue(downgraded.budgetTierChanged)
+        assertEquals(DeviceTier.CONSTRAINED, coordinator.currentDeviceTier)
+        assertEquals(BudgetTier.BALANCED, downgraded.budget.tier)
+        assertEquals(BudgetTier.BALANCED, coordinator.currentBudget.tier)
+
+        // Healthy frames on CONSTRAINED must never step back up to FULL.
+        var nowNs = 1_000_000_000L
+        repeat(20) {
+            nowNs += 16_666_666L
+            val _ = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 4_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+            )
+        }
+        assertEquals(BudgetTier.BALANCED, coordinator.currentBudget.tier)
+
+        // Repeating CONSTRAINED is a no-op.
+        val repeatConstrained = coordinator.updateDeviceTier(DeviceTier.CONSTRAINED)
+        assertFalse(repeatConstrained.tierChanged)
+        assertFalse(repeatConstrained.renderScaleDirty)
+        assertFalse(repeatConstrained.shadowsDirty)
+        assertFalse(repeatConstrained.postProcessingDirty)
+        assertFalse(repeatConstrained.budgetTierChanged)
+    }
+
+    @Test
+    fun `updateDeviceTier to CONSTRAINED does not relax CONSERVE budget during Battery Saver`() {
+        val coordinator = createCoordinator(deviceTier = DeviceTier.STANDARD)
+        val _ = coordinator.frameGovernor.recordFrameTimeNanos(
+            frameDurationNanos = 0L,
+            targetFps = 30f,
+            batterySaverEnabled = true,
+        )
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(
+                refreshRateHz = 60f,
+                powerState = DevicePowerState(osPowerSaveMode = true),
+            ),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = true,
+            forceSync = true,
+        )
+        assertEquals(BudgetTier.CONSERVE, coordinator.currentBudget.tier)
+
+        val result = coordinator.updateDeviceTier(DeviceTier.CONSTRAINED)
+        assertTrue(result.tierChanged)
+        assertTrue(result.renderScaleDirty)
+        assertTrue(result.shadowsDirty)
+        assertTrue(result.postProcessingDirty)
+        assertFalse("CONSERVE must not be relaxed to BALANCED", result.budgetTierChanged)
+        assertEquals(BudgetTier.CONSERVE, result.budget.tier)
+    }
+
+    @Test
     fun `BALANCED budget tier disables local probes and planar mirrors without enabling conserveMode`() {
         val gov = AdaptiveFrameGovernor(
             stepDownThresholdFrames = 2,

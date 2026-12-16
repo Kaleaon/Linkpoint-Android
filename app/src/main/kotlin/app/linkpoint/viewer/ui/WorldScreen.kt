@@ -253,6 +253,7 @@ import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
+import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldStats
@@ -267,10 +268,36 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+internal const val SHARED_RENDER_PROBE_TIMEOUT_MS: Long = 350L
+
+/**
+ * Awaits [ViewerHost.renderBackendProbeJob] on [Dispatchers.Default] up to [timeoutMs] so
+ * [WorldScreen] reuses the shared GLES/Vulkan/EGL probe result (and any runtime `DeviceTier`
+ * reclassification) without running duplicate GPU probes or blocking the main thread.
+ */
+internal suspend fun awaitSharedRenderBackendProbe(
+    probeJob: Job?,
+    statusProvider: () -> RenderBackendStatus,
+    timeoutMs: Long = SHARED_RENDER_PROBE_TIMEOUT_MS,
+): Triple<Int, Int, VulkanCapabilityInfo> = withContext(Dispatchers.Default) {
+    if (probeJob != null && !probeJob.isCompleted) {
+        val _ = withTimeoutOrNull(timeoutMs.coerceAtLeast(0L)) {
+            probeJob.join()
+        }
+    }
+    val sharedStatus = statusProvider()
+    Triple(
+        sharedStatus.detectedGlesMajor,
+        sharedStatus.detectedGlesMinor,
+        sharedStatus.vulkanCapability,
+    )
+}
 
 internal enum class WorldToolPresentationMode {
     NONE,
@@ -390,11 +417,10 @@ fun WorldScreen(
             if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
                 NativeGraphicsLoader.ensureInitialized(host.bugReporter)
             }
-            val (glesMajor, glesMinor, vulkanCapability) = withContext(Dispatchers.Default) {
-                val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
-                val capability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
-                Triple(major, minor, capability)
-            }
+            val (glesMajor, glesMinor, vulkanCapability) = awaitSharedRenderBackendProbe(
+                probeJob = host.renderBackendProbeJob,
+                statusProvider = { host.renderBackendStatus.value },
+            )
             val preFlight = RenderBackendProbe.evaluatePreFlight(
                 requested = renderEngineBackend,
                 glesMajor = glesMajor,
@@ -427,6 +453,9 @@ fun WorldScreen(
                     filamentApiPreference = filamentGraphicsApi,
                     memoryBudgetProfile = host.memoryBudgetProfile,
                     deviceTier = host.deviceTier,
+                    detectedGlesMajor = glesMajor,
+                    detectedGlesMinor = glesMinor,
+                    detectedVulkanCapability = vulkanCapability,
                 ).also { (engine, _) ->
                     engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
                         host.soundController.updateCameraPose(eye, center, avatarPos)
@@ -555,6 +584,8 @@ fun WorldScreen(
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     // Synchronize graphics & power-user settings into the active WorldRenderEngine (including across swaps).
+    val deviceTier by host.deviceTierState.collectAsState()
+    LaunchedEffect(renderer, deviceTier) { renderer.updateDeviceTier(deviceTier) }
     val skyIbl by host.dynamicSkyIbl.collectAsState()
     LaunchedEffect(renderer, skyIbl) { renderer.dynamicSkyIbl = skyIbl }
     val shadowDetail by host.shadowDetail.collectAsState()

@@ -1333,6 +1333,11 @@ class ViewerSession(
     private val activeMuteXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingMuteXfer>()
     private val inFlightLibraryItemCopies = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val inFlightLibraryFolderCopies = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val outfitMutationMutex = kotlinx.coroutines.sync.Mutex()
+    private val _activeOutfitOperationFolderId = MutableStateFlow<UUID?>(null)
+
+    /** Folder ID of the currently executing outfit wear/remove operation, or `null` when idle. */
+    val activeOutfitOperationFolderId: StateFlow<UUID?> = _activeOutfitOperationFolderId
     private val nextXferId = AtomicLong(0x4D555445_00000001L)
 
     internal fun activeMuteXferCount(): Int = activeMuteXfers.size
@@ -1947,6 +1952,7 @@ class ViewerSession(
         materialEditInFlight = false
         inFlightLibraryItemCopies.clear()
         inFlightLibraryFolderCopies.clear()
+        _activeOutfitOperationFolderId.value = null
         resetPresenceState()
         updateInventoryState { _, index ->
             index.clear()
@@ -14292,7 +14298,33 @@ class ViewerSession(
             return OutfitActionResult.Failed("Already copying \"$folderName\" to My Inventory…")
         }
         try {
-            return wearOutfitFolderResultInternal(folderId, replace, invBefore, cofId, isLibrarySourceFolder)
+            return outfitMutationMutex.withLock {
+                _activeOutfitOperationFolderId.value = folderId
+                try {
+                    if (!isConnectedForOutfitAction()) {
+                        _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+                        return@withLock OutfitActionResult.NotConnected
+                    }
+                    val freshInvBefore = _inventory.value
+                    val freshCofId = freshInvBefore.currentOutfitFolderId()
+                    if (folderId == freshCofId || freshInvBefore.isCurrentOutfitFolder(folderId)) {
+                        val msg = "Current Outfit cannot be worn as an outfit folder."
+                        _notices.tryEmit(ViewerNotice.Error(msg))
+                        return@withLock OutfitActionResult.Failed(msg)
+                    }
+                    val freshTrashId = freshInvBefore.trashFolderId()
+                    if (freshInvBefore.folders[folderId]?.typeDefault == 14 ||
+                        (freshTrashId != null && freshInvBefore.isInSubtree(folderId, freshTrashId))
+                    ) {
+                        val msg = "Restore this folder from Trash before wearing it as an outfit."
+                        _notices.tryEmit(ViewerNotice.Error(msg))
+                        return@withLock OutfitActionResult.Failed(msg)
+                    }
+                    wearOutfitFolderResultInternal(folderId, replace, freshInvBefore, freshCofId, isLibrarySourceFolder)
+                } finally {
+                    _activeOutfitOperationFolderId.value = null
+                }
+            }
         } finally {
             if (isLibrarySourceFolder) {
                 val _ = inFlightLibraryFolderCopies.remove(folderId)
@@ -14957,6 +14989,21 @@ class ViewerSession(
      * outfit).
      */
     suspend fun removeOutfitFolderResult(folderId: UUID): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
+            return OutfitActionResult.NotConnected
+        }
+        return outfitMutationMutex.withLock {
+            _activeOutfitOperationFolderId.value = folderId
+            try {
+                removeOutfitFolderResultInternal(folderId)
+            } finally {
+                _activeOutfitOperationFolderId.value = null
+            }
+        }
+    }
+
+    private suspend fun removeOutfitFolderResultInternal(folderId: UUID): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
