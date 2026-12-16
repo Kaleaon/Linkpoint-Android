@@ -280,4 +280,57 @@ class PlacesAndMapSearchTest {
         assertFalse(PlacesUiLogic.canMutateLandmark(libraryLm, inv))
         assertFalse(PlacesUiLogic.canMutateLandmark(favLinkToLibrary, inv))
     }
+
+    @Test
+    fun defaultLandmarkNameSaveGuardsTrashDetectionAndPendingResolutionWork() {
+        assertEquals(
+            "Welcome Plaza, Ahern (128, 64, 25)",
+            PlacesUiLogic.defaultLandmarkName("Ahern", "Welcome Plaza", 128, 64, 25),
+        )
+        assertEquals(
+            "Ahern (128, 64, 25)",
+            PlacesUiLogic.defaultLandmarkName("Ahern", "   ", 128, 64, 25),
+        )
+        val longParcel = "P".repeat(70)
+        assertEquals(
+            63,
+            PlacesUiLogic.defaultLandmarkName("Ahern", longParcel, 128, 64, 25).length,
+        )
+
+        assertTrue(PlacesUiLogic.canSaveLandmarkHere(isConnected = true, regionName = "Ahern"))
+        assertFalse(PlacesUiLogic.canSaveLandmarkHere(isConnected = false, regionName = "Ahern"))
+        assertFalse(PlacesUiLogic.canSaveLandmarkHere(isConnected = true, regionName = null))
+        assertFalse(PlacesUiLogic.canSaveLandmarkHere(isConnected = true, regionName = "   "))
+
+        val rootId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val invWithTrash = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            ),
+        )
+        val invWithoutTrash = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            ),
+        )
+        assertTrue(PlacesUiLogic.hasTrashFolder(invWithTrash))
+        assertFalse(PlacesUiLogic.hasTrashFolder(invWithoutTrash))
+
+        val pending = ResolvedLandmark(
+            itemId = UUID.randomUUID(),
+            assetId = UUID.randomUUID(),
+            name = "Pending Spot",
+            description = "",
+            isFavorite = false,
+            status = ResolvedLandmark.Status.PENDING,
+        )
+        val unresolved = pending.copy(status = ResolvedLandmark.Status.UNRESOLVED)
+        assertTrue(PlacesUiLogic.isPendingResolution(pending))
+        assertFalse(PlacesUiLogic.isPendingResolution(unresolved))
+        assertFalse(PlacesUiLogic.isPendingResolution(null))
+    }
 }
