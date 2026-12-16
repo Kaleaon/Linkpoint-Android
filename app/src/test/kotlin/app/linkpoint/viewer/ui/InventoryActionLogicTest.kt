@@ -2712,4 +2712,78 @@ class InventoryActionLogicTest {
         assertEquals(rootId, recentAllLoadedCtx.manualRefreshFolderId)
         assertEquals(rootId, recentAllLoadedCtx.unloadedRefreshFolderId)
     }
+
+    @Test
+    fun libraryTabCountsUnloadedLibraryFoldersAndResolvesRefreshTarget() {
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
+        val libClothingId = UUID.fromString("00000000-0000-4000-8000-000000000101")
+        val libObjectsId = UUID.fromString("00000000-0000-4000-8000-000000000102")
+        val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+        val libItem = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000101"),
+            parentId = libClothingId,
+            name = "Starter Jacket",
+            assetType = 5,
+            invType = 5,
+            description = "",
+            assetId = null,
+            ownerId = libOwnerId,
+        )
+
+        val base = sampleState()
+        val withUnloadedLib = base.copy(
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = base.folders + mapOf(
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libClothingId to InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1),
+                libObjectsId to InventoryFolder(libObjectsId, libRootId, "Objects", 6, 1),
+            ),
+            items = base.items + (libClothingId to listOf(libItem)),
+            loaded = base.loaded + libRootId,
+        )
+        val libFilter = InventoryFilterState(tab = InventoryTab.LIBRARY)
+
+        // Two Library subfolders are unloaded; personal unloaded folders in sampleState() are excluded.
+        assertEquals(2, InventoryActionLogic.unloadedLibraryFolderCount(withUnloadedLib))
+        val browseVisible = InventoryActionLogic.resolveVisibleEntries(withUnloadedLib, libRootId, "", libFilter)
+        assertEquals(2, browseVisible.unloadedFolderCount)
+        val searchVisible = InventoryActionLogic.resolveVisibleEntries(withUnloadedLib, libRootId, "Starter", libFilter)
+        assertTrue(searchVisible.isGlobalSearch)
+        assertEquals(2, searchVisible.unloadedFolderCount)
+
+        // Personal ALL tab continues to count only personal unloaded folders.
+        val allVisible = InventoryActionLogic.resolveVisibleEntries(withUnloadedLib, rootId, "", InventoryFilterState(tab = InventoryTab.ALL))
+        assertEquals(base.unloadedFolderCount, allVisible.unloadedFolderCount)
+
+        // When active Library folder is loaded, unloadedRefreshFolderId targets the first unloaded Library subfolder.
+        val loadedRootCtx = InventoryActionLogic.resolveTabFolderContext(withUnloadedLib, InventoryTab.LIBRARY, libRootId, searchVisible)
+        assertEquals(libClothingId, loadedRootCtx.unloadedRefreshFolderId)
+
+        // When active Library subfolder is itself unloaded, unloadedRefreshFolderId targets that active subfolder.
+        val unloadedSubCtx = InventoryActionLogic.resolveTabFolderContext(withUnloadedLib, InventoryTab.LIBRARY, libObjectsId, searchVisible)
+        assertEquals(libObjectsId, unloadedSubCtx.unloadedRefreshFolderId)
+
+        // When Library root itself is unloaded and active, unloadedRefreshFolderId targets Library root and count includes it.
+        val rootUnloadedState = withUnloadedLib.copy(loaded = base.loaded)
+        assertEquals(3, InventoryActionLogic.unloadedLibraryFolderCount(rootUnloadedState))
+        val unloadedRootCtx = InventoryActionLogic.resolveTabFolderContext(rootUnloadedState, InventoryTab.LIBRARY, libRootId, searchVisible)
+        assertEquals(libRootId, unloadedRootCtx.unloadedRefreshFolderId)
+
+        // Once all Library folders are loaded, count drops to 0 and refresh falls back to active Library folder or libraryRootId.
+        val allLibLoaded = withUnloadedLib.copy(loaded = withUnloadedLib.loaded + setOf(libClothingId, libObjectsId))
+        assertEquals(0, InventoryActionLogic.unloadedLibraryFolderCount(allLibLoaded))
+        assertEquals(0, InventoryActionLogic.resolveVisibleEntries(allLibLoaded, libRootId, "Starter", libFilter).unloadedFolderCount)
+        val allLoadedSubCtx = InventoryActionLogic.resolveTabFolderContext(allLibLoaded, InventoryTab.LIBRARY, libClothingId, searchVisible)
+        assertEquals(libClothingId, allLoadedSubCtx.unloadedRefreshFolderId)
+        val allLoadedFallbackCtx = InventoryActionLogic.resolveTabFolderContext(allLibLoaded, InventoryTab.LIBRARY, rootId, searchVisible)
+        assertEquals(libRootId, allLoadedFallbackCtx.unloadedRefreshFolderId)
+
+        // When libraryRootId is null (e.g. OpenSim grid without Library), count is 0 and refresh target is null.
+        assertEquals(0, InventoryActionLogic.unloadedLibraryFolderCount(base))
+        val noLibVisible = InventoryActionLogic.resolveVisibleEntries(base, rootId, "Starter", libFilter)
+        assertEquals(0, noLibVisible.unloadedFolderCount)
+        val noLibCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.LIBRARY, rootId, noLibVisible)
+        assertNull(noLibCtx.unloadedRefreshFolderId)
+    }
 }

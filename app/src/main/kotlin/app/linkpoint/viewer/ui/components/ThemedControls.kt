@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -479,8 +480,10 @@ fun ThemedChip(
     leadingIcon: (@Composable () -> Unit)? = null,
     shape: Shape? = null,
     playInteractionSound: Boolean = true,
+    respectLookChips: Boolean = false,
 ) {
     val look = LocalLinkpointLook.current
+    if (respectLookChips && !look.chipsEnabled) return
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedShape = shape ?: look.chipShape
     val interactionSource = remember { MutableInteractionSource() }
@@ -811,29 +814,41 @@ fun ThemedCard(
 /**
  * Semantic look-driven content column that enforces the active layout pack's reading
  * [app.linkpoint.viewer.theme.ResolvedLook.measure] (centered max width when non-null, such as
- * Press's 520dp column) and [app.linkpoint.viewer.theme.ResolvedLook.listSpacing] vertical spacing.
+ * Press's 520dp column), [app.linkpoint.viewer.theme.ResolvedLook.spacingUnit] default padding,
+ * [app.linkpoint.viewer.theme.ResolvedLook.listSpacing] vertical spacing, and optional tonal
+ * [recessed] (`surfaceDim`) or [highlighted] (`surfaceBright`) backdrop.
  */
 @Composable
 fun ThemedContentColumn(
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
+    contentPadding: PaddingValues? = null,
     verticalSpacing: Dp? = null,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    recessed: Boolean = false,
+    highlighted: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val resolvedPadding = contentPadding ?: PaddingValues(look.spacingUnit)
     val resolvedSpacing = verticalSpacing ?: look.listSpacing
     val maxMeasure = look.measure
+    val backdropModifier = when {
+        highlighted -> Modifier.background(look.highlightedSurface)
+        recessed -> Modifier.background(look.recessedSurface)
+        else -> Modifier
+    }
 
     Box(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(backdropModifier),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
             modifier = Modifier
                 .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
                 .fillMaxWidth()
-                .padding(contentPadding),
+                .padding(resolvedPadding),
             verticalArrangement = Arrangement.spacedBy(resolvedSpacing),
             horizontalAlignment = horizontalAlignment,
             content = content,

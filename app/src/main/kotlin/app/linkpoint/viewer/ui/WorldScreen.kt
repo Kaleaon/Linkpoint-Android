@@ -72,8 +72,6 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material.icons.filled.EventSeat
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -90,6 +88,7 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.ScreenRotation
@@ -180,6 +179,7 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.net.AgentControl
+import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
@@ -225,6 +225,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
@@ -698,8 +699,10 @@ fun WorldScreen(
         }
     }
     val mcpWorldToolReq by host.pendingWorldToolNavigation.collectAsState()
-    var camMode by remember { mutableStateOf(renderer.cameraRig.mode) }
-    var camModeLabel by remember { mutableStateOf(renderer.cameraRig.mode.label) }
+    val camMode by renderer.cameraRig.modeFlow.collectAsState()
+    val camFocusTarget by renderer.cameraRig.focusTargetFlow.collectAsState()
+    val camModeLabel = camMode.label
+    val isCameraDecoupled = camMode.isDecoupled
     val sitCamera by host.session.sitCamera.collectAsState()
     LaunchedEffect(renderer, sitCamera) {
         val cfg = sitCamera
@@ -708,8 +711,10 @@ fun WorldScreen(
         } else {
             renderer.cameraRig.clearSitCamera()
         }
-        camMode = renderer.cameraRig.mode
-        camModeLabel = renderer.cameraRig.mode.label
+    }
+    val followCam by host.session.followCam.collectAsState()
+    LaunchedEffect(renderer, followCam) {
+        renderer.cameraRig.applyFollowCam(followCam)
     }
     var savedCustomSnap by remember { mutableStateOf(host.savedCustomCameraSnap()) }
     var capturingPhoto by remember { mutableStateOf(false) }
@@ -1231,9 +1236,14 @@ fun WorldScreen(
                             }
                         },
                         onZoom = {
-                            renderer.cameraRig.focusOn(hit.worldPoint)
-                            camMode = renderer.cameraRig.mode
-                            camModeLabel = renderer.cameraRig.mode.label
+                            renderer.cameraRig.focusOn(
+                                CameraFocusTarget(
+                                    fallbackPosition = hit.worldPoint,
+                                    localId = liveObj.localId,
+                                    fullId = liveObj.fullId,
+                                    displayName = label.takeIf { it.isNotBlank() },
+                                ),
+                            )
                         },
                     )
                     if (outcome.performHaptic) {
@@ -1342,8 +1352,8 @@ fun WorldScreen(
 
     val worldBackPreviewState = rememberPredictiveBackPreviewState()
     val worldReducedMotion = rememberReducedMotionEnabled()
-    // Back button closes diagnostic pick mode, HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, profile dialog, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first.
-    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || radialProfileTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded)) { progressFlow ->
+    // Back button closes diagnostic pick mode, HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, profile dialog, buy sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first, then resets a decoupled camera.
+    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || radialProfileTarget != null || sharedMediaTarget != null || quickBuyTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded || isCameraDecoupled)) { progressFlow ->
         try {
             progressFlow.collect { event ->
                 worldBackPreviewState.onEvent(
@@ -1376,7 +1386,11 @@ fun WorldScreen(
 
                 activeTool != ActiveWorldTool.NONE -> activeTool = ActiveWorldTool.NONE
 
-                else -> chatMiniFeedExpanded = false
+                chatMiniFeedExpanded -> chatMiniFeedExpanded = false
+
+                else -> {
+                    renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
+                }
             }
             worldBackPreviewState.onCompleted()
         } catch (e: CancellationException) {
@@ -1716,14 +1730,10 @@ fun WorldScreen(
 
                 WorldAction.TOGGLE_MOUSELOOK -> {
                     renderer.cameraRig.toggleMouselook(host.session.bodyYawRadians)
-                    camMode = renderer.cameraRig.mode
-                    camModeLabel = renderer.cameraRig.mode.label
                 }
 
                 WorldAction.RESET_CAMERA -> {
                     renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
-                    camMode = renderer.cameraRig.mode
-                    camModeLabel = renderer.cameraRig.mode.label
                 }
 
                 WorldAction.INTERACT_RETICLE -> {
@@ -2034,8 +2044,6 @@ fun WorldScreen(
                 if (displayedHud == null && hudEditLayoutMode) {
                     hudEditLayoutMode = false
                 }
-                camMode = renderer.cameraRig.mode
-                camModeLabel = renderer.cameraRig.mode.label
             }
             delay(stepMs)
         }
@@ -2749,6 +2757,7 @@ fun WorldScreen(
                     renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
                     autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
                     captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
+                    cameraDecoupled = !zenMode && isCameraDecoupled,
                 )
                 LaunchedEffect(activeTopBanner) {
                     if (activeTopBanner == null) {
@@ -3060,6 +3069,17 @@ fun WorldScreen(
                                         }
                                     }
                                 }
+                            }
+
+                            TopCenterBannerKind.CAMERA_RESET -> {
+                                DecoupledCameraResetPill(
+                                    camMode = camMode,
+                                    focusTarget = camFocusTarget,
+                                    onReset = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
+                                    },
+                                )
                             }
                         }
                     }
@@ -3665,7 +3685,7 @@ fun WorldScreen(
 
                         val renderCamChip: @Composable () -> Unit = {
                             ThemedChip(
-                                selected = camControlsExpanded || abs(localHoverHeight) > 0.004f,
+                                selected = camControlsExpanded || isCameraDecoupled || abs(localHoverHeight) > 0.004f,
                                 playInteractionSound = false,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -3994,9 +4014,9 @@ fun WorldScreen(
                                 host = host,
                                 hit = pick,
                                 avatarComplexity = complexityReport,
-                                onFocusCamera = { pos ->
-                                    renderer.cameraRig.focusOn(pos)
-                                    camModeLabel = renderer.cameraRig.mode.label
+                                onFocusCamera = { target ->
+                                    renderer.cameraRig.focusOn(target)
+                                    selectedPick = null
                                 },
                                 onOpenBuildStudio = { targetHit, tab ->
                                     buildStudioTarget = targetHit to tab
@@ -4181,8 +4201,6 @@ fun WorldScreen(
                                                             onClick = {
                                                                 performHaptic(HapticEffect.CHIP_TAP)
                                                                 renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
-                                                                camMode = renderer.cameraRig.mode
-                                                                camModeLabel = renderer.cameraRig.mode.label
                                                             },
                                                             variant = ThemedButtonVariant.TEXT,
                                                             modifier = Modifier
@@ -4197,23 +4215,11 @@ fun WorldScreen(
                                                             Spacer(Modifier.width(4.dp))
                                                             Text(stringResource(R.string.camera_snap_reset_default))
                                                         }
-                                                        ThemedIconButton(
-                                                            onClick = ::toggleDockedPeek,
-                                                            modifier = Modifier
-                                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                .testTag("world_cam_collapse_toggle"),
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = if (dockedPeekCollapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                                                contentDescription = stringResource(
-                                                                    if (dockedPeekCollapsed) {
-                                                                        R.string.world_tool_dock_expand
-                                                                    } else {
-                                                                        R.string.world_tool_dock_collapse
-                                                                    },
-                                                                ),
-                                                            )
-                                                        }
+                                                        ThemedToolPanelCollapseButton(
+                                                            collapsed = dockedPeekCollapsed,
+                                                            onToggle = ::toggleDockedPeek,
+                                                            testTag = "world_cam_collapse_toggle",
+                                                        )
                                                     },
                                                     scrollableBody = true,
                                                     embeddedInSheet = true,
@@ -4247,8 +4253,6 @@ fun WorldScreen(
                                                                 onClick = {
                                                                     performHaptic(HapticEffect.CHIP_TAP)
                                                                     renderer.cameraRig.enterMovementFollow(host.session.bodyYawRadians)
-                                                                    camMode = renderer.cameraRig.mode
-                                                                    camModeLabel = renderer.cameraRig.mode.label
                                                                 },
                                                                 label = { Text(stringResource(R.string.camera_mode_follow)) },
                                                                 modifier = Modifier
@@ -4260,8 +4264,6 @@ fun WorldScreen(
                                                                 onClick = {
                                                                     performHaptic(HapticEffect.CHIP_TAP)
                                                                     renderer.cameraRig.enterCameraOnlyOrbit()
-                                                                    camMode = renderer.cameraRig.mode
-                                                                    camModeLabel = renderer.cameraRig.mode.label
                                                                 },
                                                                 label = { Text(stringResource(R.string.camera_mode_free_orbit)) },
                                                                 modifier = Modifier
@@ -4273,8 +4275,6 @@ fun WorldScreen(
                                                                 onClick = {
                                                                     performHaptic(HapticEffect.CHIP_TAP)
                                                                     renderer.cameraRig.enterCameraOnlyPan()
-                                                                    camMode = renderer.cameraRig.mode
-                                                                    camModeLabel = renderer.cameraRig.mode.label
                                                                 },
                                                                 label = { Text(stringResource(R.string.camera_mode_pan_only)) },
                                                                 modifier = Modifier
@@ -4289,8 +4289,6 @@ fun WorldScreen(
                                                                         renderer.cameraRig.yaw = CameraRig.wrapAngle(host.session.bodyYawRadians)
                                                                         renderer.cameraRig.toggleMouselook()
                                                                     }
-                                                                    camMode = renderer.cameraRig.mode
-                                                                    camModeLabel = renderer.cameraRig.mode.label
                                                                 },
                                                                 label = { Text(stringResource(R.string.camera_mode_mouselook)) },
                                                                 modifier = Modifier
@@ -4318,8 +4316,6 @@ fun WorldScreen(
                                                                     onClick = {
                                                                         performHaptic(HapticEffect.CHIP_TAP)
                                                                         renderer.cameraRig.snapToPreset(preset, host.session.bodyYawRadians)
-                                                                        camMode = renderer.cameraRig.mode
-                                                                        camModeLabel = renderer.cameraRig.mode.label
                                                                     },
                                                                     label = { Text(preset.label) },
                                                                     modifier = Modifier
@@ -4341,8 +4337,6 @@ fun WorldScreen(
                                                                         onClick = {
                                                                             performHaptic(HapticEffect.CHIP_TAP)
                                                                             renderer.cameraRig.applyBookmark(bookmark)
-                                                                            camMode = renderer.cameraRig.mode
-                                                                            camModeLabel = renderer.cameraRig.mode.label
                                                                         },
                                                                         label = { Text(bookmark.name) },
                                                                         modifier = Modifier
@@ -4386,8 +4380,6 @@ fun WorldScreen(
                                                                     val angle = customSnap ?: return@ThemedButton
                                                                     performHaptic(HapticEffect.CHIP_TAP)
                                                                     renderer.cameraRig.snapToCustomAngle(angle, host.session.bodyYawRadians)
-                                                                    camMode = renderer.cameraRig.mode
-                                                                    camModeLabel = renderer.cameraRig.mode.label
                                                                 },
                                                                 variant = ThemedButtonVariant.TONAL,
                                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -4443,8 +4435,6 @@ fun WorldScreen(
                                                             ThemedFilledTonalIconButton(
                                                                 onClick = {
                                                                     renderer.cameraRig.zoom(CAMERA_ZOOM_STEP_METERS)
-                                                                    camMode = renderer.cameraRig.mode
-                                                                    camModeLabel = renderer.cameraRig.mode.label
                                                                 },
                                                                 interactionSource = zoomOutInteraction,
                                                                 modifier = Modifier
@@ -4457,8 +4447,6 @@ fun WorldScreen(
                                                             ThemedFilledTonalIconButton(
                                                                 onClick = {
                                                                     renderer.cameraRig.zoom(-CAMERA_ZOOM_STEP_METERS)
-                                                                    camMode = renderer.cameraRig.mode
-                                                                    camModeLabel = renderer.cameraRig.mode.label
                                                                 },
                                                                 interactionSource = zoomInInteraction,
                                                                 modifier = Modifier
@@ -4602,7 +4590,7 @@ fun WorldScreen(
                                                     activeTool = ActiveWorldTool.NONE
                                                     onToggleZen()
                                                 },
-                                                onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
+                                                onCameraChanged = {},
                                                 onClose = { activeTool = ActiveWorldTool.NONE },
                                                 embeddedInSheet = true,
                                                 collapsedOverride = dockedPeekCollapsed,
@@ -4763,7 +4751,6 @@ fun WorldScreen(
                             initialFaceIndex = faceIndex,
                             onFocusCamera = { pos ->
                                 renderer.cameraRig.focusOn(pos)
-                                camModeLabel = renderer.cameraRig.mode.label
                             },
                             onDismiss = { sharedMediaTarget = null },
                         )
@@ -5756,8 +5743,15 @@ internal fun BoxScope.WorldMinimapHud(
             }
         },
         onFocusAvatar = { pip ->
-            val scenePos = host.session.scene.findByFullId(pip.id)?.position
-            host.focusCameraTarget.value = scenePos ?: Vec3(pip.x, pip.y, pip.z)
+            val sceneObj = host.session.scene.findByFullId(pip.id)
+            val fallbackPos = sceneObj?.let { host.session.scene.interpolatedWorldTransform(it)?.first }
+                ?: Vec3(pip.x, pip.y, pip.z)
+            host.focusCameraTarget.value = CameraFocusTarget(
+                fallbackPosition = fallbackPos,
+                localId = sceneObj?.localId,
+                fullId = pip.id,
+                displayName = pip.name.takeIf { it.isNotBlank() },
+            )
         },
         onOpenProfile = { pip ->
             host.openProfile(pip.id, pip.name)
@@ -6283,3 +6277,46 @@ private const val CAMERA_ZOOM_STEP_METERS = 1.4f
 private const val CAMERA_PITCH_STEP_RADIANS = 0.14f
 private const val HUD_SCALE_STEP = 0.15f
 private const val HUD_PAN_STEP = 0.12f
+private const val MAX_FOCUS_PILL_NAME_CHARS = 24
+
+@Composable
+internal fun DecoupledCameraResetPill(
+    camMode: CameraMode,
+    focusTarget: CameraFocusTarget?,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!camMode.isDecoupled) return
+    val rawName = focusTarget?.displayName?.trim()?.takeIf { it.isNotEmpty() }
+    val targetName = rawName?.let { name ->
+        if (name.length > MAX_FOCUS_PILL_NAME_CHARS) {
+            name.take(MAX_FOCUS_PILL_NAME_CHARS - 1).trimEnd() + "…"
+        } else {
+            name
+        }
+    }
+    val label = when {
+        camMode == CameraMode.FREE_PAN -> stringResource(R.string.world_cam_reset_pill_pan)
+        targetName != null -> stringResource(R.string.world_cam_reset_pill_following, targetName)
+        else -> stringResource(R.string.world_cam_reset_pill_orbit)
+    }
+    val stateDesc = when {
+        camMode == CameraMode.FREE_PAN -> stringResource(R.string.world_cam_state_pan)
+        targetName != null -> stringResource(R.string.world_cam_state_following, targetName)
+        else -> stringResource(R.string.world_cam_state_orbit)
+    }
+    val contentDesc = stringResource(R.string.world_cam_reset_pill_cd, label)
+    ThemedHudChip(
+        label = label,
+        icon = Icons.Filled.Refresh,
+        active = true,
+        accent = MaterialTheme.colorScheme.primary,
+        contentDescription = contentDesc,
+        stateDescription = stateDesc,
+        playInteractionSound = false,
+        onClick = onReset,
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("world_cam_reset_pill"),
+    )
+}

@@ -68,6 +68,7 @@ import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
@@ -178,7 +179,7 @@ fun WorldActionSheet(
     host: ViewerHost,
     hit: PickHit,
     avatarComplexity: AvatarComplexityReport?,
-    onFocusCamera: (Vec3) -> Unit,
+    onFocusCamera: (CameraFocusTarget) -> Unit,
     modifier: Modifier = Modifier,
     onOpenBuildStudio: (PickHit, BuildStudioTab) -> Unit = { _, _ -> },
     onOpenSharedMedia: (PickHit, Int) -> Unit = { _, _ -> },
@@ -424,7 +425,16 @@ fun WorldActionSheet(
                     ThemedHudChip(
                         label = "Focus",
                         icon = Icons.Filled.CenterFocusStrong,
-                        onClick = { onFocusCamera(hit.worldPoint) },
+                        onClick = {
+                            onFocusCamera(
+                                CameraFocusTarget(
+                                    fallbackPosition = hit.worldPoint,
+                                    localId = obj.localId,
+                                    fullId = targetId,
+                                    displayName = displayName,
+                                ),
+                            )
+                        },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_focus"),
                     )
                     ThemedHudChip(
@@ -693,7 +703,16 @@ fun WorldActionSheet(
                     ThemedHudChip(
                         label = "Focus",
                         icon = Icons.Filled.CenterFocusStrong,
-                        onClick = { onFocusCamera(hit.worldPoint) },
+                        onClick = {
+                            onFocusCamera(
+                                CameraFocusTarget(
+                                    fallbackPosition = hit.worldPoint,
+                                    localId = obj.localId,
+                                    fullId = targetId,
+                                    displayName = displayName,
+                                ),
+                            )
+                        },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_focus"),
                     )
                     ThemedHudChip(
