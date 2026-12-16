@@ -688,6 +688,8 @@ class ViewerSession(
     private var lastPublishedLandmarkState: InventoryState? = null
     private var lastPublishedLandmarkIndex: InventoryLandmarkIndex? = null
     private var lastPublishedFoldersRef: Map<UUID, InventoryFolder>? = null
+    private var lastPublishedLibraryRootId: UUID? = null
+    private var lastPublishedLibraryOwnerId: UUID? = null
     private var lastPublishedFavoritesFolderId: UUID? = null
     private var lastPublishedTrashFolderId: UUID? = null
 
@@ -710,14 +712,21 @@ class ViewerSession(
             if (effective === lastPublishedLandmarkState) return
             val nextIndex = effective.landmarkIndex
             val sameFoldersRef = effective.folders === lastPublishedFoldersRef
+            val sameLibraryRoot = effective.libraryRootId == lastPublishedLibraryRootId
+            val sameLibraryOwner = effective.libraryOwnerId == lastPublishedLibraryOwnerId
             val nextFavId = if (sameFoldersRef) lastPublishedFavoritesFolderId else effective.favoritesFolderId()
-            val nextTrashId = if (sameFoldersRef) lastPublishedTrashFolderId else effective.trashFolderId()
+            val nextTrashId = if (sameFoldersRef && sameLibraryRoot) lastPublishedTrashFolderId else effective.trashFolderId()
             val indexUnchanged = lastPublishedLandmarkIndex != null &&
                 nextIndex === lastPublishedLandmarkIndex &&
+                sameFoldersRef &&
+                sameLibraryRoot &&
+                sameLibraryOwner &&
                 nextFavId == lastPublishedFavoritesFolderId &&
                 nextTrashId == lastPublishedTrashFolderId
             lastPublishedLandmarkState = effective
             lastPublishedFoldersRef = effective.folders
+            lastPublishedLibraryRootId = effective.libraryRootId
+            lastPublishedLibraryOwnerId = effective.libraryOwnerId
             lastPublishedFavoritesFolderId = nextFavId
             lastPublishedTrashFolderId = nextTrashId
             if (indexUnchanged) return
@@ -9521,14 +9530,20 @@ class ViewerSession(
         val resolvedAsset = inv.resolveItem(targetItem).assetId
         val trashId = inv.trashFolderId()
         val existsOutsideFavorites = inv.items.any { (folderId, list) ->
-            folderId != favId && folderId != trashId && list.any { other ->
-                other.id != targetItem.id &&
-                    inv.effectiveAssetType(other) == FT_LANDMARK &&
-                    (
-                        (resolvedAsset != null && inv.resolveItem(other).assetId == resolvedAsset) ||
-                            (resolvedAsset == null && other.name.equals(targetItem.name, ignoreCase = true))
-                        )
-            }
+            folderId != favId &&
+                folderId != trashId &&
+                !inv.isFolderInTrash(folderId) &&
+                !inv.isLibraryFolder(folderId) &&
+                list.any { other ->
+                    other.id != targetItem.id &&
+                        !inv.isItemInTrash(other) &&
+                        !inv.isLibraryItem(other) &&
+                        inv.effectiveAssetType(other) == FT_LANDMARK &&
+                        (
+                            (resolvedAsset != null && inv.resolveItem(other).assetId == resolvedAsset) ||
+                                (resolvedAsset == null && other.name.equals(targetItem.name, ignoreCase = true))
+                            )
+                }
         }
         val destFolder = when {
             existsOutsideFavorites && trashId != null -> trashId
