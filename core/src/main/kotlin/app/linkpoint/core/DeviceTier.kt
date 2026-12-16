@@ -89,17 +89,20 @@ data class DeviceTierDefaults(
     val areaSearchPrefetchMaxRequests: Int = DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS,
     val worldMapTileBitmapCacheEntries: Int = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
     val worldMapRenderHalfSpan: Int = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,
+    val maxWebViewProfiles: Int = STANDARD_MAX_WEBVIEW_PROFILES,
+    val maxTranslationModels: Int = STANDARD_MAX_TRANSLATION_MODELS,
+    val minFreeDiskForModelDownloadMb: Int = STANDARD_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
         private const val SSAO_MEDIUM_KEY = "medium"
         private const val ANTI_ALIASING_NONE_KEY = "none"
         private const val ANTI_ALIASING_FXAA_KEY = "fxaa"
-        private const val CONSTRAINED_MAX_TEXTURE_DIMENSION = 256
-        private const val DEFAULT_MAX_TEXTURE_DIMENSION = 512
         private const val DEFAULT_DRAW_DISTANCE_METERS = 128f
         private const val DEFAULT_DRAWN_OBJECTS = 1000
         private const val DEFAULT_VRAM_BUDGET_MB = 256
+        private const val DEFAULT_MAX_TEXTURE_DIMENSION = 512
+        private const val CONSTRAINED_MAX_TEXTURE_DIMENSION = 256
         private const val DEFAULT_LOD_FACTOR = 1.25f
         private const val DEFAULT_SHADOW_RESOLUTION_SCALE = 1.0f
         private const val FRAME_RATE_CAP_30_KEY = "30"
@@ -143,6 +146,15 @@ data class DeviceTierDefaults(
         const val HIGH_END_INVENTORY_MAX_LOADED_ITEMS = 200_000
         const val HIGH_END_INVENTORY_MAX_LOADED_FOLDERS = 25_000
         const val HIGH_END_INVENTORY_MAX_KNOWN_IDS = 65_536
+        const val CONSTRAINED_MAX_WEBVIEW_PROFILES = 2
+        const val STANDARD_MAX_WEBVIEW_PROFILES = 4
+        const val HIGH_END_MAX_WEBVIEW_PROFILES = 8
+        const val CONSTRAINED_MAX_TRANSLATION_MODELS = 3
+        const val STANDARD_MAX_TRANSLATION_MODELS = 8
+        const val HIGH_END_MAX_TRANSLATION_MODELS = 16
+        const val CONSTRAINED_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB = 512
+        const val STANDARD_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB = 256
+        const val HIGH_END_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB = 128
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.CONSTRAINED,
@@ -187,6 +199,9 @@ data class DeviceTierDefaults(
             areaSearchPrefetchMaxRequests = 48,
             worldMapTileBitmapCacheEntries = 24,
             worldMapRenderHalfSpan = 6,
+            maxWebViewProfiles = CONSTRAINED_MAX_WEBVIEW_PROFILES,
+            maxTranslationModels = CONSTRAINED_MAX_TRANSLATION_MODELS,
+            minFreeDiskForModelDownloadMb = CONSTRAINED_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -198,6 +213,7 @@ data class DeviceTierDefaults(
             drawDistanceMeters = DEFAULT_DRAW_DISTANCE_METERS,
             maxDrawnObjects = DEFAULT_DRAWN_OBJECTS,
             vramBudgetMb = DEFAULT_VRAM_BUDGET_MB,
+            maxTextureDimension = DEFAULT_MAX_TEXTURE_DIMENSION,
             lodFactor = DEFAULT_LOD_FACTOR,
             maxAvatarComplexity = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
             shadowResolutionScale = DEFAULT_SHADOW_RESOLUTION_SCALE,
@@ -228,6 +244,9 @@ data class DeviceTierDefaults(
             areaSearchPrefetchMaxRequests = DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS,
             worldMapTileBitmapCacheEntries = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
             worldMapRenderHalfSpan = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,
+            maxWebViewProfiles = STANDARD_MAX_WEBVIEW_PROFILES,
+            maxTranslationModels = STANDARD_MAX_TRANSLATION_MODELS,
+            minFreeDiskForModelDownloadMb = STANDARD_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -239,6 +258,7 @@ data class DeviceTierDefaults(
             drawDistanceMeters = DEFAULT_DRAW_DISTANCE_METERS,
             maxDrawnObjects = DEFAULT_DRAWN_OBJECTS,
             vramBudgetMb = DEFAULT_VRAM_BUDGET_MB,
+            maxTextureDimension = DEFAULT_MAX_TEXTURE_DIMENSION,
             lodFactor = DEFAULT_LOD_FACTOR,
             maxAvatarComplexity = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
             shadowResolutionScale = DEFAULT_SHADOW_RESOLUTION_SCALE,
@@ -269,6 +289,9 @@ data class DeviceTierDefaults(
             areaSearchPrefetchMaxRequests = 320,
             worldMapTileBitmapCacheEntries = DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES,
             worldMapRenderHalfSpan = DEFAULT_WORLD_MAP_RENDER_HALF_SPAN,
+            maxWebViewProfiles = HIGH_END_MAX_WEBVIEW_PROFILES,
+            maxTranslationModels = HIGH_END_MAX_TRANSLATION_MODELS,
+            minFreeDiskForModelDownloadMb = HIGH_END_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {

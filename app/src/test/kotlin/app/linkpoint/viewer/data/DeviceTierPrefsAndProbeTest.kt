@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -30,7 +31,6 @@ import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldRenderOptimization
-import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -166,6 +166,7 @@ class DeviceTierPrefsAndProbeTest {
             assertEquals(AvatarComplexity.DEFAULT_MAX_COMPLEXITY, host.maxAvatarComplexity.value)
             assertEquals(1.0f, host.shadowResolutionScale.value, 0.001f)
             assertEquals(FrameRateCap.AUTO, host.frameRateCap.value)
+            assertFalse(sp.contains("max_texture_dimension"))
             assertFalse(sp.contains("mesh_lod_factor"))
             assertFalse(sp.contains("max_avatar_complexity"))
             assertFalse(sp.contains("shadow_resolution_scale"))
@@ -430,6 +431,59 @@ class DeviceTierPrefsAndProbeTest {
     }
 
     @Test
+    fun `constrained ViewerHost clamps 1024px backup restore and runtime updates to 256px while preserving stored preference`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+
+        // Export a 1024px graphics backup from a STANDARD device.
+        val sourceSp = freshSharedPreferences("device_tier_backup_source")
+        val sourcePrefs = Prefs(sourceSp, DeviceTierDefaults.STANDARD)
+        sourcePrefs.maxTextureDimension = 1024
+        val backup = sourcePrefs.exportSettingsBackup(
+            appVersion = "test",
+            categories = setOf(SettingsCategory.GRAPHICS_PHOTOTOOLS),
+        )
+
+        // Restore onto a CONSTRAINED device.
+        val constrainedSp = freshSharedPreferences("device_tier_backup_constrained")
+        val constrainedPrefs = Prefs(constrainedSp, DeviceTierDefaults.CONSTRAINED)
+        constrainedPrefs.graphicsAutoTierApplied = true
+        val constrainedHost = ViewerHost(app, constrainedPrefs)
+        assertEquals(256, constrainedHost.textures.maxDimension)
+        assertEquals(256, constrainedHost.maxTextureDimension.value)
+
+        val importResult = constrainedHost.importSettingsBackup(
+            document = backup,
+            selectedCategories = setOf(SettingsCategory.GRAPHICS_PHOTOTOOLS),
+        )
+        assertTrue(importResult.appliedEntryCount > 0)
+        // Stored preference stays 1024 for lossless re-export, while effective cap stays 256.
+        assertEquals(1024, constrainedPrefs.maxTextureDimension)
+        assertEquals(256, constrainedHost.textures.maxDimension)
+        assertEquals(256, constrainedHost.maxTextureDimension.value)
+
+        // Runtime attempt to raise to 1024 stays capped at 256.
+        constrainedHost.setMaxTextureDimension(1024)
+        assertEquals(1024, constrainedPrefs.maxTextureDimension)
+        assertEquals(256, constrainedHost.textures.maxDimension)
+        assertEquals(256, constrainedHost.maxTextureDimension.value)
+
+        // Runtime lowering to 128 still works on CONSTRAINED devices.
+        constrainedHost.setMaxTextureDimension(128)
+        assertEquals(128, constrainedPrefs.maxTextureDimension)
+        assertEquals(128, constrainedHost.textures.maxDimension)
+        assertEquals(128, constrainedHost.maxTextureDimension.value)
+
+        // STANDARD devices keep the full 1024px ceiling.
+        val standardSp = freshSharedPreferences("device_tier_backup_standard")
+        val standardPrefs = Prefs(standardSp, DeviceTierDefaults.STANDARD)
+        standardPrefs.graphicsAutoTierApplied = true
+        val standardHost = ViewerHost(app, standardPrefs)
+        standardHost.setMaxTextureDimension(1024)
+        assertEquals(1024, standardHost.textures.maxDimension)
+        assertEquals(1024, standardHost.maxTextureDimension.value)
+    }
+
+    @Test
     fun `DeviceCapabilityProbe probeHardwareProfile avoids EGL probe on cold startup and reads warm cache`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -510,8 +564,8 @@ class DeviceTierPrefsAndProbeTest {
             assertEquals(256, host.maxTextureDimension.value)
             assertEquals(256, host.textures.maxDimension)
             assertEquals(64, host.vramBudgetMb.value)
-            val expectedBudget = RenderMemoryBudget.forVramBudgetMb(64, host.deviceMemoryProfile)
-            assertEquals(expectedBudget.maxCpuTexturePoolBytes, host.sharedRenderPool.maxTexturePoolBytes)
+            val expectedBudget = MemoryBudgetProfile.forAndroidContext(context = app, vramBudgetMb = 64)
+            assertEquals(expectedBudget.sharedTexturePoolBytes, host.sharedRenderPool.maxTexturePoolBytes)
             assertEquals(350, host.maxDrawnObjects.value)
             assertEquals(35_000, host.maxAvatarComplexity.value)
             assertEquals(AntiAliasingMode.NONE, host.antiAliasingMode.value)

@@ -312,7 +312,9 @@ class EnvironmentRenderer(
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, skyMi)
-            .culling(false).priority(FilamentRenderPolicy.PRIORITY_SKY).castShadows(false).receiveShadows(false).build(engine, e)
+            .culling(false).priority(FilamentRenderPolicy.PRIORITY_SKY).castShadows(false).receiveShadows(false)
+            .layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
+            .build(engine, e)
         if (skyLayerVisible) {
             scene.addEntity(e)
             skyInScene = true
@@ -348,7 +350,9 @@ class EnvironmentRenderer(
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, cloudMi)
-            .culling(false).priority(FilamentRenderPolicy.PRIORITY_CLOUDS).castShadows(false).receiveShadows(false).build(engine, e)
+            .culling(false).priority(FilamentRenderPolicy.PRIORITY_CLOUDS).castShadows(false).receiveShadows(false)
+            .layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
+            .build(engine, e)
         cloudEntity = e
         cloudVb = vb
         cloudIb = ib
@@ -388,7 +392,9 @@ class EnvironmentRenderer(
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, quads.indices.size).material(0, starsMi)
-            .culling(false).priority(FilamentRenderPolicy.PRIORITY_STARS_AND_AURORA).castShadows(false).receiveShadows(false).build(engine, e)
+            .culling(false).priority(FilamentRenderPolicy.PRIORITY_STARS_AND_AURORA).castShadows(false).receiveShadows(false)
+            .layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
+            .build(engine, e)
         starEntity = e
         starVb = vb
         starIb = ib
@@ -444,7 +450,9 @@ class EnvironmentRenderer(
         val e = EntityManager.get().create()
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, mi)
-            .culling(false).priority(FilamentRenderPolicy.PRIORITY_STARS_AND_AURORA).castShadows(false).receiveShadows(false).build(engine, e)
+            .culling(false).priority(FilamentRenderPolicy.PRIORITY_STARS_AND_AURORA).castShadows(false).receiveShadows(false)
+            .layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
+            .build(engine, e)
         auroraSkyEntity = e
         auroraSkyVb = vb
         auroraSkyIb = ib
@@ -482,8 +490,8 @@ class EnvironmentRenderer(
         RenderableManager.Builder(1).boundingBox(Box(0f, 0f, 0f, 1.0e6f, 1.0e6f, 1.0e6f))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, idx.size).material(0, mi)
             .culling(false).priority(FilamentRenderPolicy.PRIORITY_GOD_RAYS).castShadows(false).receiveShadows(false)
-            // Keep sky god rays out of the refraction pass.
-            .layerMask(WaterRenderLayers.WATER_LAYER_SELECT, WaterRenderLayers.WATER_LAYER_VALUES)
+            // Keep sky god rays out of the projector shadow pass.
+            .layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
             .build(engine, e)
         godRaysEntity = e
         godRaysVb = vb
@@ -680,6 +688,11 @@ class EnvironmentRenderer(
      */
     fun bindRefractionMap(texture: Texture?) {
         waterDriver.bindRefractionMap(texture)
+    }
+
+    /** Rebind region water normal-map samplers after [Materials.sampler] anisotropy changes. */
+    fun rebindWaterSamplers() {
+        waterDriver.rebindNormalMapSamplers()
     }
 
     private fun bindCloudNoise(s: EnvSample) {

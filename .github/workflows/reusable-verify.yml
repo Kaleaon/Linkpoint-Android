@@ -59,8 +59,19 @@ jobs:
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
 
+  ci-helper-tests:
+    name: CI & OpenSim Helper Tests
+    needs: [preflight]
+    if: needs.preflight.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 1
+
       - name: Run CI and OpenSim helper unit tests
-        if: steps.changes.outputs.code == 'true'
         run: |
           python3 -m unittest discover -s tools/ci
           python3 -m unittest discover -s tools/opensim
@@ -220,6 +231,7 @@ jobs:
           echo "Running Gradle tasks: ${GRADLE_ARGS[*]}"
           ./gradlew "${GRADLE_ARGS[@]}" \
             -Plinkpoint.jvmOnly=true \
+            -Plinkpoint.coreTestMaxParallelForks=2 \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -418,15 +430,6 @@ jobs:
             --expected-abis arm64-v8a,armeabi-v7a \
             "$APK_SRC"
 
-      - name: Upload R8 configuration
-        if: failure()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: app-build-reports-${{ github.run_attempt }}
-          path: |
-            app/build/outputs/mapping/release/configuration.txt
-          if-no-files-found: ignore
-
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
     needs: [preflight]
@@ -516,7 +519,7 @@ jobs:
 
   verify-gate:
     name: Verify Gate
-    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation]
+    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -524,6 +527,8 @@ jobs:
       - name: Verify reusable-verify workflow outcome
         env:
           PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+          RUN_CI_HELPER_TESTS: ${{ needs.preflight.outputs.code == 'true' }}
+          CI_HELPER_TESTS_RESULT: ${{ needs.ci-helper-tests.result }}
           RUN_CORE_MOCKGRID: ${{ needs.preflight.outputs.jvm_gradle == 'true' }}
           CORE_MOCKGRID_RESULT: ${{ needs.core-and-mockgrid.result }}
           RUN_APP_TEST_LINT: ${{ needs.preflight.outputs.app == 'true' || needs.preflight.outputs.filament_matc == 'true' }}
@@ -535,6 +540,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "preflight=${PREFLIGHT_RESULT}"
+          echo "ci-helper-tests: expected=${RUN_CI_HELPER_TESTS} result=${CI_HELPER_TESTS_RESULT}"
           echo "core-and-mockgrid: expected=${RUN_CORE_MOCKGRID} result=${CORE_MOCKGRID_RESULT}"
           echo "app-test-and-lint: expected=${RUN_APP_TEST_LINT} result=${APP_TEST_LINT_RESULT}"
           echo "app-build: expected=${RUN_APP_BUILD} result=${APP_BUILD_RESULT}"
@@ -564,6 +570,7 @@ jobs:
           }
 
           FAILED=0
+          check_job "ci-helper-tests" "${RUN_CI_HELPER_TESTS}" "${CI_HELPER_TESTS_RESULT}" || FAILED=1
           check_job "core-and-mockgrid" "${RUN_CORE_MOCKGRID}" "${CORE_MOCKGRID_RESULT}" || FAILED=1
           check_job "app-test-and-lint" "${RUN_APP_TEST_LINT}" "${APP_TEST_LINT_RESULT}" || FAILED=1
           check_job "app-build" "${RUN_APP_BUILD}" "${APP_BUILD_RESULT}" || FAILED=1

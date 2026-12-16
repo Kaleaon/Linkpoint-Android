@@ -43,6 +43,7 @@ class VoiceAudioFocusControllerTest {
         private var noisyListener: (() -> Unit)? = null
         private var scoListener: ((Int, Boolean) -> Unit)? = null
         private var deviceCallback: (() -> Unit)? = null
+        private var commDeviceListener: ((Int?) -> Unit)? = null
 
         override fun getMode(): Int = currentMode
         override fun setMode(mode: Int) {
@@ -90,10 +91,12 @@ class VoiceAudioFocusControllerTest {
 
         override fun registerCommunicationDeviceListener(onChanged: (Int?) -> Unit) {
             commListenerRegistered = true
+            commDeviceListener = onChanged
         }
 
         override fun unregisterCommunicationDeviceListener() {
             commListenerRegistered = false
+            commDeviceListener = null
         }
 
         override fun getAvailableOutputDeviceTypes(): List<Int> = availableOutputDevices
@@ -152,6 +155,9 @@ class VoiceAudioFocusControllerTest {
         }
         fun dispatchDevicesChanged() {
             deviceCallback?.invoke()
+        }
+        fun dispatchCommDeviceChanged(type: Int?) {
+            commDeviceListener?.invoke(type)
         }
     }
 
@@ -780,7 +786,7 @@ class VoiceAudioFocusControllerTest {
     }
 
     @Test
-    fun onAudioModeChangedFiresOnAcquireReacquireFocusGainAndRelease() {
+    fun onAudioModeChangedFiresOnAcquireTransientLossReacquireFocusGainAndRelease() {
         val bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
             availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
         }
@@ -796,23 +802,464 @@ class VoiceAudioFocusControllerTest {
         assertTrue(controller.acquire())
         assertEquals(listOf(AudioManager.MODE_IN_COMMUNICATION), recordedModes)
 
-        // Transient loss + AUDIOFOCUS_GAIN triggers setMode(MODE_IN_COMMUNICATION).
+        // Transient loss restores MODE_NORMAL; AUDIOFOCUS_GAIN restores MODE_IN_COMMUNICATION.
         bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
-        assertEquals(1, recordedModes.size)
+        assertEquals(
+            listOf(AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_NORMAL),
+            recordedModes,
+        )
         bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_GAIN)
-        assertEquals(2, recordedModes.size)
-        assertEquals(AudioManager.MODE_IN_COMMUNICATION, recordedModes.last())
+        assertEquals(
+            listOf(
+                AudioManager.MODE_IN_COMMUNICATION,
+                AudioManager.MODE_NORMAL,
+                AudioManager.MODE_IN_COMMUNICATION,
+            ),
+            recordedModes,
+        )
 
-        // Transient loss + explicit reacquire triggers setMode(MODE_IN_COMMUNICATION).
+        // Transient loss + explicit reacquire restores MODE_NORMAL then MODE_IN_COMMUNICATION.
         bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(AudioManager.MODE_NORMAL, recordedModes.last())
         assertTrue(controller.reacquire())
-        assertEquals(3, recordedModes.size)
+        assertEquals(5, recordedModes.size)
         assertEquals(AudioManager.MODE_IN_COMMUNICATION, recordedModes.last())
 
         // Release restores MODE_NORMAL and triggers callback once (idempotent on second release).
         controller.release()
         controller.release()
-        assertEquals(4, recordedModes.size)
+        assertEquals(6, recordedModes.size)
         assertEquals(AudioManager.MODE_NORMAL, recordedModes.last())
+    }
+
+    @Test
+    fun transientFocusLossReleasesApi31RoutingAndModeAndSuppressesCallbacksWhileMuted() {
+        val events = mutableListOf<String>()
+        val bridge = object : VoiceAudioFocusController.AudioBridge by FakeAudioBridge(
+            initialMode = AudioManager.MODE_NORMAL,
+        ) {
+            var currentMode: Int = AudioManager.MODE_NORMAL
+            var selectedDevice: Int? = null
+            var clearCount: Int = 0
+            var noisyReg: Boolean = false
+            var commListenerReg: Boolean = false
+            var devCallbackReg: Boolean = false
+            var abandonCount: Int = 0
+            var commDevices: List<Int> = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            )
+            private var focusListener: ((Int) -> Unit)? = null
+            private var noisyListener: (() -> Unit)? = null
+            private var deviceCallback: (() -> Unit)? = null
+            private var commListener: ((Int?) -> Unit)? = null
+
+            override fun getMode(): Int = currentMode
+            override fun setMode(mode: Int) {
+                currentMode = mode
+                events += "setMode:$mode"
+            }
+
+            override fun requestAudioFocus(onFocusChange: (Int) -> Unit): Int {
+                focusListener = onFocusChange
+                return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            }
+
+            override fun abandonAudioFocus(externalLoss: Boolean) {
+                abandonCount++
+                focusListener = null
+            }
+
+            override fun getAvailableCommunicationDeviceTypes(): List<Int> = commDevices
+            override fun setCommunicationDeviceByType(type: Int): Boolean {
+                if (type !in commDevices) return false
+                selectedDevice = type
+                events += "setCommDevice:$type"
+                return true
+            }
+
+            override fun clearCommunicationDevice() {
+                clearCount++
+                selectedDevice = null
+                events += "clearCommDevice"
+            }
+
+            override fun registerCommunicationDeviceListener(onChanged: (Int?) -> Unit) {
+                commListenerReg = true
+                commListener = onChanged
+            }
+
+            override fun unregisterCommunicationDeviceListener() {
+                commListenerReg = false
+                commListener = null
+            }
+
+            override fun registerAudioDeviceCallback(onDevicesChanged: () -> Unit) {
+                devCallbackReg = true
+                deviceCallback = onDevicesChanged
+            }
+
+            override fun unregisterAudioDeviceCallback() {
+                devCallbackReg = false
+                deviceCallback = null
+            }
+
+            override fun registerAudioBecomingNoisyReceiver(onNoisy: () -> Unit) {
+                noisyReg = true
+                noisyListener = onNoisy
+            }
+
+            override fun unregisterAudioBecomingNoisyReceiver() {
+                noisyReg = false
+                noisyListener = null
+            }
+
+            fun dispatchFocusChange(change: Int) = focusListener?.invoke(change)
+            fun dispatchNoisy() = noisyListener?.invoke()
+            fun dispatchDevicesChanged() = deviceCallback?.invoke()
+            fun dispatchCommDeviceChanged(type: Int?) = commListener?.invoke(type)
+        }
+
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = { events += "onFocusSuspended" },
+            onFocusRestored = { events += "onFocusRestored" },
+        )
+
+        assertTrue(controller.acquire())
+        assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, bridge.selectedDevice)
+        events.clear()
+
+        // AUDIOFOCUS_LOSS_TRANSIENT suspends voice first, then clears communication device and restores MODE_NORMAL,
+        // while keeping focus and listeners registered.
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertTrue(controller.isAcquired)
+        assertTrue(controller.isFocusMuted)
+        assertFalse(controller.isFocusDucked)
+        assertEquals(AudioManager.MODE_NORMAL, bridge.currentMode)
+        assertNull(bridge.selectedDevice)
+        assertNull(controller.activeCommunicationDeviceType)
+        assertTrue(bridge.noisyReg)
+        assertTrue(bridge.commListenerReg)
+        assertTrue(bridge.devCallbackReg)
+        assertEquals(0, bridge.abandonCount)
+        assertEquals(
+            listOf("onFocusSuspended", "clearCommDevice", "setMode:${AudioManager.MODE_NORMAL}"),
+            events,
+        )
+
+        // Repeated transient loss does not duplicate mode/routing release.
+        events.clear()
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(listOf("onFocusSuspended"), events)
+        assertEquals(1, bridge.clearCount)
+
+        // Routing callbacks and comm device listener updates are suppressed while muted.
+        events.clear()
+        bridge.dispatchDevicesChanged()
+        bridge.dispatchNoisy()
+        bridge.dispatchCommDeviceChanged(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+        assertTrue(events.isEmpty())
+        assertNull(bridge.selectedDevice)
+        assertNull(controller.activeCommunicationDeviceType)
+
+        // AUDIOFOCUS_GAIN restores mode, routing, and voice.
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertFalse(controller.isFocusMuted)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, bridge.currentMode)
+        assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, bridge.selectedDevice)
+        assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, controller.activeCommunicationDeviceType)
+        assertEquals(
+            listOf(
+                "setMode:${AudioManager.MODE_IN_COMMUNICATION}",
+                "setCommDevice:${AudioDeviceInfo.TYPE_BLUETOOTH_SCO}",
+                "onFocusRestored",
+            ),
+            events,
+        )
+
+        // Permanent loss or release while already transiently suspended unregisters all listeners
+        // and abandons focus without duplicating mode restoration.
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        events.clear()
+        val clearCountBeforeRelease = bridge.clearCount
+        controller.release()
+        assertFalse(controller.isAcquired)
+        assertFalse(bridge.noisyReg)
+        assertFalse(bridge.commListenerReg)
+        assertFalse(bridge.devCallbackReg)
+        assertEquals(1, bridge.abandonCount)
+        assertEquals(clearCountBeforeRelease, bridge.clearCount)
+        assertTrue("Expected no duplicate mode/routing calls on release after transient loss, got $events", events.isEmpty())
+    }
+
+    @Test
+    fun transientFocusLossReleasesLegacyScoAndSpeakerphoneAndSuppressesCallbacksWhileMuted() {
+        val bridge = FakeAudioBridge(
+            initialMode = AudioManager.MODE_NORMAL,
+            initialSpeakerphone = true,
+        ).apply {
+            availableOutputDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            )
+        }
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.Q,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+
+        assertTrue(controller.acquire())
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, bridge.currentMode)
+        assertEquals(1, bridge.scoStartedCount)
+        assertTrue(bridge.currentBluetoothScoOn)
+        assertFalse(bridge.currentSpeakerphoneOn)
+
+        // Transient loss stops SCO, restores prior speakerphone and audio mode, and keeps receivers registered.
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertTrue(controller.isAcquired)
+        assertTrue(controller.isFocusMuted)
+        assertEquals(AudioManager.MODE_NORMAL, bridge.currentMode)
+        assertEquals(1, bridge.scoStoppedCount)
+        assertFalse(bridge.currentBluetoothScoOn)
+        assertTrue(bridge.currentSpeakerphoneOn)
+        assertNull(controller.activeCommunicationDeviceType)
+        assertTrue(bridge.scoReceiverRegistered)
+        assertTrue(bridge.noisyRegistered)
+        assertTrue(bridge.deviceCallbackRegistered)
+
+        // Legacy callbacks (SCO state, device change, noisy) are suppressed while muted.
+        val speakerphoneCallsBefore = bridge.setSpeakerphoneOnCallCount
+        bridge.dispatchScoState(LegacyAudioApi26To30.SCO_AUDIO_STATE_CONNECTED)
+        bridge.dispatchDevicesChanged()
+        bridge.dispatchNoisy()
+        assertEquals(1, bridge.scoStartedCount)
+        assertEquals(1, bridge.scoStoppedCount)
+        assertFalse(bridge.currentBluetoothScoOn)
+        assertEquals(speakerphoneCallsBefore, bridge.setSpeakerphoneOnCallCount)
+        assertNull(controller.activeCommunicationDeviceType)
+
+        // AUDIOFOCUS_GAIN restores MODE_IN_COMMUNICATION and restarts SCO.
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertFalse(controller.isFocusMuted)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, bridge.currentMode)
+        assertEquals(2, bridge.scoStartedCount)
+        assertTrue(bridge.currentBluetoothScoOn)
+        assertFalse(bridge.currentSpeakerphoneOn)
+        assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, controller.activeCommunicationDeviceType)
+
+        // Permanent loss after transient loss still unregisters all receivers and abandons focus without double-stopping SCO.
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(2, bridge.scoStoppedCount)
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertFalse(controller.isAcquired)
+        assertFalse(bridge.scoReceiverRegistered)
+        assertFalse(bridge.noisyRegistered)
+        assertFalse(bridge.deviceCallbackRegistered)
+        assertEquals(1, bridge.focusAbandonCount)
+        assertEquals(2, bridge.scoStoppedCount)
+    }
+
+    @Test
+    fun transientCanDuckKeepsVoiceActiveUnmutedAndRoutingIntact() {
+        val bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+            availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+        }
+        var suspendedCount = 0
+        var restoredCount = 0
+        var modeChangeCount = 0
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = { suspendedCount++ },
+            onFocusRestored = { restoredCount++ },
+            onAudioModeChanged = { modeChangeCount++ },
+        )
+
+        assertTrue(controller.acquire())
+        assertEquals(1, modeChangeCount)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, bridge.currentMode)
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, bridge.selectedCommDeviceType)
+
+        // AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK tracks ducking without muting, suspending, or changing mode/routing.
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertTrue(controller.isAcquired)
+        assertTrue(controller.isFocusDucked)
+        assertFalse(controller.isFocusMuted)
+        assertEquals(0, suspendedCount)
+        assertEquals(1, modeChangeCount)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, bridge.currentMode)
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, bridge.selectedCommDeviceType)
+        assertEquals(0, bridge.clearCommDeviceCount)
+
+        // Subsequent AUDIOFOCUS_GAIN clears isFocusDucked without redundant mode/routing restoration or restore callbacks.
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertFalse(controller.isFocusDucked)
+        assertFalse(controller.isFocusMuted)
+        assertEquals(0, restoredCount)
+        assertEquals(1, modeChangeCount)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, bridge.currentMode)
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, bridge.selectedCommDeviceType)
+
+        controller.release()
+    }
+
+    @Test
+    fun api31SelectRouteSwitchesDevicesAndPreservesChoiceAcrossTransientFocusLoss() {
+        val bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+            availableCommDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            )
+        }
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+
+        assertTrue(controller.acquire())
+        // Auto-selects Bluetooth SCO first on acquire
+        assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, bridge.selectedCommDeviceType)
+        assertEquals(VoiceAudioRouteKind.BLUETOOTH, controller.routingState.value.activeRoute?.kind)
+        assertTrue(controller.routingState.value.isHeadsetActive)
+
+        // User explicitly selects Speaker
+        assertTrue(controller.selectRoute(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, bridge.selectedCommDeviceType)
+        assertTrue(controller.routingState.value.isSpeakerActive)
+        assertFalse(controller.routingState.value.isHeadsetActive)
+
+        // Transient focus loss + gain must preserve user's Speaker choice instead of reverting to Bluetooth
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, bridge.selectedCommDeviceType)
+        assertTrue(controller.routingState.value.isSpeakerActive)
+
+        // User switches to Wired Headset
+        assertTrue(controller.selectRoute(AudioDeviceInfo.TYPE_WIRED_HEADSET))
+        assertEquals(AudioDeviceInfo.TYPE_WIRED_HEADSET, bridge.selectedCommDeviceType)
+        assertEquals(VoiceAudioRouteKind.WIRED_HEADSET, controller.routingState.value.activeRoute?.kind)
+
+        // toggleSpeakerphone switches from Wired Headset to Speaker, then back to Earpiece
+        controller.toggleSpeakerphone()
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, bridge.selectedCommDeviceType)
+        assertTrue(controller.routingState.value.isSpeakerActive)
+
+        controller.toggleSpeakerphone()
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, bridge.selectedCommDeviceType)
+        assertFalse(controller.routingState.value.isSpeakerActive)
+
+        controller.release()
+    }
+
+    @Test
+    fun api26To30SelectRouteControlsSpeakerphoneAndScoAndPreservesAcrossTransientFocusLoss() {
+        val bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+            availableOutputDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            )
+            scoAvailableOffCall = true
+        }
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.Q,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+
+        assertTrue(controller.acquire())
+        assertEquals(1, bridge.scoStartedCount)
+
+        // User selects Speaker -> stops SCO and enables speakerphone
+        assertTrue(controller.selectRoute(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+        assertTrue(bridge.currentSpeakerphoneOn)
+        assertFalse(bridge.currentBluetoothScoOn)
+        assertTrue(controller.routingState.value.isSpeakerActive)
+
+        // Transient focus loss + gain preserves Speaker choice
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(bridge.currentSpeakerphoneOn)
+        assertTrue(controller.routingState.value.isSpeakerActive)
+
+        // User selects Earpiece -> disables speakerphone
+        assertTrue(controller.selectRoute(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE))
+        assertFalse(bridge.currentSpeakerphoneOn)
+        assertEquals(VoiceAudioRouteKind.EARPIECE, controller.routingState.value.activeRoute?.kind)
+
+        // User selects Bluetooth SCO -> starts SCO again
+        val scoStartsBefore = bridge.scoStartedCount
+        assertTrue(controller.selectRoute(AudioDeviceInfo.TYPE_BLUETOOTH_SCO))
+        assertEquals(scoStartsBefore + 1, bridge.scoStartedCount)
+        assertEquals(VoiceAudioRouteKind.BLUETOOTH, controller.routingState.value.activeRoute?.kind)
+
+        controller.release()
+    }
+
+    @Test
+    fun noisyDisconnectFallsBackToConfiguredHandheldDefaultSpeakerOrEarpiece() {
+        // Default handheld = Earpiece
+        val earpieceBridge = FakeAudioBridge().apply {
+            availableCommDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            )
+        }
+        val earpieceController = VoiceAudioFocusController(
+            bridge = earpieceBridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+            defaultHandheldSpeaker = false,
+        )
+        assertTrue(earpieceController.acquire())
+        assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, earpieceBridge.selectedCommDeviceType)
+
+        // Headset disconnects (noisy + device list updated)
+        earpieceBridge.availableCommDevices = listOf(
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+        )
+        earpieceBridge.dispatchNoisy()
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, earpieceBridge.selectedCommDeviceType)
+        assertEquals(VoiceAudioRouteKind.EARPIECE, earpieceController.routingState.value.activeRoute?.kind)
+        earpieceController.release()
+
+        // Default handheld = Speaker
+        val speakerBridge = FakeAudioBridge().apply {
+            availableCommDevices = listOf(
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+            )
+        }
+        val speakerController = VoiceAudioFocusController(
+            bridge = speakerBridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+            defaultHandheldSpeaker = true,
+        )
+        assertTrue(speakerController.acquire())
+        assertEquals(AudioDeviceInfo.TYPE_USB_HEADSET, speakerBridge.selectedCommDeviceType)
+
+        speakerBridge.availableCommDevices = listOf(
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+        )
+        speakerBridge.dispatchNoisy()
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, speakerBridge.selectedCommDeviceType)
+        assertTrue(speakerController.routingState.value.isSpeakerActive)
+        speakerController.release()
     }
 }

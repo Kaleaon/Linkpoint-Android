@@ -369,5 +369,32 @@ class DeviceTierTest {
         assertTrue(DeviceTierDefaults.STANDARD.inventoryMaxLoadedFolders < DeviceTierDefaults.HIGH_END.inventoryMaxLoadedFolders)
         assertTrue(DeviceTierDefaults.CONSTRAINED.inventoryMaxKnownIds < DeviceTierDefaults.STANDARD.inventoryMaxKnownIds)
         assertTrue(DeviceTierDefaults.STANDARD.inventoryMaxKnownIds < DeviceTierDefaults.HIGH_END.inventoryMaxKnownIds)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_MAX_WEBVIEW_PROFILES, DeviceTierDefaults.CONSTRAINED.maxWebViewProfiles)
+        assertEquals(DeviceTierDefaults.STANDARD_MAX_WEBVIEW_PROFILES, DeviceTierDefaults.STANDARD.maxWebViewProfiles)
+        assertEquals(DeviceTierDefaults.HIGH_END_MAX_WEBVIEW_PROFILES, DeviceTierDefaults.HIGH_END.maxWebViewProfiles)
+        assertTrue(DeviceTierDefaults.CONSTRAINED.maxWebViewProfiles < DeviceTierDefaults.STANDARD.maxWebViewProfiles)
+        assertTrue(DeviceTierDefaults.STANDARD.maxWebViewProfiles < DeviceTierDefaults.HIGH_END.maxWebViewProfiles)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_MAX_TRANSLATION_MODELS, DeviceTierDefaults.CONSTRAINED.maxTranslationModels)
+        assertEquals(DeviceTierDefaults.STANDARD_MAX_TRANSLATION_MODELS, DeviceTierDefaults.STANDARD.maxTranslationModels)
+        assertEquals(DeviceTierDefaults.HIGH_END_MAX_TRANSLATION_MODELS, DeviceTierDefaults.HIGH_END.maxTranslationModels)
+        assertTrue(DeviceTierDefaults.CONSTRAINED.maxTranslationModels < DeviceTierDefaults.STANDARD.maxTranslationModels)
+        assertTrue(DeviceTierDefaults.STANDARD.maxTranslationModels < DeviceTierDefaults.HIGH_END.maxTranslationModels)
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+            DeviceTierDefaults.CONSTRAINED.minFreeDiskForModelDownloadMb,
+        )
+        assertEquals(
+            DeviceTierDefaults.STANDARD_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+            DeviceTierDefaults.STANDARD.minFreeDiskForModelDownloadMb,
+        )
+        assertEquals(
+            DeviceTierDefaults.HIGH_END_MIN_FREE_DISK_FOR_MODEL_DOWNLOAD_MB,
+            DeviceTierDefaults.HIGH_END.minFreeDiskForModelDownloadMb,
+        )
+        assertTrue(DeviceTierDefaults.CONSTRAINED.minFreeDiskForModelDownloadMb > DeviceTierDefaults.STANDARD.minFreeDiskForModelDownloadMb)
+        assertTrue(DeviceTierDefaults.STANDARD.minFreeDiskForModelDownloadMb > DeviceTierDefaults.HIGH_END.minFreeDiskForModelDownloadMb)
     }
 }

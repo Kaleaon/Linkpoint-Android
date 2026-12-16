@@ -95,6 +95,8 @@ enum class GraphicsPreset(
     val maxGlesLocalLights: Int,
     val maxParticles: Int,
     val maxWeatherDrops: Int,
+    /** Hardware anisotropic filtering level for Filament repeating samplers (`0f` off, `2f`, `4f`, `8f`). */
+    val anisotropyLevel: Float,
     val keepWorldSceneInBackground: Boolean = true,
     val predictiveTexturePreloading: Boolean = true,
     val auroraGodRaysEnabled: Boolean = true,
@@ -128,6 +130,7 @@ enum class GraphicsPreset(
         maxGlesLocalLights = 2,
         maxParticles = 256,
         maxWeatherDrops = 256,
+        anisotropyLevel = 0f,
         keepWorldSceneInBackground = false,
         predictiveTexturePreloading = false,
         auroraGodRaysEnabled = false,
@@ -161,6 +164,7 @@ enum class GraphicsPreset(
         maxGlesLocalLights = 4,
         maxParticles = 512,
         maxWeatherDrops = 384,
+        anisotropyLevel = 2f,
         keepWorldSceneInBackground = false,
         predictiveTexturePreloading = true,
         auroraGodRaysEnabled = false,
@@ -194,6 +198,7 @@ enum class GraphicsPreset(
         maxGlesLocalLights = 6,
         maxParticles = 1024,
         maxWeatherDrops = 640,
+        anisotropyLevel = 4f,
     ),
     MID_HIGH(
         level = 3,
@@ -223,6 +228,7 @@ enum class GraphicsPreset(
         maxGlesLocalLights = 7,
         maxParticles = 1280,
         maxWeatherDrops = 768,
+        anisotropyLevel = 4f,
     ),
     HIGH(
         level = 4,
@@ -252,6 +258,7 @@ enum class GraphicsPreset(
         maxGlesLocalLights = 8,
         maxParticles = 1536,
         maxWeatherDrops = 1024,
+        anisotropyLevel = 8f,
     ),
     HIGH_ULTRA(
         level = 5,
@@ -281,6 +288,7 @@ enum class GraphicsPreset(
         maxGlesLocalLights = 8,
         maxParticles = 1536,
         maxWeatherDrops = 1024,
+        anisotropyLevel = 8f,
     ),
     ULTRA(
         level = 6,
@@ -310,6 +318,7 @@ enum class GraphicsPreset(
         maxGlesLocalLights = 8,
         maxParticles = 1536,
         maxWeatherDrops = 1024,
+        anisotropyLevel = 8f,
     ),
     ;
 
@@ -586,6 +595,27 @@ object WorldRenderOptimization {
         )
     }
 
+    /**
+     * Decide whether `WorldRenderer.syncGlow` must set `qualityPostDirty = true` so
+     * `syncQualityPostOptions` re-applies anti-aliasing, dithering, shadow, SSAO, and SSR options.
+     *
+     * Returns `true` only when [nextColorGradingProfile], [nextBloomEnabled], [nextViewDithering],
+     * or [nextQualityRequiresPost] changed from the previously applied values.
+     */
+    fun shouldMarkQualityPostDirtyAfterGlowSync(
+        previousColorGradingProfile: ColorGradingOutputProfile?,
+        nextColorGradingProfile: ColorGradingOutputProfile,
+        previousBloomEnabled: Boolean,
+        nextBloomEnabled: Boolean,
+        previousViewDithering: FilamentDithering?,
+        nextViewDithering: FilamentDithering,
+        previousQualityRequiresPost: Boolean,
+        nextQualityRequiresPost: Boolean,
+    ): Boolean = previousColorGradingProfile != nextColorGradingProfile ||
+        previousBloomEnabled != nextBloomEnabled ||
+        previousViewDithering != nextViewDithering ||
+        previousQualityRequiresPost != nextQualityRequiresPost
+
     const val MIN_DRAW_DISTANCE_METERS = 32f
     const val MAX_DRAW_DISTANCE_METERS = 512f
     const val DEFAULT_DRAW_DISTANCE_METERS = 128f
@@ -598,6 +628,35 @@ object WorldRenderOptimization {
     const val MIN_LOD_FACTOR = 0.5f
     const val MAX_LOD_FACTOR = 4.0f
     const val DEFAULT_LOD_FACTOR = 1.25f
+
+    const val MIN_ANISOTROPY_LEVEL = 0f
+    const val MAX_ANISOTROPY_LEVEL = 8f
+    const val THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL = 4f
+
+    fun clampAnisotropyLevel(level: Float): Float = if (level.isNaN()) MIN_ANISOTROPY_LEVEL else level.coerceIn(MIN_ANISOTROPY_LEVEL, MAX_ANISOTROPY_LEVEL)
+
+    /**
+     * Resolve the effective hardware anisotropic filtering level (`0f..8f`) from the active
+     * [preset], Battery Saver toggle, and thermal headroom/throttling state:
+     * - Battery Saver or thermal throttling drops anisotropy to `0f`.
+     * - [ThermalHeadroomTier.PRE_THROTTLE] caps anisotropy at `4f`.
+     * - Otherwise returns [GraphicsPreset.anisotropyLevel] clamped to `0f..8f`.
+     */
+    fun resolveAnisotropyLevel(
+        preset: GraphicsPreset,
+        batterySaverEnabled: Boolean = false,
+        thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+        thermalThrottling: Boolean = false,
+    ): Float {
+        if (batterySaverEnabled || thermalThrottling || thermalTier == ThermalHeadroomTier.THROTTLED) {
+            return MIN_ANISOTROPY_LEVEL
+        }
+        val base = clampAnisotropyLevel(preset.anisotropyLevel)
+        return when (thermalTier) {
+            ThermalHeadroomTier.PRE_THROTTLE -> minOf(base, THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL)
+            else -> base
+        }
+    }
 
     val TEXTURE_RESOLUTION_TIERS: List<Int> = listOf(128, 256, 512, 1024)
     const val DEFAULT_MAX_TEXTURE_DIMENSION = 512

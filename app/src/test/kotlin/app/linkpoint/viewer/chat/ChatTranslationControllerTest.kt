@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.chat
 
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.chat.ChatTranslationEngine
 import app.linkpoint.core.chat.LanguagePackDownloadState
 import app.linkpoint.core.chat.TranslationResult
@@ -91,12 +92,14 @@ class ChatTranslationControllerTest {
         targetLanguage: () -> String = { "en" },
         wifiOnly: () -> Boolean = { true },
         isMetered: () -> Boolean = { false },
+        governance: TranslationModelGovernance? = null,
     ): ChatTranslationController = ChatTranslationController(
         engine = engine,
         scope = scope,
         targetLanguageProvider = targetLanguage,
         wifiOnlyProvider = wifiOnly,
         isMeteredNetworkProvider = isMetered,
+        governance = governance,
     )
 
     @Test
@@ -258,5 +261,119 @@ class ChatTranslationControllerTest {
         val state = controller.messageStates.value[99L] as? MessageTranslationState.Error
         assertNotNull(state)
         assertEquals("Offline model unavailable", state?.message)
+    }
+
+    @Test
+    fun unmeteredWifiWithLowFreeDiskSkipsAutoDownloadAndSurfacesLowStoragePrompt() = runTest {
+        val engine = FakeChatTranslationEngine().apply {
+            requireModelDownload = true
+            detectedLanguage = "ja"
+        }
+        val governance = TranslationModelGovernance(
+            targetLanguageProvider = { "en" },
+            maxModelsProvider = { 4 },
+            freeDiskBytesProvider = { 128L * AssetCacheManager.BYTES_PER_MIB },
+            minFreeDiskBytesProvider = { 512L * AssetCacheManager.BYTES_PER_MIB },
+        )
+        val controller = createController(
+            engine = engine,
+            scope = this,
+            wifiOnly = { true },
+            isMetered = { false },
+            governance = governance,
+        )
+
+        controller.autoTranslateIncoming(
+            conversationId = ChatTranslationController.LOCAL_CONVERSATION_ID,
+            messageId = 101L,
+            rawText = "こんにちは",
+            isOutgoing = false,
+        )
+        advanceUntilIdle()
+
+        val prompt = controller.pendingDownloadPrompt.value
+        assertNotNull(prompt)
+        assertTrue(prompt?.isLowStorage ?: false)
+        assertEquals("ja", prompt?.sourceLanguage)
+        assertEquals(false, engine.lastAllowDownload)
+        assertFalse("ja" in engine.downloadedModels)
+    }
+
+    @Test
+    fun downloadingPackAtTierCapEvictsOldestNonTargetPackAndProtectsTargetAndEnglish() = runTest(StandardTestDispatcher()) {
+        val engine = FakeChatTranslationEngine().apply {
+            downloadedModels.clear()
+            downloadedModels.addAll(listOf("en", "es", "fr"))
+        }
+        val store = InMemoryTranslationModelLruStore(
+            mapOf(
+                "en" to 100L,
+                "es" to 200L,
+                "fr" to 300L,
+            ),
+        )
+        val governance = TranslationModelGovernance(
+            targetLanguageProvider = { "es" },
+            maxModelsProvider = { 3 },
+            freeDiskBytesProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            minFreeDiskBytesProvider = { 256L * AssetCacheManager.BYTES_PER_MIB },
+            lruStore = store,
+            clockMs = { 400L },
+        )
+        val controller = createController(
+            engine = engine,
+            scope = this,
+            targetLanguage = { "es" },
+            governance = governance,
+        )
+
+        controller.downloadLanguagePack("ja")
+        advanceUntilIdle()
+
+        // Cap is 3: en (pivot) and es (target) are protected, so fr is evicted to make room for ja.
+        assertEquals(setOf("en", "es", "ja"), engine.downloadedModels)
+        assertFalse("fr" in controller.downloadedModels.value)
+        assertTrue("ja" in controller.downloadedModels.value)
+        assertEquals(400L, governance.lastUsedSnapshot()["ja"])
+    }
+
+    @Test
+    fun reclaimAndClearNonTargetLanguagePacksProtectTargetAndEnglishPivot() = runTest {
+        val engine = FakeChatTranslationEngine().apply {
+            downloadedModels.clear()
+            downloadedModels.addAll(listOf("en", "es", "fr", "de"))
+        }
+        val store = InMemoryTranslationModelLruStore(
+            mapOf(
+                "en" to 100L,
+                "es" to 200L,
+                "de" to 300L,
+                "fr" to 400L,
+            ),
+        )
+        val governance = TranslationModelGovernance(
+            targetLanguageProvider = { "es" },
+            maxModelsProvider = { 4 },
+            lruStore = store,
+        )
+        governance.setCachedStorageBytesForTest(4L * TranslationModelGovernance.ESTIMATED_BYTES_PER_PACK)
+        val controller = createController(
+            engine = engine,
+            scope = this,
+            targetLanguage = { "es" },
+            governance = governance,
+        )
+
+        val reclaimed = controller.reclaimUnusedLanguagePacks(
+            bytesToFree = TranslationModelGovernance.ESTIMATED_BYTES_PER_PACK,
+        )
+        assertEquals(1, reclaimed.filesRemoved)
+        assertTrue(reclaimed.bytesFreed > 0L)
+        // Oldest evictable is "de"; "en" and "es" must remain untouched.
+        assertEquals(setOf("en", "es", "fr"), engine.downloadedModels)
+
+        val cleared = controller.clearNonTargetLanguagePacks()
+        assertEquals(1, cleared)
+        assertEquals(setOf("en", "es"), engine.downloadedModels)
     }
 }

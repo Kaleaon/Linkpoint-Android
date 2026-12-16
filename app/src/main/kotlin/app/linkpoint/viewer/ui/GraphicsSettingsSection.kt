@@ -264,6 +264,10 @@ internal fun bindLifecycleStartStop(
 internal fun GraphicsSettingsPanel(
     host: ViewerHost,
     presetGroup: PaletteFamily,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
+    collapseToggleTestTag: String? = null,
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -397,9 +401,13 @@ internal fun GraphicsSettingsPanel(
     val batterySuffix = if (batterySaver) " · Battery Saver (30 FPS)" else ""
 
     ThemedToolPanel(
-        title = "Graphics & Quality",
+        title = stringResource(R.string.settings_graphics_panel_title),
         subtitle = "$statusLabel · ${drawDistanceMeters.roundToInt()}m draw · $maxDrawnObjects objs · ${"%.2fx".format(lodFactor)} LOD$batterySuffix",
         accentColor = panelAccent,
+        collapsible = collapsible,
+        expanded = expanded,
+        onToggleExpanded = onToggleExpanded,
+        collapseToggleTestTag = collapseToggleTestTag,
         headerActions = {
             IconButton(
                 onClick = {
