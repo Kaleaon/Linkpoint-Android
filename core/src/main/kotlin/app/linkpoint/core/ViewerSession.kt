@@ -17607,6 +17607,20 @@ class ViewerSession(
         circuit?.send(Messages.agentAnimations(agentId, sessionId, updates))
     }
 
+    /**
+     * Broadcast a 3D sound trigger (`SoundTrigger`, High 29) at the resident's current position
+     * and region handle, matching [executeGestureSteps]. Returns `true` if the packet was sent.
+     */
+    fun playSoundInWorld(soundId: UUID, gain: Float = 1.0f): Boolean {
+        if (soundId == Messages.NULL_UUID || _state.value != ConnectionState.CONNECTED) return false
+        val c = circuit ?: return false
+        val here = _agentPosition.value ?: Vec3(128f, 128f, 30f)
+        val regionHandle = _region.value?.handle ?: 0L
+        val clampedGain = if (gain.isFinite()) gain.coerceIn(0f, 1f) else 1.0f
+        c.send(Messages.soundTrigger(soundId, agentId, agentId, Messages.NULL_UUID, regionHandle, here, clampedGain))
+        return true
+    }
+
     /** Update resident presence (`ONLINE`, `AWAY`, `BUSY`) and sync `AgentControl.AWAY` + SL built-in animations. */
     fun setPresence(status: PresenceStatus) {
         val prev = _presenceConfig.value.status
