@@ -403,7 +403,10 @@ class MainActivity :
         }
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
             val mimeType = intent.type
-            val parsed = InboundShareParser.parseIntent(intent)
+            val parsed = InboundShareParser.parseIntent(
+                intent = intent,
+                ownPackageName = applicationContext.packageName,
+            )
             val sourceAppLabel = resolveReferrerAppLabel()
             InboundShareParser.clearFromIntent(intent)
             when (parsed) {
