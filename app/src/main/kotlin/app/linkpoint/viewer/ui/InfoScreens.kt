@@ -165,6 +165,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -1351,7 +1352,6 @@ fun InventoryScreen(host: ViewerHost) {
                         }
                     },
                     singleLine = true,
-                    shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 4.dp)
@@ -1369,14 +1369,10 @@ fun InventoryScreen(host: ViewerHost) {
                 } else {
                     filtersLabel
                 }
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp, vertical = 2.dp)
                         .testTag("inventory_utility_row"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (visible.isRecentView) {
                         for (window in RecentTimeWindow.entries) {
@@ -3020,13 +3016,7 @@ private fun InventoryBulkActionBar(
                         modifier = Modifier.testTag("inventory_bulk_protected_hint"),
                     )
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                ThemedFlowActionRow {
                     ThemedButton(
                         onClick = onMove,
                         enabled = !busy && capabilities.canMove,
@@ -4876,13 +4866,11 @@ fun GroupsScreen(host: ViewerHost) {
         ) {
             if (rolesPickerGroups.size > 1) {
                 item(key = "roles_group_picker") {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .selectableGroup()
                             .testTag("roles_group_picker"),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalSpacing = 6.dp,
                     ) {
                         rolesPickerGroups.forEach { g ->
                             ThemedChip(
@@ -5599,7 +5587,6 @@ fun GroupsScreen(host: ViewerHost) {
                                             }
                                         },
                                         singleLine = true,
-                                        shape = CircleShape,
                                         modifier = Modifier
                                             .weight(1f)
                                             .worldTextInputFocus(host.worldInput)
@@ -6026,12 +6013,9 @@ fun GroupsScreen(host: ViewerHost) {
                         color = cs.primary,
                     )
                     if (groups.size > 1 && liveNotices.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ThemedFlowActionRow(
+                            modifier = Modifier.selectableGroup(),
+                            horizontalSpacing = 6.dp,
                         ) {
                             ThemedChip(
                                 selected = selectedGroupFilter == null,
@@ -7123,20 +7107,38 @@ internal fun GroupNoticeCard(
             val reminders by remember(ctx) { EventReminderStore.observe(ctx) }.collectAsState()
             var noticeReminderDraft by remember(notice.id) { mutableStateOf<CalendarEventDraft?>(null) }
             var noticeReminderFeedback by remember(notice.id) { mutableStateOf<String?>(null) }
+            var showExactAlarmSettingsAction by remember(notice.id) { mutableStateOf(false) }
             val existingNoticeReminder = reminders.firstOrNull { it.id == "notice_${notice.id}" }
             val reminderScheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
+            val reminderApproximateMsg = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
             val reminderCanceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
             val reminderPermDeniedMsg = stringResource(R.string.event_reminder_permission_denied_notice)
 
             noticeReminderFeedback?.let { feedback ->
-                Text(
-                    text = feedback,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("notice_reminder_feedback_${notice.id}"),
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = feedback,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("notice_reminder_feedback_${notice.id}"),
+                    )
+                    if (showExactAlarmSettingsAction) {
+                        ThemedButton(
+                            onClick = { val _ = EventReminderScheduler.openExactAlarmSettings(ctx) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("notice_exact_alarm_settings_button_${notice.id}"),
+                        ) {
+                            Text(stringResource(R.string.event_reminder_exact_alarm_settings_action))
+                        }
+                    }
+                }
             }
 
             FlowRow(
@@ -7253,17 +7255,22 @@ internal fun GroupNoticeCard(
                     existingReminder = existingNoticeReminder,
                     onSelectLeadTime = { lead ->
                         val reminder = ScheduledEventReminder.fromDraft(draft, lead)
-                        val _ = EventReminderScheduler.scheduleReminder(ctx, reminder)
-                        noticeReminderFeedback = if (EventReminderScheduler.hasNotificationPermission(ctx)) {
-                            reminderScheduledMsg
-                        } else {
-                            reminderPermDeniedMsg
-                        }
+                        val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
+                        val feedback = resolveReminderScheduleFeedback(
+                            usedExactAlarm = usedExact,
+                            hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
+                            exactScheduledMessage = reminderScheduledMsg,
+                            approximateScheduledMessage = reminderApproximateMsg,
+                            permissionDeniedMessage = reminderPermDeniedMsg,
+                        )
+                        noticeReminderFeedback = feedback.message
+                        showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
                         noticeReminderDraft = null
                     },
                     onCancelReminder = {
                         EventReminderScheduler.cancelReminder(ctx, draft.id)
                         noticeReminderFeedback = reminderCanceledMsg
+                        showExactAlarmSettingsAction = false
                         noticeReminderDraft = null
                     },
                     onDismiss = { noticeReminderDraft = null },
