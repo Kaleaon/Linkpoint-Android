@@ -593,6 +593,15 @@ object InventoryActionLogic {
     }
 
     /**
+     * Counts known Library folders (the Library root and its descendants present in [InventoryState.folders])
+     * whose contents have not yet been loaded. Returns `0` when the grid provides no Library tree.
+     */
+    fun unloadedLibraryFolderCount(state: InventoryState): Int {
+        if (state.libraryRootId == null) return 0
+        return state.folders.keys.count { state.isLibraryFolder(it) && it !in state.loaded }
+    }
+
+    /**
      * Resolves the target system folder UUID to eagerly fetch for [tab] (`INBOX` -> Received Items,
      * `WORN` -> Current Outfit), or `null` for tabs without a dedicated eager-load folder.
      */
@@ -655,7 +664,7 @@ object InventoryActionLogic {
         val unloadedRefreshFolderId: UUID? = when {
             tab == InventoryTab.LIBRARY -> when {
                 actionFolderId != null && actionFolderId !in state.loaded -> actionFolderId
-                else -> firstUnloadedLibraryFolderId ?: actionFolderId
+                else -> firstUnloadedLibraryFolderId ?: actionFolderId ?: state.libraryRootId
             }
 
             tab != InventoryTab.RECENT && actionFolderId != null && actionFolderId !in state.loaded -> actionFolderId
@@ -1018,33 +1027,36 @@ object InventoryActionLogic {
                         isRecentView = false,
                         unloadedFolderCount = 0,
                     )
-                } else if (trimmed.isEmpty() && !hasAnyItemFilter) {
-                    InventoryVisibleEntries(
-                        isGlobalSearch = false,
-                        folders = state.children(currentFolderId),
-                        items = state.items[currentFolderId].orEmpty().sortedByOrder(InventorySortOrder.NAME_ASC),
-                        isRecentView = false,
-                        unloadedFolderCount = 0,
-                    )
                 } else {
-                    val matchedFolders =
-                        if (trimmed.isNotEmpty() && !hasAnyItemFilter) {
-                            state.searchLibraryFolders(trimmed)
-                        } else {
-                            emptyList()
-                        }
-                    val matchedItems =
-                        state
-                            .allLoadedLibraryItems()
-                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
-                            .sortedByOrder(InventorySortOrder.NAME_ASC)
-                    InventoryVisibleEntries(
-                        isGlobalSearch = true,
-                        folders = matchedFolders,
-                        items = matchedItems,
-                        isRecentView = false,
-                        unloadedFolderCount = 0,
-                    )
+                    val libraryUnloadedCount = unloadedLibraryFolderCount(state)
+                    if (trimmed.isEmpty() && !hasAnyItemFilter) {
+                        InventoryVisibleEntries(
+                            isGlobalSearch = false,
+                            folders = state.children(currentFolderId),
+                            items = state.items[currentFolderId].orEmpty().sortedByOrder(InventorySortOrder.NAME_ASC),
+                            isRecentView = false,
+                            unloadedFolderCount = libraryUnloadedCount,
+                        )
+                    } else {
+                        val matchedFolders =
+                            if (trimmed.isNotEmpty() && !hasAnyItemFilter) {
+                                state.searchLibraryFolders(trimmed)
+                            } else {
+                                emptyList()
+                            }
+                        val matchedItems =
+                            state
+                                .allLoadedLibraryItems()
+                                .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
+                                .sortedByOrder(InventorySortOrder.NAME_ASC)
+                        InventoryVisibleEntries(
+                            isGlobalSearch = true,
+                            folders = matchedFolders,
+                            items = matchedItems,
+                            isRecentView = false,
+                            unloadedFolderCount = libraryUnloadedCount,
+                        )
+                    }
                 }
             }
         }

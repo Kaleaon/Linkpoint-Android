@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryFolder
@@ -217,5 +218,45 @@ class InventoryLibraryUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("My Builds").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_new_folder").assertIsDisplayed()
+    }
+
+    @Test
+    fun inventoryScreenLibrarySearchShowsUnloadedBannerUntilLibrarySubfoldersLoad() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val baseState = sampleState(withLibrary = true)
+        val unloadedState = baseState.copy(loaded = setOf(rootId, objectsId, libRootId))
+        setSessionInventory(host.session, unloadedState)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // In browse mode, the unloaded-folders search banner stays hidden.
+        composeRule.onNodeWithTag("inventory_unloaded_refresh").assertDoesNotExist()
+
+        // Typing a search query on the Library tab surfaces the unloaded-folders banner and Refresh button.
+        composeRule.onNodeWithTag("inventory_search_input").performTextInput("Starter")
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule
+                .onAllNodes(androidx.compose.ui.test.hasTestTag("inventory_unloaded_refresh"))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeRule.onNodeWithTag("inventory_unloaded_refresh").assertIsDisplayed()
+
+        // Once all Library folders are loaded, the banner disappears.
+        setSessionInventory(host.session, baseState)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule
+                .onAllNodes(androidx.compose.ui.test.hasTestTag("inventory_unloaded_refresh"))
+                .fetchSemanticsNodes()
+                .isEmpty()
+        }
+        composeRule.onNodeWithTag("inventory_unloaded_refresh").assertDoesNotExist()
     }
 }

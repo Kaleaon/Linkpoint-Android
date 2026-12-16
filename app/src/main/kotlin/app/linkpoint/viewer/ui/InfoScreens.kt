@@ -631,6 +631,9 @@ fun InventoryScreen(host: ViewerHost) {
             dispatcher = Dispatchers.Default,
         )
     }
+    val libraryUnloadedFolderCount = remember(inv, isLibraryTab) {
+        if (isLibraryTab) InventoryActionLogic.unloadedLibraryFolderCount(inv) else 0
+    }
     val visible = if (isBrowseMode) {
         InventoryVisibleEntries(
             isGlobalSearch = false,
@@ -638,7 +641,7 @@ fun InventoryScreen(host: ViewerHost) {
             items = browseItems,
             isRecentView = false,
             unloadedFolderCount = if (isLibraryTab) {
-                0
+                libraryUnloadedFolderCount
             } else if (crawlProgress.totalFolders > 0) {
                 (crawlProgress.totalFolders - crawlProgress.loadedFolders).coerceAtLeast(0)
             } else {
@@ -652,7 +655,7 @@ fun InventoryScreen(host: ViewerHost) {
             items = emptyList(),
             isRecentView = filterState.tab == InventoryTab.RECENT,
             unloadedFolderCount = if (isLibraryTab) {
-                0
+                libraryUnloadedFolderCount
             } else if (crawlProgress.totalFolders > 0) {
                 (crawlProgress.totalFolders - crawlProgress.loadedFolders).coerceAtLeast(0)
             } else {
