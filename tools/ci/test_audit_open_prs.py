@@ -82,6 +82,9 @@ class RecordingClient:
     def enable_auto_merge(self, pull_request_id: str, merge_method: str) -> None:
         self.calls.append(("enable_auto_merge", pull_request_id, merge_method))
 
+    def disable_auto_merge(self, pull_request_id: str) -> None:
+        self.calls.append(("disable_auto_merge", pull_request_id))
+
 
 class RulesetConfigTest(unittest.TestCase):
     def test_loads_required_checks_and_merge_method_from_repo_ruleset(self) -> None:
@@ -289,6 +292,93 @@ class ClassificationTest(unittest.TestCase):
         self.assertEqual(decision.classification, "waiting")
         self.assertFalse(decision.should_enable_auto_merge)
 
+    def test_active_changes_requested_review_without_threads_blocks_auto_merge(self) -> None:
+        pr = make_pr(
+            unresolved_thread_count=0,
+            review_decision="CHANGES_REQUESTED",
+            latest_reviews=(
+                audit.PullRequestReview(author_login="coderabbitai", state="CHANGES_REQUESTED"),
+            ),
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertTrue(decision.has_blocking_review)
+        self.assertEqual(decision.changes_requested_by, ("@coderabbitai",))
+        self.assertTrue(
+            any("@coderabbitai" in reason for reason in decision.waiting_reasons)
+        )
+        comment = audit.render_triage_comment(decision, pr)
+        self.assertIn("Changes requested by: @coderabbitai", comment)
+
+    def test_changes_requested_review_blocks_even_when_review_decision_is_empty(self) -> None:
+        pr = make_pr(
+            unresolved_thread_count=0,
+            review_decision="",
+            latest_reviews=(
+                audit.PullRequestReview(author_login="reviewer1", state="CHANGES_REQUESTED"),
+            ),
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertEqual(decision.changes_requested_by, ("@reviewer1",))
+
+    def test_review_decision_changes_requested_blocks_even_if_latest_reviews_empty(self) -> None:
+        pr = make_pr(
+            unresolved_thread_count=0,
+            review_decision="CHANGES_REQUESTED",
+            latest_reviews=(),
+        )
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertTrue(decision.has_blocking_review)
+        self.assertTrue(
+            any("CHANGES_REQUESTED" in reason for reason in decision.waiting_reasons)
+        )
+
+    def test_approved_or_dismissed_review_recovers_to_queue_eligible(self) -> None:
+        for state, review_decision in (("APPROVED", "APPROVED"), ("DISMISSED", "")):
+            with self.subTest(state=state, review_decision=review_decision):
+                pr = make_pr(
+                    unresolved_thread_count=0,
+                    review_decision=review_decision,
+                    latest_reviews=(
+                        audit.PullRequestReview(author_login="coderabbitai", state=state),
+                    ),
+                )
+                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+                self.assertEqual(decision.classification, "queue-eligible")
+                self.assertTrue(decision.should_enable_auto_merge)
+                self.assertFalse(decision.has_blocking_review)
+                self.assertEqual(decision.changes_requested_by, ())
+
+    def test_truncated_reviews_fail_closed_to_waiting(self) -> None:
+        pr = make_pr(reviews_complete=False)
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertTrue(decision.has_blocking_review)
+        self.assertTrue(
+            any("Review list was truncated" in reason for reason in decision.waiting_reasons)
+        )
+
+    def test_truncated_check_contexts_fail_closed_to_waiting(self) -> None:
+        pr = make_pr(check_contexts_complete=False)
+        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertTrue(
+            any("Status check context list was truncated" in reason for reason in decision.waiting_reasons)
+        )
+
 
 class IdempotentActionsTest(unittest.TestCase):
     def test_clean_pr_enables_auto_merge_and_clears_stale_managed_labels_only(self) -> None:
@@ -407,6 +497,382 @@ class IdempotentActionsTest(unittest.TestCase):
         self.assertEqual(client.calls, [])
         self.assertEqual(results[0]["classification"], "conflicting")
         self.assertTrue(all(a.startswith("[dry-run] ") for a in results[0]["actions"]))
+
+    def test_regressed_auto_merge_pr_disables_auto_merge_for_excluded_conflicting_and_waiting(self) -> None:
+        scenarios = (
+            (
+                "excluded",
+                {"changed_files": ("core/src/main/kotlin/app/linkpoint/core/Circuit.kt",)},
+                (audit.LABEL_AUTO_MERGE_EXCLUDED,),
+            ),
+            (
+                "conflicting",
+                {"mergeable": "CONFLICTING", "merge_state_status": "DIRTY"},
+                (audit.LABEL_MERGE_CONFLICT,),
+            ),
+            (
+                "waiting",
+                {
+                    "review_decision": "CHANGES_REQUESTED",
+                    "latest_reviews": (
+                        audit.PullRequestReview(author_login="coderabbitai", state="CHANGES_REQUESTED"),
+                    ),
+                },
+                (),
+            ),
+        )
+        for expected_classification, overrides, expected_labels in scenarios:
+            with self.subTest(classification=expected_classification):
+                client = RecordingClient()
+                pr = make_pr(auto_merge_enabled=True, **overrides)
+                results = audit.audit_pull_requests(
+                    client=client,
+                    pull_requests=[pr],
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    dry_run=False,
+                )
+                self.assertEqual(results[0]["classification"], expected_classification)
+                self.assertEqual(results[0]["auto_merge_action"], "disable")
+                self.assertTrue(results[0]["disable_auto_merge"])
+                self.assertFalse(results[0]["enable_auto_merge"])
+                self.assertIn(("disable_auto_merge", "PR_kwDO_test_1"), client.calls)
+                self.assertIn("disable auto-merge", results[0]["actions"])
+
+                create_calls = [c for c in client.calls if c[0] == "create_comment"]
+                self.assertEqual(len(create_calls), 1)
+                created_body = create_calls[0][2]
+
+                # Subsequent run with auto_merge_enabled=False and unchanged state performs zero writes
+                client_repeat = RecordingClient()
+                pr_after = make_pr(
+                    auto_merge_enabled=False,
+                    labels=expected_labels,
+                    comments=(audit.ExistingComment(database_id=777, body=created_body),),
+                    **overrides,
+                )
+                repeat_results = audit.audit_pull_requests(
+                    client=client_repeat,
+                    pull_requests=[pr_after],
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    dry_run=False,
+                )
+                self.assertEqual(client_repeat.calls, [])
+                self.assertEqual(repeat_results[0]["auto_merge_action"], "none")
+                self.assertEqual(repeat_results[0]["actions"], [])
+
+    def test_dry_run_logs_disable_auto_merge_without_mutating_calls(self) -> None:
+        client = RecordingClient()
+        pr = make_pr(
+            auto_merge_enabled=True,
+            changed_files=("tools/ci/audit_open_prs.py",),
+        )
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=[pr],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=True,
+        )
+        self.assertEqual(client.calls, [])
+        self.assertEqual(results[0]["classification"], "excluded")
+        self.assertEqual(results[0]["auto_merge_action"], "disable")
+        self.assertIn("[dry-run] disable auto-merge", results[0]["actions"])
+
+    def test_step_summary_reports_enable_and_disable_auto_merge_actions(self) -> None:
+        client = RecordingClient()
+        pr_enable = make_pr(number=101, node_id="PR_101", auto_merge_enabled=False)
+        pr_disable = make_pr(
+            number=102,
+            node_id="PR_102",
+            auto_merge_enabled=True,
+            latest_reviews=(
+                audit.PullRequestReview(author_login="coderabbitai", state="CHANGES_REQUESTED"),
+            ),
+        )
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=[pr_enable, pr_disable],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=False,
+        )
+        summary = audit.format_step_summary(results, dry_run=False)
+        self.assertIn("| PR | Classification | Behind `main` | Auto-Merge | Labels | Actions |", summary)
+        self.assertIn("| #101 | `queue-eligible` | 2 | `enable` | — | enable auto-merge (MERGE) |", summary)
+        self.assertIn("| #102 | `waiting` | 2 | `disable` | — | create triage comment; disable auto-merge |", summary)
+
+
+class GraphQLPaginationAndRevocationClientTest(unittest.TestCase):
+    def _make_open_pr_node(
+        self,
+        *,
+        contexts_page1: list[dict[str, Any]],
+        contexts_has_next: bool = False,
+        contexts_cursor: str | None = None,
+        reviews_page1: list[dict[str, Any]] | None = None,
+        reviews_has_next: bool = False,
+        reviews_cursor: str | None = None,
+        review_decision: str | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "id": "PR_node_200",
+            "number": 200,
+            "title": "Large PR with many checks",
+            "url": "https://github.com/Kaleaon/Linkpoint-Android/pull/200",
+            "isDraft": False,
+            "isCrossRepository": False,
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": "CLEAN",
+            "reviewDecision": review_decision,
+            "baseRefName": "main",
+            "baseRefOid": "1111111111111111111111111111111111111111",
+            "headRefName": "feature/large",
+            "headRefOid": "2222222222222222222222222222222222222222",
+            "autoMergeRequest": None,
+            "mergeQueueEntry": None,
+            "labels": {"nodes": []},
+            "files": {
+                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                "nodes": [{"path": "app/src/main/kotlin/app/linkpoint/viewer/ui/HudScreen.kt"}],
+            },
+            "reviewThreads": {
+                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                "nodes": [],
+            },
+            "latestReviews": {
+                "pageInfo": {"hasNextPage": reviews_has_next, "endCursor": reviews_cursor},
+                "nodes": reviews_page1 or [],
+            },
+            "comments": {
+                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                "nodes": [],
+            },
+            "commits": {
+                "nodes": [
+                    {
+                        "commit": {
+                            "oid": "2222222222222222222222222222222222222222",
+                            "statusCheckRollup": {
+                                "contexts": {
+                                    "pageInfo": {
+                                        "hasNextPage": contexts_has_next,
+                                        "endCursor": contexts_cursor,
+                                    },
+                                    "nodes": contexts_page1,
+                                }
+                            },
+                        }
+                    }
+                ]
+            },
+        }
+
+    def test_fetch_open_pull_requests_paginates_check_contexts_across_pages(self) -> None:
+        page1_contexts = [
+            {
+                "__typename": "CheckRun",
+                "name": f"extra-check-{idx}",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS",
+                "startedAt": "2026-12-14T10:00:00Z",
+                "completedAt": "2026-12-14T10:05:00Z",
+            }
+            for idx in range(100)
+        ]
+        page2_contexts = list(make_passing_checks())
+        pr_node = self._make_open_pr_node(
+            contexts_page1=page1_contexts,
+            contexts_has_next=True,
+            contexts_cursor="ctx_cursor_1",
+        )
+
+        class FakePaginatingClient(audit.GitHubClient):
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                if query == audit.OPEN_PRS_GRAPHQL_QUERY:
+                    return {
+                        "repository": {
+                            "pullRequests": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": [pr_node],
+                            }
+                        }
+                    }
+                if query == audit.PR_CHECK_CONTEXTS_PAGE_QUERY:
+                    assert variables == {"id": "PR_node_200", "cursor": "ctx_cursor_1"}
+                    return {
+                        "node": {
+                            "commits": {
+                                "nodes": [
+                                    {
+                                        "commit": {
+                                            "oid": "2222222222222222222222222222222222222222",
+                                            "statusCheckRollup": {
+                                                "contexts": {
+                                                    "pageInfo": {
+                                                        "hasNextPage": False,
+                                                        "endCursor": None,
+                                                    },
+                                                    "nodes": page2_contexts,
+                                                }
+                                            },
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                raise AssertionError(f"Unexpected query: {query}")
+
+            def fetch_compare_behind_by(self, base_ref: str, head_sha: str) -> int | None:
+                return 0
+
+        client = FakePaginatingClient(repo="Kaleaon/Linkpoint-Android", token="test-token")
+        snapshots = client.fetch_open_pull_requests(base_branch="main")
+        self.assertEqual(len(snapshots), 1)
+        snap = snapshots[0]
+        self.assertTrue(snap.check_contexts_complete)
+        self.assertEqual(len(snap.check_contexts), 103)
+
+        decision = audit.classify_pr(snap, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision.classification, "queue-eligible")
+        self.assertTrue(decision.should_enable_auto_merge)
+
+    def test_fetch_open_pull_requests_fails_closed_when_check_contexts_hit_page_cap(self) -> None:
+        pr_node = self._make_open_pr_node(
+            contexts_page1=list(make_passing_checks()),
+            contexts_has_next=True,
+            contexts_cursor="ctx_cursor_0",
+        )
+
+        class TruncatedContextsClient(audit.GitHubClient):
+            def __init__(self) -> None:
+                super().__init__(repo="Kaleaon/Linkpoint-Android", token="test-token")
+                self.page_calls = 0
+
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                if query == audit.OPEN_PRS_GRAPHQL_QUERY:
+                    return {
+                        "repository": {
+                            "pullRequests": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": [pr_node],
+                            }
+                        }
+                    }
+                if query == audit.PR_CHECK_CONTEXTS_PAGE_QUERY:
+                    self.page_calls += 1
+                    return {
+                        "node": {
+                            "commits": {
+                                "nodes": [
+                                    {
+                                        "commit": {
+                                            "oid": "2222222222222222222222222222222222222222",
+                                            "statusCheckRollup": {
+                                                "contexts": {
+                                                    "pageInfo": {
+                                                        "hasNextPage": True,
+                                                        "endCursor": f"ctx_cursor_{self.page_calls}",
+                                                    },
+                                                    "nodes": [],
+                                                }
+                                            },
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                raise AssertionError(f"Unexpected query: {query}")
+
+            def fetch_compare_behind_by(self, base_ref: str, head_sha: str) -> int | None:
+                return 0
+
+        client = TruncatedContextsClient()
+        snapshots = client.fetch_open_pull_requests(base_branch="main")
+        self.assertEqual(client.page_calls, audit.MAX_PAGINATION_PAGES)
+        snap = snapshots[0]
+        self.assertFalse(snap.check_contexts_complete)
+
+        decision = audit.classify_pr(snap, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision.classification, "waiting")
+        self.assertFalse(decision.should_enable_auto_merge)
+
+    def test_fetch_open_pull_requests_paginates_latest_reviews_and_detects_blocker(self) -> None:
+        pr_node = self._make_open_pr_node(
+            contexts_page1=list(make_passing_checks()),
+            reviews_page1=[{"state": "COMMENTED", "author": {"login": "alice"}}],
+            reviews_has_next=True,
+            reviews_cursor="rev_cursor_1",
+        )
+
+        class PaginatedReviewsClient(audit.GitHubClient):
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                if query == audit.OPEN_PRS_GRAPHQL_QUERY:
+                    return {
+                        "repository": {
+                            "pullRequests": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": [pr_node],
+                            }
+                        }
+                    }
+                if query == audit.PR_LATEST_REVIEWS_PAGE_QUERY:
+                    assert variables == {"id": "PR_node_200", "cursor": "rev_cursor_1"}
+                    return {
+                        "node": {
+                            "latestReviews": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": [
+                                    {"state": "CHANGES_REQUESTED", "author": {"login": "coderabbitai"}}
+                                ],
+                            }
+                        }
+                    }
+                raise AssertionError(f"Unexpected query: {query}")
+
+            def fetch_compare_behind_by(self, base_ref: str, head_sha: str) -> int | None:
+                return 0
+
+        client = PaginatedReviewsClient(repo="Kaleaon/Linkpoint-Android", token="test-token")
+        snapshots = client.fetch_open_pull_requests(base_branch="main")
+        snap = snapshots[0]
+        self.assertTrue(snap.reviews_complete)
+        self.assertEqual(
+            snap.latest_reviews,
+            (
+                audit.PullRequestReview(author_login="alice", state="COMMENTED"),
+                audit.PullRequestReview(author_login="coderabbitai", state="CHANGES_REQUESTED"),
+            ),
+        )
+        decision = audit.classify_pr(snap, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision.classification, "waiting")
+        self.assertEqual(decision.changes_requested_by, ("@coderabbitai",))
+        self.assertFalse(decision.should_enable_auto_merge)
+
+    def test_disable_auto_merge_handles_ignorable_errors_and_raises_unexpected_errors(self) -> None:
+        class ErrorClient(audit.GitHubClient):
+            def __init__(self, error_msg: str) -> None:
+                super().__init__(repo="Kaleaon/Linkpoint-Android", token="test-token")
+                self.error_msg = error_msg
+
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                assert query == audit.DISABLE_AUTO_MERGE_MUTATION
+                assert variables == {"pullRequestId": "PR_123"}
+                raise RuntimeError(self.error_msg)
+
+        for ignorable in (
+            "GitHub GraphQL error: [{'message': 'Pull request auto merge is not enabled for this pull request'}]",
+            "GitHub GraphQL error: [{'message': 'Pull request is already merged'}]",
+            "GitHub GraphQL error: [{'message': 'Pull request is closed'}]",
+        ):
+            with self.subTest(ignorable=ignorable):
+                ErrorClient(ignorable).disable_auto_merge("PR_123")
+
+        with self.assertRaises(RuntimeError):
+            ErrorClient("GitHub API POST failed (403): Resource not accessible").disable_auto_merge("PR_123")
 
 
 class GitMergeTreeConflictParserTest(unittest.TestCase):
