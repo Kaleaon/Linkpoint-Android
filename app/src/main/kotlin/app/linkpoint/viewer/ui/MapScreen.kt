@@ -83,6 +83,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TrackedFriendLocation
@@ -91,6 +93,7 @@ import app.linkpoint.core.net.MapItemInfo
 import app.linkpoint.core.net.MapItemType
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
@@ -103,6 +106,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonCardList
@@ -628,6 +632,16 @@ fun MapScreen(host: ViewerHost) {
     var showBookmarkDialog by remember { mutableStateOf(false) }
     var bookmarkNameInput by rememberSaveable { mutableStateOf("") }
     var bookmarkPinToFavorites by rememberSaveable { mutableStateOf(true) }
+    var landmarkQrToShare by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var landmarkToEdit by remember { mutableStateOf<Pair<InventoryItem, InventoryItem>?>(null) }
+    var landmarkToDelete by remember { mutableStateOf<Pair<InventoryItem, InventoryItem>?>(null) }
+    var isMutatingLandmark by remember { mutableStateOf(false) }
+    val landmarkUpdatedMsg = stringResource(R.string.world_places_landmark_updated)
+    val landmarkUpdateFailedMsg = stringResource(R.string.world_places_landmark_update_failed)
+    val landmarkDeletedMsg = stringResource(R.string.world_places_landmark_deleted)
+    val landmarkDeleteFailedMsg = stringResource(R.string.world_places_landmark_delete_failed)
+    val landmarkUnresolvedMsg = stringResource(R.string.world_places_landmark_unresolved)
+    val landmarkReadOnlyMsg = stringResource(R.string.world_places_landmark_readonly)
 
     val tileSpan = MapTiles.tileSpan(worldZoomLevel)
     val effectiveViewport = remember(viewport, tileSpan) {
@@ -2136,6 +2150,81 @@ fun MapScreen(host: ViewerHost) {
                                 host.session.loadPlacesFolders()
                                 host.session.resolveLandmarksForMap(forceRefresh = true)
                             },
+                            canMutateLandmark = { lm: ResolvedLandmark ->
+                                val item = inventoryState.findItem(lm.itemId)
+                                isConnected && !isMutatingLandmark && item != null &&
+                                    PlacesUiLogic.canMutateLandmark(item, inventoryState)
+                            },
+                            onShareSlurl = { lm: ResolvedLandmark ->
+                                val invItem = inventoryState.findItem(lm.itemId)
+                                val blockRegion = if (lm.gridX != null && lm.gridY != null) {
+                                    mapBlocks[lm.gridX to lm.gridY]?.name?.takeIf { it.isNotBlank() }
+                                } else {
+                                    null
+                                }
+                                val enriched = if (lm.regionName.isNullOrBlank() && blockRegion != null) {
+                                    lm.copy(regionName = blockRegion)
+                                } else {
+                                    lm
+                                }
+                                val immediate = PlacesUiLogic.formatLandmarkSlurl(enriched, fallbackItem = null)
+                                if (immediate != null) {
+                                    landmarkQrToShare = immediate
+                                } else {
+                                    scope.launch {
+                                        val assetData = lm.assetId?.let { id ->
+                                            try {
+                                                host.session.fetchLandmarkAsset(id)
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (_: Exception) {
+                                                null
+                                            }
+                                        }
+                                        val assetRegion = assetData?.let { data ->
+                                            val fromBlock = if (data.gridX != null && data.gridY != null) {
+                                                mapBlocks[data.gridX to data.gridY]?.name?.takeIf { it.isNotBlank() }
+                                            } else {
+                                                null
+                                            }
+                                            fromBlock
+                                                ?: r.takeIf { it.handle == data.regionHandle }?.name?.takeIf { it.isNotBlank() }
+                                                ?: LandmarkAssetParser.parseLocationHint(lm.name, lm.description)?.regionName
+                                        }
+                                        val resolvedPair = if (assetData != null && assetRegion != null) {
+                                            val sx = assetData.localX.toInt()
+                                            val sy = assetData.localY.toInt()
+                                            val sz = assetData.localZ.toInt()
+                                            PairingPayloadCodec.encodeSlurl(assetRegion, sx, sy, sz)?.let { slurl ->
+                                                "$assetRegion ($sx, $sy, $sz)" to slurl
+                                            }
+                                        } else {
+                                            PlacesUiLogic.formatLandmarkSlurl(enriched, fallbackItem = invItem)
+                                        }
+                                        if (resolvedPair != null) {
+                                            landmarkQrToShare = resolvedPair
+                                        } else {
+                                            snack.showSnackbar(landmarkUnresolvedMsg)
+                                        }
+                                    }
+                                }
+                            },
+                            onEditLandmark = { lm: ResolvedLandmark ->
+                                val item = inventoryState.findItem(lm.itemId)
+                                if (item == null || !PlacesUiLogic.canMutateLandmark(item, inventoryState)) {
+                                    scope.launch { snack.showSnackbar(landmarkReadOnlyMsg) }
+                                } else {
+                                    landmarkToEdit = item to PlacesUiLogic.resolveEditableLandmarkTarget(item, inventoryState)
+                                }
+                            },
+                            onDeleteLandmark = { lm: ResolvedLandmark ->
+                                val item = inventoryState.findItem(lm.itemId)
+                                if (item == null || !PlacesUiLogic.canMutateLandmark(item, inventoryState)) {
+                                    scope.launch { snack.showSnackbar(landmarkReadOnlyMsg) }
+                                } else {
+                                    landmarkToDelete = item to PlacesUiLogic.resolveEditableLandmarkTarget(item, inventoryState)
+                                }
+                            },
                         )
                     }
 
@@ -2330,6 +2419,125 @@ fun MapScreen(host: ViewerHost) {
                 activeInspectorSheet(Modifier.fillMaxWidth().weight(1f))
             }
         }
+    }
+
+    landmarkToEdit?.let { (displayItem, targetItem) ->
+        EditLandmarkDialog(
+            initialName = targetItem.name,
+            initialDescription = targetItem.description,
+            enabled = isConnected && !isMutatingLandmark,
+            nameInputModifier = Modifier.worldTextInputFocus(host.worldInput),
+            descriptionInputModifier = Modifier.worldTextInputFocus(host.worldInput),
+            onDismiss = { landmarkToEdit = null },
+            onSave = { newName, newDescription ->
+                val cleanName = PlacesUiLogic.sanitizeLandmarkName(newName)
+                val cleanDesc = PlacesUiLogic.sanitizeLandmarkDescription(newDescription)
+                if (cleanName.isEmpty()) return@EditLandmarkDialog
+                val _ = runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                ) {
+                    isMutatingLandmark = true
+                    landmarkToEdit = null
+                    scope.launch {
+                        try {
+                            if (cleanDesc == targetItem.description) {
+                                host.session.renameInventoryItemAsync(targetItem.id, cleanName)
+                            } else {
+                                val _ = host.session.updateInventoryItemPropertiesAsync(
+                                    itemId = targetItem.id,
+                                    update = InventoryItemPropertiesUpdate(
+                                        name = cleanName,
+                                        description = cleanDesc,
+                                    ),
+                                )
+                            }
+                            if (displayItem.id != targetItem.id && cleanName != displayItem.name) {
+                                try {
+                                    host.session.renameInventoryItemAsync(displayItem.id, cleanName)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    // Link rename is best-effort after target update succeeds.
+                                }
+                            }
+                            snack.showSnackbar(landmarkUpdatedMsg)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            snack.showSnackbar(e.message?.takeIf { it.isNotBlank() } ?: landmarkUpdateFailedMsg)
+                        } finally {
+                            isMutatingLandmark = false
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    landmarkToDelete?.let { (displayItem, targetItem) ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_places_delete_landmark_title),
+            message = stringResource(R.string.world_places_delete_landmark_message, targetItem.name),
+            confirmLabel = stringResource(R.string.world_places_action_delete),
+            confirmTestTag = "map_delete_landmark_confirm",
+            dismissTestTag = "map_delete_landmark_dismiss",
+            onDismiss = { landmarkToDelete = null },
+            onConfirm = {
+                val _ = runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                ) {
+                    isMutatingLandmark = true
+                    landmarkToDelete = null
+                    scope.launch {
+                        try {
+                            host.session.trashInventoryItemAsync(targetItem.id)
+                            if (displayItem.id != targetItem.id) {
+                                try {
+                                    host.session.unpinLandmarkFromFavorites(displayItem.id)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    // Best-effort cleanup of the Favorites link after trashing target.
+                                }
+                            }
+                            snack.showSnackbar(landmarkDeletedMsg)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            snack.showSnackbar(e.message?.takeIf { it.isNotBlank() } ?: landmarkDeleteFailedMsg)
+                        } finally {
+                            isMutatingLandmark = false
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    landmarkQrToShare?.let { (displayLabel, slurl) ->
+        QrPairingSheet(
+            title = stringResource(R.string.qr_sheet_title_slurl),
+            qrPayload = slurl,
+            summaryRows = listOf(
+                QrSummaryRow(stringResource(R.string.qr_summary_destination), displayLabel),
+                QrSummaryRow(stringResource(R.string.qr_summary_slurl), slurl),
+            ),
+            isSensitive = false,
+            copyActionLabel = stringResource(R.string.qr_copy_slurl),
+            onCopyClick = {
+                scope.launch {
+                    clipboard.setClipEntry(
+                        ClipData.newPlainText("SLurl", slurl).toClipEntry(),
+                    )
+                    snack.showSnackbar("Copied SLurl: $slurl")
+                }
+            },
+            onDismiss = { landmarkQrToShare = null },
+        )
     }
 
     if (showBookmarkDialog) {

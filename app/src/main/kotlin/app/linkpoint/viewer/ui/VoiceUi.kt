@@ -6,9 +6,16 @@ import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -19,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -76,6 +84,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -123,6 +132,7 @@ import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.voice.VoiceAudioRoute
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
@@ -131,6 +141,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 import kotlin.math.roundToInt
 
 internal fun shouldUseDirectHoldToTalkPill(
@@ -1420,6 +1431,595 @@ private fun ParticipantMixerRow(
                 unit = SliderValueUnit.PERCENT,
                 showHeader = false,
             )
+        }
+    }
+}
+
+internal enum class ChatVoiceMode {
+    MUTED,
+    SPEAKING,
+    PTT_READY,
+}
+
+internal fun resolveChatVoiceMode(
+    pttEnabled: Boolean,
+    micMuted: Boolean,
+    listenOnly: Boolean,
+    moderatorMuted: Boolean,
+): ChatVoiceMode = when {
+    listenOnly || moderatorMuted -> ChatVoiceMode.MUTED
+    pttEnabled -> ChatVoiceMode.PTT_READY
+    !micMuted -> ChatVoiceMode.SPEAKING
+    else -> ChatVoiceMode.MUTED
+}
+
+internal fun nextChatVoiceMode(current: ChatVoiceMode): ChatVoiceMode = when (current) {
+    ChatVoiceMode.MUTED -> ChatVoiceMode.SPEAKING
+    ChatVoiceMode.SPEAKING -> ChatVoiceMode.PTT_READY
+    ChatVoiceMode.PTT_READY -> ChatVoiceMode.MUTED
+}
+
+internal fun shouldUseChatBarHoldToTalk(
+    pttEnabled: Boolean,
+    pttToggleMode: Boolean,
+    listenOnly: Boolean,
+    moderatorMuted: Boolean,
+): Boolean = pttEnabled && !pttToggleMode && !listenOnly && !moderatorMuted
+
+internal fun resolveChatVoiceChannelLabel(
+    voiceState: VoiceSessionState,
+    activeCallLabel: String?,
+    activeSubView: String,
+    regionName: String?,
+    imTargetName: String?,
+    groupTargetName: String?,
+    spatialLabel: String,
+    directLabel: String,
+    groupLabel: String,
+): String {
+    if (voiceState == VoiceSessionState.CONNECTED && !activeCallLabel.isNullOrBlank()) {
+        return activeCallLabel
+    }
+    return when (activeSubView) {
+        "local" -> {
+            val suffix = regionName?.trim()?.takeIf { it.isNotEmpty() }
+            if (suffix != null) "$spatialLabel · $suffix" else spatialLabel
+        }
+
+        "im" -> {
+            val suffix = imTargetName?.trim()?.takeIf { it.isNotEmpty() }
+            if (suffix != null) "$directLabel · $suffix" else directLabel
+        }
+
+        else -> {
+            val suffix = groupTargetName?.trim()?.takeIf { it.isNotEmpty() }
+            if (suffix != null) "$groupLabel · $suffix" else groupLabel
+        }
+    }
+}
+
+internal fun isChatVoiceSpeaking(
+    voiceState: VoiceSessionState,
+    micMuted: Boolean,
+    listenOnly: Boolean,
+    moderatorMuted: Boolean,
+    pttEnabled: Boolean,
+    pttActive: Boolean,
+    participants: Map<UUID, VoiceParticipant>,
+): Boolean {
+    if (participants.values.any { it.speaking }) return true
+    if (listenOnly || moderatorMuted) return false
+    if (pttEnabled) return pttActive
+    return voiceState == VoiceSessionState.CONNECTED && !micMuted
+}
+
+private val VOICE_METER_IDLE_FRACTIONS = listOf(0.28f, 0.42f, 0.56f, 0.36f, 0.24f)
+private val VOICE_METER_ACTIVE_STATIC_FRACTIONS = listOf(0.46f, 0.78f, 1.0f, 0.64f, 0.38f)
+private val VOICE_METER_BAR_DURATIONS_MS = listOf(310, 260, 340, 290, 370)
+private val VOICE_METER_BAR_MINS = listOf(0.25f, 0.35f, 0.4f, 0.3f, 0.2f)
+private val VOICE_METER_BAR_MAXS = listOf(0.85f, 1.0f, 0.95f, 0.9f, 0.75f)
+
+/**
+ * 5-bar speaking activity meter for [ChatVoiceBar].
+ * Animates bar heights when [isSpeaking] is true and [reducedMotion] is false; switches to
+ * static bars when [reducedMotion] is true or the channel is quiet.
+ */
+@Composable
+fun VoiceActivityMeter(
+    isSpeaking: Boolean,
+    modifier: Modifier = Modifier,
+    reducedMotion: Boolean = false,
+) {
+    val effectiveReducedMotion = reducedMotion || rememberReducedMotionEnabled()
+    val cs = MaterialTheme.colorScheme
+    val maxBarHeight = 14.dp
+    val fractions: List<Float> = if (isSpeaking && !effectiveReducedMotion) {
+        val transition = rememberInfiniteTransition(label = "chat_voice_activity_meter")
+        List(5) { index ->
+            val animated by transition.animateFloat(
+                initialValue = VOICE_METER_BAR_MINS[index],
+                targetValue = VOICE_METER_BAR_MAXS[index],
+                animationSpec = infiniteRepeatable(
+                    animation = tween(
+                        durationMillis = VOICE_METER_BAR_DURATIONS_MS[index],
+                        easing = LinearEasing,
+                    ),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "chat_voice_meter_bar_$index",
+            )
+            animated
+        }
+    } else if (isSpeaking) {
+        VOICE_METER_ACTIVE_STATIC_FRACTIONS
+    } else {
+        VOICE_METER_IDLE_FRACTIONS
+    }
+    val meterStateDesc = stringResource(
+        if (isSpeaking) {
+            R.string.social_voice_chat_bar_meter_active
+        } else {
+            R.string.social_voice_chat_bar_meter_idle
+        },
+    )
+
+    Row(
+        modifier = modifier
+            .height(maxBarHeight)
+            .semantics { stateDescription = meterStateDesc }
+            .testTag("chat_voice_activity_meter"),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        fractions.forEachIndexed { index, fraction ->
+            val barColor = if (isSpeaking) {
+                cs.primary
+            } else if (index < 3) {
+                cs.primary.copy(alpha = 0.45f)
+            } else {
+                cs.outlineVariant
+            }
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .height(maxBarHeight * fraction.coerceIn(0.18f, 1f))
+                    .clip(CircleShape)
+                    .background(barColor),
+            )
+        }
+    }
+}
+
+/**
+ * Persistent channel-aware voice bar mounted above the message feed in [ChatScreen].
+ *
+ * Keeps voice mode cycling (`MUTED`, `SPEAKING`, `PTT READY`), speaking activity meter,
+ * inline `HOLD TO TALK` / `MUTE` / `UNMUTE` controls, and one-tap access to [VoiceControlsSheet]
+ * visible across Local, IM, and Group sub-views on both compact phones and split cockpit panes.
+ */
+@Composable
+fun ChatVoiceBar(
+    host: ViewerHost,
+    activeSubView: String,
+    onOpenControls: () -> Unit,
+    modifier: Modifier = Modifier,
+    activeImName: String? = null,
+    activeGroupName: String? = null,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val voice = host.session.voice
+    val voiceState by voice.state.collectAsState()
+    val participants by voice.participants.collectAsState()
+    val micMuted by voice.microphoneMuted.collectAsState()
+    val listenOnly by voice.listenOnly.collectAsState()
+    val moderatorMuted by voice.moderatorMuted.collectAsState()
+    val pttEnabled by voice.pttEnabled.collectAsState()
+    val pttToggleMode by voice.pttToggleMode.collectAsState()
+    val pttActive by voice.pttActive.collectAsState()
+    val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsState()
+    val region by host.session.region.collectAsState()
+    val imTarget by host.imTarget.collectAsState()
+    val conferenceTarget by host.conferenceTarget.collectAsState()
+    val groupTarget by host.groupTarget.collectAsState()
+    val reducedMotion = rememberReducedMotionEnabled()
+
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val pack = LocalLinkpointLayout.current
+
+    fun joinSpatialIfIdle(listenOnlyJoin: Boolean) {
+        if (listenOnlyJoin) {
+            voice.setMicrophoneMuted(true)
+        } else if (!pttEnabled) {
+            voice.setMicrophoneMuted(false)
+        }
+        scope.launch {
+            try {
+                host.session.switchToSpatialVoice()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Failure state is reflected in voice.state/failure flows.
+            }
+        }
+    }
+
+    val micPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val currentState = voice.state.value
+        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+            if (granted) {
+                scope.launch {
+                    try {
+                        voice.rejoinActiveWithMicrophone()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
+                }
+            } else {
+                voice.setMicrophoneMuted(true)
+            }
+        } else {
+            if (granted) {
+                host.setVoicePttEnabled(false)
+                voice.setMicrophoneMuted(false)
+            }
+            joinSpatialIfIdle(listenOnlyJoin = !granted)
+        }
+    }
+
+    fun requestMicAndEnableSpeaking() {
+        val hasMic = ContextCompat.checkSelfPermission(
+            ctx,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        val isActiveChannel = voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING
+        when {
+            listenOnly -> {
+                if (hasMic) {
+                    scope.launch {
+                        try {
+                            voice.rejoinActiveWithMicrophone()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                        }
+                    }
+                } else {
+                    micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+
+            isActiveChannel -> {
+                host.setVoicePttEnabled(false)
+                voice.setMicrophoneMuted(false)
+            }
+
+            hasMic -> {
+                host.setVoicePttEnabled(false)
+                voice.setMicrophoneMuted(false)
+                joinSpatialIfIdle(listenOnlyJoin = false)
+            }
+
+            else -> {
+                micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
+
+    val mode = resolveChatVoiceMode(
+        pttEnabled = pttEnabled,
+        micMuted = micMuted,
+        listenOnly = listenOnly,
+        moderatorMuted = moderatorMuted,
+    )
+    val channelLabel = resolveChatVoiceChannelLabel(
+        voiceState = voiceState,
+        activeCallLabel = activeCallLabel,
+        activeSubView = activeSubView,
+        regionName = region?.name,
+        imTargetName = activeImName ?: imTarget?.second ?: conferenceTarget?.second,
+        groupTargetName = activeGroupName ?: groupTarget?.second,
+        spatialLabel = stringResource(R.string.social_voice_chat_bar_channel_spatial),
+        directLabel = stringResource(R.string.social_voice_chat_bar_channel_direct),
+        groupLabel = stringResource(R.string.social_voice_chat_bar_channel_group),
+    )
+    val isSpeaking = isChatVoiceSpeaking(
+        voiceState = voiceState,
+        micMuted = micMuted,
+        listenOnly = listenOnly,
+        moderatorMuted = moderatorMuted,
+        pttEnabled = pttEnabled,
+        pttActive = pttActive,
+        participants = participants,
+    )
+    val useHoldToTalk = shouldUseChatBarHoldToTalk(
+        pttEnabled = pttEnabled,
+        pttToggleMode = pttToggleMode,
+        listenOnly = listenOnly,
+        moderatorMuted = moderatorMuted,
+    )
+
+    val rawModeLabel = when {
+        moderatorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
+        listenOnly -> stringResource(R.string.social_voice_pill_listen_only)
+        mode == ChatVoiceMode.PTT_READY -> stringResource(R.string.social_voice_chat_bar_mode_ptt_ready)
+        mode == ChatVoiceMode.SPEAKING -> stringResource(R.string.social_voice_chat_bar_mode_speaking)
+        else -> stringResource(R.string.social_voice_chat_bar_mode_muted)
+    }
+    val modeLabel = rawModeLabel.uppercase()
+    val modeContentColor = when {
+        moderatorMuted -> cs.error
+        listenOnly -> cs.onSurfaceVariant
+        mode == ChatVoiceMode.PTT_READY -> cs.secondary
+        mode == ChatVoiceMode.SPEAKING -> cs.primary
+        else -> cs.onSurfaceVariant
+    }
+    val modeContainerColor = when {
+        moderatorMuted -> cs.errorContainer.copy(alpha = 0.35f)
+        mode == ChatVoiceMode.SPEAKING -> cs.primaryContainer.copy(alpha = 0.25f)
+        else -> cs.surfaceContainerHigh
+    }
+    val modeBorderColor = when {
+        moderatorMuted -> cs.error.copy(alpha = 0.6f)
+        mode == ChatVoiceMode.PTT_READY -> cs.secondary.copy(alpha = 0.45f)
+        mode == ChatVoiceMode.SPEAKING -> cs.primary.copy(alpha = 0.5f)
+        else -> cs.outlineVariant.copy(alpha = 0.6f)
+    }
+    val modeIcon = when {
+        moderatorMuted || listenOnly || mode == ChatVoiceMode.MUTED -> Icons.Filled.MicOff
+        else -> Icons.Filled.Mic
+    }
+    val modeCd = stringResource(R.string.social_voice_chat_bar_mode_cd, rawModeLabel)
+
+    val channelCd = stringResource(R.string.social_voice_chat_bar_channel_cd, channelLabel)
+    val channelStateDesc = when (voiceState) {
+        VoiceSessionState.CONNECTED -> when {
+            moderatorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
+            listenOnly -> stringResource(R.string.social_voice_pill_listen_only)
+            isSpeaking -> stringResource(R.string.social_voice_chat_bar_meter_active)
+            else -> stringResource(R.string.social_voice_pill_live)
+        }
+
+        VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_pill_joining)
+
+        VoiceSessionState.FAILED -> stringResource(R.string.social_voice_pill_error)
+
+        else -> rawModeLabel
+    }
+
+    Surface(
+        color = cs.surfaceContainer,
+        shape = look.cardShape,
+        border = BorderStroke(
+            width = look.controlBorderWidth.coerceAtLeast(1.dp),
+            color = cs.outlineVariant.copy(alpha = 0.7f),
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("chat_voice_bar"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            // Left: 3-state mode cycle control (MUTED -> SPEAKING -> PTT READY -> MUTED)
+            Surface(
+                color = modeContainerColor,
+                contentColor = modeContentColor,
+                shape = look.chipShape,
+                border = BorderStroke(
+                    width = look.controlBorderWidth.coerceAtLeast(0.75.dp),
+                    color = modeBorderColor,
+                ),
+                modifier = Modifier
+                    .defaultMinSize(
+                        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    )
+                    .clip(look.chipShape)
+                    .clickable(
+                        enabled = !moderatorMuted,
+                        role = Role.Button,
+                        onClick = {
+                            when {
+                                moderatorMuted -> Unit
+
+                                listenOnly -> requestMicAndEnableSpeaking()
+
+                                else -> when (nextChatVoiceMode(mode)) {
+                                    ChatVoiceMode.SPEAKING -> requestMicAndEnableSpeaking()
+
+                                    ChatVoiceMode.PTT_READY -> host.setVoicePttEnabled(true)
+
+                                    ChatVoiceMode.MUTED -> {
+                                        host.setVoicePttEnabled(false)
+                                        voice.setMicrophoneMuted(true)
+                                    }
+                                }
+                            }
+                        },
+                    )
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = modeCd
+                        stateDescription = rawModeLabel
+                    }
+                    .testTag("chat_voice_mode_button"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = modeIcon,
+                        contentDescription = null,
+                        tint = modeContentColor,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = modeLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = if (pack.uppercaseHeaders) 0.7.sp else 0.4.sp,
+                        ),
+                        color = modeContentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            // Center: Channel label + 5-bar activity meter (opens VoiceControlsSheet on tap)
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                    .clip(look.chipShape)
+                    .clickable(
+                        role = Role.Button,
+                        onClick = onOpenControls,
+                    )
+                    .semantics {
+                        contentDescription = channelCd
+                        stateDescription = channelStateDesc
+                    }
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .testTag("chat_voice_channel_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            ) {
+                Text(
+                    text = channelLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                VoiceActivityMeter(
+                    isSpeaking = isSpeaking,
+                    reducedMotion = reducedMotion,
+                )
+            }
+
+            // Right: Inline HOLD TO TALK (in PTT hold mode) or MUTE / UNMUTE
+            if (useHoldToTalk) {
+                val holdIdleLabel = stringResource(R.string.social_voice_ptt_hold_to_talk)
+                val holdActiveLabel = stringResource(R.string.social_voice_ptt_transmitting)
+                val holdLabel = if (pttActive) holdActiveLabel else holdIdleLabel
+                val holdStateDesc = stringResource(
+                    if (pttActive) {
+                        R.string.social_voice_ptt_state_transmitting
+                    } else {
+                        R.string.social_voice_ptt_state_idle
+                    },
+                )
+                val holdContainerColor = if (pttActive) cs.secondaryContainer else cs.primaryContainer
+                val holdContentColor = if (pttActive) cs.onSecondaryContainer else cs.onPrimaryContainer
+                ThemedHoldActionButton(
+                    active = pttActive,
+                    onHoldStart = { voice.setUserPttState(true) },
+                    onHoldEnd = { voice.setUserPttState(false) },
+                    onAccessibleActivate = { voice.toggleUserPttState() },
+                    contentDescription = holdLabel,
+                    stateDescription = holdStateDesc,
+                    shape = look.chipShape,
+                    containerColor = holdContainerColor,
+                    contentColor = holdContentColor,
+                    pointerInputKey = voice,
+                    modifier = Modifier.testTag("chat_voice_hold_to_talk_button"),
+                ) {
+                    Text(
+                        text = holdLabel.uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = if (pack.uppercaseHeaders) 0.7.sp else 0.4.sp,
+                        ),
+                        color = holdContentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            } else {
+                val effectiveMuted = when {
+                    moderatorMuted || listenOnly -> true
+                    pttEnabled -> !pttActive
+                    else -> micMuted
+                }
+                val rawActionLabel = when {
+                    moderatorMuted -> stringResource(R.string.social_voice_chat_bar_mode_muted)
+                    effectiveMuted -> stringResource(R.string.social_voice_chat_bar_action_unmute)
+                    else -> stringResource(R.string.social_voice_chat_bar_action_mute)
+                }
+                val actionStateDesc = if (effectiveMuted) {
+                    stringResource(R.string.social_voice_chat_bar_mode_muted)
+                } else {
+                    stringResource(R.string.social_voice_chat_bar_mode_speaking)
+                }
+                val actionContainerColor = when {
+                    moderatorMuted -> cs.surfaceContainerHighest
+                    effectiveMuted -> cs.primaryContainer
+                    else -> cs.surfaceContainerHighest
+                }
+                val actionContentColor = when {
+                    moderatorMuted -> cs.onSurfaceVariant
+                    effectiveMuted -> cs.onPrimaryContainer
+                    else -> cs.onSurface
+                }
+                Surface(
+                    color = actionContainerColor,
+                    contentColor = actionContentColor,
+                    shape = look.chipShape,
+                    modifier = Modifier
+                        .defaultMinSize(
+                            minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                            minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        )
+                        .clip(look.chipShape)
+                        .clickable(
+                            enabled = !moderatorMuted,
+                            role = Role.Button,
+                            onClick = {
+                                when {
+                                    moderatorMuted -> Unit
+                                    listenOnly -> requestMicAndEnableSpeaking()
+                                    pttEnabled -> voice.toggleUserPttState()
+                                    micMuted -> requestMicAndEnableSpeaking()
+                                    else -> voice.setMicrophoneMuted(true)
+                                }
+                            },
+                        )
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = rawActionLabel
+                            stateDescription = actionStateDesc
+                        }
+                        .testTag("chat_voice_mute_button"),
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = rawActionLabel.uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = if (pack.uppercaseHeaders) 0.7.sp else 0.4.sp,
+                            ),
+                            color = actionContentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }

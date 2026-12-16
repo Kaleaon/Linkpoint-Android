@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -231,7 +232,7 @@ fun OutfitLookbookSheet(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var pinnedOnly by rememberSaveable { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     var showSaveOutfit by remember { mutableStateOf(false) }
     var candidateThumbnail by remember { mutableStateOf<Bitmap?>(null) }
 
@@ -253,7 +254,7 @@ fun OutfitLookbookSheet(
             fetchFolders = host.session::fetchInventoryFolders,
         )
         if (!fetchError.isNullOrBlank()) {
-            status = fetchError
+            status = OutfitStatusMessage(fetchError, isError = true)
         }
     }
 
@@ -414,10 +415,10 @@ fun OutfitLookbookSheet(
 
         status?.let { msg ->
             Text(
-                text = msg,
+                text = msg.text,
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.primary,
-                modifier = Modifier.linkpointPoliteStatus(),
+                color = if (msg.isError) cs.error else cs.primary,
+                modifier = if (msg.isError) Modifier.linkpointAssertiveAlert() else Modifier.linkpointPoliteStatus(),
             )
         }
 
@@ -577,11 +578,17 @@ fun OutfitLookbookSheet(
                                 val _ = host.saveOutfitThumbnail(savedFolderId, pendingThumb)
                             }
                         }
-                        status = InventoryActionLogic.formatSaveOutfitResult(result)
+                        status = OutfitStatusMessage(
+                            text = InventoryActionLogic.formatSaveOutfitResult(result),
+                            isError = !result.isSuccess,
+                        )
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        status = e.message?.takeIf { it.isNotBlank() } ?: "—"
+                        status = OutfitStatusMessage(
+                            text = e.message?.takeIf { it.isNotBlank() } ?: "—",
+                            isError = true,
+                        )
                     }
                 }
             },

@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.LandStatReportType
 import app.linkpoint.core.model.ParcelBuyAvailability
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
@@ -76,8 +77,16 @@ fun EstateToolsSection(
     var showBuyLandModal by remember { mutableStateOf(false) }
     var showSellLandModal by remember { mutableStateOf(false) }
     var showAbandonDialog by remember { mutableStateOf(false) }
+    var topObjectsInitialType by remember { mutableStateOf<LandStatReportType?>(null) }
+    var covenantRetryNonce by remember { mutableIntStateOf(0) }
     var confirmAction by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val covenantState = rememberEstateCovenantState(
+        session = host.session,
+        covenant = covenant,
+        retryNonce = covenantRetryNonce,
+        enabled = isConnected,
+    )
 
     fun awaitSaleConfirmation(
         revBefore: Long,
@@ -259,21 +268,39 @@ fun EstateToolsSection(
                         .format(covenantDateTimeFmt.withLocale(Locale.getDefault()))
                 Text(stringResource(R.string.settings_estate_tools_covenant_updated, dateStr), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(stringResource(R.string.settings_estate_tools_covenant_notecard_uuid, cov.covenantId), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            Text(stringResource(R.string.settings_estate_tools_fetching_estate_covenant), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        EstateCovenantViewer(
+            state = covenantState,
+            onRetry = {
+                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                        host.session.requestEstateCovenant()
+                    }
+                ) {
+                    covenantRetryNonce++
+                }
+            },
+            retryEnabled = isConnected,
+            loadingTestTag = "estate_covenant_loading",
+            noneTestTag = "estate_covenant_none",
+            errorTestTag = "estate_covenant_error",
+            textBoxTestTag = "estate_covenant_text_box",
+            retryButtonModifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("estate_covenant_retry_btn"),
+        )
         ThemedButton(
             onClick = {
                 if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
                         host.session.requestEstateCovenant()
                     }
                 ) {
+                    covenantRetryNonce++
                     onStatus("Requested estate covenant.")
                 }
             },
             enabled = isConnected,
-            modifier = Modifier.fillMaxWidth().testTag("estate_refresh_covenant_btn"),
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("estate_refresh_covenant_btn"),
             variant = ThemedButtonVariant.OUTLINED,
         ) { Text(stringResource(R.string.settings_estate_tools_refresh_estate_covenant)) }
 
@@ -289,39 +316,38 @@ fun EstateToolsSection(
                 .worldTextInputFocus(host.worldInput)
                 .testTag("estate_broadcast_input"),
         )
+        ThemedButton(
+            onClick = {
+                val sender = host.session.selfId?.let { host.session.knownName(it) } ?: "Estate Manager"
+                val trimmedMsg = broadcastMsg.trim()
+                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                        host.session.sendEstateOwnerMessage("simulatormessage", listOf(sender, trimmedMsg))
+                    }
+                ) {
+                    onStatus("Sent estate region broadcast.")
+                    broadcastMsg = ""
+                }
+            },
+            enabled = isConnected && broadcastMsg.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("estate_broadcast_btn"),
+        ) {
+            Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.settings_estate_tools_broadcast))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ThemedButton(
-                onClick = {
-                    val sender = host.session.selfId?.let { host.session.knownName(it) } ?: "Estate Manager"
-                    val trimmedMsg = broadcastMsg.trim()
-                    if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                            host.session.sendEstateOwnerMessage("simulatormessage", listOf(sender, trimmedMsg))
-                        }
-                    ) {
-                        onStatus("Sent estate region broadcast.")
-                        broadcastMsg = ""
-                    }
-                },
-                enabled = isConnected && broadcastMsg.isNotBlank(),
-                modifier = Modifier.weight(1f).testTag("estate_broadcast_btn"),
-            ) {
-                Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.settings_estate_tools_broadcast))
-            }
-            ThemedButton(
-                onClick = {
-                    if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                            host.session.sendEstateOwnerMessage("gettopscripts")
-                        }
-                    ) {
-                        onStatus("Requested Top Scripts report.")
-                    }
-                },
+                onClick = { topObjectsInitialType = LandStatReportType.TOP_SCRIPTS },
                 enabled = isConnected,
-                modifier = Modifier.weight(1f).testTag("estate_top_scripts_btn"),
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("estate_top_scripts_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(R.string.settings_estate_tools_top_scripts)) }
+            ThemedButton(
+                onClick = { topObjectsInitialType = LandStatReportType.TOP_COLLIDERS },
+                enabled = isConnected,
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("estate_top_colliders_btn"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) { Text(stringResource(R.string.settings_estate_tools_top_colliders)) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ThemedButton(
@@ -355,6 +381,17 @@ fun EstateToolsSection(
             host = host,
             parcel = parcel,
             onDismiss = { showBuyLandModal = false },
+            onStatus = onStatus,
+        )
+    }
+
+    val activeTopObjectsType = topObjectsInitialType
+    if (activeTopObjectsType != null) {
+        EstateTopObjectsSheet(
+            host = host,
+            initialReportType = activeTopObjectsType,
+            parcelLocalId = parcel.localId,
+            onDismiss = { topObjectsInitialType = null },
             onStatus = onStatus,
         )
     }

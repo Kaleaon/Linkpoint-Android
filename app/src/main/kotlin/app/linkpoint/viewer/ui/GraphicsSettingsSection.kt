@@ -41,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -61,7 +63,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.AntiAliasingMode
-import app.linkpoint.viewer.world.DevicePerformanceTier
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -83,6 +84,21 @@ private enum class GraphicsSettingsTab(val label: String) {
 }
 
 private const val FILAMENT_ONLY_BADGE = "Filament only"
+
+internal fun resolveDetectedTierLabelRes(
+    tier: DeviceTier,
+    isLowRamDevice: Boolean,
+): Int = when (tier) {
+    DeviceTier.CONSTRAINED -> if (isLowRamDevice) {
+        R.string.settings_graphics_tier_low_ram
+    } else {
+        R.string.settings_graphics_tier_budget
+    }
+
+    DeviceTier.STANDARD -> R.string.settings_graphics_tier_mid_range
+
+    DeviceTier.HIGH_END -> R.string.settings_graphics_tier_high_end
+}
 
 /**
  * Pure-Kotlin render-backend capability gating for Filament PBR, OpenGL ES 3.0+, and OpenGL ES 2.0.
@@ -308,15 +324,16 @@ internal fun GraphicsSettingsPanel(
         resolveRenderBackendCapabilities(renderBackendStatus)
     }
 
-    val recommendedPreset = host.recommendedGraphicsPreset
-    val deviceCapabilityProfile = host.deviceCapabilityProfile
+    val deviceTier by host.deviceTierState.collectAsState()
+    val deviceHardwareProfile by host.deviceHardwareProfile.collectAsState()
+    val recommendedPreset = remember(deviceTier) {
+        GraphicsPreset.byKey(DeviceTierDefaults.forTier(deviceTier).recommendedGraphicsPresetKey)
+    }
     val detectedTierLabel = stringResource(
-        when (deviceCapabilityProfile.tier) {
-            DevicePerformanceTier.LOW_RAM -> R.string.settings_graphics_tier_low_ram
-            DevicePerformanceTier.BUDGET -> R.string.settings_graphics_tier_budget
-            DevicePerformanceTier.MID_RANGE -> R.string.settings_graphics_tier_mid_range
-            DevicePerformanceTier.HIGH_END -> R.string.settings_graphics_tier_high_end
-        },
+        resolveDetectedTierLabelRes(
+            tier = deviceTier,
+            isLowRamDevice = deviceHardwareProfile.isLowRamDevice,
+        ),
     )
 
     val snapshot = remember(

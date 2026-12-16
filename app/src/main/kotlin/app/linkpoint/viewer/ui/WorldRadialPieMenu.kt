@@ -7,7 +7,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +49,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -76,6 +75,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import java.util.UUID
@@ -545,9 +545,9 @@ internal fun WorldRadialPieMenuContent(
         modifier = modifier
             .fillMaxSize()
             .focusRequester(containerFocusRequester)
-            .focusable()
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            .linkpointFocusable()
+            .onKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (event.key) {
                     Key.Escape -> {
                         onDismiss()
@@ -609,6 +609,7 @@ internal fun WorldRadialPieMenuContent(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
+                    role = Role.Button,
                     onClick = onDismiss,
                 )
                 .testTag("world_radial_scrim"),
@@ -753,7 +754,7 @@ internal fun WorldRadialPieMenuContent(
                                 focusedIndex = i
                             }
                         }
-                        .focusable()
+                        .linkpointFocusable(shape = CircleShape)
                         .semantics(mergeDescendants = true) {
                             contentDescription = sliceCd
                             role = Role.Button
@@ -767,6 +768,7 @@ internal fun WorldRadialPieMenuContent(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClickLabel = slice.label,
+                            role = Role.Button,
                             onClick = {
                                 focusedIndex = i
                                 onSelectAction(slice.action)

@@ -240,6 +240,7 @@ fun LoginScreen(host: ViewerHost) {
     }
     val pendingLoginDest by host.pendingLoginDestination.collectAsState()
     val pendingInboundUpload by host.pendingInboundUpload.collectAsState()
+    val pendingInboundTextShare by host.pendingInboundTextShare.collectAsState()
     val pendingShortcutAction by host.pendingShortcutAction.collectAsState()
     var mfa by rememberSaveable { mutableStateOf("") }
     var lastAccountKey by rememberSaveable { mutableStateOf("$gridKey|$name") }
@@ -966,20 +967,35 @@ fun LoginScreen(host: ViewerHost) {
                 is PendingInboundUpload.StagedImage ->
                     stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
 
+                is PendingInboundUpload.StagedImageBatch ->
+                    pluralStringResource(
+                        R.plurals.inbound_share_login_ready_image_batch,
+                        upload.items.size,
+                        upload.items.size,
+                    )
+
                 PendingInboundUpload.OpenTextureMode ->
                     stringResource(R.string.inbound_share_login_ready_texture_mode)
 
                 is PendingInboundUpload.SharedText ->
                     stringResource(R.string.inbound_share_login_ready_text)
 
-                null -> when (val shortcut = pendingShortcutAction) {
-                    PendingShortcutAction.TeleportHome ->
-                        stringResource(R.string.inbound_share_login_ready_home)
+                null -> when (val textShare = pendingInboundTextShare) {
+                    null -> when (val shortcut = pendingShortcutAction) {
+                        PendingShortcutAction.TeleportHome ->
+                            stringResource(R.string.inbound_share_login_ready_home)
 
-                    is PendingShortcutAction.TeleportLandmark ->
-                        stringResource(R.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
+                        is PendingShortcutAction.TeleportLandmark ->
+                            stringResource(R.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
 
-                    null -> null
+                        null -> null
+                    }
+
+                    else -> if (textShare.directShareTarget != null) {
+                        stringResource(R.string.inbound_share_login_ready_direct_chat)
+                    } else {
+                        stringResource(R.string.inbound_share_login_ready_text_choose)
+                    }
                 }
             }
             if (queuedActionLabel != null) {
@@ -1000,7 +1016,11 @@ fun LoginScreen(host: ViewerHost) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            imageVector = if (pendingInboundUpload != null) Icons.Filled.Image else Icons.Filled.Explore,
+                            imageVector = when {
+                                pendingInboundUpload != null -> Icons.Filled.Image
+                                pendingInboundTextShare != null -> Icons.AutoMirrored.Filled.Chat
+                                else -> Icons.Filled.Explore
+                            },
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(18.dp),
