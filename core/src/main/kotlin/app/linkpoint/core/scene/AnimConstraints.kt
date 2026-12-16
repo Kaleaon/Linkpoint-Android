@@ -93,10 +93,13 @@ object AnimConstraints {
     private const val REACH_OUT_LERP = 0.1f
     private const val MAX_GROUND_PLANE_DISTANCE = 3.0f
 
-    /** One live constraint with the animation-sample time it applies at. */
+    /** One live constraint with its animation-sample time, owning priority, sequence ID, and track ease weight. */
     data class ConstraintApplication(
         val constraint: KeyframeAnim.AnimConstraint,
         val sampleTimeSec: Float,
+        val priority: Int = 0,
+        val sequenceId: Int = 0,
+        val trackWeight: Float = 1f,
     )
 
     /**
@@ -233,6 +236,66 @@ object AnimConstraints {
         workspace.constraintStateCount = count
     }
 
+    /**
+     * Leftover blend weight in `0..1` available on [jointIdx] for a constraint at `(priority, sequenceId)`,
+     * after subtracting claims from strictly higher-priority keyframes or strictly higher `(priority, sequenceId)`
+     * constraints that have already applied on this frame.
+     */
+    private fun availableJointWeight(
+        jointIdx: Int,
+        priority: Int,
+        sequenceId: Int,
+        kfPriorities: IntArray,
+        kfWeights: FloatArray,
+        cPriorities: IntArray,
+        cSequenceIds: IntArray,
+        cWeights: FloatArray,
+    ): Float {
+        val kfW = kfWeights[jointIdx]
+        val kfPri = kfPriorities[jointIdx]
+        val kfClaimed = if (kfW > 0f && kfPri > priority) kfW else 0f
+
+        val cW = cWeights[jointIdx]
+        val cPri = cPriorities[jointIdx]
+        val cSeq = cSequenceIds[jointIdx]
+        val cClaimed = if (cW > 0f && (cPri > priority || (cPri == priority && cSeq > sequenceId))) cW else 0f
+
+        val claimed = if (kfClaimed > 0f && cClaimed > 0f && kfPri == cPri) {
+            maxOf(kfClaimed, cClaimed)
+        } else {
+            (kfClaimed + cClaimed).coerceIn(0f, 1f)
+        }
+        return (1f - claimed).coerceIn(0f, 1f)
+    }
+
+    /** Record that a constraint at `(priority, sequenceId)` applied with [weight] on [jointIdx]. */
+    private fun recordConstraintClaim(
+        jointIdx: Int,
+        priority: Int,
+        sequenceId: Int,
+        weight: Float,
+        cPriorities: IntArray,
+        cSequenceIds: IntArray,
+        cWeights: FloatArray,
+    ) {
+        val clamped = weight.coerceIn(0f, 1f)
+        if (clamped <= 0f) return
+        val curW = cWeights[jointIdx]
+        val curPri = cPriorities[jointIdx]
+        val curSeq = cSequenceIds[jointIdx]
+        if (curW <= 0f || priority > curPri) {
+            cPriorities[jointIdx] = priority
+            cSequenceIds[jointIdx] = sequenceId
+            cWeights[jointIdx] = clamped
+        } else if (priority == curPri && sequenceId == curSeq) {
+            if (clamped > curW) {
+                cWeights[jointIdx] = clamped
+            }
+        } else {
+            cWeights[jointIdx] = (curW + clamped).coerceIn(0f, 1f)
+        }
+    }
+
     /** World position of a volume: its joint's world position plus [offset] rotated by the joint's world rotation. */
     private fun volumePos(jointIdx: Int, worldPositions: Array<Vec3>, worldRotations: Array<Quat>, offset: Vec3): Vec3 = worldPositions[jointIdx] + worldRotations[jointIdx].rotate(offset)
 
@@ -249,9 +312,12 @@ object AnimConstraints {
      * after each joint fixup so the next fixup sees live values, exactly as
      * the viewer's live joints do.
      *
-     * Constraints are applied in list order; unknown volumes, unknown types,
-     * GROUND targets, out-of-range chain lengths, and zero-weight constraints
-     * are skipped without touching the pose.
+     * Constraints are sorted stably in descending `(priority, sequenceId)` order
+     * before solving and arbitrated against [jointPriorities]/[jointWeights] and
+     * previously applied higher-priority constraints. Unknown volumes, unknown
+     * types, GROUND targets (without a valid collision plane), out-of-range chain
+     * lengths, and zero-weight or suppressed constraints are skipped without
+     * touching the pose.
      */
     fun apply(
         joints: List<AvatarRig.JointDef>,
@@ -262,6 +328,8 @@ object AnimConstraints {
         applications: List<ConstraintApplication>,
         collisionPlane: Vec4? = null,
         avatarWorldPos: Vec3? = null,
+        jointPriorities: Map<String, Int> = emptyMap(),
+        jointWeights: Map<String, Float> = emptyMap(),
         forwardKinematics: (rotations: Map<String, Quat>, extraPositions: Map<String, Vec3>) -> Pair<Array<Vec3>, Array<Quat>>,
     ): SolvedConstraints {
         val jointIndex = joints.withIndex().associate { (i, j) -> j.name to i }
@@ -270,9 +338,34 @@ object AnimConstraints {
         var worldPos = worldPositions
         var worldRot = worldRotations
 
-        for (app in applications) {
+        val jointCount = joints.size
+        val kfPriorities = IntArray(jointCount) { Int.MIN_VALUE }
+        val kfWeights = FloatArray(jointCount)
+        if (jointPriorities.isNotEmpty()) {
+            for ((name, pri) in jointPriorities) {
+                val idx = jointIndex[name] ?: continue
+                val w = jointWeights[name] ?: 0f
+                kfPriorities[idx] = pri
+                kfWeights[idx] = if (w.isFinite()) w.coerceIn(0f, 1f) else 0f
+            }
+        }
+        val cPriorities = IntArray(jointCount) { Int.MIN_VALUE }
+        val cSequenceIds = IntArray(jointCount) { Int.MIN_VALUE }
+        val cWeights = FloatArray(jointCount)
+
+        val orderedApps = if (applications.size <= 1) {
+            applications
+        } else {
+            applications.sortedWith(
+                compareByDescending<ConstraintApplication> { it.priority }
+                    .thenByDescending { it.sequenceId },
+            )
+        }
+
+        for (app in orderedApps) {
             val c = app.constraint
-            val easeWeight = constraintWeight(c, app.sampleTimeSec)
+            val trackWeight = if (app.trackWeight.isFinite()) app.trackWeight.coerceIn(0f, 1f) else 0f
+            val easeWeight = constraintWeight(c, app.sampleTimeSec) * trackWeight
             if (easeWeight <= 1e-4f) continue
             if (c.constraintType != CONSTRAINT_TYPE_POINT && c.constraintType != CONSTRAINT_TYPE_PLANE) continue
             val isGround = c.targetVolume == GROUND_TARGET_VOLUME
@@ -322,14 +415,27 @@ object AnimConstraints {
             val sourceToTarget = targetPos - keyframeSourcePos
 
             if (chainLength == 0) {
+                val availableWeight = availableJointWeight(
+                    jointIdx = srcIdx,
+                    priority = app.priority,
+                    sequenceId = app.sequenceId,
+                    kfPriorities = kfPriorities,
+                    kfWeights = kfWeights,
+                    cPriorities = cPriorities,
+                    cSequenceIds = cSequenceIds,
+                    cWeights = cWeights,
+                )
+                val weight = minOf(easeWeight, availableWeight)
+                if (weight <= 1e-4f) continue
                 // Simple positional constraint: move the source joint's local
                 // position offset by source_to_target * weight, expressed in
                 // the source joint's parent space.
                 val parentIdx = joints[srcIdx].parent?.let { jointIndex[it] }
                 val parentRot = parentIdx?.let { worldRot[it] } ?: Quat.IDENTITY
-                val delta = parentRot.inverse().rotate(sourceToTarget * easeWeight)
+                val delta = parentRot.inverse().rotate(sourceToTarget * weight)
                 val name = joints[srcIdx].name
                 extraPositions[name] = (extraPositions[name] ?: Vec3.ZERO) + delta
+                recordConstraintClaim(srcIdx, app.priority, app.sequenceId, weight, cPriorities, cSequenceIds, cWeights)
                 val (np, nr) = forwardKinematics(rotations, extraPositions)
                 worldPos = np
                 worldRot = nr
@@ -351,6 +457,24 @@ object AnimConstraints {
                 cur = parent
             }
             if (!chainOk) continue
+
+            // Compute minimum available leftover weight across all joints in the chain.
+            var minAvailableWeight = 1f
+            for (i in 0..chainLength) {
+                val avail = availableJointWeight(
+                    jointIdx = chain[i],
+                    priority = app.priority,
+                    sequenceId = app.sequenceId,
+                    kfPriorities = kfPriorities,
+                    kfWeights = kfWeights,
+                    cPriorities = cPriorities,
+                    cSequenceIds = cSequenceIds,
+                    cWeights = cWeights,
+                )
+                if (avail < minAvailableWeight) minAvailableWeight = avail
+            }
+            if (minAvailableWeight <= 1e-4f) continue
+
             val rootIdx = chain[chainLength]
             val rootPos = worldPos[rootIdx]
 
@@ -371,7 +495,8 @@ object AnimConstraints {
             // the stateless cut applies it immediately.
             val toTargetSq = (rootPos - targetPos).let { it.dot(it) }
             val reachable = toTargetSq * UNREACHABLE_SLOP <= totalLength * totalLength
-            val weight = if (reachable) easeWeight else 0f
+            val baseWeight = if (reachable) easeWeight else 0f
+            val weight = minOf(baseWeight, minAvailableWeight)
             if (weight <= 1e-4f) continue
 
             // Shear the chain toward the goal, then relax segment lengths.
@@ -435,6 +560,9 @@ object AnimConstraints {
             } else {
                 endLocal.normalized()
             }
+            for (i in 0..chainLength) {
+                recordConstraintClaim(chain[i], app.priority, app.sequenceId, weight, cPriorities, cSequenceIds, cWeights)
+            }
             val (np, nr) = forwardKinematics(rotations, extraPositions)
             worldPos = np
             worldRot = nr
@@ -464,13 +592,16 @@ object AnimConstraints {
             applications = applications,
             constraints = null,
             sampleTimesSec = null,
+            priorities = null,
+            sequenceIds = null,
+            trackWeights = null,
             collisionPlane = collisionPlane,
             avatarWorldPos = avatarWorldPos,
         )
     }
 
     /**
-     * Parallel-buffer overload of [applyInPlace] reading constraints and sample times directly
+     * Parallel-buffer overload of [applyInPlace] reading constraints and metadata directly
      * from [workspace]'s flat animation buffers without [ConstraintApplication] allocations.
      */
     internal fun applyInPlace(
@@ -478,6 +609,9 @@ object AnimConstraints {
         pelvisZ: Float,
         constraints: List<KeyframeAnim.AnimConstraint>,
         sampleTimesSec: FloatArray,
+        priorities: IntArray? = null,
+        sequenceIds: IntArray? = null,
+        trackWeights: FloatArray? = null,
         collisionPlane: Vec4? = null,
         avatarWorldPos: Vec3? = null,
     ) {
@@ -487,6 +621,9 @@ object AnimConstraints {
             applications = null,
             constraints = constraints,
             sampleTimesSec = sampleTimesSec,
+            priorities = priorities,
+            sequenceIds = sequenceIds,
+            trackWeights = trackWeights,
             collisionPlane = collisionPlane,
             avatarWorldPos = avatarWorldPos,
         )
@@ -498,10 +635,16 @@ object AnimConstraints {
         applications: List<ConstraintApplication>?,
         constraints: List<KeyframeAnim.AnimConstraint>?,
         sampleTimesSec: FloatArray?,
+        priorities: IntArray?,
+        sequenceIds: IntArray?,
+        trackWeights: FloatArray?,
         collisionPlane: Vec4?,
         avatarWorldPos: Vec3?,
     ) {
         val frameStamp = ++workspace.constraintFrameStamp
+        workspace.constraintJointPriority.fill(Int.MIN_VALUE)
+        workspace.constraintJointSeq.fill(Int.MIN_VALUE)
+        workspace.constraintJointWeight.fill(0f)
 
         // Pre-validate ground plane once per frame (zero allocations).
         var groundValid = false
@@ -534,13 +677,39 @@ object AnimConstraints {
         }
 
         if (applications != null) {
-            for (i in applications.indices) {
-                val app = applications[i]
+            val count = applications.size
+            workspace.ensureConstraintOrderCapacity(count)
+            val order = workspace.constraintOrder
+            for (i in 0 until count) {
+                order[i] = i
+            }
+            for (i in 1 until count) {
+                val keyIdx = order[i]
+                val keyApp = applications[keyIdx]
+                val p = keyApp.priority
+                val s = keyApp.sequenceId
+                var j = i - 1
+                while (j >= 0) {
+                    val prevApp = applications[order[j]]
+                    if (prevApp.priority < p || (prevApp.priority == p && prevApp.sequenceId < s)) {
+                        order[j + 1] = order[j]
+                        j--
+                    } else {
+                        break
+                    }
+                }
+                order[j + 1] = keyIdx
+            }
+            for (k in 0 until count) {
+                val app = applications[order[k]]
                 applySingleConstraintInPlace(
                     workspace = workspace,
                     pelvisZ = pelvisZ,
                     c = app.constraint,
                     sampleTimeSec = app.sampleTimeSec,
+                    priority = app.priority,
+                    sequenceId = app.sequenceId,
+                    trackWeight = app.trackWeight,
                     frameStamp = frameStamp,
                     groundValid = groundValid,
                     gUnx = gUnx,
@@ -550,12 +719,41 @@ object AnimConstraints {
                 )
             }
         } else if (constraints != null && sampleTimesSec != null) {
-            for (i in constraints.indices) {
+            val count = constraints.size
+            workspace.ensureConstraintOrderCapacity(count)
+            val order = workspace.constraintOrder
+            for (i in 0 until count) {
+                order[i] = i
+            }
+            if (priorities != null && sequenceIds != null && count > 1) {
+                for (i in 1 until count) {
+                    val keyIdx = order[i]
+                    val p = priorities[keyIdx]
+                    val s = sequenceIds[keyIdx]
+                    var j = i - 1
+                    while (j >= 0) {
+                        val prevIdx = order[j]
+                        val pp = priorities[prevIdx]
+                        if (pp < p || (pp == p && sequenceIds[prevIdx] < s)) {
+                            order[j + 1] = prevIdx
+                            j--
+                        } else {
+                            break
+                        }
+                    }
+                    order[j + 1] = keyIdx
+                }
+            }
+            for (k in 0 until count) {
+                val idx = order[k]
                 applySingleConstraintInPlace(
                     workspace = workspace,
                     pelvisZ = pelvisZ,
-                    c = constraints[i],
-                    sampleTimeSec = sampleTimesSec[i],
+                    c = constraints[idx],
+                    sampleTimeSec = sampleTimesSec[idx],
+                    priority = priorities?.get(idx) ?: 0,
+                    sequenceId = sequenceIds?.get(idx) ?: 0,
+                    trackWeight = trackWeights?.get(idx) ?: 1f,
                     frameStamp = frameStamp,
                     groundValid = groundValid,
                     gUnx = gUnx,
@@ -573,6 +771,9 @@ object AnimConstraints {
         pelvisZ: Float,
         c: KeyframeAnim.AnimConstraint,
         sampleTimeSec: Float,
+        priority: Int,
+        sequenceId: Int,
+        trackWeight: Float,
         frameStamp: Int,
         groundValid: Boolean,
         gUnx: Float,
@@ -592,8 +793,14 @@ object AnimConstraints {
         val fractions = workspace.fractions
         val solvePos = workspace.solvePos
         val solveVel = workspace.solveVel
+        val kfPriorities = workspace.animJointPriority
+        val kfWeights = workspace.animJointWeight
+        val cPriorities = workspace.constraintJointPriority
+        val cSequenceIds = workspace.constraintJointSeq
+        val cWeights = workspace.constraintJointWeight
 
-        val easeWeight = constraintWeight(c, sampleTimeSec)
+        val clampedTrackWeight = if (trackWeight.isFinite()) trackWeight.coerceIn(0f, 1f) else 0f
+        val easeWeight = constraintWeight(c, sampleTimeSec) * clampedTrackWeight
         if (easeWeight <= 1e-4f) return
         if (c.constraintType != CONSTRAINT_TYPE_POINT && c.constraintType != CONSTRAINT_TYPE_PLANE) return
         val isGround = c.targetVolume == GROUND_TARGET_VOLUME
@@ -691,10 +898,22 @@ object AnimConstraints {
         val stz = tz - ksz
 
         if (chainLength == 0) {
+            val availableWeight = availableJointWeight(
+                jointIdx = srcIdx,
+                priority = priority,
+                sequenceId = sequenceId,
+                kfPriorities = kfPriorities,
+                kfWeights = kfWeights,
+                cPriorities = cPriorities,
+                cSequenceIds = cSequenceIds,
+                cWeights = cWeights,
+            )
+            val weight = minOf(easeWeight, availableWeight)
+            if (weight <= 1e-4f) return
             val parentIdx = parentIndex[srcIdx]
-            val wx = stx * easeWeight
-            val wy = sty * easeWeight
-            val wz = stz * easeWeight
+            val wx = stx * weight
+            val wy = sty * weight
+            val wz = stz * weight
             val dx: Float
             val dy: Float
             val dz: Float
@@ -723,6 +942,7 @@ object AnimConstraints {
             extraPos[s3] += dx
             extraPos[s3 + 1] += dy
             extraPos[s3 + 2] += dz
+            recordConstraintClaim(srcIdx, priority, sequenceId, weight, cPriorities, cSequenceIds, cWeights)
             AvatarRig.runTransformFk(workspace, pelvisZ, startIdx = srcIdx)
             return
         }
@@ -740,6 +960,24 @@ object AnimConstraints {
             cur = parent
         }
         if (!chainOk) return
+
+        // Compute minimum available leftover weight across all joints in the chain.
+        var minAvailableWeight = 1f
+        for (i in 0..chainLength) {
+            val avail = availableJointWeight(
+                jointIdx = chain[i],
+                priority = priority,
+                sequenceId = sequenceId,
+                kfPriorities = kfPriorities,
+                kfWeights = kfWeights,
+                cPriorities = cPriorities,
+                cSequenceIds = cSequenceIds,
+                cWeights = cWeights,
+            )
+            if (avail < minAvailableWeight) minAvailableWeight = avail
+        }
+        if (minAvailableWeight <= 1e-4f) return
+
         val rootIdx = chain[chainLength]
         val root3 = rootIdx * 3
         val rootX = worldPos[root3]
@@ -781,7 +1019,7 @@ object AnimConstraints {
         val toTargetSq = rdx * rdx + rdy * rdy + rdz * rdz
         val reachable = toTargetSq * UNREACHABLE_SLOP <= totalLength * totalLength
         val reachWeight = smoothReachabilityWeight(workspace, constraintKey(c), frameStamp, reachable)
-        val weight = easeWeight * reachWeight
+        val weight = minOf(easeWeight * reachWeight, minAvailableWeight)
         if (weight <= 1e-4f) return
 
         // Shear chain toward goal, then relax segment lengths via Verlet step.
@@ -1095,6 +1333,9 @@ object AnimConstraints {
             localRot[e4 + 1] = ely
             localRot[e4 + 2] = elz
             localRot[e4 + 3] = elw
+        }
+        for (i in 0..chainLength) {
+            recordConstraintClaim(chain[i], priority, sequenceId, weight, cPriorities, cSequenceIds, cWeights)
         }
         AvatarRig.runTransformFk(workspace, pelvisZ, startIdx = endIdx)
     }
