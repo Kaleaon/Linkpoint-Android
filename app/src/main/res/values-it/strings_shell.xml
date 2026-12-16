@@ -243,6 +243,11 @@
     <string name="parcel_audio_stop">Ferma</string>
     <string name="parcel_audio_volume_label">Volume musica del lotto</string>
     <string name="parcel_prim_usage_label">Prim %1$s / %2$s</string>
+    <string name="privacy_shield_redacted_notification_body">Nascosto mentre lo Scudo privacy è attivo</string>
+    <string name="privacy_shield_redacted_notification_title">Notifica privata</string>
+    <string name="privacy_shield_screenshot_banner_body">Lo Scudo privacy è disattivo. Attivalo per mascherare saldo, nomi regione e anteprime chat.</string>
+    <string name="privacy_shield_screenshot_banner_enable">Attiva</string>
+    <string name="privacy_shield_screenshot_banner_title">Screenshot rilevato</string>
     <string name="qr_action_close">Chiudi pannello QR</string>
     <string name="qr_action_scan">Scansiona QR</string>
     <string name="qr_action_show">Mostra QR</string>

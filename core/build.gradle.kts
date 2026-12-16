@@ -8,9 +8,16 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val hasTestFixtures = layout.projectDirectory.dir("src/testFixtures").asFile.isDirectory
-val hasLiveTest = layout.projectDirectory.dir("src/liveTest").asFile.isDirectory
-val hasBenchmarkTest = layout.projectDirectory.dir("src/benchmarkTest").asFile.isDirectory
+val isImportBuild =
+    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true
+val hasTestFixtures =
+    layout.projectDirectory.dir("src/testFixtures").asFile.isDirectory
+val hasUnitTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
+val hasLiveTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/liveTest").asFile.isDirectory
+val hasBenchmarkTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/benchmarkTest").asFile.isDirectory
 
 if (hasTestFixtures) {
     apply(plugin = "java-test-fixtures")
@@ -30,46 +37,48 @@ kotlin {
 }
 
 val liveTest =
-    if (hasLiveTest) {
-        sourceSets
-            .create("liveTest") {
-                compileClasspath += sourceSets.main.get().output
-                runtimeClasspath += sourceSets.main.get().output
-            }.also { sourceSet ->
-                configurations.named(sourceSet.implementationConfigurationName) {
-                    extendsFrom(configurations.implementation.get())
-                }
-                configurations.named(sourceSet.runtimeOnlyConfigurationName) {
-                    extendsFrom(configurations.runtimeOnly.get())
-                }
-                kotlin.target.compilations.getByName("liveTest").associateWith(
-                    kotlin.target.compilations.getByName("main"),
-                )
-            }
+    if (hasLiveTestSources) {
+        sourceSets.create("liveTest") {
+            compileClasspath += sourceSets.main.get().output
+            runtimeClasspath += sourceSets.main.get().output
+        }
     } else {
         null
     }
 
 val benchmarkTest =
-    if (hasBenchmarkTest) {
-        sourceSets
-            .create("benchmarkTest") {
-                compileClasspath += sourceSets.main.get().output
-                runtimeClasspath += sourceSets.main.get().output
-            }.also { sourceSet ->
-                configurations.named(sourceSet.implementationConfigurationName) {
-                    extendsFrom(configurations.implementation.get())
-                }
-                configurations.named(sourceSet.runtimeOnlyConfigurationName) {
-                    extendsFrom(configurations.runtimeOnly.get())
-                }
-                kotlin.target.compilations.getByName("benchmarkTest").associateWith(
-                    kotlin.target.compilations.getByName("main"),
-                )
-            }
+    if (hasBenchmarkTestSources) {
+        sourceSets.create("benchmarkTest") {
+            compileClasspath += sourceSets.main.get().output
+            runtimeClasspath += sourceSets.main.get().output
+        }
     } else {
         null
     }
+
+if (liveTest != null) {
+    configurations.named(liveTest.implementationConfigurationName) {
+        extendsFrom(configurations.implementation.get())
+    }
+    configurations.named(liveTest.runtimeOnlyConfigurationName) {
+        extendsFrom(configurations.runtimeOnly.get())
+    }
+    kotlin.target.compilations.getByName("liveTest").associateWith(
+        kotlin.target.compilations.getByName("main"),
+    )
+}
+
+if (benchmarkTest != null) {
+    configurations.named(benchmarkTest.implementationConfigurationName) {
+        extendsFrom(configurations.implementation.get())
+    }
+    configurations.named(benchmarkTest.runtimeOnlyConfigurationName) {
+        extendsFrom(configurations.runtimeOnly.get())
+    }
+    kotlin.target.compilations.getByName("benchmarkTest").associateWith(
+        kotlin.target.compilations.getByName("main"),
+    )
+}
 
 tasks.withType<JavaCompile> { options.release.set(17) }
 
@@ -78,14 +87,14 @@ dependencies {
     api(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
-    if (hasLiveTest) {
+    if (liveTest != null) {
         if (hasTestFixtures) {
             "liveTestImplementation"(testFixtures(project(":core")))
         }
         "liveTestImplementation"(libs.junit)
         "liveTestImplementation"(libs.kotlinx.coroutines.test)
     }
-    if (hasBenchmarkTest) {
+    if (benchmarkTest != null) {
         if (hasTestFixtures) {
             "benchmarkTestImplementation"(testFixtures(project(":core")))
         }
@@ -103,6 +112,7 @@ val coreTestMaxParallelForks =
         ?: (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
 
 tasks.test {
+    enabled = hasUnitTestSources
     useJUnit()
     maxHeapSize = "1536m"
     maxParallelForks = coreTestMaxParallelForks
@@ -116,12 +126,12 @@ tasks.test {
     }
 }
 
-liveTest?.let { liveTestSourceSet ->
+if (liveTest != null) {
     tasks.register<Test>("liveTest") {
         description = "Runs live simulator tests against a real OpenSim or Second Life grid."
         group = LifecycleBasePlugin.VERIFICATION_GROUP
-        testClassesDirs = liveTestSourceSet.output.classesDirs
-        classpath = liveTestSourceSet.runtimeClasspath
+        testClassesDirs = liveTest.output.classesDirs
+        classpath = liveTest.runtimeClasspath
         useJUnit()
         maxHeapSize = "4g"
         // Serial: OpenSim/SL live tests share one simulator and avatar account,
@@ -138,12 +148,12 @@ liveTest?.let { liveTestSourceSet ->
     }
 }
 
-benchmarkTest?.let { benchmarkTestSourceSet ->
+if (benchmarkTest != null) {
     tasks.register<Test>("benchmarkTest") {
         description = "Runs opt-in wall-clock microbenchmark tests for :core in isolation."
         group = LifecycleBasePlugin.VERIFICATION_GROUP
-        testClassesDirs = benchmarkTestSourceSet.output.classesDirs
-        classpath = benchmarkTestSourceSet.runtimeClasspath
+        testClassesDirs = benchmarkTest.output.classesDirs
+        classpath = benchmarkTest.runtimeClasspath
         useJUnit()
         maxHeapSize = "2g"
         maxParallelForks = 1

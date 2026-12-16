@@ -12,6 +12,22 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val isImportBuild =
+    providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true
+val hasCoreTestFixtures =
+    rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
+val hasAppTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
+val hasAppBenchmarkTestSources =
+    !isImportBuild && layout.projectDirectory.dir("src/benchmarkTest/kotlin").asFile.isDirectory
+val nativeTexcompTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_test.cpp")
+val hasNativeTexcompTestSource =
+    !isImportBuild && nativeTexcompTestSource.asFile.isFile
+val nativeJ2kTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_j2k_test.cpp")
+val nativeJ2kCorpusDir = rootProject.layout.projectDirectory.dir("core/src/test/resources/j2k")
+val hasNativeJ2kTestSource =
+    !isImportBuild && nativeJ2kTestSource.asFile.isFile && nativeJ2kCorpusDir.asFile.isDirectory
+
 val robolectricSdk =
     configurations.create("robolectricSdk") {
         isCanBeConsumed = false
@@ -225,8 +241,8 @@ android {
             enableSplit = false
         }
     }
-    if (layout.projectDirectory.dir("src/benchmarkTest/kotlin").asFile.isDirectory) {
-        sourceSets {
+    sourceSets {
+        if (hasAppBenchmarkTestSources) {
             getByName("test") {
                 kotlin.directories.add("src/benchmarkTest/kotlin")
             }
@@ -237,6 +253,7 @@ android {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
+            test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = "2g"
             test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
@@ -380,7 +397,7 @@ dependencies {
     implementation(libs.play.services.code.scanner)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
-    if (rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory) {
+    if (hasCoreTestFixtures) {
         testImplementation(testFixtures(project(":core")))
     }
     testImplementation(platform(libs.compose.bom))
@@ -1091,9 +1108,8 @@ val verifyDesignTokensParity =
         mustRunAfter(generateDesignTokens)
     }
 
-val nativeTexcompTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_test.cpp")
 val testNativeTexcomp =
-    if (nativeTexcompTestSource.asFile.isFile) {
+    if (hasNativeTexcompTestSource) {
         tasks.register<TestNativeTexcompTask>("testNativeTexcomp") {
             group = "verification"
             description = "Compiles and runs host C++17 tests for linkpoint_texcomp using CXX or c++."
@@ -1112,10 +1128,8 @@ val testNativeTexcomp =
         null
     }
 
-val nativeJ2kTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_j2k_test.cpp")
-val nativeJ2kCorpusDir = rootProject.layout.projectDirectory.dir("core/src/test/resources/j2k")
 val testNativeJ2k =
-    if (nativeJ2kTestSource.asFile.isFile && nativeJ2kCorpusDir.asFile.isDirectory) {
+    if (hasNativeJ2kTestSource) {
         tasks.register<TestNativeJ2kTask>("testNativeJ2k") {
             group = "verification"
             description = "Compiles and runs host C++17 OpenJPEG decoder tests for linkpoint_j2k using CC/cc and CXX/c++."
@@ -1148,7 +1162,7 @@ tasks.named("check") {
     testNativeJ2k?.let { dependsOn(it) }
 }
 
-if (layout.projectDirectory.dir("src/benchmarkTest/kotlin").asFile.isDirectory) {
+if (hasAppBenchmarkTestSources) {
     tasks.register<Test>("benchmarkTest") {
         group = "verification"
         description = "Runs opt-in wall-clock microbenchmark tests for :app in isolation."
