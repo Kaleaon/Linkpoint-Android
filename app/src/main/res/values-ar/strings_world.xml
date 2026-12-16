@@ -590,6 +590,10 @@
     <string name="world_shared_media_scrubber_state">%1$s من %2$s</string>
     <string name="world_shared_media_subtitle">مالك: %1$s ; %2$.1f m ; Face %3$d</string>
     <string name="world_shared_media_unsupported">نوع وسائط الإعلام غير المدعومة</string>
+    <string name="world_shared_media_url_label">رابط الوسائط</string>
+    <string name="world_shared_media_url_placeholder">أدخل رابط الوسائط</string>
+    <string name="world_shared_media_video_cd">مشغل فيديو الوسائط المشتركة</string>
+    <string name="world_shared_media_webview_cd">صفحة ويب للوسائط المشتركة</string>
     <string name="world_sound_active_nearby_sound_sources">المصادر القريبة من الأرض</string>
     <string name="world_sound_clear_sounds">يبدو واضحا</string>
     <string name="world_sound_clear_streams">مراحل واضحة</string>

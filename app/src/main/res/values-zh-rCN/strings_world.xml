@@ -545,6 +545,10 @@
     <string name="world_shared_media_scrubber_state">%1$s, %2$s 号机车</string>
     <string name="world_shared_media_subtitle">所有者: %1$s · %2$.1f 米 · 面 %3$d</string>
     <string name="world_shared_media_unsupported">不支持的媒体类型</string>
+    <string name="world_shared_media_url_label">媒体 URL</string>
+    <string name="world_shared_media_url_placeholder">输入媒体 URL</string>
+    <string name="world_shared_media_video_cd">共享媒体视频播放器</string>
+    <string name="world_shared_media_webview_cd">共享媒体网页</string>
     <string name="world_sound_active_nearby_sound_sources">活动近音源</string>
     <string name="world_sound_clear_sounds">清除声音</string>
     <string name="world_sound_clear_streams">清除流</string>

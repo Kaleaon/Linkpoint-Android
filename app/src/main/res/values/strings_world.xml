@@ -553,6 +553,10 @@
     <string name="world_shared_media_scrubber_state">%1$s of %2$s</string>
     <string name="world_shared_media_subtitle">Owner: %1$s · %2$.1f m · Face %3$d</string>
     <string name="world_shared_media_unsupported">Unsupported media type</string>
+    <string name="world_shared_media_url_label">Media URL</string>
+    <string name="world_shared_media_url_placeholder">Enter media URL</string>
+    <string name="world_shared_media_video_cd">Shared media video player</string>
+    <string name="world_shared_media_webview_cd">Shared media web page</string>
     <string name="world_sound_active_nearby_sound_sources">Active Nearby Sound Sources</string>
     <string name="world_sound_clear_sounds">Clear Sounds</string>
     <string name="world_sound_clear_streams">Clear Streams</string>
