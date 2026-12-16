@@ -291,7 +291,9 @@
     <string name="social_info_read_notecard">读取便笺卡</string>
     <string name="social_info_remove_folder_chip">脱下</string>
     <string name="social_info_remove_folder_failed_fallback">无法从「%1$s」脱下物品。</string>
-    <string name="social_info_remove_folder_success_fallback">已从「%2$s」脱下 %1$d 件物品。</string>
+    <plurals name="social_info_remove_folder_success_fallback">
+        <item quantity="other">已从「%2$s」脱下 %1$d 件物品。</item>
+    </plurals>
     <string name="social_info_remove_from_current_outfit">从当前装束中脱下</string>
     <string name="social_info_remove_from_current_outfit_desc">脱下此文件夹中已穿戴的衣物、附件和手势</string>
     <string name="social_info_remove_from_layer">从 %1$s 删除</string>

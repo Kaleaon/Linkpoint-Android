@@ -125,6 +125,7 @@ internal class CofSyncCoordinator(
         replacedItemIds: Set<UUID> = emptySet(),
         baseOutfitFolder: InventoryFolder? = null,
         wearableOrderDescriptions: Map<UUID, String> = emptyMap(),
+        onCofMutated: (() -> Unit)? = null,
     ): Boolean = withOptionalLock {
         val cofId = resolveCofIdLocked() ?: return@withOptionalLock false
         if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
@@ -153,8 +154,11 @@ internal class CofSyncCoordinator(
                 }
             }
         }.distinct()
+        var staleRemoved = false
         if (staleLinks.isNotEmpty()) {
-            if (!removeLinksByIdsLocked(cofId, staleLinks)) {
+            if (removeLinksByIdsLocked(cofId, staleLinks)) {
+                staleRemoved = true
+            } else {
                 allSucceeded = false
             }
         }
@@ -362,6 +366,10 @@ internal class CofSyncCoordinator(
                 logger.warning("$msg ($cofId): ${refreshError?.message ?: "folder fetch transport unavailable"}")
                 onSyncFailure(msg, refreshError)
             }
+        }
+
+        if (staleRemoved || addedEntries.isNotEmpty() || (needsCofRefresh && !refreshFailed)) {
+            onCofMutated?.invoke()
         }
 
         allSucceeded
