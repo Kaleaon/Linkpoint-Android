@@ -2,9 +2,16 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_BALANCED_CADENCE_FRAMES
+import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_CONSTRAINED_BALANCED_CADENCE_FRAMES
+import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_CONSTRAINED_CADENCE_FRAMES
+import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_FULL_CADENCE_FRAMES
+import app.linkpoint.viewer.world.gles.GLES_SUN_SHADOW_MAX_STALE_FRAMES
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMapSize
+import app.linkpoint.viewer.world.gles.resolveGlesSunShadowMotionCadence
 import app.linkpoint.viewer.world.gles.resolveGlesSurfaceScale
+import app.linkpoint.viewer.world.gles.shouldRedrawGlesSunShadowMap
 import app.linkpoint.viewer.world.gles.shouldRenderGlesSunShadowMap
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
@@ -834,5 +841,202 @@ class SharedFramePacingCoordinatorTest {
         assertEquals(528, resolveGlesSunShadowMapSize(0, 0, 3, 1.0f, deviceTier = DeviceTier.CONSTRAINED))
         assertEquals(528, resolveGlesSunShadowMapSize(-1920, -1080, 3, 1.0f, deviceTier = DeviceTier.STANDARD))
         assertEquals(256, resolveGlesSunShadowMapSize(0, 0, 1, 0.25f, deviceTier = DeviceTier.CONSTRAINED))
+    }
+
+    @Test
+    fun `shouldRenderGlesSunShadowMap respects DeviceTier CONSTRAINED low-detail load shedding`() {
+        // STANDARD and HIGH_END render shadows at detail 1 even under BALANCED (sunCascadeReduction = 1).
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertTrue(
+                shouldRenderGlesSunShadowMap(
+                    isEs3 = true,
+                    shadowDetail = 1,
+                    batterySaverEnabled = false,
+                    sunCascadeReduction = 1,
+                    gpuOverloaded = false,
+                    deviceTier = tier,
+                ),
+            )
+        }
+
+        // CONSTRAINED allows detail 1 under FULL, sheds detail 1 under BALANCED, and preserves detail >= 2 under BALANCED.
+        assertTrue(
+            shouldRenderGlesSunShadowMap(
+                isEs3 = true,
+                shadowDetail = 1,
+                batterySaverEnabled = false,
+                sunCascadeReduction = 0,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertFalse(
+            shouldRenderGlesSunShadowMap(
+                isEs3 = true,
+                shadowDetail = 1,
+                batterySaverEnabled = false,
+                sunCascadeReduction = 1,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertTrue(
+            shouldRenderGlesSunShadowMap(
+                isEs3 = true,
+                shadowDetail = 2,
+                batterySaverEnabled = false,
+                sunCascadeReduction = 1,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        // CONSERVE (sunCascadeReduction = 2) sheds on CONSTRAINED regardless of shadowDetail.
+        assertFalse(
+            shouldRenderGlesSunShadowMap(
+                isEs3 = true,
+                shadowDetail = 3,
+                batterySaverEnabled = false,
+                sunCascadeReduction = 2,
+                gpuOverloaded = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldRedrawGlesSunShadowMap throttles motion by DeviceTier and BudgetTier while preserving stationary reuse`() {
+        assertEquals(GLES_SUN_SHADOW_FULL_CADENCE_FRAMES, resolveGlesSunShadowMotionCadence(DeviceTier.STANDARD, 0))
+        assertEquals(GLES_SUN_SHADOW_FULL_CADENCE_FRAMES, resolveGlesSunShadowMotionCadence(DeviceTier.HIGH_END, 0))
+        assertEquals(GLES_SUN_SHADOW_BALANCED_CADENCE_FRAMES, resolveGlesSunShadowMotionCadence(DeviceTier.STANDARD, 1))
+        assertEquals(GLES_SUN_SHADOW_CONSTRAINED_CADENCE_FRAMES, resolveGlesSunShadowMotionCadence(DeviceTier.CONSTRAINED, 0))
+        assertEquals(GLES_SUN_SHADOW_CONSTRAINED_BALANCED_CADENCE_FRAMES, resolveGlesSunShadowMotionCadence(DeviceTier.CONSTRAINED, 1))
+
+        // Stationary scene skips until stale-frame ceiling.
+        assertFalse(
+            shouldRedrawGlesSunShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = false,
+                framesSinceLastRedraw = GLES_SUN_SHADOW_MAX_STALE_FRAMES - 1,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = false,
+                shadowSizeChanged = false,
+                lightDirChanged = false,
+                snappedOriginChanged = false,
+                hasDynamicSceneMotion = false,
+            ),
+        )
+        assertTrue(
+            shouldRedrawGlesSunShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = false,
+                framesSinceLastRedraw = GLES_SUN_SHADOW_MAX_STALE_FRAMES,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = false,
+                shadowSizeChanged = false,
+                lightDirChanged = false,
+                snappedOriginChanged = false,
+                hasDynamicSceneMotion = false,
+            ),
+        )
+
+        // STANDARD / HIGH_END under FULL budget redraw every frame during dynamic motion.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertTrue(
+                shouldRedrawGlesSunShadowMap(
+                    hasValidCachedShadow = true,
+                    targetReallocated = false,
+                    framesSinceLastRedraw = 1,
+                    structuralVersionChanged = false,
+                    terrainVisibilityChanged = false,
+                    shadowSizeChanged = false,
+                    lightDirChanged = false,
+                    snappedOriginChanged = false,
+                    hasDynamicSceneMotion = true,
+                    deviceTier = tier,
+                    sunCascadeReduction = 0,
+                ),
+            )
+        }
+
+        // BALANCED on STANDARD throttles dynamic motion to every 2nd frame.
+        assertFalse(
+            shouldRedrawGlesSunShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = false,
+                framesSinceLastRedraw = 1,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = false,
+                shadowSizeChanged = false,
+                lightDirChanged = false,
+                snappedOriginChanged = false,
+                hasDynamicSceneMotion = true,
+                deviceTier = DeviceTier.STANDARD,
+                sunCascadeReduction = 1,
+            ),
+        )
+        assertTrue(
+            shouldRedrawGlesSunShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = false,
+                framesSinceLastRedraw = 2,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = false,
+                shadowSizeChanged = false,
+                lightDirChanged = false,
+                snappedOriginChanged = false,
+                hasDynamicSceneMotion = true,
+                deviceTier = DeviceTier.STANDARD,
+                sunCascadeReduction = 1,
+            ),
+        )
+
+        // CONSTRAINED under BALANCED throttles dynamic motion to every 3rd frame.
+        assertFalse(
+            shouldRedrawGlesSunShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = false,
+                framesSinceLastRedraw = 2,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = false,
+                shadowSizeChanged = false,
+                lightDirChanged = false,
+                snappedOriginChanged = false,
+                hasDynamicSceneMotion = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                sunCascadeReduction = 1,
+            ),
+        )
+        assertTrue(
+            shouldRedrawGlesSunShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = false,
+                framesSinceLastRedraw = 3,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = false,
+                shadowSizeChanged = false,
+                lightDirChanged = false,
+                snappedOriginChanged = false,
+                hasDynamicSceneMotion = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                sunCascadeReduction = 1,
+            ),
+        )
+
+        // Target reallocation or invalid cache forces immediate redraw even on CONSTRAINED.
+        assertTrue(
+            shouldRedrawGlesSunShadowMap(
+                hasValidCachedShadow = true,
+                targetReallocated = true,
+                framesSinceLastRedraw = 1,
+                structuralVersionChanged = false,
+                terrainVisibilityChanged = false,
+                shadowSizeChanged = false,
+                lightDirChanged = false,
+                snappedOriginChanged = false,
+                hasDynamicSceneMotion = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+                sunCascadeReduction = 1,
+            ),
+        )
     }
 }
