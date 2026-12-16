@@ -77,7 +77,7 @@ class SessionTeardownAndWorldLifecycleTest {
             "parcelInspectorState.value = null",
             "notificationDrawerOpen.value = false",
             "placesDrawerOpen.value = false",
-            "assetBlacklistStore.clearTemporary()",
+            "clearAccountScopedState()",
             "pendingMapRegionQuery.value = null",
             "notificationPresentation.reset()",
             "backgroundNotifications.cancelAllBackgroundNotifications()",

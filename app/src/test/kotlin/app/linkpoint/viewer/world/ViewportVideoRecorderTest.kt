@@ -409,6 +409,57 @@ class ViewportVideoRecorderTest {
         }
     }
 
+    @Test
+    fun stateMachineSupportsDurationStorageAndPolicyStopReasons() {
+        val sm = VideoRecorderStateMachine()
+        for (reason in listOf(
+            VideoStopReason.DURATION_LIMIT,
+            VideoStopReason.LOW_STORAGE,
+            VideoStopReason.POWER_OR_THERMAL_POLICY,
+        )) {
+            assertTrue(sm.beginStart())
+            assertTrue(sm.markStarted())
+            assertTrue(sm.beginStop(reason))
+            assertEquals(reason, sm.activeStopReason)
+            assertTrue(sm.markStopped())
+            assertEquals(VideoRecordingState.IDLE, sm.state)
+        }
+    }
+
+    @Test
+    fun policyEnumMappingsPreserveResolutionThermalBudgetAndStopReasons() {
+        assertEquals(VideoResolution.HD_720P, VideoResolution.HD_720P.toPolicyCap().toVideoResolution())
+        assertEquals(VideoResolution.FHD_1080P, VideoResolution.FHD_1080P.toPolicyCap().toVideoResolution())
+        assertEquals(
+            VideoStopReason.DURATION_LIMIT,
+            app.linkpoint.core.scene.VideoPolicyStopTrigger.DURATION_LIMIT.toVideoStopReason(),
+        )
+        assertEquals(
+            VideoStopReason.LOW_STORAGE,
+            app.linkpoint.core.scene.VideoPolicyStopTrigger.LOW_STORAGE.toVideoStopReason(),
+        )
+        assertEquals(
+            VideoStopReason.POWER_OR_THERMAL_POLICY,
+            app.linkpoint.core.scene.VideoPolicyStopTrigger.POWER_OR_THERMAL_POLICY.toVideoStopReason(),
+        )
+        assertEquals(
+            VideoStopReason.LOW_STORAGE,
+            app.linkpoint.core.scene.VideoPolicyBlockReason.INSUFFICIENT_STORAGE.toVideoStopReason(),
+        )
+        assertEquals(
+            VideoStopReason.POWER_OR_THERMAL_POLICY,
+            app.linkpoint.core.scene.VideoPolicyBlockReason.BATTERY_SAVER.toVideoStopReason(),
+        )
+        assertEquals(
+            app.linkpoint.core.scene.VideoThermalLevel.ELEVATED,
+            ThermalPressure.ELEVATED.toVideoThermalLevel(),
+        )
+        assertEquals(
+            app.linkpoint.core.scene.VideoBudgetTier.BALANCED,
+            app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier.BALANCED.toVideoBudgetTier(),
+        )
+    }
+
     // ---- EOS drain, teardown timeout, and worker fault recovery ----
 
     private class FakeCodecHandle(
@@ -584,6 +635,7 @@ class ViewportVideoRecorderTest {
                     resolution: VideoResolution,
                     targetFps: Int,
                     cacheDir: File,
+                    bitrateBps: Int,
                 ): VideoEncoderSession = VideoEncoderSession(codec, surface, swapChain, muxer, tempFile)
             },
             worker = worker,
@@ -663,6 +715,7 @@ class ViewportVideoRecorderTest {
                     resolution: VideoResolution,
                     targetFps: Int,
                     cacheDir: File,
+                    bitrateBps: Int,
                 ): VideoEncoderSession = VideoEncoderSession(codec, surface, swapChain, muxer, tempFile)
             },
             worker = worker,
@@ -730,6 +783,7 @@ class ViewportVideoRecorderTest {
                     resolution: VideoResolution,
                     targetFps: Int,
                     cacheDir: File,
+                    bitrateBps: Int,
                 ): VideoEncoderSession = VideoEncoderSession(codec, surface, swapChain, muxer, tempFile)
             },
             worker = worker,
@@ -785,6 +839,7 @@ class ViewportVideoRecorderTest {
                     resolution: VideoResolution,
                     targetFps: Int,
                     cacheDir: File,
+                    bitrateBps: Int,
                 ): VideoEncoderSession = VideoEncoderSession(codec, surface, swapChain, muxer, tempFile)
             },
             worker = worker,
@@ -838,6 +893,7 @@ class ViewportVideoRecorderTest {
                     resolution: VideoResolution,
                     targetFps: Int,
                     cacheDir: File,
+                    bitrateBps: Int,
                 ): VideoEncoderSession = if (sessionIndex.getAndIncrement() == 0) {
                     VideoEncoderSession(
                         codec = FakeCodecHandle(
@@ -914,6 +970,7 @@ class ViewportVideoRecorderTest {
                     resolution: VideoResolution,
                     targetFps: Int,
                     cacheDir: File,
+                    bitrateBps: Int,
                 ): VideoEncoderSession = VideoEncoderSession(codec, surface, swapChain, muxer, tempFile)
             },
             worker = worker,
@@ -985,6 +1042,7 @@ class ViewportVideoRecorderTest {
                     resolution: VideoResolution,
                     targetFps: Int,
                     cacheDir: File,
+                    bitrateBps: Int,
                 ): VideoEncoderSession = VideoEncoderSession(codec, surface, swapChain, muxer, tempFile)
             },
             worker = worker,
@@ -1043,6 +1101,7 @@ class ViewportVideoRecorderTest {
                     resolution: VideoResolution,
                     targetFps: Int,
                     cacheDir: File,
+                    bitrateBps: Int,
                 ): VideoEncoderSession {
                     sessionCreated = true
                     error("Session must not be created when storage is below reserve")
@@ -1093,6 +1152,7 @@ class ViewportVideoRecorderTest {
                     resolution: VideoResolution,
                     targetFps: Int,
                     cacheDir: File,
+                    bitrateBps: Int,
                 ): VideoEncoderSession {
                     capturedResolution.set(resolution)
                     capturedFps.set(targetFps)
@@ -1196,6 +1256,7 @@ class ViewportVideoRecorderTest {
                     resolution: VideoResolution,
                     targetFps: Int,
                     cacheDir: File,
+                    bitrateBps: Int,
                 ): VideoEncoderSession {
                     val tempFile = File.createTempFile(
                         ViewportVideoRecorder.TEMP_CLIP_PREFIX,

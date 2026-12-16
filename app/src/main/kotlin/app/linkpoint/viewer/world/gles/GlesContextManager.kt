@@ -115,7 +115,7 @@ internal object GlesTextureCompressionPolicy {
         TexturePixelFormat.ASTC_4X4 -> GL_COMPRESSED_RGBA_ASTC_4x4_KHR
         TexturePixelFormat.ETC2_RGB8 -> GL_COMPRESSED_RGB8_ETC2
         TexturePixelFormat.ETC2_EAC_RGBA8 -> GL_COMPRESSED_RGBA8_ETC2_EAC
-        TexturePixelFormat.RGBA8 -> null
+        TexturePixelFormat.RGBA8, TexturePixelFormat.RG8 -> null
     }
 }
 
