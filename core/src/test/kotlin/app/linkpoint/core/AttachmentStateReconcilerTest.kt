@@ -883,7 +883,7 @@ class AttachmentStateReconcilerTest {
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = fastTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
                     buildLogin(
@@ -956,7 +956,7 @@ class AttachmentStateReconcilerTest {
         val agentId = UUID.randomUUID()
         TestSim(agentId).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = fastTestViewerSession(noopHttp(), scope)
             try {
                 session.connect(
                     buildLogin(

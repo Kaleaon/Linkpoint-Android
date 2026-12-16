@@ -490,6 +490,11 @@
     <string name="world_map_teleport_home">انتقال فوري للمنزل</string>
     <string name="world_map_teleport_to">انتقال فوري إلى %1$s</string>
     <string name="world_map_teleport_to_region_or_slurl">الانتقال الفوري إلى منطقة أو SLurl</string>
+    <string name="world_minimap_altitude_above">أعلى (+%1$dم)</string>
+    <string name="world_minimap_altitude_below">أسفل (-%1$dم)</string>
+    <string name="world_minimap_altitude_level">نفس المستوى</string>
+    <string name="world_minimap_callout_dismiss_cd">إغلاق بطاقة المقيم</string>
+    <string name="world_minimap_callout_walk">مشي</string>
     <string name="world_movement_hide_cd">حركة الاختباء</string>
     <string name="world_movement_reveal_cd">محرك العرض</string>
     <string name="world_phototools_atmosphere_aurora">Atmosphere \' Aurora</string>

@@ -178,16 +178,20 @@ class InventoryLibraryUiTest {
         composeRule.onNodeWithText("Starter Outfits").assertIsDisplayed()
         composeRule.onNodeWithText("My Builds").assertDoesNotExist()
 
-        // Open Library subfolder -> item appears with breadcrumbs.
+        // Open Library subfolder -> item appears with breadcrumbs and folder Replace/Add outfit chips.
         composeRule.onNodeWithText("Starter Outfits").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_breadcrumb_$libRootId").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_breadcrumb_$libClothingId").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_wear_current_folder").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_add_current_folder").assertIsDisplayed()
         composeRule.onNodeWithText("Starter Outfit Jacket").assertIsDisplayed()
 
-        // Open item action sheet -> Copy to My Inventory is shown; write controls are absent.
+        // Open item action sheet -> Wear/Add Layer and Copy to My Inventory are shown; write controls are absent.
         composeRule.onNodeWithText("Starter Outfit Jacket").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_sheet_wear_item").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_sheet_add_layer").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_sheet_copy_item").assertIsDisplayed()
         composeRule.onNodeWithText("Copy to My Inventory…").assertIsDisplayed()
         composeRule.onNodeWithText("Rename").assertDoesNotExist()
