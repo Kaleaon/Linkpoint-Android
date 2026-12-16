@@ -250,7 +250,8 @@ private enum class MoreScreen(
         shortTitleRes = R.string.more_inventory_label,
         subtitleRes = R.string.more_inventory_subtitle,
         icon = Icons.Filled.Inventory2,
-        isQuickTile = true,
+        section = null,
+        isQuickTile = false,
     ),
     OUTFITS(
         labelRes = R.string.more_outfits_label,
@@ -288,7 +289,7 @@ private enum class MoreScreen(
         labelRes = R.string.more_profile_label,
         subtitleRes = R.string.more_profile_subtitle,
         icon = Icons.Filled.AccountCircle,
-        section = MoreSection.AVATAR_CREATION,
+        section = null,
     ),
     AREA_SEARCH(
         labelRes = R.string.more_area_search_label,
@@ -318,7 +319,8 @@ private enum class MoreScreen(
         labelRes = R.string.more_places_label,
         subtitleRes = R.string.more_places_subtitle,
         icon = Icons.Filled.Place,
-        section = MoreSection.WORLD_SOCIAL,
+        section = null,
+        isQuickTile = true,
     ),
     TELEPORT(
         labelRes = R.string.more_teleport_label,
@@ -360,25 +362,27 @@ private enum class MoreScreen(
         labelRes = R.string.more_mcp_agent_label,
         subtitleRes = R.string.more_mcp_agent_subtitle,
         icon = Icons.Filled.SmartToy,
-        section = MoreSection.VIEWER_SYSTEM,
+        section = null,
     ),
     SETTINGS(
         labelRes = R.string.more_settings_label,
+        shortTitleRes = R.string.shell_login_settings,
         subtitleRes = R.string.more_settings_subtitle,
         icon = Icons.Filled.Settings,
-        section = MoreSection.VIEWER_SYSTEM,
+        section = null,
+        isQuickTile = true,
     ),
     CACHE(
         labelRes = R.string.more_cache_label,
         subtitleRes = R.string.more_cache_subtitle,
         icon = Icons.Filled.Storage,
-        section = MoreSection.VIEWER_SYSTEM,
+        section = null,
     ),
     DIAGNOSTICS(
         labelRes = R.string.more_diagnostics_label,
         subtitleRes = R.string.more_diagnostics_subtitle,
         icon = Icons.Filled.BugReport,
-        section = MoreSection.VIEWER_SYSTEM,
+        section = null,
     ),
     HELP_GRID_STATUS(
         labelRes = R.string.more_help_grid_status_label,
@@ -396,13 +400,13 @@ private enum class MoreScreen(
         labelRes = R.string.more_offline_grid_label,
         subtitleRes = R.string.more_offline_grid_subtitle,
         icon = Icons.Filled.Dns,
-        section = MoreSection.VIEWER_SYSTEM,
+        section = null,
     ),
     GRID_CONSOLE(
         labelRes = R.string.more_grid_console_label,
         subtitleRes = R.string.more_grid_console_subtitle,
         icon = Icons.Filled.Terminal,
-        section = MoreSection.VIEWER_SYSTEM,
+        section = null,
     ),
     DEVELOPER_SETTINGS(
         labelRes = R.string.more_developer_settings_label,
@@ -1171,6 +1175,7 @@ internal fun DestinationsGuideScreen(
         return
     }
 
+    val webController = rememberSlurlWebViewController()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1212,6 +1217,23 @@ internal fun DestinationsGuideScreen(
                 )
             }
             IconButton(
+                onClick = { webController.goBack() },
+                enabled = webController.canGoBack,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("more_destinations_back"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
+                    tint = if (webController.canGoBack) {
+                        cs.onSurfaceVariant
+                    } else {
+                        cs.onSurfaceVariant.copy(alpha = 0.38f)
+                    },
+                )
+            }
+            IconButton(
                 onClick = { reloadNonce++ },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1230,6 +1252,11 @@ internal fun DestinationsGuideScreen(
             reloadKey = "more-destinations-${activeGrid.key}-$reloadNonce",
             gridCacheKey = GridCacheKey.fromGrid(activeGrid),
             webViewStorage = host.webViewStorage,
+            controller = webController,
+            contentDescription = stringResource(
+                R.string.shell_grid_destinations_webview_cd,
+                activeGrid.label,
+            ),
             onSlurlSelected = { dest ->
                 host.pendingTeleportPrompt.value = dest
             },

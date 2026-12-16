@@ -967,6 +967,7 @@ fun PlacesDrawer(
                                         }
                                     }
                                 } else {
+                                    val destinationsWebController = rememberSlurlWebViewController()
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
@@ -996,6 +997,24 @@ fun PlacesDrawer(
                                                 modifier = Modifier.weight(1f),
                                             )
                                             IconButton(
+                                                onClick = { destinationsWebController.goBack() },
+                                                enabled = destinationsWebController.canGoBack,
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("places_destinations_back_icon"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                                    contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
+                                                    tint = if (destinationsWebController.canGoBack) {
+                                                        cs.onSurfaceVariant
+                                                    } else {
+                                                        cs.onSurfaceVariant.copy(alpha = 0.38f)
+                                                    },
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                            IconButton(
                                                 onClick = { destinationsReloadNonce++ },
                                                 modifier = Modifier
                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1015,6 +1034,11 @@ fun PlacesDrawer(
                                             reloadKey = "places-destinations-${activeGrid.key}-$destinationsReloadNonce",
                                             gridCacheKey = GridCacheKey.fromGrid(activeGrid),
                                             webViewStorage = host.webViewStorage,
+                                            controller = destinationsWebController,
+                                            contentDescription = stringResource(
+                                                R.string.shell_grid_destinations_webview_cd,
+                                                activeGrid.label,
+                                            ),
                                             onSlurlSelected = { dest ->
                                                 host.pendingTeleportPrompt.value = dest
                                                 onDismiss()

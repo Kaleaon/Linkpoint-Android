@@ -40,6 +40,9 @@ class AnimationPlayer {
         var assetResolved: Boolean = false,
         var stopTimeSec: Float? = null,
         var syncGeneration: Int = 0,
+        var autoStopped: Boolean = false,
+        var completed: Boolean = false,
+        var removedFromSync: Boolean = false,
     )
 
     private val tracks = LinkedHashMap<UUID, ActiveTrack>()
@@ -74,7 +77,12 @@ class AnimationPlayer {
     private val quatScratch = FloatArray(4)
 
     /** True when at least one active or easing-out track is registered. */
-    fun hasTracks(): Boolean = tracks.isNotEmpty()
+    fun hasTracks(): Boolean {
+        for (i in trackList.indices) {
+            if (!trackList[i].completed) return true
+        }
+        return false
+    }
 
     private fun nextSyncGeneration(): Int {
         var gen = ++syncGeneration
@@ -93,12 +101,15 @@ class AnimationPlayer {
         while (idx < trackList.size) {
             val track = trackList[idx]
             if (track.syncGeneration != gen) {
-                if (!track.assetResolved) {
+                if (!track.assetResolved || track.completed) {
                     val _ = tracks.remove(track.id)
                     val _ = trackList.removeAt(idx)
                     continue
-                } else if (track.stopTimeSec == null) {
-                    track.stopTimeSec = nowSec
+                } else {
+                    track.removedFromSync = true
+                    if (track.stopTimeSec == null) {
+                        track.stopTimeSec = nowSec
+                    }
                 }
             }
             idx++
@@ -122,7 +133,8 @@ class AnimationPlayer {
                 trackList.add(created)
             } else {
                 existing.syncGeneration = gen
-                if (existing.stopTimeSec != null) {
+                existing.removedFromSync = false
+                if (existing.stopTimeSec != null && !existing.completed && !existing.autoStopped) {
                     // Re-triggered before ease-out finished: resume cleanly.
                     existing.stopTimeSec = null
                 }
@@ -156,12 +168,15 @@ class AnimationPlayer {
                 trackList.add(created)
             } else if (existing.syncGeneration != gen) {
                 existing.syncGeneration = gen
+                existing.removedFromSync = false
                 if (seqId > existing.sequenceId) {
                     existing.sequenceId = seqId
                     existing.startTimeSec = nowSec
                     existing.assetResolved = false
                     existing.stopTimeSec = null
-                } else if (existing.stopTimeSec != null) {
+                    existing.autoStopped = false
+                    existing.completed = false
+                } else if (existing.stopTimeSec != null && !existing.completed && !existing.autoStopped) {
                     // Re-triggered before ease-out finished: resume cleanly.
                     existing.stopTimeSec = null
                 }
@@ -170,13 +185,92 @@ class AnimationPlayer {
                 existing.startTimeSec = nowSec
                 existing.assetResolved = false
                 existing.stopTimeSec = null
+                existing.autoStopped = false
+                existing.completed = false
+                existing.removedFromSync = false
             }
         }
         pruneMissingTracks(gen, nowSec)
     }
 
     /** Currently active + easing-out animation UUIDs. */
-    fun trackIds(): Set<UUID> = tracks.keys.toSet()
+    fun trackIds(): Set<UUID> {
+        val result = LinkedHashSet<UUID>()
+        for (i in trackList.indices) {
+            val track = trackList[i]
+            if (!track.completed) {
+                val _ = result.add(track.id)
+            }
+        }
+        return result
+    }
+
+    private inline fun forEachLiveTrack(
+        nowSec: Float,
+        resolve: (UUID) -> KeyframeAnim?,
+        onLive: (anim: KeyframeAnim, sequenceId: Int, sampleTime: Float, weight: Float) -> Unit,
+    ) {
+        var idx = 0
+        while (idx < trackList.size) {
+            val track = trackList[idx]
+            if (track.completed) {
+                idx++
+                continue
+            }
+            val anim = resolve(track.id)
+            if (anim == null) {
+                // Asset is still downloading/decoding: clear any tentative start timestamp so
+                // playback starts from t = 0 on the first frame the decoded clip resolves.
+                if (!track.assetResolved) {
+                    track.startTimeSec = null
+                }
+                idx++
+                continue
+            }
+            track.assetResolved = true
+            val startAt = track.startTimeSec ?: nowSec.also { track.startTimeSec = it }
+            val elapsed = (nowSec - startAt).coerceAtLeast(0f)
+
+            // Non-looping animations auto-stop once they reach their end.
+            if (!anim.loop && anim.duration > 0f && elapsed >= anim.duration && track.stopTimeSec == null) {
+                track.stopTimeSec = startAt + anim.duration
+                track.autoStopped = true
+            }
+
+            val easeInW = if (anim.easeInDuration > 1e-4f) {
+                (elapsed / anim.easeInDuration).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+
+            val stopAt = track.stopTimeSec
+            val easeOutW = if (stopAt != null) {
+                val sinceStop = (nowSec - stopAt).coerceAtLeast(0f)
+                if (anim.easeOutDuration <= 1e-4f || sinceStop >= anim.easeOutDuration) {
+                    if (track.removedFromSync || !track.autoStopped) {
+                        val _ = tracks.remove(track.id)
+                        val _ = trackList.removeAt(idx)
+                    } else {
+                        track.completed = true
+                        idx++
+                    }
+                    continue
+                }
+                (1f - sinceStop / anim.easeOutDuration).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+
+            val weight = (easeInW * easeOutW).coerceIn(0f, 1f)
+            if (weight <= 1e-4f) {
+                idx++
+                continue
+            }
+
+            onLive(anim, track.sequenceId, anim.sampleTime(elapsed), weight)
+            idx++
+        }
+    }
 
     /**
      * Evaluate all loaded animations at [nowSec] directly into [workspace]'s flat primitive
@@ -200,60 +294,13 @@ class AnimationPlayer {
         if (trackList.isEmpty()) return false
 
         var liveCount = 0
-        var idx = 0
-        while (idx < trackList.size) {
-            val track = trackList[idx]
-            val anim = resolve(track.id)
-            if (anim == null) {
-                // Asset is still downloading/decoding: clear any tentative start timestamp so
-                // playback starts from t = 0 on the first frame the decoded clip resolves.
-                if (!track.assetResolved) {
-                    track.startTimeSec = null
-                }
-                idx++
-                continue
-            }
-            track.assetResolved = true
-            val startAt = track.startTimeSec ?: nowSec.also { track.startTimeSec = it }
-            val elapsed = (nowSec - startAt).coerceAtLeast(0f)
-
-            // Non-looping animations auto-stop once they reach their end.
-            if (!anim.loop && anim.duration > 0f && elapsed >= anim.duration && track.stopTimeSec == null) {
-                track.stopTimeSec = startAt + anim.duration
-            }
-
-            val easeInW = if (anim.easeInDuration > 1e-4f) {
-                (elapsed / anim.easeInDuration).coerceIn(0f, 1f)
-            } else {
-                1f
-            }
-
-            val stopAt = track.stopTimeSec
-            val easeOutW = if (stopAt != null) {
-                val sinceStop = (nowSec - stopAt).coerceAtLeast(0f)
-                if (anim.easeOutDuration <= 1e-4f || sinceStop >= anim.easeOutDuration) {
-                    val _ = tracks.remove(track.id)
-                    val _ = trackList.removeAt(idx)
-                    continue
-                }
-                (1f - sinceStop / anim.easeOutDuration).coerceIn(0f, 1f)
-            } else {
-                1f
-            }
-
-            val weight = (easeInW * easeOutW).coerceIn(0f, 1f)
-            if (weight <= 1e-4f) {
-                idx++
-                continue
-            }
-
+        forEachLiveTrack(nowSec, resolve) { anim, sequenceId, sampleTime, weight ->
             ensureLiveCapacity(liveCount + 1)
             liveAnims[liveCount] = anim
-            liveSequenceIds[liveCount] = track.sequenceId
-            liveSampleTimes[liveCount] = anim.sampleTime(elapsed)
+            liveSequenceIds[liveCount] = sequenceId
+            liveSampleTimes[liveCount] = sampleTime
             liveWeights[liveCount] = weight
             liveCount++
-            idx++
         }
 
         if (liveCount == 0) return false
@@ -528,54 +575,8 @@ class AnimationPlayer {
         )
 
         val live = ArrayList<Sample>(trackList.size)
-        var idx = 0
-        while (idx < trackList.size) {
-            val track = trackList[idx]
-            val anim = resolve(track.id)
-            if (anim == null) {
-                // Asset is still downloading/decoding: clear any tentative start timestamp so
-                // playback starts from t = 0 on the first frame the decoded clip resolves.
-                if (!track.assetResolved) {
-                    track.startTimeSec = null
-                }
-                idx++
-                continue
-            }
-            track.assetResolved = true
-            val startAt = track.startTimeSec ?: nowSec.also { track.startTimeSec = it }
-            val elapsed = (nowSec - startAt).coerceAtLeast(0f)
-
-            // Non-looping animations auto-stop once they reach their end.
-            if (!anim.loop && anim.duration > 0f && elapsed >= anim.duration && track.stopTimeSec == null) {
-                track.stopTimeSec = startAt + anim.duration
-            }
-
-            val easeInW = if (anim.easeInDuration > 1e-4f) {
-                (elapsed / anim.easeInDuration).coerceIn(0f, 1f)
-            } else {
-                1f
-            }
-
-            val stopAt = track.stopTimeSec
-            val easeOutW = if (stopAt != null) {
-                val sinceStop = (nowSec - stopAt).coerceAtLeast(0f)
-                if (anim.easeOutDuration <= 1e-4f || sinceStop >= anim.easeOutDuration) {
-                    val _ = tracks.remove(track.id)
-                    val _ = trackList.removeAt(idx)
-                    continue
-                }
-                (1f - sinceStop / anim.easeOutDuration).coerceIn(0f, 1f)
-            } else {
-                1f
-            }
-
-            val weight = (easeInW * easeOutW).coerceIn(0f, 1f)
-            if (weight <= 1e-4f) {
-                idx++
-                continue
-            }
-            live += Sample(anim, track.sequenceId, anim.sampleTime(elapsed), weight)
-            idx++
+        forEachLiveTrack(nowSec, resolve) { anim, sequenceId, sampleTime, weight ->
+            live += Sample(anim, sequenceId, sampleTime, weight)
         }
 
         if (live.isEmpty()) return BlendedPose()

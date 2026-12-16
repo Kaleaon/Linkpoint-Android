@@ -1613,6 +1613,13 @@ object GlesShaderCatalog {
                 return mix(high, low, lessThanEqual(c, vec3(0.04045)));
             }
 
+            vec3 linearToSrgb(vec3 c) {
+                vec3 clamped = max(c, vec3(0.0));
+                vec3 low = clamped * vec3(12.92);
+                vec3 high = vec3(1.055) * pow(max(clamped, vec3(1e-6)), vec3(1.0 / 2.4)) - vec3(0.055);
+                return mix(high, low, lessThanEqual(clamped, vec3(0.0031308)));
+            }
+
             mat3 cotangentFrame(vec3 N, highp vec3 p, highp vec2 uv) {
                 highp vec3 dp1 = dFdx(p);
                 highp vec3 dp2 = dFdy(p);
@@ -1681,7 +1688,7 @@ object GlesShaderCatalog {
                     emissive *= srgbToLinear(${d.texFn}(uEmissiveMap, emSampleUv).rgb);
                 }
 
-                vec3 shaded;
+                vec3 lit;
                 if (uPbrParams.z > 0.5) {
                     float ao = 1.0;
                     float roughness = clamp(uPbrParams.y, 0.04, 1.0);
@@ -1694,7 +1701,7 @@ object GlesShaderCatalog {
                         roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
                         metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
                     }
-                    vec3 albedoLin = srgbToLinear(clamp(base.rgb, 0.0, 1.0));
+                    vec3 albedoLin = srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) * uColor.rgb;
                     vec3 direct = evalPbrLight(n, viewDir, lDir, uLightColor * (2.2 * shadow), albedoLin, metallic, roughness);
                     for (int i = 0; i < $MAX_POINT_LIGHTS; i++) {
                         if (i >= uLightCount) break;
@@ -1715,16 +1722,17 @@ object GlesShaderCatalog {
                     vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
                     vec3 envSpec = Fenv * mix(uAmbientColor, uFogColor, 0.45) * (1.0 - roughness * 0.7) * ao;
                     vec3 pbrLin = envDiff + envSpec + direct;
-                    shaded = pow(max(pbrLin, vec3(0.0)), vec3(1.0 / 2.2));
+                    vec3 litLin = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));
+                    lit = linearToSrgb(litLin);
                 } else {
                     vec3 halfVec = normalize(lDir + viewDir);
                     float spec = pow(max(dot(n, halfVec), 0.0), 48.0) * (0.16 + 0.12 * ndl) * shadow;
                     float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.11;
                     vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * (ndl * shadow);
                     ${blinnPhongPointLightsSnippet(d.highp, "                    ")}
-                    shaded = base.rgb * accum + uLightColor * spec + uFogColor * rim;
+                    vec3 shaded = base.rgb * accum + uLightColor * spec + uFogColor * rim;
+                    lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 }
-                vec3 lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 ${litFogAndToneMapTailSnippet(d.outAssign, "                ")}
             }
         """.trimIndent()
@@ -1743,6 +1751,99 @@ internal class GlesProgram(
     private val uniformCache = HashMap<String, Int>()
     private val attribCache = HashMap<String, Int>()
 
+    // Cached per-draw uniform locations (populated once after linking via resolveDrawLocations()).
+    var uBonesLoc: Int = -1
+        private set
+    var uPbrParamsLoc: Int = -1
+        private set
+    var uPbrMapFlagsLoc: Int = -1
+        private set
+    var uPbrMapFlipYLoc: Int = -1
+        private set
+    var uKhrBaseXformLoc: Int = -1
+        private set
+    var uKhrBaseRotLoc: Int = -1
+        private set
+    var uKhrNormalXformLoc: Int = -1
+        private set
+    var uKhrNormalRotLoc: Int = -1
+        private set
+    var uKhrMrXformLoc: Int = -1
+        private set
+    var uKhrMrRotLoc: Int = -1
+        private set
+    var uKhrEmissiveXformLoc: Int = -1
+        private set
+    var uKhrEmissiveRotLoc: Int = -1
+        private set
+    var uEmissiveFactorLoc: Int = -1
+        private set
+    var uModelLoc: Int = -1
+        private set
+    var uColorLoc: Int = -1
+        private set
+    var uUvTransformLoc: Int = -1
+        private set
+    var uUvRotLoc: Int = -1
+        private set
+    var uTexFlipYLoc: Int = -1
+        private set
+    var uAlphaCutoffLoc: Int = -1
+        private set
+    var uGlowLoc: Int = -1
+        private set
+    var uFullbrightLoc: Int = -1
+        private set
+
+    // Cached vertex attribute locations for the ES 2.0 VBO fallback path.
+    var aPositionLoc: Int = -1
+        private set
+    var aNormalLoc: Int = -1
+        private set
+    var aUvLoc: Int = -1
+        private set
+    var aJointsLoc: Int = -1
+        private set
+    var aWeightsLoc: Int = -1
+        private set
+
+    /**
+     * Resolve and cache all per-draw uniform and vertex attribute locations once after linking.
+     * Kept out of the constructor so JVM unit tests can construct [GlesProgram] without an EGL context.
+     */
+    fun resolveDrawLocations(
+        uniformLookup: (String) -> Int = ::uniform,
+        attribLookup: (String) -> Int = ::attrib,
+    ) {
+        uBonesLoc = uniformLookup("uBones")
+        uPbrParamsLoc = uniformLookup("uPbrParams")
+        uPbrMapFlagsLoc = uniformLookup("uPbrMapFlags")
+        uPbrMapFlipYLoc = uniformLookup("uPbrMapFlipY")
+        uKhrBaseXformLoc = uniformLookup("uKhrBaseXform")
+        uKhrBaseRotLoc = uniformLookup("uKhrBaseRot")
+        uKhrNormalXformLoc = uniformLookup("uKhrNormalXform")
+        uKhrNormalRotLoc = uniformLookup("uKhrNormalRot")
+        uKhrMrXformLoc = uniformLookup("uKhrMrXform")
+        uKhrMrRotLoc = uniformLookup("uKhrMrRot")
+        uKhrEmissiveXformLoc = uniformLookup("uKhrEmissiveXform")
+        uKhrEmissiveRotLoc = uniformLookup("uKhrEmissiveRot")
+        uEmissiveFactorLoc = uniformLookup("uEmissiveFactor")
+        uModelLoc = uniformLookup("uModel")
+        uColorLoc = uniformLookup("uColor")
+        uUvTransformLoc = uniformLookup("uUvTransform")
+        uUvRotLoc = uniformLookup("uUvRot")
+        uTexFlipYLoc = uniformLookup("uTexFlipY")
+        uAlphaCutoffLoc = uniformLookup("uAlphaCutoff")
+        uGlowLoc = uniformLookup("uGlow")
+        uFullbrightLoc = uniformLookup("uFullbright")
+
+        aPositionLoc = attribLookup("aPosition")
+        aNormalLoc = attribLookup("aNormal")
+        aUvLoc = attribLookup("aUv")
+        aJointsLoc = attribLookup("aJoints")
+        aWeightsLoc = attribLookup("aWeights")
+    }
+
     fun use() {
         GLES20.glUseProgram(handle)
     }
@@ -1758,6 +1859,32 @@ internal class GlesProgram(
         if (handle != 0) GLES20.glDeleteProgram(handle)
         uniformCache.clear()
         attribCache.clear()
+        uBonesLoc = -1
+        uPbrParamsLoc = -1
+        uPbrMapFlagsLoc = -1
+        uPbrMapFlipYLoc = -1
+        uKhrBaseXformLoc = -1
+        uKhrBaseRotLoc = -1
+        uKhrNormalXformLoc = -1
+        uKhrNormalRotLoc = -1
+        uKhrMrXformLoc = -1
+        uKhrMrRotLoc = -1
+        uKhrEmissiveXformLoc = -1
+        uKhrEmissiveRotLoc = -1
+        uEmissiveFactorLoc = -1
+        uModelLoc = -1
+        uColorLoc = -1
+        uUvTransformLoc = -1
+        uUvRotLoc = -1
+        uTexFlipYLoc = -1
+        uAlphaCutoffLoc = -1
+        uGlowLoc = -1
+        uFullbrightLoc = -1
+        aPositionLoc = -1
+        aNormalLoc = -1
+        aUvLoc = -1
+        aJointsLoc = -1
+        aWeightsLoc = -1
     }
 }
 
@@ -2031,7 +2158,7 @@ internal class GlesShaderLibrary(
                     GLES30.glUniformBlockBinding(handle, boneBlock, GlesShaderCatalog.UBO_BONE_BINDING)
                     usesBoneUbo = true
                 }
-                programs[id] =
+                val program =
                     GlesProgram(
                         id = id,
                         handle = handle,
@@ -2040,6 +2167,8 @@ internal class GlesShaderLibrary(
                         usesFrameUbo = usesFrameUbo,
                         usesBoneUbo = usesBoneUbo,
                     )
+                program.resolveDrawLocations()
+                programs[id] = program
                 records[id] =
                     MaterialCompileRecord(
                         name = id.programName,
@@ -2054,13 +2183,15 @@ internal class GlesShaderLibrary(
             val es2 = GlesShaderCatalog.shaderPair(id, useEs3 = false)
             val (fallbackHandle, fallbackErr) = linkPair(id, es2)
             if (fallbackHandle != 0) {
-                programs[id] =
+                val fallbackProgram =
                     GlesProgram(
                         id,
                         fallbackHandle,
                         "${es2.glslVersionLabel}_fallback",
                         GlesShaderCatalog.MAX_GPU_BONES_ES2,
                     )
+                fallbackProgram.resolveDrawLocations()
+                programs[id] = fallbackProgram
                 records[id] =
                     MaterialCompileRecord(
                         name = id.programName,
@@ -2085,7 +2216,9 @@ internal class GlesShaderLibrary(
         val es2 = GlesShaderCatalog.shaderPair(id, useEs3 = false)
         val (handle, err) = linkPair(id, es2)
         if (handle != 0) {
-            programs[id] = GlesProgram(id, handle, es2.glslVersionLabel, GlesShaderCatalog.MAX_GPU_BONES_ES2)
+            val program = GlesProgram(id, handle, es2.glslVersionLabel, GlesShaderCatalog.MAX_GPU_BONES_ES2)
+            program.resolveDrawLocations()
+            programs[id] = program
         }
         records[id] =
             MaterialCompileRecord(
