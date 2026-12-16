@@ -2009,9 +2009,7 @@ internal fun AppearanceEditorTab(
 
     LaunchedEffect(selectedSlot, wornItemId, wornAssetId, loadRetryNonce) {
         val currentDraft = host.appearanceDraft.state.value
-        if (currentDraft.isSlotDirty(selectedSlot, wornItemId) &&
-            currentDraft.activeWearableFor(selectedSlot, wornItemId) != null
-        ) {
+        if (BodyShapeEditorLogic.shouldSkipWearableFetch(currentDraft, selectedSlot, wornItemId)) {
             return@LaunchedEffect
         }
         host.appearanceDraft.onWearableLoading(selectedSlot, wornItemId)
@@ -2048,6 +2046,13 @@ internal fun AppearanceEditorTab(
             isSlotDirty = isSlotDirty,
             canModify = canModify,
             hasRequiredCap = isConnected && host.session.canSaveWearableInPlace(selectedSlot, wornItemId),
+            saving = savingWearable,
+            syncActive = isSyncActive,
+        )
+    val canEditSliders =
+        BodyShapeEditorLogic.canEditWearableSliders(
+            loadState = slotLoadState,
+            hasActiveWearable = activeWearable != null,
             saving = savingWearable,
             syncActive = isSyncActive,
         )
@@ -2967,6 +2972,7 @@ internal fun AppearanceEditorTab(
                                     }
                                 }
                             },
+                            enabled = canEditSliders,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("shape_reset_defaults"),
                         ) {
@@ -3035,6 +3041,7 @@ internal fun AppearanceEditorTab(
                                             host.appearanceDraft.onSliderDragFinished()
                                         },
                                         valueRange = 0f..1f,
+                                        enabled = canEditSliders,
                                         unit = if (isWearableHover) SliderValueUnit.METERS else SliderValueUnit.PERCENT,
                                         valueFormatter =
                                         if (isWearableHover) {
@@ -3129,6 +3136,7 @@ internal fun AppearanceEditorTab(
                                             applyPreview(updatedWearable, nextParams, editedSpec = spec)
                                         },
                                         valueRange = 0f..1f,
+                                        enabled = canEditSliders,
                                         unit = SliderValueUnit.PERCENT,
                                         sliderModifier = Modifier.testTag("appearance_slider_${spec.id}"),
                                     )
