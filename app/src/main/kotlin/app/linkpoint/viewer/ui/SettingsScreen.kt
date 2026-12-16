@@ -147,6 +147,7 @@ import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -1667,7 +1668,9 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                         onClick = {
                             scope.launch {
                                 clipboard.setClipEntry(
-                                    ClipData.newPlainText("Local region invite code", inviteCode).toClipEntry(),
+                                    SensitiveClipboard
+                                        .newPlainText("Local region invite code", inviteCode, isSensitive = true)
+                                        .toClipEntry(),
                                 )
                                 clipboardNotice = "Copied local region invite code to clipboard"
                             }
@@ -1704,7 +1707,9 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                             onCopyClick = {
                                 scope.launch {
                                     clipboard.setClipEntry(
-                                        ClipData.newPlainText("Local region invite", localRegionQrPayload).toClipEntry(),
+                                        SensitiveClipboard
+                                            .newPlainText("Local region invite", localRegionQrPayload, isSensitive = true)
+                                            .toClipEntry(),
                                     )
                                     clipboardNotice = "Copied local region pairing URI to clipboard"
                                 }
