@@ -401,6 +401,7 @@ internal class AttachmentStateReconciler(
             if (liveObj?.isTemporaryOnRez == true) {
                 confirmedFulls.add(rawId)
                 liveObj.fullId?.let { confirmedFulls.add(it) }
+                liveObj.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let { confirmedFulls.add(it) }
                 continue
             }
             val resolvedItemId = liveByFull?.attachItemId?.takeUnless { it == Messages.NULL_UUID } ?: rawId
@@ -523,7 +524,10 @@ internal class AttachmentStateReconciler(
         if (selfLocalId != null) {
             for (root in collectSelfAttachmentRoots(scene, selfLocalId)) {
                 survivingFullIds.addAll(collectSubtreeFullIds(scene, root))
-                if (root.isTemporaryOnRez) continue
+                if (root.isTemporaryOnRez) {
+                    root.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let { survivingFullIds.add(it) }
+                    continue
+                }
                 root.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let { attachItemId ->
                     survivingIds.addAll(expandIds(setOf(attachItemId)))
                 }
@@ -577,7 +581,10 @@ internal class AttachmentStateReconciler(
     ) {
         for (root in collectSelfAttachmentRoots(scene, selfLocalId)) {
             transition.confirmedFullIds.addAll(collectSubtreeFullIds(scene, root))
-            if (root.isTemporaryOnRez) continue
+            if (root.isTemporaryOnRez) {
+                root.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let { transition.confirmedFullIds.add(it) }
+                continue
+            }
             val attachItemId = root.attachItemId?.takeUnless { it == Messages.NULL_UUID } ?: continue
             transition.confirmedItemIds.addAll(expandIds(setOf(attachItemId)))
         }

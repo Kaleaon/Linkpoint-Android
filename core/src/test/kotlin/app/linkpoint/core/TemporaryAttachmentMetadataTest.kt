@@ -233,6 +233,8 @@ class TemporaryAttachmentMetadataTest {
         val permFullId = UUID.randomUUID()
         val tempItemId = UUID.randomUUID()
         val tempFullId = UUID.randomUUID()
+        val survivingTempItemId = UUID.randomUUID()
+        val survivingTempFullId = UUID.randomUUID()
 
         scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
         scene.putForTest(
@@ -254,10 +256,20 @@ class TemporaryAttachmentMetadataTest {
                 updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
             ),
         )
+        scene.putForTest(
+            SimObject(
+                localId = 202L,
+                fullId = survivingTempFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 6,
+                attachItemId = survivingTempItemId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
 
         // AvatarAppearance carrying both persistent and temporary objects records only persistent.
         val _ = reconciler.onAvatarAppearanceAttachments(
-            attachments = listOf(permFullId to 39, tempFullId to 5, tempItemId to 5),
+            attachments = listOf(permFullId to 39, tempFullId to 5, tempItemId to 5, survivingTempFullId to 6),
             scene = scene,
             selfId = selfId,
             expandIds = { it },
@@ -265,8 +277,10 @@ class TemporaryAttachmentMetadataTest {
         assertEquals(setOf(permItemId), reconciler.snapshotAttachedItemIds())
         assertFalse(tempItemId in reconciler.wornAttachmentIds.value)
         assertFalse(tempFullId in reconciler.wornAttachmentIds.value)
+        assertFalse(survivingTempItemId in reconciler.wornAttachmentIds.value)
+        assertFalse(survivingTempFullId in reconciler.wornAttachmentIds.value)
 
-        // Region transition snapshots prior state; temp object disappears in new region -> RLVa released.
+        // Region transition snapshots prior state; lost temp releases RLVa, surviving temp keeps RLVa locks.
         val _ = reconciler.beginRegionTransition(scene = scene, selfId = selfId, expandIds = { it })
         scene.clear()
         scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
@@ -279,8 +293,18 @@ class TemporaryAttachmentMetadataTest {
                 attachItemId = permItemId,
             ),
         )
+        scene.putForTest(
+            SimObject(
+                localId = 202L,
+                fullId = survivingTempFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 6,
+                attachItemId = survivingTempItemId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
         val outcome = reconciler.onAvatarAppearanceAttachments(
-            attachments = listOf(permItemId to 39),
+            attachments = listOf(permItemId to 39, survivingTempFullId to 6),
             scene = scene,
             selfId = selfId,
             expandIds = { it },
@@ -288,6 +312,9 @@ class TemporaryAttachmentMetadataTest {
         assertTrue(outcome.completed)
         assertTrue(outcome.prunedItemIds.isEmpty())
         assertTrue(tempFullId in outcome.rlvaReleaseIds)
+        assertTrue(tempItemId in outcome.rlvaReleaseIds)
+        assertFalse("Surviving temporary attachment fullId must NOT release RLVa locks", survivingTempFullId in outcome.rlvaReleaseIds)
+        assertFalse("Surviving temporary attachment attachItemId must NOT release RLVa locks", survivingTempItemId in outcome.rlvaReleaseIds)
         assertFalse(permFullId in outcome.rlvaReleaseIds)
         assertEquals(setOf(permItemId), reconciler.snapshotAttachedItemIds())
     }
@@ -353,6 +380,16 @@ class TemporaryAttachmentMetadataTest {
                 val initialRemoveCount = sim.receivedPackets.count { it.messageId == Msg.RemoveInventoryItem }
                 val initialAppearanceCount = sim.receivedPackets.count { it.messageId == Msg.AgentSetAppearance }
 
+                // Simulate AvatarAppearance arriving before ObjectUpdate and recording provisional IDs.
+                val _ = session.attachmentStateReconciler.onAvatarAppearanceAttachments(
+                    attachments = listOf(tempFullId to AttachmentPoint.HUD_CENTER, tempAttachItemId to AttachmentPoint.HUD_CENTER),
+                    scene = session.scene,
+                    selfId = agentId,
+                    expandIds = { it },
+                )
+                assertTrue(tempFullId in session.wornAttachmentIds.value)
+                assertTrue(tempAttachItemId in session.wornAttachmentIds.value)
+
                 // Simultaneously, a region script attaches a temporary object via llAttachToAvatarTemp.
                 sim.inject(
                     Outgoing(
@@ -370,6 +407,9 @@ class TemporaryAttachmentMetadataTest {
                     ),
                 )
                 val _ = session.scene.awaitSceneValue(what = "temp HUD attached") { it.get(tempLocalId) }
+                val _ = session.wornAttachmentIds.awaitState(what = "provisional temp IDs purged on temporary Attached") {
+                    tempFullId !in it && tempAttachItemId !in it
+                }
 
                 // Temporary attachment must NOT appear in wornAttachmentIds or link into COF.
                 assertFalse(tempAttachItemId in session.wornAttachmentIds.value)
@@ -538,8 +578,21 @@ class TemporaryAttachmentMetadataTest {
                 val _ = session.rlva.processCommand(unlockedTempFullId, "Unlocked Temp", "@fly=n")
                 assertFalse(session.rlva.canFly())
 
+                // Simulate AvatarAppearance having previously recorded scene-only fullIds in the reconciler.
+                session.attachmentStateReconciler.recordAttach(
+                    itemIds = listOf(unlockedTempFullId, lockedTempFullId, nullAttachItemFullId),
+                    attachmentPt = 5,
+                )
+                assertTrue(unlockedTempFullId in session.wornAttachmentIds.value)
+                assertTrue(nullAttachItemFullId in session.wornAttachmentIds.value)
+
+                // Wait for initial login wearables sync so wearablesSyncedFromServer is true before replace.
+                val _ = sim.awaitCondition("initial login AgentSetAppearance settled") {
+                    sim.receivedPackets.any { it.messageId == Msg.AgentSetAppearance }
+                }
+
                 val result = session.wearOutfitFolderResult(outfitFolderId, replace = true)
-                assertTrue(result is OutfitActionResult.Success)
+                assertTrue("Expected Success, got $result", result is OutfitActionResult.Success)
 
                 val _ = sim.awaitCondition("ObjectDetach and DetachAttachmentIntoInv received") {
                     val detachIds = sim.receivedPackets
@@ -568,6 +621,11 @@ class TemporaryAttachmentMetadataTest {
 
                 assertTrue("Persistent old attachment must be detached via DetachAttachmentIntoInv", persistentOldItemId in detachIntoInvItemIds)
                 assertFalse("Temporary attachment must NEVER be detached via DetachAttachmentIntoInv", unlockedTempAttachId in detachIntoInvItemIds)
+                assertFalse("Temporary obj.fullId must NEVER be detached via DetachAttachmentIntoInv", unlockedTempFullId in detachIntoInvItemIds)
+                assertFalse("Locked temporary obj.fullId must NEVER be detached via DetachAttachmentIntoInv", lockedTempFullId in detachIntoInvItemIds)
+                assertFalse("Null attachItemId obj.fullId must NEVER be detached via DetachAttachmentIntoInv", nullAttachItemFullId in detachIntoInvItemIds)
+                assertFalse("Detached temporary obj.fullId must be cleared from wornAttachmentIds", unlockedTempFullId in session.wornAttachmentIds.value)
+                assertFalse("Detached null-attachItemId obj.fullId must be cleared from wornAttachmentIds", nullAttachItemFullId in session.wornAttachmentIds.value)
                 assertTrue("Detached unlocked temporary attachment must release its RLVa restriction", session.rlva.canFly())
             } finally {
                 session.logout()
