@@ -343,6 +343,92 @@ class VerifyApkNativeAlignmentTest(unittest.TestCase):
             1,
         )
 
+    def test_default_max_apk_bytes_matches_100_mib_ceiling(self) -> None:
+        self.assertEqual(verifier.DEFAULT_MAX_APK_BYTES, 104_857_600)
+
+    def test_max_apk_bytes_passes_when_within_and_at_limit(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        apk = create_apk(
+            tmpdir / "app-release.apk",
+            {
+                "lib/arm64-v8a/libfoo.so": build_minimal_elf64([0x4000]),
+                "lib/armeabi-v7a/libfoo.so": build_minimal_elf32(),
+            },
+        )
+        apk_size = apk.stat().st_size
+        fake_zipalign = create_stub_executable(tmpdir / "zipalign")
+        _, fake_runner = self._make_passing_runner()
+
+        for limit in (apk_size, apk_size + 1024, verifier.DEFAULT_MAX_APK_BYTES):
+            with self.subTest(max_apk_bytes=limit):
+                result = verifier.verify_apk(
+                    apk,
+                    expected_abis=("arm64-v8a", "armeabi-v7a"),
+                    max_apk_bytes=limit,
+                    zipalign_override=fake_zipalign,
+                    runner=fake_runner,  # type: ignore[arg-type]
+                )
+                self.assertTrue(result.ok, msg=f"Unexpected errors: {result.errors}")
+                self.assertEqual(result.apk_size_bytes, apk_size)
+
+    def test_max_apk_bytes_fails_when_over_limit(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        apk = create_apk(
+            tmpdir / "app-release.apk",
+            {
+                "lib/arm64-v8a/libfoo.so": build_minimal_elf64([0x4000]),
+                "lib/armeabi-v7a/libfoo.so": build_minimal_elf32(),
+            },
+        )
+        apk_size = apk.stat().st_size
+        limit = apk_size - 1
+        fake_zipalign = create_stub_executable(tmpdir / "zipalign")
+        _, fake_runner = self._make_passing_runner()
+
+        result = verifier.verify_apk(
+            apk,
+            expected_abis=("arm64-v8a", "armeabi-v7a"),
+            max_apk_bytes=limit,
+            zipalign_override=fake_zipalign,
+            runner=fake_runner,  # type: ignore[arg-type]
+        )
+
+        self.assertFalse(result.ok)
+        self.assertEqual(result.apk_size_bytes, apk_size)
+        self.assertTrue(
+            any("exceeds budget" in err and "by 1 bytes" in err for err in result.errors),
+            msg=result.errors,
+        )
+
+    def test_cli_main_max_apk_bytes_exit_codes(self) -> None:
+        tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        apk = create_apk(
+            tmpdir / "app-release.apk",
+            {
+                "lib/arm64-v8a/libfoo.so": build_minimal_elf64([0x4000]),
+                "lib/armeabi-v7a/libfoo.so": build_minimal_elf32(),
+            },
+        )
+        apk_size = apk.stat().st_size
+        ok_zipalign = create_stub_executable(tmpdir / "zipalign-ok", exit_code=0)
+
+        self.assertEqual(
+            verifier.main(["--zipalign", str(ok_zipalign), "--max-apk-bytes", str(apk_size), str(apk)]),
+            0,
+        )
+        self.assertEqual(
+            verifier.main(["--zipalign", str(ok_zipalign), "--max-apk-bytes", str(apk_size - 1), str(apk)]),
+            1,
+        )
+        self.assertEqual(
+            verifier.main(["--zipalign", str(ok_zipalign), "--max-apk-bytes", "0", str(apk)]),
+            2,
+        )
+        self.assertEqual(
+            verifier.main(["--zipalign", str(ok_zipalign), "--max-apk-bytes", "-10", str(apk)]),
+            2,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

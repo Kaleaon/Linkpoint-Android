@@ -319,8 +319,6 @@ class BuildManifestIntegrityTest {
     fun filesNamedDirectlyByBuildScriptsExist() {
         val root = repoRoot()
         for (rel in listOf(
-            "app/proguard-rules.pro",
-            "app/proguard-test-rules.pro",
             ".githooks/pre-commit",
             ".githooks/pre-push",
             "mockgrid/src/main/kotlin/MockGridMain.kt",

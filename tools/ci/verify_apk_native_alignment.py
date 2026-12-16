@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Android APK native ABI allowlist, ABI parity, 16 KB ELF alignment, and zipalign.
+"""Verify Android APK native ABI allowlist, ABI parity, 16 KB ELF alignment, zipalign, and optional size ceiling.
 
 Checks performed on a target APK:
   1. ``lib/`` contains only the expected ABI directories (default:
@@ -9,6 +9,9 @@ Checks performed on a target APK:
      is a valid ELF64 shared library whose ``PT_LOAD`` program headers all
      declare ``p_align >= 16384`` (``0x4000``) and a multiple of ``0x4000``.
   3. ``zipalign -c -P 16 4 <apk>`` exits with status code 0.
+  4. When ``--max-apk-bytes`` is supplied, the APK file is non-empty and
+     does not exceed the configured byte budget (for example,
+     ``104857600`` bytes / 100 MiB for release APKs).
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from pathlib import Path
 DEFAULT_EXPECTED_ABIS: tuple[str, ...] = ("arm64-v8a", "armeabi-v7a")
 SIXTY_FOUR_BIT_ABIS: frozenset[str] = frozenset({"arm64-v8a", "x86_64"})
 DEFAULT_MIN_PAGE_SIZE = 16384  # 0x4000 (16 KB)
+DEFAULT_MAX_APK_BYTES = 104_857_600  # 100 MiB release APK ceiling
 PREFERRED_BUILD_TOOLS_VERSION = "37.0.0"
 
 ELF_MAGIC = b"\x7fELF"
@@ -48,6 +52,7 @@ class VerificationResult:
     checked_64bit_libs: int
     zipalign_path: str | None
     errors: tuple[str, ...]
+    apk_size_bytes: int | None = None
 
     @property
     def ok(self) -> bool:
@@ -212,12 +217,13 @@ def verify_apk(
     apk_path: Path,
     expected_abis: Iterable[str] = DEFAULT_EXPECTED_ABIS,
     min_page_size: int = DEFAULT_MIN_PAGE_SIZE,
+    max_apk_bytes: int | None = None,
     zipalign_override: str | Path | None = None,
     sdk_dir: str | Path | None = None,
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     env: dict[str, str] | None = None,
 ) -> VerificationResult:
-    """Inspect an APK for ABI allowlist, ABI parity, 16 KB ELF alignment, and zipalign."""
+    """Inspect an APK for ABI allowlist, ABI parity, 16 KB ELF alignment, zipalign, and optional max size."""
     expected_set = set(expected_abis)
     errors: list[str] = []
     libs_by_abi: dict[str, set[str]] = {}
@@ -231,7 +237,25 @@ def verify_apk(
             checked_64bit_libs=0,
             zipalign_path=None,
             errors=(f"APK file not found: {apk_path}",),
+            apk_size_bytes=None,
         )
+
+    apk_size_bytes = apk_path.stat().st_size
+    if max_apk_bytes is not None:
+        if max_apk_bytes <= 0:
+            errors.append(
+                f"Invalid max_apk_bytes={max_apk_bytes}: must be a positive integer."
+            )
+        elif apk_size_bytes <= 0:
+            errors.append(f"APK file is empty (0 bytes): {apk_path}")
+        elif apk_size_bytes > max_apk_bytes:
+            actual_mib = apk_size_bytes / (1024 * 1024)
+            budget_mib = max_apk_bytes / (1024 * 1024)
+            overrun_bytes = apk_size_bytes - max_apk_bytes
+            errors.append(
+                f"APK size {apk_size_bytes:,} bytes ({actual_mib:.2f} MiB) exceeds budget "
+                f"{max_apk_bytes:,} bytes ({budget_mib:.2f} MiB) by {overrun_bytes:,} bytes."
+            )
 
     try:
         with zipfile.ZipFile(apk_path, "r") as zf:
@@ -262,6 +286,7 @@ def verify_apk(
             checked_64bit_libs=0,
             zipalign_path=None,
             errors=(f"Invalid APK/ZIP archive '{apk_path}': {exc}",),
+            apk_size_bytes=apk_size_bytes,
         )
 
     discovered_abis = set(libs_by_abi.keys())
@@ -312,6 +337,7 @@ def verify_apk(
         checked_64bit_libs=checked_64bit_libs,
         zipalign_path=str(zipalign_path) if zipalign_path else None,
         errors=tuple(errors),
+        apk_size_bytes=apk_size_bytes,
     )
 
 
@@ -319,7 +345,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
             "Verify APK native ABI allowlist, library parity, 16 KB ELF64 PT_LOAD "
-            "alignment, and zipalign -c -P 16 4 compliance."
+            "alignment, zipalign -c -P 16 4 compliance, and optional maximum APK size."
         )
     )
     parser.add_argument("apk", type=Path, help="Path to the APK file to verify.")
@@ -336,6 +362,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_MIN_PAGE_SIZE,
         help=f"Minimum ELF64 PT_LOAD p_align in bytes (default: {DEFAULT_MIN_PAGE_SIZE}).",
+    )
+    parser.add_argument(
+        "--max-apk-bytes",
+        type=int,
+        default=None,
+        help=(
+            "Optional maximum allowed APK size in bytes "
+            f"(for example, {DEFAULT_MAX_APK_BYTES} for the 100 MiB release ceiling)."
+        ),
     )
     parser.add_argument(
         "--sdk-dir",
@@ -369,10 +404,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 2
 
+    if args.max_apk_bytes is not None and args.max_apk_bytes <= 0:
+        print(
+            "[verify_apk_native_alignment] ERROR: --max-apk-bytes must be a positive integer.",
+            file=sys.stderr,
+        )
+        return 2
+
     result = verify_apk(
         apk_path=args.apk,
         expected_abis=expected_abis,
         min_page_size=args.min_page_size,
+        max_apk_bytes=args.max_apk_bytes,
         zipalign_override=args.zipalign,
         sdk_dir=args.sdk_dir,
     )
@@ -387,11 +430,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     lib_count = len(next(iter(result.libs_per_abi.values()))) if result.libs_per_abi else 0
+    size_summary = ""
+    if args.max_apk_bytes is not None and result.apk_size_bytes is not None:
+        size_summary = f", size={result.apk_size_bytes:,}/{args.max_apk_bytes:,} B"
     print(
         f"[verify_apk_native_alignment] OK: {result.apk_path} "
         f"(ABIs={','.join(result.abis_found)}, {lib_count} .so/ABI, "
         f"{result.checked_64bit_libs} 64-bit ELF .so >= {args.min_page_size} B PT_LOAD aligned, "
-        f"zipalign -c -P 16 4 passed via {result.zipalign_path})."
+        f"zipalign -c -P 16 4 passed via {result.zipalign_path}{size_summary})."
     )
     return 0
 
