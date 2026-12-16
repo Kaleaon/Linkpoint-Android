@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -602,6 +603,7 @@ fun BomWearablesStatusCard(
 
     val activeWearable = selectedWearable
     if (activeWearable != null) {
+        val ctx = LocalContext.current
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ThemedBottomSheet(
             onDismissRequest = { selectedWearable = null },
@@ -675,7 +677,9 @@ fun BomWearablesStatusCard(
                             } else {
                                 val res = host.session.takeOffWearableItemResult(activeWearable.itemId)
                                 onStatusMessage?.invoke(
-                                    InventoryActionLogic.formatOutfitActionResult(res) { "Took off ${activeWearable.itemName}" },
+                                    InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                                        ctx.getString(R.string.outfits_item_took_off, activeWearable.itemName)
+                                    },
                                 )
                             }
                             selectedWearable = null

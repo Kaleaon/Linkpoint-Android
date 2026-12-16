@@ -298,6 +298,7 @@
     <string name="social_chat_reply_translate_close_cd">Fechar prévia de tradução</string>
     <string name="social_chat_reply_translate_toggle_cd">Alternar tradução de resposta enviada</string>
     <string name="social_chat_roster">Roster.</string>
+    <string name="social_chat_send_im">Enviar MI</string>
     <string name="social_chat_show_original">Mostrar original</string>
     <string name="social_chat_show_translation">Mostrar tradução</string>
     <string name="social_chat_teleport_offer">Oferta de Teletransporte</string>

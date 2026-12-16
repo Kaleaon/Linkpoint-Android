@@ -1560,7 +1560,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = true)
-                                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                                         val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                                         when {
                                             libraryDetail != null -> libraryDetail
@@ -1585,7 +1585,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                                 uiScope.launch {
                                     val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = false)
-                                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                                         val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                                         when {
                                             libraryDetail != null -> libraryDetail
@@ -1615,7 +1615,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 uiScope.launch {
                                     outfitNotice = try {
                                         val result = host.session.removeOutfitFolderResult(outfitFolderId)
-                                        InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                                        InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                                             ok.detail?.takeIf { it.isNotBlank() }
                                                 ?: ctx.resources.getQuantityString(
                                                     R.plurals.social_info_remove_folder_success_fallback,
@@ -1912,7 +1912,7 @@ fun InventoryScreen(host: ViewerHost) {
                 val isLibraryFolder = inv.isLibraryFolder(folder.id)
                 uiScope.launch {
                     val result = host.session.wearOutfitFolderResult(folder.id, replace = replace)
-                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                    outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                         val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                         if (libraryDetail != null) {
                             libraryDetail
@@ -1933,7 +1933,7 @@ fun InventoryScreen(host: ViewerHost) {
                 uiScope.launch {
                     outfitNotice = try {
                         val result = host.session.removeOutfitFolderResult(folder.id)
-                        InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                        InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                             ok.detail?.takeIf { it.isNotBlank() }
                                 ?: ctx.resources.getQuantityString(
                                     R.plurals.social_info_remove_folder_success_fallback,
@@ -1965,7 +1965,7 @@ fun InventoryScreen(host: ViewerHost) {
             onRezItem = { item ->
                 activeSheetTarget = null
                 val result = host.session.rezInventoryItemResult(item)
-                outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                     ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${item.name} in world."
                 }
             },
@@ -2179,7 +2179,11 @@ fun InventoryScreen(host: ViewerHost) {
             subtreeLoadInProgress || (shareCaps.hasUnloadedShareSubtree && subtreeLoadError == null)
         val shareBlockedMessage = when {
             subtreeLoadError != null -> subtreeLoadError
-            !shareCaps.canShare -> InventoryActionLogic.shareValidationError(inv, target) ?: shareFailedMsg
+
+            !shareCaps.canShare -> InventoryActionLogic.shareValidationError(inv, target)
+                ?.let { ctx.getString(it.messageResId) }
+                ?: shareFailedMsg
+
             else -> null
         }
 
@@ -2726,7 +2730,7 @@ fun InventoryScreen(host: ViewerHost) {
                 val isLibraryItem = inv.isLibraryItem(inv.resolveItem(pendingAttach))
                 val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
                 val verb = if (add) "Added" else "Attached"
-                val message = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                val message = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
                     ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "$verb ${pendingAttach.name} to $ptName."
                 }
                 if (result.isSuccess) {
@@ -2878,7 +2882,11 @@ fun InventoryScreen(host: ViewerHost) {
             bulkSubtreeLoadInProgress || (bulkCaps.hasUnloadedShareSubtree && bulkSubtreeLoadError == null)
         val bulkShareBlockedMessage = when {
             bulkSubtreeLoadError != null -> bulkSubtreeLoadError
-            !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(inv, selectedTargets) ?: shareFailedMsg
+
+            !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(inv, selectedTargets)
+                ?.let { ctx.getString(it.messageResId) }
+                ?: shareFailedMsg
+
             else -> null
         }
 
@@ -3463,6 +3471,7 @@ internal fun InventoryActionBottomSheet(
         }
     }
 
+    val sheetCtx = LocalContext.current
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -3718,7 +3727,7 @@ internal fun InventoryActionBottomSheet(
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                            val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
                                                 ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Added ${item.name}."
                                             }
                                             if (res.isSuccess) {
@@ -3739,7 +3748,7 @@ internal fun InventoryActionBottomSheet(
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                            val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
                                                 ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Attached ${item.name}."
                                             }
                                             if (res.isSuccess) {
@@ -3797,7 +3806,7 @@ internal fun InventoryActionBottomSheet(
                                             val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
                                             val res = host.session.detachInventoryItemResult(targetId, pointName)
                                             onOutfitNotice(
-                                                InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${item.name}." },
+                                                InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { "Detached ${item.name}." },
                                             )
                                         }
                                         .testTag("inventory_sheet_detach_item"),
@@ -3854,7 +3863,7 @@ internal fun InventoryActionBottomSheet(
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.wearItemResult(item, replace = true)
                                             onOutfitNotice(
-                                                InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                                InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
                                                     ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Wearing ${item.name}."
                                                 },
                                             )
@@ -3875,7 +3884,7 @@ internal fun InventoryActionBottomSheet(
                                                 val isLibraryItem = inv.isLibraryItem(resolved)
                                                 val res = host.session.wearItemResult(item, replace = false)
                                                 onOutfitNotice(
-                                                    InventoryActionLogic.formatOutfitActionResult(res) { ok ->
+                                                    InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
                                                         ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Added ${item.name}."
                                                     },
                                                 )
@@ -3910,7 +3919,7 @@ internal fun InventoryActionBottomSheet(
                                         .clickable(enabled = !isMandatory, role = Role.Button) {
                                             onDismiss()
                                             val res = host.session.takeOffWearableItemResult(wornEntry.itemId)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { "Took off ${item.name}." }
+                                            val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { "Took off ${item.name}." }
                                             if (res.isSuccess) {
                                                 onOutfitNotice(message)
                                             } else {

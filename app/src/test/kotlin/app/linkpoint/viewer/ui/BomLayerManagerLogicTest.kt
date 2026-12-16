@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.viewer.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -403,9 +404,9 @@ class BomLayerManagerLogicTest {
             val offlineRes = session.moveWearableLayerResult(layerId, 1)
             assertEquals(OutfitActionResult.NotConnected, offlineRes)
             assertFalse(session.moveWearableLayer(layerId, 1))
-            assertTrue(
-                InventoryActionLogic.formatOutfitActionResult(offlineRes) { "ok" }
-                    .contains("Not connected", ignoreCase = true),
+            assertEquals(
+                OutfitActionFeedback.Resource(R.string.outfits_action_not_connected),
+                InventoryActionLogic.resolveOutfitActionResult(offlineRes) { OutfitActionFeedback.Text("ok") },
             )
         } finally {
             scope.cancel()

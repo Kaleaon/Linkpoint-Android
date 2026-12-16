@@ -520,7 +520,7 @@ fun BomLayerManagerTab(
                                     )
                                 }
                             statusIsError = !result.isSuccess
-                            status = InventoryActionLogic.formatOutfitActionResult(result) {
+                            status = InventoryActionLogic.formatOutfitActionResult(context, result) {
                                 context.getString(R.string.bom_layer_status_cleared_slot, stack.wearableType.label)
                             }
                         },
@@ -532,7 +532,7 @@ fun BomLayerManagerTab(
                                     )
                                 }
                             statusIsError = !result.isSuccess
-                            status = InventoryActionLogic.formatOutfitActionResult(result) {
+                            status = InventoryActionLogic.formatOutfitActionResult(context, result) {
                                 context.getString(R.string.bom_layer_status_reordered, stack.wearableType.label)
                             }
                         },
@@ -544,7 +544,7 @@ fun BomLayerManagerTab(
                                     )
                                 }
                             statusIsError = !result.isSuccess
-                            status = InventoryActionLogic.formatOutfitActionResult(result) {
+                            status = InventoryActionLogic.formatOutfitActionResult(context, result) {
                                 context.getString(R.string.bom_layer_status_took_off, layer.name.ifBlank { stack.wearableType.label })
                             }
                         },
@@ -622,7 +622,7 @@ fun BomLayerManagerTab(
                                 )
                             }
                             statusIsError = !result.isSuccess
-                            status = InventoryActionLogic.formatOutfitActionResult(result) {
+                            status = InventoryActionLogic.formatOutfitActionResult(context, result) {
                                 context.getString(R.string.bom_layer_status_detached, att.name)
                             }
                         },
@@ -648,7 +648,7 @@ fun BomLayerManagerTab(
                     )
                 }
                 statusIsError = !result.isSuccess
-                status = InventoryActionLogic.formatOutfitActionResult(result) {
+                status = InventoryActionLogic.formatOutfitActionResult(context, result) {
                     if (replaceSlot) {
                         context.getString(R.string.bom_layer_status_equipped, item.name)
                     } else {

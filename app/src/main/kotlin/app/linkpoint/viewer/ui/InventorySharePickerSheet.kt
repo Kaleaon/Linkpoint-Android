@@ -76,7 +76,7 @@ internal data class InventoryShareCandidateEvaluation(
     val canShare: Boolean,
     val requiresNoCopyConfirm: Boolean,
     val hasUnloadedSubtree: Boolean,
-    val blockedReason: String?,
+    val blockedReason: InventoryShareBlockedReason?,
 )
 
 /**
@@ -144,12 +144,12 @@ internal object InventorySharePickerLogic {
         val blockedReason = validationError
             ?: if (!canGive) {
                 if (item.isLink) {
-                    "Inventory links cannot be shared directly."
+                    InventoryShareBlockedReason.LINK_ITEM
                 } else {
-                    "This item is not transferable."
+                    InventoryShareBlockedReason.NON_TRANSFERABLE_ITEM
                 }
             } else if (!caps.canShare) {
-                "This item cannot be shared."
+                InventoryShareBlockedReason.ITEM_CANNOT_BE_SHARED
             } else {
                 null
             }
@@ -172,7 +172,7 @@ internal object InventorySharePickerLogic {
         val validationError = InventoryActionLogic.shareValidationError(state, target)
         val blockedReason = validationError
             ?: if (!caps.canShare) {
-                "This folder cannot be shared."
+                InventoryShareBlockedReason.FOLDER_CANNOT_BE_SHARED
             } else {
                 null
             }
@@ -319,7 +319,9 @@ internal fun InventorySharePickerSheetContent(
         }
         val eval = InventorySharePickerLogic.evaluateItem(inv, item)
         if (!eval.canShare) {
-            inlineFeedback = AsyncActionFeedback.Error(eval.blockedReason ?: shareFailedMsg)
+            inlineFeedback = AsyncActionFeedback.Error(
+                eval.blockedReason?.let { context.getString(it.messageResId) } ?: shareFailedMsg,
+            )
             return
         }
         sending = true
@@ -346,7 +348,9 @@ internal fun InventorySharePickerSheetContent(
         }
         val eval = InventorySharePickerLogic.evaluateFolder(inv, folder)
         if (!eval.canShare) {
-            inlineFeedback = AsyncActionFeedback.Error(eval.blockedReason ?: shareFailedMsg)
+            inlineFeedback = AsyncActionFeedback.Error(
+                eval.blockedReason?.let { context.getString(it.messageResId) } ?: shareFailedMsg,
+            )
             return
         }
         scope.launch {
@@ -375,7 +379,7 @@ internal fun InventorySharePickerSheetContent(
                 val eval = remember(inv, target.item) {
                     InventorySharePickerLogic.evaluateItem(inv, target.item)
                 }
-                val blocked = guardMessage ?: eval.blockedReason
+                val blocked = guardMessage ?: eval.blockedReason?.let { stringResource(it.messageResId) }
                 ThemedDialog(
                     title = stringResource(R.string.inventory_share_nocopy_title),
                     onDismissRequest = { if (!sending) pendingTarget = null },
@@ -452,7 +456,7 @@ internal fun InventorySharePickerSheetContent(
                 val blocked = when {
                     guardMessage != null -> guardMessage
                     subtreeLoadError != null -> subtreeLoadError
-                    !eval.canShare -> eval.blockedReason ?: shareFailedMsg
+                    !eval.canShare -> eval.blockedReason?.let { stringResource(it.messageResId) } ?: shareFailedMsg
                     else -> null
                 }
                 val showNoCopyWarning = !isVerifying && blocked == null && eval.requiresNoCopyConfirm
@@ -628,7 +632,8 @@ internal fun InventorySharePickerSheetContent(
                         )
                     }
                 }
-                val pathText = breadcrumbs.joinToString(" / ") { it.name.ifBlank { "Folder" } }
+                val folderFallback = stringResource(R.string.inventory_share_picker_folder_fallback)
+                val pathText = breadcrumbs.joinToString(" / ") { it.name.ifBlank { folderFallback } }
                     .ifBlank { stringResource(R.string.world_build_studio_picker_root) }
                 Text(
                     text = pathText,
@@ -731,9 +736,10 @@ internal fun InventorySharePickerSheetContent(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    if (!folderEval.canShare && folderEval.blockedReason != null) {
+                                    val folderBlockedText = folderEval.blockedReason?.let { stringResource(it.messageResId) }
+                                    if (!folderEval.canShare && folderBlockedText != null) {
                                         Text(
-                                            text = folderEval.blockedReason,
+                                            text = folderBlockedText,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = cs.onSurfaceVariant,
                                             maxLines = 1,
@@ -750,7 +756,8 @@ internal fun InventorySharePickerSheetContent(
                                         pendingTarget = InventoryTarget.Folder(folder)
                                     } else {
                                         inlineFeedback = AsyncActionFeedback.Error(
-                                            folderEval.blockedReason ?: shareFailedMsg,
+                                            folderEval.blockedReason?.let { context.getString(it.messageResId) }
+                                                ?: shareFailedMsg,
                                         )
                                     }
                                 },
@@ -795,7 +802,8 @@ internal fun InventorySharePickerSheetContent(
                                     inlineFeedback = AsyncActionFeedback.Error(guardMessage)
                                 } else if (!itemEval.canShare) {
                                     inlineFeedback = AsyncActionFeedback.Error(
-                                        itemEval.blockedReason ?: shareFailedMsg,
+                                        itemEval.blockedReason?.let { context.getString(it.messageResId) }
+                                            ?: shareFailedMsg,
                                     )
                                 } else if (itemEval.requiresNoCopyConfirm) {
                                     inlineFeedback = AsyncActionFeedback.Idle
@@ -827,8 +835,9 @@ internal fun InventorySharePickerSheetContent(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                val itemBlockedText = itemEval.blockedReason?.let { stringResource(it.messageResId) }
                                 Text(
-                                    text = itemEval.blockedReason
+                                    text = itemBlockedText
                                         ?: InventoryActionLogic.permissionSummary(item),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (itemEval.canShare) cs.onSurfaceVariant else cs.error,

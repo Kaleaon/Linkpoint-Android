@@ -200,19 +200,31 @@
     <string name="notif_channel_mcp_approvals_name">MCP-Genehmigungen</string>
     <string name="offline_hub_accounts_label">Konto</string>
     <string name="offline_hub_chat_all_channel">Alle (%1$d)</string>
+    <string name="offline_hub_chat_all_channels_label">Alle Kanäle</string>
     <string name="offline_hub_chat_clear_search_cd">Chat-Suche leeren</string>
     <string name="offline_hub_chat_empty">Keine gespeicherten Chat-Protokolle für dieses Konto.</string>
     <string name="offline_hub_chat_empty_search">Keine Chat-Zeilen entsprechen dem Filter.</string>
     <string name="offline_hub_chat_export_failed">Export fehlgeschlagen: %1$s</string>
+    <string name="offline_hub_chat_export_open_failed">Zieldatei konnte nicht geöffnet werden.</string>
     <string name="offline_hub_chat_export_save_cd">Protokolle als Textdatei speichern</string>
-    <string name="offline_hub_chat_export_saved">%1$d Protokollzeilen gespeichert.</string>
+    <plurals name="offline_hub_chat_export_saved">
+        <item quantity="one">%1$d Protokollzeile gespeichert.</item>
+        <item quantity="other">%1$d Protokollzeilen gespeichert.</item>
+    </plurals>
     <string name="offline_hub_chat_export_share_cd">Chat-Protokolle teilen</string>
-    <string name="offline_hub_chat_load_more">Mehr laden (%1$d verbleibend)</string>
+    <plurals name="offline_hub_chat_load_more">
+        <item quantity="one">Mehr laden (%1$d verbleibend)</item>
+        <item quantity="other">Mehr laden (%1$d verbleibend)</item>
+    </plurals>
     <string name="offline_hub_chat_search_label">Protokolle durchsuchen</string>
     <string name="offline_hub_chat_search_placeholder">Nach Einwohner, Kanal oder Nachricht filtern</string>
     <string name="offline_hub_chat_share_failed">Teilen fehlgeschlagen: %1$s</string>
+    <string name="offline_hub_chat_share_subject">Linkpoint-Chatprotokoll — %1$s</string>
     <string name="offline_hub_chat_share_unavailable">Teilen ist auf diesem Gerät nicht verfügbar.</string>
-    <string name="offline_hub_chat_stored_summary">%1$d gespeicherte Zeilen</string>
+    <plurals name="offline_hub_chat_stored_summary">
+        <item quantity="one">%1$d gespeicherte Zeile</item>
+        <item quantity="other">%1$d gespeicherte Zeilen</item>
+    </plurals>
     <string name="offline_hub_chat_you">Du</string>
     <string name="offline_hub_landmarks_clear_search_cd">Landmarken-Suche leeren</string>
     <string name="offline_hub_landmarks_connect_teleport">Verbinden &amp; Teleportieren</string>

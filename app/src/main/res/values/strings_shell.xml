@@ -201,19 +201,31 @@
     <string name="notif_channel_mcp_approvals_name">MCP Approvals</string>
     <string name="offline_hub_accounts_label">Account</string>
     <string name="offline_hub_chat_all_channel">All (%1$d)</string>
+    <string name="offline_hub_chat_all_channels_label">All Channels</string>
     <string name="offline_hub_chat_clear_search_cd">Clear chat search</string>
     <string name="offline_hub_chat_empty">No saved chat logs for this account.</string>
     <string name="offline_hub_chat_empty_search">No chat lines match your filter.</string>
     <string name="offline_hub_chat_export_failed">Export failed: %1$s</string>
+    <string name="offline_hub_chat_export_open_failed">Unable to open destination file.</string>
     <string name="offline_hub_chat_export_save_cd">Save logs as text file</string>
-    <string name="offline_hub_chat_export_saved">Saved %1$d log lines.</string>
+    <plurals name="offline_hub_chat_export_saved">
+        <item quantity="one">Saved %1$d log line.</item>
+        <item quantity="other">Saved %1$d log lines.</item>
+    </plurals>
     <string name="offline_hub_chat_export_share_cd">Share chat logs</string>
-    <string name="offline_hub_chat_load_more">Load more (%1$d remaining)</string>
+    <plurals name="offline_hub_chat_load_more">
+        <item quantity="one">Load more (%1$d remaining)</item>
+        <item quantity="other">Load more (%1$d remaining)</item>
+    </plurals>
     <string name="offline_hub_chat_search_label">Search transcripts</string>
     <string name="offline_hub_chat_search_placeholder">Filter by resident, channel, or message</string>
     <string name="offline_hub_chat_share_failed">Share failed: %1$s</string>
+    <string name="offline_hub_chat_share_subject">Linkpoint Chat Log — %1$s</string>
     <string name="offline_hub_chat_share_unavailable">Share unavailable on this device.</string>
-    <string name="offline_hub_chat_stored_summary">%1$d stored lines</string>
+    <plurals name="offline_hub_chat_stored_summary">
+        <item quantity="one">%1$d stored line</item>
+        <item quantity="other">%1$d stored lines</item>
+    </plurals>
     <string name="offline_hub_chat_you">You</string>
     <string name="offline_hub_landmarks_clear_search_cd">Clear landmark search</string>
     <string name="offline_hub_landmarks_connect_teleport">Connect &amp; Teleport</string>

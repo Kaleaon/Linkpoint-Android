@@ -205,19 +205,34 @@
     <string name="notif_channel_mcp_approvals_name">Approbations MCP</string>
     <string name="offline_hub_accounts_label">Compte</string>
     <string name="offline_hub_chat_all_channel">Tous (%1$d)</string>
+    <string name="offline_hub_chat_all_channels_label">Tous les canaux</string>
     <string name="offline_hub_chat_clear_search_cd">Effacer la recherche de chat</string>
     <string name="offline_hub_chat_empty">Aucun journal de chat enregistré pour ce compte.</string>
     <string name="offline_hub_chat_empty_search">Aucune ligne de chat ne correspond à votre filtre.</string>
     <string name="offline_hub_chat_export_failed">Échec de l\'exportation : %1$s</string>
+    <string name="offline_hub_chat_export_open_failed">Impossible d\'ouvrir le fichier de destination.</string>
     <string name="offline_hub_chat_export_save_cd">Enregistrer les journaux en fichier texte</string>
-    <string name="offline_hub_chat_export_saved">%1$d lignes de journal enregistrées.</string>
+    <plurals name="offline_hub_chat_export_saved">
+        <item quantity="one">%1$d ligne de journal enregistrée.</item>
+        <item quantity="many">%1$d lignes de journal enregistrées.</item>
+        <item quantity="other">%1$d lignes de journal enregistrées.</item>
+    </plurals>
     <string name="offline_hub_chat_export_share_cd">Partager les journaux de chat</string>
-    <string name="offline_hub_chat_load_more">Charger plus (%1$d restantes)</string>
+    <plurals name="offline_hub_chat_load_more">
+        <item quantity="one">Charger plus (%1$d restante)</item>
+        <item quantity="many">Charger plus (%1$d restantes)</item>
+        <item quantity="other">Charger plus (%1$d restantes)</item>
+    </plurals>
     <string name="offline_hub_chat_search_label">Rechercher dans les transcriptions</string>
     <string name="offline_hub_chat_search_placeholder">Filtrer par résident, canal ou message</string>
     <string name="offline_hub_chat_share_failed">Échec du partage : %1$s</string>
+    <string name="offline_hub_chat_share_subject">Journal de chat Linkpoint — %1$s</string>
     <string name="offline_hub_chat_share_unavailable">Le partage est indisponible sur cet appareil.</string>
-    <string name="offline_hub_chat_stored_summary">%1$d lignes enregistrées</string>
+    <plurals name="offline_hub_chat_stored_summary">
+        <item quantity="one">%1$d ligne enregistrée</item>
+        <item quantity="many">%1$d lignes enregistrées</item>
+        <item quantity="other">%1$d lignes enregistrées</item>
+    </plurals>
     <string name="offline_hub_chat_you">Vous</string>
     <string name="offline_hub_landmarks_clear_search_cd">Effacer la recherche de repères</string>
     <string name="offline_hub_landmarks_connect_teleport">Connecter et téléporter</string>

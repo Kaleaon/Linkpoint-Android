@@ -340,6 +340,7 @@
     <string name="social_chat_reply_translate_close_cd">إغلاق معاينة الترجمة</string>
     <string name="social_chat_reply_translate_toggle_cd">تبديل ترجمة الرد الصادر</string>
     <string name="social_chat_roster">قائمة الحضور</string>
+    <string name="social_chat_send_im">إرسال رسالة فورية</string>
     <string name="social_chat_show_original">عرض الأصل</string>
     <string name="social_chat_show_translation">عرض الترجمة</string>
     <string name="social_chat_teleport_offer">عرض عن بعد</string>

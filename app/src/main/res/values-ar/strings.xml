@@ -169,6 +169,7 @@
     <string name="group_land_accounting_panel_title">محاسبة L$ للمجموعة</string>
     <string name="group_land_accounting_period_current">الأسبوع الحالي</string>
     <string name="group_land_accounting_period_weeks_ago">قبل %1$d أسبوع</string>
+    <string name="group_land_accounting_planning_empty">لم يتم تحميل ملخص تخطيط لهذه الفترة.</string>
     <string name="group_land_accounting_prev_period_cd">الفترة السابقة</string>
     <string name="group_land_accounting_projected_stipend">العائد المتوقع</string>
     <string name="group_land_accounting_sales_empty">لا توجد معاملات لهذه الفترة.</string>
@@ -181,10 +182,12 @@
     <string name="group_land_apply_button">تطبيق</string>
     <string name="group_land_area_sqm">%1$s م²</string>
     <string name="group_land_contribution_invalid">أدخل عدداً صحيحاً من الأمتار المربعة (0 أو أكثر).</string>
+    <string name="group_land_contribution_offline">غير متصل بالمحاكي. أعد الاتصال قبل تحديث مساهمتك.</string>
     <string name="group_land_contribution_saved">تم إرسال تحديث المساهمة إلى المحاكي.</string>
     <string name="group_land_metric_available">متاح</string>
     <string name="group_land_metric_contributed">مساهم به</string>
     <string name="group_land_metric_in_use">قيد الاستخدام</string>
+    <string name="group_land_offline_error">غير متصل بالمحاكي. أعد الاتصال واضغط على تحديث للمحاولة مرة أخرى.</string>
     <string name="group_land_parcels_empty">لا تملك هذه المجموعة أي قطع أراضٍ.</string>
     <string name="group_land_parcels_loading">جارٍ تحميل أراضي المجموعة…</string>
     <string name="group_land_parcels_panel_title">أراضي المجموعة</string>
@@ -301,6 +304,8 @@
     <string name="group_roles_panel_subtitle">إدارة ألقاب الأدوار والأوصاف وصلاحيات الأعضاء</string>
     <string name="group_roles_panel_title">أدوار المجموعة</string>
     <string name="group_roles_this_group">هذه المجموعة</string>
+    <string name="group_search_clear_cd">مسح بحث المجموعات</string>
+    <string name="group_search_empty_title">لا توجد مجموعات تطابق «%1$s».</string>
     <string name="group_search_members_generic">فتش الأعضاء…</string>
     <plurals name="group_search_members_hint">
         <item quantity="zero">البحث في %1$d عضو…</item>
@@ -310,6 +315,11 @@
         <item quantity="many">البحث في %1$d عضوًا…</item>
         <item quantity="other">البحث في %1$d عضو…</item>
     </plurals>
+    <string name="group_search_placeholder">تصفية المجموعات…</string>
+    <string name="group_search_reset_action">مسح الفلتر</string>
+    <string name="group_sort_alphabetical">أبجديًا</string>
+    <string name="group_sort_recent_activity">النشاط الأخير</string>
+    <string name="group_sort_unread_first">غير المقروءة أولاً</string>
     <string name="group_tab_bans">المحظورون</string>
     <string name="group_tab_land_and_money">الأراضي و L$</string>
     <string name="group_tab_members">الأعضاء</string>
@@ -538,6 +548,19 @@
     <string name="inventory_settings_use_shared">استخدام البيئة المشتركة</string>
     <string name="inventory_settings_use_shared_desc">مسح التجاوز المحلي واستعادة إضاءة المنطقة/القطعة</string>
     <string name="inventory_share_action_short">مشاركة</string>
+    <string name="inventory_share_blocked_current_outfit_folder">لا يمكن مشاركة مجلدات الزي الحالي.</string>
+    <string name="inventory_share_blocked_current_outfit_item">لا يمكن مشاركة العناصر الموجودة في الزي الحالي مباشرةً.</string>
+    <string name="inventory_share_blocked_folder_contains_links">لا يمكن مشاركة المجلدات التي تحتوي على روابط مخزون مباشرةً.</string>
+    <string name="inventory_share_blocked_folder_contains_non_transferable">لا يمكن مشاركة المجلدات التي تحتوي على عناصر غير قابلة للتحويل.</string>
+    <string name="inventory_share_blocked_folder_generic">لا يمكن مشاركة هذا المجلد.</string>
+    <string name="inventory_share_blocked_item_generic">لا يمكن مشاركة هذا العنصر.</string>
+    <string name="inventory_share_blocked_library_folder">لا يمكن مشاركة مجلدات المكتبة مباشرةً.</string>
+    <string name="inventory_share_blocked_library_item">لا يمكن مشاركة عناصر المكتبة مباشرةً. انسخ العنصر إلى مخزونك أولاً.</string>
+    <string name="inventory_share_blocked_link_item">لا يمكن مشاركة روابط المخزون مباشرةً.</string>
+    <string name="inventory_share_blocked_non_transferable_item">هذا العنصر غير قابل للتحويل.</string>
+    <string name="inventory_share_blocked_system_folder">لا يمكن مشاركة مجلدات النظام.</string>
+    <string name="inventory_share_blocked_trash_folder">انقل هذا المجلد خارج سلة المهملات قبل مشاركته.</string>
+    <string name="inventory_share_blocked_trash_item">انقل هذا العنصر خارج سلة المهملات قبل مشاركته.</string>
     <string name="inventory_share_clear_search_cd">مسح البحث</string>
     <string name="inventory_share_dialog_title">مشاركة \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">ابحث في الدليل بالاسم أو UUID…</string>
@@ -554,6 +577,7 @@
     <string name="inventory_share_picker_folder_confirm_action">مشاركة المجلد</string>
     <string name="inventory_share_picker_folder_confirm_body">إرسال المجلد \"%1$s\" ومحتوياته إلى %2$s؟</string>
     <string name="inventory_share_picker_folder_confirm_title">مشاركة المجلد؟</string>
+    <string name="inventory_share_picker_folder_fallback">مجلد</string>
     <string name="inventory_share_picker_folder_share_cd">مشاركة المجلد %1$s</string>
     <string name="inventory_share_picker_invalid_recipient">اختر مقيماً آخر لتلقي عروض المخزون.</string>
     <string name="inventory_share_picker_open_cd">مشاركة المخزون مع %1$s</string>
@@ -700,6 +724,13 @@
     <string name="offline_grid_oar_working">جارٍ معالجة أرشيف OAR…</string>
     <string name="offline_grid_password">كلمة المرور</string>
     <string name="offline_grid_reset_password_btn">إعادة تعيين كلمة المرور</string>
+    <string name="outfits_action_blocked_by_rlva">الإجراء مقيد بواسطة RLVa.</string>
+    <string name="outfits_action_failed">فشل إجراء الزي.</string>
+    <string name="outfits_action_mandatory_body_part">لا يمكن إزالة %1$s المطلوب دون بديل.</string>
+    <string name="outfits_action_mandatory_body_part_generic">لا يمكن إزالة جزء الجسم المطلوب دون بديل.</string>
+    <string name="outfits_action_not_connected">غير متصل بـ Second Life. اتصل أولاً لإجراء تغييرات على الزي.</string>
+    <string name="outfits_action_not_worn">العنصر غير مرتدى حاليًا.</string>
+    <string name="outfits_action_unsupported_item">لا يمكن ارتداء نوع العنصر هذا أو إرفاقه أو إنشائه في العالم.</string>
     <string name="outfits_active_badge">نشط</string>
     <string name="outfits_collapse_contents_cd">إخفاء محتويات الزي</string>
     <string name="outfits_detach_all">فصل الكل</string>
@@ -708,9 +739,13 @@
     <string name="outfits_detach_all_fallback_success">تم فصل الملحقات</string>
     <string name="outfits_empty_contents">لا توجد ملابس أو ملحقات في هذا الزي.</string>
     <string name="outfits_expand_contents_cd">إظهار محتويات الزي</string>
+    <string name="outfits_item_added">تمت إضافة %1$s</string>
+    <string name="outfits_item_detached">تم فصل %1$s</string>
     <string name="outfits_item_remove_from_outfit">إزالة من الزي</string>
     <string name="outfits_item_remove_from_outfit_failed">تعذرت إزالة %1$s من الزي</string>
     <string name="outfits_item_removed_from_outfit">تمت إزالة %1$s من الزي</string>
+    <string name="outfits_item_took_off">تم خلع %1$s</string>
+    <string name="outfits_item_wearing">تم ارتداء %1$s</string>
     <string name="outfits_load_contents_failed">تعذّر تحميل محتويات الزي.</string>
     <string name="outfits_loading_contents">جارٍ تحميل محتويات الزي…</string>
     <string name="outfits_no_matching_saved">لا توجد أزياء محفوظة تطابق بحثك.</string>

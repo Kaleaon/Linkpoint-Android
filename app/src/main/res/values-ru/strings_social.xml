@@ -312,6 +312,7 @@
     <string name="social_chat_reply_translate_close_cd">Закрыть предпросмотр перевода</string>
     <string name="social_chat_reply_translate_toggle_cd">Переключить перевод исходящего ответа</string>
     <string name="social_chat_roster">Участники</string>
+    <string name="social_chat_send_im">Отправить ЛС</string>
     <string name="social_chat_show_original">Показать оригинал</string>
     <string name="social_chat_show_translation">Показать перевод</string>
     <string name="social_chat_teleport_offer">Предложение телепорта</string>
