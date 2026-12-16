@@ -693,7 +693,8 @@ class WorldRenderOptimizationTest {
 
     @Test
     fun `shouldHideTransparentFace hides invisible and zero-alpha faces while preserving BoM and PBR opaque rules`() {
-        // Built-in invisible textures (IMG_INVISIBLE / TEXTURE_TRANSPARENT) always hide in world view.
+        // Built-in invisible textures (IMG_INVISIBLE / TEXTURE_TRANSPARENT) hide non-opaque faces in world view,
+        // while explicit glTF PBR AlphaMode.OPAQUE takes precedence and never hides.
         assertTrue(
             WorldRenderOptimization.shouldHideTransparentFace(
                 hud = false,
@@ -704,6 +705,24 @@ class WorldRenderOptimizationTest {
             ),
         )
         assertTrue(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false,
+                isInvisibleTexture = true,
+                alpha = 1f,
+                isBom = false,
+                pbrAlphaMode = app.linkpoint.core.scene.AlphaMode.BLEND,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldHideTransparentFace(
+                hud = false,
+                isInvisibleTexture = true,
+                alpha = 1f,
+                isBom = false,
+                pbrAlphaMode = app.linkpoint.core.scene.AlphaMode.MASK,
+            ),
+        )
+        assertFalse(
             WorldRenderOptimization.shouldHideTransparentFace(
                 hud = false,
                 isInvisibleTexture = true,

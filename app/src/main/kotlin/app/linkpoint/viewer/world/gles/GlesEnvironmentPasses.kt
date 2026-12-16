@@ -2522,12 +2522,13 @@ internal object GlesHudDrawPlanner {
             val rawTexId = if (app?.hasTexture == true) app.textureId else null
             val sanitizedMediaId = candidate.mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
             val texId = effectiveBaseColorTexture(pbr, rawTexId, sanitizedMediaId)
-            if (AvatarTextureSlots.isInvisibleTexture(texId)) continue
-            val tex = texId?.let(resolveTexture)
+            val isInvisibleTex = AvatarTextureSlots.isInvisibleTexture(texId)
+            if (pbr?.alphaMode != AlphaMode.OPAQUE && isInvisibleTex) continue
+            val tex = if (isInvisibleTex) null else texId?.let(resolveTexture)
             if (pbr?.alphaMode != AlphaMode.OPAQUE && tex?.isFullyTransparent == true) continue
             val resolvedAlpha = AlphaResolver.resolve(
                 hud = true,
-                isInvisibleTexture = false,
+                isInvisibleTexture = isInvisibleTex,
                 faceAlpha = effectiveAlpha,
                 textureHasAlpha = tex?.hasAlpha == true,
                 textureFullyTransparent = tex?.isFullyTransparent == true,
