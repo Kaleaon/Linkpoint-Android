@@ -347,6 +347,9 @@ class Prefs(
     var autoSendDictatedChat: Boolean
         get() = sp.getBoolean("auto_send_dictated_chat", false)
         set(v) = sp.edit { putBoolean("auto_send_dictated_chat", v) }
+    var chatBarCommandLineEnabled: Boolean
+        get() = sp.getBoolean("chat_bar_command_line_enabled", true)
+        set(v) = sp.edit { putBoolean("chat_bar_command_line_enabled", v) }
     var customMusicUrl: String
         get() = sp.getString("custom_music_url", "") ?: ""
         set(v) = sp.edit { putString("custom_music_url", v.trim()) }
