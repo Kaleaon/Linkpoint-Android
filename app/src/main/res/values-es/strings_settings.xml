@@ -160,7 +160,7 @@
     <string name="settings_cache_settings_clear">Despejado</string>
     <string name="settings_cache_settings_clear_all">Despejado todo</string>
     <string name="settings_cache_settings_clear_all_grids">Limpiar todas las rejillas</string>
-    <string name="settings_cache_settings_clear_all_grids_body">Esto elimina los activos caché en todas las rejillas ( total %1$s) y elimina cualquier fichero de caché heredado.</string>
+    <string name="settings_cache_settings_clear_all_grids_body">Esto elimina los recursos en caché, los perfiles de WebView por grid y las cachés compartidas recuperables de todos los grids (%1$s en total), y borra cualquier archivo de caché heredado.</string>
     <string name="settings_cache_settings_clear_all_grids_title">¿Calzones limpias para todas las rejillas?</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">Limpiar todas las contraseñas guardadas (%1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">Caché de rejilla clara</string>
@@ -177,6 +177,10 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Elimina todas las contraseñas encriptadas guardadas de este dispositivo. Tendrás que volver a introducir tu contraseña la próxima vez que inicies sesión.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Contraseñas guardadas (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Almacenes de almacenamiento externo App-Privado</string>
+    <string name="settings_cache_shared_storage_subtitle">%1$s compartidos entre todos los grids</string>
+    <string name="settings_cache_shared_storage_title">Almacenamiento compartido de la app</string>
+    <string name="settings_cache_shared_translation_models_label">Paquetes de idiomas de traducción sin conexión (ML Kit)</string>
+    <string name="settings_cache_shared_webview_overhead_label">Sobrecarga compartida de WebView</string>
     <string name="settings_chat_translation_downloaded_packs_header">Paquetes sin conexión descargados</string>
     <string name="settings_chat_translation_local_auto_summary">Traduce automáticamente en línea y en el dispositivo los mensajes cercanos en otros idiomas</string>
     <string name="settings_chat_translation_local_auto_title">Traducir chat local automáticamente</string>

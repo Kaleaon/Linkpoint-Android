@@ -150,7 +150,7 @@
     <string name="settings_cache_settings_clear">清除</string>
     <string name="settings_cache_settings_clear_all">全部清除</string>
     <string name="settings_cache_settings_clear_all_grids">清除全部网格</string>
-    <string name="settings_cache_settings_clear_all_grids_body">这将删除所有网格的缓存资产( %1$s 总计)并删除任何遗留缓存文件 。</string>
+    <string name="settings_cache_settings_clear_all_grids_body">此操作将删除所有网格的缓存资产、按网格隔离的 WebView 配置文件以及可回收的共享缓存（共 %1$s），并移除旧版缓存文件。</string>
     <string name="settings_cache_settings_clear_all_grids_title">清除所有网格的缓存吗 ?</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">清除所有已保存的密码( %1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">清除网格缓存</string>
@@ -167,6 +167,10 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">从此设备中删除所有已保存的加密密码。 下次签名时, 您需要重新输入密码 。</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">已保存的登录密码( AES-GCM keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">在 App-Privated 外部存储中存储 Caches</string>
+    <string name="settings_cache_shared_storage_subtitle">跨所有网格共享 %1$s</string>
+    <string name="settings_cache_shared_storage_title">共享应用存储</string>
+    <string name="settings_cache_shared_translation_models_label">离线翻译语言包 (ML Kit)</string>
+    <string name="settings_cache_shared_webview_overhead_label">共享 WebView 开销</string>
     <string name="settings_chat_translation_downloaded_packs_header">已下载的离线语言包</string>
     <string name="settings_chat_translation_local_auto_summary">在设备端自动内联翻译收到的外语附近聊天消息</string>
     <string name="settings_chat_translation_local_auto_title">自动翻译本地聊天</string>

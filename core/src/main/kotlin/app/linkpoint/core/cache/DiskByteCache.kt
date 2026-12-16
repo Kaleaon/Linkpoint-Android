@@ -142,8 +142,11 @@ data class ExternalStorageContributor(
     val id: String,
     /** Lower values are reclaimed first during low-disk and high-water sweeps. */
     val purgePriority: Int = 0,
+    /** App-wide / shared storage bytes that cannot be attributed to a single grid. */
     val bytesUsedProvider: () -> Long,
     val reclaimer: (bytesToFree: Long) -> PurgeResult = { PurgeResult() },
+    /** Optional per-grid storage bytes keyed by [GridCacheKey]; merged into [CacheOverview.gridEntries]. */
+    val perGridBytesProvider: () -> Map<String, Long> = { emptyMap() },
 )
 
 data class CacheOverview(
@@ -166,6 +169,9 @@ data class CacheOverview(
     val gridEntries: List<GridCacheSummary> = emptyList(),
     val externalContributorBytes: Map<String, Long> = emptyMap(),
     val externalContributorsTotalBytes: Long = externalContributorBytes.values.sum(),
+    val activeGridBytesUsed: Long = totalBytesUsed,
+    val sharedExternalBytesUsed: Long = 0L,
+    val sharedExternalContributorBytes: Map<String, Long> = emptyMap(),
 )
 
 /**
@@ -1112,7 +1118,7 @@ class AssetCacheManager(
             }
         }
         CacheOverview(
-            totalBytesUsed = totalUsed,
+            totalBytesUsed = totalUsed.coerceAtLeast(0L),
             totalLimitBytes = totalLimitBytes,
             freeDiskBytes = 0L,
             externalLocation = externalLocation,
@@ -1129,6 +1135,9 @@ class AssetCacheManager(
             allGridsBytesUsed = allGridsBytes,
             cachedGridCount = gridCount,
             gridEntries = gridEntries,
+            activeGridBytesUsed = totalUsed.coerceAtLeast(0L),
+            sharedExternalBytesUsed = 0L,
+            sharedExternalContributorBytes = emptyMap(),
         )
     }
 
@@ -1172,37 +1181,68 @@ class AssetCacheManager(
                 enabled = item.enabled,
             )
         }
-        val bucketTotalUsed = buckets.sumOf { it.bytesUsed }
-        val contributorBytes = LinkedHashMap<String, Long>(externalStorageContributors.size)
+        val bucketTotalUsed = buckets.sumOf { it.bytesUsed }.coerceAtLeast(0L)
+        val sharedContributorBytes = LinkedHashMap<String, Long>(externalStorageContributors.size)
+        val totalContributorBytes = LinkedHashMap<String, Long>(externalStorageContributors.size)
+        val perGridExternalBytes = LinkedHashMap<String, Long>()
         for (contributor in externalStorageContributors) {
-            contributorBytes[contributor.id] = runCatching { contributor.bytesUsedProvider() }
+            val sharedBytes = runCatching { contributor.bytesUsedProvider() }
                 .getOrDefault(0L)
                 .coerceAtLeast(0L)
+            sharedContributorBytes[contributor.id] = sharedBytes
+            val perGrid = runCatching { contributor.perGridBytesProvider() }
+                .getOrDefault(emptyMap())
+            var perGridSum = 0L
+            for ((rawKey, rawBytes) in perGrid) {
+                val sanitizedKey = GridCacheKey.sanitize(rawKey)
+                val coercedBytes = rawBytes.coerceAtLeast(0L)
+                perGridSum += coercedBytes
+                perGridExternalBytes[sanitizedKey] = (perGridExternalBytes[sanitizedKey] ?: 0L) + coercedBytes
+            }
+            totalContributorBytes[contributor.id] = sharedBytes + perGridSum
         }
-        val contributorsTotal = contributorBytes.values.sum()
-        val totalUsed = bucketTotalUsed + contributorsTotal
+        val sharedExternalTotal = sharedContributorBytes.values.sum()
+        val contributorsTotal = totalContributorBytes.values.sum()
+        val activeGridBytes = bucketTotalUsed + (perGridExternalBytes[snapshot.activeGridKey] ?: 0L)
         val inactiveSummary = resolveInactiveGridSummary(
             gridsRoot = snapshot.gridsRoot,
             currentActiveGridKey = snapshot.activeGridKey,
             topologyGeneration = snapshot.topologyGeneration,
             cachedSummary = snapshot.cachedInactiveSummary,
         )
-        val allGridsBytes = totalUsed.coerceAtLeast(0L) + inactiveSummary.bytesUsed
-        val gridCount = ((if (bucketTotalUsed > 0L) 1 else 0) + inactiveSummary.populatedCount).coerceAtLeast(1)
-        val gridEntries = buildList(1 + inactiveSummary.entries.size) {
+        val inactiveBytesByKey = LinkedHashMap<String, Long>()
+        for (entry in inactiveSummary.entries) {
+            inactiveBytesByKey[entry.gridKey] = entry.bytesUsed.coerceAtLeast(0L)
+        }
+        for ((gridKey, extBytes) in perGridExternalBytes) {
+            if (gridKey == snapshot.activeGridKey) continue
+            inactiveBytesByKey[gridKey] = (inactiveBytesByKey[gridKey] ?: 0L) + extBytes
+        }
+        val inactiveEntries = inactiveBytesByKey.entries
+            .map { (gridKey, bytes) ->
+                GridCacheSummary(
+                    gridKey = gridKey,
+                    bytesUsed = bytes.coerceAtLeast(0L),
+                    isActive = false,
+                )
+            }
+            .sortedWith(compareByDescending<GridCacheSummary> { it.bytesUsed }.thenBy { it.gridKey })
+        val gridEntries = buildList(1 + inactiveEntries.size) {
             add(
                 GridCacheSummary(
                     gridKey = snapshot.activeGridKey,
-                    bytesUsed = bucketTotalUsed.coerceAtLeast(0L),
+                    bytesUsed = activeGridBytes,
                     isActive = true,
                 ),
             )
-            addAll(inactiveSummary.entries)
+            addAll(inactiveEntries)
         }
+        val allGridsBytes = gridEntries.sumOf { it.bytesUsed }
+        val gridCount = ((if (activeGridBytes > 0L) 1 else 0) + inactiveEntries.size).coerceAtLeast(1)
         val freeDisk = queryFreeDiskBytes(snapshot.rootDir)
         val diskPressure = updateDiskPressureState(freeDisk, snapshot.policy.minFreeDiskBytes)
         return CacheOverview(
-            totalBytesUsed = totalUsed,
+            totalBytesUsed = activeGridBytes,
             totalLimitBytes = snapshot.totalLimitBytes,
             freeDiskBytes = freeDisk,
             externalLocation = snapshot.externalLocation,
@@ -1219,8 +1259,11 @@ class AssetCacheManager(
             allGridsBytesUsed = allGridsBytes,
             cachedGridCount = gridCount,
             gridEntries = gridEntries,
-            externalContributorBytes = contributorBytes,
+            externalContributorBytes = totalContributorBytes,
             externalContributorsTotalBytes = contributorsTotal,
+            activeGridBytesUsed = activeGridBytes,
+            sharedExternalBytesUsed = sharedExternalTotal,
+            sharedExternalContributorBytes = sharedContributorBytes,
         )
     }
 
@@ -1396,6 +1439,10 @@ class AssetCacheManager(
         var sum = 0L
         for (contributor in externalStorageContributors) {
             sum += runCatching { contributor.bytesUsedProvider() }.getOrDefault(0L).coerceAtLeast(0L)
+            val perGrid = runCatching { contributor.perGridBytesProvider() }.getOrDefault(emptyMap())
+            for (bytes in perGrid.values) {
+                sum += bytes.coerceAtLeast(0L)
+            }
         }
         return sum
     }

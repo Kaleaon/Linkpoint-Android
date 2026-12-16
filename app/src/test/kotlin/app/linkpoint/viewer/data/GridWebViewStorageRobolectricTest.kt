@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.CacheOperationState
@@ -314,6 +315,165 @@ class GridWebViewStorageRobolectricTest {
                 }
             }
             assertEquals(clearsBeforeInactiveClear + 1, backend.defaultProfileClearCount)
+        } finally {
+            host.caches.setDiskSpacePolicy(originalPolicy)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun refreshStorageSnapshotAttributesPerGridProfilesAndCountsEachByteOnce() {
+        val tempDir = File.createTempFile("wv-breakdown-", "").apply {
+            val _ = delete()
+            val _ = mkdirs()
+        }
+        try {
+            val agniDir = File(tempDir, "grid_agni").apply { val _ = mkdirs() }
+            File(agniDir, "Cookies").writeBytes(ByteArray(1024) { 1 })
+            val osgridDir = File(tempDir, "profiles/grid_osgrid/Cache").apply { val _ = mkdirs() }
+            File(osgridDir, "data").writeBytes(ByteArray(2048) { 2 })
+            val aditiDir = File(tempDir, "Profile 1").apply { val _ = mkdirs() }
+            File(aditiDir, "LocalStorage").writeBytes(ByteArray(512) { 3 })
+            val prefStore = File(tempDir, "pref_store").apply {
+                writeText("""{"profile":{"list":[{"name":"grid_aditi","path":"Profile 1"}]}}""")
+            }
+            val defaultDir = File(tempDir, "Default").apply { val _ = mkdirs() }
+            File(defaultDir, "Cache").writeBytes(ByteArray(4096) { 4 })
+            File(tempDir, "webview_data.lock").writeBytes(ByteArray(128) { 5 })
+
+            val backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+            backend.profiles.addAll(listOf("grid_agni", "grid_osgrid", "grid_aditi", "grid_kitely"))
+            val manager = GridWebViewStorageManager(
+                initialGridKey = Grid.AGNI.key,
+                backend = backend,
+                mainThreadExecutor = { it.run() },
+                webViewDataDirProvider = { tempDir },
+            )
+
+            val total = manager.refreshStorageSnapshot()
+            val snapshot = manager.cachedStorageSnapshot()
+            val expectedShared = 4096L + 128L + prefStore.length()
+            assertEquals(1024L, snapshot.perGridBytes[Grid.AGNI.key])
+            assertEquals(2048L, snapshot.perGridBytes[Grid.OSGRID.key])
+            assertEquals(512L, snapshot.perGridBytes[Grid.ADITI.key])
+            assertEquals(0L, snapshot.perGridBytes[Grid.KITELY.key])
+            assertEquals(expectedShared, snapshot.sharedBytes)
+            assertEquals(expectedShared + 1024L + 2048L + 512L, total)
+            assertEquals(total, snapshot.sharedBytes + snapshot.perGridBytes.values.sum())
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun refreshStorageSnapshotFallsBackToSharedWhenMultiProfileUnsupportedOrUnknownLayout() {
+        val tempDir = File.createTempFile("wv-fallback-", "").apply {
+            val _ = delete()
+            val _ = mkdirs()
+        }
+        try {
+            val agniDir = File(tempDir, "grid_agni").apply { val _ = mkdirs() }
+            File(agniDir, "Cookies").writeBytes(ByteArray(1000) { 1 })
+            val oemDir = File(tempDir, "oem_unknown_layout").apply { val _ = mkdirs() }
+            File(oemDir, "blob.bin").writeBytes(ByteArray(3000) { 2 })
+            val badPrefStore = File(tempDir, "pref_store").apply {
+                writeText("not-valid-json{{{")
+            }
+
+            // Multi-profile unsupported: all bytes fall back into shared WebView storage.
+            val unsupportedBackend = FakeWebViewProfileBackend(multiProfileSupported = false)
+            val fallbackManager = GridWebViewStorageManager(
+                initialGridKey = Grid.AGNI.key,
+                backend = unsupportedBackend,
+                mainThreadExecutor = { it.run() },
+                webViewDataDirProvider = { tempDir },
+            )
+            val fallbackTotal = fallbackManager.refreshStorageSnapshot()
+            assertTrue(fallbackManager.cachedPerGridStorageBytes().isEmpty())
+            assertEquals(1000L + 3000L + badPrefStore.length(), fallbackManager.cachedSharedStorageBytes())
+            assertEquals(fallbackTotal, fallbackManager.cachedSharedStorageBytes())
+
+            // Multi-profile supported with malformed pref_store & unknown OEM dir: never throws, unmatched goes to shared.
+            val supportedBackend = FakeWebViewProfileBackend(multiProfileSupported = true)
+            val supportedManager = GridWebViewStorageManager(
+                initialGridKey = Grid.AGNI.key,
+                backend = supportedBackend,
+                mainThreadExecutor = { it.run() },
+                webViewDataDirProvider = { tempDir },
+            )
+            val supportedTotal = supportedManager.refreshStorageSnapshot()
+            assertEquals(1000L, supportedManager.cachedPerGridStorageBytes()[Grid.AGNI.key])
+            assertEquals(3000L + badPrefStore.length(), supportedManager.cachedSharedStorageBytes())
+            assertEquals(supportedTotal, supportedManager.cachedSharedStorageBytes() + 1000L)
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun viewerHostActiveClearResetsActiveTotalAndWebViewOnlyInactiveGridAppearsAndClears() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = FakeWebViewProfileBackend(multiProfileSupported = true)
+        val originalBackend = host.webViewStorage.backend
+        val originalPolicy = host.caches.diskSpacePolicy()
+        host.webViewStorage.backend = backend
+        host.caches.setDiskSpacePolicy(originalPolicy.copy(autoPurgeEnabled = false))
+
+        try {
+            val activeKey = host.caches.activeGridKey()
+            val inactiveKey = if (activeKey == Grid.KITELY.key) Grid.OSGRID.key else Grid.KITELY.key
+            val inactiveProfile = GridWebViewStorageManager.profileNameForGridKey(inactiveKey)
+            val activeProfile = GridWebViewStorageManager.profileNameForGridKey(activeKey)
+
+            // Populate active grid asset cache + active & inactive WebView profiles (no asset dir for inactive).
+            host.caches.textures.putImmediate("active-tex", ByteArray(4096) { 9 })
+            backend.profiles.addAll(listOf(activeProfile, inactiveProfile))
+            host.webViewStorage.setCachedStorageSnapshotForTest(
+                WebViewStorageSnapshot(
+                    sharedBytes = 512L,
+                    perGridBytes = mapOf(
+                        activeKey to 2048L,
+                        inactiveKey to 4096L,
+                    ),
+                ),
+            )
+            val preOverview = host.caches.overview()
+            assertEquals(4096L + 2048L, preOverview.activeGridBytesUsed)
+            assertEquals(preOverview.allGridsBytesUsed, preOverview.gridEntries.sumOf { it.bytesUsed })
+            assertTrue(
+                "WebView-only inactive grid must appear in gridEntries",
+                preOverview.gridEntries.any { it.gridKey == inactiveKey && !it.isActive && it.bytesUsed == 4096L },
+            )
+            assertEquals(512L, preOverview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES])
+
+            // Clearing active grid resets active-grid bytes to 0 while keeping inactive grid profile intact.
+            host.clearAllCaches()
+            val _ = runBlocking {
+                withTimeout(10_000L) {
+                    host.cacheOperationState.first { it !is CacheOperationState.Running }
+                }
+            }
+            val afterActiveClear = host.cacheOverview.value
+            assertEquals(0L, afterActiveClear.activeGridBytesUsed)
+            assertEquals(0L, afterActiveClear.gridEntries.first { it.isActive }.bytesUsed)
+            assertEquals(afterActiveClear.allGridsBytesUsed, afterActiveClear.gridEntries.sumOf { it.bytesUsed })
+            assertTrue(inactiveProfile in backend.profiles)
+
+            // Clearing the WebView-only inactive grid removes its profile and row from gridEntries.
+            host.clearGridCache(inactiveKey)
+            backend.changed.awaitConditionBlocking(what = "inactive WebView-only grid deleted") {
+                inactiveProfile !in backend.profiles
+            }
+            val _ = runBlocking {
+                withTimeout(10_000L) {
+                    host.cacheOperationState.first { it !is CacheOperationState.Running }
+                }
+            }
+            val afterInactiveClear = host.cacheOverview.value
+            assertTrue(afterInactiveClear.gridEntries.none { it.gridKey == inactiveKey })
+            assertEquals(afterInactiveClear.allGridsBytesUsed, afterInactiveClear.gridEntries.sumOf { it.bytesUsed })
         } finally {
             host.caches.setDiskSpacePolicy(originalPolicy)
             host.webViewStorage.backend = originalBackend

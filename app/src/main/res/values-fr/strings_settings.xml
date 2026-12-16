@@ -160,7 +160,7 @@
     <string name="settings_cache_settings_clear">Effacer</string>
     <string name="settings_cache_settings_clear_all">Tout effacer</string>
     <string name="settings_cache_settings_clear_all_grids">Effacer toutes les grilles</string>
-    <string name="settings_cache_settings_clear_all_grids_body">Cela supprime les actifs mis en cache sur toutes les grilles (%1$s total) et supprime les fichiers de cache existants.</string>
+    <string name="settings_cache_settings_clear_all_grids_body">Cela supprime les ressources en cache, les profils WebView par grille et les caches partagés récupérables sur toutes les grilles (%1$s au total), ainsi que les anciens fichiers de cache.</string>
     <string name="settings_cache_settings_clear_all_grids_title">Effacer les caches pour toutes les grilles ?</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">Effacer tous les mots de passe enregistrés (%1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">Effacer le cache de grille</string>
@@ -177,6 +177,10 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Supprime tous les mots de passe cryptés enregistrés de cet appareil. Vous devrez réentrer votre mot de passe la prochaine fois que vous vous connectez.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Mots de passe enregistrés (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Magasiner les caches dans l\'App-Private External Storage</string>
+    <string name="settings_cache_shared_storage_subtitle">%1$s partagés sur toutes les grilles</string>
+    <string name="settings_cache_shared_storage_title">Stockage partagé de l\'application</string>
+    <string name="settings_cache_shared_translation_models_label">Packs de langues de traduction hors ligne (ML Kit)</string>
+    <string name="settings_cache_shared_webview_overhead_label">Surcoût WebView partagé</string>
     <string name="settings_chat_translation_downloaded_packs_header">Packs hors ligne téléchargés</string>
     <string name="settings_chat_translation_local_auto_summary">Traduit automatiquement en ligne sur l\'appareil les messages locaux reçus dans une autre langue</string>
     <string name="settings_chat_translation_local_auto_title">Traduire automatiquement le chat local</string>

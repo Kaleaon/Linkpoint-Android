@@ -158,7 +158,7 @@
     <string name="settings_cache_settings_clear">Clear</string>
     <string name="settings_cache_settings_clear_all">Clear All</string>
     <string name="settings_cache_settings_clear_all_grids">Clear All Grids</string>
-    <string name="settings_cache_settings_clear_all_grids_body">This deletes cached assets across all grids (%1$s total) and removes any legacy cache files.</string>
+    <string name="settings_cache_settings_clear_all_grids_body">This deletes cached assets, per-grid WebView profiles, and reclaimable shared caches across all grids (%1$s total) and removes any legacy cache files.</string>
     <string name="settings_cache_settings_clear_all_grids_title">Clear caches for all grids?</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">Clear All Saved Passwords (%1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">Clear Grid Cache</string>
@@ -175,6 +175,10 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Removes all saved encrypted passwords from this device. You will need to re-enter your password next time you sign in.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Saved Login Passwords (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Store Caches in App-Private External Storage</string>
+    <string name="settings_cache_shared_storage_subtitle">%1$s shared across all grids</string>
+    <string name="settings_cache_shared_storage_title">Shared App Storage</string>
+    <string name="settings_cache_shared_translation_models_label">Offline Translation Language Packs (ML Kit)</string>
+    <string name="settings_cache_shared_webview_overhead_label">Shared WebView Overhead</string>
     <string name="settings_chat_translation_downloaded_packs_header">Downloaded offline packs</string>
     <string name="settings_chat_translation_local_auto_summary">Automatically translate incoming foreign-language nearby chat messages inline on device</string>
     <string name="settings_chat_translation_local_auto_title">Auto-translate Local Chat</string>

@@ -150,7 +150,7 @@
     <string name="settings_cache_settings_clear">지우기</string>
     <string name="settings_cache_settings_clear_all">모두 지우기</string>
     <string name="settings_cache_settings_clear_all_grids">모든 그리드 지우기</string>
-    <string name="settings_cache_settings_clear_all_grids_body">모든 그리드(총 %1$s)의 캐시된 에셋을 삭제하고 오래된 레거시 캐시 파일도 제거합니다.</string>
+    <string name="settings_cache_settings_clear_all_grids_body">모든 그리드의 캐시된 애셋, 그리드별 WebView 프로필 및 회수 가능한 공유 캐시(총 %1$s)를 삭제하고 기존 캐시 파일도 제거합니다.</string>
     <string name="settings_cache_settings_clear_all_grids_title">모든 그리드의 캐시를 지우시겠습니까?</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">저장된 모든 비밀번호 지우기 (%1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">그리드 캐시 지우기</string>
@@ -167,6 +167,10 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">이 기기에서 저장된 모든 암호화 비밀번호를 삭제합니다. 다음 로그인 시 비밀번호를 다시 입력해야 합니다.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">비밀번호 저장 (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">앱 전용 외부 저장소에 캐시 저장</string>
+    <string name="settings_cache_shared_storage_subtitle">모든 그리드에서 %1$s 공유</string>
+    <string name="settings_cache_shared_storage_title">공유 앱 저장 공간</string>
+    <string name="settings_cache_shared_translation_models_label">오프라인 번역 언어 팩 (ML Kit)</string>
+    <string name="settings_cache_shared_webview_overhead_label">공유 WebView 오버헤드</string>
     <string name="settings_chat_translation_downloaded_packs_header">다운로드된 오프라인 팩</string>
     <string name="settings_chat_translation_local_auto_summary">수신된 외국어 로컬 채팅 메시지를 기기에서 자동으로 인라인 번역합니다</string>
     <string name="settings_chat_translation_local_auto_title">로컬 채팅 자동 번역</string>

@@ -150,7 +150,7 @@
     <string name="settings_cache_settings_clear">クリア</string>
     <string name="settings_cache_settings_clear_all">全てクリア</string>
     <string name="settings_cache_settings_clear_all_grids">すべてのグリッドをクリアする</string>
-    <string name="settings_cache_settings_clear_all_grids_body">これは、すべてのグリッド(%1$s合計)にキャッシュされたアセットを削除し、任意のレガシーキャッシュファイルを削除します。</string>
+    <string name="settings_cache_settings_clear_all_grids_body">すべてのグリッドのキャッシュ済みアセット、グリッド別WebViewプロファイル、回収可能な共有キャッシュ（合計 %1$s）を削除し、古いキャッシュファイルも消去します。</string>
     <string name="settings_cache_settings_clear_all_grids_title">すべてのグリッドのキャッシュをクリアしますか?</string>
     <string name="settings_cache_settings_clear_all_saved_passwords">保存したパスワードをすべてクリア (%1$s)</string>
     <string name="settings_cache_settings_clear_current_grid">クリアグリッドキャッシュ</string>
@@ -167,6 +167,10 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">このデバイスから暗号化されたパスワードをすべて削除します。 サインイン時にパスワードを再入力する必要があります。</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">保存されたログイン パスワード (AES-GCM キーストア)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">App-Private 外部ストレージのキャッシュを保管</string>
+    <string name="settings_cache_shared_storage_subtitle">すべてのグリッドで %1$s を共有</string>
+    <string name="settings_cache_shared_storage_title">共有アプリストレージ</string>
+    <string name="settings_cache_shared_translation_models_label">オフライン翻訳言語パック (ML Kit)</string>
+    <string name="settings_cache_shared_webview_overhead_label">共有 WebView オーバーヘッド</string>
     <string name="settings_chat_translation_downloaded_packs_header">ダウンロード済みのオフラインパック</string>
     <string name="settings_chat_translation_local_auto_summary">受信した外国語のローカルチャットを端末内で自動的にインライン翻訳します</string>
     <string name="settings_chat_translation_local_auto_title">ローカルチャットを自動翻訳</string>
