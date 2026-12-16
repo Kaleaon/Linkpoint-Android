@@ -479,6 +479,25 @@
     <string name="world_minimap_callout_walk">Идти</string>
     <string name="world_movement_hide_cd">Скрыть джойстик движения</string>
     <string name="world_movement_reveal_cd">Показать джойстик движения</string>
+    <string name="world_outfit_lookbook_add">Добавить</string>
+    <string name="world_outfit_lookbook_close_cd">Закрыть каталог нарядов</string>
+    <string name="world_outfit_lookbook_empty_all">Сохранённых нарядов пока нет.</string>
+    <string name="world_outfit_lookbook_empty_pinned">Закреплённых нарядов пока нет. Нажмите значок булавки на карточке, чтобы закрепить.</string>
+    <string name="world_outfit_lookbook_filter_all">Все (%1$d)</string>
+    <string name="world_outfit_lookbook_filter_pinned">Закреплённые (%1$d)</string>
+    <plurals name="world_outfit_lookbook_item_count">
+        <item quantity="one">%1$d предмет</item>
+        <item quantity="few">%1$d предмета</item>
+        <item quantity="many">%1$d предметов</item>
+        <item quantity="other">%1$d предмета</item>
+    </plurals>
+    <string name="world_outfit_lookbook_pin_action">Закрепить наряд</string>
+    <string name="world_outfit_lookbook_refresh_thumb_action">Обновить миниатюру</string>
+    <string name="world_outfit_lookbook_search_cd">Поиск нарядов</string>
+    <string name="world_outfit_lookbook_thumb_unavailable">Нет снимка сцены для создания миниатюры.</string>
+    <string name="world_outfit_lookbook_thumb_updated">Миниатюра обновлена для "%1$s"</string>
+    <string name="world_outfit_lookbook_unpin_action">Открепить наряд</string>
+    <string name="world_outfit_lookbook_wear">Надеть</string>
     <string name="world_phototools_atmosphere_aurora">Атмосфера и сияние</string>
     <string name="world_phototools_aurora_dynamic_weather">Динамическая погода Aurora</string>
     <string name="world_phototools_bloom_strength">Сила свечения (Bloom)</string>

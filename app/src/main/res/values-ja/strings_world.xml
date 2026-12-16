@@ -452,6 +452,22 @@
     <string name="world_minimap_callout_walk">歩く</string>
     <string name="world_movement_hide_cd">動きのパッドを隠す</string>
     <string name="world_movement_reveal_cd">動きのパッドを表示する</string>
+    <string name="world_outfit_lookbook_add">追加</string>
+    <string name="world_outfit_lookbook_close_cd">アウトフィット一覧を閉じる</string>
+    <string name="world_outfit_lookbook_empty_all">保存されたアウトフィットはまだありません。</string>
+    <string name="world_outfit_lookbook_empty_pinned">ピン留めされたアウトフィットはまだありません。カードのピンアイコンをタップして固定してください。</string>
+    <string name="world_outfit_lookbook_filter_all">すべて (%1$d)</string>
+    <string name="world_outfit_lookbook_filter_pinned">ピン留め (%1$d)</string>
+    <plurals name="world_outfit_lookbook_item_count">
+        <item quantity="other">%1$d アイテム</item>
+    </plurals>
+    <string name="world_outfit_lookbook_pin_action">アウトフィットをピン留め</string>
+    <string name="world_outfit_lookbook_refresh_thumb_action">サムネイルを更新</string>
+    <string name="world_outfit_lookbook_search_cd">アウトフィットを検索</string>
+    <string name="world_outfit_lookbook_thumb_unavailable">サムネイルを取得できるビューポートスナップショットがありません。</string>
+    <string name="world_outfit_lookbook_thumb_updated">「%1$s」のサムネイルを更新しました</string>
+    <string name="world_outfit_lookbook_unpin_action">ピン留めを解除</string>
+    <string name="world_outfit_lookbook_wear">着用</string>
     <string name="world_phototools_atmosphere_aurora">大気とオーロラ</string>
     <string name="world_phototools_aurora_dynamic_weather">オーロラの動的天気</string>
     <string name="world_phototools_bloom_strength">ブルーム強度</string>

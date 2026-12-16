@@ -168,6 +168,7 @@ import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
@@ -1309,6 +1310,12 @@ class ViewerHost(
         rootDir = File(app.filesDir, "chat_logs"),
         maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes,
     )
+    val outfitLookbookStore = OutfitLookbookStore(
+        rootDir = File(app.filesDir, "outfit_lookbook"),
+        prefs = prefs,
+    )
+    val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
+    val outfitThumbnailRevision = MutableStateFlow(0L)
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
     private val aoController = ClientAoController()
     val aoProfile = MutableStateFlow(AoProfile())
@@ -2575,6 +2582,7 @@ class ViewerHost(
                     val accountKey = activeAccountKey()
                     val legacyAccount = legacyActiveAccountKey()
                     chatDrafts.bindAccount(accountKey)
+                    pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                     aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                     assetBlacklistStore.loadPermanent(
                         entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
@@ -6177,6 +6185,8 @@ class ViewerHost(
                     webViewStorage.deleteGridStorage(removedCacheKey)
                 }
                 caches.clearGrid(removedCacheKey)
+                val _ = outfitLookbookStore.clearGrid(removedCacheKey)
+                refreshOutfitLookbookState()
                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
                 cacheOverview.value = caches.overview()
             }
@@ -6760,6 +6770,59 @@ class ViewerHost(
         return prefs.canonicalAccountScope(grid, name)
     }
 
+    fun refreshOutfitLookbookState() {
+        pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(activeAccountKey())
+        outfitThumbnailRevision.value += 1L
+    }
+
+    fun togglePinnedOutfit(folderId: UUID): Boolean {
+        val updated = outfitLookbookStore.togglePinned(activeAccountKey(), folderId)
+        pinnedOutfitIds.value = updated
+        return folderId in updated
+    }
+
+    fun saveOutfitThumbnail(
+        folderId: UUID,
+        bitmap: android.graphics.Bitmap,
+    ): Boolean {
+        val ok = outfitLookbookStore.saveThumbnail(activeAccountKey(), folderId, bitmap)
+        if (ok) {
+            outfitThumbnailRevision.value += 1L
+        }
+        return ok
+    }
+
+    fun loadOutfitThumbnailBitmap(folderId: UUID): android.graphics.Bitmap? = outfitLookbookStore.loadThumbnailBitmap(activeAccountKey(), folderId)
+
+    fun deleteOutfitLookbookEntry(folderId: UUID) {
+        pinnedOutfitIds.value = outfitLookbookStore.deleteOutfit(activeAccountKey(), folderId)
+        outfitThumbnailRevision.value += 1L
+    }
+
+    /**
+     * Captures a downscaled (`<= 256x320`) candidate outfit thumbnail bitmap from the live 3D
+     * viewport hook if active, falling back to [lastCapturedSnapshot].
+     */
+    suspend fun captureOutfitCandidateBitmap(): android.graphics.Bitmap? {
+        val liveSnap = runCatching {
+            activeWorldCaptureHook?.invoke(false, true, false)?.snapshot
+        }.getOrNull()
+        if (liveSnap != null) {
+            lastCapturedSnapshot.value = liveSnap
+        }
+        val snapshot = liveSnap ?: lastCapturedSnapshot.value ?: return null
+        return withContext(Dispatchers.Default) {
+            val decoded = runCatching {
+                android.graphics.BitmapFactory.decodeByteArray(snapshot.jpegBytes, 0, snapshot.jpegBytes.size)
+            }.getOrNull() ?: return@withContext null
+            val scaled = OutfitLookbookStore.downscaleThumbnail(decoded)
+            if (scaled !== decoded && !decoded.isRecycled) {
+                decoded.recycle()
+            }
+            scaled
+        }
+    }
+
     internal fun legacyActiveAccountKey(): String {
         val (grid, name) = activeGridAndResident()
         return "${grid}_$name"
@@ -7085,8 +7148,11 @@ class ViewerHost(
             prefs.clearSavedPassword(profile.gridKey, profile.residentName)
             savedPasswordCount.value = prefs.savedPasswordCount()
         }
+        val removedScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+        val _ = outfitLookbookStore.clearAccount(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
+        refreshOutfitLookbookState()
     }
 
     /**

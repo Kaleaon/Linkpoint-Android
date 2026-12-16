@@ -467,6 +467,23 @@
     <string name="world_minimap_callout_walk">Walk</string>
     <string name="world_movement_hide_cd">Hide movement pad</string>
     <string name="world_movement_reveal_cd">Show movement pad</string>
+    <string name="world_outfit_lookbook_add">Add</string>
+    <string name="world_outfit_lookbook_close_cd">Close Outfits lookbook</string>
+    <string name="world_outfit_lookbook_empty_all">No saved outfits yet.</string>
+    <string name="world_outfit_lookbook_empty_pinned">No pinned outfits yet. Tap the pin icon on an outfit card to pin it.</string>
+    <string name="world_outfit_lookbook_filter_all">All (%1$d)</string>
+    <string name="world_outfit_lookbook_filter_pinned">Pinned (%1$d)</string>
+    <plurals name="world_outfit_lookbook_item_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="world_outfit_lookbook_pin_action">Pin outfit</string>
+    <string name="world_outfit_lookbook_refresh_thumb_action">Update thumbnail</string>
+    <string name="world_outfit_lookbook_search_cd">Search outfits</string>
+    <string name="world_outfit_lookbook_thumb_unavailable">No viewport snapshot available to capture a thumbnail.</string>
+    <string name="world_outfit_lookbook_thumb_updated">Updated thumbnail for "%1$s"</string>
+    <string name="world_outfit_lookbook_unpin_action">Unpin outfit</string>
+    <string name="world_outfit_lookbook_wear">Wear</string>
     <string name="world_phototools_atmosphere_aurora">Atmosphere &amp; Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Aurora Dynamic Weather</string>
     <string name="world_phototools_bloom_strength">Bloom Strength</string>

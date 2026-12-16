@@ -470,6 +470,24 @@
     <string name="world_minimap_callout_walk">Caminar</string>
     <string name="world_movement_hide_cd">Ocultar la almohadilla de movimiento</string>
     <string name="world_movement_reveal_cd">Mostrar almohadilla de movimiento</string>
+    <string name="world_outfit_lookbook_add">Añadir</string>
+    <string name="world_outfit_lookbook_close_cd">Cerrar catálogo de atuendos</string>
+    <string name="world_outfit_lookbook_empty_all">Aún no hay atuendos guardados.</string>
+    <string name="world_outfit_lookbook_empty_pinned">Aún no hay atuendos fijados. Toca el ícono de chincheta en una tarjeta para fijarlo.</string>
+    <string name="world_outfit_lookbook_filter_all">Todos (%1$d)</string>
+    <string name="world_outfit_lookbook_filter_pinned">Fijados (%1$d)</string>
+    <plurals name="world_outfit_lookbook_item_count">
+        <item quantity="one">%1$d objeto</item>
+        <item quantity="many">%1$d objetos</item>
+        <item quantity="other">%1$d objetos</item>
+    </plurals>
+    <string name="world_outfit_lookbook_pin_action">Fijar atuendo</string>
+    <string name="world_outfit_lookbook_refresh_thumb_action">Actualizar miniatura</string>
+    <string name="world_outfit_lookbook_search_cd">Buscar atuendos</string>
+    <string name="world_outfit_lookbook_thumb_unavailable">No hay captura de vista disponible para generar una miniatura.</string>
+    <string name="world_outfit_lookbook_thumb_updated">Miniatura actualizada para "%1$s"</string>
+    <string name="world_outfit_lookbook_unpin_action">Desfijar atuendo</string>
+    <string name="world_outfit_lookbook_wear">Usar</string>
     <string name="world_phototools_atmosphere_aurora">Atmósfera &amp;amp; Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Tiempo dinámico de Aurora</string>
     <string name="world_phototools_bloom_strength">Intensidad de resplandor</string>
