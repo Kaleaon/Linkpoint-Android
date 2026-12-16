@@ -169,6 +169,7 @@
     <string name="group_land_accounting_panel_title">Group L$ Accounting</string>
     <string name="group_land_accounting_period_current">Current week</string>
     <string name="group_land_accounting_period_weeks_ago">%1$d wk ago</string>
+    <string name="group_land_accounting_planning_empty">No planning summary loaded for this period.</string>
     <string name="group_land_accounting_prev_period_cd">Previous period</string>
     <string name="group_land_accounting_projected_stipend">Projected Stipend</string>
     <string name="group_land_accounting_sales_empty">No transactions for this period.</string>
@@ -181,10 +182,12 @@
     <string name="group_land_apply_button">Apply</string>
     <string name="group_land_area_sqm">%1$s m²</string>
     <string name="group_land_contribution_invalid">Enter a whole number of square meters (0 or more).</string>
+    <string name="group_land_contribution_offline">Not connected to simulator. Reconnect before updating your contribution.</string>
     <string name="group_land_contribution_saved">Contribution update sent to simulator.</string>
     <string name="group_land_metric_available">Available</string>
     <string name="group_land_metric_contributed">Contributed</string>
     <string name="group_land_metric_in_use">In Use</string>
+    <string name="group_land_offline_error">Not connected to simulator. Reconnect and tap Refresh to try again.</string>
     <string name="group_land_parcels_empty">This group does not own any parcels.</string>
     <string name="group_land_parcels_loading">Loading group parcels…</string>
     <string name="group_land_parcels_panel_title">Group Parcels</string>
