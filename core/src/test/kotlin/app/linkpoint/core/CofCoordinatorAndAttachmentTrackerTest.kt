@@ -2027,6 +2027,318 @@ class CofCoordinatorAndAttachmentTrackerTest {
         assertEquals(1, syncFailures.size)
     }
 
+    @Test
+    fun aisAddAndDeleteWithoutCofVersionMarkCofVersionStaleForFullAndPartialBatches(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val otherFolderId = UUID.randomUUID()
+
+        val item1 = InventoryItem(UUID.randomUUID(), rootId, "Shirt 1", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val item2 = InventoryItem(UUID.randomUUID(), rootId, "Shirt 2", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val item3 = InventoryItem(UUID.randomUUID(), rootId, "Shirt 3", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val item4 = InventoryItem(UUID.randomUUID(), rootId, "Shirt 4", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val item5 = InventoryItem(UUID.randomUUID(), rootId, "Shirt 5", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val item6 = InventoryItem(UUID.randomUUID(), rootId, "Shirt 6", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+
+        var createVersionsResponse: Map<String, Int> = emptyMap()
+        val deleteResponses = HashMap<String, () -> app.linkpoint.core.inventory.AisMutationResult<Boolean>>()
+        val staleCalls = java.util.concurrent.atomic.AtomicInteger(0)
+
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = false
+            override suspend fun deleteItem(itemId: String): Boolean = deleteItemWithVersions(itemId).value
+            override suspend fun deleteItemWithVersions(itemId: String): app.linkpoint.core.inventory.AisMutationResult<Boolean> = deleteResponses[itemId]?.invoke()
+                ?: app.linkpoint.core.inventory.AisMutationResult(true, emptyMap(), usedAis = true)
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLinksWithVersions(
+                folderId: String,
+                links: List<app.linkpoint.core.inventory.AisLinkRequest>,
+            ): app.linkpoint.core.inventory.AisMutationResult<List<String?>> = app.linkpoint.core.inventory.AisMutationResult(
+                value = links.map { UUID.randomUUID().toString() },
+                categoryVersions = createVersionsResponse,
+                usedAis = true,
+            )
+        }
+        val repo = InventoryRepository(ais, UdpInventoryDataSource())
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 5),
+                ),
+                items = mapOf(
+                    cofId to emptyList(),
+                    rootId to listOf(item1, item2, item3, item4, item5, item6),
+                ),
+                loaded = setOf(cofId, rootId),
+            ),
+        )
+        val coordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = {},
+            repositoryProvider = { repo },
+            onSyncFailure = { _, _ -> },
+            onCofVersionStale = { val _ = staleCalls.incrementAndGet() },
+        )
+
+        // 1) syncAddItems with empty updatedCategoryVersions (e.g. HTTP 204 / omitted) -> marks COF version stale.
+        createVersionsResponse = emptyMap()
+        assertTrue(coordinator.syncAddItems(listOf(item1)))
+        assertEquals("Empty updatedCategoryVersions on AIS add must call onCofVersionStale", 1, staleCalls.get())
+
+        // 2) syncAddItems with only another folder ID in updatedCategoryVersions -> still marks COF version stale.
+        createVersionsResponse = mapOf(otherFolderId.toString() to 9)
+        assertTrue(coordinator.syncAddItems(listOf(item2)))
+        assertEquals("Non-COF updatedCategoryVersions on AIS add must call onCofVersionStale", 2, staleCalls.get())
+
+        // 3) syncAddItems with COF ID in uppercase -> case-insensitive match, must NOT mark COF version stale.
+        createVersionsResponse = mapOf(cofId.toString().uppercase() to 7)
+        assertTrue(coordinator.syncAddItems(listOf(item3)))
+        assertEquals("Case-insensitive COF version on AIS add must not call onCofVersionStale", 2, staleCalls.get())
+
+        val link1Id = invFlow.value.items[cofId]!!.first { it.assetId == item1.id }.id
+        val link2Id = invFlow.value.items[cofId]!!.first { it.assetId == item2.id }.id
+        val link3Id = invFlow.value.items[cofId]!!.first { it.assetId == item3.id }.id
+
+        // 4) removeLinksByIds with HTTP 404 (empty versions, usedAis = true) -> marks COF version stale.
+        deleteResponses[link1Id.toString()] = { throw app.linkpoint.core.inventory.AisHttpException(404, "Not Found") }
+        assertTrue(coordinator.removeLinksByIds(cofId, listOf(link1Id)))
+        assertEquals("HTTP 404 AIS delete must call onCofVersionStale", 3, staleCalls.get())
+
+        // 5) removeLinksByIds with only another folder ID -> marks COF version stale.
+        deleteResponses[link2Id.toString()] = {
+            app.linkpoint.core.inventory.AisMutationResult(true, mapOf(otherFolderId.toString() to 10), usedAis = true)
+        }
+        assertTrue(coordinator.removeLinksByIds(cofId, listOf(link2Id)))
+        assertEquals("Non-COF updatedCategoryVersions on AIS delete must call onCofVersionStale", 4, staleCalls.get())
+
+        // 6) removeLinksByIds with COF ID in uppercase -> must NOT mark COF version stale.
+        deleteResponses[link3Id.toString()] = {
+            app.linkpoint.core.inventory.AisMutationResult(true, mapOf(cofId.toString().uppercase() to 11), usedAis = true)
+        }
+        assertTrue(coordinator.removeLinksByIds(cofId, listOf(link3Id)))
+        assertEquals("Case-insensitive COF version on AIS delete must not call onCofVersionStale", 4, staleCalls.get())
+
+        // 7) Partial batch delete (link4 succeeds without COF version, link5 fails with 403) -> marks COF version stale.
+        val link4 = InventoryItem(UUID.randomUUID(), cofId, "Partial Del 1", ViewerSession.AT_LINK, 18, "", item4.id)
+        val link5 = InventoryItem(UUID.randomUUID(), cofId, "Partial Del 2", ViewerSession.AT_LINK, 18, "", item5.id)
+        invFlow.value = invFlow.value.copy(
+            items = invFlow.value.items + (cofId to listOf(link4, link5)),
+            loaded = invFlow.value.loaded + cofId,
+        )
+        deleteResponses[link4.id.toString()] = {
+            app.linkpoint.core.inventory.AisMutationResult(true, emptyMap(), usedAis = true)
+        }
+        deleteResponses[link5.id.toString()] = {
+            throw app.linkpoint.core.inventory.AisHttpException(403, "Forbidden")
+        }
+        assertFalse(coordinator.removeLinksByIds(cofId, listOf(link4.id, link5.id)))
+        assertEquals("Partial AIS delete without COF version must call onCofVersionStale", 5, staleCalls.get())
+
+        // 8) Partial chunked createLinks (chunk 1 succeeds via AIS without COF version, chunk 2 fails with 403) -> marks COF version stale.
+        var chunkCalls = 0
+        val partialCreateClient = app.linkpoint.core.inventory.AisClient(
+            transport = app.linkpoint.core.inventory.FakeAisTransport { _, _, _, _ ->
+                chunkCalls++
+                if (chunkCalls == 1) {
+                    app.linkpoint.core.inventory.AisHttpResponse(
+                        201,
+                        """{"_embedded":{"links":[{"item_id":"${UUID.randomUUID()}","target_id":"${item4.id}"},{"item_id":"${UUID.randomUUID()}","target_id":"${item5.id}"}]}}""",
+                    )
+                } else {
+                    app.linkpoint.core.inventory.AisHttpResponse(403, "Forbidden")
+                }
+            },
+            capabilityUrl = "http://grid.example/ais",
+            maxLinksPerBatch = 2,
+        )
+        val partialCreateRepo = InventoryRepository(partialCreateClient, UdpInventoryDataSource())
+        invFlow.value = invFlow.value.copy(
+            items = invFlow.value.items + (cofId to emptyList()),
+            loaded = invFlow.value.loaded + cofId,
+        )
+        val partialCreateCoordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = {},
+            repositoryProvider = { partialCreateRepo },
+            onSyncFailure = { _, _ -> },
+            onCofVersionStale = { val _ = staleCalls.incrementAndGet() },
+        )
+        assertFalse(partialCreateCoordinator.syncAddItems(listOf(item4, item5, item6)))
+        assertEquals("Partial AIS create without COF version must call onCofVersionStale", 6, staleCalls.get())
+    }
+
+    @Test
+    fun wearOutfitFolderReplaceWithKillObjectSendsNoDuplicateCofDeletesOrExtraSsaBakes(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val newOutfitId = UUID.randomUUID()
+
+        val shapeId = UUID.randomUUID()
+        val oldAttachId = UUID.randomUUID()
+        val oldAttachLinkId = UUID.randomUUID()
+        val incomingShirtId = UUID.randomUUID()
+
+        val cofShapeLink = InventoryItem(UUID.randomUUID(), cofId, "Shape", ViewerSession.AT_LINK, 18, "", shapeId, flags = WearableType.SHAPE.code)
+        val cofOldAttachLink = InventoryItem(oldAttachLinkId, cofId, "Old Hat", ViewerSession.AT_LINK, 6, "", oldAttachId)
+        val incomingShirt = InventoryItem(incomingShirtId, newOutfitId, "New Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+
+        val deletedLinkIds = CopyOnWriteArrayList<String>()
+        val bakePosts = CopyOnWriteArrayList<Int>()
+        val bakeSignal = TestSignal()
+        val serverCofVersion = java.util.concurrent.atomic.AtomicInteger(5)
+
+        FakeGridSim().use { sim ->
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url == "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                                "UpdateAvatarAppearance" to "http://sim.test/ssa-bake",
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    url == "http://sim.test/fetch" -> {
+                        val req = body?.toString(Charsets.UTF_8).orEmpty()
+                        if (req.contains(cofId.toString())) {
+                            HttpResponse(200, llsdFolderResponse(cofId, listOf(cofShapeLink, cofOldAttachLink)))
+                        } else {
+                            HttpResponse(200, llsdFolderResponse(newOutfitId, listOf(incomingShirt)))
+                        }
+                    }
+
+                    method == "POST" && url.startsWith("http://sim.test/ais/category/$cofId?tid=") -> {
+                        val nextVer = serverCofVersion.incrementAndGet()
+                        HttpResponse(
+                            200,
+                            """{"_embedded":{"links":[{"item_id":"${UUID.randomUUID()}"}]},"_updated_category_versions":{"$cofId":$nextVer}}""".toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                        // Small delay ensures KillObject arrives before the batch delete finishes removing the link.
+                        delay(50)
+                        val deletedId = url.substringAfterLast('/')
+                        deletedLinkIds += deletedId
+                        val nextVer = serverCofVersion.incrementAndGet()
+                        HttpResponse(
+                            200,
+                            """{"_updated_category_versions":{"$cofId":$nextVer}}""".toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    url == "http://sim.test/ssa-bake" -> {
+                        val map = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
+                        val ver = (map?.get("cof_version") as? Number)?.toInt() ?: -1
+                        bakePosts += ver
+                        bakeSignal.signal()
+                        HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray(Charsets.UTF_8))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, newOutfitId))
+                val _ = session.capabilities.awaitState(what = "SSA and AIS caps") {
+                    it["InventoryAPIv3"] != null && it["UpdateAvatarAppearance"] != null
+                }
+
+                // Inject avatar and worn attachment from simulator.
+                val avatarLocalId = 200L
+                val oldAttachLocalId = 201L
+                sim.inject(Outgoing(Msg.ObjectUpdate, buildFullObjectUpdate(avatarLocalId, sim.agent, 0L, 0, PCode.AVATAR), true))
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        buildFullObjectUpdate(
+                            localId = oldAttachLocalId,
+                            fullId = UUID.randomUUID(),
+                            parentId = avatarLocalId,
+                            attachmentPoint = 6,
+                            nameValues = "AttachItemID STRING RW SV $oldAttachId",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.wornAttachmentIds.awaitState(what = "oldAttach worn") { oldAttachId in it }
+
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 1L,
+                        wearables = listOf(WornWearable(WearableType.SHAPE, shapeId, UUID.randomUUID())),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "SHAPE worn") { WearableType.SHAPE in it }
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(newOutfitId)
+                bakePosts.clear()
+
+                // Launch outfit replacement and inject KillObject as soon as DetachAttachmentIntoInv is observed.
+                val replaceJob = scope.launch {
+                    val res = session.wearOutfitFolderResult(newOutfitId, replace = true)
+                    assertTrue("Expected outfit replacement to succeed, got $res", res.isSuccess)
+                }
+                sim.activitySignal.awaitCondition(what = "oldAttach detached by replace") {
+                    oldAttachId in sim.detachedAttachments
+                }
+                sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(oldAttachLocalId).toByteArray(), true))
+                session.scene.awaitSceneValue(what = "oldAttach removed by KillObject") { scene ->
+                    if (scene.get(oldAttachLocalId) == null) Unit else null
+                }
+                kotlinx.coroutines.withTimeout(5_000) { replaceJob.join() }
+
+                bakeSignal.awaitCondition(what = "SSA bake posted") { bakePosts.isNotEmpty() }
+                // Give any stray queued COF mutation / SSA bake a chance to run if deduplication failed.
+                delay(150)
+
+                assertEquals(
+                    "Old attachment COF link must be deleted exactly once (no duplicate delete from KillObject)",
+                    listOf(oldAttachLinkId.toString()),
+                    deletedLinkIds.toList(),
+                )
+                assertEquals(
+                    "Outfit replace with KillObject must trigger exactly one SSA bake",
+                    1,
+                    bakePosts.size,
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
     private companion object {
         fun simAgentWearablesUpdate(
             agentId: UUID,
