@@ -9,7 +9,9 @@ import android.os.SystemClock
 import androidx.compose.ui.graphics.ImageBitmap
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ChatSessionScope
+import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.OutboundChatTarget
@@ -47,6 +49,7 @@ import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureMemoryTier
+import app.linkpoint.core.isWeakOrSoftwareGpuRenderer
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
@@ -216,7 +219,6 @@ import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
-import app.linkpoint.viewer.world.DeviceCapabilityProfile
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
@@ -694,10 +696,26 @@ class ViewerHost(
     private val mcpController by lazy { ViewerHostMcpController(this) }
     private val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + bugReporter.coroutineExceptionHandler)
+    internal val _deviceHardwareProfile = MutableStateFlow(
+        (app as? LinkpointApp)?.deviceHardwareProfile ?: DeviceCapabilityProbe.probeHardwareProfile(app),
+    )
+
+    /** Startup hardware profile (updated asynchronously with cached `GL_RENDERER` off the main thread). */
+    val deviceHardwareProfile: StateFlow<DeviceHardwareProfile> = _deviceHardwareProfile.asStateFlow()
+
+    internal val _deviceTier = MutableStateFlow(prefs.deviceTierDefaults.tier)
+
+    /** Canonical runtime hardware tier observed by Graphics Settings and renderer policies. */
+    val deviceTierState: StateFlow<DeviceTier> = _deviceTier.asStateFlow()
+
     val deviceTier: DeviceTier
-        get() = prefs.deviceTierDefaults.tier
+        get() = _deviceTier.value
     val recommendedGraphicsPreset: GraphicsPreset
-        get() = GraphicsPreset.byKey(prefs.deviceTierDefaults.recommendedGraphicsPresetKey)
+        get() = GraphicsPreset.byKey(DeviceTierDefaults.forTier(_deviceTier.value).recommendedGraphicsPresetKey)
+
+    @Volatile
+    internal var renderBackendProbeJob: kotlinx.coroutines.Job? = null
+        private set
     val networkMonitor = BasicNetworkMonitor()
     private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
@@ -978,7 +996,8 @@ class ViewerHost(
         }
         return current
     }
-    val textureMemoryTier: TextureMemoryTier = TextureMemoryTier.fromDeviceTier(deviceTier)
+    val textureMemoryTier: TextureMemoryTier
+        get() = TextureMemoryTier.fromDeviceTier(deviceTier)
     val textures = TextureFetcher.forMemoryTier(
         tier = textureMemoryTier,
         http = http,
@@ -1463,9 +1482,6 @@ class ViewerHost(
 
     /** Active per-pack [LpLayoutState] managed by [LpLayoutPackSwitcher] and persisted via `mergeSave`. */
     val layoutState: StateFlow<LpLayoutState> = layoutPackController.layoutState
-
-    /** Hardware capability profile probed at startup without opening EGL or Vulkan. */
-    val deviceCapabilityProfile: DeviceCapabilityProfile = DeviceCapabilityProbe.probe(app)
 
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
@@ -2134,8 +2150,8 @@ class ViewerHost(
     /** Session-scoped texture, geometry, and pre-packed vertex/index pool preserved across backend swaps. */
     val sharedRenderPool = SharedRenderResourcePool().also { pool ->
         pool.configureDeviceMemory(
-            totalMemBytes = deviceCapabilityProfile.totalRamBytes,
-            isLowRamDevice = deviceCapabilityProfile.isLowRamDevice,
+            totalMemBytes = _deviceHardwareProfile.value.totalRamBytes,
+            isLowRamDevice = _deviceHardwareProfile.value.isLowRamDevice,
         )
         pool.applyBudgetProfile(memoryBudgetProfile)
         meshes.updateCacheLimits(
@@ -2465,7 +2481,7 @@ class ViewerHost(
             )
         }
         connectivityObserver.refreshNow()
-        refreshRenderBackendCapabilityAsync()
+        renderBackendProbeJob = refreshRenderBackendCapabilityAsync()
         bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
             AutoBugReporter.SessionContextSnapshot(
@@ -6254,24 +6270,120 @@ class ViewerHost(
         renderBackendStatus.value = status
     }
 
-    internal fun refreshRenderBackendCapabilityAsync() {
-        val _ = scope.launch(Dispatchers.Default) {
-            val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(app)
-            val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(app)
-            renderBackendStatus.update { current ->
-                if (current.vulkanCapability == vulkanCapability) {
-                    current
-                } else if (current.fallbackOccurred && current.vulkanCapability.gpuRenderer.isNotBlank()) {
-                    current
-                } else {
-                    RenderBackendProbe.evaluatePreFlight(
-                        requested = renderEngineBackend.value,
-                        glesMajor = major,
-                        glesMinor = minor,
-                        filamentApiPreference = filamentGraphicsApi.value,
-                        vulkanCapability = vulkanCapability,
-                    ).copy(noticeDismissed = current.noticeDismissed)
-                }
+    internal fun refreshRenderBackendCapabilityAsync(): kotlinx.coroutines.Job = scope.launch(Dispatchers.Default) {
+        val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(app)
+        val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(
+            context = app,
+            allowEglProbe = true,
+            prefs = prefs,
+        )
+        renderBackendStatus.update { current ->
+            if (current.vulkanCapability == vulkanCapability) {
+                current
+            } else if (current.fallbackOccurred && current.vulkanCapability.gpuRenderer.isNotBlank()) {
+                current
+            } else {
+                RenderBackendProbe.evaluatePreFlight(
+                    requested = renderEngineBackend.value,
+                    glesMajor = major,
+                    glesMinor = minor,
+                    filamentApiPreference = filamentGraphicsApi.value,
+                    vulkanCapability = vulkanCapability,
+                ).copy(noticeDismissed = current.noticeDismissed)
+            }
+        }
+        val probedRenderer = vulkanCapability.gpuRenderer.trim()
+        val updatedProfile = _deviceHardwareProfile.updateAndGet { current ->
+            current.copy(
+                glesMajor = if (major > 0) major else current.glesMajor,
+                glesMinor = if (major > 0) minor else current.glesMinor,
+                vulkanSupported = vulkanCapability.supported || current.vulkanSupported,
+                vulkanMajor = if (vulkanCapability.major > 0) vulkanCapability.major else current.vulkanMajor,
+                vulkanMinor = if (vulkanCapability.minor > 0) vulkanCapability.minor else current.vulkanMinor,
+                gpuRenderer = probedRenderer.ifBlank { current.gpuRenderer },
+            )
+        }
+        if (probedRenderer.isNotBlank() && isWeakOrSoftwareGpuRenderer(probedRenderer) && deviceTier != DeviceTier.CONSTRAINED) {
+            applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED, updatedProfile)
+        }
+    }
+
+    internal fun applyRuntimeDeviceTierReclassification(
+        newTier: DeviceTier,
+        profile: DeviceHardwareProfile = _deviceHardwareProfile.value,
+    ) {
+        val nextDefaults = DeviceTierDefaults.forTier(newTier)
+        prefs.updateDeviceTierDefaults(nextDefaults)
+        (app as? LinkpointApp)?.updateRuntimeDeviceTier(profile, newTier)
+        _deviceHardwareProfile.value = profile
+        _deviceTier.value = newTier
+
+        if (!prefs.hasPersistedKey("shadow_detail")) {
+            shadowDetail.value = prefs.shadowDetail
+        }
+        if (!prefs.hasPersistedKey("ssao_quality")) {
+            ssaoQuality.value = prefs.ssaoQuality
+        }
+        if (!prefs.hasPersistedKey("glow_on")) {
+            glowOn.value = prefs.glowOn
+        }
+        if (!prefs.hasPersistedKey("dynamic_sky_ibl")) {
+            dynamicSkyIbl.value = prefs.dynamicSkyIbl
+        }
+        if (!prefs.hasPersistedKey("draw_distance_meters")) {
+            drawDistanceMeters.value = prefs.drawDistanceMeters
+        }
+        if (!prefs.hasPersistedKey("max_drawn_objects")) {
+            maxDrawnObjects.value = prefs.maxDrawnObjects
+        }
+        if (!prefs.hasPersistedKey("vram_budget_mb")) {
+            val resolvedVramMb = prefs.vramBudgetMb
+            vramBudgetMb.value = resolvedVramMb
+            applyRenderMemoryBudget(resolvedVramMb)
+        }
+        if (!prefs.hasPersistedKey("max_texture_dimension")) {
+            applyMaxTextureDimension(prefs.maxTextureDimension)
+        }
+        if (!prefs.hasPersistedKey("mesh_lod_factor")) {
+            lodFactor.value = prefs.lodFactor
+        }
+        if (!prefs.hasPersistedKey("max_avatar_complexity")) {
+            maxAvatarComplexity.value = prefs.maxAvatarComplexity
+        }
+        if (!prefs.hasPersistedKey("shadow_resolution_scale")) {
+            shadowResolutionScale.value = prefs.shadowResolutionScale
+        }
+        if (!prefs.hasPersistedKey("anti_aliasing_mode")) {
+            antiAliasingMode.value = prefs.antiAliasingMode
+        }
+        if (!prefs.hasPersistedKey("frame_rate_cap")) {
+            _frameRateCap.value = FrameRateCap.byKey(prefs.frameRateCapKey)
+        }
+        if (!prefs.hasPersistedKey("predictive_texture_preloading")) {
+            val enabled = prefs.predictiveTexturePreloading
+            predictiveTexturePreloading.value = enabled
+            predictivePreloader.enabled = enabled
+        }
+        if (!prefs.hasPersistedKey("keep_world_scene_in_background")) {
+            keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
+        }
+        if (!prefs.hasPersistedKey("crt_effects_enabled")) {
+            crtEffectsEnabled.value = prefs.crtEffectsEnabled
+        }
+        if (!prefs.hasPersistedKey("glass_effects_enabled")) {
+            glassEffectsEnabled.value = prefs.glassEffectsEnabled
+        }
+        if (!prefs.hasPersistedKey("cache_total_limit_mb")) {
+            cacheTotalLimitMb.value = prefs.cacheTotalLimitMb
+        }
+        val updateGodRays = !prefs.hasPersistedKey("aurora_god_rays_enabled")
+        val updateSkyAurora = !prefs.hasPersistedKey("aurora_sky_enabled")
+        if (updateGodRays || updateSkyAurora) {
+            auroraSettings.update { current ->
+                current.copy(
+                    godRaysEnabled = if (updateGodRays) prefs.auroraGodRaysEnabled else current.godRaysEnabled,
+                    skyAuroraEnabled = if (updateSkyAurora) prefs.auroraSkyEnabled else current.skyAuroraEnabled,
+                ).normalized()
             }
         }
     }
