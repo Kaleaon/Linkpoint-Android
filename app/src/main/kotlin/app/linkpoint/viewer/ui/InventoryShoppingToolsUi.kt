@@ -70,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -584,7 +585,7 @@ fun InventoryTexturePreviewDialog(
                         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(
+                        ThemedIconButton(
                             onClick = { applyPan(TexturePreviewAccessibility.PAN_STEP, 0f) },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -592,7 +593,7 @@ fun InventoryTexturePreviewDialog(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Pan left")
                         }
-                        IconButton(
+                        ThemedIconButton(
                             onClick = { applyPan(0f, TexturePreviewAccessibility.PAN_STEP) },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -600,7 +601,7 @@ fun InventoryTexturePreviewDialog(
                         ) {
                             Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Pan up")
                         }
-                        IconButton(
+                        ThemedIconButton(
                             onClick = { applyPan(0f, -TexturePreviewAccessibility.PAN_STEP) },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -608,7 +609,7 @@ fun InventoryTexturePreviewDialog(
                         ) {
                             Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Pan down")
                         }
-                        IconButton(
+                        ThemedIconButton(
                             onClick = { applyPan(-TexturePreviewAccessibility.PAN_STEP, 0f) },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -616,7 +617,7 @@ fun InventoryTexturePreviewDialog(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Pan right")
                         }
-                        IconButton(
+                        ThemedIconButton(
                             onClick = resetView,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1028,7 +1029,7 @@ fun InventoryUnpackStatusBanner(
                 }
             }
             if (state !is UnpackProgressState.Working) {
-                IconButton(
+                ThemedIconButton(
                     onClick = host::dismissUnpackProgress,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()

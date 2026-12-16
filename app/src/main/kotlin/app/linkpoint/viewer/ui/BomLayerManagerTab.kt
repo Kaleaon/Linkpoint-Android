@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,6 +55,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -236,7 +236,7 @@ fun BomLayerManagerTab(
                 ),
                 headerActions = {
                     if (onBackToOutfits != null) {
-                        IconButton(
+                        ThemedIconButton(
                             onClick = onBackToOutfits,
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("bom_back_to_outfits_button"),
                         ) {
@@ -247,7 +247,7 @@ fun BomLayerManagerTab(
                             )
                         }
                     }
-                    IconButton(
+                    ThemedIconButton(
                         onClick = {
                             scope.launch {
                                 refreshing = true
