@@ -1673,11 +1673,13 @@ class GlesWorldRenderer(
                 adaptiveExposure = adaptiveExposureEnabled,
                 dynamicSkyIbl = dynamicSkyIbl,
                 gpuSkinningEnabled = gpuSkinningEnabled,
-                vramBudgetMb = 256,
-                maxAvatarComplexity = 120_000,
+                vramBudgetMb = lastResolvedBudget.vramBudgetMb,
+                maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
                 ssrEnabled = ssrEnabled,
+                maxTextureDimension = textureFetcher.maxDimension.takeIf { it > 0 }
+                    ?: WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
             ),
         ),
     )

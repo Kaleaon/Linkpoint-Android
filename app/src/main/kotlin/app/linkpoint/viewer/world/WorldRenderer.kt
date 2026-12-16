@@ -479,6 +479,9 @@ class WorldRenderer(
     @Volatile
     private var deviceTier: DeviceTier = deviceTier
 
+    @Volatile
+    private var lastResolvedBudget: MemoryBudgetProfile = memoryBudgetProfile
+
     override val backend: RenderEngineBackend = RenderEngineBackend.FILAMENT
 
     private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
@@ -1155,6 +1158,7 @@ class WorldRenderer(
             vramBudgetMb = mb,
             isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
         )
+        lastResolvedBudget = profile
         pendingBudget.request(profile)
         sharedPool.applyBudgetProfile(profile)
     }
@@ -1611,27 +1615,29 @@ class WorldRenderer(
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
 
+    private fun currentGraphicsQualitySnapshot(): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
+        drawDistanceMeters = drawDistanceMeters,
+        maxDrawnObjects = maxDrawnObjects,
+        lodFactor = lodFactor,
+        dynamicResolutionEnabled = dynamicResolutionEnabled,
+        shadowDetail = shadowDetail,
+        shadowResolutionScale = shadowResolutionScale,
+        glowOn = glowOn,
+        bounceLightLevel = bounceLightLevel,
+        adaptiveExposure = adaptiveExposureEnabled,
+        dynamicSkyIbl = dynamicSkyIbl,
+        gpuSkinningEnabled = gpuSkinningEnabled,
+        vramBudgetMb = lastResolvedBudget.vramBudgetMb,
+        maxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
+        antiAliasingMode = antiAliasingMode,
+        ssaoQuality = ssaoQuality,
+        ssrEnabled = ssrEnabled,
+        maxTextureDimension = textureFetcherRef.maxDimension.takeIf { it > 0 }
+            ?: WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
+    )
+
     private fun currentGraphicsPreset(): GraphicsPreset = GraphicsPreset.byLevel(
-        WorldRenderOptimization.nearestPresetLevel(
-            GraphicsQualitySnapshot(
-                drawDistanceMeters = drawDistanceMeters,
-                maxDrawnObjects = maxDrawnObjects,
-                lodFactor = lodFactor,
-                dynamicResolutionEnabled = dynamicResolutionEnabled,
-                shadowDetail = shadowDetail,
-                shadowResolutionScale = shadowResolutionScale,
-                glowOn = glowOn,
-                bounceLightLevel = bounceLightLevel,
-                adaptiveExposure = adaptiveExposureEnabled,
-                dynamicSkyIbl = dynamicSkyIbl,
-                gpuSkinningEnabled = gpuSkinningEnabled,
-                vramBudgetMb = 256,
-                maxAvatarComplexity = 120_000,
-                antiAliasingMode = antiAliasingMode,
-                ssaoQuality = ssaoQuality,
-                ssrEnabled = ssrEnabled,
-            ),
-        ),
+        WorldRenderOptimization.nearestPresetLevel(currentGraphicsQualitySnapshot()),
     )
 
     private fun resolveEffectsBudget(): ResolvedEffectsBudget = SharedEffectsBudgetResolver.resolve(
@@ -7273,25 +7279,7 @@ class WorldRenderer(
     private fun syncQualityPostOptions() {
         syncAnisotropy()
         val powerPolicy = currentPowerLoadPolicy()
-        val effectiveTier = WorldRenderOptimization.nearestPresetLevel(
-            GraphicsQualitySnapshot(
-                drawDistanceMeters = drawDistanceMeters,
-                maxDrawnObjects = maxDrawnObjects,
-                lodFactor = lodFactor,
-                dynamicResolutionEnabled = dynamicResolutionEnabled,
-                shadowDetail = shadowDetail,
-                shadowResolutionScale = shadowResolutionScale,
-                glowOn = glowOn,
-                dynamicSkyIbl = dynamicSkyIbl,
-                gpuSkinningEnabled = gpuSkinningEnabled,
-                vramBudgetMb = 256,
-                maxAvatarComplexity = 120_000,
-                antiAliasingMode = antiAliasingMode,
-                ssaoQuality = ssaoQuality,
-                ssrEnabled = ssrEnabled,
-                maxTextureDimension = textureFetcherRef.maxDimension,
-            ),
-        )
+        val effectiveTier = currentGraphicsPreset().level
         val viewQuality = FilamentRenderPolicy.resolveViewQuality(
             presetLevel = effectiveTier,
             dynamicSkyIbl = dynamicSkyIbl,
