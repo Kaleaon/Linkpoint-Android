@@ -28,6 +28,7 @@ import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
+import app.linkpoint.core.inventory.PartialBatchCreateLinksException
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
 import app.linkpoint.core.llsd.Llsd
@@ -10024,11 +10025,20 @@ class ViewerSession(
     @Volatile private var cachedInventoryRepo: InventoryRepository? = null
 
     @Volatile private var cachedInventoryAisUrl: String? = null
+
+    @Volatile private var inventoryRepoOverrideForTest: InventoryRepository? = null
     private val udpInventoryDataSource by lazy {
         UdpInventoryDataSource(packetSender = udpInventoryPacketSender)
     }
 
+    internal fun setInventoryRepositoryForTest(repo: InventoryRepository?) {
+        synchronized(inventoryRepoLock) {
+            inventoryRepoOverrideForTest = repo
+        }
+    }
+
     private fun inventoryRepository(): InventoryRepository {
+        inventoryRepoOverrideForTest?.let { return it }
         val aisUrl = _capabilities.value["InventoryAPIv3"]?.takeIf { it.isNotBlank() }
         synchronized(inventoryRepoLock) {
             val existing = cachedInventoryRepo
@@ -14585,10 +14595,14 @@ class ViewerSession(
         var firstError: Throwable? = null
 
         for (chunk in links.chunked(AisClient.MAX_LINKS_PER_BATCH)) {
+            var partialException: PartialBatchCreateLinksException? = null
             val batchResult = try {
                 repo.createLinksWithVersions(folderId.toString(), chunk)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: PartialBatchCreateLinksException) {
+                partialException = e
+                e.partialResult
             } catch (e: AisHttpException) {
                 if (e.statusCode in 200..299) {
                     unconfirmedCount += chunk.size
@@ -14604,15 +14618,21 @@ class ViewerSession(
                 continue
             }
 
-            val versions = parseCategoryVersionUuids(batchResult.categoryVersions)
+            val versions = parseCategoryVersionUuids(batchResult.updatedCategoryVersions)
             if (versions.isNotEmpty()) {
                 applyCategoryVersions(versions)
+            }
+
+            val createdCount = if (partialException != null) {
+                minOf(chunk.size, batchResult.value.size)
+            } else {
+                chunk.size
             }
 
             var chunkConfirmed = 0
             var chunkNull = 0
             var chunkInvalid = 0
-            for (index in chunk.indices) {
+            for (index in 0 until createdCount) {
                 val rawId = batchResult.value.getOrNull(index)?.trim().orEmpty()
                 if (rawId.isEmpty()) {
                     chunkNull++
@@ -14635,27 +14655,47 @@ class ViewerSession(
                 }
             }
 
-            if (!batchResult.usedAis) {
-                confirmedCount += chunkConfirmed
-                if (chunkNull > 0) {
-                    unconfirmedCount += chunkNull
-                    needsFolderRefresh = true
-                }
-                failedCount += chunkInvalid
-            } else if (chunkConfirmed == 0 && chunkInvalid == 0) {
-                // Empty-body or ID-less 2xx AISv3 response: transport succeeded, refresh folder later.
-                unconfirmedCount += chunk.size
-                needsFolderRefresh = true
-            } else {
-                confirmedCount += chunkConfirmed
-                val chunkFailed = chunkNull + chunkInvalid
-                if (chunkFailed > 0) {
-                    failedCount += chunkFailed
-                    if (firstError == null) {
-                        firstError = IllegalStateException(
-                            "Inventory service confirmed $chunkConfirmed of ${chunk.size} outfit links",
-                        )
+            if (createdCount > 0) {
+                if (!batchResult.usedAis) {
+                    confirmedCount += chunkConfirmed
+                    if (chunkNull > 0) {
+                        unconfirmedCount += chunkNull
+                        needsFolderRefresh = true
                     }
+                    failedCount += chunkInvalid
+                } else if (chunkConfirmed == 0 && chunkInvalid == 0) {
+                    // Empty-body or ID-less 2xx AISv3 response: transport succeeded, refresh folder later.
+                    unconfirmedCount += createdCount
+                    needsFolderRefresh = true
+                } else {
+                    confirmedCount += chunkConfirmed
+                    val chunkFailed = chunkNull + chunkInvalid
+                    if (chunkFailed > 0) {
+                        failedCount += chunkFailed
+                        if (firstError == null) {
+                            firstError = IllegalStateException(
+                                "Inventory service confirmed $chunkConfirmed of $createdCount outfit links",
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (partialException != null) {
+                val boundedFailedCount = partialException.failedIndices.count { it in chunk.indices }
+                val remainingCount = if (boundedFailedCount > 0) {
+                    minOf(boundedFailedCount, chunk.size - createdCount)
+                } else {
+                    chunk.size - createdCount
+                }
+                val cause = partialException.firstError
+                if (cause is AisHttpException && cause.statusCode in 200..299) {
+                    unconfirmedCount += remainingCount
+                    needsFolderRefresh = true
+                } else {
+                    failedCount += remainingCount
+                    needsFolderRefresh = true
+                    if (firstError == null) firstError = cause
                 }
             }
         }
@@ -23061,8 +23101,13 @@ class ViewerSession(
             val linkOutcome = createInventoryLinksBatched(targetFolderId, missingRequests)
             if (linkOutcome.failedCount > 0) {
                 updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
-                val msg = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
-                    ?: "Could not create all outfit links; existing links were preserved."
+                val baseError = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
+                val msg = if (linkOutcome.savedCount > 0) {
+                    val summary = "Partially updated outfit (${linkOutcome.savedCount} linked, ${linkOutcome.failedCount} failed)"
+                    if (baseError != null) "$summary: $baseError" else "$summary; existing links were preserved."
+                } else {
+                    baseError ?: "Could not create all outfit links; existing links were preserved."
+                }
                 _notices.tryEmit(ViewerNotice.Error(msg))
                 return OutfitActionResult.Failed(msg)
             }
