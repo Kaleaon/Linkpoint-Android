@@ -183,6 +183,8 @@
     <string name="more_teleport_subtitle">المعالم والسجل الحديث وSLurl</string>
     <string name="more_transactions_label">المعاملات و L$</string>
     <string name="more_transactions_subtitle">تاريخ السداد في الدورة</string>
+    <string name="notif_channel_app_updates_desc">إشعارات عندما يكون تحديث Linkpoint الذي تم تنزيله جاهزًا للتثبيت</string>
+    <string name="notif_channel_app_updates_name">تحديثات التطبيق</string>
     <string name="notif_channel_mcp_approvals_desc">تنبيهات عالية الأولوية للموافقة على طلبات أدوات وكيل MCP أو رفضها أو تمديدها أثناء عمل Linkpoint في الخلفية أو في وضع صورة داخل صورة</string>
     <string name="notif_channel_mcp_approvals_name">موافقات MCP</string>
     <string name="parcel_area_sqm_label">%1$s م²</string>
@@ -667,11 +669,14 @@
     <string name="shell_update_failed_title">آخر التطورات فشلت</string>
     <string name="shell_update_install">تثبيت</string>
     <string name="shell_update_later">لاحقاً</string>
+    <string name="shell_update_notification_body">تم تنزيل Linkpoint %1$s. انقر للتثبيت.</string>
     <string name="shell_update_now">آخر المستجدات</string>
     <string name="shell_update_open_settings">المبادىء المفتوحة</string>
     <string name="shell_update_permission_body">التحديث مُحمّل، لكن (أندرويد) يحتاج موافقتك قبل أن يُمكن لـ(لينك بوينت) تركيبه، فتحات، تشغيل \"الوصول من هذا المصدر\" لـ(لينك بوينت)، ثمّ عُد إلى هُنا ونُقرّر (إنستال).</string>
     <string name="shell_update_permission_title">السماح لـ (Linkpoint) بتركيب تحديثات</string>
     <string name="shell_update_please_wait">رجاءً إنتظر</string>
+    <string name="shell_update_ready_body">اكتمل تنزيل التحديث واجتاز التحقق. انقر على تثبيت لفتح مثبت Android.</string>
+    <string name="shell_update_ready_title">التحديث جاهز</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s جاهزة للتركيب.</string>
     <string name="shell_update_retry">إعادة المحاولة</string>
     <string name="shell_update_skip_version">دق هذه النسخة</string>

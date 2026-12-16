@@ -168,6 +168,8 @@
     <string name="more_teleport_subtitle">Marques, histoire récente &amp; SLurl</string>
     <string name="more_transactions_label">Opérations &amp; L$</string>
     <string name="more_transactions_subtitle">Historique du paiement de la balance et de la session</string>
+    <string name="notif_channel_app_updates_desc">Notifications lorsqu\'une mise à jour téléchargée de Linkpoint est prête à être installée</string>
+    <string name="notif_channel_app_updates_name">Mises à jour de l\'application</string>
     <string name="notif_channel_mcp_approvals_desc">Alertes prioritaires pour approuver, refuser ou prolonger les demandes d’outils d’agent MCP en arrière-plan ou en mode Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">Approbations MCP</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
@@ -637,11 +639,14 @@
     <string name="shell_update_failed_title">La mise à jour a échoué</string>
     <string name="shell_update_install">Installer</string>
     <string name="shell_update_later">Plus tard</string>
+    <string name="shell_update_notification_body">Linkpoint %1$s est téléchargé. Appuyez pour installer.</string>
     <string name="shell_update_now">Mettre à jour</string>
     <string name="shell_update_open_settings">Ouvrir les paramètres</string>
     <string name="shell_update_permission_body">La mise à jour est téléchargée, mais Android a besoin de votre OK avant que Linkpoint puisse l\'installer. Ouvrez Paramètres, allumez \"Autoriser à partir de cette source\" pour Linkpoint, puis revenir ici et appuyez sur Installer.</string>
     <string name="shell_update_permission_title">Permettre à Linkpoint d\'installer des mises à jour</string>
     <string name="shell_update_please_wait">Attendez, s\'il vous plaît</string>
+    <string name="shell_update_ready_body">La mise à jour est téléchargée et vérifiée. Appuyez sur Installer pour ouvrir le programme d\'installation Android.</string>
+    <string name="shell_update_ready_title">Mise à jour prête</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s est prêt à être installé.</string>
     <string name="shell_update_retry">Réessayer</string>
     <string name="shell_update_skip_version">Sauter cette version</string>

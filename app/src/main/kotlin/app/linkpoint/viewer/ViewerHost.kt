@@ -745,8 +745,17 @@ class ViewerHost(
     /** Session-scoped, in-memory FIFO outbox for text chat and IMs composed while reconnecting. */
     val outboundChatQueue = OutboundChatQueue()
 
+    private val updatesDelegate = lazy {
+        UpdateController(
+            app = app,
+            prefs = prefs,
+            scope = scope,
+            appInForeground = appInForeground,
+        )
+    }
+
     /** GitHub-release self-updater: launch popup + the Settings manual check. */
-    val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
+    val updates: UpdateController by updatesDelegate
     private val activeEndpointPolicy = java.util.concurrent.atomic.AtomicReference(initialEndpointPolicy)
     private val endpointPolicy = EndpointPolicy.dynamic { activeEndpointPolicy.get() }
     private val http: Http = httpOverride ?: OkHttpViewerHttp(endpointPolicy = endpointPolicy)
@@ -2014,6 +2023,9 @@ class ViewerHost(
             systemAudioPolicyGate.warmUpAsync()
             displayPowerMonitor.start()
             backgroundNotifications.onAppForegrounded()
+            if (updatesDelegate.isInitialized()) {
+                updates.onAppForegrounded()
+            }
             resumeConnectivityAndReconnectOnForegroundReturn(
                 connectionState = session.state.value,
                 autoReconnectActive = autoReconnectController.isActive,

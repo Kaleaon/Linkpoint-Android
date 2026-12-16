@@ -168,6 +168,8 @@
     <string name="more_teleport_subtitle">Marcadores, historial reciente y SLurl</string>
     <string name="more_transactions_label">Transacciones y L$</string>
     <string name="more_transactions_subtitle">Saldo e historial de pagos de la sesión</string>
+    <string name="notif_channel_app_updates_desc">Notificaciones cuando una actualización descargada de Linkpoint está lista para instalar</string>
+    <string name="notif_channel_app_updates_name">Actualizaciones de la app</string>
     <string name="notif_channel_mcp_approvals_desc">Avisos prioritarios para aprobar, rechazar o ampliar solicitudes pendientes de herramientas de agentes MCP en segundo plano o en modo imagen sobre imagen</string>
     <string name="notif_channel_mcp_approvals_name">Aprobaciones de MCP</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
@@ -637,11 +639,14 @@
     <string name="shell_update_failed_title">Actualización fallada</string>
     <string name="shell_update_install">Instala</string>
     <string name="shell_update_later">Más tarde</string>
+    <string name="shell_update_notification_body">Linkpoint %1$s se ha descargado. Toca para instalar.</string>
     <string name="shell_update_now">Actualizar ahora</string>
     <string name="shell_update_open_settings">Configuración abierta</string>
     <string name="shell_update_permission_body">La actualización se descarga, pero Android necesita su OK antes de que Linkpoint pueda instalarlo. Abra Ajustes, encienda \"Permitir de esta fuente\" para Linkpoint, luego vuelva aquí y toque Install.</string>
     <string name="shell_update_permission_title">Permitir Linkpoint para instalar actualizaciones</string>
     <string name="shell_update_please_wait">Por favor, espere.</string>
+    <string name="shell_update_ready_body">La actualización terminó de descargarse y pasó la verificación. Toca Instalar para abrir el instalador de Android.</string>
+    <string name="shell_update_ready_title">Actualización lista</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s está listo para instalar.</string>
     <string name="shell_update_retry">Reintentar</string>
     <string name="shell_update_skip_version">Saltar esta versión</string>
