@@ -10,6 +10,7 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -339,6 +340,85 @@ class SystemDialogAndCsubTest {
         assertEquals(1, zenQueue.size)
         val zenPrompt = zenQueue.single() as SystemDialogMoment.ScriptDialogPrompt
         assertEquals(hudDialog, zenPrompt.dialog)
+    }
+
+    @Test
+    fun `experience permissions order ahead of simulator alerts and defer under do not disturb and zen mode`() {
+        val cautionPerm = ScriptPermissionPrompt(
+            taskId = UUID.randomUUID(),
+            itemId = UUID.randomUUID(),
+            objectName = "Vendor",
+            objectOwner = "Owner",
+            questions = ScriptPermissionPrompt.PERM_DEBIT,
+        )
+        val normalPerm = ScriptPermissionPrompt(
+            taskId = UUID.randomUUID(),
+            itemId = UUID.randomUUID(),
+            objectName = "Dance Ball",
+            objectOwner = "Owner",
+            questions = ScriptPermissionPrompt.PERM_TRIGGER_ANIMATION,
+        )
+        val expPrompt = ExperiencePermissionPrompt(
+            experienceId = UUID.randomUUID(),
+            objectName = "Welcome Teleporter",
+            experienceName = "Welcome Hub",
+            ownerName = "Governor Linden",
+        )
+        val generalAlert = alertRecord(
+            id = "alert:info",
+            body = "Parcel music stream updated.",
+        )
+        val dialog = ScriptDialog(
+            objectId = UUID.randomUUID(),
+            objectName = "HUD",
+            ownerName = "Owner",
+            message = "Choose option",
+            channel = -42,
+            imageId = UUID(0, 0),
+            buttons = listOf("Yes", "No"),
+        )
+
+        val queue = SystemDialogQueueBuilder.buildQueue(
+            scriptPermissions = listOf(normalPerm, cautionPerm),
+            notifications = listOf(generalAlert),
+            offers = emptyList(),
+            paymentTarget = null,
+            dialogs = listOf(dialog),
+            doNotDisturb = false,
+            experiencePermissions = listOf(expPrompt),
+        )
+
+        assertEquals(5, queue.size)
+        assertTrue(queue[0] is SystemDialogMoment.CautionScriptPermission)
+        assertTrue(queue[1] is SystemDialogMoment.ScriptPermission)
+        assertTrue(queue[2] is SystemDialogMoment.ExperiencePermission)
+        assertEquals(expPrompt, (queue[2] as SystemDialogMoment.ExperiencePermission).prompt)
+        assertTrue(queue[3] is SystemDialogMoment.SimulatorAlert)
+        assertTrue(queue[4] is SystemDialogMoment.ScriptDialogPrompt)
+
+        val dndQueue = SystemDialogQueueBuilder.buildQueue(
+            scriptPermissions = listOf(cautionPerm),
+            notifications = emptyList(),
+            offers = emptyList(),
+            paymentTarget = null,
+            dialogs = emptyList(),
+            doNotDisturb = true,
+            experiencePermissions = listOf(expPrompt),
+        )
+        assertEquals(1, dndQueue.size)
+        assertTrue(dndQueue.single() is SystemDialogMoment.CautionScriptPermission)
+
+        val zenQueue = SystemDialogQueueBuilder.buildQueue(
+            scriptPermissions = emptyList(),
+            notifications = emptyList(),
+            offers = emptyList(),
+            paymentTarget = null,
+            dialogs = emptyList(),
+            doNotDisturb = false,
+            isZen = true,
+            experiencePermissions = listOf(expPrompt),
+        )
+        assertTrue(zenQueue.isEmpty())
     }
 
     @Test
