@@ -127,6 +127,14 @@ enum class BackgroundNotificationChannel(
         descriptionRes = R.string.notif_channel_keyword_alerts_desc,
         importance = NotificationManager.IMPORTANCE_HIGH,
     ),
+    MCP_APPROVALS(
+        channelId = "mcp_approvals",
+        displayName = "MCP Approvals",
+        description = "High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture",
+        displayNameRes = R.string.notif_channel_mcp_approvals_name,
+        descriptionRes = R.string.notif_channel_mcp_approvals_desc,
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
     ;
 
     /** Versioned Android NotificationChannel ID (e.g. `private_im_v1`) supporting API 26+ sound rotation. */
@@ -233,6 +241,7 @@ enum class NotificationDestination(val wireValue: String) {
     GROUP_CHAT("group_chat"),
     LOCAL_CHAT("local_chat"),
     WORLD_ALERTS("world_alerts"),
+    MCP_CONTROL_CENTER("mcp_control_center"),
     ;
 
     companion object {
@@ -357,6 +366,7 @@ internal class NotificationIdAllocator {
         const val WORLD_ALERTS_NOTIFICATION_ID = 2002
         const val INVENTORY_OFFERS_NOTIFICATION_ID = 2003
         const val RADAR_ALERTS_NOTIFICATION_ID = 2004
+        const val MCP_APPROVAL_NOTIFICATION_ID = 2005
         const val DYNAMIC_START_ID = 2100
 
         const val KEY_SUMMARY = "__summary__"
@@ -588,6 +598,8 @@ internal class UnreadNotificationStore(
                 BackgroundNotificationChannel.LOCAL_CHAT,
                 BackgroundNotificationChannel.RADAR_ALERTS,
                 -> NotificationDestination.LOCAL_CHAT
+
+                BackgroundNotificationChannel.MCP_APPROVALS -> NotificationDestination.MCP_CONTROL_CENTER
             }
             NotificationDeepLink(destination = destination, targetId = null)
         }
@@ -639,6 +651,7 @@ internal class UnreadNotificationStore(
     }
 
     private fun channelPriority(channel: BackgroundNotificationChannel): Int = when (channel) {
+        BackgroundNotificationChannel.MCP_APPROVALS -> 7
         BackgroundNotificationChannel.KEYWORD_ALERTS -> 6
         BackgroundNotificationChannel.WORLD_ALERTS -> 5
         BackgroundNotificationChannel.INVENTORY_OFFERS -> 4
@@ -681,10 +694,16 @@ internal object ConversationBubblePolicy {
     ): String? {
         val targetId = deepLink.targetId ?: return null
         return when {
-            channel == BackgroundNotificationChannel.PRIVATE_IM &&
+            (
+                channel == BackgroundNotificationChannel.PRIVATE_IM ||
+                    channel == BackgroundNotificationChannel.KEYWORD_ALERTS
+                ) &&
                 deepLink.destination == NotificationDestination.PRIVATE_IM -> "conv_im_$targetId"
 
-            channel == BackgroundNotificationChannel.GROUP_CHAT &&
+            (
+                channel == BackgroundNotificationChannel.GROUP_CHAT ||
+                    channel == BackgroundNotificationChannel.KEYWORD_ALERTS
+                ) &&
                 deepLink.destination == NotificationDestination.GROUP_CHAT -> "conv_group_$targetId"
 
             else -> null
@@ -701,7 +720,7 @@ internal object ConversationBubblePolicy {
         return ConversationBubbleSpec(
             shortcutId = shortcutId,
             displayTitle = snapshot.title.trim().ifEmpty { "Linkpoint" },
-            isGroup = snapshot.channel == BackgroundNotificationChannel.GROUP_CHAT,
+            isGroup = snapshot.deepLink.destination == NotificationDestination.GROUP_CHAT,
             deepLink = snapshot.deepLink,
             desiredHeightDp = DEFAULT_DESIRED_HEIGHT_DP,
         )
@@ -853,7 +872,8 @@ internal class AndroidBackgroundNotificationPoster(
                 setAllowBubbles(priorChannel.canBubble())
             } else if (
                 channel == BackgroundNotificationChannel.PRIVATE_IM ||
-                channel == BackgroundNotificationChannel.GROUP_CHAT
+                channel == BackgroundNotificationChannel.GROUP_CHAT ||
+                channel == BackgroundNotificationChannel.KEYWORD_ALERTS
             ) {
                 setAllowBubbles(true)
             }
@@ -1451,30 +1471,37 @@ internal class AndroidBackgroundNotificationPoster(
 
         internal fun reconnectRequestCodeFor(notificationId: Int): Int = RECONNECT_REQUEST_CODE_OFFSET + notificationId
 
-        internal fun resolveDirectReplyTarget(snapshot: UnreadConversationSnapshot): DirectReplyTarget? = when {
-            snapshot.channel == BackgroundNotificationChannel.PRIVATE_IM &&
-                snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
-                (snapshot.replyPeerId != null || snapshot.replySessionId != null) -> DirectReplyTarget.PrivateIm(
-                peerId = snapshot.replyPeerId,
-                sessionId = snapshot.replySessionId,
-                peerName = snapshot.title,
-            )
+        internal fun resolveDirectReplyTarget(snapshot: UnreadConversationSnapshot): DirectReplyTarget? {
+            val isPrivateImChannel = snapshot.channel == BackgroundNotificationChannel.PRIVATE_IM ||
+                snapshot.channel == BackgroundNotificationChannel.KEYWORD_ALERTS
+            val isGroupChatChannel = snapshot.channel == BackgroundNotificationChannel.GROUP_CHAT ||
+                snapshot.channel == BackgroundNotificationChannel.KEYWORD_ALERTS
+            return when {
+                isPrivateImChannel &&
+                    snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
+                    (snapshot.replyPeerId != null || snapshot.replySessionId != null) -> DirectReplyTarget.PrivateIm(
+                    peerId = snapshot.replyPeerId,
+                    sessionId = snapshot.replySessionId,
+                    peerName = snapshot.title,
+                )
 
-            snapshot.channel == BackgroundNotificationChannel.PRIVATE_IM &&
-                snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
-                snapshot.deepLink.targetId != null -> DirectReplyTarget.PrivateIm(
-                peerId = snapshot.deepLink.targetId,
-                sessionId = null,
-                peerName = snapshot.title,
-            )
+                isPrivateImChannel &&
+                    snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
+                    snapshot.deepLink.targetId != null -> DirectReplyTarget.PrivateIm(
+                    peerId = snapshot.deepLink.targetId,
+                    sessionId = null,
+                    peerName = snapshot.title,
+                )
 
-            snapshot.channel == BackgroundNotificationChannel.GROUP_CHAT &&
-                snapshot.deepLink.targetId != null -> DirectReplyTarget.GroupChat(
-                groupId = snapshot.deepLink.targetId,
-                groupName = snapshot.title,
-            )
+                isGroupChatChannel &&
+                    snapshot.deepLink.destination == NotificationDestination.GROUP_CHAT &&
+                    snapshot.deepLink.targetId != null -> DirectReplyTarget.GroupChat(
+                    groupId = snapshot.deepLink.targetId,
+                    groupName = snapshot.title,
+                )
 
-            else -> null
+                else -> null
+            }
         }
     }
 }
@@ -2522,7 +2549,8 @@ class BackgroundNotificationManager internal constructor(
                     .filter {
                         it.status == NotificationStatus.UNREAD &&
                             it.kind != NotificationKind.MISSED_VOICE_CALL &&
-                            it.kind != NotificationKind.GROUP_NOTICE
+                            it.kind != NotificationKind.GROUP_NOTICE &&
+                            it.kind != NotificationKind.FRIEND_PRESENCE
                     }
                     .associateBy { recordAlertKey(it) }
                 if (firstEmission) {
@@ -2627,6 +2655,8 @@ class BackgroundNotificationManager internal constructor(
             -> "notif:${record.id}"
 
             NotificationKind.MISSED_VOICE_CALL -> "missed_call:${record.referenceId ?: record.id}"
+
+            NotificationKind.FRIEND_PRESENCE -> "friend_presence:${record.senderId ?: record.id}"
         }
 
         internal fun formatOfferLine(

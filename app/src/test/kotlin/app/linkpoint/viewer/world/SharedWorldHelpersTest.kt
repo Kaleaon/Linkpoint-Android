@@ -459,7 +459,6 @@ class SharedWorldHelpersTest {
             sharedPool = pool,
             textureFetcher = fetcher,
             peekMaterial = { null },
-            prepareTopDownSlab = false,
             maxWarmQueueSize = 4,
         )
 
@@ -574,7 +573,6 @@ class SharedWorldHelpersTest {
             sharedPool = pool,
             textureFetcher = fetcher,
             peekMaterial = { id -> if (id == matId) material else null },
-            prepareTopDownSlab = false,
             maxWarmQueueSize = 8,
         )
 
@@ -760,7 +758,6 @@ class SharedWorldHelpersTest {
                 sharedPool = filamentPool,
                 textureFetcher = fetcher,
                 peekMaterial = { id -> if (id == matId) pbrMat else null },
-                prepareTopDownSlab = true,
                 maxWarmQueueSize = 16,
                 useSrgbForColorTextures = true,
             )
@@ -863,7 +860,6 @@ class SharedWorldHelpersTest {
                 sharedPool = glesPool,
                 textureFetcher = fetcher,
                 peekMaterial = { id -> if (id == matId) pbrMat else null },
-                prepareTopDownSlab = false,
                 maxWarmQueueSize = 16,
                 useSrgbForColorTextures = false,
             )
@@ -976,7 +972,6 @@ class SharedWorldHelpersTest {
                 sharedPool = resPool,
                 textureFetcher = fetcher,
                 peekMaterial = { null },
-                prepareTopDownSlab = true,
                 maxWarmQueueSize = 8,
                 useSrgbForColorTextures = true,
             )

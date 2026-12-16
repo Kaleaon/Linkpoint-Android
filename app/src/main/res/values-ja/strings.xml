@@ -59,6 +59,9 @@
     <string name="frame_rate_cap_auto">自動</string>
     <string name="frame_rate_cap_summary">バッテリーセーバーとは独立してビューポートのFPSを制限し、描画解像度や視覚効果を維持します。より低い省電力制限は引き続き優先されます。</string>
     <string name="frame_rate_cap_title">フレームレート上限</string>
+    <string name="friend_presence_offline">オフラインになりました</string>
+    <string name="friend_presence_online">オンラインになりました</string>
+    <string name="friend_presence_open_profile">プロフィールを開く</string>
     <string name="grid_search_failed">検索を開始できませんでした。もう一度お試しください。</string>
     <string name="grid_search_timed_out">グリッドからの応答待ちで検索がタイムアウトしました。もう一度お試しください。</string>
     <string name="group_ability_assign_role">メンバーに役職を割り当て</string>
@@ -718,8 +721,10 @@
     <string name="uri_parcel_inspector_title">パーセル情報</string>
     <string name="uri_parcel_inspector_unavailable">小包の詳細は読み込められません。</string>
     <string name="voice_action_call_back">折り返す</string>
+    <string name="voice_action_earpiece">受話口</string>
     <string name="voice_action_hang_up">通話終了</string>
     <string name="voice_action_mute">ミュート</string>
+    <string name="voice_action_speaker">スピーカー</string>
     <string name="voice_action_unmute">ミュート解除</string>
     <string name="voice_active_call_default_title">音声通話のアクティブ</string>
     <string name="voice_active_channel">アクティブボイスコール</string>

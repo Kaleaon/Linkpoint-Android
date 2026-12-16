@@ -59,7 +59,7 @@ data class InventoryWardrobeCandidate(
     val effectiveAssetType: Int,
     val isAlreadyWorn: Boolean,
 ) {
-    val isAttachableObject: Boolean get() = wearableType == null && (effectiveAssetType == 6 || effectiveAssetType == 49)
+    val isAttachableObject: Boolean get() = wearableType == null && InventoryState.isAttachableAssetType(effectiveAssetType)
     val typeBadgeLabel: String
         get() = wearableType?.label ?: when (effectiveAssetType) {
             49 -> "Mesh"
@@ -309,9 +309,7 @@ object BomLayerManagerLogic {
         val out = ArrayList<WornAttachmentSummary>()
         val matchedSceneKeys = HashSet<String>()
         for (item in cofItems) {
-            if (item.assetType == 25) continue
-            val effectiveType = inv.effectiveAssetType(item)
-            if (effectiveType == 5 || effectiveType == 13) continue
+            if (!inv.isAttachableItem(item)) continue
             val targetId = inv.linkTargetId(item)
             if (item.id in wornWearableItemIds || targetId in wornWearableItemIds) continue
             val resolved = inv.resolveItem(item)

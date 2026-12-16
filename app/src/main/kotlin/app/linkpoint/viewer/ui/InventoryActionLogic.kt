@@ -339,9 +339,25 @@ object InventoryActionLogic {
     }
 
     /** Returns true when [item] (or its resolved `AT_LINK` target) is an attachable object or mesh. */
-    fun isAttachableObject(state: InventoryState, item: InventoryItem): Boolean {
-        val eff = state.effectiveAssetType(item)
-        return eff == ASSET_OBJECT || eff == ASSET_MESH
+    fun isAttachableObject(state: InventoryState, item: InventoryItem): Boolean = state.isAttachableItem(item)
+
+    /**
+     * Filter Current Outfit Folder entries to worn attachable objects and meshes (`6` / `49`),
+     * excluding wearables, gestures (`21`), folder links (`25`), and unresolved non-attachable links.
+     */
+    fun filterCofWornAttachments(
+        state: InventoryState,
+        cofItems: List<InventoryItem>,
+        wornWearableItemIds: Set<UUID>,
+        isSessionWearable: (InventoryItem) -> Boolean = { false },
+    ): List<InventoryItem> = cofItems.filter { item ->
+        val targetId = state.linkTargetId(item)
+        state.isAttachableItem(item) &&
+            item.id !in wornWearableItemIds &&
+            targetId !in wornWearableItemIds &&
+            (item.assetId == null || item.assetId !in wornWearableItemIds) &&
+            !isWearable(state, item) &&
+            !isSessionWearable(item)
     }
 
     /** Returns true when [item] (or its resolved `AT_LINK` target) can be worn or attached. */

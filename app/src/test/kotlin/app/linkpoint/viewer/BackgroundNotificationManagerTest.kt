@@ -120,9 +120,9 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `channel definitions expose seven distinct channels separate from connection`() {
+    fun `channel definitions expose eight distinct channels separate from connection`() {
         val channels = BackgroundNotificationChannel.entries
-        assertEquals(7, channels.size)
+        assertEquals(8, channels.size)
         assertEquals(
             setOf(
                 "private_im",
@@ -132,12 +132,13 @@ class BackgroundNotificationManagerTest {
                 "world_alerts",
                 "radar_alerts",
                 "keyword_alerts",
+                "mcp_approvals",
             ),
             channels.map { it.channelId }.toSet(),
         )
         assertFalse(channels.any { it.channelId == "connection" || it.channelId == "messages" })
-        assertEquals(7, channels.map { it.displayName }.toSet().size)
-        assertEquals(7, channels.map { it.description }.toSet().size)
+        assertEquals(8, channels.map { it.displayName }.toSet().size)
+        assertEquals(8, channels.map { it.description }.toSet().size)
         assertTrue(channels.filterNot { it == BackgroundNotificationChannel.RADAR_ALERTS }.all { it.showBadge })
         assertFalse(BackgroundNotificationChannel.RADAR_ALERTS.showBadge)
 
@@ -148,11 +149,13 @@ class BackgroundNotificationManagerTest {
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.WORLD_ALERTS.importance)
         assertEquals(NotificationManager.IMPORTANCE_LOW, BackgroundNotificationChannel.RADAR_ALERTS.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.KEYWORD_ALERTS.importance)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.MCP_APPROVALS.importance)
 
         assertEquals("private_im_v1", BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(0))
         assertEquals("private_im_v1", BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1))
         assertEquals("inventory_offers_v3", BackgroundNotificationChannel.INVENTORY_OFFERS.versionedChannelId(3))
         assertEquals("keyword_alerts_v2", BackgroundNotificationChannel.KEYWORD_ALERTS.versionedChannelId(2))
+        assertEquals("mcp_approvals_v1", BackgroundNotificationChannel.MCP_APPROVALS.versionedChannelId(1))
     }
 
     @Test
@@ -595,7 +598,7 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `registerBackgroundChannels creates only the seven canonical channels and deletes retired legacy channels`() {
+    fun `registerBackgroundChannels creates only the eight canonical channels and deletes retired legacy channels`() {
         val createdIds = mutableListOf<String>()
         val deletedIds = mutableListOf<String>()
 
@@ -613,6 +616,7 @@ class BackgroundNotificationManagerTest {
                 "world_alerts",
                 "radar_alerts",
                 "keyword_alerts",
+                "mcp_approvals",
             ),
             createdIds,
         )
@@ -1032,6 +1036,7 @@ class BackgroundNotificationManagerTest {
                 "create:world_alerts_v1:default",
                 "create:radar_alerts_v1:default",
                 "create:keyword_alerts_v1:default",
+                "create:mcp_approvals_v1:default",
             ),
             events,
         )
@@ -1561,6 +1566,120 @@ class BackgroundNotificationManagerTest {
         assertEquals("AL", ConversationBubblePolicy.initialsFor("Alice Linden"))
         assertEquals("B", ConversationBubblePolicy.initialsFor("Builders"))
         assertEquals("L", ConversationBubblePolicy.initialsFor("   "))
+    }
+
+    @Test
+    fun `keyword-escalated private IM and group chat preserve shortcut IDs and bubble specs while non-replyable alerts stay null`() {
+        val peerId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val groupId = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val conferenceId = UUID.fromString("33333333-3333-4333-8333-333333333333")
+
+        val imDeepLink = NotificationDeepLink(NotificationDestination.PRIVATE_IM, peerId, "Alice")
+        val groupDeepLink = NotificationDeepLink(NotificationDestination.GROUP_CHAT, groupId, "Builders")
+
+        // Escalated KEYWORD_ALERTS shortcut IDs must match pre-escalation PRIVATE_IM / GROUP_CHAT IDs.
+        assertEquals(
+            ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.PRIVATE_IM, imDeepLink),
+            ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.KEYWORD_ALERTS, imDeepLink),
+        )
+        assertEquals(
+            "conv_im_$peerId",
+            ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.KEYWORD_ALERTS, imDeepLink),
+        )
+        assertEquals(
+            ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.GROUP_CHAT, groupDeepLink),
+            ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.KEYWORD_ALERTS, groupDeepLink),
+        )
+        assertEquals(
+            "conv_group_$groupId",
+            ConversationBubblePolicy.shortcutIdFor(BackgroundNotificationChannel.KEYWORD_ALERTS, groupDeepLink),
+        )
+
+        // Non-replyable keyword alerts (local chat, object IM, conference chat, or missing targetId) must return null.
+        assertNull(
+            ConversationBubblePolicy.shortcutIdFor(
+                BackgroundNotificationChannel.KEYWORD_ALERTS,
+                NotificationDeepLink(NotificationDestination.LOCAL_CHAT, peerId, "Local"),
+            ),
+        )
+        assertNull(
+            ConversationBubblePolicy.shortcutIdFor(
+                BackgroundNotificationChannel.KEYWORD_ALERTS,
+                NotificationDeepLink(NotificationDestination.CONFERENCE_CHAT, conferenceId, "Ad-hoc"),
+            ),
+        )
+        assertNull(
+            ConversationBubblePolicy.shortcutIdFor(
+                BackgroundNotificationChannel.KEYWORD_ALERTS,
+                NotificationDeepLink(NotificationDestination.PRIVATE_IM, null, "Unknown"),
+            ),
+        )
+
+        val escalatedImSnapshot = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.privateImKey(peerId),
+            notificationId = 2110,
+            channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+            title = "Alice",
+            deepLink = imDeepLink,
+            totalUnreadCount = 2,
+            inboxLines = listOf("Hey", "Urgent raid!"),
+            latestLine = "Urgent raid!",
+            latestTimestampMs = 2_000L,
+            replyPeerId = peerId,
+            replySessionId = peerId,
+        )
+        val escalatedGroupSnapshot = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.groupChatKey(groupId),
+            notificationId = 2111,
+            channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+            title = "Builders",
+            deepLink = groupDeepLink,
+            totalUnreadCount = 2,
+            inboxLines = listOf("Bob: Hi", "Carol: Auction now!"),
+            latestLine = "Carol: Auction now!",
+            latestTimestampMs = 3_000L,
+        )
+        val localKeywordSnapshot = UnreadConversationSnapshot(
+            conversationKey = NotificationIdAllocator.KEY_LOCAL_CHAT,
+            notificationId = NotificationIdAllocator.LOCAL_CHAT_NOTIFICATION_ID,
+            channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+            title = "Local Chat",
+            deepLink = NotificationDeepLink(NotificationDestination.LOCAL_CHAT, peerId, "Local Chat"),
+            totalUnreadCount = 1,
+            inboxLines = listOf("Alice: Auction now!"),
+            latestLine = "Alice: Auction now!",
+            latestTimestampMs = 4_000L,
+        )
+        val conferenceKeywordSnapshot = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.conferenceChatKey(conferenceId),
+            notificationId = 2112,
+            channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+            title = "Conference",
+            deepLink = NotificationDeepLink(NotificationDestination.CONFERENCE_CHAT, conferenceId, "Conference"),
+            totalUnreadCount = 1,
+            inboxLines = listOf("Bob: Urgent conference!"),
+            latestLine = "Bob: Urgent conference!",
+            latestTimestampMs = 5_000L,
+        )
+
+        // API < 30 and disabled preference still suppress bubbles after escalation.
+        assertNull(ConversationBubblePolicy.resolve(escalatedImSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.Q))
+        assertNull(ConversationBubblePolicy.resolve(escalatedGroupSnapshot, bubblesEnabled = false, sdkInt = Build.VERSION_CODES.R))
+
+        val imSpec = ConversationBubblePolicy.resolve(escalatedImSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.R)
+        assertNotNull(imSpec)
+        assertEquals("conv_im_$peerId", imSpec!!.shortcutId)
+        assertFalse("Escalated private IM bubble must have isGroup = false", imSpec.isGroup)
+        assertEquals(ConversationBubblePolicy.DEFAULT_DESIRED_HEIGHT_DP, imSpec.desiredHeightDp)
+
+        val groupSpec = ConversationBubblePolicy.resolve(escalatedGroupSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.S)
+        assertNotNull(groupSpec)
+        assertEquals("conv_group_$groupId", groupSpec!!.shortcutId)
+        assertTrue("Escalated group chat bubble must have isGroup = true", groupSpec.isGroup)
+        assertEquals(ConversationBubblePolicy.DEFAULT_DESIRED_HEIGHT_DP, groupSpec.desiredHeightDp)
+
+        assertNull(ConversationBubblePolicy.resolve(localKeywordSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.S))
+        assertNull(ConversationBubblePolicy.resolve(conferenceKeywordSnapshot, bubblesEnabled = true, sdkInt = Build.VERSION_CODES.S))
     }
 
     @Test
