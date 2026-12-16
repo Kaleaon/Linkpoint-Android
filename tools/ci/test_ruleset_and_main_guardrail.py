@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import copy
+import http.server
 import json
 import os
 import stat
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -117,7 +119,7 @@ exit 2
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("bypass_actors must be empty", result.stderr)
 
-    def test_check_main_merge_commit_flags_single_parent_and_allows_merge_commit(self) -> None:
+    def _init_git_repo(self) -> tuple[Path, dict[str, str]]:
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         git_env = {
             **os.environ,
@@ -126,32 +128,196 @@ exit 2
             "GIT_COMMITTER_NAME": "Test",
             "GIT_COMMITTER_EMAIL": "test@example.com",
         }
-
-        def git(*args: str) -> None:
-            subprocess.run(["git", *args], cwd=tmpdir, env=git_env, check=True, capture_output=True)
-
-        git("init", "-b", "main")
+        subprocess.run(["git", "init", "-b", "main"], cwd=tmpdir, env=git_env, check=True, capture_output=True)
         (tmpdir / "a.txt").write_text("base\n", encoding="utf-8")
-        git("add", "a.txt")
-        git("commit", "-m", "initial")
+        subprocess.run(["git", "add", "a.txt"], cwd=tmpdir, env=git_env, check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-m", "initial"], cwd=tmpdir, env=git_env, check=True, capture_output=True)
+        return tmpdir, git_env
 
-        # Create a single-parent direct commit on main
-        (tmpdir / "b.txt").write_text("direct\n", encoding="utf-8")
-        git("add", "b.txt")
-        git("commit", "-m", "direct push")
+    def _start_stub_github_api(
+        self,
+        responses: list[tuple[int, object]],
+    ) -> tuple[str, list[dict[str, str | None]]]:
+        recorded_requests: list[dict[str, str | None]] = []
+        response_index = {"idx": 0}
+        lock = threading.Lock()
 
-        direct_result = subprocess.run(
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                with lock:
+                    recorded_requests.append(
+                        {
+                            "path": self.path,
+                            "authorization": self.headers.get("Authorization"),
+                            "accept": self.headers.get("Accept"),
+                        }
+                    )
+                    idx = min(response_index["idx"], len(responses) - 1)
+                    response_index["idx"] += 1
+                    status_code, body = responses[idx]
+
+                encoded = (
+                    body.encode("utf-8")
+                    if isinstance(body, str)
+                    else json.dumps(body).encode("utf-8")
+                )
+                self.send_response(status_code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(encoded)))
+                self.end_headers()
+                self.wfile.write(encoded)
+
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                return
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def cleanup() -> None:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+        self.addCleanup(cleanup)
+        host, port = server.server_address
+        return f"http://{host}:{port}", recorded_requests
+
+    def _run_merge_check(
+        self,
+        repo_dir: Path,
+        *,
+        api_url: str | None = None,
+        repository: str | None = "Kaleaon/Linkpoint-Android",
+        token: str | None = "test-readonly-token",
+        max_attempts: int = 3,
+    ) -> subprocess.CompletedProcess[str]:
+        env = os.environ.copy()
+        for key in (
+            "GITHUB_API_URL",
+            "GITHUB_REPOSITORY",
+            "GITHUB_TOKEN",
+            "CHECK_MAIN_MERGE_MAX_ATTEMPTS",
+            "CHECK_MAIN_MERGE_RETRY_DELAY_SECS",
+        ):
+            env.pop(key, None)
+        if api_url is not None:
+            env["GITHUB_API_URL"] = api_url
+        if repository is not None:
+            env["GITHUB_REPOSITORY"] = repository
+        if token is not None:
+            env["GITHUB_TOKEN"] = token
+        env["CHECK_MAIN_MERGE_MAX_ATTEMPTS"] = str(max_attempts)
+        env["CHECK_MAIN_MERGE_RETRY_DELAY_SECS"] = "0"
+        return subprocess.run(
             [str(MERGE_CHECK_SCRIPT), "HEAD"],
-            cwd=tmpdir,
+            cwd=repo_dir,
+            env=env,
             capture_output=True,
             text=True,
             check=False,
         )
-        self.assertNotEqual(direct_result.returncode, 0)
-        self.assertIn("::error title=Direct push detected on main::", direct_result.stdout)
-        self.assertIn("single-parent direct push detected on main", direct_result.stderr)
 
-        # Create a feature branch and merge it with --no-ff (2-parent merge commit)
+    def test_check_main_merge_commit_allows_squash_commit_with_merged_pr(self) -> None:
+        tmpdir, git_env = self._init_git_repo()
+        (tmpdir / "b.txt").write_text("squash\n", encoding="utf-8")
+        subprocess.run(["git", "add", "b.txt"], cwd=tmpdir, env=git_env, check=True, capture_output=True)
+        subprocess.run(
+            ["git", "commit", "-m", "feat: squash merged change (#42)"],
+            cwd=tmpdir,
+            env=git_env,
+            check=True,
+            capture_output=True,
+        )
+        head_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=tmpdir,
+            env=git_env,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+        api_url, requests = self._start_stub_github_api(
+            [
+                (
+                    200,
+                    [
+                        {
+                            "number": 42,
+                            "state": "closed",
+                            "merged_at": "2026-04-01T12:00:00Z",
+                            "base": {"ref": "main"},
+                            "html_url": "https://github.com/Kaleaon/Linkpoint-Android/pull/42",
+                        }
+                    ],
+                )
+            ]
+        )
+
+        result = self._run_merge_check(tmpdir, api_url=api_url)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("is associated with merged PR #42", result.stdout)
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(
+            requests[0]["path"],
+            f"/repos/Kaleaon/Linkpoint-Android/commits/{head_sha}/pulls?per_page=100",
+        )
+        self.assertEqual(requests[0]["authorization"], "Bearer test-readonly-token")
+        self.assertEqual(requests[0]["accept"], "application/vnd.github+json")
+
+    def test_check_main_merge_commit_flags_single_parent_direct_push_without_merged_pr(self) -> None:
+        tmpdir, git_env = self._init_git_repo()
+        (tmpdir / "b.txt").write_text("direct\n", encoding="utf-8")
+        subprocess.run(["git", "add", "b.txt"], cwd=tmpdir, env=git_env, check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-m", "direct push"], cwd=tmpdir, env=git_env, check=True, capture_output=True)
+        head_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=tmpdir,
+            env=git_env,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+        for label, payload in (
+            ("empty_list", []),
+            (
+                "unmerged_pr",
+                [{"number": 7, "state": "closed", "merged_at": None, "base": {"ref": "main"}}],
+            ),
+            (
+                "other_base_branch",
+                [
+                    {
+                        "number": 8,
+                        "state": "closed",
+                        "merged_at": "2026-04-01T12:00:00Z",
+                        "base": {"ref": "develop"},
+                    }
+                ],
+            ),
+        ):
+            with self.subTest(case=label):
+                api_url, requests = self._start_stub_github_api([(200, payload)])
+                result = self._run_merge_check(tmpdir, api_url=api_url, max_attempts=2)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("::error title=Direct push detected on main::", result.stdout)
+                self.assertIn(head_sha, result.stdout)
+                self.assertIn("direct push", result.stdout)
+                self.assertIn("single-parent direct push detected on main", result.stderr)
+                self.assertEqual(len(requests), 2)
+
+    def test_check_main_merge_commit_allows_two_parent_merge_commit_without_api_call(self) -> None:
+        tmpdir, git_env = self._init_git_repo()
+
+        def git(*args: str) -> None:
+            subprocess.run(["git", *args], cwd=tmpdir, env=git_env, check=True, capture_output=True)
+
         git("checkout", "-b", "feature")
         (tmpdir / "c.txt").write_text("feature\n", encoding="utf-8")
         git("add", "c.txt")
@@ -159,19 +325,55 @@ exit 2
         git("checkout", "main")
         git("merge", "--no-ff", "feature", "-m", "Merge pull request #1")
 
-        merge_result = subprocess.run(
-            [str(MERGE_CHECK_SCRIPT), "HEAD"],
-            cwd=tmpdir,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        api_url, requests = self._start_stub_github_api([(500, {"message": "should not be called"})])
+        merge_result = self._run_merge_check(tmpdir, api_url=api_url)
         self.assertEqual(
             merge_result.returncode,
             0,
             msg=f"Expected exit 0.\nstdout:\n{merge_result.stdout}\nstderr:\n{merge_result.stderr}",
         )
         self.assertIn("is a merge commit with 2 parents", merge_result.stdout)
+        self.assertEqual(requests, [])
+
+    def test_check_main_merge_commit_retries_eventual_consistency_and_transient_api_errors(self) -> None:
+        tmpdir, git_env = self._init_git_repo()
+        (tmpdir / "b.txt").write_text("squash\n", encoding="utf-8")
+        subprocess.run(["git", "add", "b.txt"], cwd=tmpdir, env=git_env, check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-m", "squash commit"], cwd=tmpdir, env=git_env, check=True, capture_output=True)
+
+        merged_pr = [
+            {
+                "number": 99,
+                "state": "closed",
+                "merged_at": "2026-04-01T12:00:00Z",
+                "base": {"ref": "main"},
+            }
+        ]
+
+        # Eventual consistency: initial empty response followed by merged PR
+        api_url, requests = self._start_stub_github_api([(200, []), (200, merged_pr)])
+        result = self._run_merge_check(tmpdir, api_url=api_url, max_attempts=3)
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+        self.assertIn("merged PR #99", result.stdout)
+        self.assertEqual(len(requests), 2)
+
+        # Transient 503 followed by merged PR
+        api_url, requests = self._start_stub_github_api(
+            [(503, {"message": "Service Unavailable"}), (200, merged_pr)]
+        )
+        result = self._run_merge_check(tmpdir, api_url=api_url, max_attempts=3)
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+        self.assertIn("merged PR #99", result.stdout)
+        self.assertEqual(len(requests), 2)
+
+        # Persistent 503 emits distinct API error annotation after bounded retries
+        api_url, requests = self._start_stub_github_api([(503, {"message": "Service Unavailable"})])
+        result = self._run_merge_check(tmpdir, api_url=api_url, max_attempts=3)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("::error title=GitHub API error verifying PR provenance::", result.stdout)
+        self.assertNotIn("::error title=Direct push detected on main::", result.stdout)
+        self.assertIn("HTTP 503", result.stderr)
+        self.assertEqual(len(requests), 3)
 
     def test_workflow_triggers_and_permissions_contracts(self) -> None:
         ci_text = (REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
@@ -188,8 +390,16 @@ exit 2
         push_guard_text = (REPO_ROOT / ".github/workflows/main-push-guardrail.yml").read_text(encoding="utf-8")
         self.assertIn("push:", push_guard_text)
         self.assertIn("- main", push_guard_text)
+        self.assertIn("contents: read", push_guard_text)
+        self.assertIn("pull-requests: read", push_guard_text)
+        self.assertNotIn("contents: write", push_guard_text)
+        self.assertNotIn("pull-requests: write", push_guard_text)
+        self.assertIn("GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}", push_guard_text)
+        self.assertIn("GITHUB_REPOSITORY: ${{ github.repository }}", push_guard_text)
         self.assertIn("check_main_merge_commit.sh", push_guard_text)
         self.assertIn("check_repo_guardrails.sh", push_guard_text)
+        self.assertIn("python3 -m unittest discover -s tools/ci", push_guard_text)
+        self.assertIn("if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}", push_guard_text)
 
 
 if __name__ == "__main__":
