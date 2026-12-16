@@ -11704,8 +11704,14 @@ class ViewerSession(
                 emptyMap()
             }
 
+            val skirtUniversalPresence = hasValidTextureForLayer(
+                BakedTextureLayer.SKIRT,
+                WearableType.UNIVERSAL,
+                wearablesSnapshot,
+                parsedUniversalByAsset,
+            )
             hasSkirt = !wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty() ||
-                hasValidTextureForLayer(BakedTextureLayer.SKIRT, WearableType.UNIVERSAL, wearablesSnapshot, parsedUniversalByAsset)
+                skirtUniversalPresence != LayerTexturePresence.NO_TEXTURE
 
             val missingLayers = ArrayList<PendingLegacyBakeLayer>()
             for ((bakeIdx, hashId) in hashes) {
@@ -11714,7 +11720,14 @@ class ViewerSession(
                     preResolvedByIndex[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
                     continue
                 }
-                if (layer.isBomOnly && !hasValidTextureForLayer(layer, WearableType.UNIVERSAL, wearablesSnapshot, parsedUniversalByAsset)) {
+                if (layer.isBomOnly &&
+                    hasValidTextureForLayer(
+                        layer,
+                        WearableType.UNIVERSAL,
+                        wearablesSnapshot,
+                        parsedUniversalByAsset,
+                    ) == LayerTexturePresence.NO_TEXTURE
+                ) {
                     preResolvedByIndex[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
                     continue
                 }
@@ -11925,29 +11938,41 @@ class ViewerSession(
             get() = missingWearables > 0 || failedTextureFetches > 0 || decodeFailures > 0
     }
 
+    private enum class LayerTexturePresence {
+        HAS_TEXTURE,
+        NO_TEXTURE,
+        FETCH_FAILED,
+    }
+
     private fun hasValidTextureForLayer(
         layer: BakedTextureLayer,
         wearableType: WearableType,
         wearables: Map<WearableType, List<WornWearable>>,
         parsedCache: Map<UUID, LLWearable?>,
-    ): Boolean {
+    ): LayerTexturePresence {
         val wornList = wearables[wearableType].orEmpty()
-        if (wornList.isEmpty()) return false
+        if (wornList.isEmpty()) return LayerTexturePresence.NO_TEXTURE
         val slots = layer.textureSlotsFor(wearableType)
-        if (slots.isEmpty()) return false
+        if (slots.isEmpty()) return LayerTexturePresence.NO_TEXTURE
+        var hasFetchFailure = false
         for (worn in wornList) {
             val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
-            val textures = parsedCache[cacheKey]?.textures ?: continue
+            val parsed = parsedCache[cacheKey]
+            if (parsed == null) {
+                hasFetchFailure = true
+                continue
+            }
+            val textures = parsed.textures
             for (slotEntry in slots) {
                 val texId = textures[slotEntry.teIndex] ?: continue
                 if (!AvatarTextureSlots.isUnsetTexture(texId) &&
                     !AvatarTextureSlots.isInvisibleTexture(texId)
                 ) {
-                    return true
+                    return LayerTexturePresence.HAS_TEXTURE
                 }
             }
         }
-        return false
+        return if (hasFetchFailure) LayerTexturePresence.FETCH_FAILED else LayerTexturePresence.NO_TEXTURE
     }
 
     private fun assembleWearableLayerInputs(
