@@ -45,10 +45,23 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 sealed interface LocalGridStatus {
-    data object Stopped : LocalGridStatus
-    data object Starting : LocalGridStatus
-    data class Hosting(val loginUrl: String, val shareable: Boolean, val inviteCode: String?) : LocalGridStatus
-    data class Failed(val message: String) : LocalGridStatus
+    val wireName: String
+
+    data object Stopped : LocalGridStatus {
+        override val wireName: String get() = "Stopped"
+    }
+
+    data object Starting : LocalGridStatus {
+        override val wireName: String get() = "Starting"
+    }
+
+    data class Hosting(val loginUrl: String, val shareable: Boolean, val inviteCode: String?) : LocalGridStatus {
+        override val wireName: String get() = "Hosting"
+    }
+
+    data class Failed(val message: String) : LocalGridStatus {
+        override val wireName: String get() = "Failed"
+    }
 }
 
 object LocalGridRuntime {
