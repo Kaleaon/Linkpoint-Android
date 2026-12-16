@@ -13985,12 +13985,22 @@ class ViewerSession(
     private suspend fun syncWearableCofLinks(
         newItem: InventoryItem,
         replacedIds: Set<UUID>,
+        wearableOrderDescriptions: Map<UUID, String> = emptyMap(),
+        wearableSlot: WearableType? = null,
+        orderedSlotTargetIds: List<UUID> = emptyList(),
     ) {
         val cofSynced = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-            cofCoordinator.syncAddItems(
+            val linksSynced = cofCoordinator.syncAddItems(
                 itemsToLink = listOf(newItem),
                 replacedItemIds = replacedIds,
+                wearableOrderDescriptions = wearableOrderDescriptions,
             )
+            val orderSynced = if (linksSynced && wearableSlot != null && wearableSlot.allowsMultipleLayers && orderedSlotTargetIds.isNotEmpty()) {
+                cofCoordinator.syncWearableLayerOrder(wearableSlot, orderedSlotTargetIds)
+            } else {
+                true
+            }
+            linksSynced && orderSynced
         }
         if (!cofSynced) {
             throw java.io.IOException(
@@ -14810,23 +14820,42 @@ class ViewerSession(
         )
 
         val replacedIds = existingInSlot?.itemId?.takeIf { it != newItem.id }?.let { setOf(it) } ?: emptySet()
-        syncWearableCofLinks(newItem, replacedIds)
-
         val newWorn = WornWearable(
             wearableType = wearableType,
             itemId = newItem.id,
             assetId = uploadedAssetId,
             name = cleanName,
         )
-        val updatedWearables = LinkedHashMap(_wornWearables.value)
-        val latestLayers = updatedWearables[wearableType].orEmpty()
-        updatedWearables[wearableType] = if (!wearableType.allowsMultipleLayers || latestLayers.isEmpty()) {
+        val latestLayers = _wornWearables.value[wearableType].orEmpty()
+        val targetSlotLayers = if (!wearableType.allowsMultipleLayers || latestLayers.isEmpty()) {
             listOf(newWorn)
         } else if (existingInSlot != null && latestLayers.any { it.itemId == existingInSlot.itemId }) {
             latestLayers.map { if (it.itemId == existingInSlot.itemId) newWorn else it }
         } else {
             latestLayers.filterNot { it.itemId == newWorn.itemId } + newWorn
         }
+        val slotOrderDescriptions = if (wearableType.allowsMultipleLayers) {
+            targetSlotLayers.mapIndexedNotNull { idx, worn ->
+                app.linkpoint.core.model.WearableLayerOrderCodec.format(wearableType, idx)?.let { desc -> worn.itemId to desc }
+            }.toMap()
+        } else {
+            emptyMap()
+        }
+        val orderedSlotTargetIds = if (wearableType.allowsMultipleLayers) {
+            targetSlotLayers.map { it.itemId }
+        } else {
+            emptyList()
+        }
+        syncWearableCofLinks(
+            newItem = newItem,
+            replacedIds = replacedIds,
+            wearableOrderDescriptions = slotOrderDescriptions,
+            wearableSlot = wearableType,
+            orderedSlotTargetIds = orderedSlotTargetIds,
+        )
+
+        val updatedWearables = LinkedHashMap(_wornWearables.value)
+        updatedWearables[wearableType] = targetSlotLayers
         _wornWearables.value = updatedWearables
         transmitWornWearables(updatedWearables)
 
