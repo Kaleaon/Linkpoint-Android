@@ -879,21 +879,21 @@ class SceneStore(
                 }
 
                 is ObjectChange.Killed -> {
+                    val rootWorldTransform = objects[c.localId]?.let(::worldTransform)
                     val removed = objects.remove(c.localId)
                     motionStates.remove(c.localId)
                     activeMovingIds.remove(c.localId)
                     overrides.remove(c.localId)
                     if (removed != null) {
                         structuralChanged = true
-                        if (removeObjectAndDescendants(removed)) {
+                        if (removeObjectAndDescendants(removed, rootWorldTransform, now)) {
                             appearanceChanged = true
                         }
                     } else {
                         // Clean up any orphaned child entries if the root was already removed.
-                        if (removeOrphanedDescendants(c.localId)) {
-                            structuralChanged = true
-                            appearanceChanged = true
-                        }
+                        val cleanup = removeOrphanedDescendants(c.localId, rootWorldTransform = null, nowNanos = now)
+                        if (cleanup.structuralChanged) structuralChanged = true
+                        if (cleanup.appearanceChanged) appearanceChanged = true
                     }
                 }
 
@@ -1239,28 +1239,80 @@ class SceneStore(
         reindexSingleAndDescendants(next)
     }
 
-    private fun removeObjectAndDescendants(removed: SimObject): Boolean {
+    private data class DescendantCleanupResult(
+        val structuralChanged: Boolean,
+        val appearanceChanged: Boolean,
+    )
+
+    private data class DescendantFrontierEntry(
+        val localId: Long,
+        val parentWorldTransform: Pair<Vec3, Quat>?,
+    )
+
+    private fun removeObjectAndDescendants(
+        removed: SimObject,
+        rootWorldTransform: Pair<Vec3, Quat>?,
+        nowNanos: Long,
+    ): Boolean {
         var appearanceChanged = cleanUpRemovedObject(removed)
         if (removed.parentId != 0L) {
             removeChildLink(removed.parentId, removed.localId)
         }
-        if (removeOrphanedDescendants(removed.localId)) {
+        val descendants = removeOrphanedDescendants(removed.localId, rootWorldTransform, nowNanos)
+        if (descendants.appearanceChanged) {
             appearanceChanged = true
         }
         return appearanceChanged
     }
 
-    private fun removeOrphanedDescendants(rootLocalId: Long): Boolean {
+    private fun removeOrphanedDescendants(
+        rootLocalId: Long,
+        rootWorldTransform: Pair<Vec3, Quat>?,
+        nowNanos: Long,
+    ): DescendantCleanupResult {
         val initialChildren = childrenByParent.remove(rootLocalId)?.toList().orEmpty()
-        if (initialChildren.isEmpty()) return false
+        if (initialChildren.isEmpty()) {
+            return DescendantCleanupResult(structuralChanged = false, appearanceChanged = false)
+        }
+        var structuralChanged = false
         var appearanceChanged = false
         val visited = HashSet<Long>()
-        var frontier = initialChildren
+        var frontier = initialChildren.map { DescendantFrontierEntry(it, rootWorldTransform) }
         var depth = 0
         while (frontier.isNotEmpty() && depth++ <= 8) {
-            val next = ArrayList<Long>()
-            for (cid in frontier) {
+            val next = ArrayList<DescendantFrontierEntry>()
+            for (entry in frontier) {
+                val cid = entry.localId
                 if (!visited.add(cid)) continue
+                val existing = objects[cid]
+                if (existing != null && existing.isAvatar) {
+                    val parentWorld = entry.parentWorldTransform
+                    val (bakedPos, bakedRot) = if (parentWorld != null) {
+                        val (pPos, pRot) = parentWorld
+                        (pPos + pRot.rotate(existing.position)) to (pRot * existing.rotation).normalized()
+                    } else {
+                        existing.position to existing.rotation
+                    }
+                    objects[cid] = existing.copy(
+                        parentId = 0L,
+                        position = bakedPos,
+                        rotation = bakedRot,
+                        velocity = Vec3.ZERO,
+                        acceleration = Vec3.ZERO,
+                        angularVelocity = Vec3.ZERO,
+                        motionTimestampNanos = nowNanos,
+                    )
+                    motionStates.remove(cid)
+                    activeMovingIds.remove(cid)
+                    structuralChanged = true
+                    continue
+                }
+                val childWorldTransform = if (entry.parentWorldTransform != null && existing != null) {
+                    val (pPos, pRot) = entry.parentWorldTransform
+                    (pPos + pRot.rotate(existing.position)) to (pRot * existing.rotation).normalized()
+                } else {
+                    null
+                }
                 val childObj = objects.remove(cid)
                 motionStates.remove(cid)
                 activeMovingIds.remove(cid)
@@ -1275,16 +1327,22 @@ class SceneStore(
                 soundIds.remove(cid)
                 hoverTextIds.remove(cid)
                 worldSpatialIndex.remove(cid)
+                structuralChanged = true
                 if (childObj != null) {
                     if (cleanUpRemovedObject(childObj)) {
                         appearanceChanged = true
                     }
                 }
-                childrenByParent.remove(cid)?.let { next.addAll(it) }
+                childrenByParent.remove(cid)?.forEach { grandChildId ->
+                    next.add(DescendantFrontierEntry(grandChildId, childWorldTransform))
+                }
             }
             frontier = next
         }
-        return appearanceChanged
+        return DescendantCleanupResult(
+            structuralChanged = structuralChanged,
+            appearanceChanged = appearanceChanged,
+        )
     }
 
     private fun cleanUpRemovedObject(removed: SimObject): Boolean {

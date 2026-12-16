@@ -35,6 +35,7 @@ internal object StagedMaterialPreloader {
         attachOptional: (E, String, PreparedMaterialPayload) -> Boolean,
         warmOptionalVariant: (E, String) -> Unit = { _, _ -> },
         cancelPendingWarmups: (E) -> Unit = {},
+        onOptionalFailure: (String, Throwable) -> Unit = { _, _ -> },
     ): E {
         val corePayloads = if (needsCorePreload) {
             currentCoroutineContext().ensureActive()
@@ -50,11 +51,20 @@ internal object StagedMaterialPreloader {
             try {
                 for (name in optionalNames) {
                     currentCoroutineContext().ensureActive()
-                    val payload = prepareOptional(name)
-                    currentCoroutineContext().ensureActive()
-                    if (attachOptional(engine, name, payload)) {
+                    try {
+                        val payload = prepareOptional(name)
                         currentCoroutineContext().ensureActive()
-                        warmOptionalVariant(engine, name)
+                        if (attachOptional(engine, name, payload)) {
+                            currentCoroutineContext().ensureActive()
+                            warmOptionalVariant(engine, name)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        // An optional material must never take the whole viewport
+                        // down: skip it and keep staging the rest. The engine is
+                        // already published and renders without this material.
+                        onOptionalFailure(name, t)
                     }
                 }
             } catch (e: CancellationException) {
