@@ -223,7 +223,6 @@ class LiveDeviceTierPropagationTest {
         override var batterySaverEnabled: Boolean = false
         override var pictureInPictureMode: Boolean = false
         override var vsyncMode: VSyncMode = VSyncMode.DEFAULT
-        override var onHudMediaPick: ((app.linkpoint.core.scene.PickHit) -> Unit)? = null
         override var frameRateCap: FrameRateCap = FrameRateCap.DEFAULT
         override var hapticsEnabled: Boolean = true
         override var predictiveTexturePreloadingEnabled: Boolean = true
@@ -238,6 +237,7 @@ class LiveDeviceTierPropagationTest {
         override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
         override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
         override var onWorldPick: ((PickHit) -> Unit)? = null
+        override var onHudMediaPick: ((PickHit) -> Unit)? = null
         override var diagnosticPickMode: Boolean = false
         override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
         override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()

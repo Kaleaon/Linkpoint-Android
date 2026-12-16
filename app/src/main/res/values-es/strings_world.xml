@@ -142,6 +142,8 @@
     <string name="planet_readout_grounded">En tierra</string>
     <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
     <string name="planet_status_subtitle">%1$s · Semilla %2$d · %3$s</string>
+    <string name="privacy_shield_redacted_chat_body">Mensaje oculto mientras el Escudo de privacidad está activo</string>
+    <string name="privacy_shield_redacted_chat_sender">Chat privado</string>
     <string name="quick_routines_cancelled_banner">%1$s detenida (%2$s)</string>
     <string name="quick_routines_dismiss_button">Descartar</string>
     <string name="quick_routines_failed_banner">%1$s falló en el paso %2$d (%3$s): %4$s</string>
@@ -316,6 +318,9 @@
     <string name="world_build_studio_close">Cerrar</string>
     <string name="world_build_studio_copy_all_to_inventory">Copiar todo al inventario</string>
     <string name="world_build_studio_copy_and_wear">Copiar y vestir</string>
+    <string name="world_build_studio_copy_position_cd">Copiar posición</string>
+    <string name="world_build_studio_copy_rotation_cd">Copiar rotación</string>
+    <string name="world_build_studio_copy_size_cd">Copiar tamaño</string>
     <string name="world_build_studio_custom_uuid">UUID personalizado</string>
     <string name="world_build_studio_delink">Desvincular</string>
     <string name="world_build_studio_description">Descripción</string>
@@ -397,6 +402,9 @@
     <string name="world_build_studio_open_full_perms">Abierto completo de perms Tab</string>
     <string name="world_build_studio_part_child_badge">Parte %1$d de %2$d</string>
     <string name="world_build_studio_part_root_badge">Raíz (1 de %1$d)</string>
+    <string name="world_build_studio_paste_position_cd">Pegar posición</string>
+    <string name="world_build_studio_paste_rotation_cd">Pegar rotación</string>
+    <string name="world_build_studio_paste_size_cd">Pegar tamaño</string>
     <string name="world_build_studio_pbr_alpha_blend">Mezcla</string>
     <string name="world_build_studio_pbr_alpha_cutoff">Corte alfa</string>
     <string name="world_build_studio_pbr_alpha_mask">Máscara</string>
@@ -453,6 +461,8 @@
     <string name="world_build_studio_picker_title_material">Material de Pick PBR</string>
     <string name="world_build_studio_picker_title_texture">Texto de la selección</string>
     <string name="world_build_studio_picker_up">Arriba</string>
+    <string name="world_build_studio_position_copied">Posición copiada</string>
+    <string name="world_build_studio_position_pasted">Posición pegada</string>
     <string name="world_build_studio_position_section">Posición m)</string>
     <string name="world_build_studio_prev_part">Parte anterior</string>
     <string name="world_build_studio_price_l">Precio (L$)</string>
@@ -468,6 +478,8 @@
     <string name="world_build_studio_rot_y">Rot. Y</string>
     <string name="world_build_studio_rot_z">Rot. Z</string>
     <string name="world_build_studio_rotation">Rotación</string>
+    <string name="world_build_studio_rotation_copied">Rotación copiada</string>
+    <string name="world_build_studio_rotation_pasted">Rotación pegada</string>
     <string name="world_build_studio_rotation_section">Rotación (por ejemplo)</string>
     <string name="world_build_studio_script_reset">Reiniciar script</string>
     <string name="world_build_studio_script_reset_status">%1$s reiniciado</string>
@@ -514,6 +526,8 @@
         <item quantity="other">%1$d prims seleccionados · Root #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Venta de conjunto</string>
+    <string name="world_build_studio_size_copied">Tamaño copiado</string>
+    <string name="world_build_studio_size_pasted">Tamaño pegado</string>
     <string name="world_build_studio_size_section">Tamaño m)</string>
     <string name="world_build_studio_size_x">Tamaño X</string>
     <string name="world_build_studio_size_y">Tamaño Y</string>
@@ -792,8 +806,13 @@
     <string name="world_phototools_shadows">Sombras</string>
     <string name="world_phototools_sky_aurora">Aurora celeste</string>
     <string name="world_phototools_sky_env_locked_rlva">Edición de cielo y entorno bloqueada por RLVa (@setenv=n)</string>
+    <string name="world_phototools_studio_portrait_backdrop">Retrato y fondo de estudio</string>
     <string name="world_phototools_sun_azimuth">Acimut solar</string>
     <string name="world_phototools_sun_elevation">Elevación del Sol</string>
+    <string name="world_phototools_tab_camera">Cámara</string>
+    <string name="world_phototools_tab_capture">Captura</string>
+    <string name="world_phototools_tab_environment">Cielo</string>
+    <string name="world_phototools_tab_look">Estilo</string>
     <string name="world_phototools_temperature">Temperatura</string>
     <string name="world_phototools_three_way_color_grading">Gradación de color en 3 vías</string>
     <string name="world_phototools_tint">Matiz</string>
@@ -868,6 +887,10 @@
     <string name="world_quick_prefs_hover_text">Texto flotante</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick horizontal</string>
     <string name="world_quick_prefs_labels_section">Etiquetas y placas de nombre</string>
+    <string name="world_quick_prefs_privacy_section">Privacidad</string>
+    <string name="world_quick_prefs_privacy_shield_recording_summary">Activo automáticamente durante la grabación de pantalla</string>
+    <string name="world_quick_prefs_privacy_shield_summary">Oculta el saldo en L$, el nombre de la región, las etiquetas, el texto flotante y las alertas</string>
+    <string name="world_quick_prefs_privacy_shield_title">Escudo de privacidad</string>
     <string name="world_quick_prefs_reset_0_00m">Reset 0,00m</string>
     <string name="world_quick_prefs_subtitle">Rutinas · Presencia · Iluminación · Gráficos</string>
     <string name="world_quick_prefs_thumbstick_section">Colocación del palillo</string>
