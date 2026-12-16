@@ -23,6 +23,7 @@ internal class AttachmentStateReconciler(
     private val clock: () -> Long = System::currentTimeMillis,
     private val optimisticCofDedupWindowMs: Long = DEFAULT_OPTIMISTIC_COF_DEDUP_WINDOW_MS,
     private val worldAttachMatchWindowMs: Long = DEFAULT_WORLD_ATTACH_MATCH_WINDOW_MS,
+    private val onBeforePublishTransitionPrune: (Set<UUID>) -> Unit = {},
 ) {
     private data class PendingWorldAttach(
         val localId: Long,
@@ -268,7 +269,7 @@ internal class AttachmentStateReconciler(
         if (expired.isNotEmpty()) pendingWorldAttaches.removeAll(expired.toSet())
         val exact = pendingWorldAttaches.firstOrNull {
             it.localId == localId || (fullId != null && it.fullId == fullId)
-        } ?: pendingWorldAttaches.firstOrNull() ?: return false
+        } ?: return false
         return pendingWorldAttaches.remove(exact)
     }
 
@@ -377,6 +378,11 @@ internal class AttachmentStateReconciler(
             val attachedRoots = collectSelfAttachmentRoots(scene, selfLocalId)
             for (root in attachedRoots) {
                 val subtreeIds = collectSubtreeFullIds(scene, root)
+                if (root.isTemporaryOnRez) {
+                    unmappedFullIds.addAll(subtreeIds)
+                    root.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let { unmappedFullIds.add(it) }
+                    continue
+                }
                 val attachItemId = root.attachItemId?.takeUnless { it == Messages.NULL_UUID }
                 if (attachItemId != null) {
                     val expanded = expandIds(setOf(attachItemId))
@@ -451,6 +457,20 @@ internal class AttachmentStateReconciler(
         for ((rawId, rawPoint) in attachments) {
             if (rawId == Messages.NULL_UUID) continue
             val liveByFull = scene.findByFullId(rawId)
+            val liveObj = liveByFull ?: selfLocalId?.let { scene.findByAttachItemId(rawId, ownerLocalId = it) }
+            if (liveObj?.isTemporaryOnRez == true) {
+                confirmedFulls.add(rawId)
+                resolvedFulls.add(rawId)
+                liveObj.fullId?.let {
+                    confirmedFulls.add(it)
+                    resolvedFulls.add(it)
+                }
+                liveObj.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let {
+                    confirmedFulls.add(it)
+                    resolvedFulls.add(it)
+                }
+                continue
+            }
             val resolvedItemId = liveByFull?.attachItemId?.takeUnless { it == Messages.NULL_UUID }
                 ?: priorItemIdsByObjectId[rawId]
                 ?: rawId.takeIf {
@@ -458,7 +478,6 @@ internal class AttachmentStateReconciler(
                         it in priorWornIds ||
                         scene.findByAttachItemId(it, ownerLocalId = selfLocalId) != null
                 }
-
             confirmedFulls.add(rawId)
             liveByFull?.fullId?.let { confirmedFulls.add(it) }
 
@@ -586,6 +605,10 @@ internal class AttachmentStateReconciler(
         if (selfLocalId != null) {
             for (root in collectSelfAttachmentRoots(scene, selfLocalId)) {
                 survivingFullIds.addAll(collectSubtreeFullIds(scene, root))
+                if (root.isTemporaryOnRez) {
+                    root.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let { survivingFullIds.add(it) }
+                    continue
+                }
                 root.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let { attachItemId ->
                     survivingIds.addAll(expandIds(setOf(attachItemId)))
                 }
@@ -596,9 +619,11 @@ internal class AttachmentStateReconciler(
         val prunedExpanded = expandIds(prunedRaw).filterNotTo(LinkedHashSet()) { it in survivingIds }
 
         val rlvaReleaseIds = LinkedHashSet<UUID>()
+        var changed = false
+        var pendingChanged = false
         if (prunedExpanded.isNotEmpty()) {
-            val changed = attachedItemIds.removeAll(prunedExpanded)
-            val pendingChanged = pendingUnknownPointItemIds.removeAll(prunedExpanded)
+            changed = attachedItemIds.removeAll(prunedExpanded)
+            pendingChanged = pendingUnknownPointItemIds.removeAll(prunedExpanded)
             for (id in prunedExpanded) {
                 tracker.removeFallback(id)
                 pendingOptimisticCofAdds.remove(id)
@@ -611,17 +636,21 @@ internal class AttachmentStateReconciler(
                     }
                 }
             }
-            if (changed) {
-                syncWornAttachmentIds()
-            } else if (pendingChanged) {
-                syncPendingUnknownPointIds()
-            }
         }
 
         for (unmappedFullId in transition.priorUnmappedAttachedFullIds) {
             if (unmappedFullId !in survivingFullIds && unmappedFullId !in survivingIds) {
                 rlvaReleaseIds.add(unmappedFullId)
             }
+        }
+
+        if (rlvaReleaseIds.isNotEmpty()) {
+            onBeforePublishTransitionPrune(rlvaReleaseIds)
+        }
+        if (changed) {
+            syncWornAttachmentIds()
+        } else if (pendingChanged) {
+            syncPendingUnknownPointIds()
         }
 
         return TransitionReconcileResult(
@@ -654,6 +683,14 @@ internal class AttachmentStateReconciler(
         for (root in collectSelfAttachmentRoots(scene, selfLocalId)) {
             val subtreeFullIds = collectSubtreeFullIds(scene, root)
             transition.confirmedFullIds.addAll(subtreeFullIds)
+            if (root.isTemporaryOnRez) {
+                root.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let {
+                    transition.confirmedFullIds.add(it)
+                    transition.pendingAppearanceFullIds.remove(it)
+                }
+                transition.pendingAppearanceFullIds.removeAll(subtreeFullIds)
+                continue
+            }
             val attachItemId = root.attachItemId?.takeUnless { it == Messages.NULL_UUID } ?: continue
             transition.confirmedItemIds.addAll(expandIds(setOf(attachItemId)))
             transition.pendingAppearanceFullIds.removeAll(subtreeFullIds)

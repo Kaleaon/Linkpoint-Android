@@ -1,8 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,14 +25,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,13 +47,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -59,9 +72,12 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
+import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -281,6 +297,51 @@ internal fun <T> AdaptiveCompactNavBar(
             itemContent(item, slotModifier, isScrollable)
         }
     }
+}
+
+/**
+ * Attaches a contrast-verified shape-matched inset focus ring ([DEFAULT_FOCUS_RING_WIDTH]
+ * primary stroke + [DEFAULT_FOCUS_HALO_WIDTH] separation halo) to a primary navigation tab
+ * that manages its own [interactionSource] (for example Material 3 `NavigationRailItem` and
+ * `NavigationBarItem` or clickable Start controls).
+ */
+internal fun Modifier.shellTabFocusRing(
+    interactionSource: InteractionSource,
+    shape: Shape,
+): Modifier = linkpointFocusRingIndicator(
+    interactionSource = interactionSource,
+    shape = shape,
+    ringWidth = DEFAULT_FOCUS_RING_WIDTH,
+    haloWidth = DEFAULT_FOCUS_HALO_WIDTH,
+)
+
+/**
+ * Shared selectable primary-tab modifier for all Linkpoint layout shells.
+ *
+ * Wires [Role.Tab] selection semantics, touch [ripple] feedback, and a shape-matched inset
+ * focus ring via [shellTabFocusRing] so custom-shaped tabs draw a single crisp focus ring
+ * matching [shape] instead of the generic `LocalIndication` fallback.
+ */
+internal fun Modifier.shellTabSelectable(
+    selected: Boolean,
+    shape: Shape,
+    onClick: () -> Unit,
+    role: Role = Role.Tab,
+    interactionSource: MutableInteractionSource? = null,
+): Modifier = composed {
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    this
+        .shellTabFocusRing(
+            interactionSource = resolvedInteractionSource,
+            shape = shape,
+        )
+        .selectable(
+            selected = selected,
+            interactionSource = resolvedInteractionSource,
+            indication = ripple(),
+            role = role,
+            onClick = onClick,
+        )
 }
 
 /**
@@ -587,4 +648,39 @@ internal fun ShellTitleHeading(
         overflow = overflow,
         modifier = modifier.semantics { heading() },
     )
+}
+
+/**
+ * Selectable tab container with background, optional border, content color, and shape-matched
+ * focus ring. Uses [Box] instead of non-clickable Material3 [Surface] so pointer events are never
+ * intercepted before [shellTabSelectable].
+ */
+@Composable
+internal fun ShellTabSurface(
+    selected: Boolean,
+    shape: Shape,
+    color: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentColor: Color = LocalContentColor.current,
+    border: BorderStroke? = null,
+    contentAlignment: Alignment = Alignment.Center,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(color, shape)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .shellTabSelectable(
+                selected = selected,
+                shape = shape,
+                onClick = onClick,
+            ),
+        contentAlignment = contentAlignment,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            content()
+        }
+    }
 }

@@ -149,6 +149,10 @@
         <item quantity="other">%1$d إشعار غير مقروء</item>
     </plurals>
     <string name="notif_world_alert_fallback">تنبيه العالم</string>
+    <string name="radar_action_derender">إخفاء مؤقت</string>
+    <string name="radar_action_freeze">تجميد</string>
+    <string name="radar_action_moderation">الإشراف</string>
+    <string name="radar_action_mute_owner">كتم المالك</string>
     <plurals name="radar_avatar_census">
         <item quantity="zero">لا توجد صور رمزية (%1$d) · %2$d في نطاق الدردشة</item>
         <item quantity="one">صورة رمزية واحدة (%1$d) · %2$d في نطاق الدردشة</item>
@@ -157,7 +161,16 @@
         <item quantity="many">%1$d صورة رمزية · %2$d في نطاق الدردشة</item>
         <item quantity="other">%1$d صورة رمزية · %2$d في نطاق الدردشة</item>
     </plurals>
+    <string name="radar_band_chat">محادثة</string>
+    <string name="radar_band_far">خارج النطاق</string>
+    <string name="radar_band_shout">صياح</string>
+    <string name="radar_band_whisper">همس</string>
     <string name="radar_elevation_level">نفس المستوى</string>
+    <string name="radar_moderation_avatar_header">المشرف — ضغط مطوّل</string>
+    <string name="radar_moderation_no_land_permission">يتطلب إذن إدارة القطعة أو العقار</string>
+    <string name="radar_moderation_object_header">الكائن — ضغط مطوّل</string>
+    <string name="radar_nearest_none">لا توجد أهداف</string>
+    <string name="radar_nearest_readout">الأقرب %1$dم · %2$s</string>
     <string name="radar_object_attachment">الملحق</string>
     <string name="radar_object_beacon">المسار</string>
     <plurals name="radar_object_census">
@@ -174,6 +187,10 @@
     <string name="radar_object_static">اعتراض</string>
     <string name="radar_object_unnamed">الأجسام غير المسماة</string>
     <string name="radar_objects_empty">لم يتم اكتشاف أي أجسام مشهد قريبة</string>
+    <string name="radar_ring_chat_label">محادثة 20م</string>
+    <string name="radar_ring_shout_label">صياح 100م</string>
+    <string name="radar_ring_whisper_label">همس 10م</string>
+    <string name="radar_toggle_moderation_action">تبديل إجراءات الإشراف</string>
     <string name="region_restart_dismiss">تجاهل</string>
     <string name="region_restart_stay">ابدأي</string>
     <string name="region_restart_teleport_home">انتقال فوري للمنزل</string>
@@ -343,12 +360,10 @@
     <string name="social_outfit_attach_item_title">إرفاق %1$s</string>
     <string name="social_people_locate_on_map">الموقع على الخريطة</string>
     <string name="social_people_look_at">انظر</string>
-    <string name="social_people_map_backdrop">خلفية الخريطة</string>
     <string name="social_people_map_location">موقع الخرائط</string>
     <string name="social_people_message">الرسالة</string>
     <string name="social_people_modify_objects">تعديل الأجسام</string>
     <string name="social_people_my_profile">بلدي بروفيسور</string>
-    <string name="social_people_offer">عرض</string>
     <string name="social_people_offer_teleport">العرض الهاتفي</string>
     <string name="social_people_pay_l">L$</string>
     <string name="social_people_pay_linden">L$</string>
@@ -489,6 +504,20 @@
     <string name="social_voice_call_accept">قبول</string>
     <string name="social_voice_call_decline">كانون الأول/ديسمبر</string>
     <string name="social_voice_call_silence">كتم الرنين</string>
+    <string name="social_voice_captions_clear_action">مسح</string>
+    <string name="social_voice_captions_copied">تم نسخ النص</string>
+    <string name="social_voice_captions_copy_action">نسخ النص</string>
+    <string name="social_voice_captions_copy_cd">نسخ نص الصوت</string>
+    <string name="social_voice_captions_drag_cd">سحب طبقة الترجمة المباشرة</string>
+    <string name="social_voice_captions_hide_cd">إخفاء الترجمة المباشرة</string>
+    <string name="social_voice_captions_listening">جارٍ الاستماع للصوت الوارد…</string>
+    <string name="social_voice_captions_reset_position">إعادة موضع الترجمة</string>
+    <string name="social_voice_captions_save_action">حفظ النص</string>
+    <string name="social_voice_captions_save_cd">حفظ نص الصوت</string>
+    <string name="social_voice_captions_save_failed">تعذر حفظ النص</string>
+    <string name="social_voice_captions_saved">تم حفظ النص</string>
+    <string name="social_voice_captions_subtitle">ترجمة فورية على الجهاز للصوت الوارد</string>
+    <string name="social_voice_captions_title">الترجمة المباشرة</string>
     <string name="social_voice_channel_nearby_spatial">قريب من ذلك</string>
     <string name="social_voice_chat_bar_action_mute">كتم</string>
     <string name="social_voice_chat_bar_action_unmute">إلغاء الكتم</string>

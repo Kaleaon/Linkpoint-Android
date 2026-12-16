@@ -58,10 +58,11 @@ class PlanarMirrorPass(
     init {
         view.scene = scene
         view.camera = camera
-        // Render default world geometry and water, but exclude MIRROR_LAYER so planar mirrors
-        // never reflect themselves.
+        // Render default world geometry, water, and non-shadow-casting effects/sky,
+        // but exclude MIRROR_LAYER so planar mirrors never reflect themselves.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
         view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)
+        view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
         view.isPostProcessingEnabled = false
         view.isShadowingEnabled = false
         view.isScreenSpaceRefractionEnabled = false

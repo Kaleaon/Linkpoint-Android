@@ -391,6 +391,42 @@ class GlesDynamicPoseCacheTest {
                 lastMaterialVersion = 3L,
             ),
         )
+
+        // 5. Newly completed legacy material while pending -> MUST invalidate.
+        assertTrue(
+            shouldInvalidateDrawCacheForTextures(
+                preUploadedCount = 0,
+                hasPendingDrawTextures = true,
+                materialVersion = 4L,
+                lastMaterialVersion = 4L,
+                legacyMaterialVersion = 2L,
+                lastLegacyMaterialVersion = 1L,
+            ),
+        )
+
+        // 6. Newly completed legacy material even when hasPendingDrawTextures is false (peek/isPending race) -> MUST invalidate.
+        assertTrue(
+            shouldInvalidateDrawCacheForTextures(
+                preUploadedCount = 0,
+                hasPendingDrawTextures = false,
+                materialVersion = 4L,
+                lastMaterialVersion = 4L,
+                legacyMaterialVersion = 3L,
+                lastLegacyMaterialVersion = 2L,
+            ),
+        )
+
+        // 7. Unchanged legacy material version (including null fetcher 0L == 0L) -> NO invalidation.
+        assertFalse(
+            shouldInvalidateDrawCacheForTextures(
+                preUploadedCount = 0,
+                hasPendingDrawTextures = true,
+                materialVersion = 4L,
+                lastMaterialVersion = 4L,
+                legacyMaterialVersion = 0L,
+                lastLegacyMaterialVersion = 0L,
+            ),
+        )
     }
 
     @Test

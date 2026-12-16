@@ -175,6 +175,9 @@ data class SimObject(
 ) {
     val isAvatar get() = pcode == PCode.AVATAR
 
+    /** True when the simulator flagged this object as temporary-on-rez (`FLAGS_TEMPORARY_ON_REZ`, e.g. `llAttachToAvatarTemp`). */
+    val isTemporaryOnRez: Boolean get() = (updateFlags and FLAGS_TEMPORARY_ON_REZ) != 0L
+
     /** True when the object carries non-blank, non-water-marker hover text with non-zero alpha. */
     val hasVisibleHoverText: Boolean
         get() = !text.isNullOrBlank() &&
@@ -219,6 +222,7 @@ data class SimObject(
         angularVelocity.dot(angularVelocity) > KINEMATICS_EPS_SQ
 
     companion object {
+        const val FLAGS_TEMPORARY_ON_REZ: Long = 0x20000000L
         const val DEFAULT_MAX_FACES: Int = 8
         const val DEFAULT_TEXT_COLOR: Int = 0xFFFFFFFF.toInt()
         private const val KINEMATICS_EPS_SQ = 1e-6f

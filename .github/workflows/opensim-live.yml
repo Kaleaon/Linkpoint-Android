@@ -143,25 +143,51 @@ jobs:
           path: |
             ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz
             ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz.ids
-          key: opensim-big-oar-furniture-vault-497ff7cb-with-ids
+          key: opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-
+            opensim-big-oar-furniture-vault-497ff7cb-with-ids
             opensim-big-oar-furniture-vault-497ff7cb
 
       - name: Prepare big real-world OAR archive
-        if: needs.changes.outputs.big_oar == 'true' && steps.restore-big-oar.outputs.cache-hit != 'true'
+        id: prepare-big-oar
+        if: needs.changes.outputs.big_oar == 'true'
         timeout-minutes: 45
         env:
           OPENSIM_BIG_OAR_MIRROR_URLS: ${{ vars.OPENSIM_BIG_OAR_MIRROR_URLS }}
-        run: python3 tools/opensim/live.py --prepare-big-oar
+          CACHE_MATCHED_KEY: ${{ steps.restore-big-oar.outputs.cache-matched-key }}
+        run: |
+          set -euo pipefail
+          OAR_FILE="$HOME/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz"
+          IDS_FILE="${OAR_FILE}.ids"
+          snapshot() {
+            for f in "$OAR_FILE" "$IDS_FILE"; do
+              if [ -f "$f" ]; then
+                stat -c '%i:%s:%y' "$f"
+              else
+                echo "missing"
+              fi
+            done
+          }
+          BEFORE="$(snapshot)"
+          python3 tools/opensim/live.py --prepare-big-oar
+          AFTER="$(snapshot)"
+          if [ "$BEFORE" != "$AFTER" ] || [[ "${CACHE_MATCHED_KEY:-}" != opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-* ]]; then
+            echo "OAR archive or index was downloaded, repaired, or migrated; saving fresh versioned cache entry."
+            echo "save_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Cached OAR archive and index passed SHA-256 verification without modification; skipping cache save."
+            echo "save_cache=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Save big real-world OAR archive and index to cache
-        if: needs.changes.outputs.big_oar == 'true' && steps.restore-big-oar.outputs.cache-hit != 'true'
+        if: needs.changes.outputs.big_oar == 'true' && steps.prepare-big-oar.outputs.save_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz
             ~/.cache/linkpoint-opensim/OAR-Furniture_Vault(1X1).tgz.ids
-          key: opensim-big-oar-furniture-vault-497ff7cb-with-ids
+          key: opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Run OpenSim live test suite
         id: run-opensim-live
