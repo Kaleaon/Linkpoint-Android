@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
@@ -146,6 +147,7 @@ internal fun SavedOutfitContentsList(
     onRemoveItemFromOutfit: (InventoryItem) -> Unit,
     modifier: Modifier = Modifier,
     testTagPrefix: String = "outfit",
+    onFindOriginalItem: ((InventoryItem) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val mutationsEnabled = isConnected && !isOutfitSwapBusy
@@ -192,6 +194,7 @@ internal fun SavedOutfitContentsList(
                 val requiredBodyPartState = stringResource(R.string.bom_layer_slot_required_body_part)
                 val moreActionsLabel = stringResource(R.string.world_area_search_action_more)
                 val removeFromOutfitLabel = stringResource(R.string.outfits_item_remove_from_outfit)
+                val findOriginalLabel = stringResource(R.string.inventory_action_find_original)
 
                 Column(
                     modifier = Modifier
@@ -224,10 +227,12 @@ internal fun SavedOutfitContentsList(
                             requiredBodyPartState = requiredBodyPartState,
                             moreActionsLabel = moreActionsLabel,
                             removeFromOutfitLabel = removeFromOutfitLabel,
+                            findOriginalLabel = findOriginalLabel,
                             testTagPrefix = testTagPrefix,
                             onWearItem = onWearItem,
                             onTakeOffOrDetachItem = onTakeOffOrDetachItem,
                             onRemoveItemFromOutfit = onRemoveItemFromOutfit,
+                            onFindOriginalItem = onFindOriginalItem,
                         )
                     }
                 }
@@ -250,10 +255,12 @@ private fun SavedOutfitContentItemRow(
     requiredBodyPartState: String,
     moreActionsLabel: String,
     removeFromOutfitLabel: String,
+    findOriginalLabel: String,
     testTagPrefix: String,
     onWearItem: (InventoryItem, Boolean) -> Unit,
     onTakeOffOrDetachItem: (InventoryItem) -> Unit,
     onRemoveItemFromOutfit: (InventoryItem) -> Unit,
+    onFindOriginalItem: ((InventoryItem) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     var menuExpanded by remember(item.id) { mutableStateOf(false) }
@@ -384,6 +391,19 @@ private fun SavedOutfitContentItemRow(
                 SavedOutfitItemPrimaryAction.NONE -> {
                     Spacer(modifier = Modifier.weight(1f))
                 }
+            }
+
+            if (onFindOriginalItem != null) {
+                ThemedEntityIconButton(
+                    icon = Icons.Filled.MyLocation,
+                    actionLabel = findOriginalLabel,
+                    entityName = actionState.resolvedName,
+                    iconSize = 18.dp,
+                    onClick = { onFindOriginalItem(item) },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_item_find_original_${item.id}"),
+                )
             }
 
             Box {

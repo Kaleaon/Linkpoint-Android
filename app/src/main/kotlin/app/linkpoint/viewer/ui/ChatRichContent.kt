@@ -17,10 +17,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,6 +33,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +58,7 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -61,7 +66,10 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.delay
 import java.util.UUID
 
 private val EXPLICIT_SLURL_REGEX = Regex(
@@ -117,7 +125,9 @@ internal data class ImThreadSummary(
 
 /**
  * Builds the ordered list of IM threads for the horizontal chip switcher and inbox list,
- * merging message transcripts, any currently open peer, and pending teleport lure senders.
+ * merging message transcripts, any currently open peer, and pending teleport lure senders,
+ * while filtering out session-dismissed threads whose latest message is at or before their
+ * dismissal timestamp (unless they have a pending lure or are currently open).
  */
 internal fun buildImThreadSummaries(
     ims: List<ChatEntry>,
@@ -125,6 +135,7 @@ internal fun buildImThreadSummaries(
     openPeerId: UUID?,
     openPeerName: String,
     selfId: UUID?,
+    dismissedAtMs: Map<UUID, Long> = emptyMap(),
 ): List<ImThreadSummary> {
     val byPeer = LinkedHashMap<UUID, ImThreadSummary>()
     val grouped = ims.groupBy { it.sessionId }.values
@@ -175,7 +186,14 @@ internal fun buildImThreadSummaries(
         )
     }
 
-    return byPeer.values.sortedByDescending { it.lastTimestampMs }
+    return byPeer.values
+        .filter { summary ->
+            val dismissedAt = dismissedAtMs[summary.peerId] ?: return@filter true
+            summary.peerId == openPeerId ||
+                summary.hasPendingLure ||
+                summary.lastTimestampMs > dismissedAt
+        }
+        .sortedByDescending { it.lastTimestampMs }
 }
 
 /**
@@ -741,6 +759,200 @@ internal fun GroupRosterPanel(
                         modifier = Modifier.testTag("group_roster_row_${p.id}"),
                     )
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Bottom sheet for starting a new 1-to-1 IM directly from the Messages tab.
+ * Reuses [buildResidentSuggestions] and [parseFallbackUuid] to search friends, nearby avatars,
+ * and grid directory people while excluding the resident's own avatar.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ImComposeResidentSheet(
+    host: ViewerHost,
+    isConnected: Boolean,
+    onDismiss: () -> Unit,
+    onSelectResident: (peerId: UUID, peerName: String) -> Unit,
+) {
+    val friends by host.session.friends.collectAsState()
+    val nearby by host.session.nearby.collectAsState()
+    val knownNames by host.session.knownNames.collectAsState()
+    val gridSearch by host.session.gridSearch.collectAsState()
+    val selfId = host.session.selfId
+    var searchQuery by remember { mutableStateOf("") }
+    val trimmedQuery = searchQuery.trim()
+    val fallbackUuid = remember(trimmedQuery, selfId) {
+        parseFallbackUuid(trimmedQuery)?.takeIf { it != selfId }
+    }
+
+    LaunchedEffect(friends, nearby) {
+        val unknownIds = buildList {
+            friends.forEach { if (it.name.isNullOrBlank()) add(it.id) }
+            nearby.forEach { if (it.name.isNullOrBlank()) add(it.id) }
+        }
+        if (unknownIds.isNotEmpty()) {
+            host.session.requestAvatarNames(unknownIds)
+        }
+    }
+
+    LaunchedEffect(fallbackUuid) {
+        if (fallbackUuid != null && knownNames[fallbackUuid].isNullOrBlank()) {
+            host.session.requestAvatarNames(listOf(fallbackUuid))
+        }
+    }
+
+    LaunchedEffect(trimmedQuery, isConnected, fallbackUuid) {
+        if (isConnected && trimmedQuery.length >= 2 && fallbackUuid == null) {
+            delay(250)
+            host.session.searchPeople(trimmedQuery)
+        }
+    }
+
+    val directUuidSource = stringResource(R.string.chat_im_compose_uuid_source)
+    val suggestions = remember(
+        trimmedQuery,
+        gridSearch.people,
+        nearby,
+        friends,
+        knownNames,
+        selfId,
+        fallbackUuid,
+        directUuidSource,
+    ) {
+        val merged = buildResidentSuggestions(
+            query = trimmedQuery,
+            directoryPeople = gridSearch.people,
+            nearbyAvatars = nearby,
+            friends = friends,
+            knownNames = knownNames,
+            selfId = selfId,
+        )
+        if (fallbackUuid != null && merged.none { it.agentId == fallbackUuid }) {
+            val resolvedName = resolveResidentDisplayName(knownNames[fallbackUuid], null)
+            listOf(
+                ResidentSuggestion(
+                    agentId = fallbackUuid,
+                    name = resolvedName,
+                    source = directUuidSource,
+                ),
+            ) + merged
+        } else {
+            merged
+        }
+    }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val cs = MaterialTheme.colorScheme
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        title = stringResource(R.string.chat_im_compose_title),
+        subtitle = stringResource(R.string.chat_im_compose_subtitle),
+        onClose = onDismiss,
+        modifier = Modifier.testTag("im_compose_resident_sheet"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = {
+                    Text(stringResource(R.string.chat_im_compose_search_placeholder))
+                },
+                leadingIcon = {
+                    Icon(Icons.Filled.Search, contentDescription = null)
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        ThemedIconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Clear,
+                                contentDescription = stringResource(R.string.chat_im_compose_clear_search_cd),
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("im_compose_search_input"),
+            )
+
+            if (suggestions.isEmpty()) {
+                Text(
+                    text = stringResource(
+                        if (trimmedQuery.isEmpty()) {
+                            R.string.chat_im_compose_empty_initial
+                        } else {
+                            R.string.chat_im_compose_empty
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp)
+                        .testTag("im_compose_empty_state"),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .testTag("im_compose_resident_list"),
+                ) {
+                    items(suggestions, key = { it.agentId }) { suggestion ->
+                        Surface(
+                            onClick = {
+                                onSelectResident(suggestion.agentId, suggestion.name)
+                            },
+                            color = Color.Transparent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("im_compose_resident_row_${suggestion.agentId}"),
+                        ) {
+                            SafeListItem(
+                                containerColor = Color.Transparent,
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Person,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                    )
+                                },
+                                headlineContent = {
+                                    Text(
+                                        text = suggestion.name,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = suggestion.source,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                        }
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                    }
                 }
             }
         }

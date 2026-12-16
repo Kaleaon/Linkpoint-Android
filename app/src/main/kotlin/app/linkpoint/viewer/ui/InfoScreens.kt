@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
@@ -132,6 +134,7 @@ import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -157,9 +160,10 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
-import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -191,10 +195,17 @@ fun InventoryScreen(host: ViewerHost) {
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val reduceMotion by host.reduceMotionEnabled.collectAsState()
+    val pendingReveal by host.pendingInventoryReveal.collectAsState()
     val uiScope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     val hostSnack = LocalSnackbarHostState.current
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
+    var highlightedEntryId by remember { mutableStateOf<UUID?>(null) }
+    var pendingScrollTarget by remember { mutableStateOf<FindOriginalResolution.Resolved?>(null) }
+    val findOriginalNotLoadedMsg = stringResource(R.string.inventory_find_original_not_loaded)
+    val findOriginalBrokenMsg = stringResource(R.string.inventory_find_original_broken)
     var path by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
     var libraryPath by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
     var filterQuery by rememberSaveable { mutableStateOf("") }
@@ -297,6 +308,54 @@ fun InventoryScreen(host: ViewerHost) {
             includeTrash = false,
         )
     }
+
+    fun applyFindOriginalResolution(resolution: FindOriginalResolution) {
+        when (resolution) {
+            is FindOriginalResolution.Resolved -> {
+                if (selectionState.isMultiSelectMode) {
+                    selectionState = selectionState.exitMultiSelect()
+                }
+                clearSearchAndFilters()
+                if (resolution.isLibrary) {
+                    host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
+                    libraryPath = resolution.navigationPath
+                } else {
+                    host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+                    path = resolution.navigationPath
+                }
+                sortOrder = InventorySortOrder.NAME_ASC
+                pendingScrollTarget = resolution
+            }
+
+            is FindOriginalResolution.NotYetLoaded -> {
+                host.session.startInventoryCrawl()
+                uiScope.launch {
+                    snack.currentSnackbarData?.dismiss()
+                    val _ = snack.showSnackbar(
+                        message = findOriginalNotLoadedMsg,
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+            }
+
+            is FindOriginalResolution.Broken -> {
+                uiScope.launch {
+                    snack.currentSnackbarData?.dismiss()
+                    val _ = snack.showSnackbar(
+                        message = findOriginalBrokenMsg,
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(highlightedEntryId) {
+        if (highlightedEntryId != null) {
+            delay(2200L)
+            highlightedEntryId = null
+        }
+    }
     val inventoryBackEnabled = !showAssetUpload && (mutationBusy || selectionState.isMultiSelectMode || filterState.tab != InventoryTab.ALL || hasActiveSearch || path.isNotEmpty() || libraryPath.isNotEmpty())
     val handleInventoryBack: () -> Unit = {
         if (!mutationBusy) {
@@ -343,6 +402,24 @@ fun InventoryScreen(host: ViewerHost) {
             modifier = Modifier.fillMaxSize(),
         )
         return
+    }
+    LaunchedEffect(pendingReveal, root) {
+        val req = pendingReveal ?: return@LaunchedEffect
+        host.consumeInventoryReveal(req.requestId)
+        if (showAssetUpload) {
+            showAssetUpload = false
+            uploadTargetFolderId = null
+        }
+        val isCrawlComplete = !crawlProgress.isCrawling &&
+            inv.unloadedFolderCount == 0 &&
+            InventoryActionLogic.unloadedLibraryFolderCount(inv) == 0
+        applyFindOriginalResolution(
+            InventoryActionLogic.resolveRevealTargetById(
+                state = inv,
+                itemId = req.itemId,
+                isCrawlComplete = isCrawlComplete,
+            ),
+        )
     }
     if (showAssetUpload) {
         val allTabFolderId = path.lastOrNull() ?: root
@@ -706,6 +783,31 @@ fun InventoryScreen(host: ViewerHost) {
             visible.isRecentView ||
             (!libraryMissing && current in inv.loaded)
         ) && !loading && error == null
+
+    LaunchedEffect(pendingScrollTarget, folders, items, isBrowseMode, isLoaded, current) {
+        val target = pendingScrollTarget ?: return@LaunchedEffect
+        if (!isBrowseMode) return@LaunchedEffect
+        val expectedFolderId = target.navigationPath.lastOrNull()
+            ?: if (target.isLibrary) libraryRoot else root
+        if (expectedFolderId != current) return@LaunchedEffect
+        val scrollIndex = if (target.isFolder) {
+            folders.indexOfFirst { it.id == target.targetId }
+        } else {
+            val itemIdx = items.indexOfFirst { it.id == target.targetId }
+            if (itemIdx >= 0) folders.size + itemIdx else -1
+        }
+        if (scrollIndex >= 0) {
+            if (reduceMotion) {
+                listState.scrollToItem(scrollIndex)
+            } else {
+                listState.animateScrollToItem(scrollIndex)
+            }
+            highlightedEntryId = target.targetId
+            pendingScrollTarget = null
+        } else if (isLoaded) {
+            pendingScrollTarget = null
+        }
+    }
 
     fun triggerManualRefresh(folderId: UUID) {
         if (folderId == current) {
@@ -1182,7 +1284,7 @@ fun InventoryScreen(host: ViewerHost) {
                                     recentWindow = window
                                 },
                                 label = { Text(window.label, maxLines = 1) },
-                                shape = CircleShape,
+                                shape = LocalLinkpointLook.current.badgeShape,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("inventory_recent_window_${window.name.lowercase()}"),
@@ -1222,7 +1324,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 modifier = Modifier.size(16.dp),
                             )
                         },
-                        shape = CircleShape,
+                        shape = LocalLinkpointLook.current.badgeShape,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("inventory_sort_toggle"),
@@ -1479,7 +1581,12 @@ fun InventoryScreen(host: ViewerHost) {
                                         val result = host.session.removeOutfitFolderResult(outfitFolderId)
                                         InventoryActionLogic.formatOutfitActionResult(result) { ok ->
                                             ok.detail?.takeIf { it.isNotBlank() }
-                                                ?: ctx.getString(R.string.social_info_remove_folder_success_fallback, ok.itemCount, folderName)
+                                                ?: ctx.resources.getQuantityString(
+                                                    R.plurals.social_info_remove_folder_success_fallback,
+                                                    ok.itemCount,
+                                                    ok.itemCount,
+                                                    folderName,
+                                                )
                                         }
                                     } catch (e: kotlinx.coroutines.CancellationException) {
                                         throw e
@@ -1598,6 +1705,7 @@ fun InventoryScreen(host: ViewerHost) {
                     )
                 } else {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
@@ -1609,6 +1717,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 showLocation = visible.isGlobalSearch,
                                 isMultiSelectMode = selectionState.isMultiSelectMode,
                                 isSelected = f.id in selectionState.selectedIds,
+                                isHighlighted = f.id == highlightedEntryId,
                                 busy = mutationBusy,
                                 onOpen = {
                                     clearActiveSelection()
@@ -1653,6 +1762,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 isAttached = InventoryActionLogic.isItemAttached(i, inv, wornAttachmentIds),
                                 isMultiSelectMode = selectionState.isMultiSelectMode,
                                 isSelected = i.id in selectionState.selectedIds,
+                                isHighlighted = i.id == highlightedEntryId,
                                 busy = mutationBusy,
                                 onPrimaryTap = { handlePrimaryItemTap(i) },
                                 onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
@@ -1776,7 +1886,12 @@ fun InventoryScreen(host: ViewerHost) {
                         val result = host.session.removeOutfitFolderResult(folder.id)
                         InventoryActionLogic.formatOutfitActionResult(result) { ok ->
                             ok.detail?.takeIf { it.isNotBlank() }
-                                ?: ctx.getString(R.string.social_info_remove_folder_success_fallback, ok.itemCount, folder.name)
+                                ?: ctx.resources.getQuantityString(
+                                    R.plurals.social_info_remove_folder_success_fallback,
+                                    ok.itemCount,
+                                    ok.itemCount,
+                                    folder.name,
+                                )
                         }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
@@ -1830,6 +1945,19 @@ fun InventoryScreen(host: ViewerHost) {
             onShare = { t ->
                 activeSheetTarget = null
                 sharingTarget = t
+            },
+            onFindOriginal = { item ->
+                activeSheetTarget = null
+                val isCrawlComplete = !crawlProgress.isCrawling &&
+                    inv.unloadedFolderCount == 0 &&
+                    InventoryActionLogic.unloadedLibraryFolderCount(inv) == 0
+                applyFindOriginalResolution(
+                    InventoryActionLogic.resolveFindOriginal(
+                        state = inv,
+                        item = item,
+                        isCrawlComplete = isCrawlComplete,
+                    ),
+                )
             },
             onProperties = { item ->
                 activeSheetTarget = null
@@ -2894,6 +3022,7 @@ private fun FolderRow(
     showLocation: Boolean,
     isMultiSelectMode: Boolean = false,
     isSelected: Boolean = false,
+    isHighlighted: Boolean = false,
     busy: Boolean = false,
     onOpen: () -> Unit,
     onOpenActions: () -> Unit,
@@ -2903,6 +3032,7 @@ private fun FolderRow(
     val parentPath = remember(inv, folder.parentId, showLocation) {
         if (!showLocation) null else folder.parentId?.let { inv.folderBreadcrumb(it) }
     }
+    val highlightTagModifier = if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier
     SafeListItem(
         headlineContent = { Text(folder.name) },
         supportingContent = if (parentPath != null) {
@@ -2936,26 +3066,28 @@ private fun FolderRow(
                 )
             }
         },
-        containerColor = if (isMultiSelectMode && isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
-        } else {
-            Color.Transparent
+        containerColor = when {
+            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
+            isHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            else -> Color.Transparent
         },
-        modifier = if (isMultiSelectMode) {
-            Modifier.toggleable(
-                value = isSelected,
-                enabled = !busy,
-                role = Role.Checkbox,
-                onValueChange = { onToggleSelect() },
-            )
-        } else {
-            Modifier.combinedClickable(
-                enabled = !busy,
-                role = Role.Button,
-                onClick = onOpen,
-                onLongClick = onEnterMultiSelect,
-            )
-        },
+        modifier = (
+            if (isMultiSelectMode) {
+                Modifier.toggleable(
+                    value = isSelected,
+                    enabled = !busy,
+                    role = Role.Checkbox,
+                    onValueChange = { onToggleSelect() },
+                )
+            } else {
+                Modifier.combinedClickable(
+                    enabled = !busy,
+                    role = Role.Button,
+                    onClick = onOpen,
+                    onLongClick = onEnterMultiSelect,
+                )
+            }
+            ).then(highlightTagModifier),
     )
 }
 
@@ -2970,6 +3102,7 @@ private fun ItemRow(
     isAttached: Boolean = false,
     isMultiSelectMode: Boolean = false,
     isSelected: Boolean = false,
+    isHighlighted: Boolean = false,
     busy: Boolean = false,
     onPrimaryTap: () -> Unit,
     onOpenActions: () -> Unit,
@@ -3106,7 +3239,7 @@ private fun ItemRow(
                 ) {
                     if (isAttached && wornWearable == null) {
                         Surface(
-                            shape = CircleShape,
+                            shape = LocalLinkpointLook.current.badgeShape,
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)),
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
@@ -3129,26 +3262,28 @@ private fun ItemRow(
                 }
             }
         },
-        containerColor = if (isMultiSelectMode && isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
-        } else {
-            Color.Transparent
+        containerColor = when {
+            isMultiSelectMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
+            isHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            else -> Color.Transparent
         },
-        modifier = if (isMultiSelectMode) {
-            Modifier.toggleable(
-                value = isSelected,
-                enabled = !busy,
-                role = Role.Checkbox,
-                onValueChange = { onToggleSelect() },
-            )
-        } else {
-            Modifier.combinedClickable(
-                enabled = !busy,
-                role = Role.Button,
-                onClick = onPrimaryTap,
-                onLongClick = onEnterMultiSelect,
-            )
-        },
+        modifier = (
+            if (isMultiSelectMode) {
+                Modifier.toggleable(
+                    value = isSelected,
+                    enabled = !busy,
+                    role = Role.Checkbox,
+                    onValueChange = { onToggleSelect() },
+                )
+            } else {
+                Modifier.combinedClickable(
+                    enabled = !busy,
+                    role = Role.Button,
+                    onClick = onPrimaryTap,
+                    onLongClick = onEnterMultiSelect,
+                )
+            }
+            ).then(if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier),
     )
 }
 
@@ -3178,6 +3313,7 @@ internal fun InventoryActionBottomSheet(
     onMove: (InventoryTarget) -> Unit,
     onCopy: (InventoryItem) -> Unit,
     onShare: (InventoryTarget) -> Unit,
+    onFindOriginal: (InventoryItem) -> Unit = {},
     onProperties: (InventoryItem) -> Unit,
     onCreateLink: (InventoryItem) -> Unit,
     onRestoreFromTrash: (InventoryTarget) -> Unit,
@@ -3320,7 +3456,7 @@ internal fun InventoryActionBottomSheet(
                     )
                     if (wornHeaderEntry != null) {
                         Surface(
-                            shape = CircleShape,
+                            shape = LocalLinkpointLook.current.badgeShape,
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                             modifier = Modifier
@@ -3335,7 +3471,7 @@ internal fun InventoryActionBottomSheet(
                                 Box(
                                     modifier = Modifier
                                         .size(6.dp)
-                                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                                        .background(MaterialTheme.colorScheme.primary, LocalLinkpointLook.current.badgeShape),
                                 )
                                 Text(
                                     text = stringResource(R.string.social_info_currently_worn_on_layer, wornHeaderEntry.wearableType.label),
@@ -3970,6 +4106,18 @@ internal fun InventoryActionBottomSheet(
                             .defaultMinSize(minHeight = 48.dp)
                             .clickable(enabled = caps.canShare, role = Role.Button) { onShare(target) }
                             .testTag("inventory_sheet_share"),
+                    )
+                }
+
+                if (caps.canFindOriginal && target is InventoryTarget.Item) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.inventory_action_find_original)) },
+                        supportingContent = { Text(stringResource(R.string.inventory_action_find_original_subtitle)) },
+                        leadingContent = { Icon(Icons.Filled.MyLocation, contentDescription = null) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { onFindOriginal(target.item) }
+                            .testTag("inventory_sheet_find_original"),
                     )
                 }
 
@@ -5699,29 +5847,13 @@ private fun GroupPreferenceToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .toggleable(
-                value = checked,
-                role = Role.Switch,
-                onValueChange = onCheckedChange,
-            )
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(text = label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Text(text = description, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-        }
-        ThemedSwitch(
-            checked = checked,
-            onCheckedChange = null,
-        )
-    }
+    ThemedSwitchRow(
+        title = label,
+        summary = description,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -6286,6 +6418,10 @@ internal fun GroupNoticeCard(
     showGroupName: Boolean = true,
 ) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val hostSnack = LocalSnackbarHostState.current
+    var isExportingIcs by remember(notice.id) { mutableStateOf(false) }
+    var exportError by remember(notice.id) { mutableStateOf<String?>(null) }
     val formattedTime = remember(notice.timestampMs) {
         Instant.ofEpochMilli(notice.timestampMs)
             .atZone(ZoneId.systemDefault())
@@ -6417,14 +6553,32 @@ internal fun GroupNoticeCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                val onExportIcs = {
-                    val event = Ics.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
-                    val icsContent = Ics.build(event)
-                    shareCalendarIcs(ctx, Ics.fileName(event.summary), icsContent)
+                val onExportIcs: () -> Unit = {
+                    if (!isExportingIcs) {
+                        isExportingIcs = true
+                        exportError = null
+                        val event = Ics.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
+                        val icsContent = Ics.build(event)
+                        val fileName = Ics.fileName(event.summary)
+                        scope.launch {
+                            try {
+                                val result = shareCalendarIcs(ctx, fileName, icsContent)
+                                val _ =
+                                    result.onFailure {
+                                        val msg = "Unable to share calendar event on this device."
+                                        exportError = msg
+                                        hostSnack?.showSnackbar(msg)
+                                    }
+                            } finally {
+                                isExportingIcs = false
+                            }
+                        }
+                    }
                 }
                 if (isEventLike) {
                     ThemedButton(
                         onClick = onExportIcs,
+                        enabled = !isExportingIcs,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
@@ -6437,6 +6591,7 @@ internal fun GroupNoticeCard(
                 } else {
                     ThemedButton(
                         onClick = onExportIcs,
+                        enabled = !isExportingIcs,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
@@ -6447,6 +6602,14 @@ internal fun GroupNoticeCard(
                         Text(stringResource(R.string.social_info_export_ics))
                     }
                 }
+            }
+            exportError?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.linkpointAssertiveAlert().testTag("notice_export_ics_error_${notice.id}"),
+                )
             }
         }
     }

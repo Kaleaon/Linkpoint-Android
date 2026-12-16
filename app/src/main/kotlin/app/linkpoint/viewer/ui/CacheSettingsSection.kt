@@ -402,10 +402,10 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 buildString {
                     append(
                         "$activeGridLabel · ${AssetCacheManager.formatBytes(
-                            overview.totalBytesUsed,
+                            overview.activeGridBytesUsed,
                         )} used of ${AssetCacheManager.formatMbBudget(sliderMb)}",
                     )
-                    if (overview.cachedGridCount > 1 || overview.allGridsBytesUsed > overview.totalBytesUsed) {
+                    if (overview.cachedGridCount > 1 || overview.allGridsBytesUsed > overview.activeGridBytesUsed) {
                         append(
                             " (${AssetCacheManager.formatBytes(
                                 overview.allGridsBytesUsed,
@@ -654,9 +654,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
 
             if (overview.gridEntries.isNotEmpty()) {
                 val gridCount = overview.gridEntries.size
-                val totalGridBytes = overview.allGridsBytesUsed.coerceAtLeast(
-                    overview.gridEntries.sumOf { it.bytesUsed.coerceAtLeast(0L) },
-                )
+                val totalGridBytes = overview.gridEntries.sumOf { it.bytesUsed.coerceAtLeast(0L) }
                 ThemedToolPanel(
                     title = stringResource(R.string.settings_cache_cached_grids_title),
                     subtitle = pluralStringResource(
@@ -746,6 +744,61 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                             ) {
                                 Text(stringResource(R.string.settings_cache_settings_clear))
                             }
+                        }
+                    }
+                }
+            }
+
+            if (overview.sharedExternalBytesUsed > 0L || overview.sharedExternalContributorBytes.isNotEmpty()) {
+                val translationBytes =
+                    overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS] ?: 0L
+                val sharedWebViewBytes =
+                    overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES] ?: 0L
+                val sharedRows = listOf(
+                    Triple(
+                        AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
+                        stringResource(R.string.settings_cache_shared_translation_models_label),
+                        translationBytes,
+                    ),
+                    Triple(
+                        AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
+                        stringResource(R.string.settings_cache_shared_webview_overhead_label),
+                        sharedWebViewBytes,
+                    ),
+                )
+                ThemedToolPanel(
+                    title = stringResource(R.string.settings_cache_shared_storage_title),
+                    subtitle = stringResource(
+                        R.string.settings_cache_shared_storage_subtitle,
+                        AssetCacheManager.formatBytes(overview.sharedExternalBytesUsed),
+                    ),
+                    accentColor = storageAccent,
+                    modifier = Modifier.testTag("settings_cache_shared_storage_panel"),
+                ) {
+                    sharedRows.forEachIndexed { idx, (contributorId, label, bytes) ->
+                        if (idx > 0) {
+                            HorizontalDivider(color = cs.outlineVariant)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_cache_shared_row_$contributorId"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = AssetCacheManager.formatBytes(bytes),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("settings_cache_shared_size_$contributorId"),
+                            )
                         }
                     }
                 }
@@ -992,7 +1045,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 stringResource(
                     R.string.settings_cache_settings_clear_current_grid_body,
                     activeGridLabel,
-                    AssetCacheManager.formatBytes(overview.totalBytesUsed),
+                    AssetCacheManager.formatBytes(overview.activeGridBytesUsed),
                 ),
                 confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
                 onConfirm = {
@@ -1005,12 +1058,13 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         }
 
         if (confirmClearAllGrids) {
+            val totalReclaimableBytes = overview.allGridsBytesUsed + overview.sharedExternalBytesUsed
             ConfirmDestructiveDialog(
                 title = stringResource(R.string.settings_cache_settings_clear_all_grids_title),
                 message =
                 stringResource(
                     R.string.settings_cache_settings_clear_all_grids_body,
-                    AssetCacheManager.formatBytes(overview.allGridsBytesUsed),
+                    AssetCacheManager.formatBytes(totalReclaimableBytes),
                 ),
                 confirmLabel = stringResource(R.string.settings_cache_settings_clear_all),
                 onConfirm = {

@@ -61,6 +61,12 @@
     <string name="inventory_preview_status_playing_world_sound">已在世界内触发</string>
     <string name="inventory_preview_status_sound_muted">音频设置中已静音</string>
     <string name="inventory_preview_stop">停止</string>
+    <string name="mic_permission_recovery_cancel">取消</string>
+    <string name="mic_permission_recovery_dictation_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而进行聊天语音输入。</string>
+    <string name="mic_permission_recovery_dictation_title">语音输入麦克风权限</string>
+    <string name="mic_permission_recovery_open_settings">打开设置</string>
+    <string name="mic_permission_recovery_voice_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而在语音聊天和通话中发言。</string>
+    <string name="mic_permission_recovery_voice_title">语音麦克风权限</string>
     <string name="notif_action_reply">答复</string>
     <string name="notif_channel_group_chat_desc">Linkpoint 在后台运行时收到的群组聊天消息和群组公告</string>
     <string name="notif_channel_group_chat_name">群组聊天与公告</string>
@@ -291,7 +297,9 @@
     <string name="social_info_read_notecard">读取便笺卡</string>
     <string name="social_info_remove_folder_chip">脱下</string>
     <string name="social_info_remove_folder_failed_fallback">无法从「%1$s」脱下物品。</string>
-    <string name="social_info_remove_folder_success_fallback">已从「%2$s」脱下 %1$d 件物品。</string>
+    <plurals name="social_info_remove_folder_success_fallback">
+        <item quantity="other">已从「%2$s」脱下 %1$d 件物品。</item>
+    </plurals>
     <string name="social_info_remove_from_current_outfit">从当前装束中脱下</string>
     <string name="social_info_remove_from_current_outfit_desc">脱下此文件夹中已穿戴的衣物、附件和手势</string>
     <string name="social_info_remove_from_layer">从 %1$s 删除</string>
@@ -462,6 +470,10 @@
     <string name="social_voice_captions_copy_action">复制文字记录</string>
     <string name="social_voice_captions_copy_cd">复制语音文字记录</string>
     <string name="social_voice_captions_drag_cd">拖动实时字幕浮层</string>
+    <string name="social_voice_captions_error_audio_interrupted">语音字幕音频流已中断。</string>
+    <string name="social_voice_captions_error_language_unavailable">设备端语音语言包不可用。</string>
+    <string name="social_voice_captions_error_recognizer_busy">设备端语音识别器正忙。</string>
+    <string name="social_voice_captions_error_unavailable">实时字幕暂时不可用。</string>
     <string name="social_voice_captions_hide_cd">隐藏实时字幕</string>
     <string name="social_voice_captions_listening">正在监听远端语音…</string>
     <string name="social_voice_captions_reset_position">重置字幕位置</string>

@@ -343,6 +343,54 @@ class AppearanceBakeCoordinator(
     }
 
     /**
+     * Queue a non-blocking COF mutation and schedule appearance sync only when [mutation] returns `true`
+     * (indicating COF actually changed).
+     */
+    fun enqueueConditionalCofMutationAndSync(
+        mutation: suspend () -> Boolean,
+    ) {
+        if (!isSsaEnabled && !awaitCofBeforeLegacySync()) {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                val mutated =
+                    mutationMutex.withLock {
+                        yield()
+                        runCatching { mutation() }.getOrDefault(false)
+                    }
+                if (mutated) {
+                    scheduleBakeLockedOrUnlocked(isRebake = false, immediate = false)
+                }
+            }
+            return
+        }
+        synchronized(scheduleLock) {
+            pendingMutations++
+        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var mutated = false
+            try {
+                mutationMutex.withLock {
+                    yield()
+                    mutated = runCatching { mutation() }.getOrDefault(false)
+                }
+            } finally {
+                val shouldSchedule =
+                    synchronized(scheduleLock) {
+                        pendingMutations--
+                        if (mutated) {
+                            pendingSyncNeeded = true
+                        }
+                        val needed = pendingSyncNeeded && pendingMutations == 0
+                        if (needed) pendingSyncNeeded = false
+                        needed
+                    }
+                if (shouldSchedule) {
+                    scheduleBakeLockedOrUnlocked(isRebake = false, immediate = false)
+                }
+            }
+        }
+    }
+
+    /**
      * Run a COF mutation inside the coordinator's serialization mutex (used by `suspend` callers
      * like `wearOutfitFolder`) and schedule appearance sync strictly after it completes.
      */

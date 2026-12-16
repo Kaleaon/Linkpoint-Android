@@ -12,7 +12,7 @@ data class AreaSearchQuery(
     val onlyWithHoverText: Boolean = false,
     val onlyLights: Boolean = false,
     val onlyAttachments: Boolean = false,
-    val maxDistanceMeters: Float = 256f,
+    val maxDistanceMeters: Float = Float.POSITIVE_INFINITY,
     val sortByDistance: Boolean = true,
 )
 

@@ -167,7 +167,33 @@ data class InventoryActionCapabilities(
     val hasUnloadedShareSubtree: Boolean = false,
     val canViewProperties: Boolean = false,
     val canUseItemActions: Boolean = false,
+    val canFindOriginal: Boolean = false,
 )
+
+/**
+ * Pure resolution outcome for the "Find Original" action on an inventory link or outfit entry.
+ */
+sealed interface FindOriginalResolution {
+    /** Link resolved to an existing item or folder in [InventoryState]. */
+    data class Resolved(
+        val targetId: UUID,
+        val isFolder: Boolean,
+        val isLibrary: Boolean,
+        val navigationPath: List<UUID>,
+    ) : FindOriginalResolution
+
+    /** Target is not loaded yet while background folder sync/crawl is still incomplete. */
+    data class NotYetLoaded(
+        val targetId: UUID?,
+        val isFolder: Boolean,
+    ) : FindOriginalResolution
+
+    /** Target is missing, purged, cyclic, or has no valid UUID. */
+    data class Broken(
+        val targetId: UUID?,
+        val isFolder: Boolean,
+    ) : FindOriginalResolution
+}
 
 data class InventoryVisibleEntries(
     val isGlobalSearch: Boolean,
@@ -1355,6 +1381,7 @@ object InventoryActionLogic {
                         requiresNoCopyTransferConfirm = false,
                         canViewProperties = true,
                         canUseItemActions = true,
+                        canFindOriginal = item.isLink,
                     )
                 }
                 val inTrash = state.isItemInTrash(item)
@@ -1377,8 +1404,104 @@ object InventoryActionLogic {
                     requiresNoCopyTransferConfirm = transferable && !item.canOwnerCopy,
                     canViewProperties = true,
                     canUseItemActions = !inTrash && !resolvedInTrash,
+                    canFindOriginal = item.isLink,
                 )
             }
+        }
+    }
+
+    private val ZERO_UUID = UUID(0L, 0L)
+
+    /**
+     * Resolves an `ASSET_LINK` (`assetType == 24`) or `ASSET_LINK_FOLDER` (`assetType == 25`) item
+     * to its original target in [state], distinguishing resolved targets, targets not yet loaded
+     * while background folder sync is incomplete, and broken/purged links.
+     */
+    fun resolveFindOriginal(
+        state: InventoryState,
+        item: InventoryItem,
+        isCrawlComplete: Boolean = state.unloadedFolderCount == 0 && unloadedLibraryFolderCount(state) == 0,
+    ): FindOriginalResolution = when (item.assetType) {
+        ASSET_LINK_FOLDER -> {
+            val targetFolderId = state.resolveLinkedFolderId(item)
+            if (targetFolderId != null) {
+                val folder = state.folders[targetFolderId]
+                val parentId = folder?.parentId
+                val navPath = if (parentId == null) emptyList() else state.navigationPathTo(parentId)
+                FindOriginalResolution.Resolved(
+                    targetId = targetFolderId,
+                    isFolder = true,
+                    isLibrary = state.isLibraryFolder(targetFolderId),
+                    navigationPath = navPath,
+                )
+            } else {
+                val missingFolderId = item.assetId
+                if (missingFolderId != null && missingFolderId != ZERO_UUID && !isCrawlComplete && state.folders.isEmpty()) {
+                    FindOriginalResolution.NotYetLoaded(targetId = missingFolderId, isFolder = true)
+                } else {
+                    FindOriginalResolution.Broken(targetId = missingFolderId, isFolder = true)
+                }
+            }
+        }
+
+        ASSET_LINK -> {
+            val resolved = state.resolveItem(item)
+            if (resolved.id != item.id && resolved.assetType == ASSET_LINK_FOLDER) {
+                resolveFindOriginal(state, resolved, isCrawlComplete)
+            } else if (resolved.id != item.id && !resolved.isLink) {
+                val isLibrary = state.isLibraryItem(resolved) || state.isLibraryFolder(resolved.parentId)
+                FindOriginalResolution.Resolved(
+                    targetId = resolved.id,
+                    isFolder = false,
+                    isLibrary = isLibrary,
+                    navigationPath = state.navigationPathTo(resolved.parentId),
+                )
+            } else {
+                val missingTargetId = resolved.assetId
+                val isInvalidOrCycle = missingTargetId == null ||
+                    missingTargetId == ZERO_UUID ||
+                    missingTargetId == resolved.id ||
+                    state.findItem(missingTargetId) != null
+                if (isInvalidOrCycle || isCrawlComplete) {
+                    FindOriginalResolution.Broken(targetId = missingTargetId, isFolder = false)
+                } else {
+                    FindOriginalResolution.NotYetLoaded(targetId = missingTargetId, isFolder = false)
+                }
+            }
+        }
+
+        else -> {
+            val targetId = state.linkTargetId(item)
+            val isLibrary = state.isLibraryItem(item) || state.isLibraryFolder(item.parentId)
+            FindOriginalResolution.Resolved(
+                targetId = targetId,
+                isFolder = false,
+                isLibrary = isLibrary,
+                navigationPath = state.navigationPathTo(item.parentId),
+            )
+        }
+    }
+
+    /**
+     * Resolves an inventory item UUID (such as a worn wearable, worn attachment, or saved outfit
+     * link from `OutfitsAndWornTab`) to its reveal target in [InventoryScreen].
+     */
+    fun resolveRevealTargetById(
+        state: InventoryState,
+        itemId: UUID,
+        isCrawlComplete: Boolean = state.unloadedFolderCount == 0 && unloadedLibraryFolderCount(state) == 0,
+    ): FindOriginalResolution {
+        if (itemId == ZERO_UUID) {
+            return FindOriginalResolution.Broken(targetId = itemId, isFolder = false)
+        }
+        val found = state.findItem(itemId)
+        if (found != null) {
+            return resolveFindOriginal(state, found, isCrawlComplete)
+        }
+        return if (isCrawlComplete) {
+            FindOriginalResolution.Broken(targetId = itemId, isFolder = false)
+        } else {
+            FindOriginalResolution.NotYetLoaded(targetId = itemId, isFolder = false)
         }
     }
 
