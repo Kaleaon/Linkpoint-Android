@@ -576,6 +576,10 @@ private fun Main(
                         host.requestAppNavigation(moreScreen = moreScreen)
                         destination = NavDestination.MORE
                     },
+                    onOpenWorldMap = {
+                        returnDestination = NavDestination.WORLD
+                        destination = NavDestination.MAP
+                    },
                     isSplitCockpitDocked = isSplitCockpitDocked,
                     onOpenDockedPane = { pane ->
                         zenMode = false

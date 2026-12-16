@@ -2463,6 +2463,38 @@ class Prefs(
         get() = sp.getBoolean("minimap_visible", false)
         set(v) = sp.edit { putBoolean("minimap_visible", v) }
 
+    var miniMapAutoCenter: Boolean
+        get() = sp.getBoolean("minimap_auto_center", true)
+        set(v) = sp.edit { putBoolean("minimap_auto_center", v) }
+
+    var miniMapShowChatRings: Boolean
+        get() = sp.getBoolean("minimap_show_chat_rings", true)
+        set(v) = sp.edit { putBoolean("minimap_show_chat_rings", v) }
+
+    var miniMapShowWhisperRing: Boolean
+        get() = sp.getBoolean("minimap_show_whisper_ring", true)
+        set(v) = sp.edit { putBoolean("minimap_show_whisper_ring", v) }
+
+    var miniMapShowChatRing: Boolean
+        get() = sp.getBoolean("minimap_show_chat_ring", true)
+        set(v) = sp.edit { putBoolean("minimap_show_chat_ring", v) }
+
+    var miniMapShowShoutRing: Boolean
+        get() = sp.getBoolean("minimap_show_shout_ring", true)
+        set(v) = sp.edit { putBoolean("minimap_show_shout_ring", v) }
+
+    var miniMapShowObjects: Boolean
+        get() = sp.getBoolean("minimap_show_objects", false)
+        set(v) = sp.edit { putBoolean("minimap_show_objects", v) }
+
+    var miniMapShowPropertyLines: Boolean
+        get() = sp.getBoolean("minimap_show_property_lines", true)
+        set(v) = sp.edit { putBoolean("minimap_show_property_lines", v) }
+
+    var miniMapShowParcelsForSale: Boolean
+        get() = sp.getBoolean("minimap_show_parcels_for_sale", false)
+        set(v) = sp.edit { putBoolean("minimap_show_parcels_for_sale", v) }
+
     var savedPosePresetsJson: String
         get() = sp.getString("avatar_pose_presets_json", "[]") ?: "[]"
         set(v) = sp.edit { putString("avatar_pose_presets_json", v) }
