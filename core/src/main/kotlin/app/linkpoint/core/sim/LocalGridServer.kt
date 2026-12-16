@@ -164,6 +164,7 @@ class LocalGridServer(
         var input: LocalSimPhysics.AvatarControlInput = LocalSimPhysics.AvatarControlInput(),
         var lastPacketYaw: Float = 0f,
         var hasPacketYaw: Boolean = false,
+        var yawDirty: Boolean = false,
         var pendingSitTargetId: UUID? = null,
         var pendingSitOffsetX: Float = 0f,
         var pendingSitOffsetY: Float = 0f,
@@ -183,6 +184,8 @@ class LocalGridServer(
     private val loginFailures = ConcurrentHashMap<String, AuthFailureBucket>()
     private val libraryInventory = AccountInventory(LIBRARY_OWNER_ID, LIBRARY_ROOT_ID, isLibrary = true)
     private val sceneObjects = CopyOnWriteArrayList<LocalScenePrim>(DEFAULT_SCENE_PRIMS)
+
+    @Volatile private var sceneColliders: List<LocalSimPhysics.PrimCollider> = SCENE_COLLIDERS
     private val activeHttpSockets = ConcurrentHashMap.newKeySet<Socket>()
     private val sequence = AtomicInteger()
     private val httpWorkerIds = AtomicInteger()
@@ -315,8 +318,12 @@ class LocalGridServer(
     fun importOar(input: InputStream): OarImportResult {
         val result = LocalGridOarCodec.importOar(input)
         if (result.prims.isNotEmpty()) {
+            val newColliders = result.prims.map {
+                LocalSimPhysics.PrimCollider(it.localId, it.x, it.y, it.z, it.sx, it.sy, it.sz)
+            }
             sceneObjects.clear()
             sceneObjects.addAll(result.prims)
+            sceneColliders = newColliders
             val peers = peerByAgent.values.toList()
             for (peer in peers) {
                 for (prim in result.prims) {
@@ -1029,6 +1036,7 @@ class LocalGridServer(
                         offsetZ = peer.pendingSitOffsetZ,
                     )
                     peer.physics = next
+                    peer.yawDirty = false
                     peer.input = peer.input.copy(controlFlags = 0L)
                     next to wasSittingOnGround
                 } ?: return
@@ -1336,7 +1344,10 @@ class LocalGridServer(
         val turning = (controls and (AgentControl.TURN_LEFT or AgentControl.TURN_RIGHT or AgentControl.YAW_POS or AgentControl.YAW_NEG)) != 0L
 
         synchronized(peer) {
-            if (!turning && (!peer.hasPacketYaw || abs(packetYaw - peer.lastPacketYaw) > 1e-4f)) {
+            if (!turning && (!peer.hasPacketYaw || abs(Messages.wrapAngle(packetYaw - peer.lastPacketYaw)) > 1e-4f)) {
+                if (abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f) {
+                    peer.yawDirty = true
+                }
                 peer.physics = peer.physics.copy(yaw = packetYaw)
                 peer.lastPacketYaw = packetYaw
                 peer.hasPacketYaw = true
@@ -1380,15 +1391,18 @@ class LocalGridServer(
             updatePhysicsSchedule()
             return
         }
+        val colliders = sceneColliders
         for (peer in peers) {
             var broadcastState: LocalSimPhysics.AvatarPhysicsState? = null
             var groundSitChangedTo: Boolean? = null
             synchronized(peer) {
                 val prev = peer.physics
+                val dirty = peer.yawDirty
+                peer.yawDirty = false
                 val next = LocalSimPhysics.step(
                     state = prev,
                     input = peer.input,
-                    colliders = SCENE_COLLIDERS,
+                    colliders = colliders,
                     terrainHeight = TERRAIN_HEIGHT,
                     dt = LocalSimPhysics.FIXED_DT,
                 )
@@ -1405,7 +1419,7 @@ class LocalGridServer(
                     groundSitChangedTo = next.sittingOnGround
                 }
                 val moving = next.vx != 0f || next.vy != 0f || next.vz != 0f || next.angularVelZ != 0f
-                if (next != prev || moving) {
+                if (next != prev || moving || dirty) {
                     broadcastState = next
                 }
             }
@@ -1529,7 +1543,7 @@ class LocalGridServer(
 
     private fun resolveSitTarget(targetId: UUID?): LocalSimPhysics.PrimCollider? {
         if (targetId == null || targetId == Messages.NULL_UUID) return null
-        return SCENE_COLLIDERS.firstOrNull { UUID(0x1234, it.localId) == targetId }
+        return sceneColliders.firstOrNull { UUID(0x1234, it.localId) == targetId }
     }
 
     private fun avatarSitResponse(

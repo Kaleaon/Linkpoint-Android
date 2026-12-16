@@ -256,29 +256,126 @@ class HudTest {
 
     // --- Touch conversion ---------------------------------------------------
 
-    @Test fun touchPositionNormalizesHorizontalByWidthAndVerticalByHeight() {
+    @Test fun touchPositionNormalizesBothAxesByHeightAndMatchesPickRay() {
+        val center = AttachmentPoint.of(AttachmentPoint.HUD_CENTER)!!
         val topLeft = AttachmentPoint.of(AttachmentPoint.HUD_TOP_LEFT)!!
-        // Portrait 400x800: viewport center (200, 400) reports the exact attach anchor.
-        val portraitCenter = HudLayout.touchPosition(topLeft, 200f, 400f, viewportWidth = 400f, viewportHeight = 800f)
-        assertEquals(0f, portraitCenter.x, 1e-6f)
-        assertEquals(0.5f, portraitCenter.y, 1e-6f)
-        assertEquals(0.5f, portraitCenter.z, 1e-6f)
-        // Top-left corner (0, 0) adds +0.5 on both axes, and bottom-right (400, 800) subtracts 0.5.
-        val portraitTopLeft = HudLayout.touchPosition(topLeft, 0f, 0f, viewportWidth = 400f, viewportHeight = 800f)
-        assertEquals(1.0f, portraitTopLeft.y, 1e-6f)
-        assertEquals(1.0f, portraitTopLeft.z, 1e-6f)
-        val portraitBottom = HudLayout.touchPosition(topLeft, 200f, 800f, viewportWidth = 400f, viewportHeight = 800f)
-        assertEquals(0.5f, portraitBottom.y, 1e-6f)
-        assertEquals(0.0f, portraitBottom.z, 1e-6f)
-
-        // Landscape 1600x900: center (800, 450) reports anchor, and quarter-height (800, 225) adds +0.25 vertically.
         val bottomRight = AttachmentPoint.of(AttachmentPoint.HUD_BOTTOM_RIGHT)!!
-        val landscapeCenter = HudLayout.touchPosition(bottomRight, 800f, 450f, viewportWidth = 1600f, viewportHeight = 900f)
-        assertEquals(-0.5f, landscapeCenter.y, 1e-6f)
-        assertEquals(-0.5f, landscapeCenter.z, 1e-6f)
-        val landscapeUpper = HudLayout.touchPosition(bottomRight, 800f, 225f, viewportWidth = 1600f, viewportHeight = 900f)
+
+        // Portrait 400x800 (aspect = 0.5): HUD_CENTER origin is at (200, 400); left edge (0, 400) is 0.25 * h left.
+        val portraitCenter = HudLayout.touchPosition(center, 200f, 400f, viewportWidth = 400f, viewportHeight = 800f)
+        assertEquals(0f, portraitCenter.x, 1e-6f)
+        assertEquals(0f, portraitCenter.y, 1e-6f)
+        assertEquals(0f, portraitCenter.z, 1e-6f)
+        val portraitLeftEdge = HudLayout.touchPosition(center, 0f, 400f, viewportWidth = 400f, viewportHeight = 800f)
+        assertEquals(0.25f, portraitLeftEdge.y, 1e-6f)
+        assertEquals(0f, portraitLeftEdge.z, 1e-6f)
+
+        // HUD_TOP_LEFT anchor (0.5, 0.5) projects to view (-0.25, +0.5) -> pixel (100, 200) on 400x800.
+        val portraitTopLeftAnchor = HudLayout.touchPosition(topLeft, 100f, 200f, viewportWidth = 400f, viewportHeight = 800f)
+        assertEquals(0.5f, portraitTopLeftAnchor.y, 1e-6f)
+        assertEquals(0.5f, portraitTopLeftAnchor.z, 1e-6f)
+        // Pixel (0, 0) is 100px = 0.125*h left and 200px = 0.25*h above the Top Left anchor.
+        val portraitTopLeftCorner = HudLayout.touchPosition(topLeft, 0f, 0f, viewportWidth = 400f, viewportHeight = 800f)
+        assertEquals(0.625f, portraitTopLeftCorner.y, 1e-6f)
+        assertEquals(0.75f, portraitTopLeftCorner.z, 1e-6f)
+
+        // Landscape 1600x900 (aspect = 16/9): horizontal offset normalizes by viewportHeight (900), not width (1600).
+        val landscapeHalfHeightLeft = HudLayout.touchPosition(center, 350f, 450f, viewportWidth = 1600f, viewportHeight = 900f)
+        assertEquals(0.5f, landscapeHalfHeightLeft.y, 1e-6f)
+        assertEquals(0f, landscapeHalfHeightLeft.z, 1e-6f)
+        // HUD_BOTTOM_RIGHT anchor (-0.5, -0.5) projects to pixel (1200, 675); quarter-height up is (1200, 450).
+        val landscapeAnchor = HudLayout.touchPosition(bottomRight, 1200f, 675f, viewportWidth = 1600f, viewportHeight = 900f)
+        assertEquals(-0.5f, landscapeAnchor.y, 1e-6f)
+        assertEquals(-0.5f, landscapeAnchor.z, 1e-6f)
+        val landscapeUpper = HudLayout.touchPosition(bottomRight, 1200f, 450f, viewportWidth = 1600f, viewportHeight = 900f)
         assertEquals(-0.5f, landscapeUpper.y, 1e-6f)
         assertEquals(-0.25f, landscapeUpper.z, 1e-6f)
+    }
+
+    @Test fun touchPositionIsInvariantUnderScalePanPaddingAndGuardsNonFiniteInputs() {
+        val extents = HudExtents(Vec3(-0.025f, -0.25f, -0.2f), Vec3(0.025f, 0.25f, 0.2f))
+        val sampleLocal = Vec3(extents.min.x, 0.18f, -0.12f)
+        val userScale = 1.6f
+        val offsetH = 0.22f
+        val offsetV = -0.15f
+        val paddingH = 0.1f
+        val paddingTop = 0.08f
+        val paddingBottom = 0.06f
+
+        for (point in listOf(
+            AttachmentPoint.of(AttachmentPoint.HUD_TOP_LEFT)!!,
+            AttachmentPoint.of(AttachmentPoint.HUD_BOTTOM_RIGHT)!!,
+            AttachmentPoint.of(AttachmentPoint.HUD_CENTER)!!,
+        )) {
+            for ((w, h) in listOf(400f to 800f, 1600f to 900f)) {
+                val aspect = w / h
+                val mat = HudLayout.fitMatrix(
+                    extents = extents,
+                    userScale = userScale,
+                    offsetH = offsetH,
+                    offsetV = offsetV,
+                    anchorY = point.anchorY,
+                    anchorZ = point.anchorZ,
+                    aspect = aspect,
+                    paddingH = paddingH,
+                    paddingTop = paddingTop,
+                    paddingBottom = paddingBottom,
+                )
+                val projected = HudLayout.applyMatrix(mat, sampleLocal)
+                val ndcX = projected.x / aspect
+                val ndcY = projected.y
+                val touchX = (ndcX + 1f) * 0.5f * w
+                val touchY = (1f - ndcY) * 0.5f * h
+
+                val pos = HudLayout.touchPosition(
+                    point = point,
+                    touchX = touchX,
+                    touchY = touchY,
+                    viewportWidth = w,
+                    viewportHeight = h,
+                    userScale = userScale,
+                    offsetH = offsetH,
+                    offsetV = offsetV,
+                    paddingH = paddingH,
+                    paddingTop = paddingTop,
+                    paddingBottom = paddingBottom,
+                )
+                val (rayOrigin, _) = HudLayout.pickRay(
+                    ndcX = ndcX,
+                    ndcY = ndcY,
+                    aspect = aspect,
+                    extents = extents,
+                    userScale = userScale,
+                    offsetH = offsetH,
+                    offsetV = offsetV,
+                    anchorY = point.anchorY,
+                    anchorZ = point.anchorZ,
+                    paddingH = paddingH,
+                    paddingTop = paddingTop,
+                    paddingBottom = paddingBottom,
+                )
+                assertEquals(0f, pos.x, 1e-6f)
+                assertEquals(point.anchorY + sampleLocal.y, pos.y, 1e-5f)
+                assertEquals(point.anchorZ + sampleLocal.z, pos.z, 1e-5f)
+                assertEquals(point.anchorY + rayOrigin.y, pos.y, 1e-5f)
+                assertEquals(point.anchorZ + rayOrigin.z, pos.z, 1e-5f)
+            }
+        }
+
+        val guarded = HudLayout.touchPosition(
+            point = AttachmentPoint.of(AttachmentPoint.HUD_TOP_LEFT)!!,
+            touchX = Float.NaN,
+            touchY = Float.POSITIVE_INFINITY,
+            viewportWidth = 0f,
+            viewportHeight = -10f,
+            userScale = Float.NaN,
+            offsetH = Float.NEGATIVE_INFINITY,
+            offsetV = Float.NaN,
+            paddingH = Float.NaN,
+            paddingTop = Float.POSITIVE_INFINITY,
+            paddingBottom = -5f,
+        )
+        assertTrue(guarded.x.isFinite() && guarded.y.isFinite() && guarded.z.isFinite())
     }
 
     @Test fun fitMatrixAndPickRayApplyAttachmentPointAnchorsOnPortraitAndLandscape() {
