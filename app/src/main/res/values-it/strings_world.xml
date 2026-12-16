@@ -270,6 +270,9 @@
     <string name="world_build_studio_close">Chiudi</string>
     <string name="world_build_studio_copy_all_to_inventory">Copia tutto nell\'inventario</string>
     <string name="world_build_studio_copy_and_wear">Copia e indossa</string>
+    <string name="world_build_studio_copy_position_cd">Copia posizione</string>
+    <string name="world_build_studio_copy_rotation_cd">Copia rotazione</string>
+    <string name="world_build_studio_copy_size_cd">Copia dimensione</string>
     <string name="world_build_studio_custom_uuid">UUID personalizzato</string>
     <string name="world_build_studio_delink">Scollega</string>
     <string name="world_build_studio_description">Descrizione</string>
@@ -345,6 +348,9 @@
     <string name="world_build_studio_no_copy_badge">Non copiabile (sposta fuori dall\'Inventario)</string>
     <string name="world_build_studio_object_contains_no_items">L\'oggetto non contiene elementi.</string>
     <string name="world_build_studio_open_full_perms">Apri scheda permessi completi</string>
+    <string name="world_build_studio_paste_position_cd">Incolla posizione</string>
+    <string name="world_build_studio_paste_rotation_cd">Incolla rotazione</string>
+    <string name="world_build_studio_paste_size_cd">Incolla dimensione</string>
     <string name="world_build_studio_pbr_alpha_blend">Fusione</string>
     <string name="world_build_studio_pbr_alpha_cutoff">Soglia alfa</string>
     <string name="world_build_studio_pbr_alpha_mask">Maschera</string>
@@ -401,6 +407,8 @@
     <string name="world_build_studio_picker_title_material">Scegli materiale PBR</string>
     <string name="world_build_studio_picker_title_texture">Scegli texture</string>
     <string name="world_build_studio_picker_up">Su</string>
+    <string name="world_build_studio_position_copied">Posizione copiata</string>
+    <string name="world_build_studio_position_pasted">Posizione incollata</string>
     <string name="world_build_studio_position_section">Posizione (m)</string>
     <string name="world_build_studio_price_l">Prezzo (L$)</string>
     <string name="world_build_studio_quick_permissions">Permessi rapidi</string>
@@ -413,6 +421,8 @@
     <string name="world_build_studio_rot_y">Rot. Y</string>
     <string name="world_build_studio_rot_z">Rot. Z</string>
     <string name="world_build_studio_rotation">Rotazione</string>
+    <string name="world_build_studio_rotation_copied">Rotazione copiata</string>
+    <string name="world_build_studio_rotation_pasted">Rotazione incollata</string>
     <string name="world_build_studio_rotation_section">Rotazione (gradi)</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">%1$d prim selezionato · #%2$d</item>
@@ -420,6 +430,8 @@
         <item quantity="other">%1$d prim selezionati · Radice #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Imposta vendita</string>
+    <string name="world_build_studio_size_copied">Dimensione copiata</string>
+    <string name="world_build_studio_size_pasted">Dimensione incollata</string>
     <string name="world_build_studio_size_section">Dimensioni (m)</string>
     <string name="world_build_studio_size_x">Dim. X</string>
     <string name="world_build_studio_size_y">Dim. Y</string>

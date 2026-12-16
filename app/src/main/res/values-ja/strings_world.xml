@@ -260,6 +260,9 @@
     <string name="world_build_studio_close">閉じる</string>
     <string name="world_build_studio_copy_all_to_inventory">全てを在庫にコピーする</string>
     <string name="world_build_studio_copy_and_wear">コピー&amp;ウェア</string>
+    <string name="world_build_studio_copy_position_cd">位置をコピー</string>
+    <string name="world_build_studio_copy_rotation_cd">回転をコピー</string>
+    <string name="world_build_studio_copy_size_cd">サイズをコピー</string>
     <string name="world_build_studio_custom_uuid">注文 UUID</string>
     <string name="world_build_studio_delink">デリンク</string>
     <string name="world_build_studio_description">説明:</string>
@@ -335,6 +338,9 @@
     <string name="world_build_studio_no_copy_badge">コピー不可（インベントリから移動）</string>
     <string name="world_build_studio_object_contains_no_items">オブジェクトにはアイテムが含まれていません。</string>
     <string name="world_build_studio_open_full_perms">完全なパームタブを開く</string>
+    <string name="world_build_studio_paste_position_cd">位置を貼り付け</string>
+    <string name="world_build_studio_paste_rotation_cd">回転を貼り付け</string>
+    <string name="world_build_studio_paste_size_cd">サイズを貼り付け</string>
     <string name="world_build_studio_pbr_alpha_blend">ブレンド</string>
     <string name="world_build_studio_pbr_alpha_cutoff">アルファカットオフ</string>
     <string name="world_build_studio_pbr_alpha_mask">マスク</string>
@@ -391,6 +397,8 @@
     <string name="world_build_studio_picker_title_material">PBR材料を選ぶ</string>
     <string name="world_build_studio_picker_title_texture">テキストを選ぶ</string>
     <string name="world_build_studio_picker_up">アップスカート</string>
+    <string name="world_build_studio_position_copied">位置をコピーしました</string>
+    <string name="world_build_studio_position_pasted">位置を貼り付けました</string>
     <string name="world_build_studio_position_section">位置(m)</string>
     <string name="world_build_studio_price_l">価格(L$)</string>
     <string name="world_build_studio_quick_permissions">迅速な許可</string>
@@ -403,11 +411,15 @@
     <string name="world_build_studio_rot_y">回転 Y</string>
     <string name="world_build_studio_rot_z">回転 Z</string>
     <string name="world_build_studio_rotation">回転数</string>
+    <string name="world_build_studio_rotation_copied">回転をコピーしました</string>
+    <string name="world_build_studio_rotation_pasted">回転を貼り付けました</string>
     <string name="world_build_studio_rotation_section">回転(deg)</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="other">%1$d プリズム 選択・ルート #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">セット販売</string>
+    <string name="world_build_studio_size_copied">サイズをコピーしました</string>
+    <string name="world_build_studio_size_pasted">サイズを貼り付けました</string>
     <string name="world_build_studio_size_section">サイズ(m)</string>
     <string name="world_build_studio_size_x">サイズ X</string>
     <string name="world_build_studio_size_y">サイズ Y</string>
