@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.opengl.GLES20
 import android.opengl.GLES30
 import android.opengl.Matrix
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.Env
@@ -23,6 +24,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleSprite
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
@@ -590,6 +592,7 @@ internal class GlesEnvironmentPasses(
         renderTerrain: Boolean,
         sunCascadeReduction: Int = 0,
         gpuOverloaded: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ) {
         shadowActiveThisFrame = false
         if (!shouldRenderGlesSunShadowMap(
@@ -600,6 +603,7 @@ internal class GlesEnvironmentPasses(
                 gpuOverloaded = gpuOverloaded,
             )
         ) {
+            destroyShadowResources()
             return
         }
         if (depthProgram == null) return
@@ -613,7 +617,7 @@ internal class GlesEnvironmentPasses(
         val dirY = ly / len
         val dirZ = lz / len
 
-        if (!ensureShadowTarget(viewportWidth, viewportHeight, shadowResolutionScale)) return
+        if (!ensureShadowTarget(viewportWidth, viewportHeight, shadowResolutionScale, deviceTier)) return
 
         val halfExtent = 48f
         val lightDist = 96f
@@ -713,10 +717,15 @@ internal class GlesEnvironmentPasses(
         viewportWidth: Int,
         viewportHeight: Int,
         resolutionScale: Float,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Boolean {
         if (!isEs3) return false
-        val baseDim = maxOf(viewportWidth, viewportHeight).coerceIn(512, 2048)
-        val targetSize = blurHappySize(baseDim, resolutionScale).coerceIn(256, 2048)
+        val targetSize = resolveGlesSunShadowTargetSize(
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            resolutionScale = resolutionScale,
+            deviceTier = deviceTier,
+        )
         if (shadowFbo != 0 && shadowDepthTex != 0 && shadowSize == targetSize) return true
         destroyShadowResources()
 
@@ -784,6 +793,15 @@ internal class GlesEnvironmentPasses(
         shadowDepthTex = texId
         shadowSize = targetSize
         return true
+    }
+
+    /**
+     * Release the directional sun shadow framebuffer and depth texture to reclaim VRAM while
+     * keeping other environment resources alive for lazy reallocation on the next active pass.
+     * Must be called while the EGL context is current.
+     */
+    fun releaseShadowTargets() {
+        destroyShadowResources()
     }
 
     private fun destroyShadowResources() {
@@ -2360,3 +2378,18 @@ internal fun shouldRenderGlesSunShadowMap(
     !batterySaverEnabled &&
     sunCascadeReduction < 2 &&
     !gpuOverloaded
+
+/**
+ * Pure-Kotlin target size calculation for OpenGL ES directional sun shadow maps, enforcing
+ * [RenderTierPolicy.maxShadowMapSize] (1024px on [DeviceTier.CONSTRAINED], 2048px otherwise).
+ */
+internal fun resolveGlesSunShadowTargetSize(
+    viewportWidth: Int,
+    viewportHeight: Int,
+    resolutionScale: Float,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): Int {
+    val tierMax = RenderTierPolicy.forTier(deviceTier).maxShadowMapSize.coerceAtLeast(256)
+    val baseDim = maxOf(viewportWidth, viewportHeight).coerceIn(512, 2048)
+    return blurHappySize(baseDim, resolutionScale).coerceIn(256, tierMax)
+}

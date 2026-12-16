@@ -2969,6 +2969,7 @@ class GlesWorldRenderer(
             renderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null,
             sunCascadeReduction = currentBudget.sunCascadeReduction,
             gpuOverloaded = framePacing.isGpuOverloaded,
+            deviceTier = deviceTier,
         )
 
         val cubemap = cubemapPoseOverride
@@ -4348,6 +4349,8 @@ class GlesWorldRenderer(
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
+            postBloomPass?.releaseTargets()
+            envPasses?.releaseShadowTargets()
         }
     }
 

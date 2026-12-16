@@ -756,7 +756,7 @@ class WorldRenderer(
      * bound in [syncEnvironment].
      */
     private val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
-    private val projectorShadowPass = ProjectorShadowPass(engine, scene)
+    private val projectorShadowPass = ProjectorShadowPass(engine, scene, textureDestroyer = textureDestroyer)
     private val localProbeCapturePass = LocalProbeCapturePass(engine, scene)
     private val planarMirrorPass = PlanarMirrorPass(engine, scene)
     private var enclosingLocalProbeObj: SimObject? = null
@@ -2009,6 +2009,7 @@ class WorldRenderer(
                     projectorShadowWasActive = true
                 } else {
                     materials.bindProjectorShadowMap(null, null)
+                    projectorShadowPass.releaseTargets()
                     projectorShadowTargetValid = false
                     projectorShadowWasActive = false
                     projectorShadowLastProjector = null
@@ -7140,6 +7141,14 @@ class WorldRenderer(
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
+            materials.bindProjectorShadowMap(null, null)
+            projectorShadowTargetValid = false
+            projectorShadowWasActive = false
+            projectorShadowLastProjector = null
+            projectorShadowFramesSinceRedraw = 0
+            projectorShadowSceneMotionDirty = false
+            projectorShadowAvatarMoved = false
+            projectorShadowPass.releaseTargets()
         }
         if (fromStoppedHandler) {
             engine.flushAndWait()

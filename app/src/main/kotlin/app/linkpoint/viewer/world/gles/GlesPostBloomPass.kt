@@ -309,6 +309,7 @@ internal class GlesPostBloomPass(
                 preferHdrColorTarget = wantHdrColorTarget,
             )
         if (!plan.allocateSceneFbo || quadVbo == 0) {
+            destroyFbos()
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
             return false
         }
@@ -933,6 +934,15 @@ internal class GlesPostBloomPass(
         dofTexB = 0
     }
 
+    /**
+     * Release all offscreen scene, bloom, and DoF framebuffers and textures to reclaim VRAM
+     * while keeping [quadVbo] alive for lazy reallocation on the next offscreen [beginScenePass].
+     * Must be called while the EGL context is current.
+     */
+    fun releaseTargets() {
+        destroyFbos()
+    }
+
     private fun destroyFbos() {
         destroyBloomFbos()
         destroyDofFbos()
@@ -946,6 +956,7 @@ internal class GlesPostBloomPass(
         sceneDepthRb = 0
         depthTexAllocated = false
         allocatedHdrRequested = false
+        activeOffscreen = false
         fboWidth = 0
         fboHeight = 0
     }
