@@ -795,6 +795,7 @@ class CameraRig {
     }
 
     fun pan(deltaRight: Float, deltaUp: Float) {
+        if (!deltaRight.isFinite() || !deltaUp.isFinite()) return
         if (isMouselookForced()) {
             reconcileModeWithDistanceLimits()
             return
@@ -806,11 +807,22 @@ class CameraRig {
         }
         val rightX = sin(yaw)
         val rightY = -cos(yaw)
-        freeOffset = Vec3(
+        val nextOffset = Vec3(
             freeOffset.x + rightX * deltaRight,
             freeOffset.y + rightY * deltaRight,
             freeOffset.z + deltaUp,
         )
+        freeOffset = if (maxDistanceLimit != null) {
+            val maxFreeOffset = (effectiveMaxDistance() + distance).coerceAtLeast(0f)
+            val len = nextOffset.length()
+            if (len > maxFreeOffset && len > 1e-6f) {
+                nextOffset * (maxFreeOffset / len)
+            } else {
+                nextOffset
+            }
+        } else {
+            nextOffset
+        }
     }
 
     fun focusOn(target: CameraFocusTarget, focusDistance: Float = 4.5f) {
@@ -1129,7 +1141,43 @@ class CameraRig {
                 }
             }
         }
-        return pose.withRoll(rollDegrees)
+        val clampedPose = if (mode == CameraMode.MOUSELOOK) {
+            pose
+        } else {
+            clampPoseToHeadDistanceLimits(pose, head)
+        }
+        return clampedPose.withRoll(rollDegrees)
+    }
+
+    /**
+     * Enforce active RLVa `@camdistmin` / `@camdistmax` bounds on the resolved world-space
+     * distance between camera [CameraPose.eye] and avatar [head] for all non-mouselook modes,
+     * repairing degenerate view vectors if clamping places `eye` onto `center`.
+     */
+    private fun clampPoseToHeadDistanceLimits(pose: CameraPose, head: Vec3): CameraPose {
+        if (minDistanceLimit == null && maxDistanceLimit == null) return pose
+        val hi = maxDistanceLimit?.takeUnless { it.isNaN() }?.coerceIn(0f, MAX_DISTANCE) ?: MAX_DISTANCE
+        val lo = minOf(minDistanceLimit?.takeUnless { it.isNaN() }?.coerceIn(0f, MAX_DISTANCE) ?: 0f, hi)
+        val safeYaw = if (yaw.isFinite()) yaw else 0f
+        val offset = pose.eye - head
+        val dist = offset.length()
+        val clampedDist = dist.coerceIn(lo, hi)
+        val clampedEye = if (abs(clampedDist - dist) > 1e-4f || !dist.isFinite()) {
+            val dir = offset.normalized(1e-6f, Vec3(-cos(safeYaw), -sin(safeYaw), 0f))
+            head + dir * clampedDist
+        } else {
+            pose.eye
+        }
+        val center = if ((pose.center - clampedEye).length() < 1e-4f) {
+            clampedEye + (head - clampedEye).normalized(1e-6f, Vec3(cos(safeYaw), sin(safeYaw), 0f))
+        } else {
+            pose.center
+        }
+        return if (clampedEye == pose.eye && center == pose.center) {
+            pose
+        } else {
+            pose.copy(eye = clampedEye, center = center)
+        }
     }
 
     /** Rotate the pose up vector around its forward axis by [roll] degrees. */
