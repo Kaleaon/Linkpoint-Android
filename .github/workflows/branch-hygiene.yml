@@ -77,7 +77,12 @@ jobs:
           : > "${MERGED_LOG}"
           : > "${STALE_LOG}"
 
-          MERGED_ARGS=(--fetch --protect import-build --protect tests-only)
+          MERGED_ARGS=(
+            --fetch
+            --repo "${GITHUB_REPOSITORY}"
+            --protect import-build
+            --protect tests-only
+          )
           if [ "${DRY_RUN}" = "true" ]; then
             MERGED_ARGS+=(--dry-run)
           fi
