@@ -301,6 +301,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("lovense_use_https", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("lovense_intensity_cap", SettingsCategory.SOCIAL_AO, PrefValueType.INT))
         add(ExactPrefKeySpec("lovense_trusted_owners", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES, SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_AUTOMATION_RULES, SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
 
         // ---- Advanced & Storage ----
         add(ExactPrefKeySpec("cache_total_limit_mb", SettingsCategory.ADVANCED_STORAGE, PrefValueType.INT))

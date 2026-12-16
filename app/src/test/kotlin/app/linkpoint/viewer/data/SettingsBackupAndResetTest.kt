@@ -606,4 +606,77 @@ class SettingsBackupAndResetTest {
         assertEquals(2, targetPrefs.notificationChannelRevision("private_im"))
         assertEquals(1, targetPrefs.notificationChannelRevision("group_chat"))
     }
+
+    @Test
+    fun automationCustomRoutinesAndRulesAreBackedUpRestoredResetAndRolledBackUnderSocialAo() {
+        val routinesResolved = PrefsKeyRegistry.resolve(Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES)
+        assertNotNull(routinesResolved)
+        assertEquals(SettingsCategory.SOCIAL_AO, routinesResolved!!.category)
+        assertEquals(PrefValueType.STRING, routinesResolved.valueType)
+
+        val rulesResolved = PrefsKeyRegistry.resolve(Prefs.KEY_AUTOMATION_RULES)
+        assertNotNull(rulesResolved)
+        assertEquals(SettingsCategory.SOCIAL_AO, rulesResolved!!.category)
+        assertEquals(PrefValueType.STRING, rulesResolved.valueType)
+
+        val sourceSp = BackupTestSharedPreferences()
+        val protectedEntries = seedSecretsAndDeviceCompliance(sourceSp)
+        val sourcePrefs = Prefs(sourceSp)
+
+        val customRoutine = app.linkpoint.core.mcp.QuickRoutine(
+            id = "custom_club_night",
+            name = "Club Night",
+            summary = "Switch AO and twilight EEP",
+            icon = app.linkpoint.core.mcp.QuickRoutineIcon.DARK_MODE,
+            steps = listOf(
+                app.linkpoint.core.mcp.AutomationStepBuilders.aoSetStep("Dance AO"),
+                app.linkpoint.core.mcp.AutomationStepBuilders.eepEnvironmentStep(preset = "Night"),
+            ),
+            isBuiltIn = false,
+        )
+        val customRule = app.linkpoint.core.mcp.AutomationRule(
+            id = "rule_club_enter",
+            name = "Club Entry",
+            triggerType = app.linkpoint.core.mcp.AutomationTriggerType.REGION_ENTER,
+            matchValue = "Neon*",
+            routineId = "custom_club_night",
+            enabled = true,
+            debounceMs = 2_000L,
+            cooldownMs = 30_000L,
+        )
+        sourcePrefs.saveCustomRoutines(listOf(customRoutine))
+        sourcePrefs.saveAutomationRules(listOf(customRule))
+
+        val exported = sourcePrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.SOCIAL_AO),
+            now = Instant.parse("2026-12-15T12:00:00Z"),
+        )
+        val json = SettingsBackupCodec.encode(exported)
+        val decoded = (SettingsBackupCodec.decode(json) as SettingsBackupParseResult.Success).document
+        val socialEntries = decoded.categories[SettingsCategory.SOCIAL_AO].orEmpty()
+        assertTrue(Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES in socialEntries)
+        assertTrue(Prefs.KEY_AUTOMATION_RULES in socialEntries)
+        val allExportedKeys = decoded.categories.values.flatMap { it.keys }.toSet()
+        for (secretKey in protectedEntries.keys) {
+            assertFalse("Backup must not leak excluded key $secretKey", secretKey in allExportedKeys)
+        }
+
+        val targetSp = BackupTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        val _ = targetPrefs.importSettingsBackup(decoded, setOf(SettingsCategory.SOCIAL_AO))
+
+        assertEquals(listOf(customRoutine), targetPrefs.loadCustomRoutines())
+        assertEquals(listOf(customRule), targetPrefs.loadAutomationRules())
+
+        // Reset SOCIAL_AO clears custom routines and resets automation rules to null (defaults)
+        val rollback = targetPrefs.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
+        assertTrue(targetPrefs.loadCustomRoutines().isEmpty())
+        assertNull(targetPrefs.loadAutomationRules())
+
+        // Rollback restores custom routines and rules
+        targetPrefs.restoreSettingsRollback(rollback)
+        assertEquals(listOf(customRoutine), targetPrefs.loadCustomRoutines())
+        assertEquals(listOf(customRule), targetPrefs.loadAutomationRules())
+    }
 }

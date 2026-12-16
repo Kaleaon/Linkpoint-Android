@@ -485,6 +485,8 @@ class Prefs(
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
+        const val KEY_AUTOMATION_CUSTOM_ROUTINES = "automation_custom_routines_v1"
+        const val KEY_AUTOMATION_RULES = "automation_rules_v1"
         internal const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
         internal const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
         internal const val KEY_NOTIFY_PRIVATE_IM = "notify_private_im"
@@ -1877,6 +1879,18 @@ class Prefs(
     fun loadMcpToolPermissions(): Map<String, String> = readMcpToolPermissions()
 
     fun saveMcpToolPermissions(perms: Map<String, String>) = writeMcpToolPermissions(perms)
+
+    fun loadCustomRoutines(): List<app.linkpoint.core.mcp.QuickRoutine> = app.linkpoint.core.mcp.AutomationStorageCodec.decodeCustomRoutines(readAutomationCustomRoutinesJson())
+
+    fun saveCustomRoutines(routines: List<app.linkpoint.core.mcp.QuickRoutine>) = writeAutomationCustomRoutinesJson(
+        app.linkpoint.core.mcp.AutomationStorageCodec.encodeCustomRoutines(routines),
+    )
+
+    fun loadAutomationRules(): List<app.linkpoint.core.mcp.AutomationRule>? = app.linkpoint.core.mcp.AutomationStorageCodec.decodeRules(readAutomationRulesJson())
+
+    fun saveAutomationRules(rules: List<app.linkpoint.core.mcp.AutomationRule>) = writeAutomationRulesJson(
+        app.linkpoint.core.mcp.AutomationStorageCodec.encodeRules(rules),
+    )
 
     var weatherPresetKey: String
         get() = sp.getString("weather_preset_key", app.linkpoint.core.env.WeatherPreset.CLEAR.name)
