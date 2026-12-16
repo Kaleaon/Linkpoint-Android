@@ -7,6 +7,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
+import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationCategory
@@ -91,6 +92,7 @@ class BackgroundNotificationManagerTest {
         groupNoticesFlow: MutableStateFlow<List<GroupNotice>>? = null,
         offersFlow: MutableStateFlow<List<PendingOffer>>? = null,
         scriptTeleportRequestsFlow: MutableSharedFlow<ScriptTeleportRequestEvent>? = null,
+        experiencePermissionsFlow: MutableStateFlow<List<ExperiencePermissionPrompt>>? = null,
         clock: () -> Long = { 1_700_000_000_000L },
         alertCooldownMs: Long = BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS,
         keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
@@ -115,6 +117,7 @@ class BackgroundNotificationManagerTest {
             notifyInventoryOffers = notifyInventoryOffers,
             offersFlow = offersFlow ?: session.offers,
             scriptTeleportRequestsFlow = scriptTeleportRequestsFlow ?: session.scriptTeleportRequests,
+            experiencePermissionsFlow = experiencePermissionsFlow ?: session.experiencePermissions,
             alertCooldownMs = alertCooldownMs,
             keywordMatcherProvider = keywordMatcherProvider,
             mutedIdsProvider = mutedIdsProvider ?: { session.mutedIds.value },
@@ -2789,5 +2792,57 @@ class BackgroundNotificationManagerTest {
         val snapshot = manager.store.snapshotFor(groupKey)
         assertNotNull(snapshot)
         assertTrue(snapshot!!.messages.any { it.text == "Now unmuted" })
+    }
+
+    @Test
+    fun `observeExperiencePermissions seeds initial prompts, posts WORLD_ALERTS for new prompts, and clears on dismissal`() {
+        val existingExpId = UUID.randomUUID()
+        val liveExpId = UUID.randomUUID()
+        val existingPrompt = ExperiencePermissionPrompt(
+            experienceId = existingExpId,
+            experienceName = "Already Active Experience",
+            description = "Existing prompt should be seeded without alerting",
+            receivedAt = 1_000L,
+        )
+        val experiencePermissions = MutableStateFlow(listOf(existingPrompt))
+        val (manager, poster, _) = createTestFixture(
+            appInForeground = MutableStateFlow(false),
+            notifyWorldAlerts = MutableStateFlow(true),
+            experiencePermissionsFlow = experiencePermissions,
+        )
+
+        manager.start()
+
+        // Initial state replay must be seeded without posting a notification.
+        assertNull(poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID])
+
+        // A newly arriving ExperiencePermissionPrompt posts a WORLD_ALERTS notification.
+        val livePrompt = ExperiencePermissionPrompt(
+            experienceId = liveExpId,
+            experienceName = "Caledon Railway",
+            description = "Allow automatic teleports across stations",
+            receivedAt = 2_000L,
+        )
+        experiencePermissions.value = listOf(existingPrompt, livePrompt)
+
+        val card = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
+        assertNotNull("Expected WORLD_ALERTS notification for new experience permission prompt", card)
+        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, card!!.deliveryChannel)
+        assertEquals(1, card.totalUnreadCount)
+        assertEquals(
+            BackgroundNotificationManager.formatExperiencePermissionLine(livePrompt),
+            card.latestLine,
+        )
+
+        // Removing the prompt clears the active alert key and cancels the WORLD_ALERTS notification.
+        experiencePermissions.value = listOf(existingPrompt)
+        assertNull(poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID])
+        assertTrue(NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID in poster.cancelledIds)
+
+        // Receiving the same experienceId again later re-alerts because the resolved key was cleared.
+        experiencePermissions.value = listOf(existingPrompt, livePrompt.copy(receivedAt = 3_000L))
+        val reAlerted = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
+        assertNotNull("Expected re-alert after prior experience permission prompt was resolved", reAlerted)
+        assertEquals(1, reAlerted!!.totalUnreadCount)
     }
 }

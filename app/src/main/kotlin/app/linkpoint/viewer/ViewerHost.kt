@@ -1326,11 +1326,11 @@ class ViewerHost(
                 cooldownBucket = cooldownBucket,
             )
         ) {
-            val played = if (channel != null) {
-                uiSounds.play(effect, channel = channel)
-            } else {
-                uiSounds.play(effect)
-            }
+            val played = uiSounds.play(
+                effect = effect,
+                channel = channel,
+                cooldownBucket = cooldownBucket,
+            )
             if (played) {
                 uiSoundPolicy.recordPlayed(cooldownBucket)
             }
@@ -1377,6 +1377,7 @@ class ViewerHost(
         isGroupMuted = { isGroupMuted(it) },
         mcpPendingApprovals = mcpPolicy.pendingApprovals,
         isMcpApprovalsEnabled = { notifyMcpApprovals.value },
+        isInPictureInPictureMode = { isInPictureInPictureMode.value },
         experiencePermissions = session.experiencePermissions,
     )
 
