@@ -108,6 +108,7 @@ import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarPoseState
@@ -1115,6 +1116,8 @@ class ViewerHost(
     }
     val textureMemoryTier: TextureMemoryTier
         get() = TextureMemoryTier.fromDeviceTier(deviceTier)
+    val assetStreamingTier: AssetStreamingTier
+        get() = AssetStreamingTier.fromDeviceTier(deviceTier)
     val textures = TextureFetcher.forMemoryTier(
         tier = textureMemoryTier,
         http = http,
@@ -1133,14 +1136,16 @@ class ViewerHost(
         generateCpuMipChain = false,
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
     )
-    val sculpts = SculptFetcher(
+    val sculpts = SculptFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
         diskCache = caches.meshesAssets,
         maxCachedBytes = memoryBudgetProfile.sculptCacheBytes,
     )
-    val meshes = MeshFetcher(
+    val meshes = MeshFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } },
@@ -1151,7 +1156,8 @@ class ViewerHost(
     )
 
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
-    val materials = MaterialFetcher(
+    val materials = MaterialFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
@@ -1160,7 +1166,8 @@ class ViewerHost(
     )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
-    val legacyMaterials = LegacyMaterialFetcher(
+    val legacyMaterials = LegacyMaterialFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["RenderMaterials"] },
@@ -1168,7 +1175,8 @@ class ViewerHost(
     )
 
     /** Avatar & Animesh `.anim` keyframe animations fetched via ViewerAsset. */
-    val animations = AnimFetcher(
+    val animations = AnimFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
@@ -1177,7 +1185,8 @@ class ViewerHost(
     )
 
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
-    val sounds = SoundFetcher(
+    val sounds = SoundFetcher.forStreamingTier(
+        tier = assetStreamingTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["ViewerAsset"] },
