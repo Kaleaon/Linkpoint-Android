@@ -1158,12 +1158,33 @@ private fun ExperiencePermissionSheetContent(
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
+        val announcementText = stringResource(
+            R.string.system_dialog_experience_permission_announcement,
+            titleLabel,
+            ownerLabel,
+            explanationLabel,
+        )
+        val blockContentDescription = stringResource(
+            R.string.system_dialog_experience_block_cd,
+            titleLabel,
+            ownerLabel,
+        )
+        val ignoreContentDescription = stringResource(
+            R.string.system_dialog_experience_ignore_cd,
+            titleLabel,
+            ownerLabel,
+        )
+        val allowContentDescription = stringResource(
+            R.string.system_dialog_experience_allow_cd,
+            titleLabel,
+            ownerLabel,
+        )
         Text(
             text = explanationLabel,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.linkpointAssertiveAlert(
-                announcement = "Experience permission request for $titleLabel, owner $ownerLabel. $explanationLabel",
+                announcement = announcementText,
             ),
         )
         FlowRow(
@@ -1178,7 +1199,7 @@ private fun ExperiencePermissionSheetContent(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        contentDescription = "Block Experience $titleLabel (Owner: $ownerLabel)"
+                        contentDescription = blockContentDescription
                     }
                     .testTag("experience_permission_block"),
             ) {
@@ -1194,7 +1215,7 @@ private fun ExperiencePermissionSheetContent(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        contentDescription = "Ignore Experience $titleLabel (Owner: $ownerLabel)"
+                        contentDescription = ignoreContentDescription
                     }
                     .testTag("experience_permission_ignore"),
             ) {
@@ -1206,7 +1227,7 @@ private fun ExperiencePermissionSheetContent(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        contentDescription = "Allow Experience $titleLabel (Owner: $ownerLabel)"
+                        contentDescription = allowContentDescription
                     }
                     .testTag("experience_permission_allow"),
             ) {

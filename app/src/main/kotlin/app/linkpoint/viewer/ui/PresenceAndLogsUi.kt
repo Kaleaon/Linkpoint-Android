@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -220,6 +221,30 @@ fun PresenceSettingsDialog(
     var autoDeclineInventory by remember(presence.busyAutoDeclineInventory) {
         mutableStateOf(presence.busyAutoDeclineInventory)
     }
+    var autoAwayTimeoutSeconds by remember(presence.autoAwayTimeoutSeconds) {
+        mutableStateOf(presence.normalizedAutoAwayTimeoutSeconds())
+    }
+    var autoAwayOnBackground by remember(presence.autoAwayOnBackground) {
+        mutableStateOf(presence.autoAwayOnBackground)
+    }
+    var autoResponseEnabled by remember(presence.autoResponseEnabled) {
+        mutableStateOf(presence.autoResponseEnabled)
+    }
+    var autoResponseDraft by remember(presence.autoResponseMessage) {
+        mutableStateOf(presence.autoResponseMessage)
+    }
+    var autoResponseNonFriendsEnabled by remember(presence.autoResponseNonFriendsEnabled) {
+        mutableStateOf(presence.autoResponseNonFriendsEnabled)
+    }
+    var autoResponseNonFriendsDraft by remember(presence.autoResponseNonFriendsMessage) {
+        mutableStateOf(presence.autoResponseNonFriendsMessage)
+    }
+    var autoResponseMutedEnabled by remember(presence.autoResponseMutedEnabled) {
+        mutableStateOf(presence.autoResponseMutedEnabled)
+    }
+    var autoResponseMutedDraft by remember(presence.autoResponseMutedMessage) {
+        mutableStateOf(presence.autoResponseMutedMessage)
+    }
 
     DisposableEffect(host.worldInput) {
         onDispose { host.worldInput.textInputFocused = false }
@@ -238,6 +263,14 @@ fun PresenceSettingsDialog(
                         busyMessage = busyDraft,
                         busyAutoDeclineTp = autoDeclineTp,
                         busyAutoDeclineInventory = autoDeclineInventory,
+                        autoAwayTimeoutSeconds = autoAwayTimeoutSeconds,
+                        autoAwayOnBackground = autoAwayOnBackground,
+                        autoResponseEnabled = autoResponseEnabled,
+                        autoResponseMessage = autoResponseDraft,
+                        autoResponseNonFriendsEnabled = autoResponseNonFriendsEnabled,
+                        autoResponseNonFriendsMessage = autoResponseNonFriendsDraft,
+                        autoResponseMutedEnabled = autoResponseMutedEnabled,
+                        autoResponseMutedMessage = autoResponseMutedDraft,
                     )
                     onDismiss()
                 },
@@ -327,6 +360,97 @@ fun PresenceSettingsDialog(
                 onCheckedChange = { autoDeclineInventory = it },
                 modifier = Modifier.testTag("presence_busy_decline_inventory_switch"),
             )
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedSectionTitle("Auto-Away on Inactivity")
+            FlowRow(
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PresenceConfig.AUTO_AWAY_TIMEOUT_PRESETS_SECONDS.forEach { seconds ->
+                    val label = if (seconds == 0) "Off" else "${seconds / 60}m"
+                    ThemedHudChip(
+                        label = label,
+                        icon = Icons.Filled.Schedule,
+                        selected = autoAwayTimeoutSeconds == seconds,
+                        role = Role.RadioButton,
+                        onClick = { autoAwayTimeoutSeconds = seconds },
+                        modifier = Modifier.testTag("presence_auto_away_${seconds}s"),
+                    )
+                }
+            }
+            ThemedSwitchRow(
+                title = "Auto-away when app is backgrounded",
+                summary = "Immediately mark Away when switching apps and restore Online on return",
+                checked = autoAwayOnBackground,
+                onCheckedChange = { autoAwayOnBackground = it },
+                modifier = Modifier.testTag("presence_auto_away_background_switch"),
+            )
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedSectionTitle("Granular IM Auto-Response")
+            ThemedSwitchRow(
+                title = "Standalone Auto-Response",
+                summary = "Reply automatically to live IMs while staying Online",
+                checked = autoResponseEnabled,
+                onCheckedChange = { autoResponseEnabled = it },
+                modifier = Modifier.testTag("presence_auto_response_switch"),
+            )
+            if (autoResponseEnabled) {
+                ThemedTextField(
+                    value = autoResponseDraft,
+                    onValueChange = { autoResponseDraft = it },
+                    label = { Text("Standalone auto-reply") },
+                    maxLines = 3,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("presence_auto_response_message_input"),
+                )
+            }
+            ThemedSwitchRow(
+                title = "Auto-Response to Non-Friends",
+                summary = "Reply automatically to live IMs from residents not on your friends list",
+                checked = autoResponseNonFriendsEnabled,
+                onCheckedChange = { autoResponseNonFriendsEnabled = it },
+                modifier = Modifier.testTag("presence_auto_response_non_friends_switch"),
+            )
+            if (autoResponseNonFriendsEnabled) {
+                ThemedTextField(
+                    value = autoResponseNonFriendsDraft,
+                    onValueChange = { autoResponseNonFriendsDraft = it },
+                    label = { Text("Non-friend auto-reply") },
+                    maxLines = 3,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("presence_auto_response_non_friends_message_input"),
+                )
+            }
+            ThemedSwitchRow(
+                title = "Auto-Response to Muted Residents",
+                summary = "Send an auto-reply to live IMs from muted residents while keeping messages hidden",
+                checked = autoResponseMutedEnabled,
+                onCheckedChange = { autoResponseMutedEnabled = it },
+                modifier = Modifier.testTag("presence_auto_response_muted_switch"),
+            )
+            if (autoResponseMutedEnabled) {
+                ThemedTextField(
+                    value = autoResponseMutedDraft,
+                    onValueChange = { autoResponseMutedDraft = it },
+                    label = { Text("Muted resident auto-reply") },
+                    maxLines = 3,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("presence_auto_response_muted_message_input"),
+                )
+            }
         }
     }
 }

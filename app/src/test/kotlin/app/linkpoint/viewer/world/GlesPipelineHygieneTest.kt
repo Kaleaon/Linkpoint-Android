@@ -14,7 +14,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyColorPolicy
 import app.linkpoint.viewer.world.gles.GlesSurfaceCallbackPolicy
-import app.linkpoint.viewer.world.gles.GlesVSyncSyncPolicy
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -485,7 +485,7 @@ class GlesPipelineHygieneTest {
 
     @Test
     fun thermalAndOsBatterySaverUpdatesAtConstantRefreshTriggerVsyncDownscaling() {
-        val controller = AdaptiveVSyncController()
+        val coordinator = SharedFramePacingCoordinator()
         val normalTelemetry = DisplayPowerTelemetry(
             refreshRateHz = 60f,
             powerState = DevicePowerState(
@@ -495,110 +495,93 @@ class GlesPipelineHygieneTest {
                 thermalThrottling = false,
             ),
         )
-        val initialDecision = controller.resolve(
-            mode = VSyncMode.ADAPTIVE,
-            displayRefreshHz = 60f,
-            power = normalTelemetry.powerState,
-        )
 
         // Initial sync establishes appliedDisplayTelemetry at 60 Hz.
-        val first = GlesVSyncSyncPolicy.sync(
+        val first = coordinator.syncDisplayTelemetry(
             telemetry = normalTelemetry,
-            appliedDisplayTelemetry = null,
-            vsyncDirty = true,
-            vsyncController = controller,
-            mode = VSyncMode.ADAPTIVE,
+            vsyncMode = VSyncMode.ADAPTIVE,
             frameRateCap = FrameRateCap.AUTO,
-            previousDecision = initialDecision,
+            batterySaverEnabled = false,
+            forceSync = true,
         )
-        assertTrue(first.updated)
-        assertTrue(first.decisionChanged)
-        assertFalse(first.pacingChanged)
+        assertTrue(first.telemetryChanged)
+        assertTrue(first.vsyncDirty)
         assertEquals(60f, first.decision.targetFps, 0.01f)
-        assertEquals(normalTelemetry, first.appliedDisplayTelemetry)
+        assertEquals(1, first.decision.vsyncInterval)
+        assertEquals(normalTelemetry, coordinator.appliedDisplayTelemetry)
 
-        // Unchanged telemetry with vsyncDirty = false is a no-op fast path.
-        val steady = GlesVSyncSyncPolicy.sync(
+        // Unchanged telemetry with forceSync = false is a no-op fast path.
+        val steady = coordinator.syncDisplayTelemetry(
             telemetry = normalTelemetry,
-            appliedDisplayTelemetry = first.appliedDisplayTelemetry,
-            vsyncDirty = false,
-            vsyncController = controller,
-            mode = VSyncMode.ADAPTIVE,
+            vsyncMode = VSyncMode.ADAPTIVE,
             frameRateCap = FrameRateCap.AUTO,
-            previousDecision = first.decision,
+            batterySaverEnabled = false,
+            forceSync = false,
         )
-        assertFalse(steady.updated)
-        assertFalse(steady.decisionChanged)
-        assertFalse(steady.pacingChanged)
+        assertFalse(steady.telemetryChanged)
+        assertFalse(steady.vsyncDirty)
+        assertFalse(steady.budgetTierChanged)
 
-        // Thermal throttling at the exact same 60 Hz refresh rate with vsyncDirty = false must downscale.
+        // Thermal throttling at the exact same 60 Hz refresh rate with forceSync = false must downscale.
         val thermalTelemetry = normalTelemetry.copy(
             powerState = normalTelemetry.powerState.copy(thermalThrottling = true),
         )
-        val thermalSync = GlesVSyncSyncPolicy.sync(
+        val thermalSync = coordinator.syncDisplayTelemetry(
             telemetry = thermalTelemetry,
-            appliedDisplayTelemetry = first.appliedDisplayTelemetry,
-            vsyncDirty = false,
-            vsyncController = controller,
-            mode = VSyncMode.ADAPTIVE,
+            vsyncMode = VSyncMode.ADAPTIVE,
             frameRateCap = FrameRateCap.AUTO,
-            previousDecision = first.decision,
+            batterySaverEnabled = false,
+            forceSync = false,
         )
-        assertTrue(thermalSync.updated)
-        assertTrue(thermalSync.decisionChanged)
-        assertTrue(thermalSync.pacingChanged)
+        assertTrue(thermalSync.telemetryChanged)
+        assertTrue(thermalSync.vsyncDirty)
         assertEquals(30f, thermalSync.decision.targetFps, 0.01f)
         assertEquals(2, thermalSync.decision.vsyncInterval)
-        assertEquals(thermalTelemetry, thermalSync.appliedDisplayTelemetry)
+        assertEquals(thermalTelemetry, coordinator.appliedDisplayTelemetry)
 
         // Returning to normal thermal state at constant 60 Hz restores full refresh rate.
-        val recoveredSync = GlesVSyncSyncPolicy.sync(
+        val recoveredSync = coordinator.syncDisplayTelemetry(
             telemetry = normalTelemetry,
-            appliedDisplayTelemetry = thermalSync.appliedDisplayTelemetry,
-            vsyncDirty = false,
-            vsyncController = controller,
-            mode = VSyncMode.ADAPTIVE,
+            vsyncMode = VSyncMode.ADAPTIVE,
             frameRateCap = FrameRateCap.AUTO,
-            previousDecision = thermalSync.decision,
+            batterySaverEnabled = false,
+            forceSync = false,
         )
-        assertTrue(recoveredSync.updated)
-        assertTrue(recoveredSync.decisionChanged)
-        assertTrue(recoveredSync.pacingChanged)
+        assertTrue(recoveredSync.telemetryChanged)
+        assertTrue(recoveredSync.vsyncDirty)
         assertEquals(60f, recoveredSync.decision.targetFps, 0.01f)
         assertEquals(1, recoveredSync.decision.vsyncInterval)
+        assertEquals(normalTelemetry, coordinator.appliedDisplayTelemetry)
 
-        // OS Battery Saver at constant 60 Hz with vsyncDirty = false must also downscale immediately.
+        // OS Battery Saver at constant 60 Hz with forceSync = false must also downscale immediately.
         val batterySaverTelemetry = normalTelemetry.copy(
             powerState = normalTelemetry.powerState.copy(osPowerSaveMode = true),
         )
-        val batterySaverSync = GlesVSyncSyncPolicy.sync(
+        val batterySaverSync = coordinator.syncDisplayTelemetry(
             telemetry = batterySaverTelemetry,
-            appliedDisplayTelemetry = recoveredSync.appliedDisplayTelemetry,
-            vsyncDirty = false,
-            vsyncController = controller,
-            mode = VSyncMode.ADAPTIVE,
+            vsyncMode = VSyncMode.ADAPTIVE,
             frameRateCap = FrameRateCap.AUTO,
-            previousDecision = recoveredSync.decision,
+            batterySaverEnabled = false,
+            forceSync = false,
         )
-        assertTrue(batterySaverSync.updated)
-        assertTrue(batterySaverSync.decisionChanged)
-        assertTrue(batterySaverSync.pacingChanged)
+        assertTrue(batterySaverSync.telemetryChanged)
+        assertTrue(batterySaverSync.vsyncDirty)
         assertEquals(30f, batterySaverSync.decision.targetFps, 0.01f)
         assertEquals(2, batterySaverSync.decision.vsyncInterval)
+        assertEquals(batterySaverTelemetry, coordinator.appliedDisplayTelemetry)
 
-        // Explicit vsyncDirty = true (e.g. reattaching an already-valid Surface) still re-applies frame rate.
-        val dirtyReapply = GlesVSyncSyncPolicy.sync(
+        // Explicit forceSync = true (e.g. reattaching an already-valid Surface) still re-applies frame rate.
+        val dirtyReapply = coordinator.syncDisplayTelemetry(
             telemetry = batterySaverTelemetry,
-            appliedDisplayTelemetry = batterySaverSync.appliedDisplayTelemetry,
-            vsyncDirty = true,
-            vsyncController = controller,
-            mode = VSyncMode.ADAPTIVE,
+            vsyncMode = VSyncMode.ADAPTIVE,
             frameRateCap = FrameRateCap.AUTO,
-            previousDecision = batterySaverSync.decision,
+            batterySaverEnabled = false,
+            forceSync = true,
         )
-        assertTrue(dirtyReapply.updated)
-        assertTrue(dirtyReapply.decisionChanged)
-        assertFalse(dirtyReapply.pacingChanged)
+        assertFalse(dirtyReapply.telemetryChanged)
+        assertTrue(dirtyReapply.vsyncDirty)
+        assertEquals(30f, dirtyReapply.decision.targetFps, 0.01f)
+        assertEquals(2, dirtyReapply.decision.vsyncInterval)
     }
 
     @Test

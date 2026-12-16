@@ -71,6 +71,10 @@ internal class AttachmentStateReconciler(
     private val transitionLock = Any()
     private var transitionEpoch: Long = 0L
     private var activeTransition: RegionTransitionState? = null
+    private val _regionTransitionActive = MutableStateFlow(false)
+
+    /** Reactive indicator of whether a region-transition attachment reconciliation window is currently active. */
+    val regionTransitionActive: StateFlow<Boolean> = _regionTransitionActive
 
     fun syncWornAttachmentIds() {
         _wornAttachmentIds.value = attachedItemIds.toSet()
@@ -431,6 +435,7 @@ internal class AttachmentStateReconciler(
                 priorItemIdsByObjectId = itemIdsByObject,
                 priorUnmappedAttachedFullIds = unmappedFullIds,
             )
+            _regionTransitionActive.value = true
             nextEpoch
         }
     }
@@ -523,6 +528,7 @@ internal class AttachmentStateReconciler(
             }
             if (isReadyToFinalizeEarly(transition, selfLocalId, expandIds)) {
                 activeTransition = null
+                _regionTransitionActive.value = false
                 transition
             } else {
                 null
@@ -548,6 +554,7 @@ internal class AttachmentStateReconciler(
             harvestLiveSelfAttachments(scene, selfLocalId, expandIds, transition)
             if (isReadyToFinalizeEarly(transition, selfLocalId, expandIds)) {
                 activeTransition = null
+                _regionTransitionActive.value = false
                 transition
             } else {
                 null
@@ -575,6 +582,7 @@ internal class AttachmentStateReconciler(
                 harvestLiveSelfAttachments(scene, selfLocalId, expandIds, transition)
             }
             activeTransition = null
+            _regionTransitionActive.value = false
             transition
         }
         return finalizeTransition(readyToComplete, scene, selfLocalId, expandIds)
@@ -590,6 +598,7 @@ internal class AttachmentStateReconciler(
         recentOptimisticCofRemovals.clear()
         synchronized(transitionLock) {
             activeTransition = null
+            _regionTransitionActive.value = false
         }
         syncWornAttachmentIds()
     }

@@ -194,12 +194,18 @@
     <string name="group_land_teleport_failed">이 구획으로 텔레포트할 수 없습니다.</string>
     <string name="group_land_tier_panel_title">토지 및 티어 기여</string>
     <string name="group_land_your_contribution_label">내 기여량 (m²)</string>
+    <string name="group_member_action_send_im">IM 보내기</string>
+    <string name="group_member_action_view_profile">프로필 보기</string>
     <string name="group_member_actions_cd">멤버 작업</string>
     <plurals name="group_member_count">
         <item quantity="other">%1$d 회원</item>
     </plurals>
+    <string name="group_member_friend_request_failed">친구 요청을 보낼 수 없습니다.</string>
+    <string name="group_member_friend_request_sent">%1$s에게 친구 요청을 보냈습니다.</string>
     <string name="group_member_owner_badge">소유자</string>
     <string name="group_member_status_unknown">관련 상품</string>
+    <string name="group_member_teleport_offer_failed">텔레포트 제안을 보낼 수 없습니다.</string>
+    <string name="group_member_teleport_offer_sent">%1$s에게 텔레포트 제안을 보냈습니다.</string>
     <string name="group_members_empty">회원이 필터에 일치하지 않습니다.</string>
     <string name="group_members_load_more">더 많은 회원 (%1$d의 %2$d)</string>
     <string name="group_members_loading">로드 멤버 roster …</string>
@@ -452,6 +458,7 @@
     <string name="inventory_settings_use_shared">공유 환경 사용</string>
     <string name="inventory_settings_use_shared_desc">로컬 재정의를 지우고 지역/구획 조명을 복원합니다</string>
     <string name="inventory_share_action_short">공유</string>
+    <string name="inventory_share_clear_search_cd">검색 지우기</string>
     <string name="inventory_share_dialog_title">공유 \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">이름 또는 UUID로 디렉터리 검색…</string>
     <string name="inventory_share_empty_friends">친구가 필터를 일치하지 않습니다.</string>

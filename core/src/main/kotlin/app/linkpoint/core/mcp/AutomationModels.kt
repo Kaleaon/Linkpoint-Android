@@ -122,17 +122,21 @@ enum class AutomationStepKind(val toolName: String) {
  */
 object AutomationStepBuilders {
     const val TELEPORT_TOOL_NAME = "teleport_to_slurl"
+    const val TELEPORT_HISTORY_TOOL_NAME = "teleport_history_action"
 
     fun outfitStep(
         outfitQuery: String,
         replaceOutfit: Boolean = true,
+        folderUuid: String? = null,
     ): QuickRoutineStep {
         val clean = outfitQuery.trim().take(96)
+        val cleanFolderUuid = folderUuid?.trim()?.takeIf { it.isNotEmpty() }
         return QuickRoutineStep(
             label = if (clean.isNotEmpty()) "Outfit: $clean" else "Wear Outfit",
             toolName = "wear_or_detach_inventory",
             arguments = buildJsonObject {
                 put("action", "wear_outfit")
+                if (cleanFolderUuid != null) put("folderUuid", cleanFolderUuid)
                 put("query", clean)
                 put("replaceOutfit", replaceOutfit)
             },
@@ -189,6 +193,14 @@ object AutomationStepBuilders {
             },
         )
     }
+
+    fun teleportHomeStep(): QuickRoutineStep = QuickRoutineStep(
+        label = "Teleport: Home",
+        toolName = TELEPORT_HISTORY_TOOL_NAME,
+        arguments = buildJsonObject {
+            put("action", "home")
+        },
+    )
 
     fun presenceStep(presence: String): QuickRoutineStep {
         val normalized = when (presence.trim().lowercase()) {
@@ -265,8 +277,14 @@ object AutomationStepBuilders {
         toolName = "stop_movement",
     )
 
-    /** Returns `true` if [routine] contains a `teleport_to_slurl` step. */
-    fun containsTeleportStep(routine: QuickRoutine): Boolean = routine.steps.any { it.toolName == TELEPORT_TOOL_NAME }
+    /** Returns `true` if [step] is an explicit Home teleport step (`teleport_history_action` with `action = "home"`). */
+    fun isTeleportHomeStep(step: QuickRoutineStep): Boolean = step.toolName == TELEPORT_HISTORY_TOOL_NAME &&
+        (step.arguments["action"] as? JsonPrimitive)?.contentOrNull?.trim()?.equals("home", ignoreCase = true) == true
+
+    /** Returns `true` if [routine] contains a `teleport_to_slurl` or `teleport_history_action(action="home")` step. */
+    fun containsTeleportStep(routine: QuickRoutine): Boolean = routine.steps.any { step ->
+        step.toolName == TELEPORT_TOOL_NAME || isTeleportHomeStep(step)
+    }
 
     /** Returns `true` if [routine] is safe to bind to an automatic rule of [triggerType]. */
     fun isRoutineSafeForTrigger(
