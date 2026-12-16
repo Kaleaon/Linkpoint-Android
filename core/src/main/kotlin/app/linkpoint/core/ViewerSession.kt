@@ -11109,10 +11109,15 @@ class ViewerSession(
                     isSeated = true,
                     isGroundSitting = true,
                     isFlying = false,
+                    isFlyingSlow = false,
                     isFalling = false,
+                    isPreJumping = false,
                     isJumping = false,
+                    isLanding = false,
+                    isSoftLanding = false,
                     isCrouching = false,
                     isCrouchWalking = false,
+                    isSwimming = false,
                 )
             }
         }
@@ -25856,8 +25861,12 @@ class ViewerSession(
             cur.copy(
                 isFlying = enabled,
                 up = if (enabled) cur.up else 0,
+                isFlyingSlow = if (enabled) cur.isFlyingSlow else false,
                 isFalling = if (enabled) false else cur.isFalling,
+                isPreJumping = if (enabled) false else cur.isPreJumping,
                 isJumping = if (enabled) false else cur.isJumping,
+                isLanding = if (enabled) false else cur.isLanding,
+                isSoftLanding = if (enabled) false else cur.isSoftLanding,
                 isCrouching = if (enabled) false else cur.isCrouching,
                 isCrouchWalking = if (enabled) false else cur.isCrouchWalking,
             )
@@ -26010,14 +26019,28 @@ class ViewerSession(
 
     private fun clearReconciledPosture() {
         _locomotion.update { cur ->
-            if (!cur.isFalling && !cur.isJumping && !cur.isCrouching && !cur.isCrouchWalking) {
+            if (!cur.isFalling &&
+                !cur.isPreJumping &&
+                !cur.isJumping &&
+                !cur.isLanding &&
+                !cur.isSoftLanding &&
+                !cur.isFlyingSlow &&
+                !cur.isCrouching &&
+                !cur.isCrouchWalking &&
+                !cur.isSwimming
+            ) {
                 cur
             } else {
                 cur.copy(
                     isFalling = false,
+                    isPreJumping = false,
                     isJumping = false,
+                    isLanding = false,
+                    isSoftLanding = false,
+                    isFlyingSlow = false,
                     isCrouching = false,
                     isCrouchWalking = false,
+                    isSwimming = false,
                 )
             }
         }
@@ -26030,8 +26053,13 @@ class ViewerSession(
         }
         _isFlying.value = false
         controlFlags = controlFlags and (AgentControl.FLY or AgentControl.FAST_UP).inv()
-        if (_locomotion.value.isFlying || _locomotion.value.isSeated != _isSeated.value) {
-            _locomotion.update { it.copy(isFlying = false, isSeated = _isSeated.value) }
+        val seated = _isSeated.value
+        _locomotion.update { cur ->
+            if (!cur.isFlying && !cur.isFlyingSlow && cur.isSeated == seated) {
+                cur
+            } else {
+                cur.copy(isFlying = false, isFlyingSlow = false, isSeated = seated)
+            }
         }
     }
 
@@ -26401,15 +26429,25 @@ class ViewerSession(
         val clearPosture = seated || groundSitting
         _locomotion.update { cur ->
             val nextFalling = if (clearPosture) false else cur.isFalling
+            val nextPreJumping = if (clearPosture) false else cur.isPreJumping
             val nextJumping = if (clearPosture) false else cur.isJumping
+            val nextLanding = if (clearPosture) false else cur.isLanding
+            val nextSoftLanding = if (clearPosture) false else cur.isSoftLanding
+            val nextFlyingSlow = if (clearPosture) false else cur.isFlyingSlow
             val nextCrouching = if (clearPosture) false else cur.isCrouching
             val nextCrouchWalking = if (clearPosture) false else cur.isCrouchWalking
+            val nextSwimming = if (clearPosture) false else cur.isSwimming
             if (cur.isSeated == seated &&
                 cur.isGroundSitting == groundSitting &&
                 cur.isFalling == nextFalling &&
+                cur.isPreJumping == nextPreJumping &&
                 cur.isJumping == nextJumping &&
+                cur.isLanding == nextLanding &&
+                cur.isSoftLanding == nextSoftLanding &&
+                cur.isFlyingSlow == nextFlyingSlow &&
                 cur.isCrouching == nextCrouching &&
-                cur.isCrouchWalking == nextCrouchWalking
+                cur.isCrouchWalking == nextCrouchWalking &&
+                cur.isSwimming == nextSwimming
             ) {
                 cur
             } else {
@@ -26417,9 +26455,14 @@ class ViewerSession(
                     isSeated = seated,
                     isGroundSitting = groundSitting,
                     isFalling = nextFalling,
+                    isPreJumping = nextPreJumping,
                     isJumping = nextJumping,
+                    isLanding = nextLanding,
+                    isSoftLanding = nextSoftLanding,
+                    isFlyingSlow = nextFlyingSlow,
                     isCrouching = nextCrouching,
                     isCrouchWalking = nextCrouchWalking,
+                    isSwimming = nextSwimming,
                 )
             }
         }
