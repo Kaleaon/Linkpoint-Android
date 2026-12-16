@@ -4,6 +4,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.ParticleSprite
+import app.linkpoint.core.scene.WaterRenderLayers
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
@@ -54,6 +55,7 @@ class ParticleBatch(
             .culling(false)
             .castShadows(false)
             .receiveShadows(false)
+            .layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
             .build(engine, entity)
         scene.addEntity(entity)
     }
