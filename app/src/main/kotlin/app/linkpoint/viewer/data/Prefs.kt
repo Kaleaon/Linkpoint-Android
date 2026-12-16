@@ -1477,14 +1477,8 @@ class Prefs(
 
         // Synchronous commit is the point: the marker must survive a native crash.
         @android.annotation.SuppressLint("ApplySharedPref")
-        set(v) {
-            sp.edit(commit = true) {
-                if (v.isEmpty()) {
-                    remove(KEY_RENDER_ATTEMPT_MARKER)
-                } else {
-                    putString(KEY_RENDER_ATTEMPT_MARKER, v)
-                }
-            }
+        set(v) = sp.edit(commit = true) {
+            if (v.isEmpty()) remove(KEY_RENDER_ATTEMPT_MARKER) else putString(KEY_RENDER_ATTEMPT_MARKER, v)
         }
 
     /** Cached EGL `GL_RENDERER` string probed on this device, invalidated when `Build.FINGERPRINT` changes. */
