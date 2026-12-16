@@ -261,6 +261,11 @@
     <string name="parcel_audio_stop">توقف</string>
     <string name="parcel_audio_volume_label">مجلد موسيقى بارسيل</string>
     <string name="parcel_prim_usage_label">العناصر الأولية %1$s / %2$s</string>
+    <string name="privacy_shield_redacted_notification_body">مخفي أثناء تفعيل درع الخصوصية</string>
+    <string name="privacy_shield_redacted_notification_title">إشعار خاص</string>
+    <string name="privacy_shield_screenshot_banner_body">درع الخصوصية متوقف. فعّله لإخفاء الرصيد وأسماء المناطق ومعاينات الدردشة.</string>
+    <string name="privacy_shield_screenshot_banner_enable">تفعيل</string>
+    <string name="privacy_shield_screenshot_banner_title">تم اكتشاف لقطة شاشة</string>
     <string name="qr_action_close">إغلاق لوحة رمز QR</string>
     <string name="qr_action_scan">مسح رمز QR</string>
     <string name="qr_action_show">إظهار رمز QR</string>

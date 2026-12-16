@@ -84,6 +84,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -254,16 +255,28 @@ internal fun validateCalendarForm(
 }
 
 @Composable
-internal fun CalendarScreen(host: ViewerHost? = null) {
+internal fun CalendarScreen(
+    host: ViewerHost? = null,
+    clock: () -> Long = System::currentTimeMillis,
+) {
     val ctx = LocalContext.current
     val activeGridScope by remember(host, ctx) {
         host?.activeGridCacheKey
             ?: kotlinx.coroutines.flow.MutableStateFlow(app.linkpoint.viewer.data.Prefs(ctx).activeGridCacheKey)
     }.collectAsState()
+    var nowMs by remember(clock) { mutableLongStateOf(clock()) }
     val reminders by remember(ctx, activeGridScope) {
-        EventReminderStore.observe(ctx, gridScope = activeGridScope)
+        EventReminderStore.observe(ctx, gridScope = activeGridScope, nowMs = nowMs)
     }.collectAsState()
     var pendingCrossGridReminder by remember { mutableStateOf<ScheduledEventReminder?>(null) }
+    LaunchedEffect(ctx, clock) {
+        while (true) {
+            delay(60_000L)
+            val updatedNow = clock()
+            nowMs = updatedNow
+            val _ = EventReminderStore.pruneExpired(ctx, updatedNow)
+        }
+    }
     val scope = rememberCoroutineScope()
     val hostSnack = LocalSnackbarHostState.current
     var title by remember { mutableStateOf("") }
@@ -311,6 +324,7 @@ internal fun CalendarScreen(host: ViewerHost? = null) {
                 reminders.forEach { reminder ->
                     UpcomingReminderCard(
                         reminder = reminder,
+                        nowMs = nowMs,
                         onTeleportNow = {
                             if (reminder.slurl.isNotBlank()) {
                                 if (host != null) {
@@ -587,12 +601,13 @@ internal fun CalendarScreen(host: ViewerHost? = null) {
 @Composable
 private fun UpcomingReminderCard(
     reminder: ScheduledEventReminder,
+    nowMs: Long,
     onTeleportNow: () -> Unit,
     onSaveToCalendar: () -> Unit,
     onCancel: () -> Unit,
 ) {
     val localStart = formatEventLocalDateTime(reminder.startTimeUtcMs)
-    val countdown = formatReminderCountdownLabel(reminder.startTimeUtcMs)
+    val countdown = formatReminderCountdownLabel(reminder.startTimeUtcMs, nowMs = nowMs)
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -633,11 +648,20 @@ private fun UpcomingReminderCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (reminder.regionName.isNotBlank()) {
+            val locationLabel = when {
+                reminder.regionName.isNotBlank() ->
+                    "${reminder.regionName} (${reminder.localX}, ${reminder.localY}, ${reminder.localZ})"
+
+                reminder.rawLocation.isNotBlank() -> reminder.rawLocation.trim()
+
+                else -> ""
+            }
+            if (locationLabel.isNotBlank()) {
                 Text(
-                    text = "${reminder.regionName} (${reminder.localX}, ${reminder.localY}, ${reminder.localZ})",
+                    text = locationLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("calendar_reminder_location_${reminder.id}"),
                 )
             }
             FlowRow(
