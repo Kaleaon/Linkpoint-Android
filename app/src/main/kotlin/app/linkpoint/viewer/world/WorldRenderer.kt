@@ -31,14 +31,12 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
-import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
-import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
@@ -164,6 +162,7 @@ internal data class StaticInstanceBatchKey(
     val materialSignature: Int,
     val castShadows: Boolean,
     val renderPriority: Int,
+    val nonCasterLayer: Boolean = false,
 )
 
 /**
@@ -672,17 +671,6 @@ class WorldRenderer(
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
 
     private var lastLightRegionHandle = 0L
-    private val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(context).let { probed ->
-        DeviceMemoryProfile(
-            totalPhysicalRamBytes = if (memoryBudgetProfile.totalDeviceRamBytes > 0L) {
-                memoryBudgetProfile.totalDeviceRamBytes
-            } else {
-                probed.totalPhysicalRamBytes
-            },
-            isLowRamDevice = memoryBudgetProfile.isLowRamDevice || probed.isLowRamDevice,
-            maxJavaHeapBytes = minOf(memoryBudgetProfile.maxHeapBytes, probed.maxJavaHeapBytes),
-        )
-    }
     private val pendingTrim = PendingTrimSignal()
     private val pendingBudget = PendingBudgetSignal()
     private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
@@ -731,6 +719,8 @@ class WorldRenderer(
     private val localProbeAmbiance = LocalReflectionProbeAmbiance()
     private val adaptiveExposure = AdaptiveExposure()
     private var adaptiveExposureEv: Float = 0f
+    private var appliedDofEnabled: Boolean = false
+    private var appliedCameraExposurePlan: FilamentCameraExposurePlan? = null
     private var lastInteriorSyncNanos: Long = 0L
     private var lastWeatherShelterCheckNs: Long = 0L
     private var cachedWeatherSheltered: Boolean = false
@@ -1043,13 +1033,14 @@ class WorldRenderer(
     /** Configure GPU texture VRAM cap and unified renderer cache budgets in megabytes. */
     override fun setVramBudgetMb(mb: Int) {
         if (destroyed) return
-        val budget = RenderMemoryBudget.forVramBudgetMb(mb, deviceMemoryProfile)
-        pendingBudget.request(budget)
-        sharedPool.configureDeviceMemory(
-            totalMemBytes = deviceMemoryProfile.totalPhysicalRamBytes,
-            isLowRamDevice = deviceMemoryProfile.isLowRamDevice,
+        val profile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+            vramBudgetMb = mb,
+            isLowRamDevice = memoryBudgetProfile.isLowRamDevice,
         )
-        sharedPool.applyBudget(budget)
+        pendingBudget.request(profile)
+        sharedPool.applyBudgetProfile(profile)
     }
 
     /** Configure max avatar complexity (ARC) and per-avatar JellyDoll overrides. */
@@ -1581,6 +1572,7 @@ class WorldRenderer(
 
     private var lastStructuralVersion = -1L
     private var lastMaterialCompletionVersion = -1L
+    private var lastLegacyMaterialCompletionVersion = -1L
     private var lastSync = 0L
     private var lastFrame = 0L
 
@@ -1605,11 +1597,13 @@ class WorldRenderer(
     init {
         view.scene = scene
         view.camera = camera
-        // A View shows only layer 0 by default — water entities live on the
-        // water layer only, and planar mirror prims live on MIRROR_LAYER only,
-        // so opt the main View into both (see WaterRenderLayers).
+        // A View shows only layer 0 by default — water entities live on layer 1,
+        // planar mirror prims live on layer 2, and non-shadow-casting
+        // effects/translucent prims live on layer 3, so opt the main View into
+        // all three (see WaterRenderLayers).
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
         view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, true)
+        view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
         view.shadowType = View.ShadowType.PCF
         view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
         view.colorGrading = neutralFallbackColorGrading
@@ -1646,6 +1640,7 @@ class WorldRenderer(
         sharedPool.textureStreamer.onTexturePooled = sharedTexturePooledListener
         syncDynamicResolution()
         syncVSyncAndDisplayInfo()
+        syncCameraExposure()
         syncGlow()
         syncQualityPostOptions()
         warmCoreMaterialVariants()
@@ -2065,8 +2060,8 @@ class WorldRenderer(
                         moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
                     )
                     if (redrawShadow) {
-                        // Unbind the depth target before writing to it to prevent a read/write feedback loop.
-                        materials.bindProjectorShadowMap(null, null)
+                        // Ping-pong depth targets render into the inactive back buffer while lit
+                        // materials sample the front depth texture, eliminating the pre-render unbind.
                         val lightSpaceMatrix = projectorShadowPass.render(renderer, boundProjector)
                         materials.bindProjectorShadowMap(projectorShadowPass.depthTexture, lightSpaceMatrix)
                         projectorShadowTargetValid = projectorShadowPass.isReady
@@ -2642,7 +2637,9 @@ class WorldRenderer(
         val structuralVer = session.scene.structuralVersion
         val structuralChanged = structuralVer != lastStructuralVersion
         val materialVer = materialFetcher.completionVersion
-        val materialChanged = materialVer != lastMaterialCompletionVersion
+        val legacyMaterialVer = resolveLegacyMaterialCompletionVersion(legacyMaterialFetcher)
+        val materialChanged = materialVer != lastMaterialCompletionVersion ||
+            legacyMaterialVer != lastLegacyMaterialCompletionVersion
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
         if (motionBatch.overflowed) {
             projectorShadowSceneMotionDirty = true
@@ -2662,6 +2659,7 @@ class WorldRenderer(
         if (shouldSyncNow) {
             lastStructuralVersion = structuralVer
             lastMaterialCompletionVersion = materialVer
+            lastLegacyMaterialCompletionVersion = legacyMaterialVer
             lastSync = now
             forceSync = false
             syncObjects(now, dt)
@@ -3471,7 +3469,11 @@ class WorldRenderer(
         val hasPreviewMips = staticInstancePool.hasPreviewMips || drawn.values.any { d ->
             d.appliedPreview.any { it } || d.appliedPbrPreview.any { it }
         }
-        hasPendingStreams = pending > 0 || textureFetcherRef.pending > 0 || materialFetcher.pending > 0 || hasPreviewMips
+        hasPendingStreams = pending > 0 ||
+            textureFetcherRef.pending > 0 ||
+            materialFetcher.pending > 0 ||
+            hasPendingLegacyMaterials(legacyMaterialFetcher) ||
+            hasPreviewMips
         if (created >= budget.maxCreatePerSync || gpuTextures.uploadsDeferredThisFrame) {
             forceSync = true
         }
@@ -4230,6 +4232,7 @@ class WorldRenderer(
                 .culling(false)
                 .castShadows(false)
                 .receiveShadows(false)
+                .layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
                 .build(engine, ent)
             beaconEntity = ent
             beaconFace = face
@@ -5112,6 +5115,7 @@ class WorldRenderer(
             return null
         }
         val hasBlendFace = shaderPaths.any { isBlendShaderPath(it) }
+        val allBlendFaces = shaderPaths.isNotEmpty() && shaderPaths.all { isBlendShaderPath(it) }
         val renderPriority = if (hasBlendFace) {
             FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES
         } else {
@@ -5122,6 +5126,7 @@ class WorldRenderer(
             materialSignature = matSig,
             castShadows = castShadows,
             renderPriority = renderPriority,
+            nonCasterLayer = allBlendFaces,
         )
         return PendingStaticInstance(
             candidate = candidate,
@@ -5493,7 +5498,10 @@ class WorldRenderer(
                 .culling(true)
                 .castShadows(key.castShadows)
                 .receiveShadows(true)
-                .build(engine, entity)
+            if (key.nonCasterLayer) {
+                b.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
+            }
+            b.build(engine, entity)
             scene.addEntity(entity)
             return StaticInstanceBatch(
                 entity = entity,
@@ -5607,6 +5615,7 @@ class WorldRenderer(
         // Spot/sun shadows: HUD prims never cast/receive; distant/tiny/alpha prims skip shadow casting.
         val effectiveCastShadows = !hud && castShadows
         val hasBlendFace = !hud && initialShaderPaths.any { isBlendShaderPath(it) }
+        val allBlendFaces = !hud && initialShaderPaths.isNotEmpty() && initialShaderPaths.all { isBlendShaderPath(it) }
         val renderPriority = if (hasBlendFace) {
             FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES
         } else {
@@ -5615,6 +5624,8 @@ class WorldRenderer(
         b.priority(renderPriority).culling(true).castShadows(effectiveCastShadows).receiveShadows(!hud)
         if (!hud && o.reflectionProbe?.isMirror == true) {
             b.layerMask(WaterRenderLayers.MIRROR_LAYER_SELECT, WaterRenderLayers.MIRROR_LAYER_VALUES)
+        } else if (allBlendFaces) {
+            b.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, WaterRenderLayers.NON_CASTER_LAYER_VALUES)
         }
         b.build(engine, entity)
         target.addEntity(entity)
@@ -6061,10 +6072,18 @@ class WorldRenderer(
             d.appliedLitBlendAllowed[i] = allowLitBlend
             if (!hud) {
                 val hasBlend = d.appliedShaderPath.any { isBlendShaderPath(it) }
+                val allBlend = d.appliedShaderPath.isNotEmpty() && d.appliedShaderPath.all { isBlendShaderPath(it) }
                 rm.setPriority(
                     inst,
                     if (hasBlend) FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES else FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD,
                 )
+                if (o.reflectionProbe?.isMirror != true) {
+                    rm.setLayerMask(
+                        inst,
+                        WaterRenderLayers.NON_CASTER_LAYER_SELECT,
+                        if (allBlend) WaterRenderLayers.NON_CASTER_LAYER_VALUES else WaterRenderLayers.CASTER_LAYER_VALUES,
+                    )
+                }
             }
         }
     }
@@ -6391,9 +6410,9 @@ class WorldRenderer(
         val activeMonoRefraction = if (refractionPassActiveNow) refractionPass.texture else null
         bindWaterRefractionMap(activeMonoRefraction)
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
-        // Apply tinted ambient for unlit materials (uAmbientColor) and adaptive
-        // exposure (its EV is quantized in core so ColorGrading rebuilds only
-        // when the quantized value moves).
+        // Apply tinted ambient for unlit materials (uAmbientColor) and update
+        // dynamic adaptive exposure directly on the Filament Camera so lighting
+        // transitions never rebuild the 3D ColorGrading LUT.
         lighting.ambient = tintedAmbient
         adaptiveExposureEv = if (adaptiveExposureEnabled) {
             adaptiveExposure.update(
@@ -6404,6 +6423,7 @@ class WorldRenderer(
             adaptiveExposure.reset()
             0f
         }
+        syncCameraExposure()
         materials.relight(lighting)
         materials.refog(lighting)
         // Analytic amblit term (design §6, E-6 remainder, session 262): the
@@ -6572,21 +6592,37 @@ class WorldRenderer(
     }
 
     /**
+     * Synchronize Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` for dynamic
+     * adaptive exposure, keeping `aperture` fixed to the active DoF f-stop (or `1.0f` default) and
+     * skipping redundant JNI calls when within epsilon.
+     */
+    private fun syncCameraExposure() {
+        val look = cinematicLook.sanitized()
+        val plan = FilamentRenderPolicy.resolveCameraExposure(
+            adaptiveExposureEnabled = adaptiveExposureEnabled,
+            adaptiveExposureEv = adaptiveExposureEv,
+            dofEnabled = appliedDofEnabled,
+            dofApertureFStop = look.dofApertureFStop,
+        )
+        if (!FilamentRenderPolicy.shouldUpdateCameraExposure(appliedCameraExposurePlan, plan)) {
+            return
+        }
+        camera.setExposure(plan.aperture, plan.shutterSpeed, plan.sensitivity)
+        appliedCameraExposurePlan = plan
+    }
+
+    /**
      * Synchronize Filament bloom, Depth of Field, and unified HDR [ColorGrading] on the main
      * [View]. All presets run through the same [ColorGrading.Builder] path with LUT quality,
      * gamut mapping, and temporal dithering resolved from [WorldRenderOptimization.resolveColorGradingOutputProfile],
-     * while [adaptiveExposureEnabled] only contributes its EV offset.
+     * while dynamic adaptive exposure is applied on the Filament [Camera] via [syncCameraExposure].
      */
     private fun syncGlow() {
+        syncCameraExposure()
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val powerPolicy = currentPowerLoadPolicy()
         val capOptionalPostFx = !powerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
-        val baseGrade = CinematicLook.resolve(cinematicLook)
-        val grade = FilamentRenderPolicy.applyAdaptiveExposure(
-            baseGrade = baseGrade,
-            adaptiveExposureEnabled = adaptiveExposureEnabled,
-            adaptiveExposureEv = adaptiveExposureEv,
-        )
+        val grade = CinematicLook.resolve(cinematicLook)
         val plan = FilamentRenderPolicy.resolvePostProcess(
             glowOn = glowOn && !capOptionalPostFx,
             auroraSettings = auroraSettings,
@@ -6625,6 +6661,11 @@ class WorldRenderer(
         ) {
             return
         }
+        val prevColorGradingProfile = appliedColorGradingProfile
+        val prevQualityRequiresPost = appliedQualityPostRequiresPost
+        val prevBloomEnabled = appliedBloomEnabled
+        val prevViewDithering = appliedViewDithering
+
         appliedPostProcessPlan = plan
         appliedCinematicGrade = grade
         appliedColorGradingProfile = colorGradingProfile
@@ -6654,18 +6695,11 @@ class WorldRenderer(
 
         val dof = View.DepthOfFieldOptions()
         dof.enabled = grade.dofEnabled && postRequiredByPasses && !capOptionalPostFx
+        appliedDofEnabled = dof.enabled
+        syncCameraExposure()
         if (dof.enabled) {
-            val exposure = FilamentRenderPolicy.resolveDofCameraExposure(grade.dofApertureFStop)
-            camera.setExposure(exposure.aperture, exposure.shutterSpeed, exposure.sensitivity)
             dof.cocScale = 1.0f
             camera.setFocusDistance(grade.dofFocusDistanceMeters)
-        } else {
-            val defaultExposure = FilamentRenderPolicy.DEFAULT_CAMERA_EXPOSURE
-            camera.setExposure(
-                defaultExposure.aperture,
-                defaultExposure.shutterSpeed,
-                defaultExposure.sensitivity,
-            )
         }
         view.setDepthOfFieldOptions(dof)
 
@@ -6722,7 +6756,20 @@ class WorldRenderer(
             taaOrSsrRequired = qualityRequiresPost,
             filamentViewRequiresPostProcessing = filamentViewRequiresPost,
         )
-        qualityPostDirty = true
+        if (
+            WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(
+                previousColorGradingProfile = prevColorGradingProfile,
+                nextColorGradingProfile = colorGradingProfile,
+                previousBloomEnabled = prevBloomEnabled,
+                nextBloomEnabled = appliedBloomEnabled,
+                previousViewDithering = prevViewDithering,
+                nextViewDithering = resolvedDithering,
+                previousQualityRequiresPost = prevQualityRequiresPost,
+                nextQualityRequiresPost = qualityRequiresPost,
+            )
+        ) {
+            qualityPostDirty = true
+        }
     }
 
     /**
@@ -7119,9 +7166,9 @@ class WorldRenderer(
         )
         reclaimUnusedRetiredMaterials()
         val activeFaces = collectActiveGpuFaces()
-        primCache.resize(budget.maxPrimEntries, budget.maxPrimBytes, activeFaces)
-        meshCache.resize(budget.maxMeshEntries, budget.maxMeshBytes, activeFaces)
-        sculptCache.resize(budget.maxSculptEntries, budget.maxSculptBytes, activeFaces)
+        primCache.resize(budget.gpuPrimCacheEntries, budget.gpuPrimCacheBytes, activeFaces)
+        meshCache.resize(budget.gpuMeshCacheEntries, budget.gpuMeshCacheBytes, activeFaces)
+        sculptCache.resize(budget.gpuSculptCacheEntries, budget.gpuSculptCacheBytes, activeFaces)
         primCache.sweepPending(activeFaces) { it.destroy(engine) }
         meshCache.sweepPending(activeFaces) { it.destroy(engine) }
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
@@ -7543,6 +7590,7 @@ class WorldRenderer(
         cpuSkinRequiredIds.clear()
         hasPendingStreams = false
         lastMaterialCompletionVersion = -1L
+        lastLegacyMaterialCompletionVersion = -1L
         if (beaconEntity != 0) {
             if (beaconAddedToScene) scene.remove(beaconEntity)
             engine.destroyEntity(beaconEntity)
@@ -7944,3 +7992,18 @@ internal fun resolveWorldViewAntiAliasing(
         msaaSampleCount = msaaSampleCount,
     )
 }
+
+/**
+ * Pure-Kotlin helper returning the current [LegacyMaterialFetcher.completionVersion], or `0L` when
+ * legacy material fetching is disabled (null fetcher).
+ */
+internal fun resolveLegacyMaterialCompletionVersion(
+    legacyMaterialFetcher: LegacyMaterialFetcher?,
+): Long = legacyMaterialFetcher?.completionVersion ?: 0L
+
+/**
+ * Pure-Kotlin helper reporting whether [legacyMaterialFetcher] has queued or in-flight requests.
+ */
+internal fun hasPendingLegacyMaterials(
+    legacyMaterialFetcher: LegacyMaterialFetcher?,
+): Boolean = (legacyMaterialFetcher?.pending ?: 0) > 0
