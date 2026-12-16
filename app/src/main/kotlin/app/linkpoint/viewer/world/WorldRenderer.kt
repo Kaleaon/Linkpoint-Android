@@ -3054,6 +3054,8 @@ class WorldRenderer(
             lastStereoEyes = lastStereoEyes,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
             hudHoverLabelsProvider = { hudRenderer.projectedHoverLabels(viewportWidth, viewportHeight) },
+            avatarPoseProvider = { avatarRenderer.poseFor(it) },
+            hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
         )
     }
 

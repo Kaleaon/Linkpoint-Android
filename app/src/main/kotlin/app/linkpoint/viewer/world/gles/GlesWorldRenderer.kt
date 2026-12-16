@@ -1622,6 +1622,8 @@ class GlesWorldRenderer(
             hudHoverLabelsProvider = {
                 hudPass?.projectedHoverLabels(visibleHudIds, ::hudTransformFor, viewportWidth, viewportHeight).orEmpty()
             },
+            avatarPoseProvider = { avatarTracker.poseFor(it) },
+            hideSelfAttachments = cameraRig.mode == CameraMode.MOUSELOOK && renderDebugFilter.hideSelfInMouselook,
         )
     }
 
