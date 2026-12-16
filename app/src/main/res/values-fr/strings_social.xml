@@ -33,6 +33,17 @@
     <string name="chat_group_session_active_preview">Session active — touchez pour envoyer un message</string>
     <string name="chat_group_session_starting">Début de la session de groupe…</string>
     <string name="chat_group_tap_to_join_preview">Appuyez sur pour rejoindre le chat de groupe sur demande</string>
+    <string name="chat_jump_to_bottom_cd">Aller aux derniers messages</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="one">%1$d nouveau message</item>
+        <item quantity="many">%1$d nouveaux messages</item>
+        <item quantity="other">%1$d nouveaux messages</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="one">%1$d nouveau message ci-dessous. Aller aux derniers.</item>
+        <item quantity="many">%1$d nouveaux messages ci-dessous. Aller aux derniers.</item>
+        <item quantity="other">%1$d nouveaux messages ci-dessous. Aller aux derniers.</item>
+    </plurals>
     <string name="chat_message_hint">Message à %1$s</string>
     <string name="chat_open_profile_cd">Ouvrir le profil</string>
     <string name="chat_previous_session_divider">Session précédente</string>

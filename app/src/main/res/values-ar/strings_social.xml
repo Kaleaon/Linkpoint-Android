@@ -42,6 +42,23 @@
     <string name="chat_group_session_active_preview">الدورة النشطة - تصقل لإرسال رسالة</string>
     <string name="chat_group_session_starting">بداية جلسة المجموعة…</string>
     <string name="chat_group_tap_to_join_preview">تابوت للالتحاق بالجماعة الدردشة على الطلب</string>
+    <string name="chat_jump_to_bottom_cd">الانتقال إلى أحدث الرسائل</string>
+    <plurals name="chat_jump_to_bottom_new_messages">
+        <item quantity="zero">لا توجد رسائل جديدة (%1$d)</item>
+        <item quantity="one">رسالة جديدة واحدة (%1$d)</item>
+        <item quantity="two">رسالتان جديدتان (%1$d)</item>
+        <item quantity="few">%1$d رسائل جديدة</item>
+        <item quantity="many">%1$d رسالة جديدة</item>
+        <item quantity="other">%1$d رسالة جديدة</item>
+    </plurals>
+    <plurals name="chat_jump_to_bottom_unread_cd">
+        <item quantity="zero">لا توجد رسائل جديدة أدناه (%1$d). الانتقال إلى الأحدث.</item>
+        <item quantity="one">رسالة جديدة واحدة أدناه (%1$d). الانتقال إلى الأحدث.</item>
+        <item quantity="two">رسالتان جديدتان أدناه (%1$d). الانتقال إلى الأحدث.</item>
+        <item quantity="few">%1$d رسائل جديدة أدناه. الانتقال إلى الأحدث.</item>
+        <item quantity="many">%1$d رسالة جديدة أدناه. الانتقال إلى الأحدث.</item>
+        <item quantity="other">%1$d رسالة جديدة أدناه. الانتقال إلى الأحدث.</item>
+    </plurals>
     <string name="chat_message_hint">الرسالة %1$s</string>
     <string name="chat_open_profile_cd">نبذة مفتوحة</string>
     <string name="chat_previous_session_divider">الجلسة السابقة</string>
