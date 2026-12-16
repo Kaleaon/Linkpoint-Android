@@ -36,7 +36,7 @@ class AutoPilotStepTest {
 
     private suspend fun connectSession(sim: FakeSim): Pair<ViewerSession, CoroutineScope> {
         val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val s = createTestViewerSession(noHttp, sc)
         s.connect(
             LoginResult(
                 agentId = sim.agent.toString(),
@@ -406,7 +406,7 @@ class AutoPilotStepTest {
         val sim = FakeSim("AutoPilotReconnectSim")
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val recovery = ErrorRecoveryManager(monitor, sc)
-        val s = ViewerSession(
+        val s = createTestViewerSession(
             http = noHttp,
             scope = sc,
             silenceTimeoutMs = 250L,
@@ -414,7 +414,6 @@ class AutoPilotStepTest {
             networkMonitor = monitor,
             errorRecoveryManager = recovery,
             reconnectProbeMs = 2_000L,
-            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
         )
         try {
             // 1. Disconnected before login: must return false without throwing.
@@ -463,6 +462,9 @@ class AutoPilotStepTest {
                 "teleportLocal() must return false when reconnecting",
                 s.teleportLocal(140f, 140f, 25f),
             )
+
+            s.logout()
+            assertEquals(ConnectionState.DISCONNECTED, s.state.value)
         } finally {
             try {
                 sim.close()

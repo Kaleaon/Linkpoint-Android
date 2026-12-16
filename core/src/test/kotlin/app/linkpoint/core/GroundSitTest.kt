@@ -49,7 +49,7 @@ class GroundSitTest {
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "ground-sit-test"),
                 )
-                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
 
@@ -151,7 +151,7 @@ class GroundSitTest {
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Ground Mono", "pw", deviceId = "ground-mono"),
                 )
-                val session = ViewerSession(
+                val session = createTestViewerSession(
                     http = http,
                     scope = scope,
                     clock = wallClock::get,
@@ -159,7 +159,6 @@ class GroundSitTest {
                     backgroundPauseDelayMs = 100L,
                     foregroundIdleUpdateIntervalMs = 1_000L,
                     backgroundIdleUpdateIntervalMs = 2_000L,
-                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
@@ -229,7 +228,7 @@ class GroundSitTest {
         val sim = FakeSim("GroundSitReconnectSim")
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val recovery = ErrorRecoveryManager(monitor, scope)
-        val session = ViewerSession(
+        val session = createTestViewerSession(
             http = noHttp,
             scope = scope,
             silenceTimeoutMs = 250L,
@@ -237,7 +236,6 @@ class GroundSitTest {
             networkMonitor = monitor,
             errorRecoveryManager = recovery,
             reconnectProbeMs = 2_000L,
-            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
         try {
             // 1. Disconnected before login: must return false without throwing.
@@ -276,6 +274,9 @@ class GroundSitTest {
             assertFalse("sitOnGround() must return false when reconnecting", session.sitOnGround())
             assertFalse(session.isSeated.value)
             assertFalse(session.isGroundSitting.value)
+
+            session.logout()
+            assertEquals(ConnectionState.DISCONNECTED, session.state.value)
         } finally {
             try {
                 sim.close()
@@ -298,7 +299,7 @@ class GroundSitTest {
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Seated Ground", "pw", deviceId = "seated-ground"),
                 )
-                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
@@ -374,11 +375,10 @@ class GroundSitTest {
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Ground Cancel", "pw", deviceId = "ground-cancel"),
                 )
-                val session = ViewerSession(
+                val session = createTestViewerSession(
                     http = http,
                     scope = scope,
                     monotonicClock = monoClock::get,
-                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
                 session.connect(login)
                 val _ = session.scene.awaitObject(40L)
@@ -449,7 +449,7 @@ class GroundSitTest {
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "RLVa Sit", "pw", deviceId = "rlva-sit"),
                 )
-                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 val notices = session.notices.recordIn(scope)
                 session.connect(login)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
@@ -529,11 +529,10 @@ class GroundSitTest {
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Ground To Obj", "pw", deviceId = "ground-to-obj"),
                 )
-                val session = ViewerSession(
+                val session = createTestViewerSession(
                     http = http,
                     scope = scope,
                     monotonicClock = monoClock::get,
-                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
                 session.connect(login)
                 val selfAgentId = UUID.fromString(login.agentId)
