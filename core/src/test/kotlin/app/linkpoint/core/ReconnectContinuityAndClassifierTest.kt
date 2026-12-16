@@ -476,7 +476,7 @@ class ReconnectContinuityAndClassifierTest {
 
             // 4. Transient disconnect followed by different gridKey discards snapshot without leaking.
             session.setPresence(PresenceStatus.BUSY)
-            simB.signal.awaitCondition(what = "Agni BUSY_ANIM_ID received before disconnect") {
+            simB.signal.awaitCondition(what = "Agni BUSY animation received before disconnect") {
                 simB.animationsReceived.any { it == (PresenceStatus.BUSY_ANIM_ID to true) }
             }
             session.startGroupSession(g1)

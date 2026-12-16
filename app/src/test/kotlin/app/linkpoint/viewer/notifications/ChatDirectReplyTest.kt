@@ -2,13 +2,15 @@ package app.linkpoint.viewer.notifications
 
 import android.app.PendingIntent
 import android.os.Build
+import app.linkpoint.core.OutboundChatFlushReport
+import app.linkpoint.core.OutboundChatQueue
+import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupChatEntry
-import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
@@ -42,6 +44,7 @@ private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
     var summaryPostCount = 0
     val sentUpdates = mutableListOf<Triple<DirectReplyRequest, String, Long>>()
     val queuedUpdates = mutableListOf<Triple<DirectReplyRequest, String, Long>>()
+    val queuedSnapshots = mutableListOf<UnreadConversationSnapshot?>()
     val disconnectedFailures = mutableListOf<DirectReplyRequest>()
     val staleSessionFailures = mutableListOf<DirectReplyRequest>()
     val cancelled = mutableListOf<Int>()
@@ -71,8 +74,14 @@ private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
         sentUpdates += Triple(request, senderName, timestampMs)
     }
 
-    override fun postDirectReplyQueued(request: DirectReplyRequest, senderName: String, timestampMs: Long) {
+    override fun postDirectReplyQueued(
+        request: DirectReplyRequest,
+        senderName: String,
+        timestampMs: Long,
+        snapshot: UnreadConversationSnapshot?,
+    ) {
         queuedUpdates += Triple(request, senderName, timestampMs)
+        queuedSnapshots += snapshot
     }
 
     override fun postDirectReplyDisconnected(request: DirectReplyRequest) {
@@ -723,7 +732,7 @@ class ChatDirectReplyTest {
         assertTrue(managerSource.contains(".setOnlyAlertOnce(onlyAlertOnce)"))
     }
 
-    // --- 6. Reconnect Buffering, FIFO Flush, TTL Expiry, Capacity Eviction & Logout Clearing ---
+    // --- 6. Unified OutboundChatQueue Lifecycle: FIFO Flush, Cancel, Expiry, Terminal Drain & Logout ---
 
     @Test
     fun dispatcherQueuesRepliesDuringReconnectAndResolvesNullPeerIdBeforeQueuing() {
@@ -731,19 +740,22 @@ class ChatDirectReplyTest {
         val sessionId = UUID.randomUUID()
         val groupId = UUID.randomUUID()
         var connected = false
-        var reconnecting = true
+        var canQueue = true
         var throwOnSend = false
-        val queuedCallbacks = mutableListOf<DirectReplyRequest>()
+        var seq = 0
+        val queuedCallbacks = mutableListOf<Pair<DirectReplyRequest, String>>()
         val disconnectedCallbacks = mutableListOf<DirectReplyRequest>()
 
         val dispatcher = ChatDirectReplyDispatcher(
             isConnected = { connected },
-            isReconnecting = { reconnecting },
+            canQueueWhileReconnecting = { canQueue },
             resolvePeerIdForSession = { sid -> if (sid == sessionId) peerId else null },
             sendPrivateIm = { _, _, _ -> if (throwOnSend) throw IllegalStateException("Reconnecting") },
             sendGroupChat = { _, _ -> if (throwOnSend) throw IllegalStateException("Reconnecting") },
+            enqueuePrivateIm = { _, _, _, _ -> "q-${++seq}" },
+            enqueueGroupChat = { _, _, _ -> "q-${++seq}" },
             onReplySent = { throw AssertionError("Should not mark sent while reconnecting") },
-            onReplyBuffered = { queuedCallbacks += it },
+            onReplyQueued = { req, id -> queuedCallbacks += req to id },
             onReplyDisconnected = { disconnectedCallbacks += it },
         )
 
@@ -758,8 +770,8 @@ class ChatDirectReplyTest {
         val expectedResolvedIm = sessionOnlyIm.copy(
             target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = sessionId, peerName = "Alice"),
         )
-        assertEquals(DirectReplyOutcome.Queued(expectedResolvedIm), dispatcher.dispatch(sessionOnlyIm))
-        assertEquals(listOf(expectedResolvedIm), queuedCallbacks)
+        assertEquals(DirectReplyOutcome.Queued(expectedResolvedIm, "q-1"), dispatcher.dispatch(sessionOnlyIm))
+        assertEquals(listOf(expectedResolvedIm to "q-1"), queuedCallbacks)
         assertTrue(disconnectedCallbacks.isEmpty())
 
         // Mid-send race: isConnected() was true, sendGroupChat throws IllegalStateException while reconnecting.
@@ -772,27 +784,23 @@ class ChatDirectReplyTest {
             channelId = BackgroundNotificationChannel.GROUP_CHAT.channelId,
             groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
-        assertEquals(DirectReplyOutcome.Queued(groupRequest), dispatcher.dispatch(groupRequest))
-        assertEquals(listOf(expectedResolvedIm, groupRequest), queuedCallbacks)
+        assertEquals(DirectReplyOutcome.Queued(groupRequest, "q-2"), dispatcher.dispatch(groupRequest))
+        assertEquals(listOf(expectedResolvedIm to "q-1", groupRequest to "q-2"), queuedCallbacks)
         assertTrue(disconnectedCallbacks.isEmpty())
 
         // Once reconnect is no longer active, IllegalStateException falls back to Disconnected.
-        reconnecting = false
+        canQueue = false
         assertEquals(DirectReplyOutcome.Disconnected(groupRequest), dispatcher.dispatch(groupRequest))
         assertEquals(listOf(groupRequest), disconnectedCallbacks)
     }
 
     @Test
-    fun managerBuffersDuringReconnectClearsSpinnerSilentlyAndFlushesFifoOnConnected() {
+    fun managerTracksQueuedRepliesByClientIdPreservesHistoryAndUpdatesFromQueuedToSentOnFlush() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(UrlConnectionHttp(), scope)
         val poster = DirectReplyRecordingPoster()
         val sessionState = MutableStateFlow(ConnectionState.RECONNECTING)
-        val autoReconnectState = MutableStateFlow<AutoReconnectState>(AutoReconnectState.Idle)
         var nowMs = 10_000L
-        val sentOrder = mutableListOf<String>()
-        val markedImReads = mutableListOf<Pair<UUID, UUID?>>()
-        val markedGroupReads = mutableListOf<UUID>()
 
         val manager = BackgroundNotificationManager(
             session = session,
@@ -804,15 +812,11 @@ class ChatDirectReplyTest {
             notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
             clock = { nowMs },
-            autoReconnectState = autoReconnectState,
             sessionStateFlow = sessionState,
-            sendPrivateIm = { pid, text, _ -> sentOrder += "im:$pid:$text" },
-            sendGroupChat = { gid, text -> sentOrder += "group:$gid:$text" },
-            markImRead = { pid, sid -> markedImReads += pid to sid },
-            markGroupRead = { gid -> markedGroupReads += gid },
         )
         manager.start()
 
+        val queue = OutboundChatQueue(clock = { nowMs })
         val peerId = UUID.randomUUID()
         val sessionId = UUID.randomUUID()
         val groupId = UUID.randomUUID()
@@ -821,8 +825,8 @@ class ChatDirectReplyTest {
             ChatEntry(1L, ChatKind.IM, peerId, "Alice", "Are you there?", 1, sessionId, false, 9_000L),
         )
         val aliceSnapshot = poster.postedConversations.values.first { it.title == "Alice" }
-        val postsBeforeEnqueue = poster.postedOnlyAlertOnce.size
 
+        val imEntry = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice", sessionId), "First reply")!!
         val imReply = DirectReplyRequest(
             target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = sessionId, peerName = "Alice"),
             replyText = "First reply",
@@ -830,6 +834,21 @@ class ChatDirectReplyTest {
             channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
             groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
+        manager.onDirectReplyQueued(imReply, senderName = "You", timestampMs = nowMs, clientId = imEntry.clientId)
+
+        // Queued notification preserves prior unread message history and marks the outgoing line queued.
+        val queuedSnapshot = poster.queuedSnapshots.last()
+        assertNotNull(queuedSnapshot)
+        assertEquals(2, queuedSnapshot!!.messages.size)
+        assertEquals("Are you there?", queuedSnapshot.messages[0].text)
+        assertFalse(queuedSnapshot.messages[0].queued)
+        assertEquals("First reply", queuedSnapshot.messages[1].text)
+        assertTrue(queuedSnapshot.messages[1].outgoing)
+        assertTrue(queuedSnapshot.messages[1].queued)
+        assertEquals(imEntry.clientId, queuedSnapshot.messages[1].queuedClientId)
+
+        nowMs += 1_000L
+        val groupEntry = queue.enqueue(OutboundChatTarget.GroupChat(groupId, "Builders"), "Second reply")!!
         val groupReply = DirectReplyRequest(
             target = DirectReplyTarget.GroupChat(groupId = groupId, groupName = "Builders"),
             replyText = "Second reply",
@@ -837,47 +856,59 @@ class ChatDirectReplyTest {
             channelId = BackgroundNotificationChannel.GROUP_CHAT.channelId,
             groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
-
-        manager.enqueuePendingDirectReply(imReply, senderName = "You", enqueuedAtMs = nowMs)
-        // Enqueue re-posts tracked conversation with onlyAlertOnce = true to clear the inline reply spinner.
-        assertEquals(postsBeforeEnqueue + 1, poster.postedOnlyAlertOnce.size)
-        assertEquals(aliceSnapshot.notificationId to true, poster.postedOnlyAlertOnce.last())
-
-        nowMs += 1_000L
-        manager.enqueuePendingDirectReply(groupReply, senderName = "You", enqueuedAtMs = nowMs)
-        assertEquals(2, manager.pendingDirectReplyCount())
-        assertTrue(sentOrder.isEmpty())
+        manager.onDirectReplyQueued(groupReply, senderName = "You", timestampMs = nowMs, clientId = groupEntry.clientId)
+        assertEquals(2, manager.trackedQueuedReplyCount())
         assertTrue(poster.disconnectedFailures.isEmpty())
 
-        // Preserving pending replies across reconnect cleanup keeps them queued until CONNECTED.
+        // Preserving tracked replies across foregrounding keeps them tracked until flush.
         manager.cancelAllBackgroundNotifications(clearPendingReplies = false)
-        assertEquals(2, manager.pendingDirectReplyCount())
+        assertEquals(2, manager.trackedQueuedReplyCount())
 
-        // Transitioning to CONNECTED flushes in strict FIFO order, advances read cursors, and posts sent updates.
+        // Re-add Alice's incoming + queued state to verify in-place queued -> sent transition on flush.
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, peerId, "Alice", "Still there?", 1, sessionId, false, 10_500L),
+        )
+        val imEntry2 = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice", sessionId), "Back online!")!!
+        val imReply2 = imReply.copy(replyText = "Back online!")
+        manager.onDirectReplyQueued(imReply2, senderName = "You", timestampMs = nowMs, clientId = imEntry2.clientId)
+
+        // Transitioning to CONNECTED does NOT trigger a duplicate flush inside BackgroundNotificationManager;
+        // ViewerHost flushes OutboundChatQueue once in FIFO order and passes the report to manager.
         nowMs += 2_000L
         sessionState.value = ConnectionState.CONNECTED
-        assertEquals(0, manager.pendingDirectReplyCount())
+        assertEquals(3, manager.trackedQueuedReplyCount())
+
+        val sentOrder = mutableListOf<String>()
+        val report = queue.flush { queued ->
+            sentOrder += "${queued.clientId}:${queued.text}"
+        }
+        manager.onOutboundChatFlushed(report, timestampMs = nowMs)
+
+        assertEquals(0, manager.trackedQueuedReplyCount())
         assertEquals(
-            listOf("im:$peerId:First reply", "group:$groupId:Second reply"),
+            listOf("${imEntry.clientId}:First reply", "${groupEntry.clientId}:Second reply", "${imEntry2.clientId}:Back online!"),
             sentOrder,
         )
-        assertEquals(listOf(peerId to sessionId), markedImReads)
-        assertEquals(listOf(groupId), markedGroupReads)
         assertTrue(poster.disconnectedFailures.isEmpty())
-        assertEquals(2, poster.sentUpdates.size)
-        assertEquals(imReply, poster.sentUpdates[0].first)
-        assertEquals(groupReply, poster.sentUpdates[1].first)
+
+        // The in-store Alice conversation updated the queued line to sent while preserving "Still there?"
+        // and recording the earlier flushed reply for the same thread.
+        val updatedAlice = poster.postedConversations.values.first { it.title == "Alice" }
+        assertEquals(3, updatedAlice.messages.size)
+        assertEquals("Still there?", updatedAlice.messages[0].text)
+        assertTrue(updatedAlice.messages.any { it.text == "First reply" && !it.queued && it.queuedClientId == null })
+        assertTrue(updatedAlice.messages.any { it.text == "Back online!" && !it.queued && it.queuedClientId == null })
+        assertTrue(updatedAlice.messages.none { it.queued })
+        // Group reply had no in-store conversation, so it posted a standalone sent update.
+        assertTrue(poster.sentUpdates.any { it.first == groupReply })
     }
 
     @Test
-    fun managerFailsQueuedRepliesOnTtlExpiryReconnectExhaustionAndTerminalDisconnect() {
+    fun managerFailsTrackedRepliesOnFlushFailureExpiryScheduledPruneAndTerminalDrain() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(UrlConnectionHttp(), scope)
         val poster = DirectReplyRecordingPoster()
-        val sessionState = MutableStateFlow(ConnectionState.RECONNECTING)
-        val autoReconnectState = MutableStateFlow<AutoReconnectState>(AutoReconnectState.Scheduled(1, 10, 2_000L))
         var nowMs = 1_000L
-        val sentTexts = mutableListOf<String>()
 
         val manager = BackgroundNotificationManager(
             session = session,
@@ -889,61 +920,66 @@ class ChatDirectReplyTest {
             notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
             clock = { nowMs },
-            autoReconnectState = autoReconnectState,
-            sessionStateFlow = sessionState,
-            sendPrivateIm = { _, text, _ -> sentTexts += text },
-            sendGroupChat = { _, text -> sentTexts += text },
-            markImRead = { _, _ -> },
-            markGroupRead = {},
         )
         manager.start()
 
         val peerId = UUID.randomUUID()
-        val staleReply = DirectReplyRequest(
+        val baseReply = DirectReplyRequest(
             target = DirectReplyTarget.PrivateIm(peerId, null, "Alice"),
-            replyText = "Expired reply",
+            replyText = "Expired on flush",
             notificationId = 5300,
             channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
             groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
-        manager.enqueuePendingDirectReply(staleReply, enqueuedAtMs = nowMs)
 
-        // Advance past 60s TTL; reconnecting to CONNECTED fails the stale reply instead of sending it.
-        nowMs += BackgroundNotificationManager.PENDING_DIRECT_REPLY_TTL_MS + 1L
-        sessionState.value = ConnectionState.CONNECTED
-        assertTrue(sentTexts.isEmpty())
-        assertEquals(listOf(staleReply), poster.disconnectedFailures)
-        assertEquals(0, manager.pendingDirectReplyCount())
+        // 1. Flush report with failedIds and expiredIds posts disconnected alerts.
+        val failedReply = baseReply.copy(replyText = "Failed on flush", notificationId = 5301)
+        val staleScopeReply = baseReply.copy(replyText = "Wrong grid", notificationId = 5302)
+        manager.onDirectReplyQueued(baseReply, senderName = "You", timestampMs = nowMs, clientId = "exp-1")
+        manager.onDirectReplyQueued(failedReply, senderName = "You", timestampMs = nowMs, clientId = "fail-1")
+        manager.onDirectReplyQueued(staleScopeReply, senderName = "You", timestampMs = nowMs, clientId = "scope-1")
 
-        // AutoReconnectState.Exhausted fails queued replies.
-        sessionState.value = ConnectionState.DISCONNECTED
-        autoReconnectState.value = AutoReconnectState.Attempting(10, 10)
-        val exhaustedReply = staleReply.copy(replyText = "Exhausted reply", notificationId = 5301)
-        manager.enqueuePendingDirectReply(exhaustedReply, enqueuedAtMs = nowMs)
-        autoReconnectState.value = AutoReconnectState.Exhausted(10)
-        assertEquals(listOf(staleReply, exhaustedReply), poster.disconnectedFailures)
-        assertEquals(0, manager.pendingDirectReplyCount())
+        manager.onOutboundChatFlushed(
+            OutboundChatFlushReport(
+                failedIds = listOf("fail-1"),
+                expiredIds = listOf("exp-1"),
+                discardedScopeMismatchIds = listOf("scope-1"),
+            ),
+            timestampMs = nowMs + 5_000L,
+        )
+        assertEquals(0, manager.trackedQueuedReplyCount())
+        assertEquals(listOf(failedReply, baseReply), poster.disconnectedFailures)
+        assertEquals(listOf(staleScopeReply), poster.staleSessionFailures)
 
-        // Terminal disconnect (DISCONNECTED with Idle auto-reconnect) fails queued replies.
-        sessionState.value = ConnectionState.RECONNECTING
-        autoReconnectState.value = AutoReconnectState.Idle
-        val terminalReply = staleReply.copy(replyText = "Terminal disconnect reply", notificationId = 5302)
-        manager.enqueuePendingDirectReply(terminalReply, enqueuedAtMs = nowMs)
-        sessionState.value = ConnectionState.DISCONNECTED
-        assertEquals(listOf(staleReply, exhaustedReply, terminalReply), poster.disconnectedFailures)
-        assertEquals(0, manager.pendingDirectReplyCount())
+        // 2. Scheduled TTL pruning alerts the user without waiting for reconnect.
+        val prunedReply = baseReply.copy(replyText = "Pruned by timer", notificationId = 5303)
+        manager.onDirectReplyQueued(prunedReply, senderName = "You", timestampMs = nowMs, clientId = "prune-1")
+        manager.onQueuedDirectRepliesExpired(listOf("prune-1"))
+        assertEquals(0, manager.trackedQueuedReplyCount())
+        assertEquals(listOf(failedReply, baseReply, prunedReply), poster.disconnectedFailures)
+
+        // 3. Terminal disconnect / kick / MFA / exhaustion drain posts alerts AFTER cleanup.
+        val drainedReply = baseReply.copy(replyText = "Terminal drain", notificationId = 5304)
+        manager.onDirectReplyQueued(drainedReply, senderName = "You", timestampMs = nowMs, clientId = "drain-1")
+        var cleanupRan = false
+        var alertsBeforeCleanup = -1
+        manager.failTrackedDirectRepliesAfter(listOf("drain-1")) {
+            cleanupRan = true
+            alertsBeforeCleanup = poster.disconnectedFailures.size
+            manager.cancelAllBackgroundNotifications()
+        }
+        assertTrue(cleanupRan)
+        assertEquals(3, alertsBeforeCleanup)
+        assertEquals(4, poster.disconnectedFailures.size)
+        assertEquals(drainedReply, poster.disconnectedFailures.last())
+        assertEquals(0, manager.trackedQueuedReplyCount())
     }
 
     @Test
-    fun managerEnforcesQueueCapacityEvictionAndHandlesMidFlushFailure() {
+    fun managerCancelsTrackedReplyCleanlyWhenCancelledInChatScreen() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(UrlConnectionHttp(), scope)
         val poster = DirectReplyRecordingPoster()
-        val sessionState = MutableStateFlow(ConnectionState.RECONNECTING)
-        val autoReconnectState = MutableStateFlow<AutoReconnectState>(AutoReconnectState.Idle)
-        val nowMs = 5_000L
-        var throwOnSend = false
-        val sentTexts = mutableListOf<String>()
 
         val manager = BackgroundNotificationManager(
             session = session,
@@ -954,63 +990,44 @@ class ChatDirectReplyTest {
             notifyLocalChat = MutableStateFlow(false),
             notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
-            clock = { nowMs },
-            autoReconnectState = autoReconnectState,
-            sessionStateFlow = sessionState,
-            sendPrivateIm = { _, text, _ ->
-                if (throwOnSend) throw IllegalStateException("Disconnected mid-flush")
-                sentTexts += text
-            },
-            sendGroupChat = { _, text ->
-                if (throwOnSend) throw IllegalStateException("Disconnected mid-flush")
-                sentTexts += text
-            },
-            markImRead = { _, _ -> },
-            markGroupRead = {},
+            clock = { 5_000L },
         )
         manager.start()
 
         val peerId = UUID.randomUUID()
-        val requests = (1..18).map { idx ->
-            DirectReplyRequest(
-                target = DirectReplyTarget.PrivateIm(peerId, null, "Alice"),
-                replyText = "Msg #$idx",
-                notificationId = 5400 + idx,
-                channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
-                groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
-            )
-        }
-        for (req in requests) {
-            manager.enqueuePendingDirectReply(req, enqueuedAtMs = nowMs)
-        }
+        val sessionId = UUID.randomUUID()
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, peerId, "Alice", "Hey!", 1, sessionId, false, 4_000L),
+        )
+        val reply = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId, sessionId, "Alice"),
+            replyText = "Cancel me in ChatScreen",
+            notificationId = 5400,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        manager.onDirectReplyQueued(reply, senderName = "You", timestampMs = 5_000L, clientId = "cancel-1")
+        assertEquals(1, manager.trackedQueuedReplyCount())
 
-        // Queue is bounded to 16; oldest 2 entries were evicted with disconnected failure alerts.
-        assertEquals(BackgroundNotificationManager.MAX_PENDING_DIRECT_REPLIES, manager.pendingDirectReplyCount())
-        assertEquals(listOf(requests[0], requests[1]), poster.disconnectedFailures)
+        // User taps cancel in ChatScreen -> removes pending tracking and queued line cleanly.
+        manager.onQueuedDirectReplyCancelled("cancel-1")
+        assertEquals(0, manager.trackedQueuedReplyCount())
+        assertTrue(poster.disconnectedFailures.isEmpty())
 
-        // Flushing on CONNECTED sends the remaining 16 entries in FIFO order.
-        sessionState.value = ConnectionState.CONNECTED
-        assertEquals((3..18).map { "Msg #$it" }, sentTexts)
-        assertEquals(0, manager.pendingDirectReplyCount())
-
-        // Mid-flush IllegalStateException after reconnect stops posts disconnected alert instead of dropping.
-        sessionState.value = ConnectionState.RECONNECTING
-        val raceReply = requests[0].copy(replyText = "Mid-flush fail", notificationId = 5500)
-        manager.enqueuePendingDirectReply(raceReply, enqueuedAtMs = nowMs)
-        throwOnSend = true
-        sessionState.value = ConnectionState.CONNECTED
-        assertEquals(listOf(requests[0], requests[1], raceReply), poster.disconnectedFailures)
-        assertEquals(0, manager.pendingDirectReplyCount())
+        // Subsequent terminal drain must not produce a false failure alert for the cancelled item.
+        manager.failTrackedDirectRepliesAfter(listOf("cancel-1")) {}
+        assertTrue(poster.disconnectedFailures.isEmpty())
+        val snapshot = poster.postedConversations.values.first { it.title == "Alice" }
+        assertEquals(1, snapshot.messages.size)
+        assertEquals("Hey!", snapshot.messages[0].text)
     }
 
     @Test
-    fun managerClearsPendingRepliesSilentlyOnExplicitLogout() {
+    fun managerClearsTrackedRepliesSilentlyOnExplicitLogout() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(UrlConnectionHttp(), scope)
         val poster = DirectReplyRecordingPoster()
         val sessionState = MutableStateFlow(ConnectionState.RECONNECTING)
-        val autoReconnectState = MutableStateFlow<AutoReconnectState>(AutoReconnectState.Scheduled(1, 10, 2_000L))
-        val sentTexts = mutableListOf<String>()
 
         val manager = BackgroundNotificationManager(
             session = session,
@@ -1022,40 +1039,31 @@ class ChatDirectReplyTest {
             notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
             clock = { 1_000L },
-            autoReconnectState = autoReconnectState,
             sessionStateFlow = sessionState,
-            sendPrivateIm = { _, text, _ -> sentTexts += text },
-            sendGroupChat = { _, text -> sentTexts += text },
-            markImRead = { _, _ -> },
-            markGroupRead = {},
         )
         manager.start()
 
         val peerId = UUID.randomUUID()
         val logoutReply = DirectReplyRequest(
             target = DirectReplyTarget.PrivateIm(peerId, null, "Alice"),
-            replyText = "Never send after logout",
+            replyText = "Never alert after logout",
             notificationId = 5600,
             channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
             groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
         )
-        manager.enqueuePendingDirectReply(logoutReply, enqueuedAtMs = 1_000L)
-        assertEquals(1, manager.pendingDirectReplyCount())
+        manager.onDirectReplyQueued(logoutReply, senderName = "You", timestampMs = 1_000L, clientId = "logout-1")
+        assertEquals(1, manager.trackedQueuedReplyCount())
 
-        // Explicit logout cancels notifications and clears pending replies silently (no error alerts).
+        // Explicit logout cancels notifications and clears tracked replies silently (no error alerts).
         manager.cancelAllBackgroundNotifications(clearPendingReplies = true)
-        assertEquals(0, manager.pendingDirectReplyCount())
+        assertEquals(0, manager.trackedQueuedReplyCount())
         assertTrue(poster.disconnectedFailures.isEmpty())
 
-        // LOGGING_OUT state also clears any queued reply silently without posting error alerts.
-        manager.enqueuePendingDirectReply(logoutReply, enqueuedAtMs = 1_000L)
+        // LOGGING_OUT state also clears any tracked reply silently without posting error alerts.
+        manager.onDirectReplyQueued(logoutReply, senderName = "You", timestampMs = 1_000L, clientId = "logout-2")
         sessionState.value = ConnectionState.LOGGING_OUT
-        assertEquals(0, manager.pendingDirectReplyCount())
+        assertEquals(0, manager.trackedQueuedReplyCount())
         assertTrue(poster.disconnectedFailures.isEmpty())
-
-        // Subsequent CONNECTED does not send anything that was cleared.
-        sessionState.value = ConnectionState.CONNECTED
-        assertTrue(sentTexts.isEmpty())
     }
 
     // --- 7. Reconnect Outbound Queueing for Notification Direct Replies ---
@@ -1106,8 +1114,8 @@ class ChatDirectReplyTest {
             enqueueGroupChat = { gid, text, name ->
                 queue.enqueue(app.linkpoint.core.OutboundChatTarget.GroupChat(gid, name), text)?.clientId
             },
-            onReplyQueued = { req, _ ->
-                manager.onDirectReplyQueued(req, senderName = "You", timestampMs = 5_000L)
+            onReplyQueued = { req, queuedId ->
+                manager.onDirectReplyQueued(req, senderName = "You", timestampMs = 5_000L, clientId = queuedId)
             },
         )
 

@@ -32,20 +32,20 @@ class OutboundChatQueueIntegrationTest {
             hostSrc.contains("val outboundChatQueue = OutboundChatQueue()"),
         )
         assertTrue(
-            "ViewerHost must flush outboundChatQueue when ConnectionState.CONNECTED returns",
-            hostSrc.contains("flushOutboundChatQueueOnConnect()"),
+            "ViewerHost must flush outboundChatQueue when ConnectionState.CONNECTED returns and reconcile notifications",
+            hostSrc.contains("backgroundNotifications.onOutboundChatFlushed(report)"),
         )
         assertTrue(
-            "ViewerHost must clear outboundChatQueue on logout / transient state reset",
+            "ViewerHost must clear outboundChatQueue silently on logout / transient state reset",
             hostSrc.contains("quickRoutineRunner.stop(\"Session ended\")\n        outboundChatQueue.clear()"),
         )
         assertTrue(
-            "ViewerHost must clear outboundChatQueue on non-reconnecting disconnect",
-            hostSrc.contains("if (!willAutoReconnect) {\n                        outboundChatQueue.clear()"),
+            "ViewerHost must drain outboundChatQueue and notify failed direct replies on non-reconnecting disconnect",
+            hostSrc.contains("backgroundNotifications.failTrackedDirectRepliesAfter(drainedQueuedIds)"),
         )
         assertTrue(
-            "ViewerHost must clear outboundChatQueue when AutoReconnectState.Exhausted settles disconnected",
-            hostSrc.contains("is AutoReconnectState.Exhausted -> {\n                        if (session.state.value == ConnectionState.DISCONNECTED) {\n                            outboundChatQueue.clear()"),
+            "ViewerHost must drain outboundChatQueue when AutoReconnectState.Exhausted settles disconnected",
+            hostSrc.contains("is AutoReconnectState.Exhausted -> {\n                        if (session.state.value == ConnectionState.DISCONNECTED) {\n                            val drainedIds = outboundChatQueue.drainAll().map { it.clientId }"),
         )
     }
 
