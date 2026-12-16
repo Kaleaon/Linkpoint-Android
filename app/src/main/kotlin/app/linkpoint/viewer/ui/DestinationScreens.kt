@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -85,6 +89,8 @@ import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -104,10 +110,12 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -972,10 +980,12 @@ fun OfflineGridScreen(
         oarNotice = null
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    ctx.contentResolver.openOutputStream(uri)?.use { output ->
-                        LocalGridRuntime.exportOar(output)
-                    } ?: error("Unable to open destination OAR file")
+                SafDocumentWriter.writeStream(
+                    context = ctx,
+                    uri = uri,
+                    openErrorMessage = "Unable to open destination OAR file",
+                ) { output ->
+                    LocalGridRuntime.exportOar(output)
                 }
             }
             oarWorking = false
@@ -1628,6 +1638,58 @@ internal object GridConsoleLogic {
         val level = classifySeverity(log).name
         "[${log.timestamp}] [$level] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}"
     }
+
+    fun exportLogsToDownloads(
+        context: Context,
+        content: String,
+        fileName: String = "grid-console-${System.currentTimeMillis()}.log",
+    ): String {
+        val resolver = context.contentResolver
+        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/${BugReportExporter.DOWNLOADS_SUBFOLDER}"
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val insertedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("MediaStore declined creating $fileName in Downloads.")
+        try {
+            resolver.openOutputStream(insertedUri)?.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: throw IOException("Could not open Downloads output stream for $fileName.")
+            val publishValues = ContentValues().apply {
+                put(MediaStore.Downloads.IS_PENDING, 0)
+            }
+            resolver.update(insertedUri, publishValues, null, null)
+            return "$relativePath/$fileName"
+        } catch (t: Throwable) {
+            val _ = runCatching { resolver.delete(insertedUri, null, null) }
+            throw t
+        }
+    }
+
+    suspend fun runDownloadExport(
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        export: () -> String,
+        formatSuccess: (String) -> String,
+        formatFailure: (String) -> String,
+    ): String {
+        val result = withContext(ioDispatcher) {
+            runCatching { export() }
+        }
+        result.exceptionOrNull()?.let { error ->
+            if (error is CancellationException) throw error
+        }
+        return result.fold(
+            onSuccess = { exportedPath -> formatSuccess(exportedPath) },
+            onFailure = { error ->
+                val reason = error.message?.takeIf { it.isNotBlank() } ?: error::class.simpleName ?: "Unknown error"
+                formatFailure(reason)
+            },
+        )
+    }
 }
 
 /**
@@ -1777,13 +1839,15 @@ fun GridConsoleScreen(
                     onClick = {
                         val text = GridConsoleLogic.formatLogsForExport(filtered)
                         scope.launch {
-                            val exportFile = withContext(Dispatchers.IO) {
-                                val dir = context.getExternalFilesDir(null) ?: context.cacheDir
-                                val outFile = File(dir, "grid-console-${System.currentTimeMillis()}.log")
-                                outFile.writeText(text)
-                                outFile
-                            }
-                            actionNotice = context.getString(R.string.dest_grid_console_downloaded_notice, exportFile.name)
+                            actionNotice = GridConsoleLogic.runDownloadExport(
+                                export = { GridConsoleLogic.exportLogsToDownloads(context, text) },
+                                formatSuccess = { exportedPath ->
+                                    context.getString(R.string.dest_grid_console_downloaded_notice, exportedPath)
+                                },
+                                formatFailure = { reason ->
+                                    context.getString(R.string.dest_grid_console_download_failed_notice, reason)
+                                },
+                            )
                         }
                     },
                     modifier = Modifier

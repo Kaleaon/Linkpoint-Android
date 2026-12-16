@@ -26,6 +26,49 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
+ * Abstraction over ML Kit [RemoteModelManager] so [MlKitChatTranslationEngine] can be verified
+ * deterministically in JVM/Robolectric unit tests without requiring Google Play Services.
+ */
+internal interface RemoteModelBackend {
+    suspend fun isModelDownloaded(mlKitCode: String): Boolean
+
+    suspend fun getDownloadedLanguageCodes(): Set<String>
+
+    suspend fun downloadModel(mlKitCode: String, requireWifi: Boolean)
+
+    suspend fun deleteDownloadedModel(mlKitCode: String)
+}
+
+internal class AndroidMlKitRemoteModelBackend : RemoteModelBackend {
+    private val modelManager: RemoteModelManager by lazy { RemoteModelManager.getInstance() }
+
+    override suspend fun isModelDownloaded(mlKitCode: String): Boolean {
+        val model = TranslateRemoteModel.Builder(mlKitCode).build()
+        return modelManager.isModelDownloaded(model).awaitCancellable()
+    }
+
+    override suspend fun getDownloadedLanguageCodes(): Set<String> {
+        val models = modelManager.getDownloadedModels(TranslateRemoteModel::class.java).awaitCancellable()
+        return models.mapNotNull { SupportedTranslationLanguages.normalizeCode(it.language) }.toSet()
+    }
+
+    override suspend fun downloadModel(mlKitCode: String, requireWifi: Boolean) {
+        val model = TranslateRemoteModel.Builder(mlKitCode).build()
+        val conditions = DownloadConditions.Builder().apply {
+            if (requireWifi) {
+                val _ = requireWifi()
+            }
+        }.build()
+        modelManager.download(model, conditions).awaitCancellable()
+    }
+
+    override suspend fun deleteDownloadedModel(mlKitCode: String) {
+        val model = TranslateRemoteModel.Builder(mlKitCode).build()
+        modelManager.deleteDownloadedModel(model).awaitCancellable()
+    }
+}
+
+/**
  * On-device [ChatTranslationEngine] backed by Google ML Kit Language Identification and
  * On-Device Translation.
  *
@@ -35,11 +78,25 @@ import kotlin.coroutines.resumeWithException
  * - Preserves `secondlife://`, `sl://`, `hop://`, and `http(s)://` URIs verbatim across translation.
  * - Caches translations in a bounded LRU [BoundedTranslationCache].
  */
-class MlKitChatTranslationEngine(
+class MlKitChatTranslationEngine internal constructor(
     private val cache: BoundedTranslationCache = BoundedTranslationCache(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val confidenceThreshold: Float = DEFAULT_CONFIDENCE_THRESHOLD,
+    private val governance: TranslationModelGovernance? = null,
+    private val remoteModelBackend: RemoteModelBackend = AndroidMlKitRemoteModelBackend(),
 ) : ChatTranslationEngine {
+    constructor(
+        cache: BoundedTranslationCache = BoundedTranslationCache(),
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        confidenceThreshold: Float = DEFAULT_CONFIDENCE_THRESHOLD,
+        governance: TranslationModelGovernance? = null,
+    ) : this(
+        cache = cache,
+        ioDispatcher = ioDispatcher,
+        confidenceThreshold = confidenceThreshold,
+        governance = governance,
+        remoteModelBackend = AndroidMlKitRemoteModelBackend(),
+    )
 
     private val lock = Any()
     private val languageIdentifier: LanguageIdentifier by lazy {
@@ -49,7 +106,6 @@ class MlKitChatTranslationEngine(
                 .build(),
         )
     }
-    private val modelManager: RemoteModelManager by lazy { RemoteModelManager.getInstance() }
     private val translators = object : LinkedHashMap<Pair<String, String>, Translator>(
         MAX_CACHED_TRANSLATORS,
         0.75f,
@@ -127,6 +183,17 @@ class MlKitChatTranslationEngine(
 
         val protected = TranslationExclusionPolicy.protectUris(trimmed)
         try {
+            if (!sourceReady || !targetReady) {
+                if (governance != null) {
+                    if (!governance.hasSufficientFreeDisk()) {
+                        return@withContext TranslationResult.ModelDownloadRequired(
+                            sourceLanguage = sourceCode,
+                            targetLanguage = normalizedTarget,
+                        )
+                    }
+                    evictExcessModelsLockedToIo(setOf(sourceCode, normalizedTarget))
+                }
+            }
             val translator = getOrCreateTranslator(sourceMlKit, targetMlKit)
             if (!sourceReady || !targetReady) {
                 val conditions = DownloadConditions.Builder().apply {
@@ -144,6 +211,7 @@ class MlKitChatTranslationEngine(
                 targetLanguage = normalizedTarget,
                 fromCache = false,
             )
+            governance?.recordUsage(sourceCode, normalizedTarget)
             cache.put(trimmed, normalizedTarget, normalizedHint, result)
             if (normalizedHint == null) {
                 cache.put(trimmed, normalizedTarget, sourceCode, result)
@@ -160,8 +228,7 @@ class MlKitChatTranslationEngine(
         val normalized = SupportedTranslationLanguages.normalizeCode(languageCode) ?: return@withContext false
         val mlKitCode = TranslateLanguage.fromLanguageTag(normalized) ?: return@withContext false
         try {
-            val model = TranslateRemoteModel.Builder(mlKitCode).build()
-            modelManager.isModelDownloaded(model).awaitCancellable()
+            remoteModelBackend.isModelDownloaded(mlKitCode)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -171,8 +238,7 @@ class MlKitChatTranslationEngine(
 
     override suspend fun listDownloadedModels(): Set<String> = withContext(ioDispatcher) {
         try {
-            val models = modelManager.getDownloadedModels(TranslateRemoteModel::class.java).awaitCancellable()
-            models.mapNotNull { SupportedTranslationLanguages.normalizeCode(it.language) }.toSet()
+            remoteModelBackend.getDownloadedLanguageCodes()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -189,13 +255,17 @@ class MlKitChatTranslationEngine(
         val mlKitCode = TranslateLanguage.fromLanguageTag(normalized)
             ?: return@withContext Result.failure(IllegalArgumentException("Unsupported language: $languageCode"))
         try {
-            val model = TranslateRemoteModel.Builder(mlKitCode).build()
-            val conditions = DownloadConditions.Builder().apply {
-                if (requireWifi) {
-                    val _ = requireWifi()
+            if (governance != null) {
+                if (!governance.hasSufficientFreeDisk()) {
+                    return@withContext Result.failure(
+                        IllegalStateException("Insufficient free storage to download language pack"),
+                    )
                 }
-            }.build()
-            modelManager.download(model, conditions).awaitCancellable()
+                evictExcessModelsLockedToIo(setOf(normalized))
+            }
+            remoteModelBackend.downloadModel(mlKitCode, requireWifi)
+            governance?.recordUsage(normalized)
+            val _ = governance?.refreshStorageSnapshot(downloadedModelCount = listDownloadedModels().size)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -210,8 +280,7 @@ class MlKitChatTranslationEngine(
         val mlKitCode = TranslateLanguage.fromLanguageTag(normalized)
             ?: return@withContext Result.failure(IllegalArgumentException("Unsupported language: $languageCode"))
         try {
-            val model = TranslateRemoteModel.Builder(mlKitCode).build()
-            modelManager.deleteDownloadedModel(model).awaitCancellable()
+            remoteModelBackend.deleteDownloadedModel(mlKitCode)
             synchronized(lock) {
                 val iterator = translators.entries.iterator()
                 while (iterator.hasNext()) {
@@ -222,12 +291,22 @@ class MlKitChatTranslationEngine(
                     }
                 }
             }
+            governance?.removeUsage(normalized)
             cache.clear()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    private suspend fun evictExcessModelsLockedToIo(incomingLanguages: Set<String>) {
+        val gov = governance ?: return
+        val downloaded = listDownloadedModels()
+        val victims = gov.selectEvictionCandidates(downloaded, incomingLanguages)
+        for (victim in victims) {
+            val _ = deleteModel(victim)
         }
     }
 

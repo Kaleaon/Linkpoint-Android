@@ -50,27 +50,45 @@ class TerrainMaterialTest {
     }
 
     @Test
-    fun terrainMaterialDecodesBlendedAlbedoFromSrgbToLinear() {
+    fun terrainMaterialUsesHardwareSrgbAndTwoLayerTextureGradSampling() {
         val src = terrainMat()
-        assertTrue("terrain.mat must define srgbToLinear helper", src.contains("vec3 srgbToLinear(vec3 c)"))
-        assertTrue("srgbToLinear must use 0.04045 threshold", src.contains("0.04045"))
-        assertTrue("srgbToLinear must use 12.92 low-range divisor", src.contains("12.92"))
-        assertTrue("srgbToLinear must use 0.055 / 1.055 high-range curve", src.contains("0.055") && src.contains("1.055"))
-        assertTrue("srgbToLinear must use 2.4 exponent", src.contains("2.4"))
-        for (i in 0..3) {
-            assertTrue(
-                "terrain.mat must decode uFallback$i from sRGB to linear",
-                src.contains("srgbToLinear(materialParams.uFallback$i)"),
-            )
-            assertTrue(
-                "terrain.mat must decode uDetail$i from sRGB to linear",
-                src.contains("srgbToLinear(texture(materialParams_uDetail$i, tiled).rgb)"),
-            )
+        val requiredSnippets = buildList {
+            add("hardware sRGB decoding")
+            add("pbr_lit_base_sample.glsl")
+            add("vec2 ddx = dFdx(tiled);")
+            add("vec2 ddy = dFdy(tiled);")
+            add("if (base < 0.5)")
+            add("else if (base < 1.5)")
+            add("vec3 srgbToLinear(vec3 c)")
+            add("srgbToLinear(materialParams.uWaterFogColor)")
+            add("material.baseColor = vec4(albedo, 1.0);")
+            val channels = listOf("x", "y", "z", "w")
+            for (i in 0..3) {
+                add("materialParams.uDetailUse.${channels[i]} > 0.5")
+                add("textureGrad(materialParams_uDetail$i, tiled, ddx, ddy).rgb")
+                add("materialParams.uFallback$i")
+            }
         }
-        assertTrue(
-            "terrain.mat must assign linear blended albedo into material.baseColor",
-            src.contains("material.baseColor = vec4(albedo, 1.0);"),
-        )
+        for (snippet in requiredSnippets) {
+            assertTrue("terrain.mat missing required snippet: $snippet", snippet in src)
+        }
+
+        val forbiddenSnippets = buildList {
+            for (i in 0..3) {
+                add("srgbToLinear(materialParams.uFallback$i)")
+                add("srgbToLinear(texture(materialParams_uDetail$i")
+                add("texture(materialParams_uDetail$i")
+            }
+        }
+        for (snippet in forbiddenSnippets) {
+            assertFalse("terrain.mat must not contain: $snippet", snippet in src)
+        }
+
+        val branch0Idx = src.indexOf("if (base < 0.5)")
+        val ddxIdx = src.indexOf("vec2 ddx = dFdx(tiled);")
+        val ddyIdx = src.indexOf("vec2 ddy = dFdy(tiled);")
+        assertTrue("terrain.mat must compute dFdx(tiled) before branching on base", ddxIdx in 0 until branch0Idx)
+        assertTrue("terrain.mat must compute dFdy(tiled) before branching on base", ddyIdx in 0 until branch0Idx)
     }
 
     @Test

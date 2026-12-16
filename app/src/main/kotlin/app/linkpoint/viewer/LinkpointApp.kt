@@ -84,11 +84,23 @@ typealias MemoryTrimTier = app.linkpoint.core.MemoryTrimTier
  * Pure-Kotlin mapping from Android's `ComponentCallbacks2.onTrimMemory` level to [MemoryTrimTier].
  * Numeric literals 5/10/15 cover foreground `TRIM_MEMORY_RUNNING_MODERATE/LOW/CRITICAL` on API < 34
  * without referencing deprecated constants; `TRIM_MEMORY_UI_HIDDEN` / `TRIM_MEMORY_BACKGROUND` handle API 34+.
+ * On [DeviceTier.CONSTRAINED] devices, `TRIM_MEMORY_UI_HIDDEN` escalates to [MemoryTrimTier.AGGRESSIVE]
+ * while preserving [MemoryTrimTier.NORMAL] on [DeviceTier.STANDARD] and [DeviceTier.HIGH_END] tiers.
  */
-internal fun mapTrimMemoryLevel(level: Int): MemoryTrimTier? = when {
+internal fun mapTrimMemoryLevel(
+    level: Int,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): MemoryTrimTier? = when {
     level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == 15 -> MemoryTrimTier.AGGRESSIVE
-    level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN || level == 10 -> MemoryTrimTier.NORMAL
+
+    level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
+        if (deviceTier == DeviceTier.CONSTRAINED) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL
+    }
+
+    level == 10 -> MemoryTrimTier.NORMAL
+
     level == 5 -> MemoryTrimTier.MODERATE
+
     else -> null
 }
 
@@ -211,7 +223,7 @@ open class LinkpointApp : Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (!::host.isInitialized) return
-        val tier = mapTrimMemoryLevel(level) ?: return
+        val tier = mapTrimMemoryLevel(level, deviceTier) ?: return
         host.trimMemory(tier)
     }
 

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import androidx.compose.ui.graphics.Color
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.PCode
@@ -8,6 +9,11 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrim
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.ui.HOVER_TEXT_PILL_ALPHA
+import app.linkpoint.viewer.ui.resolveHoverTextColor
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.SharedHudPassCoordinator
@@ -766,5 +772,84 @@ class ProjectedWorldLabelsTest {
         assertEquals(1, labelCoordinator.projectedWorldLabels.value.size)
         labelCoordinator.showHoverTextLabels = false
         assertTrue(labelCoordinator.projectedWorldLabels.value.isEmpty())
+    }
+
+    private fun compositeSrgbOverOpaque(fg: Color, bg: Color): Color {
+        val a = fg.alpha.coerceIn(0f, 1f)
+        val inv = 1f - a
+        return Color(
+            red = fg.red * a + bg.red * inv,
+            green = fg.green * a + bg.green * inv,
+            blue = fg.blue * a + bg.blue * inv,
+            alpha = 1f,
+        )
+    }
+
+    @Test
+    fun `resolveHoverTextColor enforces WCAG AA contrast across all palettes for white, black, saturated, and low-alpha inputs`() {
+        val testColors = listOf(
+            "default_white" to SimObject.DEFAULT_TEXT_COLOR,
+            "pure_black" to 0xFF000000.toInt(),
+            "saturated_red" to 0xFFFF0000.toInt(),
+            "saturated_green" to 0xFF00FF00.toInt(),
+            "saturated_blue" to 0xFF0000FF.toInt(),
+            "saturated_yellow" to 0xFFFFFF00.toInt(),
+            "saturated_cyan" to 0xFF00FFFF.toInt(),
+            "saturated_magenta" to 0xFFFF00FF.toInt(),
+            "vendor_gold" to 0xFFFFC640.toInt(),
+            "low_alpha_white" to 0x10FFFFFF,
+            "low_alpha_black" to 0x10000000,
+            "low_alpha_gold" to 0x20FFC640,
+            "min_nonzero_alpha_white" to 0x01FFFFFF,
+        )
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette)
+            val pillFill = cs.surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA)
+            val bgOverBlack = compositeSrgbOverOpaque(pillFill, Color.Black)
+            val bgOverWhite = compositeSrgbOverOpaque(pillFill, Color.White)
+
+            for ((label, argb) in testColors) {
+                val resolved = resolveHoverTextColor(argb, pillFill)
+                assertTrue(
+                    "Palette '${palette.key}' color '$label' must stay visible (alpha > 0)",
+                    resolved.alpha > 0f,
+                )
+                val effectiveOverBlack = compositeSrgbOverOpaque(resolved, bgOverBlack)
+                val effectiveOverWhite = compositeSrgbOverOpaque(resolved, bgOverWhite)
+                val ratioBlack = ColorContrast.contrastRatio(effectiveOverBlack, bgOverBlack)
+                val ratioWhite = ColorContrast.contrastRatio(effectiveOverWhite, bgOverWhite)
+
+                assertTrue(
+                    "Palette '${palette.key}' color '$label' over black scene bleed had contrast $ratioBlack (< ${ColorContrast.WCAG_AA_TEXT})",
+                    ratioBlack >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Palette '${palette.key}' color '$label' over white scene bleed had contrast $ratioWhite (< ${ColorContrast.WCAG_AA_TEXT})",
+                    ratioWhite >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `resolveHoverTextColor preserves zero-alpha invisibility and untouched high-contrast colors`() {
+        val darkPill = buildLinkpointColorScheme(Palettes.byKey("ink")).surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA)
+        val lightPill = buildLinkpointColorScheme(Palettes.byKey("retro_os")).surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA)
+
+        assertEquals(0f, resolveHoverTextColor(0x00FFFFFF, darkPill).alpha, 0f)
+        assertEquals(0f, resolveHoverTextColor(0x00000000, lightPill).alpha, 0f)
+
+        // Default white on dark Ink Terminal pill already exceeds 4.5:1 and remains pure white.
+        val whiteOnDark = resolveHoverTextColor(SimObject.DEFAULT_TEXT_COLOR, darkPill)
+        assertEquals(Color.White, whiteOnDark)
+
+        // Pure black on light Retro OS pill already exceeds 4.5:1 and remains pure black.
+        val blackOnLight = resolveHoverTextColor(0xFF000000.toInt(), lightPill)
+        assertEquals(Color.Black, blackOnLight)
+
+        // Saturated cyan on light pill is darkened while preserving its blue/green dominance over red.
+        val cyanOnLight = resolveHoverTextColor(0xFF00FFFF.toInt(), lightPill)
+        assertTrue("Adjusted cyan should keep blue/green channels above red", cyanOnLight.blue > cyanOnLight.red && cyanOnLight.green > cyanOnLight.red)
     }
 }
