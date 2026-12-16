@@ -986,6 +986,7 @@ class GlesWorldRenderer(
             uniformBuffers.init()
         }
         val env = GlesEnvironmentPasses(texCache, isEs3 = glContext.isEs3).also { it.initGpuResources() }
+        texCache.collectActiveTextureIds = ::collectActiveTextureIds
         texCache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
             textureDestroyEpoch++
             env.onBeforeDestroyTexture(oldGlId, replacementGlId)
@@ -1046,6 +1047,9 @@ class GlesWorldRenderer(
         meshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         sculptCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
         waterPrimMeshes.clear()
+        textures?.collectActiveTextureIds = null
+        textures?.onBeforeDestroyTexture = null
+        envPasses?.handleContextLost()
         hudPass = null
         postBloomPass = null
         envPasses = null
@@ -1626,6 +1630,7 @@ class GlesWorldRenderer(
                     onReplace = { old, replacement ->
                         drawn[o.localId] = replacement
                         if (old != null) {
+                            touchDrawnTextures(old)
                             old.destroy()
                             dynamicDrawnIndex.remove(o.localId)
                         }
@@ -1649,7 +1654,10 @@ class GlesWorldRenderer(
 
         val toRemove = drawn.keys.filter { it !in keep }
         for (id in toRemove) {
-            drawn.remove(id)?.destroy()
+            drawn.remove(id)?.let { removed ->
+                touchDrawnTextures(removed)
+                removed.destroy()
+            }
             dynamicDrawnIndex.remove(id)
             readyAttachmentsVersion++
             drawSetMutated = true
@@ -3076,7 +3084,14 @@ class GlesWorldRenderer(
                     val resolved = AvatarAppearanceResolver.resolveTexture(rawBakedId, avatarAppState, o.textures)
                     val effectiveTexId = if (isJelly || bomHidden || resolved.isInvisible) null else resolved.textureId
                     d.appliedIsBom[i] = resolved.isBom
+                    touchIfUnbound(tex, d.appliedTextureIds[i], effectiveTexId)
                     d.appliedTextureIds[i] = effectiveTexId
+                    touchIfUnbound(tex, d.appliedNormalIds[i], null)
+                    touchIfUnbound(tex, d.appliedMrIds[i], null)
+                    touchIfUnbound(tex, d.appliedEmissiveIds[i], null)
+                    d.appliedNormalIds[i] = null
+                    d.appliedMrIds[i] = null
+                    d.appliedEmissiveIds[i] = null
                     val highPrioTex = auroraSettings.progressiveAvatarStreaming
                     val glesTex =
                         effectiveTexId?.let { texId ->
@@ -3206,6 +3221,7 @@ class GlesWorldRenderer(
                     effectiveTexId = if (isInvisibleTex) null else rawEffectiveId
                 }
                 d.appliedIsBom[i] = isBom
+                touchIfUnbound(tex, d.appliedTextureIds[i], effectiveTexId)
                 d.appliedTextureIds[i] = effectiveTexId
 
                 val highPrioTex = auroraSettings.progressiveAvatarStreaming && ownerAv != null
@@ -3233,7 +3249,15 @@ class GlesWorldRenderer(
                         legacyAlphaMode = legacyMat?.diffuseAlphaMode,
                     )
                 d.appliedHidden[i] = hidden
-                if (hidden) continue
+                if (hidden) {
+                    touchIfUnbound(tex, d.appliedNormalIds[i], null)
+                    touchIfUnbound(tex, d.appliedMrIds[i], null)
+                    touchIfUnbound(tex, d.appliedEmissiveIds[i], null)
+                    d.appliedNormalIds[i] = null
+                    d.appliedMrIds[i] = null
+                    d.appliedEmissiveIds[i] = null
+                    continue
+                }
 
                 var normalTex: GlesTexture?
                 var mrTex: GlesTexture?
@@ -3269,10 +3293,22 @@ class GlesWorldRenderer(
                         } else {
                             rawEmissiveId
                         }
+                    touchIfUnbound(tex, d.appliedNormalIds[i], normalId)
+                    touchIfUnbound(tex, d.appliedMrIds[i], mrId)
+                    touchIfUnbound(tex, d.appliedEmissiveIds[i], emissiveId)
+                    d.appliedNormalIds[i] = normalId
+                    d.appliedMrIds[i] = mrId
+                    d.appliedEmissiveIds[i] = emissiveId
                     normalTex = loadSlotTexture(normalId)
                     mrTex = loadSlotTexture(mrId)
                     emissiveTex = loadSlotTexture(emissiveId)
                 } else {
+                    touchIfUnbound(tex, d.appliedNormalIds[i], null)
+                    touchIfUnbound(tex, d.appliedMrIds[i], null)
+                    touchIfUnbound(tex, d.appliedEmissiveIds[i], null)
+                    d.appliedNormalIds[i] = null
+                    d.appliedMrIds[i] = null
+                    d.appliedEmissiveIds[i] = null
                     normalTex = null
                     mrTex = null
                     emissiveTex = null
@@ -3893,6 +3929,40 @@ class GlesWorldRenderer(
         return active
     }
 
+    private fun collectActiveTextureIds(): Set<UUID> {
+        val active = HashSet<UUID>(drawn.size * 2)
+        for (d in drawn.values) {
+            for (id in d.appliedTextureIds) if (id != null) active += id
+            for (id in d.appliedNormalIds) if (id != null) active += id
+            for (id in d.appliedMrIds) if (id != null) active += id
+            for (id in d.appliedEmissiveIds) if (id != null) active += id
+        }
+        envPasses?.collectActiveTextures(active)
+        hudPass?.collectActiveTextures(active)
+        for (key in particleBatches.keys) {
+            active += key.first
+        }
+        return active
+    }
+
+    private fun touchIfUnbound(
+        tex: GlesTextureCache,
+        previous: UUID?,
+        next: UUID?,
+    ) {
+        if (previous != null && previous != next) {
+            tex.touch(previous)
+        }
+    }
+
+    private fun touchDrawnTextures(d: GlesDrawnObject) {
+        val tex = textures ?: return
+        for (id in d.appliedTextureIds) if (id != null) tex.touch(id)
+        for (id in d.appliedNormalIds) if (id != null) tex.touch(id)
+        for (id in d.appliedMrIds) if (id != null) tex.touch(id)
+        for (id in d.appliedEmissiveIds) if (id != null) tex.touch(id)
+    }
+
     private fun reclaimRetiredGeometry() {
         if (primCache.pendingRetirementCount == 0 &&
             meshCache.pendingRetirementCount == 0 &&
@@ -3937,6 +4007,7 @@ class GlesWorldRenderer(
             hudPass = null
             postBloomPass?.destroy()
             postBloomPass = null
+            textures?.collectActiveTextureIds = null
             textures?.onBeforeDestroyTexture = null
             envPasses?.destroy()
             envPasses = null

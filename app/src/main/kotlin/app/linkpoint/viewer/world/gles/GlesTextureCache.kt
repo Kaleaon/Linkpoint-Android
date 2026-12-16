@@ -120,6 +120,8 @@ internal class GlesTextureCache(
     maxTextureSize: Int = DEFAULT_MAX_TEXTURE_SIZE,
     val compressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED,
     blockCompressor: TextureBlockCompressor? = NativeTextureCompressor.takeIf { it.isAvailable },
+    private val uploadOverride: ((UUID, TextureData) -> GlesTexture)? = null,
+    private val deleteOverride: ((Int) -> Unit)? = null,
 ) {
     val maxTextureSize: Int =
         if (maxTextureSize > 0) {
@@ -164,7 +166,7 @@ internal class GlesTextureCache(
         override fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format)
         override fun isValid(texture: GlesTexture): Boolean = texture.glId != 0
         override fun estimateBytes(data: TextureData): Long = estimatedGlBytes(data)
-        override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): GlesTexture = uploadTexture(id, data)
+        override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): GlesTexture = uploadOverride?.invoke(id, data) ?: uploadTexture(id, data)
         override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GlesTexture = createGlMediaTexture(width, height, backgroundColorArgb)
 
         override fun uploadMediaSubRect(texture: GlesTexture, frame: MediaFrame) {
@@ -231,6 +233,16 @@ internal class GlesTextureCache(
     fun enforceBudget() {
         coordinator.enforceBudget()
     }
+
+    /**
+     * Lazy on-demand collector of texture UUIDs currently bound to active scene surfaces.
+     * Invoked only when an upload exceeds [budgetBytes] or during a foreground [trimMemory] pass.
+     */
+    var collectActiveTextureIds: (() -> Set<UUID>)?
+        get() = coordinator.collectActiveTextureIds
+        set(value) {
+            coordinator.collectActiveTextureIds = value
+        }
 
     var whiteTextureId: Int = 0
         private set
@@ -351,6 +363,14 @@ internal class GlesTextureCache(
     }
 
     fun failed(id: UUID): Boolean = coordinator.failed(id)
+
+    /**
+     * Refresh the LRU position of [id] to the current frame when a surface unbinds it or leaves
+     * the scene so newly unbound textures age out in least-recently-unbound order.
+     */
+    fun touch(id: UUID) {
+        coordinator.touch(id)
+    }
 
     fun updateMediaFrame(
         id: UUID,
@@ -585,7 +605,12 @@ internal class GlesTextureCache(
     private fun deleteGlTexture(glId: Int) {
         if (glId != 0) {
             val _ = topDownGlIds.remove(glId)
-            GLES20.glDeleteTextures(1, intArrayOf(glId), 0)
+            val override = deleteOverride
+            if (override != null) {
+                override(glId)
+            } else {
+                GLES20.glDeleteTextures(1, intArrayOf(glId), 0)
+            }
         }
     }
 
