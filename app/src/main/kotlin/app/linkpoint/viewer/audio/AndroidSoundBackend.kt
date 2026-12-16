@@ -247,6 +247,7 @@ class AndroidSoundBackend private constructor(
     private var released = false
     private var suspended = false
     private var gridGeneration = 0L
+    private var pendingClearGeneration: Long? = null
 
     // ---- Binaural HRTF engine state ----
     private val mixer: BinauralHrtfMixer? = if (binauralEnabled) {
@@ -922,6 +923,7 @@ class AndroidSoundBackend private constructor(
             if (released) return
             gridGeneration++
             clearGeneration = gridGeneration
+            pendingClearGeneration = if (clearOldDir && newDir == null) clearGeneration else null
             oldDir = dir
             if (newDir != null) {
                 dir = newDir
@@ -967,6 +969,13 @@ class AndroidSoundBackend private constructor(
                     )
                 }
             } catch (_: RejectedExecutionException) {
+                if (preserveInUse) {
+                    synchronized(lock) {
+                        if (pendingClearGeneration == clearGeneration) {
+                            pendingClearGeneration = null
+                        }
+                    }
+                }
             }
         }
     }
@@ -986,25 +995,33 @@ class AndroidSoundBackend private constructor(
             return
         }
 
-        val canProceed = synchronized(lock) {
-            !released && gridGeneration == expectedGeneration && dir == targetDir
-        }
-        if (!canProceed || !targetDir.isDirectory) return
-
-        val children = targetDir.listFiles() ?: return
-        for (child in children) {
-            val soundId = parseStagedSoundId(child.name)
-            val shouldDelete = synchronized(lock) {
-                !released &&
-                    gridGeneration == expectedGeneration &&
-                    dir == targetDir &&
-                    (soundId == null || !isSoundTrackedOrBusyLocked(soundId))
+        try {
+            val canProceed = synchronized(lock) {
+                !released && gridGeneration == expectedGeneration && dir == targetDir
             }
-            if (!shouldDelete) continue
-            if (child.isDirectory) {
-                val _ = runCatching { child.deleteRecursively() }
-            } else {
-                val _ = runCatching { child.delete() }
+            if (!canProceed || !targetDir.isDirectory) return
+
+            val children = targetDir.listFiles() ?: return
+            for (child in children) {
+                val soundId = parseStagedSoundId(child.name)
+                val shouldDelete = synchronized(lock) {
+                    !released &&
+                        gridGeneration == expectedGeneration &&
+                        dir == targetDir &&
+                        (soundId == null || !isSoundTrackedOrBusyLocked(soundId))
+                }
+                if (!shouldDelete) continue
+                if (child.isDirectory) {
+                    val _ = runCatching { child.deleteRecursively() }
+                } else {
+                    val _ = runCatching { child.delete() }
+                }
+            }
+        } finally {
+            synchronized(lock) {
+                if (pendingClearGeneration == expectedGeneration) {
+                    pendingClearGeneration = null
+                }
             }
         }
     }
@@ -1040,7 +1057,7 @@ class AndroidSoundBackend private constructor(
     fun reclaimStagedBytes(bytesToFree: Long): PurgeResult {
         if (bytesToFree <= 0L) return PurgeResult()
         val (currentDir, expectedGeneration) = synchronized(lock) {
-            if (released) return PurgeResult()
+            if (released || pendingClearGeneration == gridGeneration) return PurgeResult()
             dir to gridGeneration
         }
         if (!currentDir.isDirectory) return PurgeResult()
@@ -1049,7 +1066,12 @@ class AndroidSoundBackend private constructor(
 
         val candidates = ArrayList<Pair<UUID, Long>>()
         synchronized(lock) {
-            if (released || gridGeneration != expectedGeneration || dir != currentDir) {
+            if (
+                released ||
+                gridGeneration != expectedGeneration ||
+                pendingClearGeneration == gridGeneration ||
+                dir != currentDir
+            ) {
                 return PurgeResult()
             }
             val busy = HashSet<UUID>(channels.size + stagingSamples.size + decodingPcm.size)
@@ -1132,6 +1154,7 @@ class AndroidSoundBackend private constructor(
             released = true
             suspended = false
             gridGeneration++
+            pendingClearGeneration = null
             for ((ch, c) in channels) stopChannelLocked(ch, c, detached)
             channels.clear()
             pcmCache.clear()
@@ -1879,7 +1902,10 @@ class AndroidSoundBackend private constructor(
 
     private fun seedStagedFilesFromDiskIfNeeded(currentDir: File, expectedGeneration: Long) {
         val alreadyScanned = synchronized(lock) {
-            released || gridGeneration != expectedGeneration || scannedStagedDir == currentDir
+            released ||
+                gridGeneration != expectedGeneration ||
+                pendingClearGeneration == gridGeneration ||
+                scannedStagedDir == currentDir
         }
         if (alreadyScanned) return
         val existing = currentDir
@@ -1891,7 +1917,15 @@ class AndroidSoundBackend private constructor(
             }
             .orEmpty()
         synchronized(lock) {
-            if (released || gridGeneration != expectedGeneration || dir != currentDir || scannedStagedDir == currentDir) return
+            if (
+                released ||
+                gridGeneration != expectedGeneration ||
+                pendingClearGeneration == gridGeneration ||
+                dir != currentDir ||
+                scannedStagedDir == currentDir
+            ) {
+                return
+            }
             for ((id, size) in existing) {
                 if (id !in stagedFiles) {
                     stagedFiles[id] = size
