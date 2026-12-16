@@ -2,6 +2,8 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.FilamentDithering
+import app.linkpoint.core.scene.FilamentPowerLoadPolicy
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.resolveGlesScaledSurfaceSize
@@ -347,6 +349,80 @@ class DeviceTierRenderCapsTest {
         val (scaledW, scaledH) = resolveGlesScaledSurfaceSize(1080, 2400, RenderTierPolicy.CONSTRAINED_DYNAMIC_RES_MAX_SCALE)
         assertEquals(864, scaledW)
         assertEquals(1920, scaledH)
+    }
+
+    @Test
+    fun `CONSTRAINED and Battery Saver zero out Filament and GLES god rays and sky aurora`() {
+        val normalPower = FilamentPowerLoadPolicy(batterySaverEnabled = false)
+        val batterySaverPower = FilamentPowerLoadPolicy(batterySaverEnabled = true)
+
+        // CONSTRAINED caps optional post FX even without Battery Saver.
+        val constrainedCap = !normalPower.allowOptionalPostFx || RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).capOptionalPostFx
+        assertTrue(constrainedCap)
+        assertEquals(
+            0f,
+            FilamentRenderPolicy.resolveGodRaysStrength(
+                rawStrength = 0.9f,
+                showSky = true,
+                capOptionalPostFx = constrainedCap,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0f,
+            FilamentRenderPolicy.resolveSkyAuroraStrength(
+                rawStrength = 0.8f,
+                showSky = true,
+                capOptionalPostFx = constrainedCap,
+            ),
+            0.0001f,
+        )
+        assertFalse(isGlesOptionalPostAllowed(batterySaverEnabled = false, deviceTier = DeviceTier.CONSTRAINED))
+
+        // STANDARD and HIGH_END keep god rays and sky aurora when Battery Saver is off,
+        // and disable both when Battery Saver is on.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val tierPolicy = RenderTierPolicy.forTier(tier)
+            val normalCap = !normalPower.allowOptionalPostFx || tierPolicy.capOptionalPostFx
+            assertFalse(normalCap)
+            assertTrue(
+                FilamentRenderPolicy.resolveGodRaysStrength(
+                    rawStrength = 0.9f,
+                    showSky = true,
+                    capOptionalPostFx = normalCap,
+                ) > 0f,
+            )
+            assertTrue(
+                FilamentRenderPolicy.resolveSkyAuroraStrength(
+                    rawStrength = 0.8f,
+                    showSky = true,
+                    capOptionalPostFx = normalCap,
+                ) > 0f,
+            )
+            assertTrue(isGlesOptionalPostAllowed(batterySaverEnabled = false, deviceTier = tier))
+
+            val saverCap = !batterySaverPower.allowOptionalPostFx || tierPolicy.capOptionalPostFx
+            assertTrue(saverCap)
+            assertEquals(
+                0f,
+                FilamentRenderPolicy.resolveGodRaysStrength(
+                    rawStrength = 0.9f,
+                    showSky = true,
+                    capOptionalPostFx = saverCap,
+                ),
+                0.0001f,
+            )
+            assertEquals(
+                0f,
+                FilamentRenderPolicy.resolveSkyAuroraStrength(
+                    rawStrength = 0.8f,
+                    showSky = true,
+                    capOptionalPostFx = saverCap,
+                ),
+                0.0001f,
+            )
+            assertFalse(isGlesOptionalPostAllowed(batterySaverEnabled = true, deviceTier = tier))
+        }
     }
 
     @Test

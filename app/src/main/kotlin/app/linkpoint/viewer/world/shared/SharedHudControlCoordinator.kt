@@ -362,14 +362,22 @@ class SharedHudControlCoordinator(
         } else {
             null
         }
-        val nextPos = repick?.position
-            ?: HudLayout.touchPosition(
-                grab.point,
-                x,
-                y,
-                viewWidth.coerceAtLeast(1).toFloat(),
-                viewHeight.coerceAtLeast(1).toFloat(),
+        val nextPos = repick?.position ?: run {
+            val transform = hudTransformFor(grab.hudRootId)
+            HudLayout.touchPosition(
+                point = grab.point,
+                touchX = x,
+                touchY = y,
+                viewportWidth = viewWidth.coerceAtLeast(1).toFloat(),
+                viewportHeight = viewHeight.coerceAtLeast(1).toFloat(),
+                userScale = transform.scaleFactor,
+                offsetH = transform.offsetX,
+                offsetV = transform.offsetY,
+                paddingH = transform.paddingH,
+                paddingTop = transform.paddingTop,
+                paddingBottom = transform.paddingBottom,
             )
+        }
         val nextFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
         val nextUv = repick?.pick?.uv ?: grab.pick.uv
         val nextSt = repick?.pick?.st ?: grab.pick.st
@@ -392,14 +400,22 @@ class SharedHudControlCoordinator(
         } else {
             null
         }
-        val endPos = repick?.position
-            ?: HudLayout.touchPosition(
-                grab.point,
-                x,
-                y,
-                viewWidth.coerceAtLeast(1).toFloat(),
-                viewHeight.coerceAtLeast(1).toFloat(),
+        val endPos = repick?.position ?: run {
+            val transform = hudTransformFor(grab.hudRootId)
+            HudLayout.touchPosition(
+                point = grab.point,
+                touchX = x,
+                touchY = y,
+                viewportWidth = viewWidth.coerceAtLeast(1).toFloat(),
+                viewportHeight = viewHeight.coerceAtLeast(1).toFloat(),
+                userScale = transform.scaleFactor,
+                offsetH = transform.offsetX,
+                offsetV = transform.offsetY,
+                paddingH = transform.paddingH,
+                paddingTop = transform.paddingTop,
+                paddingBottom = transform.paddingBottom,
             )
+        }
         val endFace = repick?.pick?.faceIndex ?: grab.pick.faceIndex
         val endUv = repick?.pick?.uv ?: grab.pick.uv
         val endSt = repick?.pick?.st ?: grab.pick.st
