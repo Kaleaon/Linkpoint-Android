@@ -707,7 +707,7 @@ fun WorldScreen(
     var selectedPick by remember { mutableStateOf<PickHit?>(null) }
     var selectedPickPresentation by remember { mutableStateOf(WorldPickPresentation.ACTION_SHEET) }
     var radialProfileTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
-    var sharedMediaTarget by remember { mutableStateOf<Pair<PickHit, Int>?>(null) }
+    var sharedMediaTarget by remember { mutableStateOf<SharedMediaTarget?>(null) }
     var quickBuyTarget by remember { mutableStateOf<PickHit?>(null) }
     var buildStudioTarget by remember { mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null) }
     var buildMultiSelectMode by remember { mutableStateOf(false) }
@@ -1187,7 +1187,7 @@ fun WorldScreen(
                     selectedPick = null
                     quickBuyTarget = null
                     activeTool = ActiveWorldTool.NONE
-                    sharedMediaTarget = hit to firstClickMedia.faceIndex
+                    sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = firstClickMedia.faceIndex)
                 } else {
                     val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
                     val label = props?.name?.takeIf { it.isNotBlank() }
@@ -1258,7 +1258,7 @@ fun WorldScreen(
                                 selectedPick = null
                                 quickBuyTarget = null
                                 activeTool = ActiveWorldTool.NONE
-                                sharedMediaTarget = hit to resolvedMedia.faceIndex
+                                sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = resolvedMedia.faceIndex)
                                 null
                             } else {
                                 val safeUrl = validatedExternalParcelMediaUrl(
@@ -1321,6 +1321,21 @@ fun WorldScreen(
                 quickTouchBanner = null
                 openPick(hit)
             }
+        }
+        renderer.onHudMediaPick = { hit ->
+            val targetId = hit.fullId ?: hit.obj.fullId
+            host.session.requestObjectProperties(hit.obj.localId, targetId)
+            quickTouchBanner = null
+            selectedPick = null
+            quickBuyTarget = null
+            hudMenuOpen = false
+            hudEditLayoutMode = false
+            activeTool = ActiveWorldTool.NONE
+            sharedMediaTarget = SharedMediaTarget(
+                hit = hit,
+                faceIndex = hit.faceIndex,
+                isHud = true,
+            )
         }
         renderer.onDiagnosticPick = { hits ->
             LinkpointHaptics.perform(
@@ -1629,6 +1644,7 @@ fun WorldScreen(
             renderer.diagnosticPickMode = false
             renderer.onDiagnosticPick = null
             renderer.onWorldPick = null
+            renderer.onHudMediaPick = null
             renderer.destroy()
             if (engineHolder[0] === renderer) {
                 engineHolder[0] = null
@@ -3862,12 +3878,53 @@ fun WorldScreen(
                                                 if (displayedHud == null) hudEditLayoutMode = false
                                             },
                                         )
+                                        val hudMediaMatch = SharedMediaLogic.findFirstLinksetMediaFace(
+                                            scene = host.session.scene,
+                                            rootLocalId = option.localId,
+                                        )
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 12.dp, vertical = 2.dp),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
+                                            if (hudMediaMatch != null) {
+                                                ThemedButton(
+                                                    onClick = {
+                                                        performHaptic(HapticEffect.CHIP_TAP)
+                                                        val (mediaObj, faceIndex) = hudMediaMatch
+                                                        val targetId = mediaObj.fullId
+                                                        host.session.requestObjectProperties(mediaObj.localId, targetId)
+                                                        quickTouchBanner = null
+                                                        selectedPick = null
+                                                        quickBuyTarget = null
+                                                        hudEditLayoutMode = false
+                                                        activeTool = ActiveWorldTool.NONE
+                                                        hudMenuOpen = false
+                                                        sharedMediaTarget = SharedMediaTarget(
+                                                            hit = PickHit(
+                                                                obj = mediaObj,
+                                                                distance = 0f,
+                                                                worldPoint = Vec3.ZERO,
+                                                                localPoint = Vec3.ZERO,
+                                                                faceIndex = faceIndex,
+                                                                uv = Vec3(0.5f, 0.5f, 0f),
+                                                                isAvatar = false,
+                                                                fullId = targetId,
+                                                                st = Vec3(0.5f, 0.5f, 0f),
+                                                            ),
+                                                            faceIndex = faceIndex,
+                                                            isHud = true,
+                                                        )
+                                                    },
+                                                    modifier = Modifier
+                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                        .testTag("world_hud_media_${option.localId}"),
+                                                    variant = ThemedButtonVariant.TEXT,
+                                                ) {
+                                                    Text(stringResource(R.string.world_shared_media_chip_label))
+                                                }
+                                            }
                                             ThemedButton(
                                                 onClick = {
                                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -4053,7 +4110,7 @@ fun WorldScreen(
                                 },
                                 onOpenSharedMedia = { targetHit, faceIndex ->
                                     selectedPick = null
-                                    sharedMediaTarget = targetHit to faceIndex
+                                    sharedMediaTarget = SharedMediaTarget(hit = targetHit, faceIndex = faceIndex)
                                 },
                                 onDismiss = { selectedPick = null },
                                 modifier = Modifier.fillMaxWidth(),
@@ -4772,15 +4829,16 @@ fun WorldScreen(
                 }
 
                 if (!zenMode) {
-                    sharedMediaTarget?.let { (mediaHit, faceIndex) ->
+                    sharedMediaTarget?.let { target ->
                         SharedMediaSheet(
                             host = host,
-                            hit = mediaHit,
-                            initialFaceIndex = faceIndex,
+                            hit = target.hit,
+                            initialFaceIndex = target.faceIndex,
                             onFocusCamera = { pos ->
                                 renderer.cameraRig.focusOn(pos)
                             },
                             onDismiss = { sharedMediaTarget = null },
+                            isHud = target.isHud,
                         )
                     }
                     quickBuyTarget?.let { buyHit ->
@@ -6348,3 +6406,9 @@ internal fun DecoupledCameraResetPill(
             .testTag("world_cam_reset_pill"),
     )
 }
+
+private data class SharedMediaTarget(
+    val hit: PickHit,
+    val faceIndex: Int,
+    val isHud: Boolean = false,
+)

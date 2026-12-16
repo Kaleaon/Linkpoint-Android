@@ -174,6 +174,7 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)?
     var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?
+    var onHudMediaPick: ((PickHit) -> Unit)?
     var diagnosticPickMode: Boolean
     var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)?
     var renderDebugFilter: RenderDebugFilter

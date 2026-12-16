@@ -552,6 +552,8 @@ class GlesWorldRenderer(
     override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
 
+    @Volatile override var onHudMediaPick: ((PickHit) -> Unit)? = null
+
     @Volatile override var diagnosticPickMode: Boolean = false
     override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
 
@@ -600,6 +602,7 @@ class GlesWorldRenderer(
         activateVirtualPrim = { localId, centerX, centerY, w, h ->
             hudPass?.activateVirtualPrim(visibleHudIds, ::hudTransformFor, localId, centerX, centerY, w, h) == true
         },
+        onHudMediaPickProvider = { onHudMediaPick },
     )
 
     override val wornHuds: List<HudOption> get() = hudControls.wornHuds
@@ -1138,6 +1141,7 @@ class GlesWorldRenderer(
                 sharedPool = sharedPool,
                 lodFactorProvider = { lodFactor },
                 geometrySignature = { objectSignature(it, null, 0L) },
+                onHudMediaPickProvider = { onHudMediaPick },
             ).also {
                 it.setViewport(viewportWidth, viewportHeight)
             }

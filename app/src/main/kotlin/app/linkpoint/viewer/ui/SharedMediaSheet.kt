@@ -110,6 +110,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlaybackState
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlugin
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
@@ -166,6 +167,21 @@ object SharedMediaLogic {
     /** Returns every face on [obj] that carries a non-null [MediaEntry], in face-index order. */
     fun listMediaFaces(obj: SimObject): List<Pair<Int, MediaEntry>> = obj.mediaEntries.mapIndexedNotNull { index, entry ->
         entry?.let { index to it }
+    }
+
+    /**
+     * Scans a linkset (root prim + child prims from [SceneStore.members]) for the first prim face
+     * carrying a [MediaEntry], returning `(prim, faceIndex)` or `null` if none exists.
+     */
+    fun findFirstLinksetMediaFace(scene: SceneStore, rootLocalId: Long): Pair<SimObject, Int>? {
+        val root = scene.get(rootLocalId) ?: return null
+        for (member in scene.members(root)) {
+            val firstFace = listMediaFaces(member).firstOrNull()
+            if (firstFace != null) {
+                return member to firstFace.first
+            }
+        }
+        return null
     }
 
     /**
@@ -452,6 +468,7 @@ fun SharedMediaSheet(
     onFocusCamera: (Vec3) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    isHud: Boolean = false,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -715,7 +732,11 @@ fun SharedMediaSheet(
         ) {
             ThemedToolPanel(
                 title = displayName,
-                subtitle = stringResource(R.string.world_shared_media_subtitle, ownerName, hit.distance, activeFaceIndex),
+                subtitle = if (isHud) {
+                    stringResource(R.string.world_shared_media_hud_subtitle, ownerName, activeFaceIndex)
+                } else {
+                    stringResource(R.string.world_shared_media_subtitle, ownerName, hit.distance, activeFaceIndex)
+                },
                 accentColor = cs.primary,
                 onClose = {
                     stopAllPlayback()
@@ -1226,7 +1247,7 @@ fun SharedMediaSheet(
                     val maxTouchDist = remember(rlvaEnabled, rlvaRestrictions) {
                         if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null
                     }
-                    val touchBlockedByRlva = maxTouchDist != null && hit.distance > maxTouchDist
+                    val touchBlockedByRlva = !isHud && maxTouchDist != null && hit.distance > maxTouchDist
 
                     ThemedChip(
                         selected = null,
@@ -1277,26 +1298,28 @@ fun SharedMediaSheet(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("shared_media_action_details"),
                     )
-                    ThemedChip(
-                        selected = null,
-                        onClick = { onFocusCamera(hit.worldPoint) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.CenterFocusStrong,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = stringResource(R.string.world_shared_media_action_focus),
-                                maxLines = 1,
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("shared_media_action_focus"),
-                    )
+                    if (!isHud) {
+                        ThemedChip(
+                            selected = null,
+                            onClick = { onFocusCamera(hit.worldPoint) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.CenterFocusStrong,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.world_shared_media_action_focus),
+                                    maxLines = 1,
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("shared_media_action_focus"),
+                        )
+                    }
                     if (SharedMediaLogic.isHttpOrHttps(activeUrl)) {
                         ThemedChip(
                             selected = null,

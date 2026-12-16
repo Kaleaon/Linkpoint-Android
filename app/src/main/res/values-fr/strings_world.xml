@@ -760,6 +760,7 @@
     <string name="world_shared_media_chip_label">Médias</string>
     <string name="world_shared_media_details_heading">Détails de l\'objet et des médias</string>
     <string name="world_shared_media_face_chip">Visage %1$d</string>
+    <string name="world_shared_media_hud_subtitle">Propriétaire: %1$s · HUD · Face %2$d</string>
     <string name="world_shared_media_live">VIVRE</string>
     <string name="world_shared_media_no_url">Aucune URL multimédia configurée sur Face %1$d</string>
     <string name="world_shared_media_probing">Les médias probateurs…</string>
