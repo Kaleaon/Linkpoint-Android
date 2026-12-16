@@ -878,6 +878,8 @@ class ViewerHost(
     /** Shared appearance draft state hoisted across AppearanceEditorTab and BodyShapeStudioSheet. */
     internal val appearanceDraft = AppearanceDraftController(
         setSessionEditingDirty = session::setAppearanceEditingDirty,
+        setSessionDirtySlots = session::setDirtyAppearanceSlots,
+        getSessionDirtySlots = { session.dirtyAppearanceSlots.value },
         avatarAppearanceProvider = session.scene::avatarAppearance,
     )
 

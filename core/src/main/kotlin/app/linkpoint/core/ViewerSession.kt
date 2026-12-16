@@ -5657,8 +5657,19 @@ class ViewerSession(
                     } else {
                         m.hoverHeight
                     }
-                    val effectiveVisualParams = if (isSelf && _appearanceEditingDirty.value) {
-                        ByteArray(0)
+                    val effectiveVisualParams = if (isSelf) {
+                        val dirtyState = currentAppearanceDirtyState()
+                        when {
+                            dirtyState.allSlotsLegacy -> ByteArray(0)
+
+                            dirtyState.slots.isNotEmpty() -> mergeIncomingVisualParamsForDirtySlots(
+                                incoming = m.visualParams,
+                                local = scene.avatarAppearance(m.avatarId)?.visualParams,
+                                dirtySlots = dirtyState.slots,
+                            )
+
+                            else -> m.visualParams
+                        }
                     } else {
                         m.visualParams
                     }
@@ -13061,8 +13072,7 @@ class ViewerSession(
             existingList + newWorn
         }
         _wornWearables.value = updated
-        _appearanceEditingDirty.value = false
-        _appearanceDraftResetRevision.update { it + 1L }
+        resetAppearanceEditingDirty()
         transmitWornWearables(updated)
         val updatedSlotLayers = updated[slot].orEmpty()
         val slotOrderDescriptions = if (slot.allowsMultipleLayers) {
@@ -13797,8 +13807,7 @@ class ViewerSession(
         if (appliedWearableItems.isNotEmpty() || removedWearableIds.isNotEmpty()) {
             val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
             _wornWearables.value = snapshot
-            _appearanceEditingDirty.value = false
-            _appearanceDraftResetRevision.update { it + 1L }
+            resetAppearanceEditingDirty()
             transmitWornWearables(snapshot)
         }
 
@@ -13978,10 +13987,23 @@ class ViewerSession(
         }
     }
 
+    private data class AppearanceDirtyState(
+        val slots: Set<WearableType> = emptySet(),
+        val allSlotsLegacy: Boolean = false,
+    )
+
+    private val appearanceDirtyLock = Any()
+    private var appearanceDirtyState = AppearanceDirtyState()
+
+    private val _dirtyAppearanceSlots = MutableStateFlow<Set<WearableType>>(emptySet())
+
+    /** Wearable slots currently holding unsaved local edits in the Appearance Editor. */
+    val dirtyAppearanceSlots: StateFlow<Set<WearableType>> = _dirtyAppearanceSlots.asStateFlow()
+
     private val _appearanceEditingDirty = MutableStateFlow(false)
 
     /** True while the Appearance Editor holds unsaved local edits that must not be overwritten by incoming `AvatarAppearance` packets. */
-    val isAppearanceEditingDirty: StateFlow<Boolean> = _appearanceEditingDirty
+    val isAppearanceEditingDirty: StateFlow<Boolean> = _appearanceEditingDirty.asStateFlow()
 
     private val _appearanceDraftResetRevision = MutableStateFlow(0L)
 
@@ -13991,9 +14013,74 @@ class ViewerSession(
      */
     val appearanceDraftResetRevision: StateFlow<Long> = _appearanceDraftResetRevision
 
-    /** Mark whether the local Appearance Editor has unsaved edits to guard against incoming `AvatarAppearance` overwrites. */
+    private fun currentAppearanceDirtyState(): AppearanceDirtyState = synchronized(appearanceDirtyLock) {
+        appearanceDirtyState
+    }
+
+    private fun updateAppearanceDirtyStateLocked(next: AppearanceDirtyState) {
+        appearanceDirtyState = next
+        _dirtyAppearanceSlots.value = next.slots
+        _appearanceEditingDirty.value = next.slots.isNotEmpty() || next.allSlotsLegacy
+    }
+
+    /** Synchronize the active dirty wearable slots from the Appearance Editor draft controller. */
+    fun setDirtyAppearanceSlots(slots: Set<WearableType>) {
+        synchronized(appearanceDirtyLock) {
+            updateAppearanceDirtyStateLocked(AppearanceDirtyState(slots = slots.toSet(), allSlotsLegacy = false))
+        }
+    }
+
+    /**
+     * Compatibility bridge for callers that do not specify wearable slots.
+     * Setting `dirty = true` guards all incoming visual params until cleared or a wearable save succeeds;
+     * setting `dirty = false` clears all dirty wearable slots.
+     */
     fun setAppearanceEditingDirty(dirty: Boolean) {
-        _appearanceEditingDirty.value = dirty
+        synchronized(appearanceDirtyLock) {
+            if (dirty) {
+                updateAppearanceDirtyStateLocked(appearanceDirtyState.copy(allSlotsLegacy = true))
+            } else {
+                updateAppearanceDirtyStateLocked(AppearanceDirtyState())
+            }
+        }
+    }
+
+    private fun clearDirtyAppearanceSlot(slot: WearableType) {
+        synchronized(appearanceDirtyLock) {
+            val nextSlots = appearanceDirtyState.slots - slot
+            updateAppearanceDirtyStateLocked(AppearanceDirtyState(slots = nextSlots, allSlotsLegacy = false))
+        }
+    }
+
+    private fun resetAppearanceEditingDirty() {
+        synchronized(appearanceDirtyLock) {
+            updateAppearanceDirtyStateLocked(AppearanceDirtyState())
+        }
+        _appearanceDraftResetRevision.update { it + 1L }
+    }
+
+    private fun mergeIncomingVisualParamsForDirtySlots(
+        incoming: ByteArray,
+        local: ByteArray?,
+        dirtySlots: Set<WearableType>,
+    ): ByteArray {
+        if (incoming.isEmpty() || local == null || local.isEmpty() || dirtySlots.isEmpty()) {
+            return incoming
+        }
+        val merged = if (incoming.size >= local.size) {
+            incoming.copyOf()
+        } else {
+            local.copyOf().also { incoming.copyInto(it) }
+        }
+        for (slot in dirtySlots) {
+            for (spec in VisualParams.slidersFor(slot)) {
+                val idx = spec.paramIndex
+                if (idx >= 0 && idx in merged.indices && idx in local.indices) {
+                    merged[idx] = local[idx]
+                }
+            }
+        }
+        return merged
     }
 
     private fun resolveWornWearable(wearableType: WearableType, itemId: UUID? = null): WornWearable? {
@@ -14519,7 +14606,7 @@ class ViewerSession(
                 _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
                 val baked = requestServerSideBake()
                 if (baked) {
-                    _appearanceEditingDirty.value = false
+                    clearDirtyAppearanceSlot(WearableType.SHAPE)
                     _appearanceSyncState.value = AppearanceSyncState.Succeeded(
                         if (!shouldUpdateInPlace) "Saved \"$targetName\" and baked on grid" else "Saved and synced Shape to grid",
                     )
@@ -14536,7 +14623,7 @@ class ViewerSession(
                 _appearanceSyncState.value = AppearanceSyncState.Baking("Syncing body shape to grid…")
                 if (circuit == null) throw java.io.IOException("Not connected to a grid.")
                 sendAgentSetAppearance(visualParams)
-                _appearanceEditingDirty.value = false
+                clearDirtyAppearanceSlot(WearableType.SHAPE)
                 _appearanceSyncState.value = AppearanceSyncState.Succeeded(
                     if (!shouldUpdateInPlace) "Saved \"$targetName\" and synced to grid" else "Saved and synced body shape to grid",
                 )
@@ -14867,9 +14954,22 @@ class ViewerSession(
             _wornWearables.value = updatedWearables
             transmitWornWearables(updatedWearables)
             applyLocalVisualParams(visualParams)
-            syncAppearanceToGrid()
-            system("Saved body shape \"${savedItem.name}\"")
-            ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
+            syncWearableAppearanceToGrid(
+                visualParams = visualParams,
+                successMessage = "Saved body shape \"${savedItem.name}\"",
+                editedWearableType = WearableType.SHAPE,
+                parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
+            )
+            val syncState = _appearanceSyncState.value
+            if (syncState is AppearanceSyncState.Succeeded) {
+                clearDirtyAppearanceSlot(WearableType.SHAPE)
+                system("Saved body shape \"${savedItem.name}\"")
+                ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
+            } else {
+                val msg = (syncState as? AppearanceSyncState.Failed)?.message
+                    ?: "Shape uploaded, but the grid bake failed."
+                ShapeSaveResult.Error(msg)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -14940,10 +15040,22 @@ class ViewerSession(
             _wornWearables.value = updatedWearables
             transmitWornWearables(updatedWearables)
             applyLocalVisualParams(visualParams)
-            syncAppearanceToGrid()
-
-            system("Saved and equipped new shape \"$cleanName\"")
-            ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
+            syncWearableAppearanceToGrid(
+                visualParams = visualParams,
+                successMessage = "Saved and equipped new shape \"$cleanName\"",
+                editedWearableType = WearableType.SHAPE,
+                parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
+            )
+            val syncState = _appearanceSyncState.value
+            if (syncState is AppearanceSyncState.Succeeded) {
+                clearDirtyAppearanceSlot(WearableType.SHAPE)
+                system("Saved and equipped new shape \"$cleanName\"")
+                ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
+            } else {
+                val msg = (syncState as? AppearanceSyncState.Failed)?.message
+                    ?: "Shape uploaded, but the grid bake failed."
+                ShapeSaveResult.Error(msg)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -15084,6 +15196,7 @@ class ViewerSession(
 
         val effectiveVisualParams = visualParams
             ?: wearable.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
+        applyLocalVisualParams(effectiveVisualParams)
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successMessage = "Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"",
@@ -15091,7 +15204,7 @@ class ViewerSession(
             parsedWearablesSeed = mapOf(newAssetId to preparedWearable),
         )
         if (_appearanceSyncState.value is AppearanceSyncState.Succeeded) {
-            _appearanceEditingDirty.value = false
+            clearDirtyAppearanceSlot(wearableType)
         }
         system("Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"")
         return newAssetId
@@ -15179,6 +15292,7 @@ class ViewerSession(
 
         val effectiveVisualParams = visualParams
             ?: prepared.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
+        applyLocalVisualParams(effectiveVisualParams)
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successMessage = "Saved copy \"$cleanName\" and baked on grid",
@@ -15186,7 +15300,7 @@ class ViewerSession(
             parsedWearablesSeed = mapOf(uploadedAssetId to prepared),
         )
         if (_appearanceSyncState.value is AppearanceSyncState.Succeeded) {
-            _appearanceEditingDirty.value = false
+            clearDirtyAppearanceSlot(wearableType)
         }
         system("Saved copy \"$cleanName\" and equipped it")
         return newWorn
@@ -24572,8 +24686,7 @@ class ViewerSession(
         _taskInventoryStates.value = emptyMap()
         _scriptRunningStates.value = emptyMap()
         _estateCovenant.value = null
-        _appearanceEditingDirty.value = false
-        _appearanceDraftResetRevision.update { it + 1L }
+        resetAppearanceEditingDirty()
         mapBlocksBacking.clear()
         _mapBlocks.value = emptyMap()
         favoriteResolutionJob?.cancel()
