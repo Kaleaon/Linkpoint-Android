@@ -436,16 +436,25 @@ class FollowCamTest {
         val followPose = rig.resolveMono(avatarPos, 1.62f)
         assertEquals(lockedPos.x, followPose.eye.x, 1e-4f)
 
-        // Mouselook takes priority over follow-camera
+        // Mouselook takes priority over follow-camera and suspends scripted camera
         rig.toggleMouselook(avatarYaw = 0f)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertTrue(rig.scriptedCameraSuspended)
         val mlPose = rig.resolveMono(avatarPos, 1.62f)
         assertEquals(avatarPos.x, mlPose.eye.x, 1e-4f)
         assertEquals(avatarPos.z + 1.62f, mlPose.eye.z, 1e-4f)
 
-        // Leaving mouselook resumes follow-cam
+        // Leaving mouselook enters manual ORBIT while keeping FollowCam suspended until reset
         rig.toggleMouselook(avatarYaw = 0f)
         assertEquals(CameraMode.ORBIT, rig.mode)
+        assertTrue(rig.scriptedCameraSuspended)
+        assertTrue(rig.isFollowCamActive)
+        val postMlOrbitPose = rig.resolveMono(avatarPos, 1.62f)
+        assertEquals(avatarPos.z + 1.62f, postMlOrbitPose.center.z, 1e-4f)
+
+        // Reset restores active follow-camera cleanly
+        rig.resetToDefault(avatarYaw = 0f)
+        assertFalse(rig.scriptedCameraSuspended)
         assertEquals(lockedPos.x, rig.resolveMono(avatarPos, 1.62f).eye.x, 1e-4f)
 
         // copyFrom preserves active follow-camera params and damped pose across backend swap
@@ -599,9 +608,10 @@ class FollowCamTest {
         assertEquals(movedPos.z + eyeHeight, reanchored.center.z, 1e-3f)
         assertEquals(movedPos.x - 6f, reanchored.eye.x, 1e-3f)
 
-        // Fresh active applyFollowCam packet clears suspension too.
+        // Repeated active applyFollowCam updates from the same sourceObjectId must NOT clear suspension.
         dynRig.zoom(deltaMeters = 2f)
         assertTrue(dynRig.scriptedCameraSuspended)
+        val manualBeforeUpdate = dynRig.resolveMono(movedPos, eyeHeight)
         dynRig.applyFollowCam(
             FollowCamParams(
                 sourceObjectId = objId,
@@ -610,9 +620,65 @@ class FollowCamTest {
                 pitchDegrees = 0f,
             ),
         )
+        assertTrue(dynRig.scriptedCameraSuspended)
+        assertEquals(8f, dynRig.followCamParams?.distance ?: 0f, 1e-4f)
+        val manualAfterUpdate = dynRig.resolveMono(movedPos, eyeHeight)
+        assertEquals(manualBeforeUpdate.eye.x, manualAfterUpdate.eye.x, 1e-4f)
+        assertEquals(manualBeforeUpdate.eye.y, manualAfterUpdate.eye.y, 1e-4f)
+        assertEquals(manualBeforeUpdate.eye.z, manualAfterUpdate.eye.z, 1e-4f)
+
+        // Reset restores FollowCam using the updated same-source parameters.
+        dynRig.resetToDefault(avatarYaw = 0f)
         assertFalse(dynRig.scriptedCameraSuspended)
-        val freshPose = dynRig.resolveMono(movedPos, eyeHeight)
-        assertEquals(movedPos.x - 8f, freshPose.eye.x, 1e-3f)
+        val resumedUpdatedPose = dynRig.resolveMono(movedPos, eyeHeight)
+        assertEquals(movedPos.x - 8f, resumedUpdatedPose.eye.x, 1e-3f)
+
+        // Switching to a different sourceObjectId clears suspension and resets integrator.
+        dynRig.zoom(deltaMeters = 2f)
+        assertTrue(dynRig.scriptedCameraSuspended)
+        val otherObjId = UUID.randomUUID()
+        dynRig.applyFollowCam(
+            FollowCamParams(
+                sourceObjectId = otherObjId,
+                active = true,
+                distance = 10f,
+                pitchDegrees = 0f,
+                positionLag = 2.0f,
+                focusLag = 2.0f,
+            ),
+        )
+        assertFalse(dynRig.scriptedCameraSuspended)
+        val otherSourcePos = Vec3(240f, 180f, 20f)
+        dynRig.stepFollowCam(0.016f, otherSourcePos, eyeHeight, 0f)
+        val otherSourcePose = dynRig.resolveMono(otherSourcePos, eyeHeight)
+        assertEquals(otherSourcePos.x - 10f, otherSourcePose.eye.x, 1e-3f)
+
+        // Transitioning from inactive (active = false) to active clears suspension and resets integrator.
+        dynRig.orbit(deltaYaw = 0.5f, deltaPitch = 0f)
+        assertTrue(dynRig.scriptedCameraSuspended)
+        dynRig.applyFollowCam(
+            FollowCamParams(
+                sourceObjectId = otherObjId,
+                active = false,
+                distance = 10f,
+            ),
+        )
+        assertFalse(dynRig.isFollowCamActive)
+        assertTrue(dynRig.scriptedCameraSuspended)
+        dynRig.applyFollowCam(
+            FollowCamParams(
+                sourceObjectId = otherObjId,
+                active = true,
+                distance = 9f,
+                pitchDegrees = 0f,
+                positionLag = 2.0f,
+                focusLag = 2.0f,
+            ),
+        )
+        assertFalse(dynRig.scriptedCameraSuspended)
+        dynRig.stepFollowCam(0.016f, movedPos, eyeHeight, 0f)
+        val reactivatedPose = dynRig.resolveMono(movedPos, eyeHeight)
+        assertEquals(movedPos.x - 9f, reactivatedPose.eye.x, 1e-3f)
 
         // Forced mouselook (@camdistmax = 0) takes precedence over FollowCam even after resetToDefault.
         dynRig.applyDistanceLimits(minMeters = null, maxMeters = 0f)
@@ -795,8 +861,13 @@ class FollowCamTest {
             abs(manualPose.eye.x - lockedPos.x) > 1f,
         )
 
-        // A genuinely changed FollowCamParams snapshot still clears suspension and resumes FollowCam.
+        // A same-source active update updates parameters without clearing suspension.
         newRig.applyFollowCam(params.copy(distance = 9f))
+        assertTrue(newRig.scriptedCameraSuspended)
+        assertEquals(9f, newRig.followCamParams?.distance ?: 0f, 1e-4f)
+
+        // Switching to a new FollowCam source clears suspension and resumes FollowCam.
+        newRig.applyFollowCam(params.copy(sourceObjectId = UUID.randomUUID(), distance = 9f))
         assertFalse(newRig.scriptedCameraSuspended)
         val resumedPose = newRig.resolveMono(avatarPos, eyeHeight)
         assertEquals(lockedPos.x, resumedPose.eye.x, 1e-4f)
