@@ -29,7 +29,7 @@ fragment {
         if (materialParams.uEmissiveMask > 0.5) {
             emissive += c.rgb * tex.a;
         }
-        material.emissive = vec4(emissive, 0.0);
+        material.emissive = vec4(emissive, 1.0);
 //!include pbr_lit_normal_and_post.glsl
         // Water fog (design §6, underwater bullet; session 247, E-4):
         // getWaterFogViewNoClip + applyWaterFogViewLinear (waterFogF.glsl:40-73,

@@ -472,7 +472,7 @@ class LitMaterialTest {
             assertTrue("$name: uEmissiveMask parameter", src.contains("{ type : float,  name : uEmissiveMask }"))
             val guardIdx = src.indexOf("if (materialParams.uEmissiveMask > 0.5)")
             val addIdx = src.indexOf("emissive += c.rgb * tex.a;")
-            val assignIdx = src.indexOf("material.emissive = vec4(emissive, 0.0);")
+            val assignIdx = src.indexOf("material.emissive = vec4(emissive, 1.0);")
             assertTrue("$name: uEmissiveMask guard present", guardIdx >= 0)
             assertTrue("$name: emissive += c.rgb * tex.a present after guard", addIdx > guardIdx)
             assertTrue("$name: emissive mask additive precedes material.emissive assignment", addIdx < assignIdx)
