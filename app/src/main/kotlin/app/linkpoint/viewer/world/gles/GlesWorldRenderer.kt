@@ -525,6 +525,8 @@ class GlesWorldRenderer(
 
     @Volatile override var onHudMediaPick: ((PickHit) -> Unit)? = null
 
+    @Volatile override var onHudClickAction: ((PickHit, Int) -> Unit)? = null
+
     @Volatile override var diagnosticPickMode: Boolean = false
     override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
 
@@ -585,6 +587,7 @@ class GlesWorldRenderer(
             hudPass?.activateVirtualPrim(visibleHudIds, ::hudTransformFor, localId, centerX, centerY, w, h) == true
         },
         onHudMediaPickProvider = { onHudMediaPick },
+        onHudClickActionProvider = { onHudClickAction },
     )
 
     override val wornHuds: List<HudOption> get() = hudControls.wornHuds
@@ -1204,6 +1207,7 @@ class GlesWorldRenderer(
                 lodFactorProvider = { lodFactor },
                 geometrySignature = { objectSignature(it, null, 0L) },
                 onHudMediaPickProvider = { onHudMediaPick },
+                onHudClickActionProvider = { onHudClickAction },
                 materialFetcher = materialFetcher,
             ).also {
                 it.setViewport(viewportWidth, viewportHeight)

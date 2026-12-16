@@ -1098,6 +1098,9 @@ class WorldRenderer(
     /** Callback invoked on the main thread when the user activates a worn HUD Shared Media face. */
     @Volatile override var onHudMediaPick: ((PickHit) -> Unit)? = null
 
+    /** Callback invoked on the main thread when the user activates a worn HUD prim with a non-touch ClickAction. */
+    @Volatile override var onHudClickAction: ((PickHit, Int) -> Unit)? = null
+
     /** Non-destructive live render visibility filter controlled by the Developer Mode 3D Inspector. */
     @Volatile override var renderDebugFilter: RenderDebugFilter = RenderDebugFilter()
         set(value) {
@@ -1490,6 +1493,7 @@ class WorldRenderer(
         onTap = hudRenderer::onTap,
         activateVirtualPrim = hudRenderer::activateVirtualPrim,
         onHudMediaPickProvider = { onHudMediaPick },
+        onHudClickActionProvider = { onHudClickAction },
     )
     private val viewportPicker = SharedViewportPickCoordinator(
         threadName = "linkpoint-world-picker",
