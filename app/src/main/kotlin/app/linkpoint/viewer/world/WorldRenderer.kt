@@ -2901,7 +2901,10 @@ class WorldRenderer(
             if (terrain.update(session.heightmap, region.terrain, region.gridX, region.gridY, now, step = terrainStep)) {
                 projectorShadowSceneMotionDirty = true
             }
-            terrain.updateDetail(region.terrain)
+            terrain.updateDetail(
+                region.terrain,
+                textureCapabilityUrl = session.capabilities.value["GetTexture"],
+            )
         }
         val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(
             session.scene,
