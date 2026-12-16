@@ -272,7 +272,7 @@ android {
     lint {
         abortOnError = true
         warningsAsErrors = true
-        checkReleaseBuilds = false
+        checkReleaseBuilds = true
         // Release APKs intentionally ship ARM ABIs only (arm64-v8a, armeabi-v7a),
         // enforced by tools/ci/verify_apk_native_alignment.py.
         informational += "ChromeOsAbiSupport"
