@@ -198,16 +198,25 @@
     <string name="world_area_search_action_resident_profile">거주자 프로필</string>
     <string name="world_area_search_action_sit">앉기</string>
     <string name="world_area_search_action_stand">일어서기</string>
+    <string name="world_area_search_action_teleport">텔레포트</string>
     <string name="world_area_search_action_touch">터치</string>
     <string name="world_area_search_avatars">아바타</string>
     <string name="world_area_search_freeze_order">Freeze 순서</string>
     <string name="world_area_search_hover_text">Hover 텍스트</string>
     <string name="world_area_search_lights">의 특징</string>
+    <string name="world_area_search_matches_in_region">지역 내 %1$d개 일치</string>
+    <string name="world_area_search_matches_within">%2$d m 이내 %1$d개 일치</string>
     <string name="world_area_search_no_matching_objects_or_residents">근처에 일치하는 개체 또는 거주지가 없습니다.</string>
     <string name="world_area_search_objects">오브젝트</string>
+    <string name="world_area_search_range_256m">256 m</string>
+    <string name="world_area_search_range_512m">512 m</string>
+    <string name="world_area_search_range_region">지역</string>
     <string name="world_area_search_scripted">스크립팅</string>
     <string name="world_area_search_search_name_hover_text_owner">검색 이름, 호버 텍스트, 소유자, UUID …</string>
     <string name="world_area_search_search_nearby_objects_avatars">인근 개체 및 avatars 검색</string>
+    <string name="world_area_search_teleport_blocked_rlva">RLVa에 의해 텔레포트가 차단되었습니다</string>
+    <string name="world_area_search_teleport_disconnected">텔레포트하기 전에 지역에 연결하세요</string>
+    <string name="world_area_search_teleport_failed">이 위치로 텔레포트할 수 없습니다</string>
     <plurals name="world_avatar_health_active_animations">
         <item quantity="other">활성 애니메이션</item>
     </plurals>

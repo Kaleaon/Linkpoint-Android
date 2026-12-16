@@ -199,16 +199,25 @@
     <string name="world_area_search_action_resident_profile">Resident profile</string>
     <string name="world_area_search_action_sit">Sit</string>
     <string name="world_area_search_action_stand">Stand</string>
+    <string name="world_area_search_action_teleport">Teleport</string>
     <string name="world_area_search_action_touch">Touch</string>
     <string name="world_area_search_avatars">Avatars</string>
     <string name="world_area_search_freeze_order">Freeze order</string>
     <string name="world_area_search_hover_text">Hover Text</string>
     <string name="world_area_search_lights">Lights</string>
+    <string name="world_area_search_matches_in_region" tools:ignore="PluralsCandidate">%1$d matches in region</string>
+    <string name="world_area_search_matches_within" tools:ignore="PluralsCandidate">%1$d matches within %2$d m</string>
     <string name="world_area_search_no_matching_objects_or_residents">No matching objects or residents nearby.</string>
     <string name="world_area_search_objects">Objects</string>
+    <string name="world_area_search_range_256m">256 m</string>
+    <string name="world_area_search_range_512m">512 m</string>
+    <string name="world_area_search_range_region">Region</string>
     <string name="world_area_search_scripted">Scripted</string>
     <string name="world_area_search_search_name_hover_text_owner">Search name, hover text, owner, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Search nearby objects &amp; avatars</string>
+    <string name="world_area_search_teleport_blocked_rlva">Teleport blocked by RLVa</string>
+    <string name="world_area_search_teleport_disconnected">Connect to a region before teleporting</string>
+    <string name="world_area_search_teleport_failed">Unable to teleport to this location</string>
     <plurals name="world_avatar_health_active_animations">
         <item quantity="one">Active animation</item>
         <item quantity="other">Active animations</item>
