@@ -13,14 +13,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,16 +49,24 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationStepBuilders
 import app.linkpoint.core.mcp.AutomationStepKind
+import app.linkpoint.core.mcp.AutomationStorageCodec.intArg
+import app.linkpoint.core.mcp.AutomationStorageCodec.stringArg
 import app.linkpoint.core.mcp.AutomationTriggerType
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.mcp.QuickRoutineStep
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.AutomationBannerState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
@@ -74,6 +86,62 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 
+/** Saved outfit option shown as a quick-pick chip in [RoutineBuilderSheet]. */
+data class RoutineOutfitOption(
+    val name: String,
+    val folderUuid: String? = null,
+)
+
+/** Landmark or recent teleport destination shown as a quick-pick chip in [RoutineBuilderSheet]. */
+data class RoutineLandmarkOption(
+    val label: String,
+    val destination: String,
+)
+
+internal fun buildRoutineLandmarkOptions(
+    favoriteLandmarks: List<InventoryItem>,
+    allLandmarks: List<InventoryItem>,
+    resolvedLandmarks: Map<UUID, ResolvedLandmark>,
+    recentTeleportLocations: List<TeleportHistoryEntry>,
+    inventory: InventoryState,
+): List<RoutineLandmarkOption> {
+    val seenDestinations = LinkedHashSet<String>()
+    val result = mutableListOf<RoutineLandmarkOption>()
+
+    fun addResolvedLandmark(item: InventoryItem) {
+        val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inventory)
+        val resolved = resolvedLandmarks[item.id] ?: resolvedLandmarks[target.id] ?: return
+        val regionName = resolved.regionName?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val slurl = MapTiles.formatSlurl(
+            regionName = regionName,
+            localX = resolved.localX.toInt(),
+            localY = resolved.localY.toInt(),
+            localZ = resolved.localZ.toInt(),
+        )
+        if (seenDestinations.add(slurl.lowercase())) {
+            val label = item.name.trim().ifEmpty { regionName }
+            result += RoutineLandmarkOption(label = label, destination = slurl)
+        }
+    }
+
+    for (item in favoriteLandmarks) addResolvedLandmark(item)
+    for (item in allLandmarks) addResolvedLandmark(item)
+    for (entry in recentTeleportLocations) {
+        val regionName = entry.regionName.trim()
+        if (regionName.isEmpty()) continue
+        val slurl = MapTiles.formatSlurl(
+            regionName = regionName,
+            localX = entry.x.toInt(),
+            localY = entry.y.toInt(),
+            localZ = entry.z.toInt(),
+        )
+        if (seenDestinations.add(slurl.lowercase())) {
+            result += RoutineLandmarkOption(label = entry.displayLabel, destination = slurl)
+        }
+    }
+    return result
+}
+
 /**
  * Full-featured **Routines & Rules** management dialog opened from [QuickRoutinesSection] in
  * [QuickPrefsDrawer] and [McpControlCenterScreen].
@@ -91,6 +159,55 @@ fun RoutinesAndRulesDialog(
     val killSwitchEngaged by host.mcpKillSwitchEngaged.collectAsState()
     val bannerState by host.automationBannerState.collectAsState()
     val aoProfile by host.aoProfile.collectAsState()
+    val inv by host.session.inventory.collectAsState()
+    val favoriteLandmarks by host.session.favoriteLandmarks.collectAsState()
+    val allLandmarks by host.session.allLandmarks.collectAsState()
+    val resolvedLandmarks by host.session.resolvedLandmarks.collectAsState()
+    val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
+
+    val myOutfitsId = host.session.myOutfitsFolderId()
+    LaunchedEffect(
+        myOutfitsId,
+        myOutfitsId != null && myOutfitsId in inv.loaded,
+    ) {
+        if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
+            val _ = fetchOutfitScreenFolders(
+                cofId = null,
+                myOutfitsId = myOutfitsId,
+                loadedFolders = inv.loaded,
+                fetchFolders = host.session::fetchInventoryFolders,
+            )
+        }
+    }
+
+    val availableOutfits = remember(inv, myOutfitsId) {
+        myOutfitsId
+            ?.let { inv.children(it) }
+            .orEmpty()
+            .filter { it.name.isNotBlank() }
+            .sortedBy { it.name.lowercase() }
+            .map { folder ->
+                RoutineOutfitOption(
+                    name = folder.name.trim(),
+                    folderUuid = folder.id.toString(),
+                )
+            }
+    }
+    val availableLandmarks = remember(
+        favoriteLandmarks,
+        allLandmarks,
+        resolvedLandmarks,
+        recentTeleportLocations,
+        inv,
+    ) {
+        buildRoutineLandmarkOptions(
+            favoriteLandmarks = favoriteLandmarks,
+            allLandmarks = allLandmarks,
+            resolvedLandmarks = resolvedLandmarks,
+            recentTeleportLocations = recentTeleportLocations,
+            inventory = inv,
+        )
+    }
 
     ThemedDialog(
         title = stringResource(R.string.automation_studio_title),
@@ -107,6 +224,8 @@ fun RoutinesAndRulesDialog(
             customRoutines = customRoutines,
             rules = rules,
             availableAoSetNames = aoProfile.sets.map { it.name },
+            availableOutfits = availableOutfits,
+            availableLandmarks = availableLandmarks,
             routineStatus = routineStatus,
             killSwitchEngaged = killSwitchEngaged,
             bannerState = bannerState,
@@ -156,6 +275,8 @@ fun RoutinesAndRulesContent(
     modifier: Modifier = Modifier,
     initialTab: String = TAB_AUTO_RULES,
     showTopBar: Boolean = true,
+    availableOutfits: List<RoutineOutfitOption> = emptyList(),
+    availableLandmarks: List<RoutineLandmarkOption> = emptyList(),
 ) {
     val cs = MaterialTheme.colorScheme
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
@@ -490,6 +611,8 @@ fun RoutinesAndRulesContent(
         RoutineBuilderSheet(
             initialRoutine = editingRoutine,
             availableAoSetNames = availableAoSetNames,
+            availableOutfits = availableOutfits,
+            availableLandmarks = availableLandmarks,
             onDismiss = {
                 showRoutineBuilder = false
                 editingRoutine = null
@@ -822,6 +945,8 @@ private fun RoutineManageCard(
 private fun RoutineBuilderSheet(
     initialRoutine: QuickRoutine?,
     availableAoSetNames: List<String>,
+    availableOutfits: List<RoutineOutfitOption>,
+    availableLandmarks: List<RoutineLandmarkOption>,
     onDismiss: () -> Unit,
     onSave: (QuickRoutine) -> Unit,
 ) {
@@ -835,8 +960,11 @@ private fun RoutineBuilderSheet(
     }
     var selectedStepKind by remember { mutableStateOf(AutomationStepKind.OUTFIT) }
     var textParam by remember { mutableStateOf("") }
+    var selectedOutfitFolderUuid by remember { mutableStateOf<String?>(null) }
+    var isHomeTeleportSelected by remember { mutableStateOf(false) }
     var presetParam by remember { mutableStateOf("online") }
     var drawDistanceParam by remember { mutableIntStateOf(96) }
+    var editingStepIndex by remember(initialRoutine) { mutableStateOf<Int?>(null) }
 
     val builderKinds = remember {
         listOf(
@@ -850,6 +978,122 @@ private fun RoutineBuilderSheet(
             AutomationStepKind.GRAPHICS,
             AutomationStepKind.STOP_MOVEMENT,
         )
+    }
+
+    fun resetComposerInputs(kind: AutomationStepKind = selectedStepKind) {
+        textParam = ""
+        selectedOutfitFolderUuid = null
+        isHomeTeleportSelected = false
+        presetParam = when (kind) {
+            AutomationStepKind.PRESENCE -> "online"
+            AutomationStepKind.CAMERA -> "front"
+            AutomationStepKind.WEATHER -> "clear"
+            AutomationStepKind.GRAPHICS -> "medium"
+            AutomationStepKind.EEP_ENVIRONMENT -> "Midday"
+            else -> ""
+        }
+        drawDistanceParam = 96
+    }
+
+    fun loadStepIntoComposer(index: Int, step: QuickRoutineStep) {
+        editingStepIndex = index
+        selectedOutfitFolderUuid = null
+        isHomeTeleportSelected = false
+        textParam = ""
+        drawDistanceParam = 96
+        if (AutomationStepBuilders.isTeleportHomeStep(step)) {
+            selectedStepKind = AutomationStepKind.LANDMARK
+            isHomeTeleportSelected = true
+            return
+        }
+        val kind = AutomationStepKind.fromToolName(step.toolName)
+        when (kind) {
+            AutomationStepKind.OUTFIT -> {
+                selectedStepKind = AutomationStepKind.OUTFIT
+                val folderUuid = step.stringArg("folderUuid").takeIf { it.isNotBlank() }
+                val query = step.stringArg("query").ifBlank {
+                    folderUuid?.let { id -> availableOutfits.firstOrNull { it.folderUuid == id }?.name }.orEmpty()
+                }
+                textParam = query
+                selectedOutfitFolderUuid = folderUuid
+            }
+
+            AutomationStepKind.AO_SET -> {
+                selectedStepKind = AutomationStepKind.AO_SET
+                textParam = step.stringArg("setName").ifBlank { step.stringArg("setId") }
+            }
+
+            AutomationStepKind.EEP_ENVIRONMENT -> {
+                selectedStepKind = AutomationStepKind.EEP_ENVIRONMENT
+                val mode = step.stringArg("mode")
+                presetParam = if (mode.equals("shared", ignoreCase = true) || mode.equals("region", ignoreCase = true)) {
+                    "Region"
+                } else {
+                    step.stringArg("preset").ifBlank { "Midday" }
+                }
+            }
+
+            AutomationStepKind.LANDMARK -> {
+                selectedStepKind = AutomationStepKind.LANDMARK
+                textParam = step.stringArg("destination")
+            }
+
+            AutomationStepKind.PRESENCE -> {
+                selectedStepKind = AutomationStepKind.PRESENCE
+                presetParam = step.stringArg("presence").lowercase().ifBlank { "online" }
+            }
+
+            AutomationStepKind.CAMERA -> {
+                selectedStepKind = AutomationStepKind.CAMERA
+                presetParam = step.stringArg("preset").lowercase().ifBlank { "behind" }
+            }
+
+            AutomationStepKind.WEATHER -> {
+                selectedStepKind = AutomationStepKind.WEATHER
+                presetParam = step.stringArg("preset").lowercase().ifBlank { "clear" }
+            }
+
+            AutomationStepKind.GRAPHICS -> {
+                selectedStepKind = AutomationStepKind.GRAPHICS
+                presetParam = step.stringArg("graphicsPreset").lowercase().ifBlank { "medium" }
+                drawDistanceParam = step.intArg("drawDistanceMeters") ?: 96
+            }
+
+            AutomationStepKind.STOP_MOVEMENT -> {
+                selectedStepKind = AutomationStepKind.STOP_MOVEMENT
+            }
+
+            else -> {
+                selectedStepKind = AutomationStepKind.OUTFIT
+                resetComposerInputs(AutomationStepKind.OUTFIT)
+            }
+        }
+    }
+
+    val canCommitStep = when (selectedStepKind) {
+        AutomationStepKind.OUTFIT -> textParam.isNotBlank() || !selectedOutfitFolderUuid.isNullOrBlank()
+        AutomationStepKind.AO_SET -> textParam.isNotBlank()
+        AutomationStepKind.LANDMARK -> isHomeTeleportSelected || textParam.isNotBlank()
+        else -> true
+    }
+
+    val stepValidationHint: String? = if (canCommitStep) {
+        null
+    } else {
+        when (selectedStepKind) {
+            AutomationStepKind.OUTFIT -> stringResource(R.string.automation_hint_pick_or_enter_outfit)
+            AutomationStepKind.AO_SET -> stringResource(R.string.automation_hint_pick_or_enter_ao_set)
+            AutomationStepKind.LANDMARK -> stringResource(R.string.automation_hint_pick_or_enter_landmark)
+            else -> null
+        }
+    }
+
+    val canSaveRoutine = name.isNotBlank() && steps.isNotEmpty()
+    val routineSaveHint: String? = when {
+        canSaveRoutine -> null
+        name.isBlank() && steps.isEmpty() -> stringResource(R.string.automation_save_hint_routine_name_and_steps)
+        name.isBlank() -> stringResource(R.string.automation_save_hint_routine_name)
+        else -> stringResource(R.string.automation_save_hint_routine_steps)
     }
 
     ThemedBottomSheet(
@@ -904,7 +1148,11 @@ private fun RoutineBuilderSheet(
                 }
             }
 
-            ThemedSectionTitle(stringResource(R.string.automation_add_step_section_title))
+            ThemedSectionTitle(
+                editingStepIndex?.let { idx ->
+                    stringResource(R.string.automation_edit_step_section_title, idx + 1)
+                } ?: stringResource(R.string.automation_add_step_section_title),
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -916,15 +1164,7 @@ private fun RoutineBuilderSheet(
                         selected = selectedStepKind == kind,
                         onClick = {
                             selectedStepKind = kind
-                            textParam = ""
-                            presetParam = when (kind) {
-                                AutomationStepKind.PRESENCE -> "online"
-                                AutomationStepKind.CAMERA -> "front"
-                                AutomationStepKind.WEATHER -> "clear"
-                                AutomationStepKind.GRAPHICS -> "medium"
-                                AutomationStepKind.EEP_ENVIRONMENT -> "Midday"
-                                else -> ""
-                            }
+                            resetComposerInputs(kind)
                         },
                         label = { Text(stepKindLabel(kind)) },
                         modifier = Modifier
@@ -937,9 +1177,42 @@ private fun RoutineBuilderSheet(
             // Parameter inputs for selected step kind
             when (selectedStepKind) {
                 AutomationStepKind.OUTFIT -> {
+                    if (availableOutfits.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            for (outfit in availableOutfits) {
+                                val isSelected = if (selectedOutfitFolderUuid != null && outfit.folderUuid != null) {
+                                    selectedOutfitFolderUuid == outfit.folderUuid
+                                } else {
+                                    textParam.equals(outfit.name, ignoreCase = true)
+                                }
+                                ThemedChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        textParam = outfit.name
+                                        selectedOutfitFolderUuid = outfit.folderUuid
+                                    },
+                                    label = { Text(outfit.name) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("routine_outfit_pick_${outfit.folderUuid ?: outfit.name}"),
+                                )
+                            }
+                        }
+                    }
                     ThemedTextField(
                         value = textParam,
-                        onValueChange = { textParam = it.take(96) },
+                        onValueChange = { next ->
+                            val clean = next.take(96)
+                            textParam = clean
+                            selectedOutfitFolderUuid = availableOutfits
+                                .firstOrNull { it.name.equals(clean.trim(), ignoreCase = true) }
+                                ?.folderUuid
+                        },
                         label = { Text(stringResource(R.string.automation_param_outfit_label)) },
                         singleLine = true,
                         modifier = Modifier
@@ -997,9 +1270,53 @@ private fun RoutineBuilderSheet(
                 }
 
                 AutomationStepKind.LANDMARK -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ThemedChip(
+                            selected = isHomeTeleportSelected,
+                            onClick = {
+                                isHomeTeleportSelected = true
+                                textParam = ""
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Home,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            label = { Text(stringResource(R.string.automation_landmark_home_chip)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("routine_landmark_pick_home"),
+                        )
+                        availableLandmarks.forEachIndexed { idx, landmark ->
+                            ThemedChip(
+                                selected = !isHomeTeleportSelected &&
+                                    textParam.equals(landmark.destination, ignoreCase = true),
+                                onClick = {
+                                    isHomeTeleportSelected = false
+                                    textParam = landmark.destination
+                                },
+                                label = { Text(landmark.label) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("routine_landmark_pick_$idx"),
+                            )
+                        }
+                    }
                     ThemedTextField(
                         value = textParam,
-                        onValueChange = { textParam = it.take(160) },
+                        onValueChange = { next ->
+                            textParam = next.take(160)
+                            if (next.isNotEmpty()) {
+                                isHomeTeleportSelected = false
+                            }
+                        },
                         label = { Text(stringResource(R.string.automation_param_landmark_label)) },
                         singleLine = true,
                         modifier = Modifier
@@ -1099,69 +1416,162 @@ private fun RoutineBuilderSheet(
                 -> Unit
             }
 
-            ThemedButton(
-                onClick = {
-                    val newStep = when (selectedStepKind) {
-                        AutomationStepKind.OUTFIT -> AutomationStepBuilders.outfitStep(textParam.ifBlank { "Default" })
-
-                        AutomationStepKind.AO_SET -> AutomationStepBuilders.aoSetStep(textParam.ifBlank { "Default" })
-
-                        AutomationStepKind.EEP_ENVIRONMENT -> {
-                            val mode = if (presetParam.equals("Region", ignoreCase = true)) "shared" else "preset"
-                            AutomationStepBuilders.eepEnvironmentStep(mode = mode, preset = presetParam)
-                        }
-
-                        AutomationStepKind.LANDMARK -> AutomationStepBuilders.landmarkStep(textParam.ifBlank { "Home" })
-
-                        AutomationStepKind.PRESENCE -> AutomationStepBuilders.presenceStep(presetParam)
-
-                        AutomationStepKind.CAMERA -> AutomationStepBuilders.cameraStep(presetParam)
-
-                        AutomationStepKind.WEATHER -> AutomationStepBuilders.weatherStep(presetParam)
-
-                        AutomationStepKind.GRAPHICS -> AutomationStepBuilders.graphicsStep(
-                            graphicsPreset = presetParam,
-                            drawDistanceMeters = drawDistanceParam,
-                        )
-
-                        AutomationStepKind.STOP_MOVEMENT -> AutomationStepBuilders.stopMovementStep()
-
-                        AutomationStepKind.AVATAR_POSE -> AutomationStepBuilders.stopMovementStep()
-
-                        AutomationStepKind.CINEMATIC_LOOK -> AutomationStepBuilders.stopMovementStep()
-                    }
-                    steps = steps + newStep
-                    textParam = ""
-                },
-                variant = ThemedButtonVariant.TONAL,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("routine_builder_add_step_button"),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(stringResource(R.string.automation_add_step_button))
+            if (stepValidationHint != null) {
+                Text(
+                    text = stepValidationHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("routine_step_validation_hint"),
+                )
             }
 
-            // Current steps list with reorder and delete
+            val commitStep: () -> Unit = {
+                val builtStep: QuickRoutineStep? = when (selectedStepKind) {
+                    AutomationStepKind.OUTFIT -> {
+                        val query = textParam.trim()
+                        val folderUuid = selectedOutfitFolderUuid?.trim()?.takeIf { it.isNotEmpty() }
+                        if (query.isEmpty() && folderUuid == null) {
+                            null
+                        } else {
+                            AutomationStepBuilders.outfitStep(
+                                outfitQuery = query,
+                                folderUuid = folderUuid,
+                            )
+                        }
+                    }
+
+                    AutomationStepKind.AO_SET -> {
+                        val setName = textParam.trim()
+                        if (setName.isEmpty()) null else AutomationStepBuilders.aoSetStep(setName)
+                    }
+
+                    AutomationStepKind.EEP_ENVIRONMENT -> {
+                        val mode = if (presetParam.equals("Region", ignoreCase = true)) "shared" else "preset"
+                        AutomationStepBuilders.eepEnvironmentStep(mode = mode, preset = presetParam)
+                    }
+
+                    AutomationStepKind.LANDMARK -> {
+                        when {
+                            isHomeTeleportSelected -> AutomationStepBuilders.teleportHomeStep()
+                            textParam.isNotBlank() -> AutomationStepBuilders.landmarkStep(textParam.trim())
+                            else -> null
+                        }
+                    }
+
+                    AutomationStepKind.PRESENCE -> AutomationStepBuilders.presenceStep(presetParam)
+
+                    AutomationStepKind.CAMERA -> AutomationStepBuilders.cameraStep(presetParam)
+
+                    AutomationStepKind.WEATHER -> AutomationStepBuilders.weatherStep(presetParam)
+
+                    AutomationStepKind.GRAPHICS -> AutomationStepBuilders.graphicsStep(
+                        graphicsPreset = presetParam,
+                        drawDistanceMeters = drawDistanceParam,
+                    )
+
+                    AutomationStepKind.STOP_MOVEMENT -> AutomationStepBuilders.stopMovementStep()
+
+                    AutomationStepKind.AVATAR_POSE -> AutomationStepBuilders.stopMovementStep()
+
+                    AutomationStepKind.CINEMATIC_LOOK -> AutomationStepBuilders.stopMovementStep()
+                }
+                if (builtStep != null) {
+                    val editIdx = editingStepIndex
+                    steps = if (editIdx != null && editIdx in steps.indices) {
+                        steps.toMutableList().also { it[editIdx] = builtStep }
+                    } else {
+                        steps + builtStep
+                    }
+                    editingStepIndex = null
+                    resetComposerInputs(selectedStepKind)
+                }
+            }
+
+            if (editingStepIndex != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedButton(
+                        onClick = {
+                            editingStepIndex = null
+                            resetComposerInputs(selectedStepKind)
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("routine_builder_cancel_edit_button"),
+                    ) {
+                        Text(stringResource(R.string.automation_cancel_edit_button))
+                    }
+                    ThemedButton(
+                        onClick = commitStep,
+                        enabled = canCommitStep,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("routine_builder_update_step_button"),
+                    ) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(stringResource(R.string.automation_update_step_button))
+                    }
+                }
+            } else {
+                ThemedButton(
+                    onClick = commitStep,
+                    enabled = canCommitStep,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("routine_builder_add_step_button"),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.automation_add_step_button))
+                }
+            }
+
+            // Current steps list with edit, reorder, and delete
             if (steps.isNotEmpty()) {
                 ThemedSectionTitle(stringResource(R.string.automation_steps_list_title))
                 steps.forEachIndexed { idx, step ->
-                    ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                    val isEditingThis = editingStepIndex == idx
+                    ThemedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("routine_step_card_$idx"),
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
                                 text = "${idx + 1}. ${step.label}",
                                 style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isEditingThis) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isEditingThis) cs.primary else cs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
+                            ThemedIconButton(
+                                onClick = { loadStepIntoComposer(idx, step) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("routine_step_edit_$idx"),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Edit,
+                                    contentDescription = stringResource(R.string.automation_edit_step_cd),
+                                )
+                            }
                             ThemedIconButton(
                                 onClick = {
                                     if (idx > 0) {
@@ -1169,6 +1579,11 @@ private fun RoutineBuilderSheet(
                                         val moved = mutable.removeAt(idx)
                                         mutable.add(idx - 1, moved)
                                         steps = mutable
+                                        editingStepIndex = when (editingStepIndex) {
+                                            idx -> idx - 1
+                                            idx - 1 -> idx
+                                            else -> editingStepIndex
+                                        }
                                     }
                                 },
                                 enabled = idx > 0,
@@ -1186,6 +1601,11 @@ private fun RoutineBuilderSheet(
                                         val moved = mutable.removeAt(idx)
                                         mutable.add(idx + 1, moved)
                                         steps = mutable
+                                        editingStepIndex = when (editingStepIndex) {
+                                            idx -> idx + 1
+                                            idx + 1 -> idx
+                                            else -> editingStepIndex
+                                        }
                                     }
                                 },
                                 enabled = idx < steps.lastIndex,
@@ -1197,7 +1617,16 @@ private fun RoutineBuilderSheet(
                                 )
                             }
                             ThemedIconButton(
-                                onClick = { steps = steps.filterIndexed { i, _ -> i != idx } },
+                                onClick = {
+                                    steps = steps.filterIndexed { i, _ -> i != idx }
+                                    val currentEdit = editingStepIndex
+                                    if (currentEdit == idx) {
+                                        editingStepIndex = null
+                                        resetComposerInputs(selectedStepKind)
+                                    } else if (currentEdit != null && currentEdit > idx) {
+                                        editingStepIndex = currentEdit - 1
+                                    }
+                                },
                                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
                                 Icon(
@@ -1240,7 +1669,7 @@ private fun RoutineBuilderSheet(
                             ),
                         )
                     },
-                    enabled = name.isNotBlank() && steps.isNotEmpty(),
+                    enabled = canSaveRoutine,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -1249,9 +1678,26 @@ private fun RoutineBuilderSheet(
                     Text(stringResource(R.string.automation_save_button))
                 }
             }
+            if (routineSaveHint != null) {
+                Text(
+                    text = routineSaveHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("routine_builder_save_hint"),
+                )
+            }
         }
     }
 }
+
+private val DEBOUNCE_PRESET_SECONDS = listOf(0L, 3L, 5L, 15L, 30L)
+private val COOLDOWN_PRESET_SECONDS = listOf(15L, 60L, 300L)
+private const val MIN_DEBOUNCE_SEC = (AutomationTriggerType.MIN_DEBOUNCE_MS / 1_000L).toInt()
+private const val MAX_DEBOUNCE_SEC = (AutomationTriggerType.MAX_DEBOUNCE_MS / 1_000L).toInt()
+private const val MIN_COOLDOWN_SEC = (AutomationTriggerType.MIN_COOLDOWN_MS / 1_000L).toInt()
+private const val MAX_COOLDOWN_SEC = (AutomationTriggerType.MAX_COOLDOWN_MS / 1_000L).toInt()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1271,17 +1717,62 @@ private fun AutomationRuleEditorSheet(
         mutableStateOf(initialRule?.routineId ?: allRoutines.firstOrNull()?.id.orEmpty())
     }
     var debounceMs by remember(initialRule) {
-        mutableLongStateOf(initialRule?.debounceMs ?: triggerType.defaultDebounceMs)
+        mutableLongStateOf(
+            (initialRule?.debounceMs ?: triggerType.defaultDebounceMs).coerceIn(
+                AutomationTriggerType.MIN_DEBOUNCE_MS,
+                AutomationTriggerType.MAX_DEBOUNCE_MS,
+            ),
+        )
     }
     var cooldownMs by remember(initialRule) {
-        mutableLongStateOf(initialRule?.cooldownMs ?: AutomationTriggerType.DEFAULT_COOLDOWN_MS)
+        mutableLongStateOf(
+            (initialRule?.cooldownMs ?: AutomationTriggerType.DEFAULT_COOLDOWN_MS).coerceIn(
+                AutomationTriggerType.MIN_COOLDOWN_MS,
+                AutomationTriggerType.MAX_COOLDOWN_MS,
+            ),
+        )
+    }
+    var showCustomDebounceInput by remember(initialRule) { mutableStateOf(false) }
+    var customDebounceText by remember(initialRule) {
+        mutableStateOf((debounceMs / 1_000L).toString())
+    }
+    var showCustomCooldownInput by remember(initialRule) { mutableStateOf(false) }
+    var customCooldownText by remember(initialRule) {
+        mutableStateOf((cooldownMs / 1_000L).toString())
     }
     var enabled by remember(initialRule) { mutableStateOf(initialRule?.enabled ?: true) }
+
+    val debounceSec = (debounceMs / 1_000L).toInt()
+    val isCustomDebounce = debounceSec.toLong() !in DEBOUNCE_PRESET_SECONDS
+    val customDebounceParsed = customDebounceText.toIntOrNull()
+    val customDebounceInvalid = showCustomDebounceInput &&
+        (customDebounceParsed == null || customDebounceParsed !in MIN_DEBOUNCE_SEC..MAX_DEBOUNCE_SEC)
+
+    val cooldownSec = (cooldownMs / 1_000L).toInt()
+    val isCustomCooldown = cooldownSec.toLong() !in COOLDOWN_PRESET_SECONDS
+    val customCooldownParsed = customCooldownText.toIntOrNull()
+    val customCooldownInvalid = showCustomCooldownInput &&
+        (customCooldownParsed == null || customCooldownParsed !in MIN_COOLDOWN_SEC..MAX_COOLDOWN_SEC)
 
     val selectedRoutine = allRoutines.firstOrNull { it.id == selectedRoutineId }
     val blockedByLoopGuard = selectedRoutine != null &&
         triggerType.blocksTeleportSteps &&
         AutomationStepBuilders.containsTeleportStep(selectedRoutine)
+
+    val canSaveRule = name.isNotBlank() &&
+        selectedRoutine != null &&
+        !blockedByLoopGuard &&
+        !customDebounceInvalid &&
+        !customCooldownInvalid
+
+    val ruleSaveHint: String? = when {
+        canSaveRule -> null
+        name.isBlank() && selectedRoutine == null -> stringResource(R.string.automation_save_hint_rule_name_and_routine)
+        name.isBlank() -> stringResource(R.string.automation_save_hint_rule_name)
+        selectedRoutine == null -> stringResource(R.string.automation_save_hint_rule_routine)
+        blockedByLoopGuard -> stringResource(R.string.automation_save_hint_rule_loop_guard)
+        else -> stringResource(R.string.automation_save_hint_rule_custom_timing)
+    }
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -1324,6 +1815,8 @@ private fun AutomationRuleEditorSheet(
                         onClick = {
                             triggerType = type
                             debounceMs = type.defaultDebounceMs
+                            showCustomDebounceInput = false
+                            customDebounceText = (type.defaultDebounceMs / 1_000L).toString()
                         },
                         label = { Text(triggerTypeLabel(type)) },
                         modifier = Modifier
@@ -1399,15 +1892,77 @@ private fun AutomationRuleEditorSheet(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                for (sec in listOf(0L, 3L, 5L, 15L, 30L)) {
+                for (sec in DEBOUNCE_PRESET_SECONDS) {
                     val ms = sec * 1_000L
                     ThemedChip(
-                        selected = debounceMs == ms,
-                        onClick = { debounceMs = ms },
+                        selected = !showCustomDebounceInput && debounceMs == ms,
+                        onClick = {
+                            debounceMs = ms
+                            showCustomDebounceInput = false
+                            customDebounceText = sec.toString()
+                        },
                         label = { Text(stringResource(R.string.automation_seconds_short, sec.toInt())) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     )
                 }
+                ThemedChip(
+                    selected = isCustomDebounce || showCustomDebounceInput,
+                    onClick = {
+                        if (!showCustomDebounceInput) {
+                            customDebounceText = debounceSec.toString()
+                        }
+                        showCustomDebounceInput = !showCustomDebounceInput
+                    },
+                    label = {
+                        Text(
+                            if (isCustomDebounce) {
+                                stringResource(R.string.automation_custom_seconds_chip, debounceSec)
+                            } else {
+                                stringResource(R.string.automation_custom_chip)
+                            },
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("rule_debounce_custom_chip"),
+                )
+            }
+            if (showCustomDebounceInput) {
+                ThemedTextField(
+                    value = customDebounceText,
+                    onValueChange = { raw ->
+                        val digits = raw.filter { it.isDigit() }.take(4)
+                        customDebounceText = digits
+                        val parsed = digits.toIntOrNull()
+                        if (parsed != null && parsed in MIN_DEBOUNCE_SEC..MAX_DEBOUNCE_SEC) {
+                            debounceMs = parsed * 1_000L
+                        }
+                    },
+                    label = {
+                        Text(
+                            stringResource(
+                                R.string.automation_custom_debounce_label,
+                                MIN_DEBOUNCE_SEC,
+                                MAX_DEBOUNCE_SEC,
+                            ),
+                        )
+                    },
+                    isError = customDebounceInvalid,
+                    errorMessage = if (customDebounceInvalid) {
+                        stringResource(
+                            R.string.automation_custom_range_error,
+                            MIN_DEBOUNCE_SEC,
+                            MAX_DEBOUNCE_SEC,
+                        )
+                    } else {
+                        null
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rule_debounce_custom_input"),
+                )
             }
 
             ThemedSectionTitle(stringResource(R.string.automation_cooldown_section_title))
@@ -1417,15 +1972,77 @@ private fun AutomationRuleEditorSheet(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                for (sec in listOf(15L, 60L, 300L)) {
+                for (sec in COOLDOWN_PRESET_SECONDS) {
                     val ms = sec * 1_000L
                     ThemedChip(
-                        selected = cooldownMs == ms,
-                        onClick = { cooldownMs = ms },
+                        selected = !showCustomCooldownInput && cooldownMs == ms,
+                        onClick = {
+                            cooldownMs = ms
+                            showCustomCooldownInput = false
+                            customCooldownText = sec.toString()
+                        },
                         label = { Text(stringResource(R.string.automation_seconds_short, sec.toInt())) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     )
                 }
+                ThemedChip(
+                    selected = isCustomCooldown || showCustomCooldownInput,
+                    onClick = {
+                        if (!showCustomCooldownInput) {
+                            customCooldownText = cooldownSec.toString()
+                        }
+                        showCustomCooldownInput = !showCustomCooldownInput
+                    },
+                    label = {
+                        Text(
+                            if (isCustomCooldown) {
+                                stringResource(R.string.automation_custom_seconds_chip, cooldownSec)
+                            } else {
+                                stringResource(R.string.automation_custom_chip)
+                            },
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("rule_cooldown_custom_chip"),
+                )
+            }
+            if (showCustomCooldownInput) {
+                ThemedTextField(
+                    value = customCooldownText,
+                    onValueChange = { raw ->
+                        val digits = raw.filter { it.isDigit() }.take(4)
+                        customCooldownText = digits
+                        val parsed = digits.toIntOrNull()
+                        if (parsed != null && parsed in MIN_COOLDOWN_SEC..MAX_COOLDOWN_SEC) {
+                            cooldownMs = parsed * 1_000L
+                        }
+                    },
+                    label = {
+                        Text(
+                            stringResource(
+                                R.string.automation_custom_cooldown_label,
+                                MIN_COOLDOWN_SEC,
+                                MAX_COOLDOWN_SEC,
+                            ),
+                        )
+                    },
+                    isError = customCooldownInvalid,
+                    errorMessage = if (customCooldownInvalid) {
+                        stringResource(
+                            R.string.automation_custom_range_error,
+                            MIN_COOLDOWN_SEC,
+                            MAX_COOLDOWN_SEC,
+                        )
+                    } else {
+                        null
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rule_cooldown_custom_input"),
+                )
             }
 
             val enabledLabel = stringResource(R.string.automation_rule_enabled_label)
@@ -1474,7 +2091,7 @@ private fun AutomationRuleEditorSheet(
                             ),
                         )
                     },
-                    enabled = name.isNotBlank() && selectedRoutine != null && !blockedByLoopGuard,
+                    enabled = canSaveRule,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -1482,6 +2099,16 @@ private fun AutomationRuleEditorSheet(
                 ) {
                     Text(stringResource(R.string.automation_save_button))
                 }
+            }
+            if (ruleSaveHint != null) {
+                Text(
+                    text = ruleSaveHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rule_editor_save_hint"),
+                )
             }
         }
     }
