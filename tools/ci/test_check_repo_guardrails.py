@@ -2098,6 +2098,107 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("import-build file count is 1000 / 999", result.stderr)
         self.assertIn("exceeded by 1 file", result.stderr)
 
+    def test_fails_when_ruleset_sync_workflow_is_missing(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        (fixture / ".github/workflows/ruleset-sync.yml").unlink()
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ruleset-sync.yml: file not found", result.stderr)
+
+    def test_fails_when_ruleset_sync_adds_automatic_trigger(self) -> None:
+        for extra_trigger in ("push:\n    branches:\n      - main\n", "pull_request:\n"):
+            with self.subTest(extra_trigger=extra_trigger.splitlines()[0]):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / ".github/workflows/ruleset-sync.yml"
+                content = wf_path.read_text(encoding="utf-8")
+                target = "on:\n  workflow_dispatch:\n"
+                replacement = f"on:\n  {extra_trigger}  workflow_dispatch:\n"
+                self.assertIn(target, content)
+                wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("ruleset-sync.yml: must declare only workflow_dispatch trigger", result.stderr)
+
+    def test_fails_when_ruleset_sync_defaults_dry_run_to_false(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        wf_path = fixture / ".github/workflows/ruleset-sync.yml"
+        content = wf_path.read_text(encoding="utf-8")
+        target = "        default: true\n"
+        replacement = "        default: false\n"
+        self.assertIn(target, content)
+        wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ruleset-sync.yml: workflow_dispatch.inputs.dry_run.default must be true", result.stderr)
+
+    def test_fails_when_ruleset_sync_drops_main_ref_guard(self) -> None:
+        cases = (
+            ("dry-run", "    if: github.ref == 'refs/heads/main'\n", ""),
+            (
+                "apply-rulesets",
+                "    if: github.ref == 'refs/heads/main' && inputs.dry_run == false\n",
+                "    if: inputs.dry_run == false\n",
+            ),
+        )
+        for job_id, target, replacement in cases:
+            with self.subTest(job_id=job_id):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / ".github/workflows/ruleset-sync.yml"
+                content = wf_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"ruleset-sync.yml (job {job_id}): must restrict execution to refs/heads/main",
+                    result.stderr,
+                )
+
+    def test_fails_when_ruleset_sync_drops_ruleset_admin_environment(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        wf_path = fixture / ".github/workflows/ruleset-sync.yml"
+        content = wf_path.read_text(encoding="utf-8")
+        target = "    environment: ruleset-admin\n"
+        self.assertIn(target, content)
+        wf_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "ruleset-sync.yml (job apply-rulesets): must target environment: ruleset-admin",
+            result.stderr,
+        )
+
+    def test_fails_when_ruleset_sync_uses_unpinned_action(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        wf_path = fixture / ".github/workflows/ruleset-sync.yml"
+        content = wf_path.read_text(encoding="utf-8")
+        target = "uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0"
+        replacement = "uses: actions/checkout@v5"
+        self.assertIn(target, content)
+        wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unpinned action reference", result.stderr)
+
+    def test_fails_when_ruleset_sync_broadens_top_level_permissions(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        wf_path = fixture / ".github/workflows/ruleset-sync.yml"
+        content = wf_path.read_text(encoding="utf-8")
+        target = "permissions:\n  contents: read\n"
+        replacement = "permissions:\n  contents: write\n"
+        self.assertIn(target, content)
+        wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ruleset-sync.yml: top-level permissions must be {contents: read}", result.stderr)
+
 
 class _SynchronizedTestResult:
     """Thread-safe proxy around a unittest.TestResult."""
