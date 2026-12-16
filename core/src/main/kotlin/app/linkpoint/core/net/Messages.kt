@@ -712,6 +712,33 @@ object MapItemType {
         CLASSIFIED,
     )
 
+    /**
+     * Resolves the ordered list of `MapItemRequest` item types for the active World Map overlay
+     * layers, including [LAND_FOR_SALE] (8) and [ADULT_LAND_FOR_SALE] (10) when land sales are
+     * enabled.
+     */
+    fun activeItemTypesForLayers(
+        showPeople: Boolean = true,
+        showInfohubs: Boolean = true,
+        showLandForSale: Boolean = true,
+        showGeneralEvents: Boolean = true,
+        showModerateEvents: Boolean = true,
+        showAdultEvents: Boolean = false,
+    ): List<Int> = buildList {
+        if (showPeople) add(AGENT_LOCATIONS)
+        if (showInfohubs) {
+            add(TELEHUB)
+            add(INFOHUB)
+        }
+        if (showLandForSale) {
+            add(LAND_FOR_SALE)
+            add(ADULT_LAND_FOR_SALE)
+        }
+        if (showGeneralEvents) add(PG_EVENT)
+        if (showModerateEvents) add(MATURE_EVENT)
+        if (showAdultEvents) add(ADULT_EVENT)
+    }
+
     fun label(itemType: Int): String = when (itemType) {
         TELEHUB -> "Telehub"
         PG_EVENT -> "General Event"

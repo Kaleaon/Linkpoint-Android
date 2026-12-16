@@ -3,6 +3,7 @@ package app.linkpoint.core.parcel
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.Heightmap
+import kotlin.math.floor
 import kotlin.math.hypot
 
 /**
@@ -101,7 +102,27 @@ object ParcelOverlayGeometry {
     const val DEFAULT_BAN_LINE_GROUND_OFFSET_METERS = 0.08f
     const val DEFAULT_PROXIMITY_RADIUS_METERS = 24f
     const val DEFAULT_COLLISION_RADIUS_METERS = 3.5f
+    const val PROXIMITY_QUANTIZATION_METERS = 2f
+    const val COLLISION_QUANTIZATION_METERS = 0.5f
     const val DEFAULT_FALLBACK_TERRAIN_HEIGHT = 20f
+
+    /**
+     * Quantization step (in meters) used by 3D renderers to invalidate cached ban-line meshes as
+     * the avatar moves. Kept strictly finer than [DEFAULT_COLLISION_RADIUS_METERS] (3.5m) so
+     * moving inside a single 4m parcel cell toward a border always triggers a rebuild before
+     * colliding with the ban line.
+     */
+    fun avatarQuantizationStepMeters(banLineMode: BanLineMode): Float = when (banLineMode) {
+        BanLineMode.HIDE -> 0f
+        BanLineMode.ON_COLLISION -> COLLISION_QUANTIZATION_METERS
+        BanLineMode.ON_PROXIMITY -> PROXIMITY_QUANTIZATION_METERS
+    }
+
+    fun quantizeAvatarCoord(coordMeters: Float, banLineMode: BanLineMode): Int {
+        val step = avatarQuantizationStepMeters(banLineMode)
+        if (step <= 0f) return -1
+        return floor(coordMeters / step).toInt()
+    }
 
     fun build(
         snapshot: ParcelOverlaySnapshot,

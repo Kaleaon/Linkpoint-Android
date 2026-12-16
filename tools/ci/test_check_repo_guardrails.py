@@ -397,6 +397,41 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
+    def test_fails_when_refresh_steps_omit_core_benchmark_or_live_compile_tasks(self) -> None:
+        for task in (":core:compileBenchmarkTestKotlin", ":core:compileLiveTestKotlin"):
+            with self.subTest(step="write", task=task):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                target = f"            {task} \\\n"
+                self.assertEqual(content.count(target), 2)
+                workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"write-verification-metadata step must include {task}",
+                    result.stderr,
+                )
+
+            with self.subTest(step="strict", task=task):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                target = f"            {task} \\\n"
+                self.assertEqual(content.count(target), 2)
+                first_idx = content.index(target)
+                second_idx = content.index(target, first_idx + len(target))
+                updated = content[:second_idx] + content[second_idx + len(target) :]
+                workflow_path.write_text(updated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"strict re-verification step must include {task}",
+                    result.stderr,
+                )
+
     def test_fails_when_publish_build_exports_any_job_output(self) -> None:
         for output_key, output_expr in (
             ("artifact_name", "${{ steps.apk.outputs.artifact_name }}"),
@@ -436,7 +471,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "        with:\n"
-            "          name: release-apk-${{ github.run_number }}-${{ github.run_attempt }}\n"
+            "          name: release-apk-${{ github.run_number }}\n"
             "          path: release-assets\n"
         )
         replacement = (
@@ -495,7 +530,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "        with:\n"
-            "          name: release-apk-${{ github.run_number }}-${{ github.run_attempt }}\n"
+            "          name: release-apk-${{ github.run_number }}\n"
             "          path: release-assets\n"
         )
         replacement = (
@@ -517,7 +552,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         target = (
             "        with:\n"
-            "          name: release-apk-${{ github.run_number }}-${{ github.run_attempt }}\n"
+            "          name: release-apk-${{ github.run_number }}\n"
             "          path: release-assets\n"
         )
         replacement = (
@@ -531,6 +566,79 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("publish.yml (job release", result.stderr)
         self.assertIn("actions/download-artifact must specify a non-empty name", result.stderr)
+
+    def test_fails_when_publish_release_upload_embeds_run_attempt(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "        with:\n"
+            "          name: release-apk-${{ github.run_number }}\n"
+            "          path: dist/*\n"
+        )
+        replacement = (
+            "        with:\n"
+            "          name: release-apk-${{ github.run_number }}-${{ github.run_attempt }}\n"
+            "          path: dist/*\n"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job build", result.stderr)
+        self.assertIn("release actions/upload-artifact name must not include github.run_attempt", result.stderr)
+
+    def test_fails_when_publish_release_download_embeds_run_attempt(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "        with:\n"
+            "          name: release-apk-${{ github.run_number }}\n"
+            "          path: release-assets\n"
+        )
+        replacement = (
+            "        with:\n"
+            "          name: release-apk-${{ github.run_number }}-${{ github.run_attempt }}\n"
+            "          path: release-assets\n"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job release", result.stderr)
+        self.assertIn("actions/download-artifact name must not include github.run_attempt", result.stderr)
+
+    def test_fails_when_publish_release_upload_omits_overwrite_true(self) -> None:
+        cases = (
+            (
+                "omitted",
+                "          retention-days: 7\n"
+                "          overwrite: true\n",
+                "          retention-days: 7\n",
+            ),
+            (
+                "false",
+                "          retention-days: 7\n"
+                "          overwrite: true\n",
+                "          retention-days: 7\n"
+                "          overwrite: false\n",
+            ),
+        )
+        for case_name, target, replacement in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/publish.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("publish.yml (job build", result.stderr)
+                self.assertIn("release actions/upload-artifact must set overwrite: true", result.stderr)
 
     def test_fails_when_publish_release_create_omits_draft_flag(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -1196,6 +1304,34 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
+    def test_fails_when_docs_refresh_command_omits_core_benchmark_or_live_compile_tasks(self) -> None:
+        for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
+            for task in (":core:compileBenchmarkTestKotlin", ":core:compileLiveTestKotlin"):
+                with self.subTest(file=rel_path, task=task):
+                    fixture = self._create_repo_fixture()
+                    doc_path = fixture / rel_path
+                    content = doc_path.read_text(encoding="utf-8")
+                    target = f" {task} "
+                    idx = content.index("--write-verification-metadata")
+                    line_start = content.rfind("\n", 0, idx) + 1
+                    line_end = content.find("\n", idx)
+                    if line_end == -1:
+                        line_end = len(content)
+                    refresh_line = content[line_start:line_end]
+                    self.assertIn(target, refresh_line)
+                    updated_line = refresh_line.replace(target, " ", 1)
+                    doc_path.write_text(
+                        content[:line_start] + updated_line + content[line_end:],
+                        encoding="utf-8",
+                    )
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(
+                        f"{rel_path}: local --write-verification-metadata command must include {task}",
+                        result.stderr,
+                    )
+
     def test_fails_when_agents_md_omits_managed_device_command(self) -> None:
         fixture = self._create_repo_fixture()
         agents_path = fixture / "AGENTS.md"
@@ -1515,6 +1651,40 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_core_benchmark_or_live_compile_task(self) -> None:
+        for task in (":core:compileBenchmarkTestKotlin", ":core:compileLiveTestKotlin"):
+            cases = (
+                (
+                    ".githooks/pre-commit",
+                    (".githooks",),
+                    f'.githooks/pre-commit: missing required CI task "{task}"',
+                ),
+                (
+                    "AGENTS.md",
+                    (),
+                    f'AGENTS.md: missing required CI task "{task}"',
+                ),
+                (
+                    ".github/workflows/reusable-verify.yml",
+                    (".github",),
+                    f'reusable-verify.yml: expected active CI task "{task}" not found in workflow steps',
+                ),
+            )
+            for rel_path, writable_dirs, expected_error in cases:
+                with self.subTest(file=rel_path, task=task):
+                    fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                    target_path = fixture / rel_path
+                    content = target_path.read_text(encoding="utf-8")
+                    self.assertIn(task, content)
+                    target_path.write_text(
+                        content.replace(task, "REMOVED_TASK"),
+                        encoding="utf-8",
+                    )
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(expected_error, result.stderr)
 
     def test_fails_when_pre_commit_uses_gnu_grep_p(self) -> None:
         for forbidden_line in (
@@ -2024,6 +2194,107 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("::error title=Import-build file budget exceeded::", result.stderr)
         self.assertIn("import-build file count is 1000 / 999", result.stderr)
         self.assertIn("exceeded by 1 file", result.stderr)
+
+    def test_fails_when_ruleset_sync_workflow_is_missing(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        (fixture / ".github/workflows/ruleset-sync.yml").unlink()
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ruleset-sync.yml: file not found", result.stderr)
+
+    def test_fails_when_ruleset_sync_adds_automatic_trigger(self) -> None:
+        for extra_trigger in ("push:\n    branches:\n      - main\n", "pull_request:\n"):
+            with self.subTest(extra_trigger=extra_trigger.splitlines()[0]):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / ".github/workflows/ruleset-sync.yml"
+                content = wf_path.read_text(encoding="utf-8")
+                target = "on:\n  workflow_dispatch:\n"
+                replacement = f"on:\n  {extra_trigger}  workflow_dispatch:\n"
+                self.assertIn(target, content)
+                wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("ruleset-sync.yml: must declare only workflow_dispatch trigger", result.stderr)
+
+    def test_fails_when_ruleset_sync_defaults_dry_run_to_false(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        wf_path = fixture / ".github/workflows/ruleset-sync.yml"
+        content = wf_path.read_text(encoding="utf-8")
+        target = "        default: true\n"
+        replacement = "        default: false\n"
+        self.assertIn(target, content)
+        wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ruleset-sync.yml: workflow_dispatch.inputs.dry_run.default must be true", result.stderr)
+
+    def test_fails_when_ruleset_sync_drops_main_ref_guard(self) -> None:
+        cases = (
+            ("dry-run", "    if: github.ref == 'refs/heads/main'\n", ""),
+            (
+                "apply-rulesets",
+                "    if: github.ref == 'refs/heads/main' && inputs.dry_run == false\n",
+                "    if: inputs.dry_run == false\n",
+            ),
+        )
+        for job_id, target, replacement in cases:
+            with self.subTest(job_id=job_id):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / ".github/workflows/ruleset-sync.yml"
+                content = wf_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"ruleset-sync.yml (job {job_id}): must restrict execution to refs/heads/main",
+                    result.stderr,
+                )
+
+    def test_fails_when_ruleset_sync_drops_ruleset_admin_environment(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        wf_path = fixture / ".github/workflows/ruleset-sync.yml"
+        content = wf_path.read_text(encoding="utf-8")
+        target = "    environment: ruleset-admin\n"
+        self.assertIn(target, content)
+        wf_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "ruleset-sync.yml (job apply-rulesets): must target environment: ruleset-admin",
+            result.stderr,
+        )
+
+    def test_fails_when_ruleset_sync_uses_unpinned_action(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        wf_path = fixture / ".github/workflows/ruleset-sync.yml"
+        content = wf_path.read_text(encoding="utf-8")
+        target = "uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0"
+        replacement = "uses: actions/checkout@v5"
+        self.assertIn(target, content)
+        wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unpinned action reference", result.stderr)
+
+    def test_fails_when_ruleset_sync_broadens_top_level_permissions(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        wf_path = fixture / ".github/workflows/ruleset-sync.yml"
+        content = wf_path.read_text(encoding="utf-8")
+        target = "permissions:\n  contents: read\n"
+        replacement = "permissions:\n  contents: write\n"
+        self.assertIn(target, content)
+        wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ruleset-sync.yml: top-level permissions must be {contents: read}", result.stderr)
 
 
 class _SynchronizedTestResult:

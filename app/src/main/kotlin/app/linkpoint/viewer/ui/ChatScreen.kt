@@ -581,6 +581,7 @@ private fun LocalChat(
     onOpenFullLog: () -> Unit,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
+    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
     val contactSetState by host.contactSetState.collectAsState()
     val localAuto by host.chatTranslationLocalAuto.collectAsState()
     val targetLang by host.chatTranslationTargetLanguage.collectAsState()
@@ -636,8 +637,11 @@ private fun LocalChat(
         }
     }
 
-    LaunchedEffect(text, inputFocused) {
-        val shouldType = inputFocused && text.isNotBlank() && !text.trimStart().startsWith("/")
+    LaunchedEffect(text, inputFocused, chatBarCommandLineEnabled) {
+        val shouldType = inputFocused &&
+            text.isNotBlank() &&
+            !text.trimStart().startsWith("/") &&
+            !isViewerChatBarCommandInput(text, chatBarCommandLineEnabled)
         if (shouldType) {
             host.session.setLocalChatTyping(true)
             delay(TYPING_IDLE_TIMEOUT_MS)
@@ -828,6 +832,7 @@ private fun LocalChat(
             val payload = if (
                 replyTranslateEnabled &&
                 outgoingText == text &&
+                !isViewerChatBarCommandInput(outgoingText, chatBarCommandLineEnabled) &&
                 !outgoingPreview.isExcluded &&
                 !outgoingPreview.translatedText.isNullOrBlank()
             ) {
@@ -836,7 +841,11 @@ private fun LocalChat(
                 outgoingText
             }
             if (host.canQueueOutboundChat()) {
-                val parsed = parseViewerSlashCommand(payload, range)
+                val parsed = parseViewerSlashCommand(
+                    raw = payload,
+                    range = range,
+                    commandLineEnabled = chatBarCommandLineEnabled,
+                )
                 if (parsed is SlashCommandAction.SendChat && parsed.channel == 0) {
                     val enqueued = host.enqueueLocalChat(
                         text = parsed.message,
@@ -856,7 +865,11 @@ private fun LocalChat(
             }
             when (val result = dispatchChatOrSlashCommand(host, payload, range, scope)) {
                 SlashCommandDispatchResult.Ignored -> {
-                    commandError = validateSlashCommandError(outgoingText, range)
+                    commandError = validateSlashCommandError(
+                        raw = outgoingText,
+                        range = range,
+                        commandLineEnabled = chatBarCommandLineEnabled,
+                    )
                 }
 
                 SlashCommandDispatchResult.ChatSent -> {

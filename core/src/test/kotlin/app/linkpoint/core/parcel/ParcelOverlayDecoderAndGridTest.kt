@@ -126,6 +126,26 @@ class ParcelOverlayDecoderAndGridTest {
                 selfId = selfId,
             ),
         )
+        // Non-zero retained PassPrice without USE_PASS_LIST must stay NO_ENTRY_YELLOW.
+        assertEquals(
+            BanLineKind.NO_ENTRY_YELLOW,
+            BanLineKind.classify(
+                parcelFlags = ParcelFlags.USE_ACCESS_LIST,
+                passPrice = 10,
+                ownerId = otherId,
+                selfId = selfId,
+            ),
+        )
+        // USE_PASS_LIST with non-positive passPrice is not a purchasable pass.
+        assertEquals(
+            BanLineKind.NO_ENTRY_YELLOW,
+            BanLineKind.classify(
+                parcelFlags = ParcelFlags.USE_ACCESS_LIST or ParcelFlags.USE_PASS_LIST,
+                passPrice = 0,
+                ownerId = otherId,
+                selfId = selfId,
+            ),
+        )
         assertEquals(
             BanLineKind.PAY_TO_ENTER_GREEN,
             BanLineKind.classify(

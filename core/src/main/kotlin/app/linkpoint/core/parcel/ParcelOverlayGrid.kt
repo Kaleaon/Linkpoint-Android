@@ -85,7 +85,7 @@ enum class BanLineKind(val code: Byte) {
                     )
                 ) != 0L
             if (!restricted) return NONE
-            val payToEnter = (parcelFlags and ParcelFlags.USE_PASS_LIST) != 0L || passPrice > 0
+            val payToEnter = (parcelFlags and ParcelFlags.USE_PASS_LIST) != 0L && passPrice > 0
             return if (payToEnter) PAY_TO_ENTER_GREEN else NO_ENTRY_YELLOW
         }
     }
@@ -140,6 +140,10 @@ class ParcelOverlayGrid {
 
     @Volatile
     var version: Int = 0
+        private set
+
+    @Volatile
+    var hasAnyRestrictedCells: Boolean = false
         private set
 
     private class RestrictedParcelFootprint(
@@ -209,6 +213,7 @@ class ParcelOverlayGrid {
         cells.fill(0)
         banCells.fill(BanLineKind.NONE.code)
         restrictedParcels.clear()
+        hasAnyRestrictedCells = false
         receivedChunkMask = 0
         version++
         return version
@@ -236,14 +241,17 @@ class ParcelOverlayGrid {
 
     private fun rebuildBanCellsLocked() {
         banCells.fill(BanLineKind.NONE.code)
+        var anyRestricted = false
         for (footprint in restrictedParcels.values) {
             val code = footprint.kind.code
             for (idx in footprint.cellIndices) {
                 if (idx in 0 until TOTAL_CELLS) {
                     banCells[idx] = code
+                    if (code != BanLineKind.NONE.code) anyRestricted = true
                 }
             }
         }
+        hasAnyRestrictedCells = anyRestricted
     }
 
     private fun extractCellIndices(

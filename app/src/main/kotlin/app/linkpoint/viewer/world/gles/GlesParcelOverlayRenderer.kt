@@ -60,14 +60,14 @@ internal class GlesParcelOverlayRenderer {
             return
         }
 
-        val trackAvatarCell = banLineMode != BanLineMode.HIDE && avatarPos != null
+        val trackAvatarCell = banLineMode != BanLineMode.HIDE && avatarPos != null && overlay.hasAnyRestrictedCells
         val cellX = if (trackAvatarCell) {
-            (avatarPos.x / ParcelOverlayGrid.CELL_METERS).toInt().coerceIn(0, ParcelOverlayGrid.GRID_SIZE - 1)
+            ParcelOverlayGeometry.quantizeAvatarCoord(avatarPos.x, banLineMode)
         } else {
             -1
         }
         val cellY = if (trackAvatarCell) {
-            (avatarPos.y / ParcelOverlayGrid.CELL_METERS).toInt().coerceIn(0, ParcelOverlayGrid.GRID_SIZE - 1)
+            ParcelOverlayGeometry.quantizeAvatarCoord(avatarPos.y, banLineMode)
         } else {
             -1
         }

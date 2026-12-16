@@ -52,7 +52,17 @@ internal class ViewerHostSettingsBackupController(
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
         host.showFavoritesBar.value = prefs.showFavoritesBar
-        host.miniMapState.value = host.miniMapState.value.copy(visible = prefs.miniMapVisible)
+        host.miniMapState.value = host.miniMapState.value.copy(
+            visible = prefs.miniMapVisible,
+            autoCenter = prefs.miniMapAutoCenter,
+            showChatRings = prefs.miniMapShowChatRings,
+            showWhisperRing = prefs.miniMapShowWhisperRing,
+            showChatRing = prefs.miniMapShowChatRing,
+            showShoutRing = prefs.miniMapShowShoutRing,
+            showObjects = prefs.miniMapShowObjects,
+            showPropertyLines = prefs.miniMapShowPropertyLines,
+            showParcelsForSale = prefs.miniMapShowParcelsForSale,
+        )
         host.session.setDisplayNameFormat(prefs.displayNameFormat)
         val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
         host.appLanguageTag.value = restoredLanguageTag
@@ -151,6 +161,7 @@ internal class ViewerHostSettingsBackupController(
             host.worldHaptics.cancelAll()
         }
         host.autoSendDictatedChat.value = prefs.autoSendDictatedChat
+        host.chatBarCommandLineEnabled.value = prefs.chatBarCommandLineEnabled
         host.hideSelfInMouselook.value = prefs.hideSelfInMouselook
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
         host.audioSettings.value = AudioSettings.load(prefs)

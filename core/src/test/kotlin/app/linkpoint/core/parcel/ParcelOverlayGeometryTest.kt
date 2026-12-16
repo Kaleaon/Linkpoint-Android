@@ -162,4 +162,21 @@ class ParcelOverlayGeometryTest {
         )
         assertNotNull(closeCollision.payToEnterBanLines)
     }
+
+    @Test
+    fun collisionQuantizationInvalidatesWithinSingle4mParcelCell() {
+        // Avatar enters cell cx=9 ([36..40)) at x=36.1 (3.9m from x=40 border, outside 3.5m radius)
+        // and walks to x=36.6 (3.4m from border, inside 3.5m radius) without leaving the 4m cell.
+        val outsideBucket = ParcelOverlayGeometry.quantizeAvatarCoord(36.1f, BanLineMode.ON_COLLISION)
+        val insideBucket = ParcelOverlayGeometry.quantizeAvatarCoord(36.6f, BanLineMode.ON_COLLISION)
+        assertTrue(
+            "Expected distinct collision quantization buckets within a 4m cell ($outsideBucket vs $insideBucket)",
+            outsideBucket != insideBucket,
+        )
+        assertTrue(
+            ParcelOverlayGeometry.avatarQuantizationStepMeters(BanLineMode.ON_COLLISION) <
+                ParcelOverlayGeometry.DEFAULT_COLLISION_RADIUS_METERS,
+        )
+        assertEquals(-1, ParcelOverlayGeometry.quantizeAvatarCoord(36.6f, BanLineMode.HIDE))
+    }
 }

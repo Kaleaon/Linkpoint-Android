@@ -111,7 +111,7 @@ class ParcelOverlayControlsComposeTest {
                     onCycleZoom = {},
                     onToggleRotate = {},
                     onClose = {},
-                    parcelOverlay = snapshot,
+                    parcelOverlaySnapshot = snapshot,
                     showPropertyLines = true,
                     showLandOwners = true,
                 )

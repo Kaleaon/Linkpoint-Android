@@ -666,6 +666,7 @@
     <string name="social_voice_captions_copied">تم نسخ النص</string>
     <string name="social_voice_captions_copy_action">نسخ النص</string>
     <string name="social_voice_captions_copy_cd">نسخ نص الصوت</string>
+    <string name="social_voice_captions_cycle_position_cd">نقل موضع الترجمة المباشرة</string>
     <string name="social_voice_captions_drag_cd">سحب طبقة الترجمة المباشرة</string>
     <string name="social_voice_captions_error_audio_interrupted">انقطع بث الصوت للترجمة المباشرة.</string>
     <string name="social_voice_captions_error_language_unavailable">حزمة لغة التعرّف على الكلام على الجهاز غير متوفرة.</string>
@@ -673,6 +674,12 @@
     <string name="social_voice_captions_error_unavailable">الترجمة المباشرة غير متوفرة مؤقتًا.</string>
     <string name="social_voice_captions_hide_cd">إخفاء الترجمة المباشرة</string>
     <string name="social_voice_captions_listening">جارٍ الاستماع للصوت الوارد…</string>
+    <string name="social_voice_captions_move_down">تحريك الترجمة لأسفل</string>
+    <string name="social_voice_captions_move_up">تحريك الترجمة لأعلى</string>
+    <string name="social_voice_captions_position_bottom">الموضع السفلي</string>
+    <string name="social_voice_captions_position_default">الموضع الافتراضي</string>
+    <string name="social_voice_captions_position_middle">الموضع الأوسط</string>
+    <string name="social_voice_captions_position_top">الموضع العلوي</string>
     <string name="social_voice_captions_reset_position">إعادة موضع الترجمة</string>
     <string name="social_voice_captions_save_action">حفظ النص</string>
     <string name="social_voice_captions_save_cd">حفظ نص الصوت</string>
