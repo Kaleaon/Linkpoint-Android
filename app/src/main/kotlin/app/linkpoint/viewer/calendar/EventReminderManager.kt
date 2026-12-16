@@ -11,7 +11,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import app.linkpoint.viewer.notifications.EventReminderReceiver
@@ -319,8 +318,7 @@ object EventReminderScheduler {
     /** Checks whether Android 13+ `POST_NOTIFICATIONS` permission is granted (always true on API < 33). */
     fun hasNotificationPermission(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
-        return ContextCompat.checkSelfPermission(
-            context,
+        return context.checkSelfPermission(
             Manifest.permission.POST_NOTIFICATIONS,
         ) == PackageManager.PERMISSION_GRANTED
     }
